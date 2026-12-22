@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left palette keeps expression and measure tools beside the score.
-// Entry controls live in the toolbar above the score.
+// The symbols a note, a beat or a measure can have, beside the score (ADR-0477):
+// found by name, by sign or by what they do, drawn as the score writes them and
+// named. On cards, in a list or all at a glance; closed down, a strip with those
+// used most. Entry controls live in the toolbar above the score.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -14,16 +16,60 @@ Rectangle {
 
     /// Whether the palette shows; the window slides it in and out.
     property bool opened: true
-    /// Its width while it shows: six tiles and their margins.
-    readonly property real fullWidth: 236
-    readonly property real tileHeight: Theme.tool
+    /// Its width while it shows: three cards side by side.
+    readonly property real fullWidth: Theme.scaled(332)
+    /// Narrower than this there is only room for the strip.
+    readonly property real stripBelow: Theme.scaled(150)
 
-    /// Whether its groups have been made: once it has shown.
+    /// Whether its symbols have been made: once it has shown.
     property bool made: false
+    readonly property bool strip: width < stripBelow
+    readonly property bool narrow: width < Theme.scaled(290)
+
+    /// The widths where a whole number of cards fits, and the strip's.
+    readonly property list<int> stops: [Theme.scaled(236), Theme.scaled(332), Theme.scaled(428),
+        Theme.scaled(524)]
+    readonly property int stripWidth: Theme.scaled(48)
+    /// The last width it had open, for the strip to go back to.
+    property int openWidth: fullWidth
+
+    /// The width it takes when `wanted` is asked for and `most` is free. What is
+    /// dragged settles on a stop when it is near one (`free`).
+    function widthFor(wanted: real, most: real, free: bool): int {
+        if (wanted < stripBelow)
+            return stripWidth;
+        const stop = free ? stops.find(stop => Math.abs(stop - wanted) < 9) : undefined;
+        return Math.max(stops[0], Math.min(stops[3], most, Math.round(stop ?? wanted)));
+    }
+    /// The width `key` takes it to from its own, 0 for another key: the arrows
+    /// by a step, Home and End to the ends, Enter to the strip and back.
+    function widthAfter(key: int, most: real): int {
+        switch (key) {
+        case Qt.Key_Right:
+            return strip ? stops[0] : widthFor(width + 16, most, false);
+        case Qt.Key_Left:
+            return width <= stops[0] ? stripWidth : Math.max(stops[0], Math.round(width) - 16);
+        case Qt.Key_Home:
+            return stops[0];
+        case Qt.Key_End:
+            return widthFor(stops[3], most, false);
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            return strip ? widthFor(openWidth, most, false) : stripWidth;
+        }
+        return 0;
+    }
+    onWidthChanged: {
+        if (width >= stops[0])
+            openWidth = Math.round(width);
+    }
 
     signal measureRequested
     signal textRequested
     signal lyricsRequested
+    signal chordRequested
+    /// The strip asks for the whole panel.
+    signal wideRequested
 
     onVisibleChanged: {
         if (visible)
@@ -37,1256 +83,698 @@ Rectangle {
     function close() {
         opened = false;
     }
-
-    // A bend or dive amount as printed: quarter steps as fraction characters,
-    // drawn at the size of the digits beside them ("1 1/2" becomes a 1 and a
-    // half sign, which the font's fraction feature would shrink along with
-    // them), and a minus sign for a dive.
-    function amountText(text) {
-        return text.replace(/ ?1\/4/g, "¼").replace(/ ?1\/2/g, "½")
-                   .replace(/ ?3\/4/g, "¾").replace(/^-/, "−");
+    /// Takes the keyboard to the field that looks for a symbol.
+    function find() {
+        if (contents.item)
+            contents.item.find();
     }
-
-    // The keyed effects, in the order of core::NoteEffect: each drawn as the
-    // score writes it, lettered as it does, or its sign in the music font.
-    readonly property var keyed: [
-        { path: Icons.tie },
-        { label: "H/P" },
-        { path: Icons.slide },
-        { path: Icons.bend },
-        { path: Icons.vibrato },
-        { label: "P.M." },
-        { path: Icons.deadNote },
-        { path: Icons.letRing },
-        { path: Icons.harmonic },
-        { path: Icons.ghostNote },
-        { symbol: "\uE4A0", size: 36 },
-        { symbol: "\uE4A2", size: 64 },
-        { symbol: "\uE4A4", size: 36 },
-        { symbol: "\uE4A6", size: 48 }
-    ]
-
-    readonly property bool hasCaret: document.caretPage >= 0
-
-    // Live summaries shown when a group is folded.
-    readonly property string harmonicSummary: editor.caretHarmonic > 0
-                                            ? editor.harmonicName(editor.caretHarmonic) : ""
-    readonly property string phrasingSummary: {
-        const parts = [];
-        if (editor.caretSlur)
-            parts.push(qsTr("Slur"));
-        if (editor.caretGraceNotes > 0)
-            parts.push(qsTr("Grace note"));
-        const fermataNames = ["", qsTr("Short fermata"), qsTr("Fermata"), qsTr("Long fermata")];
-        if (editor.caretFermata > 0 && editor.caretFermata < fermataNames.length)
-            parts.push(fermataNames[editor.caretFermata]);
-        const ottavaNames = ["", "8va", "8vb", "15ma", "15mb"];
-        if (editor.caretOttava > 0 && editor.caretOttava < ottavaNames.length)
-            parts.push(ottavaNames[editor.caretOttava]);
-        if (editor.caretPedal !== 0)
-            parts.push(qsTr("Pedal"));
-        if (editor.caretBreath === 1)
-            parts.push(qsTr("Breath mark"));
-        else if (editor.caretBreath === 2)
-            parts.push(qsTr("Caesura"));
-        return parts.join(" · ");
-    }
-    readonly property string whammySummary: editor.caretWhammyForm > 0 && editor.caretWhammyCents < 0
-                                          ? editor.whammyName(editor.caretWhammyForm, editor.caretWhammyCents)
-                                          : ""
-    readonly property string expressionSummary: {
-        if (!hasCaret)
-            return "";
-        const parts = [];
-        const effects = editor.caretEffects;
-        for (let i = 0; i < editor.effectCount; ++i) {
-            if ((effects & (1 << i)) === 0)
-                continue;
-            if (i === 2 && editor.caretSlideOut > 0)
-                parts.push(editor.slideOutName(editor.caretSlideOut));
-            else if (i === 3 && editor.caretBendForm > 0)
-                parts.push(editor.bendName(editor.caretBendForm, editor.caretBendCents));
-            else if (i === 4 && editor.caretVibrato === 2)
-                parts.push(qsTr("Wide vibrato"));
-            else if (i === 8 && editor.caretHarmonic > 0)
-                parts.push(editor.harmonicName(editor.caretHarmonic));
-            else if (i === 10 && editor.caretAccent === 2)
-                parts.push(qsTr("Marcato"));
-            else
-                parts.push(editor.effectName(i));
-        }
-        if (editor.caretSlideIn > 0)
-            parts.push(editor.slideInName(editor.caretSlideIn));
-        if (editor.caretTrill !== 0)
-            parts.push(qsTr("Trill"));
-        const ornamentNames = ["", qsTr("Mordent"), qsTr("Upper mordent"), qsTr("Turn"), qsTr("Inverted turn")];
-        if (editor.caretOrnament > 0 && editor.caretOrnament < ornamentNames.length)
-            parts.push(ornamentNames[editor.caretOrnament]);
-        if (editor.caretHairpin === 1)
-            parts.push(qsTr("Crescendo"));
-        else if (editor.caretHairpin === 2)
-            parts.push(qsTr("Diminuendo"));
-        if (phrasingSummary.length > 0)
-            parts.push(phrasingSummary);
-        if (editor.caretStrum === 1)
-            parts.push(editor.caretFretted ? qsTr("Strum down") : qsTr("Roll upwards"));
-        else if (editor.caretStrum === 2)
-            parts.push(editor.caretFretted ? qsTr("Strum up") : qsTr("Roll downwards"));
-        if (editor.caretPickStroke === 1)
-            parts.push(qsTr("Down stroke"));
-        else if (editor.caretPickStroke === 2)
-            parts.push(qsTr("Up stroke"));
-        if (editor.caretTremolo > 0)
-            parts.push(qsTr("Tremolo 1/%1").arg(editor.caretTremolo));
-        if (editor.caretWah === 1)
-            parts.push(qsTr("Wah open"));
-        else if (editor.caretWah === 2)
-            parts.push(qsTr("Wah closed"));
-        if (editor.caretBassTechnique > 0)
-            parts.push(editor.bassTechniqueName(editor.caretBassTechnique));
-        if (whammySummary.length > 0)
-            parts.push(whammySummary);
-        parts.push(editor.dynamicName(editor.caretDynamic));
-        return parts.join(" · ");
-    }
-    readonly property bool expressionMarked: editor.caretEffects !== 0
-                                             || editor.caretBendForm > 0 || editor.caretSlideIn > 0
-                                             || editor.caretSlideOut > 0 || editor.caretHarmonic > 0
-                                             || editor.caretVibrato > 0 || editor.caretAccent > 0
-                                             || editor.caretTrill !== 0 || editor.caretOrnament > 0
-                                             || editor.caretFingering !== 0 || editor.caretPluck !== 0
-                                             || editor.caretHairpin > 0 || editor.caretSlur
-                                             || editor.caretGraceNotes > 0 || editor.caretFermata !== 0
-                                             || editor.caretOttava !== 0 || editor.caretPedal !== 0
-                                             || editor.caretBreath !== 0 || editor.caretStrum !== 0
-                                             || editor.caretPickStroke !== 0 || editor.caretTremolo !== 0
-                                             || editor.caretWah !== 0 || editor.caretBassTechnique !== 0
-                                             || (editor.caretWhammyForm > 0 && editor.caretWhammyCents < 0)
-
-    readonly property string measureSummary: {
-        if (!hasCaret)
-            return "";
-        const parts = [qsTr("M%1").arg(document.caretMeasure + 1),
-                       document.caretTimeNumerator + "/" + document.caretTimeDenominator];
-        if (document.caretKeyName.length > 0)
-            parts.push(document.caretKeyName);
-        parts.push(qsTr("%1 bpm").arg(document.caretTempo.bpm ?? 120));
-        if (document.caretSection.length > 0)
-            parts.push(document.caretSection);
-        const repeats = document.caretRepeats;
-        if (repeats.start === true)
-            parts.push("|:");
-        if ((repeats.times ?? 0) >= 2)
-            parts.push(":| ×" + repeats.times);
-        if (repeats.doubleBar === true)
-            parts.push("||");
-        if (editor.caretRepeat > 0)
-            parts.push(editor.caretRepeat + "×");
-        if (document.caretMeasure > 0 && document.caretBreak !== ScoreDocument.Auto) {
-            if (document.caretBreak === ScoreDocument.System)
-                parts.push(qsTr("System break"));
-            else if (document.caretBreak === ScoreDocument.Page)
-                parts.push(qsTr("Page break"));
-            else if (document.caretBreak === ScoreDocument.Keep)
-                parts.push(qsTr("Keep"));
-        }
-        return parts.join(" · ");
-    }
-    readonly property bool measureMarked: (document.caretRepeats.start === true)
-                                          || ((document.caretRepeats.times ?? 0) >= 2)
-                                          || (document.caretRepeats.doubleBar === true)
-                                          || (editor.caretRepeat > 0)
-                                          || (document.caretSection.length > 0)
-                                          || (document.caretMeasure > 0
-                                              && document.caretBreak !== ScoreDocument.Auto)
 
     color: Theme.bar
     clip: true
 
-    // A tile of the palette: lit in the accent while the caret has it.
-    component Tile: AbstractButton {
-        id: tile
+    SymbolPanel {
+        id: symbols
 
-        HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-
-        property bool active: false
-        property string tip
-        property string keys: ""
-        readonly property color ink: active ? Theme.accentInk : Theme.ink
-
-        implicitWidth: Theme.tool
-        implicitHeight: root.tileHeight
-        width: Math.max(Theme.tool, implicitWidth)
-        // Tab reaches it (ADR-0235); a click leaves the keyboard with the score.
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        opacity: enabled ? 1.0 : 0.38
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: tip
-        Accessible.checked: active
-        Keys.onReturnPressed: clicked()
-        Keys.onEnterPressed: clicked()
-
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: tile.pressed ? Theme.pressed : tile.active ? Theme.accentWash
-                                                               : tile.hovered ? Theme.hover : "transparent"
-            border.width: tile.visualFocus ? 2 : tile.active ? 1 : 0
-            border.color: tile.visualFocus ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.4)
+        document: root.document
+        editor: root.editor
+        following: root.visible
+        remember: root.keeping
+        onRequested: what => {
+            if (what === "text")
+                root.textRequested();
+            else if (what === "lyrics")
+                root.lyricsRequested();
+            else if (what === "chord")
+                root.chordRequested();
+            else
+                root.measureRequested();
         }
-
-        ToolTip.visible: hovered && tip.length > 0
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: keys.length > 0 ? KeyMap.tip(tip, keys) : tip
+        onSaid: text => root.Accessible.announce(text)
     }
 
-    // A tile drawn as a line icon.
-    component IconTile: Tile {
-        id: iconTile
+    // Kept from one run to the next as the window keeps its settings: not by
+    // the checks, which have windows of their own.
+    readonly property var host: Window.window
+    readonly property bool keeping: host !== null && host.rememberSettings === true
 
-        property string path
-
-        contentItem: Item {
-            Icon {
-                anchors.centerIn: parent
-                path: iconTile.path
-                color: iconTile.ink
-            }
-        }
-    }
-
-    // A tile lettered as the score letters it; clamped to its row width so
-    // narrow views never clip horizontally.
-    component LabelTile: Tile {
-        id: labelTile
-
-        property string label
-        property bool bold: true
-
-        implicitWidth: Math.min(parent ? parent.width : 1000,
-                                Theme.tool * Math.max(1, Math.ceil((letters.implicitWidth + 6) / Theme.tool)))
-
-        contentItem: Label {
-            id: letters
-
-            text: labelTile.label
-            textFormat: Text.PlainText
-            font.pixelSize: labelTile.bold ? Theme.fontCaption : Theme.fontSmall
-            font.weight: labelTile.bold ? Font.Bold : Font.Normal
-            color: labelTile.ink
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
-
-    // A tile showing a glyph of the music font.
-    component SymbolTile: Tile {
-        id: symbolTile
-
-        property string symbol
-        property real size: 24
-        property string badge: ""
-
-        contentItem: Item {
-            MusicSymbol {
-                anchors.centerIn: parent
-                symbol: symbolTile.symbol
-                size: symbolTile.size
-                color: symbolTile.ink
-            }
-            Label {
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.rightMargin: 3
-                visible: symbolTile.badge.length > 0
-                text: symbolTile.badge
-                font.pixelSize: 10
-                font.weight: Font.Bold
-                color: symbolTile.ink
-            }
-        }
-    }
-
-    // A row of tiles that wraps.
-    component Tiles: Flow {
-        width: parent ? parent.width : 0
-        spacing: 4
-    }
-
-    // A hairline between two kinds of tile in a row.
-    component Gap: Item {
-        width: 5
-        height: root.tileHeight
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: 1
-            height: 18
-            color: Theme.line
-        }
-    }
-
-    // A named group that folds: its heading hides or shows its rows and
-    // summarises active state when folded.
-    component Group: Column {
-        id: group
-
-        property string title
-        property string summary: ""
-        property bool open: true
-        property bool divided: true
-        property bool marked: false
-        property bool primary: false
-        property string headerObjectName: ""
-        property string summaryObjectName: ""
-        default property alias rows: body.data
-
-        width: parent ? parent.width : 0
-        spacing: group.primary ? 4 : 2
-
-        Rectangle {
-            width: parent.width
-            height: 1
-            visible: group.divided
-            color: Theme.line
-        }
-
-        AbstractButton {
-            id: heading
-
-            HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-
-            objectName: group.headerObjectName
-            width: parent.width
-            height: Math.max(Theme.toolSmall, headText.implicitHeight + 8)
-            focusPolicy: Qt.TabFocus
-            hoverEnabled: true
-            Accessible.role: Accessible.Button
-            Accessible.name: group.title
-            Accessible.description: group.open ? "" : group.summary
-            Keys.onReturnPressed: clicked()
-            Keys.onEnterPressed: clicked()
-            onClicked: group.open = !group.open
-
-            background: Rectangle {
-                radius: Theme.radiusSmall
-                color: heading.hovered ? Theme.hover : "transparent"
-                border.width: heading.visualFocus ? 2 : 0
-                border.color: Theme.accentInk
-            }
-
-            contentItem: Item {
-                Column {
-                    id: headText
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: group.primary ? 2 : 0
-                    width: parent.width - (dot.visible ? 30 : 18) - (group.primary ? 2 : 0)
-                    spacing: 1
-
-                    Label {
-                        width: parent.width
-                        text: group.title
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontBody
-                        font.weight: group.primary ? Font.Bold : Font.DemiBold
-                        color: group.primary ? Theme.ink
-                                             : (heading.hovered ? Theme.ink : Theme.inkSoft)
-                        elide: Text.ElideRight
-                    }
-
-                    Label {
-                        objectName: group.summaryObjectName
-                        width: parent.width
-                        visible: !group.open && group.summary.length > 0
-                        text: group.summary
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.inkSoft
-                        elide: Text.ElideRight
-                    }
-                }
-                Rectangle {
-                    id: dot
-
-                    anchors.right: chevron.left
-                    anchors.rightMargin: 6
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: Theme.accent
-                    visible: !group.open && group.marked
-                }
-                Icon {
-                    id: chevron
-
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 14
-                    height: 14
-                    path: group.open ? Icons.chevronDown : Icons.chevronRight
-                    color: heading.hovered || group.primary ? Theme.ink : Theme.inkSoft
-                }
-            }
-
-            ToolTip.visible: hovered && !group.open && group.summary.length > 0
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: group.summary
-        }
-
-        Column {
-            id: body
-
-            width: parent.width
-            visible: group.open
-            spacing: group.primary ? 6 : 4
-        }
-    }
-
-    // A bend form (ADR-0055), numbered as core::BendForm: on the caret's notes
-    // at the bend's amount, or off again when they have it.
-    component BendForm: IconTile {
-        required property int form
-
-        active: root.editor.caretBendForm === form
-        Accessible.role: Accessible.RadioButton
-        onClicked: root.editor.chooseBendForm(form)
-    }
-
-    // How far a bend goes: the caret's bend, or a bend up if it has none.
-    component BendAmount: LabelTile {
-        required property int cents
-
-        bold: false
-        label: root.amountText(root.editor.bendAmount(cents))
-        tip: root.editor.bendAmount(cents)
-        active: root.editor.caretBendForm > 0 && root.editor.caretBendCents === cents
-        Accessible.role: Accessible.RadioButton
-        onClicked: root.editor.chooseBendAmount(cents)
-    }
-
-    // A whammy-bar form (ADR-0060), numbered as core::BendForm and drawn going
-    // down: on the caret's beat at the dive's depth, or off when it has it.
-    component WhammyForm: IconTile {
-        required property int form
-
-        readonly property bool diving: root.editor.caretWhammyCents < 0
-
-        active: diving && root.editor.caretWhammyForm === form
-        tip: root.editor.whammyName(form, diving ? root.editor.caretWhammyCents
-                                           : root.editor.whammyCents)
-        Accessible.role: Accessible.RadioButton
-        onClicked: root.editor.chooseWhammyForm(form)
-    }
-
-    // How deep a dive goes: the caret's whammy bar, or a dive if it has none.
-    component WhammyAmount: LabelTile {
-        required property int cents
-
-        readonly property int form: root.editor.caretWhammyForm
-
-        bold: false
-        label: root.amountText(root.editor.whammyAmount(cents))
-        tip: root.editor.whammyAmount(cents)
-        active: form > 0 && form < 5 && root.editor.caretWhammyCents === cents
-        Accessible.role: Accessible.RadioButton
-        onClicked: root.editor.chooseWhammyAmount(cents)
-    }
-
-    // A dynamic (ADR-0047), numbered as core::Dynamic and written as the score
-    // writes it: lit while it is the caret's; a click sets it from the caret's
-    // notes to the next change.
-    component DynamicKind: SymbolTile {
-        required property int dynamic
-
-        size: 24
-        active: root.editor.caretDynamic === dynamic
-        tip: root.editor.dynamicName(dynamic)
-        Accessible.role: Accessible.RadioButton
-        onClicked: root.editor.setDynamic(dynamic)
-    }
-
-    // The groups are made when the palette first shows: a window without a
-    // score has no use for a hundred tiles.
+    // The symbols are made when the panel first shows: a window without a
+    // score has no use for them.
     Loader {
+        id: contents
+
         anchors.fill: parent
         anchors.rightMargin: 1
         active: root.made
+        sourceComponent: panelComponent
+    }
 
-        sourceComponent: Item {
+    Component {
+        id: panelComponent
+
+        Item {
+            id: body
+
+            readonly property bool all: symbols.view === "all"
+            readonly property bool looking: field.text.trim().length > 0
+            property string unfolded
+
+            // ---- What the pointer rests on ------------------------------------
+            property PanelSymbolState shown: null
+            property string shownForm
+            property int shownAmount: 0
+            property Item restingOn: null
+            property string restingText
+            property var resting: ({})
+
+            function rest(over: Item, symbol: PanelSymbolState, form: string, amount: int, text: string) {
+                resting = {
+                    over: over,
+                    symbol: symbol,
+                    form: form,
+                    amount: amount,
+                    text: text
+                };
+                restTimer.restart();
+            }
+            function leave() {
+                restTimer.stop();
+                restingOn = null;
+            }
+            function show(symbol: PanelSymbolState, form: string, amount: int) {
+                shown = symbol;
+                shownForm = form;
+                shownAmount = amount;
+            }
+
+            // Crossing the panel changes nothing: only stopping does.
+            Timer {
+                id: restTimer
+
+                interval: 70
+                onTriggered: {
+                    const at = body.resting;
+                    if (at.symbol)
+                        body.show(at.symbol, at.form, at.amount);
+                    body.restingText = at.text;
+                    body.restingOn = at.over;
+                }
+            }
+
+            // ---- What a click does --------------------------------------------
+            function choose(symbol: PanelSymbolState, form: string, amount: int, keep: bool) {
+                restTimer.stop();
+                symbols.apply(symbol.id, form, amount, keep);
+                show(symbol, form, amount);
+            }
+            /// From where the forms have no room: they open beside it.
+            function chooseHere(symbol: PanelSymbolState, form: string, amount: int, over: Item) {
+                choose(symbol, form, amount, amount > 0);
+                if (symbol.adjustable && symbol.form === form)
+                    popup.show(symbol, over, false);
+            }
+            function unfold(symbol: PanelSymbolState, over: Item) {
+                if (root.narrow && symbol.adjustable)
+                    popup.show(symbol, over, false);
+                else
+                    unfolded = unfolded === symbol.id ? "" : symbol.id;
+            }
+            /// Brings `symbol` into sight, as its chip asks.
+            function reveal(symbol: PanelSymbolState) {
+                field.clear();
+                show(symbol, symbol.shown, 0);
+                unfolded = symbol.forms.length > 1 && symbol.id !== "dynamic" ? symbol.id : "";
+                for (let i = 0; i < sections.count; ++i) {
+                    const section = sections.itemAt(i);
+                    if (section.group.symbols.indexOf(symbol) < 0)
+                        continue;
+                    section.made = true;
+                    Qt.callLater(() => {
+                        const card = section.cardOf(symbol.id);
+                        const y = card ? card.mapToItem(list, 0, 0).y : section.y;
+                        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
+                                                              y - (flick.height - (card?.height ?? 0)) / 2));
+                        if (card)
+                            card.flash();
+                    });
+                }
+            }
+            function find() {
+                field.forceActiveFocus(Qt.ShortcutFocusReason);
+                field.selectAll();
+            }
+            function keyOf(symbol: PanelSymbolState): string {
+                return symbol && symbol.effect >= 0 ? root.editor.effectKey(symbol.effect) : "";
+            }
+
+            // Where the keyboard was before the field took it: Escape gives it
+            // back.
+            property Item before: null
+
+            Connections {
+                target: root.Window.window
+                ignoreUnknownSignals: true
+
+                function onActiveFocusItemChanged() {
+                    const item = root.Window.window?.activeFocusItem ?? null;
+                    if (!item)
+                        return;
+                    for (let at = item; at; at = at.parent) {
+                        if (at === root)
+                            return;
+                    }
+                    body.before = item;
+                }
+            }
+
+            PaletteStrip {
+                anchors.fill: parent
+                visible: root.strip
+                panel: symbols
+                onOpened: looking => {
+                    root.wideRequested();
+                    if (looking)
+                        Qt.callLater(body.find);
+                }
+                onChosen: (symbol, over) => body.chooseHere(symbol, symbol.shown, 0, over)
+                onMenuRequested: (symbol, over) => popup.show(symbol, over, false)
+                onRested: (over, symbol) => body.rest(over, symbol, symbol.shown, 0, symbol.title)
+                onPassed: body.leave()
+            }
+
+            // ---- The field and the three ways to see them ---------------------
+            Item {
+                id: head
+
+                y: 10
+                x: 10
+                width: parent.width - 20
+                height: Theme.scaled(36)
+                visible: !root.strip
+
+                Field {
+                    id: field
+
+                    objectName: "findSymbol"
+                    anchors.left: parent.left
+                    anchors.right: views.left
+                    anchors.rightMargin: 6
+                    height: parent.height
+                    leftPadding: Theme.scaled(17) + 14
+                    rightPadding: clearButton.visible ? Theme.scaled(28) : 8
+                    font.pixelSize: Theme.fontTitle
+                    placeholderText: root.narrow ? qsTranslate("EffectsPalette", "Find…")
+                                                 : qsTranslate("EffectsPalette", "Find: mute, tr…")
+                    Accessible.name: qsTranslate("EffectsPalette", "Find a symbol")
+                    Keys.onPressed: event => {
+                        const results = found.item;
+                        if (event.key === Qt.Key_Escape) {
+                            if (text.length > 0)
+                                clear();
+                            else if (body.before)
+                                body.before.forceActiveFocus();
+                        } else if (results && event.key === Qt.Key_Down) {
+                            results.step(1);
+                        } else if (results && event.key === Qt.Key_Up) {
+                            results.step(-1);
+                        } else if (results && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                            results.accept();
+                        } else {
+                            return;
+                        }
+                        event.accepted = true;
+                    }
+
+                    Icon {
+                        x: 9
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.scaled(17)
+                        height: width
+                        path: Icons.search
+                        color: Theme.inkSoft
+                    }
+                    AbstractButton {
+                        id: clearButton
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.scaled(24)
+                        height: width
+                        visible: field.length > 0
+                        focusPolicy: Qt.NoFocus
+                        Accessible.name: qsTranslate("EffectsPalette", "Clear")
+                        onClicked: field.clear()
+                        contentItem: Item {
+                            Icon {
+                                anchors.centerIn: parent
+                                width: Theme.scaled(14)
+                                height: width
+                                path: Icons.close
+                                color: Theme.inkSoft
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: views
+
+                    anchors.right: parent.right
+                    width: choices.width + 2
+                    height: parent.height
+                    radius: 7
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.line
+
+                    Row {
+                        id: choices
+
+                        x: 1
+                        y: 1
+                        Accessible.role: Accessible.Grouping
+                        Accessible.name: qsTranslate("EffectsPalette", "How they are shown")
+
+                        Repeater {
+                            model: [
+                                {
+                                    view: "cards",
+                                    tip: qsTranslate("EffectsPalette", "Cards"),
+                                    path: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+                                    thick: 1.7
+                                },
+                                {
+                                    view: "list",
+                                    tip: qsTranslate("EffectsPalette", "List"),
+                                    path: "M4 6h3M4 12h3M4 18h3M11 6h9M11 12h9M11 18h9",
+                                    thick: 1.7
+                                },
+                                {
+                                    view: "all",
+                                    tip: qsTranslate("EffectsPalette", "All at a glance"),
+                                    path: "M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1",
+                                    thick: 3.6
+                                }
+                            ]
+
+                            AbstractButton {
+                                id: choice
+
+                                required property var modelData
+                                readonly property bool lit: symbols.view === modelData.view
+
+                                objectName: "view-" + modelData.view
+                                width: Theme.scaled(28)
+                                height: head.height - 2
+                                focusPolicy: Qt.TabFocus
+                                hoverEnabled: true
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.tip
+                                Accessible.checked: lit
+                                Keys.onReturnPressed: clicked()
+                                Keys.onEnterPressed: clicked()
+                                onClicked: {
+                                    symbols.view = modelData.view;
+                                    flick.contentY = 0;
+                                }
+
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall
+                                    color: choice.lit ? Qt.alpha(Theme.accentInk, 0.15)
+                                                      : choice.hovered ? Theme.hover : "transparent"
+                                    border.width: choice.visualFocus ? 2 : 0
+                                    border.color: Theme.accentInk
+                                }
+                                contentItem: Item {
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        width: Theme.scaled(16)
+                                        height: width
+                                        path: choice.modelData.path
+                                        lineWidth: choice.modelData.thick
+                                        color: choice.lit ? Theme.accentInk : Theme.inkSoft
+                                    }
+                                }
+                                ToolTip.visible: hovered
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: modelData.tip
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- The note and the index ---------------------------------------
+            PaletteNote {
+                id: note
+
+                x: 12
+                y: head.y + head.height + 6
+                width: parent.width - 24
+                height: visible ? implicitHeight : 0
+                visible: !root.strip && !body.all && symbols.hasCaret
+                panel: symbols
+                editor: root.editor
+                measure: root.document.caretMeasure + 1
+                narrow: root.narrow
+                onShown: symbol => body.reveal(symbol)
+                onMenuRequested: (symbol, over) => {
+                    if (symbol.forms.length > 1)
+                        popup.show(symbol, over, false);
+                }
+            }
+            PaletteIndex {
+                id: index
+
+                y: note.y + (note.visible ? note.height + 8 : 2)
+                width: parent.width
+                height: visible ? implicitHeight : 0
+                visible: !root.strip && !body.all
+                groups: symbols.groups
+                marked: symbols.presentGroups
+                narrow: root.narrow
+                current: body.looking ? -1 : body.group
+                onJumped: at => {
+                    field.clear();
+                    body.jumpTo(at);
+                }
+            }
+
+            // The group whose heading is at the top, or the one asked for while
+            // the end of the list keeps it from getting there.
+            property int group: 0
+            property int asked: -1
+
+            function jumpTo(at: int) {
+                const section = sections.itemAt(at);
+                if (!section)
+                    return;
+                asked = at;
+                flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
+                                                      sections.parent.y + section.y));
+                group = at;
+            }
+            function spy() {
+                if (asked >= 0) {
+                    group = asked;
+                    return;
+                }
+                let at = 0;
+                for (let i = 0; i < sections.count; ++i) {
+                    const section = sections.itemAt(i);
+                    if (section && section.y + sections.parent.y <= flick.contentY + 30)
+                        at = i;
+                }
+                if (flick.contentHeight > flick.height && flick.atYEnd)
+                    at = sections.count - 1;
+                group = at;
+            }
+
+            // ---- The symbols --------------------------------------------------
             Flickable {
                 id: flick
 
-                anchors.top: parent.top
-                anchors.topMargin: 4
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                contentWidth: width
-                contentHeight: groupsFrame.implicitHeight + 20
-                boundsBehavior: Flickable.StopAtBounds
+                objectName: "symbolList"
+                x: 10
+                y: index.visible ? index.y + index.height : head.y + head.height + 6
+                width: parent.width - x
+                height: info.y - y
+                visible: !root.strip && (!body.all || body.looking)
+                contentHeight: list.height + 24
                 clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: Scroll { id: bar }
+                onContentYChanged: body.spy()
+                onContentHeightChanged: Qt.callLater(body.spy)
+                onMovementStarted: body.asked = -1
 
-                ScrollBar.vertical: Scroll {}
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: event => {
+                        body.asked = -1;
+                        event.accepted = false;
+                    }
+                }
 
-                Column {
-                    id: groupsFrame
+                Item {
+                    id: list
 
-                    x: 12
-                    y: 4
-                    width: Math.max(120, flick.width - 24)
-                    spacing: 8
+                    width: flick.width - 10
+                    height: found.active ? found.height + 8 : browse.height
 
-                    Label {
+                    Loader {
+                        id: found
+
+                        y: 8
                         width: parent.width
-                        visible: !root.hasCaret
-                        text: qsTr("Click a measure in the score to place the caret.")
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                        wrapMode: Text.Wrap
+                        active: body.looking
+                        sourceComponent: PaletteResults {
+                            panel: symbols
+                            text: field.text
+                            keyOf: body.keyOf
+                            onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, false)
+                            onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
+                            onPassed: body.leave()
+                            onReached: row => {
+                                if (row.y < flick.contentY)
+                                    flick.contentY = row.y;
+                                else if (row.y + row.height + 16 > flick.contentY + flick.height)
+                                    flick.contentY = row.y + row.height + 16 - flick.height;
+                            }
+                        }
+                        onLoaded: flick.contentY = 0
                     }
 
                     Column {
-                        id: groups
+                        id: browse
 
                         width: parent.width
-                        spacing: 8
-                        // Tools for the caret: dimmed while there is none.
-                        enabled: root.hasCaret
-                        opacity: enabled ? 1.0 : 0.38
+                        visible: !body.looking
 
-                        Group {
-                            objectName: "expressionGroup"
-                            headerObjectName: "expressionGroupHeader"
-                            summaryObjectName: "expressionGroupSummary"
-                            primary: true
-                            divided: false
-                            title: qsTr("Expression")
-                            summary: root.expressionSummary
-                            marked: root.expressionMarked
+                        // Pinned and used lately.
+                        Column {
+                            id: quick
 
-                            Group {
-                                divided: false
-                                title: qsTr("Note effects")
+                            readonly property var six: symbols.quick.slice(0, 6)
 
-                                Tiles {
-                                    Repeater {
-                                        model: root.editor.effectCount
+                            width: parent.width
+                            visible: six.length > 0
+                            topPadding: 10
+                            spacing: 4
 
-                                        delegate: Tile {
-                                            id: keyedTile
+                            PlainLabel {
+                                x: 2
+                                text: symbols.pinned.length > 0
+                                      ? qsTranslate("EffectsPalette", "Pinned and used lately")
+                                      : qsTranslate("EffectsPalette", "Used lately")
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Font.DemiBold
+                                color: Theme.ink
+                            }
+                            Row {
+                                spacing: 4
 
-                                            required property int index
-                                            readonly property var drawn: root.keyed[index]
-                                            readonly property string key: root.editor.effectKey(index)
+                                Repeater {
+                                    model: quick.six
 
-                                            // Techniques of strings show only on a fretted staff.
-                                            visible: root.editor.caretFretted
-                                                     || !root.editor.effectNeedsStrings(index)
-                                            active: (root.editor.caretEffects & (1 << index)) !== 0
-                                            tip: qsTr("%1 (%2)").arg(root.editor.effectName(index)).arg(key)
-                                            onClicked: root.editor.toggleEffect(index)
+                                    AbstractButton {
+                                        id: recent
 
-                                            contentItem: Item {
-                                                Icon {
-                                                    anchors.centerIn: parent
-                                                    visible: keyedTile.drawn.path !== undefined
-                                                    path: keyedTile.drawn.path ?? ""
-                                                    color: keyedTile.ink
-                                                }
-                                                Label {
-                                                    anchors.centerIn: parent
-                                                    anchors.verticalCenterOffset: 2
-                                                    visible: keyedTile.drawn.label !== undefined
-                                                    text: keyedTile.drawn.label ?? ""
-                                                    font.pixelSize: 10
-                                                    font.weight: Font.Bold
-                                                    color: keyedTile.ink
-                                                }
-                                                MusicSymbol {
-                                                    anchors.centerIn: parent
-                                                    visible: keyedTile.drawn.symbol !== undefined
-                                                    symbol: keyedTile.drawn.symbol ?? ""
-                                                    size: keyedTile.drawn.size ?? 24
-                                                    color: keyedTile.ink
-                                                }
-                                                // The key that does the same, when it is a letter: a comma or
-                                                // a quote in a corner is a speck, and the tooltip names it.
-                                                Label {
-                                                    anchors.right: parent.right
-                                                    anchors.top: parent.top
-                                                    anchors.rightMargin: 3
-                                                    visible: /^[A-Za-z0-9]$/.test(keyedTile.key)
-                                                    text: keyedTile.key
-                                                    font.pixelSize: 10
-                                                    font.weight: Font.DemiBold
-                                                    color: keyedTile.active ? Theme.accentInk : Theme.inkSoft
-                                                }
+                                        required property PanelSymbolState modelData
+                                        readonly property bool active: modelData.form.length > 0
+
+                                        objectName: "quick-" + modelData.id
+                                        width: (quick.width - 20) / 6
+                                        height: Theme.scaled(36)
+                                        focusPolicy: Qt.TabFocus
+                                        hoverEnabled: true
+                                        opacity: modelData.refusal.length > 0 ? 0.45 : 1
+                                        Accessible.role: modelData.action ? Accessible.Button
+                                                                          : Accessible.CheckBox
+                                        Accessible.name: modelData.title
+                                        Accessible.checked: active
+                                        Keys.onReturnPressed: clicked()
+                                        Keys.onEnterPressed: clicked()
+                                        onClicked: body.choose(modelData, modelData.shown, 0, false)
+                                        onHoveredChanged: hovered ? body.rest(recent, modelData, modelData.shown, 0, "")
+                                                                  : body.leave()
+                                        onVisualFocusChanged: visualFocus
+                                                              ? body.rest(recent, modelData, modelData.shown, 0, "")
+                                                              : body.leave()
+
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        TapHandler {
+                                            acceptedButtons: Qt.RightButton
+                                            enabled: recent.modelData.forms.length > 1
+                                            onTapped: popup.show(recent.modelData, recent, false)
+                                        }
+
+                                        background: Rectangle {
+                                            radius: Theme.radiusSmall
+                                            color: recent.active ? Qt.alpha(Theme.accentInk, 0.15)
+                                                                 : recent.hovered ? Theme.hover : "transparent"
+                                            border.width: recent.visualFocus ? 2 : recent.active ? 0 : 1
+                                            border.color: recent.visualFocus ? Theme.accentInk : Theme.line
+
+                                            Rectangle {
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 4
+                                                y: 4
+                                                width: 5
+                                                height: 5
+                                                radius: 2.5
+                                                visible: symbols.pinned.indexOf(recent.modelData.id) >= 0
+                                                color: Theme.inkSoft
                                             }
                                         }
-                                    }
-                                    Gap {}
-                                    SymbolTile {
-                                        objectName: "raisePitchTile"
-                                        symbol: "\uE262"
-                                        size: 20
-                                        enabled: root.editor.caretPitched || root.document.hasSelection
-                                        tip: qsTr("Raise a semitone (sharp)")
-                                        keys: KeyNames.native("Alt+Up")
-                                        Accessible.role: Accessible.Button
-                                        onClicked: root.document.hasSelection
-                                                   ? root.document.transposeSelection(1)
-                                                   : root.editor.shiftPitch(1)
-                                    }
-                                    SymbolTile {
-                                        objectName: "lowerPitchTile"
-                                        symbol: "\uE260"
-                                        size: 20
-                                        enabled: root.editor.caretPitched || root.document.hasSelection
-                                        tip: qsTr("Lower a semitone (flat)")
-                                        keys: KeyNames.native("Alt+Down")
-                                        Accessible.role: Accessible.Button
-                                        onClicked: root.document.hasSelection
-                                                   ? root.document.transposeSelection(-1)
-                                                   : root.editor.shiftPitch(-1)
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Bend")
-                                visible: root.editor.caretFretted
-                                summary: root.editor.caretBendForm > 0
-                                         ? root.editor.bendName(root.editor.caretBendForm, root.editor.caretBendCents)
-                                         : ""
-                                marked: root.editor.caretBendForm > 0
-
-                                // The bend's form, then how far it goes.
-                                Tiles {
-                                    BendForm {
-                                        form: 1
-                                        tip: qsTr("Bend")
-                                        path: Icons.bend
-                                    }
-                                    BendForm {
-                                        form: 2
-                                        tip: qsTr("Bend and release")
-                                        path: Icons.bendRelease
-                                    }
-                                    BendForm {
-                                        form: 3
-                                        tip: qsTr("Pre-bend")
-                                        path: Icons.prebend
-                                    }
-                                    BendForm {
-                                        form: 4
-                                        tip: qsTr("Pre-bend and release")
-                                        path: Icons.prebendRelease
-                                    }
-                                }
-                                Tiles {
-                                    Repeater {
-                                        model: [50, 100, 200, 300, 400]
-
-                                        delegate: BendAmount {
-                                            required property int modelData
-
-                                            cents: modelData
-                                        }
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Slide")
-                                visible: root.editor.caretFretted
-                                summary: {
-                                    const parts = [];
-                                    if (root.editor.caretSlideIn > 0)
-                                        parts.push(root.editor.slideInName(root.editor.caretSlideIn));
-                                    if (root.editor.caretSlideOut > 0)
-                                        parts.push(root.editor.slideOutName(root.editor.caretSlideOut));
-                                    return parts.join(" · ");
-                                }
-                                marked: root.editor.caretSlideIn > 0 || root.editor.caretSlideOut > 0
-
-                                // How the caret's notes slide in, then out (ADR-0058).
-                                Tiles {
-                                    IconTile {
-                                        tip: root.editor.slideInName(1)
-                                        path: Icons.slideInBelow
-                                        active: root.editor.caretSlideIn === 1
-                                        onClicked: root.editor.setSlideIn(active ? 0 : 1)
-                                    }
-                                    IconTile {
-                                        tip: root.editor.slideInName(2)
-                                        path: Icons.slideInAbove
-                                        active: root.editor.caretSlideIn === 2
-                                        onClicked: root.editor.setSlideIn(active ? 0 : 2)
-                                    }
-                                    IconTile {
-                                        tip: root.editor.slideOutName(1)
-                                        path: Icons.slide
-                                        active: root.editor.caretSlideOut === 1
-                                        onClicked: root.editor.setSlideOut(active ? 0 : 1)
-                                    }
-                                    IconTile {
-                                        tip: root.editor.slideOutName(2)
-                                        path: Icons.slideLegato
-                                        active: root.editor.caretSlideOut === 2
-                                        onClicked: root.editor.setSlideOut(active ? 0 : 2)
-                                    }
-                                    IconTile {
-                                        tip: root.editor.slideOutName(3)
-                                        path: Icons.slideOutDown
-                                        active: root.editor.caretSlideOut === 3
-                                        onClicked: root.editor.setSlideOut(active ? 0 : 3)
-                                    }
-                                    IconTile {
-                                        tip: root.editor.slideOutName(4)
-                                        path: Icons.slideOutUp
-                                        active: root.editor.caretSlideOut === 4
-                                        onClicked: root.editor.setSlideOut(active ? 0 : 4)
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Harmonic")
-                                open: false
-                                visible: root.editor.caretFretted
-                                summary: root.harmonicSummary
-                                marked: root.editor.caretHarmonic !== 0
-
-                                // The harmonic's kind, lettered as the score letters it.
-                                Tiles {
-                                    Repeater {
-                                        model: ["N.H.", "A.H.", "P.H.", "T.H.", "S.H."]
-
-                                        delegate: LabelTile {
-                                            required property int index
-                                            required property string modelData
-
-                                            tip: root.editor.harmonicName(index + 1)
-                                            label: modelData
-                                            active: root.editor.caretHarmonic === index + 1
-                                            onClicked: root.editor.setHarmonic(active ? 0 : index + 1)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Vibrato, accent and ornaments")
-
-                                // The vibrato's width, the accent's strength and the fingers.
-                                Tiles {
-                                    IconTile {
-                                        tip: qsTr("Slight vibrato")
-                                        path: Icons.vibrato
-                                        active: root.editor.caretVibrato === 1
-                                        onClicked: root.editor.setVibrato(active ? 0 : 1)
-                                    }
-                                    IconTile {
-                                        tip: qsTr("Wide vibrato")
-                                        path: Icons.vibratoWide
-                                        active: root.editor.caretVibrato === 2
-                                        onClicked: root.editor.setVibrato(active ? 0 : 2)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Accent")
-                                        symbol: "\uE4A0"
-                                        size: 36
-                                        active: root.editor.caretAccent === 1
-                                        onClicked: root.editor.setAccent(active ? 0 : 1)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Marcato")
-                                        symbol: "\uE4AC"
-                                        size: 36
-                                        active: root.editor.caretAccent === 2
-                                        onClicked: root.editor.setAccent(active ? 0 : 2)
-                                    }
-                                    // The finger that plays the caret's notes: each click the
-                                    // next one, then none. On a fretted staff 1 is the index
-                                    // and T the thumb, which comes last (ADR-0093).
-                                    LabelTile {
-                                        tip: qsTr("Fingering: again for the next finger")
-                                        label: root.editor.caretFingeringLabel
-                                        active: root.editor.caretFingering !== 0
-                                        onClicked: root.editor.nextFingering()
-                                    }
-                                    // The finger that plucks them on a fretted staff: p, i, m,
-                                    // a, c, then none.
-                                    LabelTile {
-                                        visible: root.editor.caretFretted
-                                        tip: qsTr("Plucking finger: again for the next one")
-                                        label: root.editor.caretPluckLabel
-                                        active: root.editor.caretPluck !== 0
-                                        onClicked: root.editor.nextPluck()
-                                    }
-                                }
-                                Tiles {
-                                    // To the next step of the key (ADR-0090).
-                                    SymbolTile {
-                                        tip: qsTr("Trill")
-                                        symbol: "\uE566"
-                                        size: 28
-                                        active: root.editor.caretTrill !== 0
-                                        onClicked: root.editor.toggleTrill()
-                                    }
-                                    // Mordents and turns, numbered as core::Ornament (ADR-0091).
-                                    SymbolTile {
-                                        tip: qsTr("Mordent")
-                                        symbol: "\uE56D"
-                                        size: 28
-                                        active: root.editor.caretOrnament === 1
-                                        onClicked: root.editor.setOrnament(active ? 0 : 1)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Upper mordent")
-                                        symbol: "\uE56C"
-                                        size: 28
-                                        active: root.editor.caretOrnament === 2
-                                        onClicked: root.editor.setOrnament(active ? 0 : 2)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Turn")
-                                        symbol: "\uE567"
-                                        size: 28
-                                        active: root.editor.caretOrnament === 3
-                                        onClicked: root.editor.setOrnament(active ? 0 : 3)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Inverted turn")
-                                        symbol: "\uE568"
-                                        size: 28
-                                        active: root.editor.caretOrnament === 4
-                                        onClicked: root.editor.setOrnament(active ? 0 : 4)
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Dynamics")
-                                summary: root.hasCaret ? root.editor.dynamicName(root.editor.caretDynamic) : ""
-
-                                // From the caret's notes to the next change (ADR-0047).
-                                Tiles {
-                                    Repeater {
-                                        model: ["", "", "", "", "",
-                                            "", "", ""]
-
-                                        delegate: DynamicKind {
-                                            required property int index
-                                            required property string modelData
-
-                                            dynamic: index
-                                            symbol: modelData
-                                        }
-                                    }
-                                    // The caret's beat under a hairpin (ADR-0078).
-                                    IconTile {
-                                        tip: qsTr("Crescendo")
-                                        path: Icons.crescendo
-                                        active: root.editor.caretHairpin === 1
-                                        onClicked: root.editor.setHairpin(active ? 0 : 1)
-                                    }
-                                    IconTile {
-                                        tip: qsTr("Diminuendo")
-                                        path: Icons.diminuendo
-                                        active: root.editor.caretHairpin === 2
-                                        onClicked: root.editor.setHairpin(active ? 0 : 2)
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Phrasing and lines")
-                                open: false
-                                summary: root.phrasingSummary
-                                marked: root.editor.caretSlur || root.editor.caretGraceNotes > 0
-                                        || root.editor.caretFermata !== 0 || root.editor.caretOttava !== 0
-                                        || root.editor.caretPedal !== 0 || root.editor.caretBreath !== 0
-
-                                Tiles {
-                                    // The caret's beat slurred to the next (ADR-0086).
-                                    IconTile {
-                                        tip: qsTr("Slur to the next note")
-                                        path: Icons.slur
-                                        active: root.editor.caretSlur
-                                        onClicked: root.editor.setSlur(!active)
-                                    }
-                                    // A small slashed note leading into the caret's beat (ADR-0079).
-                                    IconTile {
-                                        tip: qsTr("Grace note")
-                                        path: Icons.graceNote
-                                        active: root.editor.caretGraceNotes > 0
-                                        onClicked: root.editor.toggleGraceNote()
-                                    }
-                                    Gap {}
-                                    // The caret's beat held under a fermata, numbered as
-                                    // core::Fermata: short, normal and long (ADR-0085).
-                                    SymbolTile {
-                                        tip: qsTr("Short fermata")
-                                        symbol: "\uE4C4"
-                                        size: 28
-                                        active: root.editor.caretFermata === 1
-                                        onClicked: root.editor.setFermata(active ? 0 : 1)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Fermata")
-                                        symbol: "\uE4C0"
-                                        size: 28
-                                        active: root.editor.caretFermata === 2
-                                        onClicked: root.editor.setFermata(active ? 0 : 2)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Long fermata")
-                                        symbol: "\uE4C6"
-                                        size: 28
-                                        active: root.editor.caretFermata === 3
-                                        onClicked: root.editor.setFermata(active ? 0 : 3)
-                                    }
-                                }
-                                Tiles {
-                                    // The caret's beat under an octave line, numbered as
-                                    // core::Ottava: a second click makes 8va 15ma and 8vb
-                                    // 15mb, a third takes the line off (ADR-0089).
-                                    SymbolTile {
-                                        tip: qsTr("Octave line up: 8va, again for 15ma")
-                                        symbol: "\uE511"
-                                        size: 22
-                                        badge: root.editor.caretOttava === 1 ? "8"
-                                               : root.editor.caretOttava === 3 ? "15" : ""
-                                        active: root.editor.caretOttava === 1 || root.editor.caretOttava === 3
-                                        onClicked: root.editor.setOttava(root.editor.caretOttava === 1
-                                                                           ? 3 : (active ? 0 : 1))
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Octave line down: 8vb, again for 15mb")
-                                        symbol: "\uE51C"
-                                        size: 22
-                                        badge: root.editor.caretOttava === 2 ? "8"
-                                               : root.editor.caretOttava === 4 ? "15" : ""
-                                        active: root.editor.caretOttava === 2 || root.editor.caretOttava === 4
-                                        onClicked: root.editor.setOttava(root.editor.caretOttava === 2
-                                                                           ? 4 : (active ? 0 : 2))
-                                    }
-                                    // The sustain pedal under the caret's beat, numbered as
-                                    // core::Pedal: down, a second click changes it there, a
-                                    // third lifts it (ADR-0092).
-                                    SymbolTile {
-                                        tip: qsTr("Sustain pedal: again to change it")
-                                        symbol: "\uE650"
-                                        size: 18
-                                        badge: root.editor.caretPedal === 1 ? "↓"
-                                               : root.editor.caretPedal === 2 ? "↕" : ""
-                                        active: root.editor.caretPedal !== 0
-                                        onClicked: root.editor.setPedal((root.editor.caretPedal + 1) % 3)
-                                    }
-                                    // A break after the caret's beat, numbered as core::Breath:
-                                    // a breath mark, a second click a caesura, a third none
-                                    // (ADR-0095).
-                                    SymbolTile {
-                                        tip: qsTr("Breath mark: again for a caesura")
-                                        symbol: root.editor.caretBreath === 2 ? "\uE4D1" : "\uE4CE"
-                                        size: root.editor.caretBreath === 2 ? 24 : 44
-                                        active: root.editor.caretBreath !== 0
-                                        onClicked: root.editor.setBreath((root.editor.caretBreath + 1) % 3)
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Beat")
-
-                                // The beat's strum, pick stroke and tremolo picking.
-                                Tiles {
-                                    IconTile {
-                                        tip: root.editor.caretFretted ? qsTr("Strum down") : qsTr("Roll upwards")
-                                        path: Icons.strumDown
-                                        active: root.editor.caretStrum === 1
-                                        onClicked: root.editor.setStrum(active ? 0 : 1)
-                                    }
-                                    IconTile {
-                                        tip: root.editor.caretFretted ? qsTr("Strum up") : qsTr("Roll downwards")
-                                        path: Icons.strumUp
-                                        active: root.editor.caretStrum === 2
-                                        onClicked: root.editor.setStrum(active ? 0 : 2)
-                                    }
-                                    Gap {}
-                                    SymbolTile {
-                                        tip: qsTr("Down stroke")
-                                        symbol: "\uE610"
-                                        size: 32
-                                        active: root.editor.caretPickStroke === 1
-                                        onClicked: root.editor.setPickStroke(active ? 0 : 1)
-                                    }
-                                    SymbolTile {
-                                        tip: qsTr("Up stroke")
-                                        symbol: "\uE612"
-                                        size: 30
-                                        active: root.editor.caretPickStroke === 2
-                                        onClicked: root.editor.setPickStroke(active ? 0 : 2)
-                                    }
-                                }
-                                Tiles {
-                                    IconTile {
-                                        tip: qsTr("Tremolo picking in eighths")
-                                        path: Icons.tremolo8
-                                        active: root.editor.caretTremolo === 8
-                                        onClicked: root.editor.setTremolo(active ? 0 : 8)
-                                    }
-                                    IconTile {
-                                        tip: qsTr("Tremolo picking in sixteenths")
-                                        path: Icons.tremolo16
-                                        active: root.editor.caretTremolo === 16
-                                        onClicked: root.editor.setTremolo(active ? 0 : 16)
-                                    }
-                                    IconTile {
-                                        tip: qsTr("Tremolo picking in thirty-seconds")
-                                        path: Icons.tremolo32
-                                        active: root.editor.caretTremolo === 32
-                                        onClicked: root.editor.setTremolo(active ? 0 : 32)
-                                    }
-                                    Gap {
-                                        visible: root.editor.caretFretted
-                                    }
-                                    // Tapping, slap and pop (ADR-0060), lettered as the
-                                    // score writes them; techniques of strings.
-                                    Repeater {
-                                        model: ["T", "S", "P"]
-
-                                        delegate: LabelTile {
-                                            required property int index
-                                            required property string modelData
-
-                                            tip: root.editor.bassTechniqueName(index + 1)
-                                            label: modelData
-                                            visible: root.editor.caretFretted
-                                            active: root.editor.caretBassTechnique === index + 1
-                                            onClicked: root.editor.setBassTechnique(active ? 0 : index + 1)
-                                        }
-                                    }
-                                    Gap {
-                                        visible: root.editor.caretFretted
-                                    }
-                                    // The wah pedal put open or closed, written "o" and "+"
-                                    // (ADR-0429); numbered as core::Wah.
-                                    Repeater {
-                                        model: [qsTr("Wah open"), qsTr("Wah closed")]
-
-                                        delegate: LabelTile {
-                                            required property int index
-                                            required property string modelData
-
-                                            tip: modelData
-                                            label: index === 0 ? "o" : "+"
-                                            visible: root.editor.caretFretted
-                                            active: root.editor.caretWah === index + 1
-                                            onClicked: root.editor.setWah(active ? 0 : index + 1)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Group {
-                                title: qsTr("Whammy bar")
-                                open: false
-                                // A guitar's, so only on a fretted staff.
-                                visible: root.editor.caretFretted
-                                summary: root.whammySummary
-                                marked: root.editor.caretWhammyCents < 0 && root.editor.caretWhammyForm > 0
-
-                                // The whammy bar's form, then how deep it dives.
-                                Tiles {
-                                    WhammyForm {
-                                        form: 1
-                                        path: Icons.whammyDive
-                                    }
-                                    WhammyForm {
-                                        form: 2
-                                        path: Icons.whammyDip
-                                    }
-                                    WhammyForm {
-                                        form: 3
-                                        path: Icons.whammyPredive
-                                    }
-                                    WhammyForm {
-                                        form: 4
-                                        path: Icons.whammyPrediveRelease
-                                    }
-                                }
-                                Tiles {
-                                    Repeater {
-                                        model: [-100, -200, -300, -400, -600]
-
-                                        delegate: WhammyAmount {
-                                            required property int modelData
-
-                                            cents: modelData
+                                        contentItem: Item {
+                                            PaletteSign {
+                                                anchors.centerIn: parent
+                                                sign: recent.modelData.formSign(recent.modelData.shown)
+                                                color: recent.active ? Theme.accentInk : Theme.ink
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        Group {
-                            objectName: "measureGroup"
-                            headerObjectName: "measureGroupHeader"
-                            summaryObjectName: "measureGroupSummary"
-                            primary: true
-                            title: qsTr("Measure and structure")
-                            summary: root.measureSummary
-                            marked: root.measureMarked
+                        Column {
+                            width: parent.width
 
-                            Tiles {
-                                IconTile {
-                                    objectName: "measurePopupTile"
-                                    path: Icons.measure
-                                    tip: qsTr("Measure: signatures, repeats, clef, tuning, tempo, swing")
-                                    keys: KeyMap.labels["edit.measure"] ?? ""
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.measureRequested()
-                                }
-                                LabelTile {
-                                    objectName: "measureInsertBeforeTile"
-                                    bold: false
-                                    label: qsTr("+ Before")
-                                    tip: qsTranslate("MeasurePopup", "An empty measure before this one")
-                                    keys: KeyMap.labels["edit.insertMeasure"] ?? ""
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.document.insertMeasure(false)
-                                }
-                                LabelTile {
-                                    objectName: "measureInsertAfterTile"
-                                    bold: false
-                                    label: qsTr("+ After")
-                                    tip: qsTranslate("MeasurePopup", "Insert after")
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.document.insertMeasure(true)
-                                }
-                                IconTile {
-                                    objectName: "measureDeleteTile"
-                                    path: Icons.trash
-                                    enabled: root.document.measureCount > 1
-                                    tip: qsTranslate("MeasurePopup", "Delete this measure from every track")
-                                    keys: KeyMap.labels["edit.deleteMeasure"] ?? ""
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.document.removeMeasure()
-                                }
-                            }
+                            Repeater {
+                                id: sections
 
-                            Tiles {
-                                LabelTile {
-                                    objectName: "measureRepeatStartTile"
-                                    label: "|:"
-                                    tip: qsTr("Repeat start")
-                                    active: root.document.caretRepeats.start === true
-                                    onClicked: root.document.setRepeats(root.document.caretMeasure, {
-                                                                            start: !active
-                                                                        })
-                                }
-                                LabelTile {
-                                    objectName: "measureRepeatEndTile"
-                                    label: ":|"
-                                    tip: qsTr("Repeat end")
-                                    active: (root.document.caretRepeats.times ?? 0) >= 2
-                                    onClicked: root.document.setRepeats(root.document.caretMeasure, {
-                                                                            times: active ? 0 : 2
-                                                                        })
-                                }
-                                LabelTile {
-                                    objectName: "measureDoubleBarTile"
-                                    label: "||"
-                                    tip: qsTr("Double barline")
-                                    active: root.document.caretRepeats.doubleBar === true
-                                    onClicked: root.document.setRepeats(root.document.caretMeasure, {
-                                                                            doubleBar: !active
-                                                                        })
-                                }
-                                SymbolTile {
-                                    objectName: "measureRepeatTile"
-                                    symbol: root.editor.caretRepeat === 2 ? "\uE501" : "\uE500"
-                                    size: 22
-                                    badge: root.editor.caretRepeat > 0 ? String(root.editor.caretRepeat) : ""
-                                    tip: qsTr("Repeat previous measure: again for two measures")
-                                    active: root.editor.caretRepeat > 0
-                                    onClicked: root.editor.setMeasureRepeat((root.editor.caretRepeat + 1) % 3)
-                                }
-                            }
+                                model: body.all ? [] : symbols.groups
 
-                            Tiles {
-                                IconTile {
-                                    objectName: "measureSystemBreakTile"
-                                    path: Icons.systemBreak
-                                    enabled: root.document.caretMeasure > 0
-                                    active: root.document.caretMeasure > 0
-                                            && root.document.caretBreak === ScoreDocument.System
-                                    tip: qsTranslate("Main", "Start a system here")
-                                    keys: KeyMap.labels["layout.systemBreak"] ?? ""
-                                    onClicked: root.document.setCaretBreak(active ? ScoreDocument.Auto
-                                                                                  : ScoreDocument.System)
-                                }
-                                IconTile {
-                                    objectName: "measurePageBreakTile"
-                                    path: Icons.pageBreak
-                                    enabled: root.document.caretMeasure > 0
-                                    active: root.document.caretMeasure > 0
-                                            && root.document.caretBreak === ScoreDocument.Page
-                                    tip: qsTranslate("Main", "Start a page here")
-                                    keys: KeyMap.labels["layout.pageBreak"] ?? ""
-                                    onClicked: root.document.setCaretBreak(active ? ScoreDocument.Auto
-                                                                                  : ScoreDocument.Page)
-                                }
-                                IconTile {
-                                    objectName: "measureKeepWithTile"
-                                    path: Icons.keepWith
-                                    enabled: root.document.caretMeasure > 0
-                                    active: root.document.caretMeasure > 0
-                                            && root.document.caretBreak === ScoreDocument.Keep
-                                    tip: qsTranslate("Main", "Keep with the measure before")
-                                    keys: KeyMap.labels["layout.keepWithBefore"] ?? ""
-                                    onClicked: root.document.setCaretBreak(active ? ScoreDocument.Auto
-                                                                                  : ScoreDocument.Keep)
-                                }
-                                Gap {}
-                                IconTile {
-                                    objectName: "measureTextTile"
-                                    path: Icons.text
-                                    active: root.editor.caretText.length > 0
-                                    tip: qsTranslate("EntryBar", "Text")
-                                    keys: KeyMap.labels["edit.text"] ?? ""
-                                    onClicked: root.textRequested()
-                                }
-                                IconTile {
-                                    objectName: "measureLyricsTile"
-                                    path: Icons.lyrics
-                                    tip: qsTranslate("EntryBar", "Lyrics")
-                                    keys: KeyMap.labels["edit.lyrics"] ?? ""
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.lyricsRequested()
-                                }
-                            }
+                                PaletteSection {
+                                    required property var modelData
 
-                            Tiles {
-                                LabelTile {
-                                    objectName: "measureStructureTile"
-                                    bold: false
-                                    label: qsTr("Signatures, endings & jumps…")
-                                    tip: qsTr("Open measure controls for signatures, endings, jumps, clef, tuning, tempo and swing")
-                                    keys: KeyMap.labels["edit.measure"] ?? ""
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.measureRequested()
+                                    width: browse.width
+                                    panel: symbols
+                                    editor: root.editor
+                                    group: modelData
+                                    scrolled: flick.contentY - (parent?.y ?? 0)
+                                    sight: flick.height
+                                    rows: symbols.view === "list"
+                                    narrow: root.narrow
+                                    columns: rows ? (root.width >= Theme.scaled(440) ? 2 : 1)
+                                                  : Math.max(2, Math.min(5, Math.floor((root.width - 27)
+                                                                                       / Theme.scaled(97))))
+                                    unfolded: body.unfolded
+                                    onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, amount > 0)
+                                    onUnfold: (symbol, over) => body.unfold(symbol, over)
+                                    onMenuRequested: (symbol, over) => body.unfold(symbol, over)
+                                    onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
+                                    onPassed: body.leave()
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // All at a glance.
+            Loader {
+                id: overview
+
+                x: 8
+                y: head.y + head.height + 7
+                width: parent.width - 16
+                height: parent.height - y
+                active: body.all && !root.strip
+                visible: active && !body.looking
+                sourceComponent: PaletteOverview {
+                    panel: symbols
+                    narrow: root.narrow
+                    onChosen: (symbol, form, amount, over) => body.chooseHere(symbol, form, amount, over)
+                    onUnfold: (symbol, over) => popup.show(symbol, over, false)
+                    onRested: (over, symbol, form, amount, text) => body.rest(over, symbol, form, amount, text)
+                    onPassed: body.leave()
+                }
+
+                Rectangle {
+                    x: -8
+                    width: parent.width + 16
+                    height: 1
+                    color: Theme.line
+                }
+            }
+
+            // ---- What it is ---------------------------------------------------
+            PaletteInfo {
+                id: info
+
+                objectName: "symbolInfo"
+                y: visible ? parent.height - height : parent.height
+                width: parent.width
+                height: visible ? implicitHeight : 0
+                visible: !root.strip && !body.all
+                panel: symbols
+                symbol: body.shown
+                form: body.shownForm
+                amount: body.shownAmount
+                key: body.keyOf(body.shown)
+                narrow: root.narrow
+            }
+
+            // The name of a sign, where there is no room for it, once the
+            // pointer rests on it.
+            Rectangle {
+                id: tip
+
+                readonly property Item over: (body.all && !body.looking) || root.strip ? body.restingOn : null
+                readonly property string why: over && body.resting.symbol
+                                              ? symbols.refusal(body.resting.symbol.id, body.resting.form) : ""
+                readonly property point at: over ? over.mapToItem(body, 0, 0) : Qt.point(0, 0)
+
+                objectName: "symbolTip"
+                visible: over !== null && body.restingText.length > 0
+                parent: root.strip ? root.Overlay.overlay ?? body : body
+                z: 5
+                width: Math.min(words.implicitWidth, Theme.scaled(230)) + 16
+                height: words.implicitHeight + 6
+                x: over ? Math.max(6, Math.min(body.width - width - 6, at.x + (over.width - width) / 2)) : 0
+                y: over ? (at.y + over.height + 5 + height > body.height - 4 ? at.y - height - 5
+                                                                             : at.y + over.height + 5) : 0
+                radius: Theme.radiusSmall
+                color: Theme.ink
+                Accessible.ignored: true
+
+                Column {
+                    id: words
+
+                    x: 8
+                    y: 3
+                    width: tip.width - 16
+
+                    PlainLabel {
+                        text: body.restingText
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.bar
+                    }
+                    PlainLabel {
+                        width: Math.min(implicitWidth, Theme.scaled(230))
+                        visible: tip.why.length > 0
+                        text: tip.why
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.Wrap
+                        opacity: 0.8
+                        color: Theme.bar
+                    }
+                }
+            }
+
+            PalettePopup {
+                id: popup
+
+                objectName: "symbolForms"
+                parent: root.Overlay.overlay ?? body
+                panel: symbols
+                onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, true)
+                onRested: (symbol, form, amount) => body.show(symbol, form, amount)
             }
         }
     }

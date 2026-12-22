@@ -78,19 +78,6 @@ constexpr std::array kDrumPieceNames{
     Translation{"Hi-hat pedal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hi-hat pedal")},
 };
 
-// A pitch with music signs and its octave: "C♯4", "B♭3".
-QString pitchName(const core::Pitch& pitch) {
-    constexpr std::string_view kLetters = "CDEFGAB";
-    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
-    for (int i = 0; i < pitch.alter(); ++i) {
-        text += QChar(0x266F);
-    }
-    for (int i = 0; i > pitch.alter(); --i) {
-        text += QChar(0x266D);
-    }
-    return text + QString::number(pitch.octave());
-}
-
 } // namespace
 
 CaretEditor::CaretEditor(QObject* parent) : QObject(parent) {}
@@ -155,7 +142,7 @@ QString CaretEditor::caretStatus() const {
     }
     QStringList names;
     for (const core::Pitch& pitch : pitchesAtCaret()) {
-        names.append(pitchName(pitch));
+        names.append(pitchText(pitch));
     }
     if (!names.isEmpty() && caretPitched()) {
         parts.append(names.join(QLatin1Char(' ')));
@@ -332,6 +319,18 @@ bool CaretEditor::caretPitched() const {
 
 bool CaretEditor::caretOnDrums() const {
     return editedSong() != nullptr && onDrumStaff(edited(), where());
+}
+
+QString CaretEditor::pitchText(const core::Pitch& pitch) {
+    constexpr std::string_view kLetters = "CDEFGAB";
+    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
+    for (int i = 0; i < pitch.alter(); ++i) {
+        text += QChar(0x266F);
+    }
+    for (int i = 0; i > pitch.alter(); --i) {
+        text += QChar(0x266D);
+    }
+    return text + QString::number(pitch.octave());
 }
 
 QString CaretEditor::laneName(int lane) {

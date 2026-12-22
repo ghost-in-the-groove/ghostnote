@@ -31,6 +31,12 @@ writes songs.
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
 - Read a score as one continuous page from its first line: the title, the artist and the authors
   share a line on screen. Printed pages keep their heading.
+- Find any symbol in the panel at the left by its name, its sign or what it does. Each is drawn
+  as the score writes it, says what it does, and says why it cannot go on a note or what it
+  would replace.
+- See the symbols on cards, in a list or all at a glance, those of your instrument alone. Pin
+  the ones you use, and close the panel down to a strip with them.
+- Draw a bend or a whammy bar dive as a curve over the note.
 - Choose how each guitar symbol is drawn and its colour in Settings > Score > Symbols: pictures
   of each drawing, eight palettes and your own. Exported PDFs take the same.
 - Right-click a guitar symbol, or press the menu key on its note, to change it on that note,

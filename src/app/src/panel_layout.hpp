@@ -182,6 +182,8 @@ public:
     }};
     /// The least and the most width kept for a panel at the left or the right.
     static constexpr int kNarrowest = 200;
+    /// The least of the note effects, which close down to a strip (ADR-0477).
+    static constexpr int kStrip = 48;
     static constexpr int kWidest = 1600;
 
     explicit PanelLayout(QObject* parent = nullptr);

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <string_view>
 #include <utility>
 
 namespace ghostnote::app {
@@ -42,8 +43,11 @@ QRect arrayRect(const QJsonValue& value) {
     return rect.width() > 0 && rect.height() > 0 ? rect : QRect();
 }
 
-int keptWidth(int width) {
-    return width <= 0 ? 0 : std::clamp(width, PanelLayout::kNarrowest, PanelLayout::kWidest);
+int keptWidth(std::size_t panel, int width) {
+    const bool strip = std::string_view(PanelLayout::kPanels[panel].name) == "note-effects";
+    return width <= 0 ? 0
+                      : std::clamp(width, strip ? PanelLayout::kStrip : PanelLayout::kNarrowest,
+                                   PanelLayout::kWidest);
 }
 
 } // namespace
@@ -361,7 +365,7 @@ void PanelLayout::setPanelOpen(std::size_t panel, bool open) {
 }
 
 void PanelLayout::setWidth(std::size_t panel, int width) {
-    panels_[panel].width = keptWidth(width);
+    panels_[panel].width = keptWidth(panel, width);
     publish();
 }
 
@@ -471,7 +475,7 @@ void PanelLayout::setState(const QString& text) {
     const QJsonObject panels = root.value(kPanelsKey).toObject();
     for (std::size_t at = 0; at < kPanels.size(); ++at) {
         const QJsonObject object = panels.value(QString::fromLatin1(kPanels[at].name)).toObject();
-        panels_[at].width = keptWidth(object.value(kWidth).toInt());
+        panels_[at].width = keptWidth(at, object.value(kWidth).toInt());
         panels_[at].windowGeometry = arrayRect(object.value(kGeometry));
     }
     if (combined) {

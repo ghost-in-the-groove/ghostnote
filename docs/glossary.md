@@ -31,6 +31,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | fila de técnicas | technique row | `Row`, `TechniqueRows` | Marks of one kind over a tablature, or over a standard staff alone, on one baseline; rows share a height where their marks do not meet (ADR-0476) |
 | dibujo de un símbolo | symbol drawing | `SymbolDrawings`, `kSymbolChoices` | One of the ways a symbol can be drawn, such as a vibrato as a wave of its string or over the staff; a preference of the reader, not part of the song (ADR-0476) |
 | color de un símbolo | symbol colour | `SymbolColours`, `SymbolKind` | The ink of one of the twelve symbols that take one of their own, that of the notes unless chosen; a preference of the reader (ADR-0476) |
+| símbolo | symbol | `Symbol`, `SymbolEntry` | What the panel beside the score puts on a note, a beat or a measure: a technique, an articulation, a dynamic, a repeat sign (ADR-0477) |
+| forma (de un símbolo) | form | `SymbolForm` | One of the ways to write a symbol: a bend's “bend and release”, a harmonic's “pinch” (ADR-0477) |
 | paleta de símbolos | symbol palette | `SymbolPalette`, `kSymbolPalettes` | A colour for each symbol, ready or kept by the reader under a name (ADR-0476) |
 | clave | clef | `Clef` | A staff's clef; a measure can change it until the next change, `Staff::clefAt()` (ADR-0087) |
 | compás (unidad) | measure | `Measure` | Not "bar"; one staff's content |

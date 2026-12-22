@@ -78,10 +78,13 @@ add_library(ghostnote_app_view STATIC
   src/song_states.cpp
   src/song_template_chooser.cpp
   src/song_template_chooser.hpp
+  src/symbol_catalogue.cpp
+  src/symbol_catalogue.hpp
   src/symbol_preferences.cpp
   src/symbol_preferences.hpp
   src/symbol_sample.cpp
   src/symbol_sample.hpp
+  src/symbol_table.hpp
   src/tempo_map_model.cpp
   src/text_readings.cpp
   src/themes.cpp
@@ -197,6 +200,22 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EntryGroup.qml
     qml/DynamicPicker.qml
     qml/EffectsPalette.qml
+    qml/CurveEditor.qml
+    qml/PaletteCard.qml
+    qml/PaletteDynamics.qml
+    qml/PaletteForms.qml
+    qml/PaletteIndex.qml
+    qml/PaletteInfo.qml
+    qml/PaletteKey.qml
+    qml/PaletteLit.qml
+    qml/PaletteNote.qml
+    qml/PaletteOverview.qml
+    qml/PalettePicture.qml
+    qml/PalettePopup.qml
+    qml/PaletteResults.qml
+    qml/PaletteSection.qml
+    qml/PaletteSign.qml
+    qml/PaletteStrip.qml
     qml/CommandPalette.qml
     qml/CommandRow.qml
     qml/KeyCap.qml
@@ -545,6 +564,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_page.cpp
     src/dynamics_lane_item.hpp
     src/dynamics_lane_item.cpp
+    src/panel_sample.hpp
+    src/panel_sample.cpp
+    src/symbol_panel.hpp
+    src/symbol_panel.cpp
     src/symbol_sample_item.hpp
     src/symbol_sample_item.cpp
     src/instrument_view_item.hpp

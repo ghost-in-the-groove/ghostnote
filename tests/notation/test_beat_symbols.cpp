@@ -246,9 +246,9 @@ TEST_CASE("Beat symbols: what joins two notes stops at the line of a strum betwe
     };
     const BeatEffects strummed{.strum = Strum::Down};
     const struct {
-        BeatEffects beat;
-        NoteEffects first;
-        NoteEffects second;
+        BeatEffects beat{};
+        NoteEffects first{};
+        NoteEffects second{};
     } cases[] = {
         {.first = {.vibrato = ghostnote::core::Vibrato::Wide}},
         {.first = {.letRing = true}},

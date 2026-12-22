@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "score_document.hpp"
+#include <QObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QString>
 #include <QVariant>
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 
 using ghostnote::app::ScoreDocument;
 

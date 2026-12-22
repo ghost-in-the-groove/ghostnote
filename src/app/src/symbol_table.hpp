@@ -122,6 +122,11 @@ constexpr std::array kWhammyForms{
                QT_TRANSLATE_NOOP("EffectsPalette", "Starts low and comes up to its place."),
                QT_TRANSLATE_NOOP("EffectsPalette", "tremolo arm bar whammy before up"),
                "i:whammyPrediveRelease"},
+    SymbolForm{
+        "vibrato", QT_TRANSLATE_NOOP("EffectsPalette", "Whammy bar vibrato"),
+        QT_TRANSLATE_NOOP("EffectsPalette", "The bar goes up and down while the note sounds."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "tremolo arm bar whammy shake waver"),
+        "p:M2 6h4M4 6v4M2 15q2.5-5 5 0t5 0 5 0 5 0"},
     SymbolForm{"custom", QT_TRANSLATE_NOOP("EffectsPalette", "Whammy bar of your own"),
                QT_TRANSLATE_NOOP("EffectsPalette", "Goes down and back as you draw it."),
                QT_TRANSLATE_NOOP("EffectsPalette", "tremolo arm bar whammy curve custom draw"),
@@ -260,6 +265,29 @@ constexpr std::array kDiminuendoForms{
                QT_TRANSLATE_NOOP("EffectsPalette", "Softer and softer."),
                QT_TRANSLATE_NOOP("EffectsPalette", "softer decrescendo hairpin >"), "i:diminuendo"},
 };
+constexpr std::array kFadeForms{
+    SymbolForm{
+        "in", QT_TRANSLATE_NOOP("EffectsPalette", "Fade in"),
+        QT_TRANSLATE_NOOP("EffectsPalette", "The note comes out of nothing, with no attack."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "volume swell violin appear"), "g:E843"},
+    SymbolForm{"out", QT_TRANSLATE_NOOP("EffectsPalette", "Fade out"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "It sounds and dies away little by little."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "volume disappear"), "g:E844"},
+    SymbolForm{"swell", QT_TRANSLATE_NOOP("EffectsPalette", "Volume swell"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "It comes out of nothing, grows and dies away."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "fade volume up down"), "g:E845"},
+};
+constexpr std::array kStressForms{
+    SymbolForm{"sf", QT_TRANSLATE_NOOP("EffectsPalette", "Sforzando (sf)"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "A strong accent, on this note alone."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "loud accent"), "g:E536"},
+    SymbolForm{"sfz", QT_TRANSLATE_NOOP("EffectsPalette", "Sforzando (sfz)"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "Like sf, and drier still."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "sforzato loud accent"), "g:E539"},
+    SymbolForm{"fp", QT_TRANSLATE_NOOP("EffectsPalette", "Fortepiano (fp)"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "A loud attack that falls to soft at once."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "loud soft accent"), "g:E534"},
+};
 constexpr std::array kPickStrokeForms{
     SymbolForm{"down", QT_TRANSLATE_NOOP("EffectsPalette", "Down stroke"),
                QT_TRANSLATE_NOOP("EffectsPalette", "The pick strikes towards the floor."),
@@ -292,6 +320,33 @@ constexpr std::array kArpeggioForms{
                QT_TRANSLATE_NOOP("EffectsPalette", "arpeggio rolled chord wavy spread down"),
                "p:M7.5 2.5q-3.4 2 0 4t0 4 0 4M4 15l3.5 5.5L11 15zM15 6h7M15 12h7M15 18h7"},
 };
+constexpr std::array kRasgueadoForms{
+    SymbolForm{
+        "on", QT_TRANSLATE_NOOP("EffectsPalette", "Rasgueado"),
+        QT_TRANSLATE_NOOP("EffectsPalette",
+                          "The fingers open one after another over the strings, as in flamenco."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "rasg flamenco fan fingers strum"), "e:r"},
+};
+constexpr std::array kPickScrapeForms{
+    SymbolForm{"down", QT_TRANSLATE_NOOP("EffectsPalette", "Scrape downwards"),
+               QT_TRANSLATE_NOOP(
+                   "EffectsPalette",
+                   "The edge of the pick scratches the wound strings towards the low notes."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "pick scratch slide edge"),
+               "p:M3 6l3 .5 0 3 3 .5 0 3 3 .5 0 3 3 .5 0 3 3 .5"},
+    SymbolForm{"up", QT_TRANSLATE_NOOP("EffectsPalette", "Scrape upwards"),
+               QT_TRANSLATE_NOOP(
+                   "EffectsPalette",
+                   "The edge of the pick scratches the wound strings towards the high notes."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "pick scratch slide edge"),
+               "p:M3 18l3-.5 0-3 3-.5 0-3 3-.5 0-3 3-.5 0-3 3-.5"},
+};
+constexpr std::array kGolpeForms{
+    SymbolForm{
+        "on", QT_TRANSLATE_NOOP("EffectsPalette", "Golpe on the top"),
+        QT_TRANSLATE_NOOP("EffectsPalette", "A tap on the top of the guitar, with the note."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "percussion flamenco tap body hit *"), "g:E842"},
+};
 constexpr std::array kTremoloForms{
     SymbolForm{
         "8", QT_TRANSLATE_NOOP("EffectsPalette", "Tremolo picking in eighths"),
@@ -310,6 +365,11 @@ constexpr std::array kTapForms{
     SymbolForm{"on", QT_TRANSLATE_NOOP("EffectsPalette", "Tapping"),
                QT_TRANSLATE_NOOP("EffectsPalette", "The picking hand taps the string on the fret."),
                QT_TRANSLATE_NOOP("EffectsPalette", "tap t right hand"), "l:T"},
+    SymbolForm{"left", QT_TRANSLATE_NOOP("EffectsPalette", "Left-hand tapping"),
+               QT_TRANSLATE_NOOP("EffectsPalette",
+                                 "The hand on the frets strikes the string and nothing picks it."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "tap hammer-on from nowhere fretting"),
+               "g:E840"},
 };
 constexpr std::array kSlapForms{
     SymbolForm{"on", QT_TRANSLATE_NOOP("EffectsPalette", "Slap"),
@@ -583,6 +643,22 @@ constexpr std::array kCymbalForms{
                QT_TRANSLATE_NOOP("EffectsPalette", "mute grab stop crash"),
                "p:M5 12h14M12 5v14M7 7l10 10M17 7L7 17"},
 };
+constexpr std::array kStickingForms{
+    SymbolForm{"right", QT_TRANSLATE_NOOP("EffectsPalette", "Right hand (R)"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "The right hand plays this stroke."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "sticking stick right"), "l:R"},
+    SymbolForm{"left", QT_TRANSLATE_NOOP("EffectsPalette", "Left hand (L)"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "The left hand plays this stroke."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "sticking stick left"), "l:L"},
+};
+constexpr std::array kPizzicatoForms{
+    SymbolForm{"pizzicato", QT_TRANSLATE_NOOP("EffectsPalette", "Pizzicato"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "The finger plucks the string, from here on."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "pizz pluck finger"), "e:pizz"},
+    SymbolForm{"arco", QT_TRANSLATE_NOOP("EffectsPalette", "With the bow"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "Back to playing with the bow."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "arco bowed"), "e:arco"},
+};
 constexpr std::array kBendAmounts{50, 100, 200, 300, 400};
 constexpr std::array kWhammyAmounts{100, 200, 300, 400, 600};
 
@@ -738,6 +814,16 @@ constexpr std::array kSymbols{
                 .name = QT_TRANSLATE_NOOP("EffectsPalette", "Diminuendo"),
                 .scope = SymbolScope::Beat,
                 .forms = kDiminuendoForms},
+    SymbolEntry{.symbol = Symbol::Fade,
+                .id = "fade",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Volume in the note"),
+                .scope = SymbolScope::Beat,
+                .forms = kFadeForms},
+    SymbolEntry{.symbol = Symbol::Stress,
+                .id = "stress",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Sudden stress"),
+                .scope = SymbolScope::Beat,
+                .forms = kStressForms},
     SymbolEntry{.symbol = Symbol::PickStroke,
                 .id = "pick-stroke",
                 .name = QT_TRANSLATE_NOOP("EffectsPalette", "Pick stroke"),
@@ -753,6 +839,21 @@ constexpr std::array kSymbols{
                 .name = QT_TRANSLATE_NOOP("EffectsPalette", "Arpeggio"),
                 .scope = SymbolScope::Beat,
                 .forms = kArpeggioForms},
+    SymbolEntry{.symbol = Symbol::Rasgueado,
+                .id = "rasgueado",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Rasgueado"),
+                .scope = SymbolScope::Beat,
+                .forms = kRasgueadoForms},
+    SymbolEntry{.symbol = Symbol::PickScrape,
+                .id = "pick-scrape",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Pick scrape"),
+                .scope = SymbolScope::Beat,
+                .forms = kPickScrapeForms},
+    SymbolEntry{.symbol = Symbol::Golpe,
+                .id = "golpe",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Golpe on the top"),
+                .scope = SymbolScope::Beat,
+                .forms = kGolpeForms},
     SymbolEntry{.symbol = Symbol::Tremolo,
                 .id = "tremolo",
                 .name = QT_TRANSLATE_NOOP("EffectsPalette", "Tremolo picking"),
@@ -929,6 +1030,16 @@ constexpr std::array kSymbols{
                 .name = QT_TRANSLATE_NOOP("EffectsPalette", "Cymbal stroke"),
                 .scope = SymbolScope::Note,
                 .forms = kCymbalForms},
+    SymbolEntry{.symbol = Symbol::Sticking,
+                .id = "sticking",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Hand"),
+                .scope = SymbolScope::Note,
+                .forms = kStickingForms},
+    SymbolEntry{.symbol = Symbol::Pizzicato,
+                .id = "pizzicato",
+                .name = QT_TRANSLATE_NOOP("EffectsPalette", "Pizzicato and bow"),
+                .scope = SymbolScope::Beat,
+                .forms = kPizzicatoForms},
 };
 
 // What some players call a symbol, and the forms it has for them.
@@ -1019,6 +1130,10 @@ constexpr std::array kCalled8{
         "32", QT_TRANSLATE_NOOP("EffectsPalette", "Roll in thirty-seconds"),
         QT_TRANSLATE_NOOP("EffectsPalette", "Repeats the stroke: eight times a quarter note."),
         QT_TRANSLATE_NOOP("EffectsPalette", "repeat fast 1/32"), "i:tremolo32"},
+    SymbolForm{
+        "buzz", QT_TRANSLATE_NOOP("EffectsPalette", "Buzz roll"),
+        QT_TRANSLATE_NOOP("EffectsPalette", "The sticks bounce and the strokes are not counted."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "press z bounce"), "g:E22A"},
 };
 constexpr std::array kCalled9{
     SymbolForm{"32", QT_TRANSLATE_NOOP("EffectsPalette", "Flutter-tongue"),
@@ -1132,9 +1247,11 @@ constexpr std::array kGuitarSound{Symbol::PalmMute, Symbol::DeadNote, Symbol::Le
 constexpr std::array kGuitarAccent{Symbol::Accent, Symbol::Marcato, Symbol::Staccato,
                                    Symbol::Staccatissimo, Symbol::Tenuto};
 constexpr std::array kGuitarPause{Symbol::Fermata, Symbol::Breath, Symbol::Caesura};
-constexpr std::array kGuitarVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
-constexpr std::array kGuitarPick{Symbol::PickStroke, Symbol::Strum, Symbol::Tremolo,
-                                 Symbol::Tap,        Symbol::Slap,  Symbol::Pop};
+constexpr std::array kGuitarVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                   Symbol::Fade, Symbol::Stress};
+constexpr std::array kGuitarPick{
+    Symbol::PickStroke, Symbol::Strum, Symbol::Arpeggio, Symbol::Tremolo, Symbol::Rasgueado,
+    Symbol::PickScrape, Symbol::Tap,   Symbol::Slap,     Symbol::Pop,     Symbol::Golpe};
 constexpr std::array kGuitarOrnament{Symbol::Grace,        Symbol::Trill, Symbol::Mordent,
                                      Symbol::UpperMordent, Symbol::Turn,  Symbol::InvertedTurn};
 constexpr std::array kGuitarNotes{Symbol::Text,   Symbol::Lyrics,    Symbol::Chord,
@@ -1173,8 +1290,9 @@ constexpr std::array kGuitarRows{
     "/palm-mute dead-note let-ring ghost|harmonic|wah",
     "/accent marcato|staccato staccatissimo tenuto!fermata|breath caesura",
     "/dynamic|crescendo diminuendo",
-    "/pick-stroke|strum|tremolo",
-    "tap slap pop",
+    "fade|stress",
+    "/pick-stroke|strum|arpeggio|tremolo|rasgueado",
+    "pick-scrape|tap slap pop|golpe",
     "/grace|trill|mordent upper-mordent|turn inverted-turn",
     "/text lyrics chord|ottava",
     "fingering|pluck",
@@ -1188,14 +1306,15 @@ constexpr std::array kGuitarRecent{Symbol::PalmMute, Symbol::Vibrato, Symbol::Be
 constexpr std::array kBassJoin{Symbol::Tie,     Symbol::Legato,   Symbol::Slide,
                                Symbol::SlideIn, Symbol::SlideOut, Symbol::Slur};
 constexpr std::array kBassPitch{Symbol::Bend, Symbol::Vibrato};
-constexpr std::array kBassPick{Symbol::Tap, Symbol::Slap, Symbol::Pop, Symbol::PickStroke,
-                               Symbol::Tremolo};
+constexpr std::array kBassPick{Symbol::Tap,        Symbol::Slap,    Symbol::Pop,
+                               Symbol::PickStroke, Symbol::Tremolo, Symbol::PickScrape};
 constexpr std::array kBassSound{Symbol::PalmMute, Symbol::DeadNote, Symbol::LetRing,
                                 Symbol::Ghost,    Symbol::Harmonic, Symbol::Wah};
 constexpr std::array kBassAccent{Symbol::Accent, Symbol::Marcato, Symbol::Staccato,
                                  Symbol::Staccatissimo, Symbol::Tenuto};
 constexpr std::array kBassPause{Symbol::Fermata, Symbol::Breath, Symbol::Caesura};
-constexpr std::array kBassVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
+constexpr std::array kBassVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                 Symbol::Stress};
 constexpr std::array kBassOrnament{Symbol::Grace,        Symbol::Trill, Symbol::Mordent,
                                    Symbol::UpperMordent, Symbol::Turn,  Symbol::InvertedTurn};
 constexpr std::array kBassNotes{Symbol::Text,   Symbol::Lyrics,    Symbol::Chord,
@@ -1231,16 +1350,18 @@ constexpr std::array kBassRows{
     "tie legato|slide|slide-in|slide-out|slur|semitone",
     "/bend|vibrato",
     "bend$",
-    "/tap slap pop|pick-stroke|tremolo",
+    "/tap slap pop|pick-stroke|tremolo|pick-scrape",
     "/palm-mute dead-note let-ring ghost|harmonic|wah",
     "/accent marcato|staccato staccatissimo tenuto!fermata|breath caesura",
     "/dynamic|crescendo diminuendo",
+    "stress",
     "/grace|trill|mordent upper-mordent|turn inverted-turn",
     "/text lyrics chord|ottava",
     "fingering|pluck",
     "/measure section|repeat-start repeat-end double-barline|ending|simile",
     "sign jump>|measure-before measure-after remove-measure|system-break page-break keep-with"};
-constexpr std::array<Symbol, 2> kBassRare{Symbol::Whammy, Symbol::Strum};
+constexpr std::array<Symbol, 6> kBassRare{Symbol::Whammy,    Symbol::Strum, Symbol::Arpeggio,
+                                          Symbol::Rasgueado, Symbol::Golpe, Symbol::Fade};
 constexpr std::array kBassRecent{Symbol::Slap, Symbol::Pop, Symbol::Legato, Symbol::PalmMute};
 
 // Keys
@@ -1250,7 +1371,8 @@ constexpr std::array kKeysPick{Symbol::Arpeggio, Symbol::Tremolo};
 constexpr std::array kKeysAccent{Symbol::Accent, Symbol::Marcato, Symbol::Staccato,
                                  Symbol::Staccatissimo, Symbol::Tenuto};
 constexpr std::array kKeysPause{Symbol::Fermata, Symbol::Breath, Symbol::Caesura};
-constexpr std::array kKeysVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
+constexpr std::array kKeysVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                 Symbol::Stress};
 constexpr std::array kKeysOrnament{Symbol::Grace,        Symbol::Trill, Symbol::Mordent,
                                    Symbol::UpperMordent, Symbol::Turn,  Symbol::InvertedTurn};
 constexpr std::array kKeysNotes{Symbol::Text, Symbol::Lyrics, Symbol::Chord, Symbol::Fingering};
@@ -1285,6 +1407,7 @@ constexpr std::array kKeysRows{
     "/arpeggio|tremolo",
     "/accent marcato|staccato staccatissimo tenuto!fermata|breath caesura",
     "/dynamic|crescendo diminuendo",
+    "stress",
     "/grace|trill|mordent upper-mordent|turn inverted-turn",
     "/text lyrics chord|fingering",
     "/measure section|repeat-start repeat-end double-barline|ending|simile",
@@ -1294,12 +1417,13 @@ constexpr std::array kKeysRecent{Symbol::Arpeggio, Symbol::Pedal, Symbol::Stacca
 
 // Bowed
 constexpr std::array kBowedJoin{Symbol::Tie, Symbol::Slur, Symbol::Slide};
-constexpr std::array kBowedPick{Symbol::PickStroke, Symbol::Tremolo};
+constexpr std::array kBowedPick{Symbol::PickStroke, Symbol::Pizzicato, Symbol::Tremolo};
 constexpr std::array kBowedPitch{Symbol::Vibrato};
 constexpr std::array kBowedAccent{Symbol::Accent, Symbol::Marcato, Symbol::Staccato,
                                   Symbol::Staccatissimo, Symbol::Tenuto};
 constexpr std::array kBowedPause{Symbol::Fermata, Symbol::Breath, Symbol::Caesura};
-constexpr std::array kBowedVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
+constexpr std::array kBowedVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                  Symbol::Stress};
 constexpr std::array kBowedOrnament{Symbol::Grace,        Symbol::Trill, Symbol::Mordent,
                                     Symbol::UpperMordent, Symbol::Turn,  Symbol::InvertedTurn};
 constexpr std::array kBowedNotes{Symbol::Text, Symbol::Ottava, Symbol::Fingering};
@@ -1312,7 +1436,7 @@ constexpr std::array kBowedGroups{
     SymbolGroup{"join", QT_TRANSLATE_NOOP("EffectsPalette", "Join"),
                 QT_TRANSLATE_NOOP("EffectsPalette", "Joining notes"), kBowedJoin},
     SymbolGroup{"pick", QT_TRANSLATE_NOOP("EffectsPalette", "Bow"),
-                QT_TRANSLATE_NOOP("EffectsPalette", "Bow strokes"), kBowedPick},
+                QT_TRANSLATE_NOOP("EffectsPalette", "Bow and pizzicato"), kBowedPick},
     SymbolGroup{"pitch", QT_TRANSLATE_NOOP("EffectsPalette", "Vibrato"),
                 QT_TRANSLATE_NOOP("EffectsPalette", "Vibrato"), kBowedPitch},
     SymbolGroup{"accent", QT_TRANSLATE_NOOP("EffectsPalette", "Accents"),
@@ -1330,16 +1454,18 @@ constexpr std::array kBowedGroups{
 };
 constexpr std::array kBowedRows{
     "tie|slur|slide|semitone",
-    "/pick-stroke|tremolo",
+    "/pick-stroke|pizzicato|tremolo",
     "/vibrato",
     "/accent marcato|staccato staccatissimo tenuto!fermata|breath caesura",
     "/dynamic|crescendo diminuendo",
+    "stress",
     "/grace|trill|mordent upper-mordent|turn inverted-turn",
     "/text|ottava|fingering",
     "/measure section|repeat-start repeat-end double-barline|ending|simile",
     "sign jump>|measure-before measure-after remove-measure|system-break page-break keep-with"};
 constexpr std::array<Symbol, 0> kBowedRare{};
-constexpr std::array kBowedRecent{Symbol::PickStroke, Symbol::Vibrato, Symbol::Slur, Symbol::Trill};
+constexpr std::array kBowedRecent{Symbol::PickStroke, Symbol::Pizzicato, Symbol::Vibrato,
+                                  Symbol::Slur};
 
 // Wind
 constexpr std::array kWindJoin{Symbol::Tie, Symbol::Slur, Symbol::Slide, Symbol::SlideIn,
@@ -1348,7 +1474,8 @@ constexpr std::array kWindPitch{Symbol::Vibrato, Symbol::Tremolo};
 constexpr std::array kWindAccent{Symbol::Accent, Symbol::Marcato, Symbol::Staccato,
                                  Symbol::Staccatissimo, Symbol::Tenuto};
 constexpr std::array kWindPause{Symbol::Breath, Symbol::Caesura, Symbol::Fermata};
-constexpr std::array kWindVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
+constexpr std::array kWindVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                 Symbol::Stress};
 constexpr std::array kWindOrnament{Symbol::Grace,        Symbol::Trill, Symbol::Mordent,
                                    Symbol::UpperMordent, Symbol::Turn,  Symbol::InvertedTurn};
 constexpr std::array kWindNotes{Symbol::Text, Symbol::Chord, Symbol::Ottava};
@@ -1380,6 +1507,7 @@ constexpr std::array kWindRows{
     "/vibrato|tremolo",
     "/accent marcato|staccato staccatissimo tenuto!breath caesura|fermata",
     "/dynamic|crescendo diminuendo",
+    "stress",
     "/grace|trill|mordent upper-mordent|turn inverted-turn",
     "/text chord|ottava",
     "/measure section|repeat-start repeat-end double-barline|ending|simile",
@@ -1394,7 +1522,8 @@ constexpr std::array kVoicePitch{Symbol::Vibrato};
 constexpr std::array kVoiceAccent{Symbol::Accent, Symbol::Marcato, Symbol::Staccato,
                                   Symbol::Staccatissimo, Symbol::Tenuto};
 constexpr std::array kVoicePause{Symbol::Breath, Symbol::Caesura, Symbol::Fermata};
-constexpr std::array kVoiceVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
+constexpr std::array kVoiceVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                  Symbol::Stress};
 constexpr std::array kVoiceOrnament{Symbol::Grace,        Symbol::Trill, Symbol::Mordent,
                                     Symbol::UpperMordent, Symbol::Turn,  Symbol::InvertedTurn};
 constexpr std::array kVoiceNotes{Symbol::Lyrics, Symbol::Text, Symbol::Chord};
@@ -1426,6 +1555,7 @@ constexpr std::array kVoiceRows{
     "/vibrato",
     "/accent marcato|staccato staccatissimo tenuto!breath caesura|fermata",
     "/dynamic|crescendo diminuendo",
+    "stress",
     "/grace|trill|mordent upper-mordent|turn inverted-turn",
     "/lyrics text chord",
     "/measure section|repeat-start repeat-end double-barline|ending|simile",
@@ -1434,12 +1564,13 @@ constexpr std::array<Symbol, 0> kVoiceRare{};
 constexpr std::array kVoiceRecent{Symbol::Breath, Symbol::Slide, Symbol::Vibrato, Symbol::SlideIn};
 
 // Drums
-constexpr std::array kDrumsPick{Symbol::HiHat, Symbol::Snare, Symbol::Cymbal};
+constexpr std::array kDrumsPick{Symbol::HiHat, Symbol::Snare, Symbol::Cymbal, Symbol::Sticking};
 constexpr std::array kDrumsOrnament{Symbol::Grace, Symbol::Tremolo};
 constexpr std::array kDrumsAccent{Symbol::Accent, Symbol::Marcato, Symbol::Ghost};
 constexpr std::array kDrumsSound{Symbol::LetRing};
 constexpr std::array kDrumsPause{Symbol::Fermata, Symbol::Breath, Symbol::Caesura};
-constexpr std::array kDrumsVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo};
+constexpr std::array kDrumsVolume{Symbol::Dynamic, Symbol::Crescendo, Symbol::Diminuendo,
+                                  Symbol::Stress};
 constexpr std::array kDrumsNotes{Symbol::Text};
 constexpr std::array kDrumsMeasure{
     Symbol::Measure,       Symbol::Section,       Symbol::RepeatStart,  Symbol::RepeatEnd,
@@ -1465,11 +1596,12 @@ constexpr std::array kDrumsGroups{
                 QT_TRANSLATE_NOOP("EffectsPalette", "Measure and structure"), kDrumsMeasure},
 };
 constexpr std::array kDrumsRows{
-    "hi-hat|snare|cymbal",
+    "hi-hat|snare|cymbal|sticking",
     "/grace|tremolo",
     "/accent marcato ghost!let-ring",
     "/fermata|breath caesura",
     "/dynamic|crescendo diminuendo",
+    "stress",
     "/text",
     "/measure section|repeat-start repeat-end double-barline|ending|simile",
     "sign jump>|measure-before measure-after remove-measure|system-break page-break keep-with"};

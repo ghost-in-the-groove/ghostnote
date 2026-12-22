@@ -97,7 +97,9 @@ QString strokeName(const BeatEffects& beat) {
         return NoteSymbols::tr("Pick stroke");
     }
     if (beat.strum != core::Strum::None) {
-        return NoteSymbols::tr("Strum");
+        return beat.strumStyle == core::StrumStyle::Arpeggio    ? NoteSymbols::tr("Arpeggio")
+               : beat.strumStyle == core::StrumStyle::Rasgueado ? NoteSymbols::tr("Rasgueado")
+                                                                : NoteSymbols::tr("Strum");
     }
     if (beat.tremoloPicking) {
         return NoteSymbols::tr("Tremolo picking");
@@ -109,8 +111,25 @@ QString strokeName(const BeatEffects& beat) {
         return NoteSymbols::tr("Slap");
     case core::BassTechnique::Pop:
         return NoteSymbols::tr("Pop");
+    case core::BassTechnique::LeftTap:
+        return NoteSymbols::tr("Left-hand tapping");
     case core::BassTechnique::None:
         break;
+    }
+    if (beat.pickScrape != core::PickScrape::None) {
+        return NoteSymbols::tr("Pick scrape");
+    }
+    if (beat.golpe) {
+        return NoteSymbols::tr("Golpe");
+    }
+    if (beat.fade != core::Fade::None) {
+        return NoteSymbols::tr("Volume in the note");
+    }
+    if (beat.buzzRoll) {
+        return NoteSymbols::tr("Buzz roll");
+    }
+    if (beat.pizzicato != core::Pizzicato::None) {
+        return NoteSymbols::tr("Pizzicato and arco");
     }
     return NoteSymbols::tr("Wah pedal");
 }
@@ -405,7 +424,42 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
                  core::PickStroke::Up);
         }
         if (beat.strum != core::Strum::None) {
-            both(tr("Strum"), &BeatEffects::strum, core::Strum::Down, core::Strum::Up);
+            both(beat.strumStyle == core::StrumStyle::Brush ? tr("Strum") : strokeName(beat),
+                 &BeatEffects::strum, core::Strum::Down, core::Strum::Up);
+            Group& group = groups.emplace_back();
+            group.name = tr("How");
+            for (const auto& [kind, name] :
+                 {std::pair{core::StrumStyle::Brush, tr("At once")},
+                  std::pair{core::StrumStyle::Arpeggio, tr("String by string")},
+                  std::pair{core::StrumStyle::Rasgueado, tr("Rasgueado")}}) {
+                group.choices.push_back({.name = name,
+                                         .on = beat.strumStyle == kind,
+                                         .make = ofBeat(&BeatEffects::strumStyle, kind)});
+            }
+        }
+        if (beat.pickScrape != core::PickScrape::None) {
+            both(tr("Pick scrape"), &BeatEffects::pickScrape, core::PickScrape::Down,
+                 core::PickScrape::Up);
+        }
+        if (beat.fade != core::Fade::None) {
+            Group& group = groups.emplace_back();
+            group.name = tr("Volume in the note");
+            for (const auto& [kind, name] : {std::pair{core::Fade::In, tr("Fade in")},
+                                             std::pair{core::Fade::Out, tr("Fade out")},
+                                             std::pair{core::Fade::Swell, tr("Swell")}}) {
+                group.choices.push_back({.name = name,
+                                         .on = beat.fade == kind,
+                                         .make = ofBeat(&BeatEffects::fade, kind)});
+            }
+        }
+        if (beat.pizzicato != core::Pizzicato::None) {
+            Group& group = groups.emplace_back();
+            for (const auto& [kind, name] : {std::pair{core::Pizzicato::Pizzicato, tr("Pizzicato")},
+                                             std::pair{core::Pizzicato::Arco, tr("Arco")}}) {
+                group.choices.push_back({.name = name,
+                                         .on = beat.pizzicato == kind,
+                                         .make = ofBeat(&BeatEffects::pizzicato, kind)});
+            }
         }
         if (beat.tremoloPicking) {
             Group& group = groups.emplace_back();
@@ -421,6 +475,8 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         if (beat.bassTechnique != core::BassTechnique::None) {
             Group& group = groups.emplace_back();
             for (const auto& [kind, name] : {std::pair{core::BassTechnique::Tap, tr("Tapping")},
+                                             std::pair{core::BassTechnique::LeftTap,
+                                                       tr("Left-hand tapping")},
                                              std::pair{core::BassTechnique::Slap, tr("Slap")},
                                              std::pair{core::BassTechnique::Pop, tr("Pop")}}) {
                 group.choices.push_back({.name = name,

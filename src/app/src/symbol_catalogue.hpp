@@ -48,9 +48,14 @@ enum class Symbol : std::uint8_t {
     Dynamic,
     Crescendo,
     Diminuendo,
+    Fade,
+    Stress,
     PickStroke,
     Strum,
     Arpeggio,
+    Rasgueado,
+    PickScrape,
+    Golpe,
     Tremolo,
     Tap,
     Slap,
@@ -86,8 +91,10 @@ enum class Symbol : std::uint8_t {
     HiHat,
     Snare,
     Cymbal,
+    Sticking,
+    Pizzicato,
 };
-inline constexpr std::size_t kSymbolCount = static_cast<std::size_t>(Symbol::Cymbal) + 1;
+inline constexpr std::size_t kSymbolCount = static_cast<std::size_t>(Symbol::Pizzicato) + 1;
 
 /// Who plays the track: what the panel offers, how it groups it and what it
 /// calls it follow from this.
@@ -190,6 +197,21 @@ public:
     [[nodiscard]] core::BendCurve curve(Symbol symbol, std::string_view form, int amount) const;
     /// Puts a bend or a whammy bar drawn by hand on, as put() does its forms.
     [[nodiscard]] core::Entry putCurve(Symbol symbol, const core::BendCurve& curve) const;
+    /// When the notes of the caret's chord sound.
+    struct Spread {
+        bool on = false;       ///< whether the chord is spread at all
+        bool lowFirst = true;  ///< from the low notes to the high ones
+        int ticks = 0;         ///< from the first note to the last, 480 a quarter
+        int before = 0;        ///< the per cent of them before the beat
+        int most = 0;          ///< the ticks there is room for
+        std::vector<const core::Note*> notes{}; ///< as the strings lie, the high ones first
+    };
+    /// How the chord is spread or, when it is not, how `form` of `symbol`, a
+    /// strum, an arpeggio or a rasgueado, would do it. Nothing without a chord.
+    [[nodiscard]] std::optional<Spread> spread(Symbol symbol, std::string_view form) const;
+    /// Spreads the chord in `timing`, as it is or as `form` of `symbol` does.
+    [[nodiscard]] core::Entry putSpread(Symbol symbol, std::string_view form,
+                                        core::StrumTiming timing) const;
     /// Takes `symbol` off; nothing changes when it is not there.
     [[nodiscard]] core::Entry remove(Symbol symbol) const;
 
@@ -213,6 +235,16 @@ private:
     // `edit` once what `symbol` replaces is off.
     [[nodiscard]] core::Entry
     replacing(Symbol symbol, const std::function<core::Entry(const CaretSymbols&)>& edit) const;
+    struct StrumWay {
+        core::Strum way = core::Strum::None;
+        core::StrumStyle style = core::StrumStyle::Brush;
+    };
+    // The strum of the beat or, without one, the one `form` of `symbol` is.
+    [[nodiscard]] StrumWay strumOr(Symbol symbol, std::string_view form) const;
+    // Whether the beat's chord is spread in the way of `style`.
+    [[nodiscard]] bool strummed(core::StrumStyle style) const;
+    // The whammy bar as a curve or as a vibrato, never both.
+    [[nodiscard]] core::Entry changeBar(const core::BendCurve& curve, core::Vibrato vibrato) const;
     [[nodiscard]] core::Entry changeMeasure(Symbol symbol, std::string_view form) const;
 
     const core::Song& song_;

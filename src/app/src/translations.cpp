@@ -150,6 +150,8 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change fingering")},
     Translation{names::kChangePluckingFinger,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change plucking finger")},
+    Translation{names::kChangeSticking,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change sticking")},
     Translation{names::kChangeHarmonic,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change harmonic")},
     Translation{names::kChangeBeatEffects,

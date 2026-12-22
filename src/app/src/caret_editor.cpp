@@ -207,9 +207,62 @@ QString CaretEditor::caretStatus() const {
     if (fx.pluck != core::Finger::None) {
         parts.append(tr("Plucked with %1").arg(latin(core::pluckText(fx.pluck))));
     }
+    if (fx.sticking != core::Sticking::None) {
+        parts.append(fx.sticking == core::Sticking::Right ? tr("Right hand") : tr("Left hand"));
+    }
     // Then the beat's own effects.
-    if (const int strum = caretStrum(); strum != 0) {
-        parts.append(strum == 1 ? tr("Strum down") : tr("Strum up"));
+    const core::BeatEffects beat = beatEffectsAtCaret();
+    if (beat.strum != core::Strum::None) {
+        const bool down = beat.strum == core::Strum::Down;
+        switch (beat.strumStyle) {
+        case core::StrumStyle::Brush:
+            parts.append(down ? tr("Strum down") : tr("Strum up"));
+            break;
+        case core::StrumStyle::Arpeggio: // named for where the notes go
+            parts.append(down ? tr("Arpeggio up") : tr("Arpeggio down"));
+            break;
+        case core::StrumStyle::Rasgueado:
+            parts.append(tr("Rasgueado"));
+            break;
+        }
+    }
+    switch (beat.pickScrape) {
+    case core::PickScrape::Down:
+        parts.append(tr("Pick scrape down"));
+        break;
+    case core::PickScrape::Up:
+        parts.append(tr("Pick scrape up"));
+        break;
+    case core::PickScrape::None:
+        break;
+    }
+    if (beat.golpe) {
+        parts.append(tr("Golpe"));
+    }
+    if (beat.buzzRoll) {
+        parts.append(tr("Buzz roll"));
+    }
+    if (beat.pizzicato != core::Pizzicato::None) {
+        parts.append(beat.pizzicato == core::Pizzicato::Pizzicato ? tr("Pizzicato") : tr("Arco"));
+    }
+    if (beat.barVibrato != core::Vibrato::None) {
+        parts.append(tr("Vibrato with the whammy bar"));
+    }
+    switch (beat.fade) {
+    case core::Fade::In:
+        parts.append(tr("Fade in"));
+        break;
+    case core::Fade::Out:
+        parts.append(tr("Fade out"));
+        break;
+    case core::Fade::Swell:
+        parts.append(tr("Volume swell"));
+        break;
+    case core::Fade::None:
+        break;
+    }
+    if (beat.stress != core::Stress::None) {
+        parts.append(latin(core::nameOf(beat.stress))); // "sf", "sfz" or "fp"
     }
     if (const int stroke = caretPickStroke(); stroke != 0) {
         parts.append(stroke == 1 ? tr("Down stroke") : tr("Up stroke"));
@@ -1029,6 +1082,8 @@ QString CaretEditor::bassTechniqueName(int technique) const {
         return tr("Slap");
     case core::BassTechnique::Pop:
         return tr("Pop");
+    case core::BassTechnique::LeftTap:
+        return tr("Left-hand tapping");
     }
     return {};
 }

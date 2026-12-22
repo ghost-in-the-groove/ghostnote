@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -39,6 +40,7 @@ static_assert(std::ranges::is_sorted(kSymbols, {}, &SymbolEntry::symbol));
 
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kCustom = "custom";
+constexpr std::string_view kBarVibrato = "vibrato"; // of the whammy bar, no curve
 
 // The forms whose value is one of an enumeration, by name.
 template <typename Value>
@@ -82,6 +84,22 @@ constexpr std::array kStrumValues{Named<core::Strum>{"down", core::Strum::Down},
                                   Named<core::Strum>{"up", core::Strum::Up}};
 constexpr std::array kArpeggioValues{Named<core::Strum>{"up", core::Strum::Down},
                                      Named<core::Strum>{"down", core::Strum::Up}};
+constexpr std::array kFadeValues{Named<core::Fade>{"in", core::Fade::In},
+                                 Named<core::Fade>{"out", core::Fade::Out},
+                                 Named<core::Fade>{"swell", core::Fade::Swell}};
+constexpr std::array kStressValues{Named<core::Stress>{"sf", core::Stress::Sforzando},
+                                   Named<core::Stress>{"sfz", core::Stress::Sforzato},
+                                   Named<core::Stress>{"fp", core::Stress::Fortepiano}};
+constexpr std::array kScrapeValues{Named<core::PickScrape>{"down", core::PickScrape::Down},
+                                   Named<core::PickScrape>{"up", core::PickScrape::Up}};
+constexpr std::array kTapValues{Named<core::BassTechnique>{kOn, core::BassTechnique::Tap},
+                                Named<core::BassTechnique>{"left", core::BassTechnique::LeftTap}};
+constexpr std::array kStickingValues{Named<core::Sticking>{"right", core::Sticking::Right},
+                                     Named<core::Sticking>{"left", core::Sticking::Left}};
+constexpr std::array kPizzicatoValues{
+    Named<core::Pizzicato>{"pizzicato", core::Pizzicato::Pizzicato},
+    Named<core::Pizzicato>{"arco", core::Pizzicato::Arco}};
+constexpr std::string_view kBuzz = "buzz"; // a roll whose strokes are not counted
 constexpr std::array kTremoloValues{Named<core::NoteValue>{"8", core::NoteValue::Eighth},
                                     Named<core::NoteValue>{"16", core::NoteValue::Sixteenth},
                                     Named<core::NoteValue>{"32", core::NoteValue::ThirtySecond}};
@@ -391,6 +409,10 @@ CaretSymbols::Mark CaretSymbols::mark(Symbol symbol) const {
     case Symbol::Vibrato:
         return {.form = nameOf(kVibratoValues, noteEffects_.vibrato)};
     case Symbol::Whammy: {
+        if (beatEffects_.whammyBar.isEmpty()) {
+            return {.form = beatEffects_.barVibrato == core::Vibrato::None ? std::string_view{}
+                                                                           : kBarVibrato};
+        }
         // A bar pulled up is no dive: a curve of one's own.
         const int cents = core::whammyCents(beatEffects_.whammyBar);
         const core::BendForm form = core::whammyForm(beatEffects_.whammyBar);
@@ -434,16 +456,35 @@ CaretSymbols::Mark CaretSymbols::mark(Symbol symbol) const {
     case Symbol::PickStroke:
         return {.form = nameOf(kPickValues, beatEffects_.pickStroke)};
     case Symbol::Strum:
-        return {.form = fretted_ ? nameOf(kStrumValues, beatEffects_.strum) : std::string_view{}};
+        return {.form = strummed(core::StrumStyle::Brush) ? nameOf(kStrumValues, beatEffects_.strum)
+                                                          : std::string_view{}};
     case Symbol::Arpeggio:
-        return {.form =
-                    fretted_ ? std::string_view{} : nameOf(kArpeggioValues, beatEffects_.strum)};
+        return {.form = strummed(core::StrumStyle::Arpeggio)
+                            ? nameOf(kArpeggioValues, beatEffects_.strum)
+                            : std::string_view{}};
+    case Symbol::Rasgueado:
+        return on(strummed(core::StrumStyle::Rasgueado));
+    case Symbol::PickScrape:
+        return {.form = nameOf(kScrapeValues, beatEffects_.pickScrape)};
+    case Symbol::Golpe:
+        return on(beatEffects_.golpe);
+    case Symbol::Fade:
+        return {.form = nameOf(kFadeValues, beatEffects_.fade)};
+    case Symbol::Stress:
+        return {.form = nameOf(kStressValues, beatEffects_.stress)};
+    case Symbol::Pizzicato:
+        return {.form = nameOf(kPizzicatoValues, beatEffects_.pizzicato)};
+    case Symbol::Sticking:
+        return {.form = nameOf(kStickingValues, noteEffects_.sticking)};
     case Symbol::Tremolo:
+        if (beatEffects_.buzzRoll) {
+            return {.form = kBuzz};
+        }
         return {.form = beatEffects_.tremoloPicking
                             ? nameOf(kTremoloValues, *beatEffects_.tremoloPicking)
                             : std::string_view{}};
     case Symbol::Tap:
-        return technique(core::BassTechnique::Tap);
+        return {.form = nameOf(kTapValues, beatEffects_.bassTechnique)};
     case Symbol::Slap:
         return technique(core::BassTechnique::Slap);
     case Symbol::Pop:
@@ -631,8 +672,12 @@ QString CaretSymbols::refusal(Symbol symbol, std::string_view form) const {
                                .arg(fret);
     case Symbol::Strum:
     case Symbol::Arpeggio:
+    case Symbol::Rasgueado:
         return beat_->notes.size() < 2 ? chordNeeded() : QString();
     case Symbol::Tremolo: {
+        if (form == kBuzz) {
+            return {};
+        }
         const core::NoteValue speed = valueOf(kTremoloValues, form, core::NoteValue::Eighth);
         return core::Duration(speed).length() >= beat_->duration.length()
                    ? said(QT_TRANSLATE_NOOP("EffectsPalette",
@@ -655,6 +700,7 @@ QString CaretSymbols::refusal(Symbol symbol, std::string_view form) const {
     case Symbol::HiHat:
     case Symbol::Snare:
     case Symbol::Cymbal:
+    case Symbol::Sticking:
         break;
     default:
         return {};
@@ -671,6 +717,10 @@ QString CaretSymbols::refusal(Symbol symbol, std::string_view form) const {
         return std::ranges::contains(kCymbals, hit.group) || hit.group == DrumGroup::Hats
                    ? QString()
                    : said(QT_TRANSLATE_NOOP("EffectsPalette", "Only on a cymbal."));
+    case Symbol::Sticking:
+        return hit.group == DrumGroup::Kick
+                   ? said(QT_TRANSLATE_NOOP("EffectsPalette", "The foot plays the bass drum."))
+                   : QString();
     case Symbol::HiHat:
         return hit.piece == kClosedHat
                    ? QString()
@@ -729,10 +779,25 @@ std::vector<CaretSymbols::Clash> CaretSymbols::clashes(Symbol symbol) const {
         }
     };
     switch (symbol) {
+    case Symbol::PickScrape:
+        // The edge of the pick is on the string: nothing bends or joins it.
+        for (const Symbol other :
+             {Symbol::Vibrato, Symbol::Bend, Symbol::Slide, Symbol::SlideOut, Symbol::Whammy}) {
+            here(other);
+        }
+        arriving(false);
+        break;
+    case Symbol::Vibrato:
+    case Symbol::Bend:
+    case Symbol::Whammy:
+        here(Symbol::PickScrape);
+        break;
     case Symbol::Slide:
+        here(Symbol::PickScrape);
         arriving(true);
         break;
     case Symbol::SlideOut:
+        here(Symbol::PickScrape);
         if (!fretted_) {
             here(Symbol::Slur);
         }
@@ -795,13 +860,14 @@ std::optional<CaretSymbols::Replaced> CaretSymbols::replaced(Symbol symbol,
                                 : std::optional(Replaced{.symbol = symbol, .form = now.form});
     }
     // The symbols that share a place in the song, one at a time.
-    constexpr std::array<std::array<Symbol, 4>, 9> kEither{
+    constexpr std::array<std::array<Symbol, 4>, 10> kEither{
         {{Symbol::Slide, Symbol::SlideOut, Symbol::Slide, Symbol::Slide},
          {Symbol::Accent, Symbol::Marcato, Symbol::Accent, Symbol::Accent},
          {Symbol::Staccato, Symbol::Staccatissimo, Symbol::Staccato, Symbol::Staccato},
          {Symbol::Breath, Symbol::Caesura, Symbol::Breath, Symbol::Breath},
          {Symbol::Crescendo, Symbol::Diminuendo, Symbol::Crescendo, Symbol::Crescendo},
          {Symbol::Tap, Symbol::Slap, Symbol::Pop, Symbol::Tap},
+         {Symbol::Strum, Symbol::Arpeggio, Symbol::Rasgueado, Symbol::Strum},
          {Symbol::Mordent, Symbol::UpperMordent, Symbol::Turn, Symbol::InvertedTurn},
          {Symbol::SystemBreak, Symbol::PageBreak, Symbol::KeepWith, Symbol::SystemBreak},
          {Symbol::HiHat, Symbol::HiHat, Symbol::HiHat, Symbol::HiHat}}};
@@ -853,7 +919,7 @@ core::BendCurve CaretSymbols::curve(Symbol symbol, std::string_view form, int am
                    ? noteEffects_.bend
                    : core::bendCurve(valueOf(kBendValues, form, core::BendForm::Bend), amount);
     }
-    return mark(symbol)
+    return !beatEffects_.whammyBar.isEmpty()
                ? up(beatEffects_.whammyBar)
                : up(core::whammyCurve(valueOf(kWhammyValues, form, core::BendForm::Bend), -amount));
 }
@@ -867,8 +933,7 @@ Entry CaretSymbols::putCurve(Symbol symbol, const core::BendCurve& curve) const 
         for (core::BendPoint& point : points) {
             point.cents = -point.cents;
         }
-        return core::setBeatEffect(at.song_, at.caret_, &BeatEffects::whammyBar,
-                                   core::BendCurve(std::move(points)));
+        return at.changeBar(core::BendCurve(std::move(points)), core::Vibrato::None);
     });
 }
 
@@ -886,6 +951,73 @@ Entry CaretSymbols::remove(Symbol symbol) const {
     return mark(symbol) ? change(symbol, {}, 0) : nothing(caret_);
 }
 
+bool CaretSymbols::strummed(core::StrumStyle style) const {
+    // Off strings a chord can only be rolled, whatever its style says.
+    return beatEffects_.strum != core::Strum::None &&
+           (fretted_ ? beatEffects_.strumStyle == style : style == core::StrumStyle::Arpeggio);
+}
+
+CaretSymbols::StrumWay CaretSymbols::strumOr(Symbol symbol, std::string_view form) const {
+    if (beatEffects_.strum != core::Strum::None) {
+        return {.way = beatEffects_.strum, .style = beatEffects_.strumStyle};
+    }
+    switch (symbol) {
+    case Symbol::Arpeggio:
+        return {.way = valueOf(kArpeggioValues, form, core::Strum::Down),
+                .style = core::StrumStyle::Arpeggio};
+    case Symbol::Rasgueado:
+        return {.way = core::Strum::Down, .style = core::StrumStyle::Rasgueado};
+    default:
+        return {.way = valueOf(kStrumValues, form, core::Strum::Down),
+                .style = core::StrumStyle::Brush};
+    }
+}
+
+std::optional<CaretSymbols::Spread> CaretSymbols::spread(Symbol symbol,
+                                                         std::string_view form) const {
+    if (beat_ == nullptr || beat_->notes.size() < 2) {
+        return std::nullopt;
+    }
+    const StrumWay strum = strumOr(symbol, form);
+    const core::Fraction length = beat_->duration.length();
+    Spread spread{.on = beatEffects_.strum != core::Strum::None,
+                  .lowFirst = strum.way == core::Strum::Down,
+                  .ticks = beatEffects_.strumTiming.ticksOf(strum.style),
+                  .before = beatEffects_.strumTiming.before};
+    for (const core::Note& note : beat_->notes) {
+        spread.notes.push_back(&note);
+    }
+    std::ranges::sort(spread.notes, [](const core::Note* a, const core::Note* b) {
+        return a->position && b->position ? a->position->string < b->position->string
+                                          : a->pitch.midiNumber() > b->pitch.midiNumber();
+    });
+    // No more than half the note, as it is played.
+    const double ticks = length.toDouble() * core::NoteTiming::kTicksPerWhole;
+    spread.most = std::clamp(static_cast<int>(ticks / 2.0), 1, core::StrumTiming::kMaxTicks);
+    if (spread.ticks == 0) {
+        const double seconds = song_.tempoAt(caret_.measure, {}).secondsFor(length);
+        spread.ticks = std::max(1, static_cast<int>(std::lround(
+                                       core::StrumTiming::kBrushStep *
+                                       static_cast<double>(spread.notes.size() - 1) * ticks /
+                                       seconds)));
+    }
+    spread.ticks = std::min(spread.ticks, spread.most);
+    return spread;
+}
+
+Entry CaretSymbols::putSpread(Symbol symbol, std::string_view form,
+                              core::StrumTiming timing) const {
+    const StrumWay strum = strumOr(symbol, form);
+    return core::setStrum(song_, caret_, strum.way, strum.style, timing);
+}
+
+Entry CaretSymbols::changeBar(const core::BendCurve& curve, core::Vibrato vibrato) const {
+    BeatEffects effects = beatEffects_;
+    effects.whammyBar = curve;
+    effects.barVibrato = vibrato;
+    return core::setBeatEffects(song_, caret_, effects);
+}
+
 Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) const {
     const auto toggled = [&](core::NoteEffect effect) {
         return mark(symbol).form == form ? nothing(caret_)
@@ -896,6 +1028,10 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
     };
     const auto ornament = [&](core::Ornament kind) {
         return core::setOrnament(song_, caret_, form.empty() ? core::Ornament::None : kind);
+    };
+    // Another way keeps when the strings sound: only how the hand goes changes.
+    const auto strum = [&](core::Strum way, core::StrumStyle style) {
+        return core::setStrum(song_, caret_, way, style, beatEffects_.strumTiming);
     };
     const int cents = amount > 0 ? amount : kSymbols[static_cast<std::size_t>(symbol)].amount;
     switch (symbol) {
@@ -945,20 +1081,23 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
                                                           : core::bendCurve(kind, cents));
     }
     case Symbol::Whammy: {
+        if (form == kBarVibrato) {
+            return changeBar({}, core::Vibrato::Wide);
+        }
         const core::BendForm kind = valueOf(kWhammyValues, form, core::BendForm::None);
         if (kind == core::BendForm::Custom) {
-            return ofBeat(&BeatEffects::whammyBar,
-                          !beatEffects_.whammyBar.isEmpty()
-                              ? beatEffects_.whammyBar
-                              : core::BendCurve({{.position = 0, .cents = 0},
-                                                 {.position = 25, .cents = -cents},
-                                                 {.position = 45, .cents = 0},
-                                                 {.position = 70, .cents = -cents},
-                                                 {.position = 90, .cents = 0}}));
+            return changeBar(!beatEffects_.whammyBar.isEmpty()
+                                 ? beatEffects_.whammyBar
+                                 : core::BendCurve({{.position = 0, .cents = 0},
+                                                    {.position = 25, .cents = -cents},
+                                                    {.position = 45, .cents = 0},
+                                                    {.position = 70, .cents = -cents},
+                                                    {.position = 90, .cents = 0}}),
+                             core::Vibrato::None);
         }
-        return ofBeat(&BeatEffects::whammyBar, kind == core::BendForm::None
-                                                   ? core::BendCurve{}
-                                                   : core::whammyCurve(kind, -cents));
+        return changeBar(kind == core::BendForm::None ? core::BendCurve{}
+                                                      : core::whammyCurve(kind, -cents),
+                         core::Vibrato::None);
     }
     case Symbol::Vibrato:
         return core::setVibrato(song_, caret_, valueOf(kVibratoValues, form, core::Vibrato::None));
@@ -994,17 +1133,39 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
     case Symbol::PickStroke:
         return ofBeat(&BeatEffects::pickStroke, valueOf(kPickValues, form, core::PickStroke::None));
     case Symbol::Strum:
-        return ofBeat(&BeatEffects::strum, valueOf(kStrumValues, form, core::Strum::None));
+        return strum(valueOf(kStrumValues, form, core::Strum::None), core::StrumStyle::Brush);
     case Symbol::Arpeggio:
-        return ofBeat(&BeatEffects::strum, valueOf(kArpeggioValues, form, core::Strum::None));
-    case Symbol::Tremolo:
-        return ofBeat(&BeatEffects::tremoloPicking,
-                      form.empty() ? std::optional<core::NoteValue>{}
-                                   : std::optional(valueOf(kTremoloValues, form,
-                                                           core::NoteValue::Sixteenth)));
+        return strum(valueOf(kArpeggioValues, form, core::Strum::None), core::StrumStyle::Arpeggio);
+    case Symbol::Rasgueado:
+        return strum(form.empty() ? core::Strum::None : core::Strum::Down,
+                     core::StrumStyle::Rasgueado);
+    case Symbol::PickScrape:
+        return ofBeat(&BeatEffects::pickScrape,
+                      valueOf(kScrapeValues, form, core::PickScrape::None));
+    case Symbol::Golpe:
+        return ofBeat(&BeatEffects::golpe, !form.empty());
+    case Symbol::Fade:
+        return ofBeat(&BeatEffects::fade, valueOf(kFadeValues, form, core::Fade::None));
+    case Symbol::Stress:
+        return ofBeat(&BeatEffects::stress, valueOf(kStressValues, form, core::Stress::None));
+    case Symbol::Pizzicato:
+        return ofBeat(&BeatEffects::pizzicato,
+                      valueOf(kPizzicatoValues, form, core::Pizzicato::None));
+    case Symbol::Sticking:
+        return core::setSticking(song_, caret_,
+                                 valueOf(kStickingValues, form, core::Sticking::None));
+    case Symbol::Tremolo: {
+        BeatEffects effects = beatEffects_;
+        effects.buzzRoll = form == kBuzz;
+        effects.tremoloPicking =
+            form.empty() || effects.buzzRoll
+                ? std::nullopt
+                : std::optional(valueOf(kTremoloValues, form, core::NoteValue::Sixteenth));
+        return core::setBeatEffects(song_, caret_, effects);
+    }
     case Symbol::Tap:
         return ofBeat(&BeatEffects::bassTechnique,
-                      form.empty() ? core::BassTechnique::None : core::BassTechnique::Tap);
+                      valueOf(kTapValues, form, core::BassTechnique::None));
     case Symbol::Slap:
         return ofBeat(&BeatEffects::bassTechnique,
                       form.empty() ? core::BassTechnique::None : core::BassTechnique::Slap);
@@ -1015,26 +1176,18 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
         if (form.empty()) {
             return core::removeGraceNotes(song_, caret_);
         }
-        const core::Duration eighth(core::NoteValue::Eighth);
-        const core::Duration quick(core::NoteValue::Sixteenth);
         const bool drag = form == "drag";
-        const auto add = [&, onBeat = form == kOn](const Song& song) {
-            Entry below = core::addGraceNote(song, caret_, -2, drag ? quick : eighth, onBeat);
-            return below.refused == core::Refusal::OffTheNeck ||
-                           below.refused == core::Refusal::OutOfRange
-                       ? core::addGraceNote(song, caret_, 2, eighth, onBeat) // from above
-                       : std::move(below);
+        const auto from = [&](int semitones) {
+            return core::setGraceNotes(
+                song_, caret_, drag ? 2 : 1, semitones,
+                core::Duration(drag ? core::NoteValue::Sixteenth : core::NoteValue::Eighth),
+                form == kOn);
         };
-        std::vector<Edit> edits;
-        if (mark(symbol)) {
-            edits.emplace_back(
-                [this](const Song& song) { return core::removeGraceNotes(song, caret_); });
-        }
-        edits.emplace_back(add);
-        if (drag) {
-            edits.emplace_back(add);
-        }
-        return inTurn(song_, caret_, edits);
+        Entry below = from(-2);
+        return below.refused == core::Refusal::OffTheNeck ||
+                       below.refused == core::Refusal::OutOfRange
+                   ? from(2)
+                   : std::move(below);
     }
     case Symbol::Trill:
         return form.empty()

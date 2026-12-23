@@ -9,12 +9,12 @@
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
+#include "painted_item.hpp"
 #include "phrase.hpp"
 #include "symbol_catalogue.hpp"
 #include "symbol_panel.hpp"
 #include <QColor>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QString>
 #include <QtQmlIntegration>
 
@@ -66,7 +66,7 @@ struct PanelSample {
 
 /// panelSample() painted as large as the item lets it. Laid out when it is
 /// painted and let go: only the picture is kept.
-class PanelSampleItem : public QQuickPaintedItem {
+class PanelSampleItem : public PaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(PanelSample)
     /// The symbol; its player is the one it is described for.

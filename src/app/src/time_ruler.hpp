@@ -4,12 +4,12 @@
 #pragma once
 
 #include "lower_panel.hpp"
+#include "painted_item.hpp"
 #include <QColor>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QPointer>
 #include <QQuickItem>
-#include <QQuickPaintedItem>
 #include <QtQmlIntegration>
 
 class QPainter;
@@ -47,7 +47,7 @@ private:
 /// plays, its written number where there is room, ticks at the beats while
 /// they stand apart and the name of each section where it starts, as the
 /// axis marks them. Painted whole, as one item.
-class TimeRuler : public QQuickPaintedItem {
+class TimeRuler : public PaintedItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)

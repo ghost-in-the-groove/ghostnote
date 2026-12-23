@@ -2255,7 +2255,7 @@ void NotesLaneView::keyPressEvent(QKeyEvent* event) {
 
 // ---- PitchHeaderView --------------------------------------------------------
 
-PitchHeaderView::PitchHeaderView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+PitchHeaderView::PitchHeaderView(QQuickItem* parent) : PaintedItem(parent) {
     setAntialiasing(true);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton);
@@ -2400,7 +2400,7 @@ void LitNotesView::paint(QPainter* painter) {
 }
 
 void PitchHeaderView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    PaintedItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged && value.boolValue) {
         update();
     }

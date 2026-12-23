@@ -13,6 +13,10 @@ writes songs.
 
 ### Interface
 
+- Dragging the edge of the symbols panel is smooth: only the symbols in sight follow it,
+  and the rest settle when it stops.
+- The Tracks and Effects tabs come back at once: they are kept while the song stays, and
+  neither works nor paints while it is hidden.
 - The Effects panel, made again. The console and one track are two ways to look at the
   same thing, and both work at any height, down to a line of 48 px. The buses and the
   master are always in sight, with many tracks too.

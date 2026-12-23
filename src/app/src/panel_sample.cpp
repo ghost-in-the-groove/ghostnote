@@ -507,7 +507,7 @@ PanelSample panelSample(Symbol symbol, std::string_view form, int amount, Symbol
     return sample;
 }
 
-PanelSampleItem::PanelSampleItem(QQuickItem* parent) : QQuickPaintedItem(parent) {
+PanelSampleItem::PanelSampleItem(QQuickItem* parent) : PaintedItem(parent) {
     setAntialiasing(true);
 }
 

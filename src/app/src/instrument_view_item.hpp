@@ -5,10 +5,10 @@
 #pragma once
 
 #include "instrument_view.hpp"
+#include "painted_item.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QString>
 #include <QVariantList>
 #include <QtQmlIntegration>
@@ -37,7 +37,7 @@ class TimeAxis;
 /// within the same sounding state. While playing it shows what the axis's
 /// sequence plays where the axis's cursor stands, read in the song that
 /// sequence was built from; stopped, what is at the caret.
-class InstrumentView : public QQuickPaintedItem {
+class InstrumentView : public PaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(InstrumentView)
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY

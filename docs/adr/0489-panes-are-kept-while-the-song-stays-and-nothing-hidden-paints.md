@@ -1,0 +1,50 @@
+# 0489. Panes are kept while the song stays, and nothing hidden paints
+
+- Status: Accepted
+- Date: 2026-12-23
+- Changes ADR-0484 (the console made only while its tab shows)
+
+## Context
+
+Two things made the panels feel heavy, both worse the longer the song:
+
+- Dragging the edge of the symbols panel laid its 64 cards out again on every
+  step, and each card composed its sample and painted it again, with about 15 of
+  them in sight.
+- The Tracks and Effects panes of the lower panel were destroyed when their tab
+  was left and made again when it came back: on a song of 16 tracks, 0.2 s for
+  the effects in an optimised build and 2.4 s in a debug one, each time.
+
+Keeping the panes has two costs of its own. Qt Quick paints a
+`QQuickPaintedItem` whose size or content changed whether it is visible or not,
+so what a hidden pane holds is painted again at every step of a drag. And a song
+that comes in is read by every pane there is, shown or not.
+
+## Decision
+
+**A pane is made once and kept while the song stays.** The first time its tab
+shows, or a moment after the pointer rests on the tab, which makes it in slices
+between frames. When another song comes in, the pane out of sight is let go, and
+is made again when its tab shows.
+
+**Hidden, a pane works on as little as it can.** The meters stop being asked, the
+console's columns read nothing until they show, and painted items wait:
+`PaintedItem` paints when it shows again, once, and only if something changed.
+Every item painted by hand in the lower panel comes from it. What a list of a
+pane holds depends on its height and not on `visible`, which is false for
+everything in a hidden pane and would empty it.
+
+**What follows an edge is what is in sight.** While the symbols panel's edge
+moves, the groups in sight follow it and the rest keep the layout they had, one of
+them laid out every 15 ms once the edge rests. The cards' pictures keep the size
+they were painted at, scaled to their cards, and are painted again then: Qt paints
+a painted item each time its size changes, whatever size its texture is given.
+
+## Consequences
+
+- Coming back to a tab costs a layout, not its construction. The first showing
+  costs what it did, less what the resting pointer made ahead.
+- An item painted by hand that can be hidden comes from `PaintedItem`, not from
+  `QQuickPaintedItem`.
+- A property of a pane that must not run while it is hidden says so with
+  `visible`; one that holds contents must not.

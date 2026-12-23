@@ -79,7 +79,7 @@ void ScoreTimeAxis::takeSequence() {
 
 // ---- TimeRuler --------------------------------------------------------------
 
-TimeRuler::TimeRuler(QQuickItem* parent) : QQuickPaintedItem(parent) {
+TimeRuler::TimeRuler(QQuickItem* parent) : PaintedItem(parent) {
     setAntialiasing(true);
 }
 

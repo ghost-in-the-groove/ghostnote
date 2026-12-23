@@ -18,7 +18,6 @@ Item {
     /// How far the list is scrolled, and how tall what is in sight is.
     required property real scrolled
     required property real sight
-    property int columns: 3
     property bool rows: false
     property bool narrow: false
     /// The symbol whose forms are shown, "" for none.
@@ -28,7 +27,8 @@ Item {
     readonly property PanelSymbolState dynamics: group.symbols.find(symbol => symbol.id === "dynamic") ?? null
     readonly property int lineCount: Math.ceil(members.length / columns)
     readonly property real gap: 4
-    readonly property real cardWidth: (width - (columns - 1) * gap) / columns
+    readonly property int columns: columnsIn(laidWidth)
+    readonly property real cardWidth: cardIn(laidWidth)
     // What it takes before it is made: the same as after, but for its forms.
     readonly property real guessed: (dynamics ? Theme.scaled(narrow ? 76 : 38) + Theme.scaled(16) + 5 : 0)
                                     + lineCount * ((rows ? Theme.scaled(44)
@@ -37,7 +37,15 @@ Item {
                                                                     + Theme.scaled(31) + 8)) + gap) - gap
     readonly property bool near: y < scrolled + 2 * sight && y + height > scrolled - sight
     property bool made: false
+    /// The width its symbols are laid out for: its own while it is in sight.
+    /// What does not follow the panel's edge as it is dragged, the groups out
+    /// of sight and the pictures, is waiting() to settle().
+    readonly property bool inSight: y < scrolled + sight && y + height > scrolled
+    property real laidWidth
+    /// The width its pictures are painted for.
+    property real drawnFor
 
+    signal waiting
     signal chosen(PanelSymbolState symbol, string form, int amount)
     signal unfold(PanelSymbolState symbol, Item over)
     signal menuRequested(PanelSymbolState symbol, Item over)
@@ -52,8 +60,50 @@ Item {
         return body.item ? body.item.cardOf(id) : null;
     }
 
+    function columnsIn(room: real): int {
+        return rows ? (room + 20 >= Theme.scaled(440) ? 2 : 1)
+                    : Math.max(2, Math.min(5, Math.floor((room - 7) / Theme.scaled(97))));
+    }
+    function cardIn(room: real): real {
+        const across = columnsIn(room);
+        return (room - (across - 1) * gap) / across;
+    }
+    // Not a property: onWidthChanged can run before a binding on the width does.
+    function stale(): bool {
+        return laidWidth !== width || drawnFor !== width;
+    }
+    /// Lays it out and paints it for its width; whether it was not already.
+    function settle(): bool {
+        if (!stale())
+            return false;
+        laidWidth = width;
+        drawnFor = width;
+        return true;
+    }
+    function follow() {
+        if (!made) {
+            settle();
+        } else if (stale()) {
+            if (inSight)
+                laidWidth = width;
+            waiting();
+        }
+    }
+
+    onWidthChanged: follow()
+    // Not at once: what it is in sight by takes its height.
+    onInSightChanged: seen.restart()
+    Timer {
+        id: seen
+
+        interval: 0
+        onTriggered: root.follow()
+    }
     onNearChanged: made = made || near
-    Component.onCompleted: made = made || near
+    Component.onCompleted: {
+        settle();
+        made = made || near;
+    }
 
     height: heading.height + (body.item ? body.item.height : guessed)
 
@@ -86,7 +136,7 @@ Item {
         id: body
 
         y: heading.height
-        width: parent.width
+        width: root.laidWidth
         active: root.made
 
         sourceComponent: Column {
@@ -133,7 +183,7 @@ Item {
                         return at < 0 ? null : cards.itemAt(at);
                     }
 
-                    width: root.width
+                    width: root.laidWidth
                     spacing: root.gap
 
                     Row {
@@ -154,6 +204,7 @@ Item {
                                 row: root.rows
                                 unfolded: root.unfolded === symbol.id
                                 width: root.cardWidth
+                                drawnWidth: root.cardIn(root.drawnFor)
                                 onChosen: root.chosen(symbol, symbol.shown, 0)
                                 onUnfold: root.unfold(symbol, card)
                                 onMenuRequested: {

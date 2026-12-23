@@ -2,11 +2,11 @@
 #pragma once
 
 #include "lower_panel.hpp"
+#include "painted_item.hpp"
 #include <QColor>
 #include <QList>
 #include <QPointer>
 #include <QQuickItem>
-#include <QQuickPaintedItem>
 #include <QRectF>
 #include <QtQml/qqmlregistration.h>
 
@@ -18,7 +18,7 @@ namespace ghostnote::app {
 
 /// One viewport for all visible tracks. The cursor is a separate item, so
 /// playback only repaints the notes when the axis turns a page.
-class TrackOverview : public QQuickPaintedItem {
+class TrackOverview : public PaintedItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)

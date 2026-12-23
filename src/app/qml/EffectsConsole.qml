@@ -45,6 +45,7 @@ FocusScope {
     onVisibleChanged: {
         if (!visible)
             endDry();
+        revealPart();
     }
     Component.onDestruction: endDry()
     property var linked: []
@@ -452,7 +453,11 @@ FocusScope {
         if (editor.open >= 0 && desked)
             inspecting = true;
         settling.restart();
-        if (channel >= 0 && panel.docked && panel.atBottom)
+        revealPart();
+    }
+    // The score shows the part of the track the panel is on, as it opens.
+    function revealPart() {
+        if (visible && channel >= 0 && panel.docked && panel.atBottom)
             panel.revealPartRequested();
     }
     Connections {

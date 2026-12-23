@@ -17,7 +17,7 @@
 
 namespace ghostnote::app {
 
-TrackOverview::TrackOverview(QQuickItem* parent) : QQuickPaintedItem(parent) {
+TrackOverview::TrackOverview(QQuickItem* parent) : PaintedItem(parent) {
     connect(this, &TrackOverview::displayChanged, this, [this] { update(); });
 }
 

@@ -15,6 +15,8 @@ Item {
     property bool row: false
     /// Whether its other forms are shown under it.
     property bool unfolded: false
+    /// The width of the card its picture is painted for.
+    property real drawnWidth: width
 
     readonly property bool active: symbol.form.length > 0
     readonly property bool refused: symbol.refusal.length > 0
@@ -83,6 +85,8 @@ Item {
             y: root.row ? (parent.height - height) / 2 : 3
             width: root.row ? Theme.scaled(70) : parent.width - 8
             height: root.row ? Theme.scaled(40) : implicitHeight
+            drawn: root.row ? Qt.size(width, height)
+                            : Qt.size(root.drawnWidth - 8, heightFor(root.drawnWidth - 8))
             symbol: root.symbol
             form: root.symbol.shown
             amount: root.symbol.amount

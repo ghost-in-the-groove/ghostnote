@@ -601,15 +601,24 @@ ApplicationWindow {
 
     /// Gives the score the keyboard that nothing has. A dialog opened from a
     /// submenu gives it back, as it closes, to an item of a menu gone by then,
-    /// and so to nothing; a page made only while it is open, like the browser
-    /// of rigs, leaves it in its empty Loader.
+    /// and so to nothing; one opened here from a panel's own window had none to
+    /// give back; a page made only while it is open, like the browser of rigs,
+    /// leaves it in its empty Loader; and a panel closed keeps it in the field
+    /// it hides, which would go on taking what is typed.
     function keepKeyboard() {
         const item = window.activeFocusItem;
-        const nothing = item !== null && (item.parent === null || item instanceof Loader && !item.active);
+        const nothing = item !== null && (item.parent === null || item === window.contentItem || !item.visible
+                                          || item instanceof Loader && !item.active);
         if (nothing && scoreView.visible && scoreView.enabled)
             scoreView.forceActiveFocus(Qt.OtherFocusReason);
     }
     onActiveFocusItemChanged: Qt.callLater(window.keepKeyboard)
+    Connections {
+        target: window.activeFocusItem
+        function onVisibleChanged() {
+            Qt.callLater(window.keepKeyboard);
+        }
+    }
 
     /// The items of the menu bar's menus and of their submenus that name a
     /// command, in the menus' order.

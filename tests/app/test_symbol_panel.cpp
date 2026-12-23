@@ -75,6 +75,47 @@ TEST_CASE("symbol panel: the note, what it has and the edits follow the caret") 
     CHECK(bend.amount() == 300);
 }
 
+TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    for (const int fret : {7, 8}) {
+        score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+        score.typeDigit(fret);
+    }
+    score.caretToMeasure(0);
+    REQUIRE(test.song.laidOut());
+    PanelSymbolState& mute = test.at("palm-mute");
+    CHECK(mute.form() == QStringLiteral("on"));
+    const auto muted = [&score] {
+        QString all;
+        for (const ghostnote::core::Beat& beat :
+             score.editedSong()->track(0).staff(0).measure(0).voices[0].beats) {
+            for (const ghostnote::core::Note& note : beat.notes) {
+                all += note.effects.palmMute ? u'x' : u'-';
+            }
+        }
+        return all;
+    };
+    REQUIRE(muted() == QStringLiteral("x--"));
+
+    // The two not muted, with the caret left on the one that is.
+    score.setRollSelection({{.beat = 1}, {.beat = 2}});
+    CHECK(mute.form().isEmpty());
+    CHECK(test.panel.place().contains(QStringLiteral("7")));
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(muted() == QStringLiteral("xxx"));
+    CHECK(mute.form() == QStringLiteral("on"));
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(muted() == QStringLiteral("x--"));
+
+    // One of them has it: the rest take it before any loses it.
+    score.setRollSelection({{.beat = 0}, {.beat = 1}});
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(muted() == QStringLiteral("xx-"));
+    score.clearRollSelection();
+}
+
 TEST_CASE("symbol panel: what a click replaces is one undo step") {
     Panel test;
     test.song.score.typeDigit(7);

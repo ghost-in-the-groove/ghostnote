@@ -1876,7 +1876,8 @@ std::unique_ptr<Command> rigLayoutStep(const Song& song, const Step& step) {
 // The command of a tempo edit (tempo_edit.hpp), none when nothing changes, or
 // the reason it is refused. `bpm` is the one the step gave.
 std::unique_ptr<Command> tempoCommand(const Song& song, TempoEditResult result,
-                                      std::string_view verb, const TempoPointKey& at, int bpm = 0) {
+                                      std::string_view verb, const TempoPointKey& at,
+                                      double bpm = 0) {
     switch (result.status) {
     case TempoEditStatus::InvalidMeasure:
         throw std::out_of_range(std::format("{}: no measure {}", verb, at.measure));
@@ -1899,7 +1900,7 @@ std::unique_ptr<Command> tempoCommand(const Song& song, TempoEditResult result,
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
-    const int bpm = step.number<int>(1);
+    const double bpm = step.decimal(1);
     std::optional<Duration> unit;
     if (step.has(2)) {
         if (step.word(2) != "beat" || !step.has(3)) {
@@ -1918,10 +1919,10 @@ std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
 // (ADR-0231), and a gradual change stays one.
 std::unique_ptr<Command> tempoFromStep(const Song& song, const Step& step) {
     TempoPointSpec spec{.at = {.measure = step.index(1)}};
-    int bpm = 0;
+    double bpm = 0;
     const bool removing = step.word(2) == "none";
     if (!removing) {
-        bpm = step.number<int>(2);
+        bpm = step.decimal(2);
         spec.bpm = bpm;
     }
     for (std::size_t i = 3; step.has(i); ++i) {

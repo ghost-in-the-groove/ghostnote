@@ -10,6 +10,14 @@ T.TextField {
 
     property color focusTint: Theme.accentInk
 
+    /// Takes the keyboard with the whole line selected, for a field opened by
+    /// a click: the second click of a double click leaves it selected.
+    function selectWhole() {
+        forceActiveFocus();
+        selectAll();
+        opening.restart();
+    }
+
     implicitWidth: 160
     implicitHeight: Theme.control
     leftPadding: 9
@@ -48,6 +56,16 @@ T.TextField {
                 cursor.opacity = 1;
             }
         }
+    }
+
+    Timer {
+        id: opening
+        interval: Qt.styleHints.mouseDoubleClickInterval
+    }
+    MouseArea {
+        anchors.fill: parent
+        enabled: opening.running
+        cursorShape: Qt.IBeamCursor
     }
 
     Text {

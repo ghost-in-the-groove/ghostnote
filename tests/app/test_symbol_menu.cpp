@@ -42,9 +42,13 @@ using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::app::testing::ViewWithSettings;
 using ghostnote::app::testing::writeNotes;
+using ghostnote::core::BeatEffects;
+using ghostnote::core::beatEffectsAt;
 using ghostnote::core::BendForm;
 using ghostnote::core::Caret;
 using ghostnote::core::NoteEffect;
+using ghostnote::core::setBeatEffect;
+using ghostnote::core::Vibrato;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::Role;
 
@@ -161,6 +165,28 @@ TEST_CASE("Symbol menu: what it says of the note and changes on it", "[app][symb
     CHECK(symbols.passage() == 0);
     song.score.caretToNote(0, 0, 0, 0, 1, 3);
     CHECK_FALSE(symbols.symbols().contains(QStringLiteral("palm-mute")));
+}
+
+TEST_CASE("Symbol menu: a vibrato with the bar is slight or wide, not so many steps deep",
+          "[app][symbols]") {
+    SongToEdit song("new");
+    writeNotes(song.score);
+    const auto vibrato = [&song] {
+        return beatEffectsAt(*song.score.editedSong(), song.score.session().caret()).barVibrato;
+    };
+    song.score.enter(setBeatEffect(*song.score.editedSong(), song.score.session().caret(),
+                                   &BeatEffects::barVibrato, Vibrato::Slight));
+    REQUIRE(vibrato() == Vibrato::Slight);
+    NoteSymbols symbols;
+    symbols.setDocument(&song.score);
+    CHECK(symbols.symbol() == QStringLiteral("whammy"));
+    CHECK(symbols.title() == QStringLiteral("Vibrato with the bar"));
+    CHECK(isOn(symbols, 0, 0));
+    symbols.choose(0, 1);
+    CHECK(vibrato() == Vibrato::Wide);
+    CHECK(isOn(symbols, 0, 1));
+    symbols.remove();
+    CHECK(vibrato() == Vibrato::None);
 }
 
 TEST_CASE("Symbol menu: a click on a mark finds the note it is written for", "[app][symbols]") {

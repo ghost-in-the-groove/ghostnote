@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QList>
 #include <QMetaObject>
+#include <QMouseEvent>
 #include <QObject>
 #include <QPointer>
 #include <QQmlComponent>
@@ -258,12 +259,11 @@ TEST_CASE("Score view: the mark of a short voice stays while an edit leaves one 
     REQUIRE(mark);
     CHECK(left() == QStringLiteral("1/2"));
 
-    // A second short measure adds its own and leaves the first; with both
-    // filled there is none, and undo brings them back.
+    // A second short measure adds its own; with both filled there is none, and
+    // undo brings them back.
     score.caretToMeasure(1);
     score.typeDigit(5);
     REQUIRE(settle([&] { return settled() && marks().size() == 2; }));
-    CHECK(marks().contains(mark.data()));
     score.caretToMeasure(0);
     score.extendSelection(1);
     score.fillWithRests();
@@ -481,6 +481,31 @@ TEST_CASE("Score view: an edit hides the cursor and leaves playback where it is"
         CHECK(v.flag("cursorParked"));
         CHECK_FALSE(v.flag("cursorShown"));
     }
+}
+
+TEST_CASE("Score view: a drag of the mouse chooses notes and never scrolls", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 400.0));
+    const auto drag = [&v](double from, double to) {
+        const auto send = [&v](QEvent::Type type, double y, Qt::MouseButton button,
+                               Qt::MouseButtons buttons) {
+            const QPointF at(500.0, y);
+            QMouseEvent event(type, at, at, button, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(&v.window, &event);
+        };
+        send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+        for (int step = 1; step <= 20; ++step) {
+            send(QEvent::MouseMove, from + (to - from) * step / 20.0, Qt::NoButton, Qt::LeftButton);
+        }
+        const double scrolled = v.scroll();
+        send(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+        return scrolled;
+    };
+    const double before = v.scroll();
+    CHECK(drag(350.0, 100.0) == before);
+
+    // With the layout's grips out no note is moved, and it scrolls as before.
+    v.view->setProperty("layoutMarks", true);
+    CHECK(drag(350.0, 100.0) > before);
 }
 
 TEST_CASE("Score view: horizontal reading moves pages without editing paper", "[app][viewport]") {

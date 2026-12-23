@@ -92,6 +92,14 @@ public:
         return it->second;
     }
 
+    /// Calls `change(m, before, now)` for each measure edited.
+    template <typename Change>
+    void eachEdited(Change&& change) {
+        for (auto& [m, content] : edited_) {
+            change(m, staff_.measure(m), content);
+        }
+    }
+
     /// Adds to `commands` one that puts in each measure that changed. The
     /// measures go with them: nothing is read from here after it.
     void takeCommands(std::vector<std::unique_ptr<Command>>& commands, std::string_view commandName,
@@ -295,22 +303,15 @@ RollNoteRef tiedAt(const RollNoteRef& head, const ChainNote& item) {
 }
 
 // Takes `notes`, in order and each once, out of their beats, the last first:
-// erasing one moves none of those left. A beat left without notes is a rest;
-// `withBeats` when what it carried besides them (text, lyrics, its chord's
-// name) goes too.
-void takeOut(StaffWorkspaces& staves, std::span<const RollNoteRef> notes, bool withBeats) {
+// erasing one moves none of those left. A beat left without notes is a rest,
+// with its marks.
+void takeOut(StaffWorkspaces& staves, std::span<const RollNoteRef> notes) {
     for (std::size_t i = notes.size(); i-- > 0;) {
         Beat& beat = staves.beat(notes[i]);
         beat.notes.erase(beat.notes.begin() + static_cast<std::ptrdiff_t>(notes[i].note));
         if (beat.notes.empty()) {
             beat.effects = restEffects(beat.effects);
             beat.graces.clear();
-            if (withBeats) {
-                beat.chord.reset();
-                beat.text.reset();
-                beat.lyrics.reset();
-                beat.room = 0;
-            }
         }
     }
 }
@@ -595,6 +596,9 @@ void applyMovedBeatToNewBeat(Beat& dst, const Beat& src, const BeatEffects& carr
         if (dst.effects.wah == Wah::None) {
             dst.effects.wah = carriedRest.wah;
         }
+        if (dst.effects.pizzicato == Pizzicato::None) {
+            dst.effects.pizzicato = carriedRest.pizzicato;
+        }
     }
     dst.graces = src.graces;
     dst.chord = src.chord;
@@ -612,6 +616,8 @@ void mergeMovedBeatOntoExisting(Beat& dst, const Beat& src) {
     }
     if (dst.effects.strum == Strum::None) {
         dst.effects.strum = src.effects.strum;
+        dst.effects.strumTiming = src.effects.strumTiming;
+        dst.effects.strumStyle = src.effects.strumStyle;
     }
     if (!dst.effects.tremoloPicking) {
         dst.effects.tremoloPicking = src.effects.tremoloPicking;
@@ -638,6 +644,23 @@ void mergeMovedBeatOntoExisting(Beat& dst, const Beat& src) {
     if (dst.effects.wah == Wah::None) {
         dst.effects.wah = src.effects.wah;
     }
+    if (dst.effects.fade == Fade::None) {
+        dst.effects.fade = src.effects.fade;
+    }
+    if (dst.effects.stress == Stress::None) {
+        dst.effects.stress = src.effects.stress;
+    }
+    if (dst.effects.pickScrape == PickScrape::None) {
+        dst.effects.pickScrape = src.effects.pickScrape;
+    }
+    if (dst.effects.pizzicato == Pizzicato::None) {
+        dst.effects.pizzicato = src.effects.pizzicato;
+    }
+    if (dst.effects.barVibrato == Vibrato::None) {
+        dst.effects.barVibrato = src.effects.barVibrato;
+    }
+    dst.effects.golpe = dst.effects.golpe || src.effects.golpe;
+    dst.effects.buzzRoll = dst.effects.buzzRoll || src.effects.buzzRoll;
     if (dst.graces.empty()) {
         dst.graces = src.graces;
     }
@@ -998,6 +1021,203 @@ Entry makeResultEntry(MeasureWorkspace& ws, const Caret& caret, std::string_view
     return Entry{.command = ws.buildCommand(name), .caret = caret};
 }
 
+struct WrittenPlace {
+    std::size_t measure = 0;
+    Fraction offset{};
+};
+
+// Where `by` whole notes from `at` falls; none before the song starts or past
+// its end.
+std::optional<WrittenPlace> placeFrom(const Song& song, WrittenPlace at, const Fraction& by) {
+    if (by.isZero()) {
+        return at;
+    }
+    at.offset += by;
+    while (at.offset < Fraction{}) {
+        if (at.measure == 0) {
+            return std::nullopt;
+        }
+        --at.measure;
+        at.offset += song.measureHeader(at.measure).timeSignature.measureLength();
+    }
+    for (; at.measure < song.measureCount(); ++at.measure) {
+        const Fraction length = song.measureHeader(at.measure).timeSignature.measureLength();
+        if (at.offset < length) {
+            return at;
+        }
+        at.offset -= length;
+    }
+    return std::nullopt;
+}
+
+const Voice& voiceOf(const Song& song, const RollNoteRef& ref) {
+    return song.track(ref.track).staff(ref.staff).measure(ref.measure).voices[ref.voice];
+}
+
+// ---- What an edit of the notes leaves as it was -----------------------------
+
+// Whether `beat` has a chord's name, a text, lyrics or room of its own: the
+// marks of its place in the song, not of its notes.
+bool hasMarks(const Beat& beat) {
+    return beat.chord || beat.text || beat.lyrics || beat.room != 0;
+}
+
+void addMarks(Beat& to, const Beat& from) {
+    if (!to.chord) {
+        to.chord = from.chord;
+    }
+    if (!to.text) {
+        to.text = from.text;
+    }
+    if (!to.lyrics) {
+        to.lyrics = from.lyrics;
+    }
+    if (to.room == 0) {
+        to.room = from.room;
+    }
+}
+
+void clearMarks(Beat& beat) {
+    beat.chord.reset();
+    beat.text.reset();
+    beat.lyrics.reset();
+    beat.room = 0;
+}
+
+// The beat of `voice` that starts at `offset`. One that sounds there since
+// before is cut for it, its notes tied over the cut. None past the last beat,
+// or where the two parts have no written length.
+std::optional<std::size_t> beatFrom(Voice& voice, const Fraction& offset) {
+    Fraction start;
+    for (std::size_t b = 0; b < voice.beats.size(); ++b) {
+        if (start == offset) {
+            return b;
+        }
+        const Fraction end = start + voice.beats[b].duration.length();
+        if (offset >= end) {
+            start = end;
+            continue;
+        }
+        const std::vector<Duration> before = splitIntoDurations(offset - start);
+        std::vector<Duration> lengths = splitIntoDurations(end - offset);
+        if (before.empty() || lengths.empty()) {
+            return std::nullopt;
+        }
+        lengths.insert(lengths.begin(), before.begin(), before.end());
+        const bool rest = voice.beats[b].isRest();
+        Beat tied;
+        tied.effects = continuationBeatEffects(voice.beats[b].effects);
+        for (const Note& note : voice.beats[b].notes) {
+            Note& after = tied.notes.emplace_back(note);
+            after.effects = continuationNoteEffects(note.effects);
+        }
+        if (rest) {
+            tied.effects = {};
+        }
+        voice.beats[b].duration = lengths.front();
+        for (std::size_t part = 1; part < lengths.size(); ++part) {
+            tied.duration = lengths[part];
+            voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(b + part), tied);
+        }
+        return b + before.size();
+    }
+    return std::nullopt;
+}
+
+// Keeps in place the marks the beats of `voice` had in the measures edited:
+// writing notes over rests and joining tied ones makes beats anew. `gone` are
+// the beats, in order, whose marks went elsewhere with their notes.
+void keepMarks(MeasureWorkspace& ws, const RollNoteRef& lane,
+               std::span<const RollNoteRef> gone = {}) {
+    ws.eachEdited([&](std::size_t m, const Measure& before, Measure& now) {
+        RollNoteRef at = lane;
+        at.measure = m;
+        at.note = 0;
+        const std::vector<Beat>& beats = before.voices[lane.voice].beats;
+        Fraction start;
+        for (at.beat = 0; at.beat < beats.size(); ++at.beat) {
+            const Beat& beat = beats[at.beat];
+            if (hasMarks(beat) && !std::ranges::binary_search(gone, at)) {
+                Voice& voice = now.voices[lane.voice];
+                if (const std::optional<std::size_t> b = beatFrom(voice, start)) {
+                    addMarks(voice.beats[*b], beat);
+                }
+            }
+            start += beat.duration.length();
+        }
+    });
+}
+
+// `effects` without those a rest keeps, which are of the place.
+BeatEffects ofTheNotes(BeatEffects effects) {
+    effects.hairpin = Hairpin::None;
+    effects.fermata = Fermata::None;
+    effects.slur = false;
+    effects.ottava = Ottava::None;
+    effects.pedal = Pedal::None;
+    effects.wah = Wah::None;
+    effects.pizzicato = Pizzicato::None;
+    return effects;
+}
+
+// Gives back what each note of `chain`, tied on to the first, had of its own
+// (a bend, a stress...) to the one that sounds as long after the struck note,
+// now of `key` at `place` and `length` long.
+void keepTiedParts(const Song& song, MeasureWorkspace& ws, const RollNoteRef& head,
+                   std::span<const ChainNote> chain, const WrittenPlace& place,
+                   const Fraction& length, int key) {
+    const Beat& struck = voiceOf(song, head).beats[head.beat];
+    const NoteEffects plain = continuationNoteEffects(struck.notes[head.note].effects);
+    const BeatEffects plainBeat = ofTheNotes(continuationBeatEffects(struck.effects));
+    Fraction into = chain.front().length;
+    for (const ChainNote& part : chain.subspan(1)) {
+        const Fraction at = into;
+        into += part.length;
+        if (at >= length) {
+            return;
+        }
+        RollNoteRef ref = head;
+        ref.measure = part.measure;
+        const Beat& was = voiceOf(song, ref).beats[part.beat];
+        const NoteEffects& own = was.notes[part.note].effects;
+        const BeatEffects ownBeat = part.otherNotes ? plainBeat : ofTheNotes(was.effects);
+        if (own == plain && ownBeat == plainBeat) {
+            continue;
+        }
+        const std::optional<WrittenPlace> to = placeFrom(song, place, at);
+        if (!to) {
+            return;
+        }
+        Voice& voice = ws.edit(to->measure).voices[head.voice];
+        const std::optional<std::size_t> b = beatFrom(voice, to->offset);
+        if (!b) {
+            continue;
+        }
+        Beat& now = voice.beats[*b];
+        const auto note = std::ranges::find_if(now.notes, [key](const Note& other) {
+            return other.effects.tiedFromPrevious && other.pitch.midiNumber() == key;
+        });
+        if (note == now.notes.end()) {
+            continue;
+        }
+        const Harmonic harmonic = note->effects.harmonic;
+        note->effects = own;
+        note->effects.harmonic = harmonic;
+        note->effects.tiedFromPrevious = true;
+        if (!part.otherNotes && now.notes.size() == 1) {
+            const BeatEffects ofPlace = now.effects;
+            now.effects = ownBeat;
+            now.effects.hairpin = ofPlace.hairpin;
+            now.effects.fermata = ofPlace.fermata;
+            now.effects.slur = ofPlace.slur;
+            now.effects.ottava = ofPlace.ottava;
+            now.effects.pedal = ofPlace.pedal;
+            now.effects.wah = ofPlace.wah;
+            now.effects.pizzicato = ofPlace.pizzicato;
+        }
+    }
+}
+
 Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDuration,
                  const Fraction& targetLength) {
     checkTrackStaffMeasureVoice(song, ref.track, ref.staff, ref.measure, ref.voice);
@@ -1042,13 +1262,20 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
     }
 
     MeasureWorkspace ws(song, ref.track, ref.staff);
+    const auto resized = [&] {
+        keepTiedParts(song, ws, ref, chain,
+                      {.measure = ref.measure, .offset = startVoice.startOf(ref.beat)},
+                      targetLength, headNote.pitch.midiNumber());
+        keepMarks(ws, ref);
+        return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
+    };
 
     // Same total sounding length: update single beat's written Duration or merge
     // an untied single-measure chain into `newDuration`.
     if (targetLength == oldLen) {
         if (chain.size() == 1) {
             ws.edit(ref.measure).voices[ref.voice].beats[ref.beat].duration = newDuration.value;
-            return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
+            return resized();
         }
         if (!hasOtherNotes && chain.back().measure == ref.measure) {
             Measure& m = ws.edit(ref.measure);
@@ -1058,7 +1285,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
             beats.erase(beats.begin() + static_cast<std::ptrdiff_t>(ref.beat) + 1,
                         beats.begin() + static_cast<std::ptrdiff_t>(ref.beat + chain.size()));
             beats[ref.beat] = std::move(merged);
-            return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
+            return resized();
         }
         return unchanged(baseCaret);
     }
@@ -1135,7 +1362,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
                              std::make_move_iterator(replacement.end()));
                 idx = endIdx;
             }
-            return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
+            return resized();
         }
 
         // Chord shortening: keep other chord notes intact via split ties where needed.
@@ -1212,7 +1439,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
                 b.graces.clear();
             }
         }
-        return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
+        return resized();
     }
 
     // Lengthening (targetLength > oldLen).
@@ -1266,9 +1493,12 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
         }
     }
 
-    // 2. Subsequent measures while not blocked and needing more time.
+    // 2. Subsequent measures while not blocked and needing more time: up to the
+    // next note or the next measure repeat (ADR-0407).
     for (std::size_t m = last.measure + 1;
-         !blocked && totalAvail < extraWanted && m < staff.measureCount(); ++m) {
+         !blocked && totalAvail < extraWanted && m < staff.measureCount() &&
+         staff.measure(m).repeat == MeasureRepeat::None;
+         ++m) {
         const Voice& v = staff.measure(m).voices[ref.voice];
         const Fraction mLen = song.measureHeader(m).timeSignature.measureLength();
         RestSpan span{.measure = m, .firstRestBeat = 0};
@@ -1453,7 +1683,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
     // Handle any extra length past `last` when `forwardSpans` started on `last.measure`
     // without covering `last.measure` because `last.measure` had no room at all,
     // which already fell into `last.measure + 1` in `forwardSpans` above.
-    return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
+    return resized();
 }
 
 } // namespace
@@ -1531,7 +1761,14 @@ Entry addRollNote(const Song& song, const RollPlace& place, int midiKey, Duratio
     if (outcome.alreadyPresent) {
         return unchanged(outcome.caret);
     }
-    return makeResultEntry(ws, outcome.caret, edit_names::kAddNote);
+    keepMarks(ws, RollNoteRef{.track = place.track,
+                              .staff = place.staff,
+                              .measure = place.measure,
+                              .voice = place.voice});
+    Caret caret = outcome.caret;
+    caret.beat =
+        beatFrom(ws.edit(place.measure).voices[place.voice], place.offset).value_or(caret.beat);
+    return makeResultEntry(ws, caret, edit_names::kAddNote);
 }
 
 Entry resizeRollNote(const Song& song, const RollNoteRef& ref, Duration newDuration) {
@@ -1682,39 +1919,6 @@ namespace {
 /// The shortest a note of a group is made.
 constexpr Fraction kShortestLength{1, 64};
 
-struct WrittenPlace {
-    std::size_t measure = 0;
-    Fraction offset{};
-};
-
-// Where `by` whole notes from `at` falls; none before the song starts or past
-// its end.
-std::optional<WrittenPlace> placeFrom(const Song& song, WrittenPlace at, const Fraction& by) {
-    if (by.isZero()) {
-        return at;
-    }
-    at.offset += by;
-    while (at.offset < Fraction{}) {
-        if (at.measure == 0) {
-            return std::nullopt;
-        }
-        --at.measure;
-        at.offset += song.measureHeader(at.measure).timeSignature.measureLength();
-    }
-    for (; at.measure < song.measureCount(); ++at.measure) {
-        const Fraction length = song.measureHeader(at.measure).timeSignature.measureLength();
-        if (at.offset < length) {
-            return at;
-        }
-        at.offset -= length;
-    }
-    return std::nullopt;
-}
-
-const Voice& voiceOf(const Song& song, const RollNoteRef& ref) {
-    return song.track(ref.track).staff(ref.staff).measure(ref.measure).voices[ref.voice];
-}
-
 // A note struck, with those tied on to it, and where an edit puts it.
 struct GroupNote {
     RollNoteRef head{};
@@ -1811,9 +2015,10 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
             }
         }
         sortNotes(lifted);
-        takeOut(staves, lifted, true);
+        takeOut(staves, lifted);
     }
-    // A beat whose every note is lifted goes whole, with its text and effects.
+    // A beat struck whose every note is lifted goes whole, with its marks and
+    // effects; one only tied on to leaves its marks where they are.
     const auto goesWhole = [&lifted](const RollNoteRef& firstOfBeat, std::size_t notes) {
         const auto from = std::ranges::lower_bound(lifted, firstOfBeat);
         RollNoteRef last = firstOfBeat;
@@ -1821,6 +2026,19 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
         return static_cast<std::size_t>(lifted.end() - from) >= notes &&
                from[static_cast<std::ptrdiff_t>(notes) - 1] == last;
     };
+
+    std::vector<RollNoteRef> gone; // the beats that go whole
+    if (lift) {
+        for (const GroupNote& note : group.notes) {
+            RollNoteRef beatRef = note.head;
+            beatRef.note = 0;
+            if ((gone.empty() || gone.back() != beatRef) &&
+                goesWhole(beatRef, voiceOf(song, beatRef).beats[beatRef.beat].notes.size())) {
+                clearMarks(staves.beat(beatRef));
+                gone.push_back(beatRef);
+            }
+        }
+    }
 
     for (std::size_t first = 0; first < group.notes.size();) {
         RollNoteRef beatRef = group.notes[first].head;
@@ -1835,7 +2053,7 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
             ++end;
         }
         const Beat& beat = voiceOf(song, beatRef).beats[beatRef.beat];
-        const Beat* carried = lift && goesWhole(beatRef, beat.notes.size()) ? &beat : nullptr;
+        const Beat* carried = std::ranges::binary_search(gone, beatRef) ? &beat : nullptr;
         // A chord going down is written from its lowest note up, and one going
         // up from its highest down: a string is left before it is needed.
         for (std::size_t i = first; i < end; ++i) {
@@ -1863,6 +2081,133 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
             }
             note.string = outcome.caret.string;
             carried = nullptr;
+        }
+        first = end;
+    }
+    for (const GroupNote& note : group.notes) {
+        if (note.chain.size() > 1) {
+            keepTiedParts(song, staves.of(note.head), note.head, note.chain, note.place,
+                          note.length, note.key);
+        }
+    }
+    std::vector<RollNoteRef> lanes; // the voices the notes are in
+    for (const GroupNote& note : group.notes) {
+        lanes.push_back(
+            {.track = note.head.track, .staff = note.head.staff, .voice = note.head.voice});
+    }
+    sortNotes(lanes);
+    for (const RollNoteRef& lane : lanes) {
+        keepMarks(staves.of(lane), lane, gone);
+    }
+
+    NoteGroupEdit edit;
+    edit.notes = placedNotes(group, [&staves](const GroupNote& note) {
+        return noteIn(staves.of(note.head).read(note.place.measure).voices[note.head.voice], note);
+    });
+    edit.command = staves.buildCommand(name);
+    return edit;
+}
+
+// Gives the notes of `group` their keys where they are, as one edit named
+// `name`: neither the rhythm nor what the beats and the notes tied on carry
+// changes.
+NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::string_view name) {
+    StaffWorkspaces staves(song);
+    std::vector<RollNoteRef> lifted;
+    for (const GroupNote& note : group.notes) {
+        for (const ChainNote& item : note.chain) {
+            lifted.push_back(tiedAt(note.head, item));
+        }
+    }
+    // Each is in one chain only, but notes given twice are not.
+    sortNotes(lifted);
+    for (std::size_t i = lifted.size(); i-- > 0;) {
+        std::vector<Note>& chord = staves.beat(lifted[i]).notes;
+        chord.erase(chord.begin() + static_cast<std::ptrdiff_t>(lifted[i].note));
+    }
+
+    const auto sameBeat = [](RollNoteRef a, RollNoteRef b) {
+        a.note = 0;
+        b.note = 0;
+        return a == b;
+    };
+    for (std::size_t first = 0; first < group.notes.size();) {
+        std::size_t end = first + 1;
+        while (end < group.notes.size() &&
+               sameBeat(group.notes[first].head, group.notes[end].head)) {
+            ++end;
+        }
+        // From the side the chord goes to: a string is left before it is needed.
+        for (std::size_t i = first; i < end; ++i) {
+            GroupNote& note = group.notes[falling ? end - 1 - (i - first) : i];
+            const Track& track = song.track(note.head.track);
+            const Staff& staff = track.staff(note.head.staff);
+            const Note& struck = *noteAt(song, note.head);
+            MeasureWorkspace& workspace = staves.of(note.head);
+            StringChoice preferred;
+            std::optional<int> fret;
+            if (struck.position) {
+                preferred = {.present = true, .value = struck.position->string};
+                fret = struck.position->fret;
+            }
+
+            std::vector<TargetSlice> targets;
+            for (const ChainNote& item : note.chain) {
+                RollNoteRef at = tiedAt(note.head, item);
+                TargetSlice& slice = targets.emplace_back(TargetSlice{
+                    .measure = item.measure, .offset = voiceOf(song, at).startOf(item.beat)});
+                for (const Note& other : staves.beat(at).notes) {
+                    if (other.position) {
+                        slice.occupiedStrings.push_back(other.position->string);
+                        slice.chordPositions.push_back(*other.position);
+                    }
+                    if (other.pitch.midiNumber() == note.key &&
+                        (!staff.isFretted() || !preferred.present ||
+                         (other.position && other.position->string == preferred.value))) {
+                        return {.refused = Refusal::Occupied};
+                    }
+                }
+            }
+            note.string = 1;
+            if (staff.isFretted()) {
+                const PlacedStringResult placed = chooseFrettedString(
+                    song, workspace, note.head.track, note.head.staff, targets, note.key,
+                    struck.effects, preferred, struck.effects.fingering != Finger::None, fret);
+                if (placed.refused) {
+                    return {.refused = placed.refused};
+                }
+                note.string = placed.string;
+            } else if (isDrumStaff(track, staff)) {
+                note.string = drumLaneFor(note.key);
+            }
+
+            for (const ChainNote& item : note.chain) {
+                const RollNoteRef at = tiedAt(note.head, item);
+                Note rekeyed = *noteAt(song, at);
+                rekeyed.pitch = spellPitch(song, at.track, at.staff, item.measure, note.key);
+                rekeyed.drumArticulation = {};
+                rekeyed.drumSource = {};
+                if (&item == &note.chain.front()) {
+                    rekeyed.effects.tiedFromPrevious = false;
+                }
+                if (staff.isFretted()) {
+                    const int now =
+                        note.key - staff.capo() -
+                        staff.tuningAt(item.measure)->openString(note.string).midiNumber();
+                    if (rekeyed.effects.harmonic.kind == HarmonicKind::Natural) {
+                        const std::optional<Harmonic> moved = detail::movedHarmonic(
+                            rekeyed.effects.harmonic,
+                            rekeyed.position ? rekeyed.position->fret : now, now);
+                        if (!moved) {
+                            return {.refused = Refusal::NoNaturalHarmonic};
+                        }
+                        rekeyed.effects.harmonic = *moved;
+                    }
+                    rekeyed.position = FretPosition{.string = static_cast<std::int8_t>(note.string),
+                                                    .fret = static_cast<std::int8_t>(now)};
+                }
+                insertNoteInCanonicalOrder(staves.beat(at), std::move(rekeyed), track, staff);
+            }
         }
         first = end;
     }
@@ -1895,6 +2240,9 @@ NoteGroupEdit shiftGroup(const Song& song, std::span<const RollNoteRef> refs, co
         if (!isMidi(note.key)) {
             return {.refused = Refusal::OutOfRange};
         }
+    }
+    if (lift && by.isZero()) {
+        return rekeyGroup(song, std::move(*group), semitones < 0, name);
     }
     return placeGroup(song, std::move(*group), semitones < 0, lift, name);
 }
@@ -1998,12 +2346,17 @@ NoteGroupEdit removeNotes(const Song& song, std::span<const RollNoteRef> notes) 
     }
     sortNotes(gone);
     StaffWorkspaces staves(song);
-    takeOut(staves, gone, false);
+    takeOut(staves, gone);
     return {.command = staves.buildCommand(edit_names::kDeleteNote)};
 }
 
 NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
                           const Fraction& by) {
+    return resizeNotesEach(song, notes, [&by](const Fraction& length) { return length + by; });
+}
+
+NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> notes,
+                              const std::function<Fraction(const Fraction&)>& length) {
     const std::optional<NoteGroup> group = groupOf(song, notes);
     if (!group) {
         return {.refused = Refusal::NothingAtCaret};
@@ -2016,7 +2369,7 @@ NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
         const Song& now = working ? *working : song;
         const Fraction shortest = std::min(kShortestLength, note.length);
         Entry step = resizeTo(now, noteIn(voiceOf(now, note.head), note),
-                              std::max(shortest, note.length + by));
+                              std::max(shortest, length(note.length)));
         if (step.refused) {
             return {.refused = step.refused};
         }

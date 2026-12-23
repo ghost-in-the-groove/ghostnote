@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
-import QtQuick.Templates as T
 import Ghostnote.App
 
 Item {
@@ -11,7 +10,7 @@ Item {
     readonly property var desk: strip.desk
     readonly property int channel: strip.channel
 
-    T.Slider {
+    GestureSlider {
         id: slider
         objectName: "consolePan" + root.channel
         width: parent.width
@@ -25,50 +24,24 @@ Item {
         ToolTip.visible: hovered && !pressed
         ToolTip.delay: Theme.tipDelay
         ToolTip.text: qsTr("Double-click to centre · Right-click for automation")
-        Binding on value {
-            when: !slider.pressed
-            value: root.strip.mix.pan ?? 0
-            restoreMode: Binding.RestoreNone
+        stored: root.strip.mix.pan ?? 0
+        document: root.strip.hand.document
+        resettable: true
+        onHeard: at => {
+            root.strip.hand.preview("pan", at);
+            root.desk.writeControl(root.channel, "pan", at, false);
         }
-        property bool moving: false
-        // Held after a double tap centred it, or while the strip came to stand
-        // for another channel: letting go keeps nothing.
-        property bool stale: false
-        onMoved: {
-            if (stale)
-                return;
-            if (pressed) {
-                moving = true;
-                root.strip.hand.preview("pan", value);
-                root.desk.writeControl(root.channel, "pan", value, false);
-            } else {
-                root.strip.change("pan", value);
-            }
-        }
-        onPressedChanged: {
-            if (pressed) {
-                stale = false;
-            } else if (moving) {
-                moving = false;
-                root.strip.change("pan", value);
-            }
-        }
+        onKept: at => root.strip.change("pan", at)
+        onDropped: root.strip.hand.cancel()
+        onReset: root.strip.change("pan", 0)
         Connections {
             target: root.strip.hand
             function onRebound() {
-                slider.stale = slider.pressed;
-                slider.moving = false;
+                slider.drop();
                 amount.editing = false;
             }
         }
         Keys.onMenuPressed: root.desk.automate(root.channel, "pan")
-        TapHandler {
-            onDoubleTapped: {
-                slider.stale = slider.pressed;
-                slider.moving = false;
-                root.strip.change("pan", 0);
-            }
-        }
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: root.desk.automate(root.channel, "pan")

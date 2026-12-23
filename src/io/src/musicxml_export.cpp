@@ -1977,6 +1977,10 @@ private:
         if (fx.velocity.isCustom() || attackTicks.has_value() || releaseTicks.has_value()) {
             xml.start("note");
             if (fx.velocity.isCustom()) {
+                if (fx.velocity.mode == core::VelocityMode::Offset) {
+                    warn("velocities relative to the dynamics written as fixed ones",
+                         place.measure);
+                }
                 xml.attribute("dynamics", static_cast<std::int64_t>(
                                               std::lround(effectiveVelocity(fx) * 100.0 / 90.0)));
             }

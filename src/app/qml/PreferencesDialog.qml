@@ -840,6 +840,8 @@ AppDialog {
         property string helpText: meta ? meta.description : ""
         property bool isDefault: true
         property bool showReset: true
+        /// The value is told beside controls that do not tell it, like buttons.
+        property bool showValue: false
         property bool restartRequired: false
         property string noticeText: ""
         property bool noticeWarning: false
@@ -921,7 +923,7 @@ AppDialog {
                     spacing: 6
                     PlainLabel {
                         objectName: "prefValue-" + prefRow.prefId
-                        visible: !controlSlot.children.length || !prefRow.showReset
+                        visible: prefRow.showValue || !controlSlot.children.length || !prefRow.showReset
                         Layout.maximumWidth: Theme.scaled(190)
                         text: prefRow.valueText
                         font.pixelSize: Theme.fontSmall
@@ -2881,6 +2883,7 @@ AppDialog {
                            : root.playback.soundFontName.length > 0
                              ? root.playback.soundFontName
                              : qsTr("Built-in synthesizer")
+                showValue: true
                 helpText: qsTr("Chooses the SoundFont bank used to render melodic and drum tracks.")
                 noticeText: root.playback.includedSoundFont.length === 0
                             ? qsTr("“Use included SoundFont” is unavailable because no bundled SoundFont is installed alongside this build; choose a local .sf2/.sf3 file or use the built-in synthesizer.")
@@ -2928,6 +2931,7 @@ AppDialog {
                 valueText: root.playback.guitarSfzName.length > 0
                            ? root.playback.guitarSfzName
                            : qsTr("None")
+                showValue: true
                 helpText: qsTr("Overrides guitar tracks with a dedicated SFZ sample instrument.")
                 noticeText: root.playback.includedGuitarSfz.length === 0
                             ? qsTr("“Use included guitar” is unavailable because no bundled guitar SFZ is installed alongside this build; choose a local .sfz file instead.")
@@ -2960,6 +2964,7 @@ AppDialog {
                 valueText: root.playback.bassSfzName.length > 0
                            ? root.playback.bassSfzName
                            : qsTr("None")
+                showValue: true
                 helpText: qsTr("Overrides bass tracks with a dedicated SFZ sample instrument.")
                 isDefault: root.playback.bassSfz.length === 0
                 onResetRequested: root.playback.clearSfz("basses")

@@ -2593,13 +2593,10 @@ private:
         return core::StrumStyle::Arpeggio;
     }
 
-    /// Whether a direction plucks bowed strings or bows them again (ADR-0478):
-    /// by its words, else by its <sound>.
+    /// Whether a direction plucks the strings or bows them again (ADR-0478): by
+    /// its words, else by its <sound>.
     [[nodiscard]] core::Pizzicato pizzicatoOf(std::string_view words,
                                               pugi::xml_node direction) const {
-        if (!core::isBowed(layout_.instrument)) {
-            return core::Pizzicato::None;
-        }
         const std::string_view word = trim(words);
         if (word == "pizz." || word == "pizz" || word == "pizzicato") {
             return core::Pizzicato::Pizzicato;
@@ -2650,10 +2647,9 @@ private:
             if (name == "fingering" || name == "pluck") { // ADR-0093
                 const std::string_view text = textView(mark);
                 const bool fingering = name == "fingering";
-                if (const auto hand = fingering && isPercussion()
-                                          ? detail::valueNamed(detail::kStickings, text)
-                                          : std::nullopt) {
-                    fx.sticking = *hand; // ADR-0478
+                if (const auto hand =
+                        fingering ? detail::valueNamed(detail::kStickings, text) : std::nullopt) {
+                    fx.sticking = *hand; // ADR-0478: no finger is an R or an L
                     continue;
                 }
                 const std::optional<Finger> finger =

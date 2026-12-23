@@ -379,7 +379,7 @@ BuiltInTemplateSummary summarizeSongTemplate(const SongTemplate& tmpl) {
     if (tmpl.song.measureCount() > 0) {
         const MeasureHeader& first = tmpl.song.measureHeader(0);
         summary.timeSignature = first.timeSignature.toString();
-        summary.keySignature = first.keySignature.toString();
+        summary.keySignature = first.keySignature;
 
         for (std::size_t m = 0; m < tmpl.song.measureCount(); ++m) {
             const std::string& label = tmpl.song.measureHeader(m).section;
@@ -400,7 +400,6 @@ BuiltInTemplateSummary summarizeSongTemplate(const SongTemplate& tmpl) {
         }
     } else {
         summary.timeSignature = TimeSignature{}.toString();
-        summary.keySignature = KeySignature{}.toString();
     }
 
     return summary;

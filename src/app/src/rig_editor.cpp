@@ -160,6 +160,8 @@ void RigEditor::setDocument(ScoreDocument* document) {
     }
     document_ = document;
     forgetPresets();
+    looks_.clear();
+    ++songs_;
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another measure or track. Another song has none of what was picked.
@@ -167,6 +169,8 @@ void RigEditor::setDocument(ScoreDocument* document) {
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
             pick_.reset();
             forgetPresets();
+            looks_.clear();
+            ++songs_;
             sync();
         });
         connect(document_, &ScoreDocument::caretChanged, this, &RigEditor::sync);
@@ -195,6 +199,18 @@ QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
     return hasRig() && openId() > 0
                ? QStringLiteral("track:%1:rig:%2:out").arg(track()).arg(rigId())
                : QString();
+}
+
+QString RigEditor::lookKey() const {
+    return QStringLiteral("%1/%2/%3").arg(songs_).arg(track()).arg(rigId());
+}
+
+void RigEditor::keepLook(const QString& key, const QString& name, const QVariantMap& look) {
+    looks_.insert(key + QLatin1Char('/') + name, look);
+}
+
+QVariantMap RigEditor::keptLook(const QString& key, const QString& name) const {
+    return looks_.value(key + QLatin1Char('/') + name);
 }
 
 int RigEditor::rigId() const noexcept {

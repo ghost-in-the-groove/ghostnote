@@ -64,6 +64,7 @@ Rectangle {
     Connections {
         target: root.document
         function onSongChanged() { root.rebuild(); }
+        function onHistoryStepping() { root.writingControl = false; }
     }
     Connections {
         target: root.panel

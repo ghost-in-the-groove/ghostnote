@@ -206,7 +206,8 @@ QString NoteSymbols::title() const {
     case SymbolKind::Bend:
         return tr("Bend");
     case SymbolKind::Whammy:
-        return tr("Whammy bar");
+        return beat.barVibrato != core::Vibrato::None ? tr("Vibrato with the bar")
+                                                      : tr("Whammy bar");
     case SymbolKind::Legato:
         return legatoName(*song(), caret(), note);
     case SymbolKind::Slide:
@@ -285,6 +286,15 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
     }
     case SymbolKind::Whammy: {
         Group& group = groups.emplace_back();
+        if (beat.barVibrato != core::Vibrato::None) {
+            for (const auto& [kind, name] : {std::pair{core::Vibrato::Slight, tr("Slight")},
+                                             std::pair{core::Vibrato::Wide, tr("Wide")}}) {
+                group.choices.push_back({.name = name,
+                                         .on = beat.barVibrato == kind,
+                                         .make = ofBeat(&BeatEffects::barVibrato, kind)});
+            }
+            break;
+        }
         const int depth = core::whammyCents(beat.whammyBar);
         const core::BendForm form = core::whammyForm(beat.whammyBar);
         const core::BendForm kept = form == core::BendForm::Custom ? core::BendForm::Bend : form;

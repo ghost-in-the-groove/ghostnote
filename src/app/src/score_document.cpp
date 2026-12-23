@@ -3613,13 +3613,7 @@ QString ScoreDocument::caretKeyName() const {
     if (!document_ || session_.caret().measure >= document_->song().measureCount()) {
         return {};
     }
-    const core::KeySignature& key =
-        document_->song().measureHeader(session_.caret().measure).keySignature;
-    // Core names keys in English ("F# minor"): the tonic is the first word.
-    const std::string english = key.toString();
-    const QString tonic = QString::fromStdString(english.substr(0, english.find(' ')));
-    return key.mode() == core::KeyMode::Minor ? tr("%1 minor").arg(tonic)
-                                              : tr("%1 major").arg(tonic);
+    return keyName(document_->song().measureHeader(session_.caret().measure).keySignature);
 }
 
 int ScoreDocument::measureBatchTotal(int mode, int count) const {
@@ -3876,6 +3870,7 @@ void ScoreDocument::removeTrack(int index) {
 }
 
 void ScoreDocument::undo() {
+    emit historyStepping();
     if (canUndo()) {
         document_->undo();
         const bool hadRoll = session_.clearNotes();
@@ -3889,6 +3884,7 @@ void ScoreDocument::undo() {
 }
 
 void ScoreDocument::redo() {
+    emit historyStepping();
     if (canRedo()) {
         document_->redo();
         const bool hadRoll = session_.clearNotes();
@@ -6275,7 +6271,13 @@ void ScoreDocument::resizeRollNoteLength(const core::RollNoteRef& anchor,
         anchor, [&by](const core::Song& in, std::span<const core::RollNoteRef> notes) {
             return core::resizeNotes(in, notes, by);
         });
-    if (const auto parts = core::splitIntoDurations(targetLen); done && parts.size() == 1) {
+    if (done) {
+        keepRollLength(targetLen);
+    }
+}
+
+void ScoreDocument::keepRollLength(const core::Fraction& length) {
+    if (const auto parts = core::splitIntoDurations(length); parts.size() == 1) {
         rollLastDuration_ = parts.front();
     }
 }
@@ -6881,7 +6883,19 @@ void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
     if (!(origLen > core::Fraction{})) {
         return;
     }
-    resizeRollNoteLength(*anchor, steppedLength(origLen, steps, stepNum, stepDen));
+    // Each note chosen steps from its own length, so that a short one beside a
+    // long one is not cut to a 64th.
+    const auto stepped = [&](const core::Fraction& length) {
+        return steppedLength(length, steps, stepNum, stepDen);
+    };
+    const core::Fraction target = stepped(origLen);
+    const bool done = editNotesWith(
+        *anchor, [&stepped](const core::Song& in, std::span<const core::RollNoteRef> notes) {
+            return core::resizeNotesEach(in, notes, stepped);
+        });
+    if (done) {
+        keepRollLength(target);
+    }
 }
 
 void ScoreDocument::navigateRollNote(int direction, bool extendSelection) {

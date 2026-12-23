@@ -71,8 +71,13 @@ Item {
     }
 
     // The three views share a rig, its snapshots and its listening state.
-    property var canvas: null
     property var portraits: ({})
+    // The faces chosen for its blocks stay with the editor, as the free view's
+    // layout does.
+    function recallPortraits() {
+        root.portraits = root.editor.keptLook(root.editor.lookKey(), "portraits");
+    }
+    Component.onCompleted: recallPortraits()
     RigLibrary {
         id: library
         editor: root.editor
@@ -80,13 +85,13 @@ Item {
             const updated = Object.assign({}, root.portraits)
             updated[block] = skin
             root.portraits = updated
+            root.editor.keepLook(root.editor.lookKey(), "portraits", updated)
         }
     }
     Connections {
         target: root.editor
         function onPlaceChanged() {
-            root.canvas = null
-            root.portraits = ({})
+            root.recallPortraits()
             library.close()
         }
     }
@@ -116,8 +121,6 @@ Item {
             editor: root.editor
             meters: root.meters
             onEffectsRequested: root.effectsRequested()
-            Component.onCompleted: Qt.callLater(resume, root.canvas)
-            Component.onDestruction: root.canvas = snapshot()
         }
     }
     Loader {

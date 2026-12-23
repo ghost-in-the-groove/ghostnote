@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/sequence.hpp>
 
+#include "score_common.hpp"
 #include <QCoreApplication>
 #include <QStringList>
 
@@ -126,16 +127,12 @@ namespace {
     QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Other"),
     QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Unmapped"),
 };
-// Only null-terminated literals from the catalogue reach this helper.
-QString translatedName(std::string_view name) {
-    return QCoreApplication::translate("ghostnote::app::PercussionEditor", name.data());
-}
 QString groupName(core::DrumGroup group) {
-    return translatedName(core::drumGroupName(group));
+    return drumSoundName(core::drumGroupName(group));
 }
 } // namespace
 QString PercussionEditor::label(int id) const {
-    return translatedName(core::drumSound(id).name);
+    return drumSoundName(core::drumSound(id).name);
 }
 void PercussionEditor::setDocument(ScoreDocument* document) {
     if (document_ == document) {

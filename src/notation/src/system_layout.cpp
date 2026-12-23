@@ -632,11 +632,34 @@ void markNavigation(DisplayList& system, const core::Song& song,
     system.top = std::min(system.top, highest);
 }
 
+// `name` cut to `room` with an ellipsis, whole characters of it, when wider.
+std::string sectionName(const std::string& name, double room) {
+    const auto wide = [room](std::string_view text) {
+        return textWidth(text, kSectionSize, TextFace::Bold) > room;
+    };
+    if (!wide(name)) {
+        return name;
+    }
+    constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
+    std::string cut = name;
+    do {
+        // The bytes of a character that follow its first are 10xxxxxx.
+        while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0U) == 0x80U) {
+            cut.pop_back();
+        }
+        if (!cut.empty()) {
+            cut.pop_back();
+        }
+    } while (!cut.empty() && wide(cut + std::string(kEllipsis)));
+    return cut + std::string(kEllipsis);
+}
+
 // The sections of `system` (ADR-0062), above everything else over its first
 // staff: each name in a box from the start of its measure, on the lowest line
 // where the box clears the boxes already there. A name that would run past the
 // end of the system, into the margin or off the page, ends with the system
-// instead, as far back as its start allows (ADR-0176).
+// instead, as far back as its start allows (ADR-0176), and is cut when it is
+// wider than the system.
 void markSections(DisplayList& system, const core::Song& song, std::span<const MeasureBox> measures,
                   std::span<const double> barlineEnds, const EngravingFont& font) {
     const double height = (kTextAscent + kTextDescent) * kSectionSize + 2 * kSectionPad;
@@ -646,10 +669,11 @@ void markSections(DisplayList& system, const core::Song& song, std::span<const M
     double highest = 0.0;
     for (std::size_t i = 0; i < measures.size(); ++i) {
         const std::size_t m = measures[i].index;
-        const std::string& name = song.measureHeader(m).section;
-        if (name.empty()) {
+        if (song.measureHeader(m).section.empty()) {
             continue;
         }
+        const std::string name =
+            sectionName(song.measureHeader(m).section, system.width - 2 * kSectionPad);
         const double width = textWidth(name, kSectionSize, TextFace::Bold) + 2 * kSectionPad;
         const double left =
             std::max(0.0, std::min((i > 0 ? barlineEnds[i - 1] : measures[i].x) + kNavigationInset,

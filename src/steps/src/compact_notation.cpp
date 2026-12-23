@@ -1321,8 +1321,9 @@ std::string fractionText(const Fraction& fraction) {
     return fraction.toString();
 }
 
+// Whole, or with the decimals that a file gave it: "97.5".
 std::string bpmText(double bpm) {
-    return std::format("{}", std::lround(bpm));
+    return std::format("{}", bpm);
 }
 
 void headerLines(std::vector<std::string>& lines, const Song& song, std::size_t m,

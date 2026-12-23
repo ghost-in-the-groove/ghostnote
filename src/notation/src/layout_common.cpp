@@ -560,6 +560,11 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t
             marks.pizzicato = beat.effects.pizzicato;
         }
     }
+    // The top of the guitar is tapped as well where no string sounds.
+    if (beat.effects.golpe) {
+        own(voices.golpe, marks.golpe);
+        marks.golpe = true;
+    }
     if (beat.notes.empty()) {
         return;
     }
@@ -600,10 +605,6 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t
     if (beat.effects.barVibrato != core::Vibrato::None) {
         own(voices.barVibrato, marks.barVibrato != core::Vibrato::None);
         marks.barVibrato = std::max(marks.barVibrato, beat.effects.barVibrato);
-    }
-    if (beat.effects.golpe) {
-        own(voices.golpe, marks.golpe);
-        marks.golpe = true;
     }
     for (const core::Note& note : beat.notes) {
         const core::NoteEffects& effects = note.effects;

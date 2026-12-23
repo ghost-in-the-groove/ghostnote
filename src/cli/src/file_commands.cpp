@@ -80,7 +80,7 @@ void writeTemplateSummaries(JsonWriter& out,
             .field("trackCount", tmpl.trackCount)
             .field("measures", tmpl.measureCount)
             .field("time", tmpl.timeSignature)
-            .field("key", tmpl.keySignature)
+            .field("key", tmpl.keySignature.toString())
             .field("tempo", tmpl.tempoBpm)
             .key("sections")
             .beginArray();
@@ -100,7 +100,7 @@ void printTemplateSummaries(const std::vector<core::BuiltInTemplateSummary>& sum
     for (const auto& tmpl : summaries) {
         std::cout << std::format("{} ({}): {} track(s), {} measure(s), {} {}, {} BPM\n", tmpl.id,
                                  tmpl.name, tmpl.trackCount, tmpl.measureCount, tmpl.timeSignature,
-                                 tmpl.keySignature, tmpl.tempoBpm);
+                                 tmpl.keySignature.toString(), tmpl.tempoBpm);
     }
 }
 

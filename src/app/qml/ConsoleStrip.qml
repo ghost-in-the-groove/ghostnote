@@ -269,33 +269,19 @@ Rectangle {
                 label: root.tiny ? (modelData === "reverb" ? "R" : "D") : title
                 readoutWidth: root.tiny ? Math.round(width * 0.69) : width * 0.42
                 focusPolicy: Qt.TabFocus
-                value: root.mix[modelData] ?? 0
+                stored: root.mix[modelData] ?? 0
+                document: channelMix.document
                 Accessible.name: root.name + " · " + title
                 ToolTip.visible: hovered && !amount.hovered && !pressed
                 ToolTip.delay: Theme.tipDelay
                 ToolTip.text: title
-                onMoved: {
-                    if (stale)
-                        return;
-                    if (pressed)
-                        root.desk.writeControl(root.channel, modelData, value, false);
-                    else
-                        root.change(modelData, value);
-                }
-                onPressedChanged: {
-                    if (pressed)
-                        return;
-                    if (!stale)
-                        root.change(modelData, value);
-                    stale = false;
-                }
+                onHeard: at => root.desk.writeControl(root.channel, modelData, at, false)
+                onKept: at => root.change(modelData, at)
                 onMenuRequested: root.desk.automate(root.channel, modelData + "-send")
-                // Held while the strip comes to stand for another channel.
-                property bool stale: false
                 Connections {
                     target: channelMix
                     function onRebound() {
-                        send.stale = send.pressed;
+                        send.drop();
                         amount.editing = false;
                     }
                 }

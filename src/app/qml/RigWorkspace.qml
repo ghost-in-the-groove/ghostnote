@@ -17,15 +17,6 @@ Item {
     function trim() {
         level.open();
     }
-    function snapshot() {
-        return surface.remember();
-    }
-    function resume(state) {
-        if (state) {
-            surface.sync()
-            surface.recall(state)
-        }
-    }
 
     Item {
         id: workspace

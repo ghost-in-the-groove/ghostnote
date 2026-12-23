@@ -1953,10 +1953,16 @@ void AudioController::restoreSound() {
     }
     const QSettings settings;
     setAutoGp(settings.value(QStringLiteral("audio/autoGp"), false).toBool());
-    const auto saved = [&settings](const QString& key) {
+    QStringList gone; // files chosen that are no longer there
+    const auto saved = [&settings, &gone](const QString& key) {
         const QString file = settings.value(key).toString();
-        return !file.isEmpty() && QFileInfo::exists(file) ? file : QString();
+        if (file.isEmpty() || QFileInfo::exists(file)) {
+            return file;
+        }
+        gone.append(QFileInfo(file).fileName());
+        return QString();
     };
+    static_cast<void>(saved(kSoundFontKey));
     const QString font = ghostnote::app::startingSoundFont(
         settings.contains(kSoundFontKey)
             ? std::optional<QString>(settings.value(kSoundFontKey).toString())
@@ -1975,6 +1981,11 @@ void AudioController::restoreSound() {
     setOutputDevice(settings.value(kOutputTypeKey).toString(),
                     settings.value(kOutputNameKey).toString());
     setAudioFormat(settings.value(kAudioFormatKey, audioFormat_).toString());
+    if (!gone.isEmpty()) {
+        setErrorMessage(tr("Not found: %1. Another sound plays in its place; choose the file again "
+                           "in Settings, Audio.")
+                            .arg(gone.join(QStringLiteral(", "))));
+    }
 }
 
 void AudioController::setOutputDevice(const QString& type, const QString& name) {
@@ -2405,15 +2416,14 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     out.insert(QStringLiteral("missing"), true);
     out.insert(QStringLiteral("usingBuiltin"), true);
     out.insert(QStringLiteral("sourceName"), tr("Built-in synthesizer"));
-    out.insert(
-        QStringLiteral("message"),
-        includedSoundFont_.isEmpty()
-            ? tr("No SoundFont is loaded for “%1”; playback uses the built-in %2 synthesizer. "
-                 "You can still add the track and write notation.")
-                  .arg(expectedName, resolved)
-            : tr("No SoundFont is active for “%1”; playback uses the built-in %2 synthesizer. "
-                 "You can still add the track and write notation.")
-                  .arg(expectedName, resolved));
+    out.insert(QStringLiteral("message"),
+               includedSoundFont_.isEmpty()
+                   ? tr("No SoundFont is loaded for “%1”; playback uses the built-in synthesizer. "
+                        "You can still add the track and write notation.")
+                         .arg(expectedName)
+                   : tr("No SoundFont is active for “%1”; playback uses the built-in synthesizer. "
+                        "You can still add the track and write notation.")
+                         .arg(expectedName));
     return out;
 }
 

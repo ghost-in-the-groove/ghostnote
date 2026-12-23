@@ -1162,6 +1162,17 @@ run = '--json edit --out {out}/cli-tempo.ghost "add-track electric-guitar" "appe
 stdout = '"measures":\[{"time":"4/4","key":"C major"},{[^}]*"tempo":60},{[^}]*"tempo":240}\],.*"undo":{"count":4,"next":"Change tempo"}'
 makes = 'cli-tempo.ghost'
 
+# With the decimals of a file that has them, in and out.
+[[case]]
+name = 'edit_tempo_decimal'
+run = 'edit --out {out}/cli-tempo-decimal.ghost "add-track electric-guitar" "append-measures 2" "tempo 97.5" "tempo-from 1 60.25"'
+makes = 'cli-tempo-decimal.ghost'
+
+[[case]]
+name = 'read_tempo_decimal'
+run = 'read {out}/cli-tempo-decimal.ghost'
+stdout = 'tempo 97\.5\n(.*\n)*tempo-from 1 60\.25\n'
+
 [[case]]
 name = 'sequence_tempo'
 run = 'sequence {out}/cli-tempo.ghost'

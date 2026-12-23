@@ -342,6 +342,10 @@
         </translation>
     </message>
     <message>
+        <source>Not found: %1. Another sound plays in its place; choose the file again in Settings, Audio.</source>
+        <translation>No se encuentra: %1. Suena otro sonido en su lugar; elige el archivo de nuevo en Configuración, Audio.</translation>
+    </message>
+    <message>
         <source>Drum kit</source>
         <translation>Batería</translation>
     </message>
@@ -361,20 +365,20 @@
         <translation>Falta «%1» en %2; la reproducción usará «%3» como respaldo. Aún puedes añadir la pista y escribir notación.</translation>
     </message>
     <message>
+        <source>No SoundFont is loaded for “%1”; playback uses the built-in synthesizer. You can still add the track and write notation.</source>
+        <translation>No hay ningún SoundFont cargado para «%1»; la reproducción usa el sintetizador integrado. Aún puedes añadir la pista y escribir notación.</translation>
+    </message>
+    <message>
+        <source>No SoundFont is active for “%1”; playback uses the built-in synthesizer. You can still add the track and write notation.</source>
+        <translation>No hay ningún SoundFont activo para «%1»; la reproducción usa el sintetizador integrado. Aún puedes añadir la pista y escribir notación.</translation>
+    </message>
+    <message>
         <source>Sound bank</source>
         <translation>Banco de sonidos</translation>
     </message>
     <message>
         <source>Built-in synthesizer</source>
         <translation>Sintetizador integrado</translation>
-    </message>
-    <message>
-        <source>No SoundFont is loaded for “%1”; playback uses the built-in %2 synthesizer. You can still add the track and write notation.</source>
-        <translation>No hay ningún SoundFont cargado para «%1»; la reproducción usa el sintetizador integrado de %2. Aún puedes añadir la pista y escribir notación.</translation>
-    </message>
-    <message>
-        <source>No SoundFont is active for “%1”; playback uses the built-in %2 synthesizer. You can still add the track and write notation.</source>
-        <translation>No hay ningún SoundFont activo para «%1»; la reproducción usa el sintetizador integrado de %2. Aún puedes añadir la pista y escribir notación.</translation>
     </message>
 </context>
 <context>
@@ -1893,7 +1897,7 @@
     </message>
     <message>
         <source>Chain presets</source>
-        <translation>Presets de cadena</translation>
+        <translation>Preajustes de cadena</translation>
     </message>
     <message>
         <source>Full editor</source>
@@ -1921,7 +1925,7 @@
     </message>
     <message>
         <source>Presets</source>
-        <translation>Presets</translation>
+        <translation>Preajustes</translation>
     </message>
     <message>
         <source>Reset</source>
@@ -2655,7 +2659,7 @@
     </message>
     <message>
         <source>Chain presets</source>
-        <translation>Presets de cadena</translation>
+        <translation>Preajustes de cadena</translation>
     </message>
     <message>
         <source>Inspector</source>
@@ -15499,54 +15503,6 @@
         <translation>Staccatissimo</translation>
     </message>
     <message>
-        <source>Crash cymbal</source>
-        <translation>Platillo crash</translation>
-    </message>
-    <message>
-        <source>Closed hi-hat</source>
-        <translation>Charles cerrado</translation>
-    </message>
-    <message>
-        <source>Open hi-hat</source>
-        <translation>Charles abierto</translation>
-    </message>
-    <message>
-        <source>Ride cymbal</source>
-        <translation>Platillo ride</translation>
-    </message>
-    <message>
-        <source>Ride bell</source>
-        <translation>Campana del ride</translation>
-    </message>
-    <message>
-        <source>High tom</source>
-        <translation>Tom agudo</translation>
-    </message>
-    <message>
-        <source>Mid tom</source>
-        <translation>Tom medio</translation>
-    </message>
-    <message>
-        <source>Snare</source>
-        <translation>Caja</translation>
-    </message>
-    <message>
-        <source>Side stick</source>
-        <translation>Golpe de aro</translation>
-    </message>
-    <message>
-        <source>Floor tom</source>
-        <translation>Tom de suelo</translation>
-    </message>
-    <message>
-        <source>Bass drum</source>
-        <translation>Bombo</translation>
-    </message>
-    <message>
-        <source>Hi-hat pedal</source>
-        <translation>Pedal de charles</translation>
-    </message>
-    <message>
         <source>Measure %1 selected</source>
         <translation>Compás %1 seleccionado</translation>
     </message>
@@ -19068,6 +19024,10 @@
         <translation>Bend</translation>
     </message>
     <message>
+        <source>Vibrato with the bar</source>
+        <translation>Vibrato con la palanca</translation>
+    </message>
+    <message>
         <source>Whammy bar</source>
         <translation>Palanca de trémolo</translation>
     </message>
@@ -21972,8 +21932,12 @@
         <translation>Acentos y staccato</translation>
     </message>
     <message>
-        <source>Pick strokes and strums</source>
-        <translation>Púa y rasgueos</translation>
+        <source>Pick strokes, strums and playing signs</source>
+        <translation>Púa, rasgueos y signos de ejecución</translation>
+    </message>
+    <message>
+        <source>All pick strokes, strums and playing signs</source>
+        <translation>Todas las púas, rasgueos y signos de ejecución</translation>
     </message>
     <message>
         <source>All vibratos</source>
@@ -22018,10 +21982,6 @@
     <message>
         <source>All accents and staccatos</source>
         <translation>Todos los acentos y staccatos</translation>
-    </message>
-    <message>
-        <source>All pick strokes and strums</source>
-        <translation>Todas las púas y rasgueos</translation>
     </message>
     <message>
         <source>A palette of your own.</source>

@@ -148,6 +148,19 @@ TEST_CASE("songs: a file that does not open closes again and says why") {
     REQUIRE(failures.size() == 1);
     CHECK(failures.front().startsWith(QStringLiteral("missing.gp: ")));
 
+    // What went wrong is one sentence of the message, with one full stop.
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString empty = dir.filePath(QStringLiteral("empty.musicxml"));
+    {
+        QFile file(empty);
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        file.write("<score-partwise version=\"4.0\"></score-partwise>");
+    }
+    songs.open({QUrl::fromLocalFile(empty)});
+    REQUIRE(settle([&] { return failures.size() == 2; }));
+    CHECK_FALSE(failures.back().contains(QStringLiteral("..")));
+
     // The only song open: an empty one stays in its place.
     DocumentSet alone;
     alone.open({corpus("missing.gp")});

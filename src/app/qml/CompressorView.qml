@@ -30,6 +30,21 @@ Item {
     readonly property string reductionPoint: root.editor.openId > 0
         ? root.editor.reductionPoint(root.chainPoint) : ""
 
+    /// Every how many of the levels across the curve are written, so that
+    /// they stand apart however narrow it is.
+    readonly property int acrossStep: {
+        // Compiled, a value a binding only reads is no dependency of it.
+        const gap = isFinite(comp.top) ? transfer.width * (comp.xOf(-36) - comp.xOf(-48)) : 0;
+        const room = digits.advanceWidth("-48") + 4;
+        return gap >= room ? 1 : gap * 2 >= room ? 2 : 4;
+    }
+
+    FontMetrics {
+        id: digits
+
+        font.pixelSize: Theme.fontCaption
+    }
+
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Compressor")
@@ -184,7 +199,10 @@ Item {
 
         delegate: Text {
             required property var modelData
+            required property int index
 
+            objectName: "compressorAcross"
+            visible: index % root.acrossStep === 0
             x: transfer.x + comp.xOf(modelData) * transfer.width - width / 2
             y: transfer.y + transfer.height + 1
             text: String(modelData)

@@ -44,6 +44,11 @@ FocusScope {
             automatic: automatic
         };
     }
+    /// Keeps the layout with the editor, which outlives the surface.
+    function keepLayout() {
+        if (identity && editor)
+            editor.keepLook(identity, "layout", remember());
+    }
     function recall(view) {
         if (identity !== view.identity || nodes.some(n => !view.points[n.id]))
             return
@@ -129,7 +134,7 @@ FocusScope {
     function sync() {
         if (cards.count !== editor.count || !editor.hasRig)
             return;
-        const key = editor.track + "/" + editor.rigId;
+        const key = editor.lookKey();
         const ends = {
             "0": input,
             "-1": output
@@ -159,8 +164,23 @@ FocusScope {
         nodes = next;
         undoLayout = [];
         redoLayout = [];
-        if (identity !== key || automatic) {
+        // A rig laid out before comes back as it was left.
+        let unseen = false;
+        if (identity !== key) {
+            keepLayout();
             identity = key;
+            const kept = editor.keptLook(key, "layout");
+            unseen = kept.identity !== key;
+            if (!unseen) {
+                points = kept.points;
+                grid = kept.grid;
+                zoom = kept.zoom;
+                panX = kept.x;
+                panY = kept.y;
+                automatic = kept.automatic;
+            }
+        }
+        if (unseen || automatic) {
             pack(true);
         } else {
             const copy = Object.assign({}, points)
@@ -311,6 +331,7 @@ FocusScope {
         event.accepted = true;
     }
     Component.onCompleted: Qt.callLater(sync)
+    Component.onDestruction: keepLayout()
     Connections {
         target: root.editor
         function onRigSynced() {

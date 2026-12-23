@@ -204,10 +204,13 @@ Rectangle {
             }
             color: Theme.ink
             elide: Text.ElideRight
+            // A layout narrows only what fills it; this one never past its text.
+            Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: Math.max(Theme.scaled(120),
-                                          Math.min(root.width * 0.5,
-                                                   root.width / 2 - lowerPanelChevron.width / 2 - 20))
+            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth),
+                                          Math.max(Theme.scaled(120),
+                                                   Math.min(root.width * 0.5,
+                                                            root.width / 2 - lowerPanelChevron.width / 2 - 20)))
             ToolTip.visible: caretHover.hovered && truncated
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: text
@@ -363,6 +366,7 @@ Rectangle {
 
         // Zoom: out, the level (a click fits the width), in.
         Group {
+            objectName: "statusZoom"
             Layout.minimumWidth: implicitWidth
 
             SmallTool {

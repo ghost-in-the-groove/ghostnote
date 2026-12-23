@@ -428,6 +428,24 @@ TEST_CASE("Section marks: a name that would run past the end of the system ends 
     CHECK(box.left < names[0].origin.x);
     CHECK(box.right > names[0].origin.x + textWidth(names[0]));
 
+    // One wider than the system is cut, between two characters.
+    std::string endless;
+    for (int i = 0; i < 40; ++i) {
+        endless += "canci\xC3\xB3n ";
+    }
+    song.measureHeader(1).section = endless;
+    const DisplayList cut = layout(song);
+    const Box whole = sectionBox(cut, 1);
+    CHECK(whole.left >= 0.0);
+    CHECK(whole.right <= cut.width + 0.2);
+    const auto sections = texts(cut, Role::Section);
+    const auto named = std::ranges::find(sections, 1U, &TextItem::measure);
+    REQUIRE(named != sections.end());
+    const std::string shown = named->text;
+    CHECK(shown.ends_with("\xE2\x80\xA6"));
+    CHECK(endless.starts_with(shown.substr(0, shown.size() - 3)));
+    song.measureHeader(1).section.clear();
+
     // One that fits stays where its measure starts.
     song.measureHeader(2).section = "Coda";
     const DisplayList fitting = layout(song);

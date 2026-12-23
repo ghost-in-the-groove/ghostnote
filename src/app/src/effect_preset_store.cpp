@@ -33,7 +33,7 @@ QStringList tagsOf(std::span<const std::string> tags) {
     QStringList list;
     list.reserve(static_cast<qsizetype>(tags.size()));
     for (const std::string& tag : tags) {
-        list.push_back(textOf(tag));
+        list.push_back(formatPresetTag(tag));
     }
     return list;
 }
@@ -44,11 +44,16 @@ bool titleBefore(const EffectPresetStore::Entry& a, const EffectPresetStore::Ent
 }
 
 // Whether `search` finds a preset by its title (as the window writes it), its
-// own name or its tags.
+// own name or its tags, each as its file holds it or as the window writes it.
 bool found(const EffectPresetStore::Entry& entry, std::string_view name,
            std::span<const std::string> tags, const std::string& search) {
-    return core::presetFound(name, tags, search) ||
-           core::presetFound(entry.title.toStdString(), tags, search);
+    std::vector<std::string> either(tags.begin(), tags.end());
+    either.reserve(tags.size() * 2);
+    for (const std::string& tag : tags) {
+        either.push_back(formatPresetTag(tag).toLower().toStdString());
+    }
+    return core::presetFound(name, either, search) ||
+           core::presetFound(entry.title.toStdString(), either, search);
 }
 
 } // namespace

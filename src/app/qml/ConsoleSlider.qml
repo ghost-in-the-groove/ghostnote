@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Templates as T
 import Ghostnote.App
 
 // Drag the label or the rail. The readout may take clicks for numeric entry.
-T.Slider {
+GestureSlider {
     id: root
     required property color tint
     required property string label

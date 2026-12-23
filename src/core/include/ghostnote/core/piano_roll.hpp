@@ -14,6 +14,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -125,8 +126,13 @@ struct NoteGroupEdit {
 [[nodiscard]] NoteGroupEdit copyNotes(const Song& song, std::span<const RollNoteRef> notes,
                                       const Fraction& by);
 
-/// Makes the notes `by` whole notes longer, or shorter down to a 64th. One that
-/// meets another note, or the end of the song, grows as far as there.
+/// Makes each of the notes as long as `length` says for the length it has, down
+/// to a 64th. One that meets another note, or the end of the song, grows as far
+/// as there.
+[[nodiscard]] NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> notes,
+                                            const std::function<Fraction(const Fraction&)>& length);
+
+/// resizeNotesEach() that makes all of them `by` whole notes longer, or shorter.
 [[nodiscard]] NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
                                         const Fraction& by);
 

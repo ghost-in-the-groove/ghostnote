@@ -49,6 +49,11 @@ struct EffectSection {
 [[nodiscard]] QString formatPresetFileName(std::string_view name);
 /// Whether `name` is one of those the window translates.
 [[nodiscard]] bool knownPresetFileName(std::string_view name) noexcept;
+/// A preset's tag as the window writes it: one of Ghostnote's presets'
+/// translated, any other as it is.
+[[nodiscard]] QString formatPresetTag(std::string_view tag);
+/// Whether `tag` is one of those the window translates.
+[[nodiscard]] bool knownPresetTag(std::string_view tag) noexcept;
 
 /// A name in a rig that comes with the program (ADR-0437): its title, a macro
 /// or a snapshot, translated; nothing for a name the window does not know.

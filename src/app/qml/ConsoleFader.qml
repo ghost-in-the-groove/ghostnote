@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
-import QtQuick.Templates as T
 
 Item {
     id: root
@@ -29,7 +28,7 @@ Item {
             strip.change("volume", v);
     }
 
-    T.Slider {
+    GestureSlider {
         id: slider
         objectName: "consoleVolume" + root.channel
         x: root.horizontal ? root.inset : 0
@@ -44,52 +43,30 @@ Item {
         stepSize: 0.01
         focusPolicy: Qt.StrongFocus
         Accessible.name: root.desk.nameOf(root.channel) + " · " + (root.bus ? qsTr("Utility gain") : qsTr("Volume"))
-        Binding on value {
-            when: !slider.pressed
-            value: root.level
-            restoreMode: Binding.RestoreNone
-        }
-        property real pending: -1
-        // Held after a double tap set 0 dB, or while the strip came to stand
-        // for another channel: letting go keeps nothing.
-        property bool stale: false
-        onMoved: {
-            if (stale)
-                return;
-            if (!pressed || root.channel === -3) {
-                root.commit(value);
-            } else {
-                pending = value;
-                if (root.channel >= 0) {
-                    root.hand.preview("volume", value);
-                    root.desk.writeControl(root.channel, "volume", value, false);
-                }
+        stored: root.level
+        document: root.hand.document
+        // The master's volume is the device's, outside undo.
+        keptLive: root.channel === -3
+        resettable: true
+        onHeard: at => {
+            if (root.channel >= 0) {
+                root.hand.preview("volume", at);
+                root.desk.writeControl(root.channel, "volume", at, false);
             }
         }
-        onPressedChanged: {
-            if (pressed) {
-                stale = false;
-            } else if (pending >= 0) {
-                root.commit(pending);
-                pending = -1;
-            }
+        onKept: at => root.commit(at)
+        onDropped: root.hand.cancel()
+        onReset: {
+            if (root.bus)
+                root.hand.commit("gain", 0);
+            else
+                root.commit(root.unity);
         }
         Connections {
             target: root.hand
             function onRebound() {
-                slider.stale = slider.pressed;
-                slider.pending = -1;
+                slider.drop();
                 input.visible = false;
-            }
-        }
-        TapHandler {
-            onDoubleTapped: {
-                slider.stale = slider.pressed;
-                slider.pending = -1;
-                if (root.bus)
-                    root.hand.commit("gain", 0);
-                else
-                    root.commit(root.unity);
             }
         }
         background: Item {
@@ -221,11 +198,11 @@ Item {
         onClicked: {
             input.text = isFinite(root.db) ? root.db.toFixed(2) : "-96";
             input.visible = true;
-            input.forceActiveFocus();
-            input.selectAll();
+            input.selectWhole();
         }
         Field {
             id: input
+            objectName: "consoleDecibels" + root.channel
             anchors.fill: parent
             visible: false
             leftPadding: 1
@@ -233,12 +210,19 @@ Item {
             horizontalAlignment: TextInput.AlignHCenter
             font.pixelSize: Theme.fontCaption
             Accessible.name: number.hint
-            Keys.onEscapePressed: visible = false
+            // The keyboard goes back to the fader, not stays in the field hidden.
+            function close() {
+                const typing = activeFocus;
+                visible = false;
+                if (typing)
+                    slider.forceActiveFocus(Qt.OtherFocusReason);
+            }
+            Keys.onEscapePressed: close()
             onEditingFinished: {
                 if (!visible)
                     return;
                 const d = Number(text.replace(",", "."));
-                visible = false;
+                close();
                 if (!text.trim().length || !isFinite(d))
                     return;
                 if (root.bus)

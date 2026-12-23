@@ -271,8 +271,9 @@ Popup {
             color: Theme.dangerInk
         }
 
-        Row {
+        Flow {
             visible: !root.saving
+            width: parent.width
             spacing: 6
 
             TextButton {
@@ -302,8 +303,10 @@ Popup {
 
         // The player's own default for the kind (a chain's effects and a rig's
         // blocks): one of it is made from these values, and Reset goes back to them.
-        Row {
+        // Each on a line of its own where the two do not fit one.
+        Flow {
             visible: !root.saving && !root.chainMode && (root.editor?.defaultsOffered ?? false)
+            width: parent.width
             spacing: 6
 
             TextButton {

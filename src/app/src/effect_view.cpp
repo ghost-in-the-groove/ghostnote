@@ -367,7 +367,55 @@ constexpr std::array kPresetFileNames = {
     QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Master finish"),
 };
 
+// The tags of those files, and the one that makes a preset the player's
+// default: tests/app checks that every one is here.
+constexpr std::array kPresetTags = {
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "attack"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "bass"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "bite"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "bus"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "check"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "clean"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "crush"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "default"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "drums"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "gentle"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "harsh"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "highs"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "lead"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "level"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "lo-fi"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "loud"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "lows"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "master"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "mono"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "punch"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "room"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "safe"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "space"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "stereo"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "sustain"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "tape"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "tight"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "tube"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "warm"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "wide"),
+};
+
 } // namespace
+
+QString formatPresetTag(std::string_view tag) {
+    if (knownPresetTag(tag)) {
+        const std::string text(tag);
+        return QCoreApplication::translate("ghostnote::app::PresetTag", text.c_str());
+    }
+    return QString::fromUtf8(tag.data(), static_cast<qsizetype>(tag.size()));
+}
+
+bool knownPresetTag(std::string_view tag) noexcept {
+    return std::ranges::any_of(kPresetTags, [tag](const char* known) { return tag == known; });
+}
 
 QString formatPresetFileName(std::string_view name) {
     if (knownPresetFileName(name)) {

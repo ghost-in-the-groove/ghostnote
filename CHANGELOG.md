@@ -13,6 +13,9 @@ writes songs.
 
 ### Interface
 
+- The menu of a vibrato with the whammy bar offers slight and wide, instead of depths
+  that did nothing.
+- The tip of a copy of measures follows the pointer.
 - Fixed an effect's view losing its knobs in a short lower panel, and the names cut
   under the small knobs.
 - Fixed the rig's notices being unreadable in the light and sepia themes.
@@ -93,6 +96,8 @@ writes songs.
 
 ### Command line
 
+- `read` writes a tempo with the decimals it has, and `tempo` and `tempo-from` take
+  them.
 - `ghostnote-cli effects` numbers the measure of a send change from 0, like the rest of
   its lines.
 - `render-audio` and `play` say when a track plays the nearest sound, or when its
@@ -123,6 +128,8 @@ writes songs.
 
 ### Files
 
+- MusicXML keeps the hand that strikes and pizzicato and arco on any instrument, and
+  says when velocities relative to the dynamics are written as fixed ones.
 - MusicXML keeps the short names of the tracks. Exporting to it or to MIDI says that
   track icons, colours and the attached recording are left out; MIDI also says that
   short names and stickings are.
@@ -222,6 +229,11 @@ writes songs.
 
 ### Notation
 
+- A trill on a long note is no longer reported as a layout problem, a note stands clear
+  of the one above when its sharp is in the chord too, a section name wider than the
+  page is cut with an ellipsis, and the hand that strikes a drum is drawn as soon as it
+  is set.
+- A golpe on a rest is drawn.
 - Two voices playing F and F sharp together show both notes, each with its accidental.
 - The rest of one voice no longer lands on the notes of another.
 - Eighths are beamed in 3/8, 5/8, 7/8 and similar meters: 3/8 together, the odd ones
@@ -355,6 +367,15 @@ writes songs.
 
 ### Playing
 
+- Dragging a console fader, pan or send is one undo step even with keys pressed
+  meanwhile, an undo during the drag drops it, and a double click goes to the default
+  without an extra step.
+- After typing a level under a console fader, the keyboard stays on that fader and undo
+  works; a double click on the level selects the whole number.
+- The free rig view keeps the pedals where you put them while its panel is closed, and
+  the names under a pedal's knobs can be read and told apart.
+- The tags of the factory presets are shown in the interface's language and found by
+  either word.
 - SFZ instruments play the slap, pop and tapping keyswitches they name, as the MIDI
   export already wrote.
 - A note tapped with the left hand sounds as a tap with the instruments that record one.
@@ -520,6 +541,21 @@ writes songs.
 
 ### Editing
 
+- Fixed a note lengthened up to a measure repeat going into it and taking its music
+  away.
+- Making several notes longer or shorter with the keys steps each from its own length.
+  Fixed a short note beside a long one being cut to a 64th.
+- Fixed moving a tied note, or giving it another pitch, taking away the chord, the text
+  and the lyrics of the beats it is tied to. Another pitch leaves the rhythm and
+  everything else as it was; a note moved or lengthened over a rest with a chord symbol
+  or a text keeps them in place.
+- Fixed golpes, fades, stresses and the other new marks being lost when a note moves
+  onto a chord.
+- A drag of the mouse over the score chooses or moves notes in any direction, and never
+  scrolls the page: the wheel, the middle button and a finger do.
+- With several notes selected, the symbols panel is about them and not about the caret's
+  note, and symbols of the beat go on every beat selected. Fixed an effect going only on
+  the first of the drums selected in one beat.
 - Dragging one of several selected notes in the score moves, or copies, all of them.
 - With several notes selected in the score, Backspace deletes all of them and Ctrl+Up or
   Ctrl+Down moves all of them to another string, not just the caret's.
@@ -749,6 +785,19 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- In a narrow window the Effects track picker, an effect's header, the compressor's
+  level scale and the status bar no longer draw one thing over another: what does not
+  fit is shortened or goes into a menu.
+- A SoundFont or an SFZ instrument chosen before and no longer there is told at the
+  start, instead of another sound just playing in its place.
+- The names of the drums in the status bar and the piano roll are translated.
+- Song templates name their key in the interface's language, keep the keyboard on the
+  template copied, bring into view what they ask before removing one, and refuse the
+  name a built-in is shown by.
+- Fixed what is typed going into a field of a panel already closed, which could rename
+  the track or the song, and the keyboard being lost after a dialog opened from a
+  panel's own window.
+- Settings say which SoundFont and which SFZ instruments are loaded.
 - In Spanish, a file that cannot be opened and an edit that is refused say why in
   Spanish, and so do the names of the included song templates, of their tracks and
   sections, and of the built-in rigs' macros and snapshots.

@@ -475,12 +475,17 @@ void DocumentSet::statusChanged(ScoreDocument* document) {
         return;
     }
     // A file that did not open, or text without tablature: its song goes again.
+    // What went wrong is part of a sentence here, whose full stop is its own.
+    QString why = document->errorMessage();
+    if (why.endsWith(QLatin1Char('.')) && !why.endsWith(QStringLiteral(".."))) {
+        why.chop(1);
+    }
     emit failed(
         pasting ? tr("Pasted text: %1. Copy the full tablature, including the string lines, and "
                      "try again.")
-                      .arg(document->errorMessage())
+                      .arg(why)
                 : tr("%1: %2. Check the file and open it again. Other tabs are unchanged.")
-                      .arg(QFileInfo(opening.toLocalFile()).fileName(), document->errorMessage()));
+                      .arg(QFileInfo(opening.toLocalFile()).fileName(), why));
     close(row);
 }
 

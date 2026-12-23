@@ -1394,6 +1394,9 @@ signals:
     void layoutIssuesChanged();
     void measureIssuesChanged();
     void historyChanged();
+    /// An undo or a redo was asked for and has not been applied yet: what a
+    /// hand holds and has not kept is kept or dropped first.
+    void historyStepping();
     /// An edit, an undo or a redo changed what the score shows (not only how
     /// the song sounds, as a fader does). Comes after songChanged() and
     /// historyChanged(), with the layout asked for.
@@ -1493,6 +1496,8 @@ private:
     template <typename Build>
     bool editNotesWith(const core::RollNoteRef& note, Build&& build);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
+    // The next note put on the roll is as long, when one written value is.
+    void keepRollLength(const core::Fraction& length);
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
     void resetRollNoteTimings(std::span<const core::RollNoteRef> refs);
     [[nodiscard]] std::vector<core::RollNoteRef>

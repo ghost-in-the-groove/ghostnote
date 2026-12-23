@@ -52,7 +52,11 @@ Item {
                 width: implicitWidth
                 height: implicitHeight
                 scale: parent.shrink
-                symbol: String.fromCodePoint(parseInt(root.body, 16))
+                // The kind can turn to a glyph a moment before its code comes.
+                symbol: {
+                    const code = parseInt(root.body, 16);
+                    return isNaN(code) ? "" : String.fromCodePoint(code);
+                }
                 size: Theme.scaled(36)
                 color: root.color
             }

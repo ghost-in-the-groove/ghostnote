@@ -29,6 +29,7 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -409,6 +410,17 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
     REQUIRE(duplicateBtn != nullptr);
     REQUIRE(QMetaObject::invokeMethod(duplicateBtn, "clicked"));
     REQUIRE(settle([&] { return fx.chooser.personalTemplates().size() == 1; }));
+    // The keys stay on the template copied, and do not go back to the first.
+    const auto rowOfChosen = [&] {
+        const QVariantList templates = fx.chooser.templates();
+        const auto chosen = std::ranges::find_if(templates, [&](const QVariant& item) {
+            return item.toMap().value(QStringLiteral("id")).toString() ==
+                   fx.chooser.selectedTemplateId();
+        });
+        return static_cast<int>(chosen - templates.begin());
+    };
+    CHECK(rowOfChosen() > 0);
+    CHECK(fx.listView->property("currentIndex").toInt() == rowOfChosen());
 
     const QString copyId =
         fx.chooser.personalTemplates().front().toMap().value(QStringLiteral("id")).toString();
@@ -481,6 +493,16 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
         QStringLiteral("Remove personal template \"Studio Band\"? Existing songs created from it "
                        "will not change.")));
     checkAccessibleClean(fx.window);
+    // What it asks is brought into view.
+    auto* details = fx.dialogContent->findChild<QQuickItem*>(QStringLiteral("songTemplateDetails"));
+    auto* asked =
+        fx.dialogContent->findChild<QQuickItem*>(QStringLiteral("templateRemoveConfirmation"));
+    REQUIRE(details != nullptr);
+    REQUIRE(asked != nullptr);
+    CHECK(settle([&] {
+        const QRectF at = asked->mapRectToItem(details, QRectF({}, asked->size()));
+        return at.height() > 0 && at.top() >= -0.5 && at.bottom() <= details->height() + 0.5;
+    }));
 
     QQuickItem* cancelDeleteBtn = findButton(fx.dialogContent, QStringLiteral("Cancel"));
     REQUIRE(cancelDeleteBtn != nullptr);

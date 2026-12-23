@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
@@ -765,6 +766,22 @@ TEST_CASE("Staff layout: chords share one stem; seconds sit either side", "[nota
     CHECK(at(1.5).origin.x == at(3.0).origin.x); // C5 with G4
     // E5 F5, stem down: E5 moves left of the stem.
     CHECK(at(0.5).origin.x < at(0.0).origin.x);
+}
+
+TEST_CASE("Staff layout: a note, its sharp and the note above them stand apart",
+          "[notation][layout]") {
+    for (const auto& pitches : {chord({"C4", "C#4", "D4"}), chord({"C6", "C#6", "D6"})}) {
+        const DisplayList list = layout(melody({pitches}));
+        std::vector<double> places;
+        for (const GlyphItem& head : glyphs(list, Role::Notehead)) {
+            places.push_back(head.origin.x);
+        }
+        REQUIRE(places.size() == 3);
+        std::ranges::sort(places);
+        CHECK(places[1] - places[0] > 1.0);
+        CHECK(places[2] - places[1] > 1.0);
+        CHECK(overlaps(std::array{list}, bravura()).empty());
+    }
 }
 
 TEST_CASE("Staff layout: with two voices the first points up, the second down",

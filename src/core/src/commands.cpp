@@ -113,14 +113,13 @@ bool soundTheSame(const Measure& a, const Measure& b) {
 // Whether note effects `a` and `b` draw the same notation: everything except
 // per-note velocity and played timing overrides (ADR-0303, ADR-0306).
 bool notationTheSame(const NoteEffects& a, const NoteEffects& b) noexcept {
-    return a.bend == b.bend && a.harmonic == b.harmonic && a.trill == b.trill &&
-           a.tiedFromPrevious == b.tiedFromPrevious &&
-           a.legatoFromPrevious == b.legatoFromPrevious && a.slideIn == b.slideIn &&
-           a.slideOut == b.slideOut && a.vibrato == b.vibrato && a.palmMute == b.palmMute &&
-           a.deadNote == b.deadNote && a.ghost == b.ghost && a.letRing == b.letRing &&
-           a.staccato == b.staccato && a.staccatissimo == b.staccatissimo && a.tenuto == b.tenuto &&
-           a.accent == b.accent && a.dynamic == b.dynamic && a.ornament == b.ornament &&
-           a.fingering == b.fingering && a.pluck == b.pluck;
+    if (a == b) {
+        return true;
+    }
+    NoteEffects drawn = b;
+    drawn.velocity = a.velocity;
+    drawn.timing = a.timing;
+    return a == drawn;
 }
 
 bool notationTheSame(const Note& a, const Note& b) noexcept {

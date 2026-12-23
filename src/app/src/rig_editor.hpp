@@ -14,6 +14,7 @@
 #include "rig_strip.hpp"
 #include "rig_strip_model.hpp"
 #include "score_document.hpp"
+#include <QHash>
 #include <QPointer>
 #include <QString>
 #include <QTimer>
@@ -183,6 +184,12 @@ public:
 
     /// The free view uses stable block identifiers. Zero and -1 are the input and output.
     Q_INVOKABLE [[nodiscard]] QVariantList surfaceCables() const;
+    /// What a view keeps of its own for a rig, such as where its boxes were
+    /// put by hand: never in the song, held as long as the editor. lookKey()
+    /// names the rig shown, another for each song opened.
+    Q_INVOKABLE [[nodiscard]] QString lookKey() const;
+    Q_INVOKABLE void keepLook(const QString& key, const QString& name, const QVariantMap& look);
+    Q_INVOKABLE [[nodiscard]] QVariantMap keptLook(const QString& key, const QString& name) const;
     Q_INVOKABLE [[nodiscard]] int surfaceTarget(const QString& kind) const;
     Q_INVOKABLE [[nodiscard]] static QVariantList cabinets();
     Q_INVOKABLE bool chooseCabinet(int index);
@@ -568,6 +575,10 @@ private:
     QString touchedKnob_;
     int touchedWhich_ = -1;
     bool touched_ = false;
+
+    // The views' own, by lookKey() and name, and how many songs were opened.
+    QHash<QString, QVariantMap> looks_;
+    std::uint32_t songs_ = 0;
 
     bool board_ = false;
     bool freeView_ = false;

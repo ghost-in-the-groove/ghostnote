@@ -325,6 +325,12 @@ private:
         if (left.glyph == right.glyph && left.glyph != kNoGlyph && left.origin == right.origin) {
             return;
         }
+        // The waves of a trill, each drawn into the next as one line.
+        if (left.glyph == right.glyph &&
+            left.glyph == static_cast<std::uint32_t>(Glyph::WiggleTrill) &&
+            left.origin.y == right.origin.y) {
+            return;
+        }
         const Rect shared = common(left.box, right.box);
         // Both reach every band the overlap does: it is reported in its top's.
         if (shared.width <= kOverlapTolerance || shared.height <= kOverlapTolerance ||

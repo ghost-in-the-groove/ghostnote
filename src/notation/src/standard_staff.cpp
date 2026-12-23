@@ -1697,7 +1697,8 @@ private:
         auto& heads = chord.heads;
         const bool stem = hasStem(chord.duration.value());
         const double stemWidth = defaults_.stemThickness;
-        // Seconds: alternate notes move to the other side of the stem.
+        // Seconds: alternate notes move to the other side of the stem, and one
+        // more beside a note and its alteration (C, C# and D) past those.
         const auto flipOffset = [&](const Head& head) {
             const double width = widthOf(head.glyph);
             if (chord.stemUp) {
@@ -1705,20 +1706,26 @@ private:
             }
             return stem ? -(width - stemWidth) : -width;
         };
-        if (chord.stemUp) {
-            bool flipped = false;
-            for (std::size_t i = heads.size(); i-- > 0;) {
-                const bool second = i + 1 < heads.size() && heads[i + 1].step - heads[i].step <= 1;
-                flipped = second && !flipped;
-                heads[i].dx = flipped ? flipOffset(heads[i]) : 0.0;
+        const std::size_t count = heads.size();
+        const auto fromStem = [&](std::size_t i) -> Head& {
+            return heads[chord.stemUp ? count - 1 - i : i];
+        };
+        std::array<int, 2> before{0, 0}; // the places of the two heads before
+        for (std::size_t i = 0; i < count; ++i) {
+            int place = 0;
+            const auto taken = [&](std::size_t back) {
+                return i >= back && before[back - 1] == place &&
+                       std::abs(fromStem(i - back).step - fromStem(i).step) <= 1;
+            };
+            while (taken(1) || taken(2)) {
+                ++place;
             }
-        } else {
-            bool flipped = false;
-            for (std::size_t i = 0; i < heads.size(); ++i) {
-                const bool second = i > 0 && heads[i].step - heads[i - 1].step <= 1;
-                flipped = second && !flipped;
-                heads[i].dx = flipped ? flipOffset(heads[i]) : 0.0;
-            }
+            Head& head = fromStem(i);
+            head.dx = place == 0 ? 0.0
+                                 : flipOffset(head) + std::copysign(widthOf(head.glyph),
+                                                                    chord.stemUp ? 1.0 : -1.0) *
+                                                          (place - 1);
+            before = {place, before[0]};
         }
         chord.headLeft = std::numeric_limits<double>::max();
         chord.headRight = std::numeric_limits<double>::lowest();

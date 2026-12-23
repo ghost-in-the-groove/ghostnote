@@ -311,7 +311,13 @@ private:
 
     /// The song when the caret has a place in it, else null.
     [[nodiscard]] const core::Song* song() const;
+    /// Where the panel is: the caret, or with notes chosen elsewhere the first
+    /// of them, since those are what an edit changes.
+    [[nodiscard]] core::Caret notePlace() const;
     [[nodiscard]] std::optional<CaretSymbols> caretSymbols() const;
+    /// Whether every note chosen has `form` of `symbol`, `amount` cents far
+    /// unless it is 0.
+    [[nodiscard]] bool everywhere(Symbol symbol, std::string_view form, int amount) const;
     [[nodiscard]] PanelSymbolState& state(Symbol symbol) const {
         return *states_[static_cast<std::size_t>(symbol)];
     }
@@ -323,7 +329,8 @@ private:
     /// What puts `form` of `id` on the note, null when nothing of it would show.
     [[nodiscard]] std::unique_ptr<core::Command> tried(const QString& id, const QString& form,
                                                        int amount) const;
-    void enter(const std::function<core::Entry(const core::Song&, const core::Caret&)>& make);
+    void enter(SymbolScope scope,
+               const std::function<core::Entry(const core::Song&, const core::Caret&)>& make);
     void used(Symbol symbol);
     void save(const QString& key, const QVariant& value) const;
 

@@ -3,6 +3,7 @@
 // piano roll and the command line, with why when it refuses.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/shared_value.hpp>
@@ -186,6 +187,84 @@ TEST_CASE("Note groups: a beat goes whole with its text, and a note of it leaves
     CHECK_FALSE(beats[1].text);
 }
 
+// Three measures: a half note tied over the bar line to one with a text, that
+// one tied on to a quarter bent and stressed.
+Song tiedWithMarks() {
+    Song song = withPreset("piano", 3);
+    beatsOf(song, 0) = {play(kHalf, {}), play(kHalf, {60})};
+    beatsOf(song, 1) = {play(kHalf, {60}, true), play(kQuarter, {60}, true), play(kQuarter, {})};
+    beatsOf(song, 1)[0].text = SharedOptional<std::string>("solo");
+    beatsOf(song, 1)[1].effects.stress = Stress::Sforzando;
+    beatsOf(song, 1)[1].notes[0].effects.vibrato = Vibrato::Wide;
+    return song;
+}
+
+TEST_CASE("Note groups: another key changes neither the rhythm nor what a tied note's beats carry",
+          "[core][note-groups]") {
+    const Song song = tiedWithMarks();
+    const std::array tied{at(0, 1)};
+    Document doc(song);
+    run(doc, moveNotes(doc.song(), tied, {}, 2));
+    CHECK(written(doc.song(), 0) == "2:- 2:62");
+    CHECK(written(doc.song(), 1) == "2:~62 4:~62 4:-");
+    Song expected = song;
+    beatsOf(expected, 0)[1].notes[0].pitch = Pitch::fromMidi(62);
+    beatsOf(expected, 1)[0].notes[0].pitch = Pitch::fromMidi(62);
+    beatsOf(expected, 1)[1].notes[0].pitch = Pitch::fromMidi(62);
+    CHECK(doc.song().track(0).staff(0).measure(1) == expected.track(0).staff(0).measure(1));
+}
+
+TEST_CASE("Note groups: a tied note moved leaves the text of the beats it goes through and takes "
+          "its own marks",
+          "[core][note-groups]") {
+    const std::array tied{at(0, 1)};
+    Document doc(tiedWithMarks());
+    run(doc, moveNotes(doc.song(), tied, Fraction(-1, 4), 0));
+    // The text stays on the first beat of the second measure.
+    CHECK(written(doc.song(), 0) == "4:- 2.:60");
+    CHECK(written(doc.song(), 1) == "4:~60 4:~60 4:- 4:-");
+    const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(1).voices[0].beats;
+    REQUIRE(beats.size() == 4);
+    CHECK(beats[0].text == SharedOptional<std::string>("solo"));
+    CHECK(beats[1].effects.stress == Stress::Sforzando);
+    CHECK(beats[1].notes[0].effects.vibrato == Vibrato::Wide);
+    CHECK(beats[0].effects.stress == Stress::None);
+}
+
+TEST_CASE("Note groups: a note lengthened over a rest with a text is cut there for it",
+          "[core][note-groups]") {
+    Song song = withPreset("piano", 1);
+    beatsOf(song, 0) = {play(kQuarter, {60}), play(kQuarter, {}), play(kHalf, {})};
+    beatsOf(song, 0)[1].text = SharedOptional<std::string>("riff");
+    const std::array first{at(0, 0)};
+    Document doc(song);
+    run(doc, resizeNotes(doc.song(), first, Fraction(1, 4)));
+    CHECK(written(doc.song(), 0) == "4:60 4:~60 2:-");
+    CHECK(beatsOf(song, 0)[1].text ==
+          doc.song().track(0).staff(0).measure(0).voices[0].beats[1].text);
+
+    // Made shorter, the text stays on the rest it leaves.
+    const NoteGroupEdit back = run(doc, resizeNotes(doc.song(), first, Fraction(-1, 4)));
+    CHECK(written(doc.song(), 0) == "4:60 4:- 2:-");
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0].beats[1].text ==
+          beatsOf(song, 0)[1].text);
+    CHECK(back.notes.front().ref == at(0, 0));
+}
+
+TEST_CASE("Note groups: a golpe goes with its beat onto a chord", "[core][note-groups]") {
+    Song song = withPreset("piano", 1);
+    beatsOf(song, 0) = {play(kQuarter, {60}), play(kQuarter, {64}), play(kHalf, {})};
+    beatsOf(song, 0)[0].effects.golpe = true;
+    beatsOf(song, 0)[0].effects.strum = Strum::Down;
+    beatsOf(song, 0)[0].effects.strumStyle = StrumStyle::Arpeggio;
+    const std::array first{at(0, 0)};
+    Document doc(song);
+    run(doc, moveNotes(doc.song(), first, Fraction(1, 4), 0));
+    const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(beats[1].effects.golpe);
+    CHECK(beats[1].effects.strumStyle == StrumStyle::Arpeggio);
+}
+
 TEST_CASE("Note groups: lengthening takes the last first and follows the beats it moves",
           "[core][note-groups]") {
     Song song = withPreset("piano", 1);
@@ -212,6 +291,34 @@ TEST_CASE("Note groups: lengthening takes the last first and follows the beats i
               .voices[0]
               .beats.at(least.notes[0].ref.beat)
               .duration.length() == Fraction(1, 64));
+}
+
+TEST_CASE("Note groups: a note grows as far as a measure repeat, and not into it",
+          "[core][note-groups]") {
+    Song song = withPreset("piano", 3);
+    beatsOf(song, 0) = {play(kHalf, {60}), play(kQuarter, {62}), play(kQuarter, {})};
+    song.track(0).staff(0).measure(1).repeat = MeasureRepeat::One;
+    Document doc(std::move(song));
+    const std::array last{at(0, 1)};
+    run(doc, resizeNotes(doc.song(), last, Fraction(1)));
+    CHECK(written(doc.song(), 0) == "2:60 2:62");
+    CHECK(doc.song().track(0).staff(0).measure(1).isEmpty());
+    CHECK(doc.song().track(0).staff(0).measure(1).repeat == MeasureRepeat::One);
+}
+
+TEST_CASE("Note groups: each note can take a length of its own", "[core][note-groups]") {
+    Song song = withPreset("piano", 1);
+    beatsOf(song, 0) = {play(kHalf, {60}), play(Duration(NoteValue::Eighth), {62}),
+                        play(Duration(NoteValue::Eighth), {}), play(kQuarter, {})};
+    Document doc(std::move(song));
+    const std::array notes{at(0, 0), at(0, 1)};
+    run(doc, resizeNotesEach(doc.song(), notes,
+                             [](const Fraction& length) { return length / Fraction(2); }));
+    const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(beats[0].duration.length() == Fraction(1, 4));
+    CHECK(beats[1].isRest());
+    CHECK(beats[2].duration.length() == Fraction(1, 16));
+    CHECK(beats[2].notes.front().pitch.midiNumber() == 62);
 }
 
 TEST_CASE("Note groups: notes removed leave rests, and a note that is not there is refused",

@@ -216,6 +216,7 @@ void SymbolPanel::setDocument(ScoreDocument* document) {
     if (document_) {
         // Said when the caret moves and when the song under it changes.
         connect(document_, &ScoreDocument::caretChanged, this, &SymbolPanel::refresh);
+        connect(document_, &ScoreDocument::selectionChanged, this, &SymbolPanel::refresh);
     }
     emit documentChanged();
     refresh();
@@ -288,12 +289,45 @@ const core::Song* SymbolPanel::song() const {
     return song != nullptr && core::hasCaret(*song) ? song : nullptr;
 }
 
+core::Caret SymbolPanel::notePlace() const {
+    const core::Song& song = *this->song();
+    const core::Caret caret = core::clampCaret(song, document_->session().caret());
+    std::optional<core::Caret> first;
+    for (const core::RollNoteRef& note : document_->rollSelection()) {
+        if (core::noteAt(song, note) == nullptr) {
+            continue;
+        }
+        const core::Caret on = core::caretOn(song, note);
+        if (on == caret) {
+            return caret;
+        }
+        if (!first) {
+            first = on;
+        }
+    }
+    return first.value_or(caret);
+}
+
 std::optional<CaretSymbols> SymbolPanel::caretSymbols() const {
-    const core::Song* at = song();
-    return at == nullptr
-               ? std::nullopt
-               : std::optional<CaretSymbols>(std::in_place, *at, document_->session().caret(),
-                                             document_->shownScope());
+    const core::Song* song = this->song();
+    return song == nullptr ? std::nullopt
+                           : std::optional<CaretSymbols>(std::in_place, *song, notePlace(),
+                                                         document_->shownScope());
+}
+
+bool SymbolPanel::everywhere(Symbol symbol, std::string_view form, int amount) const {
+    if (state(symbol).entry().scope == SymbolScope::Measure) {
+        return true;
+    }
+    const core::Song& song = *this->song();
+    return std::ranges::all_of(document_->rollSelection(), [&](const core::RollNoteRef& note) {
+        if (core::noteAt(song, note) == nullptr) {
+            return true;
+        }
+        const CaretSymbols::Mark mark =
+            CaretSymbols(song, core::caretOn(song, note), document_->shownScope()).mark(symbol);
+        return mark.form == form && (amount == 0 || amount == mark.amount);
+    });
 }
 
 int SymbolPanel::amountFor(Symbol symbol) const {
@@ -385,7 +419,7 @@ void SymbolPanel::describePlayer(SymbolPlayer player) {
 
 void SymbolPanel::readPlace(const CaretSymbols& caret, At& at) const {
     const core::Song& song = *this->song();
-    const core::Caret where = core::clampCaret(song, document_->session().caret());
+    const core::Caret where = notePlace();
     const core::Staff& staff = song.track(where.track).staff(where.staff);
     const auto& beats = staff.measure(where.measure).voices.at(where.voice).beats;
     const core::Note* note = nullptr;
@@ -523,10 +557,17 @@ QString SymbolPanel::replaced(const QString& id, const QString& form) const {
 }
 
 void SymbolPanel::enter(
+    SymbolScope scope,
     const std::function<core::Entry(const core::Song&, const core::Caret&)>& make) {
+    // The notes chosen each take it, or their beats.
+    if (editor_ && (scope == SymbolScope::Note ||
+                    (scope == SymbolScope::Beat && document_->rollSelectionCount() > 1))) {
+        editor_->changeNoteEffects(make);
+        return;
+    }
     document_->endTyping();
     try {
-        document_->enter(make(*song(), document_->session().caret()));
+        document_->enter(make(*song(), notePlace()));
     } catch (const std::exception& error) {
         document_->refuse(failureText(error));
     }
@@ -552,13 +593,14 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
         return;
     }
     const CaretSymbols::Mark mark = caret->mark(*named);
-    if (mark.form == asked && (amount == 0 || amount == mark.amount)) {
+    if (mark.form == asked && (amount == 0 || amount == mark.amount) &&
+        everywhere(*named, asked, amount)) {
         if (!keep && *named != Symbol::Dynamic) {
             remove(id);
         }
         return;
     }
-    // Several notes chosen in the piano roll each take it or not.
+    // Several notes chosen each take it or not.
     const bool one = document_->rollSelectionCount() <= 1;
     if (const QString why = one ? caret->refusal(*named, asked) : QString(); !why.isEmpty()) {
         document_->refuse(why);
@@ -573,11 +615,7 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
                           const core::Song& song, const core::Caret& at) {
         return CaretSymbols(song, at, scope).put(symbol, asked, cents);
     };
-    if (symbol.entry().scope == SymbolScope::Note && editor_) {
-        editor_->changeNoteEffects(make);
-    } else {
-        enter(make);
-    }
+    enter(symbol.entry().scope, make);
     used(*named);
     QString name = symbol.formName(form);
     if (symbol.goesFar(form)) {
@@ -599,11 +637,7 @@ void SymbolPanel::remove(const QString& id) {
                                                                          const core::Caret& at) {
         return CaretSymbols(song, at, scope).remove(symbol);
     };
-    if (symbol.entry().scope == SymbolScope::Note && editor_) {
-        editor_->changeNoteEffects(make);
-    } else {
-        enter(make);
-    }
+    enter(symbol.entry().scope, make);
     emit said(tr("“%1” removed.").arg(name));
 }
 
@@ -654,11 +688,7 @@ void SymbolPanel::setCurve(const QString& id, const QVariantList& points) {
                           const core::Song& song, const core::Caret& at) {
         return CaretSymbols(song, at, scope).putCurve(symbol, curve);
     };
-    if (*named == Symbol::Bend && editor_) {
-        editor_->changeNoteEffects(make);
-    } else {
-        enter(make);
-    }
+    enter(symbol.entry().scope, make);
     used(*named);
 }
 
@@ -698,10 +728,11 @@ void SymbolPanel::setSpread(const QString& id, int ticks, int before) {
     const core::StrumTiming timing{
         .ticks = static_cast<std::uint16_t>(std::clamp(ticks, 1, core::StrumTiming::kMaxTicks)),
         .before = static_cast<std::uint8_t>(std::clamp(before, 0, 100))};
-    enter([symbol = *named, form, timing, scope = document_->shownScope()](const core::Song& song,
+    enter(state(*named).entry().scope,
+          [symbol = *named, form, timing, scope = document_->shownScope()](const core::Song& song,
                                                                            const core::Caret& at) {
-        return CaretSymbols(song, at, scope).putSpread(symbol, form, timing);
-    });
+              return CaretSymbols(song, at, scope).putSpread(symbol, form, timing);
+          });
     used(*named);
 }
 

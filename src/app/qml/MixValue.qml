@@ -28,8 +28,7 @@ AbstractButton {
     function edit() {
         editing = true;
         input.text = String(number);
-        input.forceActiveFocus();
-        input.selectAll();
+        input.selectWhole();
     }
 
     Accessible.role: Accessible.Button

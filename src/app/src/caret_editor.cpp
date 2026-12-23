@@ -19,6 +19,7 @@
 #include <array>
 #include <cstddef>
 #include <exception>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -27,9 +28,6 @@
 namespace ghostnote::app {
 
 namespace {
-
-// The context the editor's names are translated in: its own.
-constexpr char kContext[] = "ghostnote::app::CaretEditor";
 
 // The note effects, in core::NoteEffect order, and their keys (ADR-0038):
 // letters A to G type note names, so the effects take others.
@@ -62,22 +60,6 @@ constexpr std::array<EffectKey, CaretEditor::kEffectCount> kEffects{{
 static_assert(std::ranges::none_of(kEffects,
                                    [](const EffectKey& effect) { return effect.name == nullptr; }),
               "every core::NoteEffect needs a name and a key here");
-
-// The kit pieces of drum entry, by their names in ghostnote_core.
-constexpr std::array kDrumPieceNames{
-    Translation{"Crash cymbal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Crash cymbal")},
-    Translation{"Closed hi-hat", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Closed hi-hat")},
-    Translation{"Open hi-hat", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Open hi-hat")},
-    Translation{"Ride cymbal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ride cymbal")},
-    Translation{"Ride bell", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ride bell")},
-    Translation{"High tom", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "High tom")},
-    Translation{"Mid tom", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Mid tom")},
-    Translation{"Snare", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Snare")},
-    Translation{"Side stick", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Side stick")},
-    Translation{"Floor tom", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Floor tom")},
-    Translation{"Bass drum", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Bass drum")},
-    Translation{"Hi-hat pedal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hi-hat pedal")},
-};
 
 } // namespace
 
@@ -392,8 +374,7 @@ QString CaretEditor::laneName(int lane) {
     if (lane < 1 || lane > static_cast<int>(pieces.size())) {
         return {};
     }
-    const std::string_view name = pieces[static_cast<std::size_t>(lane - 1)].name;
-    return translated(kContext, kDrumPieceNames, name, name);
+    return drumSoundName(pieces[static_cast<std::size_t>(lane - 1)].name);
 }
 
 void CaretEditor::deleteAtCaret() {
@@ -1120,59 +1101,24 @@ void CaretEditor::changeNoteEffects(
     }
 
     core::Song working = edited();
-    std::vector<core::Caret> seenTargets;
-    seenTargets.reserve(selected.size());
+    // A chord of a staff without strings or drums is one place for the caret.
+    std::set<core::RollNoteRef> places;
     std::optional<core::Refusal> firstRefusal;
     bool anyChanged = false;
     std::string undoLabel = "Change effect";
     for (const core::RollNoteRef& ref : selected) {
-        if (ref.track >= working.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
+        if (core::noteAt(working, ref) == nullptr) {
             continue;
         }
-        const core::Track& tr = working.track(ref.track);
-        if (ref.staff >= tr.staffCount()) {
+        const core::Caret at = core::caretOn(working, ref);
+        core::RollNoteRef place = ref;
+        place.note = static_cast<std::size_t>(at.string);
+        if (!places.insert(place).second) {
             continue;
         }
-        const core::Staff& st = tr.staff(ref.staff);
-        if (ref.measure >= st.measureCount()) {
-            continue;
-        }
-        const core::Voice& vo = st.measure(ref.measure).voices[ref.voice];
-        if (ref.beat >= vo.beats.size() || ref.note >= vo.beats[ref.beat].notes.size()) {
-            continue;
-        }
-        const core::Note& note = vo.beats[ref.beat].notes[ref.note];
-        int string = 1;
-        if (st.isFretted() && note.position) {
-            string = note.position->string;
-        } else if (st.clef() == core::Clef::Percussion) {
-            const int midi = note.pitch.midiNumber();
-            const auto pieces = core::drumPieces();
-            const auto found = std::ranges::find(pieces, midi, &core::DrumPiece::key);
-            if (found != pieces.end()) {
-                string = static_cast<int>(found - pieces.begin()) + 1;
-            }
-        }
-        const core::Caret dedupKey{.track = ref.track,
-                                   .staff = ref.staff,
-                                   .measure = ref.measure,
-                                   .voice = ref.voice,
-                                   .beat = ref.beat,
-                                   .string = st.isFretted() ? string : 0};
-        if (std::ranges::find(seenTargets, dedupKey) != seenTargets.end()) {
-            continue;
-        }
-        seenTargets.push_back(dedupKey);
-
-        const core::Caret callCaret{.track = ref.track,
-                                    .staff = ref.staff,
-                                    .measure = ref.measure,
-                                    .voice = ref.voice,
-                                    .beat = ref.beat,
-                                    .string = string};
         core::Entry entry;
         try {
-            entry = make(working, callCaret);
+            entry = make(working, at);
         } catch (const std::exception& error) {
             document_->refuse(failureText(error));
             return;

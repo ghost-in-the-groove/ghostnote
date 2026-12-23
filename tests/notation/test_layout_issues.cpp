@@ -198,6 +198,9 @@ TEST_CASE("Layout issues: neighbours drawn to touch are not an overlap", "[notat
     // A notehead two voices share is drawn twice in one place.
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Notehead, {40.0, 12.0}));
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Notehead, {40.0, 12.0}));
+    // The waves of a trill reach into each other, as one line.
+    list.glyphs.push_back(glyph(Glyph::WiggleTrill, Role::Ornament, {60.0, 8.0}));
+    list.glyphs.push_back(glyph(Glyph::WiggleTrill, Role::Ornament, {60.9, 8.0}));
     // A rest on a notehead is not looked at.
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Rest, {50.0, 12.0}));
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Notehead, {50.0, 12.0}));

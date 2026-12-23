@@ -16,9 +16,11 @@
 #include "effect_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QCoreApplication>
 #include <QObject>
 #include <QString>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -28,6 +30,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -80,6 +83,44 @@ TEST_CASE("effect presets: every preset file of Ghostnote's has its name in the 
         CAPTURE(builtin.preset.name);
         CHECK(ghostnote::app::knownPresetFileName(builtin.preset.name));
     }
+}
+
+TEST_CASE("effect presets: every tag of Ghostnote's has its word in the window",
+          "[app][effects][presets]") {
+    for (const ghostnote::io::BuiltinPreset& builtin : ghostnote::io::builtinPresets()) {
+        for (const std::string& tag : builtin.preset.tags) {
+            CAPTURE(builtin.preset.name, tag);
+            CHECK(ghostnote::app::knownPresetTag(tag));
+        }
+    }
+    CHECK(ghostnote::app::knownPresetTag(EffectPresetStore::kDefaultTag));
+}
+
+TEST_CASE("effect presets: a tag is shown in the window's language and found in both",
+          "[app][effects][presets]") {
+    // A window whose word for "drums" is "batería".
+    class Spanish : public QTranslator {
+        [[nodiscard]] QString translate(const char* context, const char* source,
+                                        const char* /*disambiguation*/, int /*n*/) const override {
+            return std::string_view(context) == "ghostnote::app::PresetTag" &&
+                           std::string_view(source) == "drums"
+                       ? QString::fromUtf8("batería")
+                       : QString();
+        }
+        [[nodiscard]] bool isEmpty() const override { return false; }
+    };
+    Spanish spanish;
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+
+    const QTemporaryDir folder;
+    EffectPresetStore store{std::filesystem::path(folder.path().toStdString())};
+    for (const char* words : {"drums", "batería"}) {
+        CAPTURE(words);
+        const auto listed = store.effectPresets(EffectKind::Compressor, QString::fromUtf8(words));
+        REQUIRE(listed.size() == 1);
+        CHECK(listed.front().tags.contains(QString::fromUtf8("batería")));
+    }
+    QCoreApplication::removeTranslator(&spanish);
 }
 
 TEST_CASE("effect presets: the list of the open effect's kind, Ghostnote's then the player's",

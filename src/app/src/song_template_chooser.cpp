@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "song_template_chooser.hpp"
 
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/result.hpp>
 
 #include "failure_text.hpp"
+#include "score_common.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QStandardPaths>
@@ -114,6 +116,15 @@ std::optional<core::SongTemplate> builtInTemplate(std::string_view id) {
     return tmpl;
 }
 
+// Whether the window shows a built-in template by this name: core reserves
+// their names in English, and the list has them in the interface's language.
+bool namesBuiltIn(const QString& name) {
+    const std::string wanted = name.trimmed().toStdString();
+    return std::ranges::any_of(core::builtInSongTemplateIds(), [&wanted](std::string_view id) {
+        return core::equalsIgnoringAsciiCase(builtInTemplate(id)->name, wanted);
+    });
+}
+
 QString toQString(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
@@ -190,7 +201,7 @@ QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
     map.insert(QStringLiteral("trackCount"), static_cast<int>(summary.trackCount));
     map.insert(QStringLiteral("measureCount"), static_cast<int>(summary.measureCount));
     map.insert(QStringLiteral("timeSignature"), QString::fromStdString(summary.timeSignature));
-    map.insert(QStringLiteral("keySignature"), QString::fromStdString(summary.keySignature));
+    map.insert(QStringLiteral("keySignature"), keyName(summary.keySignature));
     map.insert(QStringLiteral("tempoBpm"), summary.tempoBpm);
     map.insert(QStringLiteral("sections"), sections);
     map.insert(QStringLiteral("builtIn"), summary.builtIn);
@@ -359,6 +370,9 @@ QVariantMap SongTemplateChooser::previewFromSong(const core::Song& source,
 bool SongTemplateChooser::savePersonalTemplateFromSong(
     const core::Song& source, const QString& name, const core::SongTemplateOptions& options,
     const core::TemplateViewHints& viewHints, const QString& description, bool confirmReplace) {
+    if (refusesName(name)) {
+        return false;
+    }
     core::PersonalTemplateLibrary candidate = library_;
     const core::PersonalTemplateOperationResult op =
         candidate.saveFromSong(source, name.toUtf8().toStdString(), options, viewHints,
@@ -566,7 +580,18 @@ QVariantMap SongTemplateChooser::instantiateSummary(const QString& templateId) {
     return out;
 }
 
+bool SongTemplateChooser::refusesName(const QString& name) {
+    if (!namesBuiltIn(name)) {
+        return false;
+    }
+    setFeedback(failureText(core::PersonalLibraryError::BuiltInReadOnly, {}, {}), {});
+    return true;
+}
+
 bool SongTemplateChooser::duplicateTemplate(const QString& sourceId, const QString& newName) {
+    if (refusesName(newName)) {
+        return false;
+    }
     core::PersonalTemplateLibrary candidate = library_;
     const std::string id = sourceId.toUtf8().toStdString();
     std::string name = newName.toUtf8().toStdString();
@@ -592,6 +617,9 @@ bool SongTemplateChooser::duplicateTemplate(const QString& sourceId, const QStri
 }
 
 bool SongTemplateChooser::renameTemplate(const QString& id, const QString& newName) {
+    if (refusesName(newName)) {
+        return false;
+    }
     core::PersonalTemplateLibrary candidate = library_;
     const core::PersonalTemplateOperationResult op =
         candidate.rename(id.toUtf8().toStdString(), newName.toUtf8().toStdString());

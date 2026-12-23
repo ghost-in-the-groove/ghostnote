@@ -20,6 +20,7 @@
 #include <QRectF>
 #include <QString>
 #include <QStringList>
+#include <QTranslator>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -531,6 +532,39 @@ TEST_CASE("caret editor: on a new drum kit track the caret goes down the lanes, 
     CHECK(editor.pitchesAtCaret().empty());
     REQUIRE(song.undoAll());
     CHECK(song.unchanged());
+}
+
+TEST_CASE("caret editor: every lane of the kit has its name in Spanish") {
+    QTranslator spanish;
+    REQUIRE(spanish.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+    for (const ghostnote::core::DrumPiece& piece : ghostnote::core::drumPieces()) {
+        CAPTURE(piece.name);
+        CHECK_FALSE(
+            spanish.translate("ghostnote::app::PercussionEditor", piece.name.data()).isEmpty());
+    }
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+    CHECK(CaretEditor::laneName(laneOf(36)) == QStringLiteral("Bombo"));
+}
+
+TEST_CASE("caret editor: an effect goes on every drum chosen in one beat") {
+    constexpr int kKick = 36;
+    constexpr int kSnare = 38;
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    score.newSong(QStringLiteral("drum-kit"));
+    score.addRollNoteAt(0, 0, 0, 0, 0, 1, kKick);
+    score.addRollNoteAt(0, 0, 0, 0, 0, 1, kSnare);
+    REQUIRE(song.laidOut());
+    const auto accents = [&score] {
+        const auto& notes =
+            score.editedSong()->track(0).staff(0).measure(0).voices[0].beats[0].notes;
+        return std::ranges::count_if(notes, [](const ghostnote::core::Note& note) {
+            return note.effects.accent != ghostnote::core::Accent::None;
+        });
+    };
+    score.setRollSelection({{.note = 0}, {.note = 1}});
+    song.editor.toggleEffect(static_cast<int>(ghostnote::core::NoteEffect::Accent));
+    CHECK(accents() == 2);
 }
 
 // ---- Effects on a note typed at the caret of each song the window opens -----

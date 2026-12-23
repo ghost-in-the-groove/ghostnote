@@ -2,6 +2,7 @@
 #include "../app/songs_to_edit.hpp"
 #include "rig_editor.hpp"
 #include <QCoreApplication>
+#include <QPointF>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -201,3 +202,52 @@ TEST_CASE_METHOD(RigSurface, "Free rig restores its view and exposes named icon 
 }
 
 } // namespace
+
+TEST_CASE_METHOD(RigSurface, "Free rig keeps the boxes put by hand while its pane is closed",
+                 "[rig][surface]") {
+    editor.setView(QStringLiteral("free:0"));
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1440, 610);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const QString amp =
+        QStringLiteral("rigDevice%1").arg(editor.surfaceTarget(QStringLiteral("amp")));
+    const auto open = [&] {
+        std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+            {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+             {QStringLiteral("width"), 1440},
+             {QStringLiteral("height"), 610}}));
+        auto* item = qobject_cast<QQuickItem*>(pane.get());
+        REQUIRE(item);
+        item->setParentItem(window.contentItem());
+        window.show();
+        QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+        return pane;
+    };
+
+    QPointF moved;
+    {
+        const auto pane = open();
+        auto* surface = pane->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
+        REQUIRE(surface);
+        auto* head = visualChild(*surface, amp);
+        REQUIRE(head);
+        const QPointF placed = head->position();
+        REQUIRE(QMetaObject::invokeMethod(surface, "nudge",
+                                          Q_ARG(int, editor.surfaceTarget(QStringLiteral("amp"))),
+                                          Q_ARG(double, 48.0), Q_ARG(double, 24.0)));
+        moved = head->position();
+        REQUIRE(moved != placed);
+    }
+
+    const auto pane = open();
+    auto* surface = pane->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
+    REQUIRE(surface);
+    auto* head = visualChild(*surface, amp);
+    REQUIRE(head);
+    CHECK(head->position() == moved);
+}

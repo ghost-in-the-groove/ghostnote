@@ -13,6 +13,7 @@
 #include <ghostnote/core/pitch_line.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
+#include "score_common.hpp"
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -80,16 +81,10 @@ PitchRow pitchedRow(int midiKey, const core::KeySignature& key) {
             .drum = false};
 }
 
-QString drumPieceLabel(const core::DrumPiece& piece) {
-    // Reuses CaretEditor's translated kit piece strings so English and Spanish
-    // stay consistent without duplicating translation entries.
-    return QCoreApplication::translate("ghostnote::app::CaretEditor", piece.name.data());
-}
-
 QString fallbackDrumLabel(int key) {
     const auto sound = core::drumSound(key);
     if (sound.name != "Unmapped") {
-        return QCoreApplication::translate("ghostnote::app::PercussionEditor", sound.name.data());
+        return drumSoundName(sound.name);
     }
     return QCoreApplication::translate("ghostnote::app::NotesLaneView", "Drum %1").arg(key);
 }
@@ -845,7 +840,7 @@ std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core:
             const bool inUse = core::isMidi(piece.key) && used[static_cast<std::size_t>(piece.key)];
             if (!anyPlayed || inUse) {
                 rows.push_back({.key = piece.key,
-                                .label = drumPieceLabel(piece),
+                                .label = drumSoundName(piece.name),
                                 .inKey = true,
                                 .blackKey = false,
                                 .drum = true});

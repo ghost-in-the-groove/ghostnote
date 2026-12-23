@@ -67,10 +67,13 @@ ComboBox {
         return index >= 0 && index < icons.length ? icons[index] : "";
     }
 
+    /// Too narrow for a name: the icon and the arrow, closer together.
+    readonly property bool compact: width < 64
+
     implicitWidth: 160
     implicitHeight: Theme.control
-    leftPadding: 10
-    rightPadding: 28
+    leftPadding: compact ? 6 : 10
+    rightPadding: compact ? 18 : 28
     topPadding: 0
     bottomPadding: 0
     topInset: 0
@@ -132,8 +135,11 @@ ComboBox {
         PlainLabel {
             id: chosenText
 
+            objectName: "pickerChosen"
             x: parent.shownIcon.length > 0 ? 22 : parent.shownDot ? 14 : 0
-            width: parent.width - x
+            // A width under none would leave the name whole, over its neighbours.
+            width: Math.max(0, parent.width - x)
+            visible: width > 0
             height: parent.height
             text: root.displayText
             font: root.font
@@ -144,7 +150,7 @@ ComboBox {
     }
 
     indicator: Icon {
-        x: root.width - width - 8
+        x: root.width - width - (root.compact ? 4 : 8)
         y: (root.height - height) / 2
         width: 14
         height: 14

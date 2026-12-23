@@ -270,6 +270,14 @@ AppDialog {
                 clip: true
                 spacing: 4
                 model: root.chooser.templates
+                // A list made again, as a template is copied or renamed, starts
+                // over at its first row: the keys stay on the one chosen.
+                onModelChanged: {
+                    const chosen = root.chooser.templates.findIndex(
+                        item => item.id === root.chooser.selectedTemplateId);
+                    if (chosen >= 0)
+                        currentIndex = chosen;
+                }
 
                 ScrollBar.vertical: Scroll {}
 
@@ -388,11 +396,21 @@ AppDialog {
 
             // Right column: preview and personal template management actions.
             Flickable {
+                id: details
+
+                objectName: "songTemplateDetails"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentWidth: width
                 contentHeight: detailsColumn.implicitHeight
                 clip: true
+
+                // Brings a row that has just appeared into view.
+                function reveal(row: Item) {
+                    detailsColumn.ensurePolished();
+                    const lowest = Math.max(0, contentHeight - height);
+                    contentY = Math.min(lowest, row.y, Math.max(contentY, row.y + row.height - height));
+                }
 
                 ScrollBar.vertical: Scroll {}
 
@@ -600,6 +618,7 @@ AppDialog {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: root.isPersonal && root.renaming
+                        onVisibleChanged: if (visible) Qt.callLater(details.reveal, this)
                         spacing: 8
 
                         Field {
@@ -636,6 +655,7 @@ AppDialog {
                     Rectangle {
                         Layout.fillWidth: true
                         visible: root.isPersonal && root.chooser.hasSourceSong && root.confirmingReplace
+                        onVisibleChanged: if (visible) Qt.callLater(details.reveal, this)
                         implicitHeight: replaceConfirmColumn.implicitHeight + 16
                         radius: Theme.radiusSmall
                         color: Theme.dangerSurface
@@ -755,7 +775,9 @@ AppDialog {
                     // Destructive delete confirmation.
                     Rectangle {
                         Layout.fillWidth: true
+                        objectName: "templateRemoveConfirmation"
                         visible: root.isPersonal && root.confirmingDelete
+                        onVisibleChanged: if (visible) Qt.callLater(details.reveal, this)
                         implicitHeight: deleteConfirmColumn.implicitHeight + 16
                         radius: Theme.radiusSmall
                         color: Theme.dangerSurface

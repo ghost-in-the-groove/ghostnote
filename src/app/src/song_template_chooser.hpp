@@ -156,6 +156,9 @@ private:
     [[nodiscard]] bool persistenceEnabled() const noexcept;
     [[nodiscard]] std::filesystem::path resolvedStorageDirectory() const;
     [[nodiscard]] std::filesystem::path targetPathForId(std::string_view id) const;
+    // Whether a personal template cannot be called `name`, a built-in's as the
+    // list shows it; says so.
+    bool refusesName(const QString& name);
     bool commitSave(core::PersonalTemplateLibrary candidate,
                     const core::PersonalTemplateOperationResult& result);
     void setFeedback(const QString& error, const QString& message, const QStringList& warnings = {},

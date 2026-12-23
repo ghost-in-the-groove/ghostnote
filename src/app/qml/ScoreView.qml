@@ -91,6 +91,8 @@ Item {
     /// click places the caret.
     property bool hearDrag: false
     property bool notesByClick: false
+    /// Whether a drag of the mouse over a page chooses notes or moves them.
+    readonly property bool dragsNotes: !notesByClick && !layoutMarks && !playing
     signal leaveWrite()
     property Item previewSheet: null
     function clearWritePreview() {
@@ -1200,8 +1202,18 @@ Item {
         }
         readonly property string copyLabel: tracking && copying
             ? ScoreNotePicker.copyRange(root.document, first, previous, false).label ?? "" : ""
-        ToolTip.visible: copyLabel !== ""
-        ToolTip.text: copyLabel
+        // A tip of its own, by the pointer: the attached one is shared with
+        // every control and stands over the whole view.
+        Loader {
+            active: rangeDrag.copyLabel !== ""
+            sourceComponent: ToolTip {
+                parent: rangeDrag
+                visible: true
+                text: rangeDrag.copyLabel
+                x: Math.max(0, rangeDrag.at.x - 24)
+                y: Math.max(0, rangeDrag.at.y - 56)
+            }
+        }
         onReleased: {
             if (tracking && copying)
                 ScoreNotePicker.copyRange(root.document, first, previous, true);
@@ -1282,6 +1294,9 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
+        // A drag of the mouse chooses or moves notes; the wheel, the middle
+        // button and a finger scroll.
+        acceptedButtons: root.dragsNotes ? Qt.NoButton : Qt.LeftButton
         contentWidth: Math.max(width, (root.horizontal ? root.rowWidth : root.pageWidth) + 2 * root.sideMargin)
         // Flickable clamps contentY synchronously when the final page goes
         // away. The caretHeld signal follows layoutChanged and needs the
@@ -2055,7 +2070,7 @@ Item {
                                 document: root.document
                                 pageIndex: sheet.index
                                 unit: root.unit * root.shownZoom
-                                selecting: !root.notesByClick && !root.layoutMarks && !root.playing
+                                selecting: root.dragsNotes
                                            && (!root.activeDrag || root.activeDrag === noteTools)
                                 onDraggingChanged: {
                                     if (dragging) {

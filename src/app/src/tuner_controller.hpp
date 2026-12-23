@@ -48,8 +48,10 @@ class TunerController : public QObject {
     Q_PROPERTY(int stringIndex READ stringIndex NOTIFY readingChanged)
     Q_PROPERTY(double stringCents READ stringCents NOTIFY readingChanged)
     Q_PROPERTY(double inTuneCents READ inTuneCents CONSTANT)
+    Q_PROPERTY(double vibration READ vibration NOTIFY vibrationChanged)
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QStringList tuningLabels READ tuningLabels NOTIFY tuningLabelsChanged)
+    Q_PROPERTY(QStringList tuningIcons READ tuningIcons NOTIFY tuningLabelsChanged)
     Q_PROPERTY(int tuning READ tuning WRITE setTuning NOTIFY tuningChanged)
     Q_PROPERTY(QStringList stringNames READ stringNames NOTIFY tuningChanged)
     Q_PROPERTY(bool customized READ customized NOTIFY tuningChanged)
@@ -111,6 +113,7 @@ public:
     /// "Chromatic" first, then the tuning presets and, after showTuning()
     /// with a tuning no preset has, that track's.
     [[nodiscard]] QStringList tuningLabels() const;
+    [[nodiscard]] QStringList tuningIcons() const;
     [[nodiscard]] int tuning() const { return tuning_; }
     void setTuning(int index);
     /// Tunes to `notes` (open strings from the lowest, as core::Tuning writes
@@ -128,6 +131,7 @@ public:
     /// Override this preset locally, preserving string order and the track's tuning.
     Q_INVOKABLE bool setStringNotes(const QStringList& notes);
     Q_INVOKABLE double stringHz(int index) const;
+    [[nodiscard]] double vibration() const { return vibration_; }
     using Partials = std::array<double, 6>;
     [[nodiscard]] const Partials& partials() const { return partials_; }
 
@@ -149,6 +153,7 @@ signals:
     void listeningChanged();
     void openingChanged();
     void readingChanged();
+    void vibrationChanged();
     void levelChanged();
     void tuningChanged();
     void selectionChanged();
@@ -172,6 +177,8 @@ private:
     void poll();
     void measurePartials(std::span<const float> samples, double rate);
     Partials partials_{1.0};
+    double vibration_ = 0.0;
+    std::size_t retained_ = 0;
     void applyOptions();
     void showReading();
     void setErrorMessage(const QString& message);

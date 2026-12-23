@@ -101,6 +101,7 @@ Rectangle {
 
     // The track and tuning followed last, so that a tuning picked by hand
     // stays until the track or its tuning changes.
+    property string trackIcon: "electric-guitar"
     property string followed
     // Its body is made the first time it opens.
     property bool made: false
@@ -125,6 +126,7 @@ Rectangle {
         if (key === followed)
             return;
         followed = key;
+        trackIcon = document.tracks[document.track]?.icon ?? "electric-guitar";
         tuner.showTuning(shown.notes, document.trackNames[document.track]);
     }
 
@@ -335,6 +337,7 @@ Rectangle {
 
             TunerSettings {
                 id: settings
+                instrumentIcon: picker.iconPath(tuner.tuning)
                 tuner: root.controller
             }
 
@@ -342,7 +345,7 @@ Rectangle {
                 id: parts
                 objectName: "tunerParts"
                 x: 12
-                y: Math.max(12, Math.round((flick.height - height) / 2))
+                y: root.wideLayout ? Math.max(12, Math.round((flick.height - height) / 2)) : 12
                 width: root.contentWidthAvail
                 height: root.wideLayout ? Math.max(stage.height, controls.height)
                                         : stage.height + controls.height + 8
@@ -463,10 +466,13 @@ Rectangle {
                             id: horizontal
                             anchors.fill: parent
                             tuner: root.controller
+                            toneHz: reference.toneHz
+                            horizontal: true
                             live: true
                             speed: settings.visible ? settings.draftSpeed : settings.speed
-                            ink: tuner.hasReading ? Theme.accentInk : Theme.gauge
-                            thickness: Math.min(2.5, Math.max(1.15, stage.size / 133))
+                            ink: root.inTune ? Theme.successInk : Theme.accentInk
+                            readonly property real midi: 69 + 12 * Math.log2(Math.max(1, tuner.targetHz) / tuner.a4)
+                            thickness: Math.max(1, Math.min(5.5, Math.max(1.65, 1.65 + (66 - midi) * 0.092)) * height / 100)
                         }
                         Repeater {
                             model: 2
@@ -539,16 +545,6 @@ Rectangle {
                         Accessible.description: qsTr("Open the microphone again after checking the connection and permissions.")
                         onClicked: tuner.retry()
                     }
-                    Label {
-                        objectName: "tunerSilentHint"
-                        visible: root.unheard && !tuner.hasReading
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("Nothing is heard. Check that the microphone is connected and that Ghostnote may use it.")
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                    }
                     Item {
                         width: parent.width
                         height: Theme.control + 8
@@ -557,18 +553,33 @@ Rectangle {
                             id: picker
                             objectName: "tunerTuningPicker"
                             height: parent.height
-                            width: Math.min(Theme.scaled(root.wideLayout ? 236 : 218), parent.width - (autoSwitch.visible ? autoSwitch.width + 10 : 0))
+                            width: Math.min(Theme.scaled(root.wideLayout ? 236 : 218), parent.width - (autoSwitch.visible ? autoSwitch.width + 6 : 0))
                             filled: true
                             font.weight: Font.DemiBold
                             model: tuner.tuningLabels
                             currentIndex: tuner.tuning
-                            displayText: tuner.customized ? qsTr("Custom tuning") : currentText.replace(", ", " · ")
-                            icons: tuner.tuningLabels.map((s, i) => i ? Icons.instrument("electric-guitar") : Icons.tuner)
+                            readonly property bool compact: width < Theme.scaled(185)
+                            leftPadding: compact ? 6 : 10
+                            rightPadding: compact ? 24 : 28
+                            font.pixelSize: compact ? Theme.fontSmall : Theme.fontBody
+                            readonly property string fullLabel: {
+                                if (tuner.customized) return qsTr("Custom tuning");
+                                return currentText.replace(/, (.)/, (match, initial) => " · " + initial.toLocaleUpperCase());
+                            }
+                            TextMetrics {
+                                id: labelMetrics
+                                font: picker.font
+                                text: picker.fullLabel
+                            }
+                            displayText: labelMetrics.advanceWidth <= availableWidth - 22 ? fullLabel
+                                         : fullLabel.split(" · ").pop()
+                            iconSolid: true
+                            icons: tuner.tuningIcons.map(key => Icons.instrument(key || root.trackIcon))
                             onActivated: index => tuner.tuning = index
                             Accessible.name: qsTr("Instrument and tuning")
                             ToolTip.visible: hovered && !nameCut
                             ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: displayText
+                            ToolTip.text: fullLabel
                         }
                         TunerControls {
                             id: autoSwitch
@@ -598,7 +609,8 @@ Rectangle {
                         FocusRing {}
                         visible: tuner.stringNames.length > 0
                         width: parent.width
-                        height: Math.max(136, Math.min(400, width * (inlineHead ? 1.04 : root.wideLayout || bridge ? 0.86 : 0.718),
+                        readonly property real drawingWidth: Math.min(width, root.wideLayout ? 440 : Math.max(260, Math.min(336, root.height * 0.36)))
+                        height: Math.max(136, Math.min(400, bridge ? width * 0.86 : drawingWidth * plateHeight / 440,
                             root.contentHeightAvail - (root.wideLayout ? 0 : stage.height + 8)
                             - picker.height - 29 - (root.failed ? 70 : 0)))
                         tuner: root.controller
@@ -606,7 +618,7 @@ Rectangle {
                         neck: settings.visible ? settings.draftNeck : settings.neck
                         strum: settings.visible ? settings.draftStrum : settings.strum
                         motion: settings.visible ? settings.draftMotion : settings.motion
-                        speed: settings.visible ? settings.draftSpeed : settings.speed
+                        toneHz: reference.toneHz
                         current: root.current
                         tuned: root.inTune
                         onPicked: index => tuner.selectedString = index
@@ -618,6 +630,16 @@ Rectangle {
                             acceptedButtons: Qt.RightButton
                             onClicked: mouse => settings.show(TunerSettings.Instrument, head, mouse.x, mouse.y, -1)
                         }
+                    }
+                    Label {
+                        objectName: "tunerSilentHint"
+                        visible: root.unheard && !tuner.hasReading
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Nothing is heard. Check that the microphone is connected and that Ghostnote may use it.")
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
                     }
                     PlainLabel {
                         objectName: "tunerDevice"

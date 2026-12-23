@@ -7,86 +7,40 @@ import "RigLayout.js" as Layout
 
 Item {
     id: root
-    required property var surface
+    property var surface: null
+    readonly property bool docked: !surface
+    property var portraits: surface ? surface.workspace.portraits : ({})
     required property int block
     required property string kind
     required property string name
     property int row: -1
     property bool bypassed: false
-    readonly property RigEditor editor: surface.editor
+    property RigEditor editor: surface ? surface.editor : null
     readonly property bool terminal: block <= 0
     readonly property bool capture: kind === "capture"
     readonly property bool head: kind === "amp" || capture
     readonly property bool cabinet: kind === "cabinet"
     readonly property bool selected: !terminal && editor.currentId === block
     readonly property var dimensions: Layout.size(kind)
-    readonly property var centre: surface.moving === block ? surface.dragPoint : surface.points[block]
-    property var face: ({})
-    readonly property var controls: face.controls ?? []
-    readonly property var circuits: ["Chime", "Edge", "Roar", "Bloom", "Forge"]
-    readonly property var captures: ["American Clean", "British Lead", "Modern High Gain", "Vintage Crunch"]
-    readonly property var captureSkins: ["american", "british", "modern", "sunset"]
-    readonly property int circuit: face.circuit ?? 2
-    readonly property string file: face.file ?? ""
-    readonly property int artwork: {
-        const chosen = surface.workspace.portraits[block];
-        if (chosen !== undefined)
-            return chosen;
-        const f = file.toLowerCase();
-        if (f.includes("vintage") || f.includes("crunch") || f.includes("sunset"))
-            return 3;
-        if (f.includes("modern") || f.includes("high gain") || f.includes("metal"))
-            return 2;
-        if (f.includes("british") || f.includes("lead"))
-            return 1;
-        return 0;
+    readonly property var centre: docked ? null : surface.moving === block ? surface.dragPoint : surface.points[block]
+    RigLook {
+        id: look
+        editor: root.editor
+        block: root.block
+        kind: root.kind
+        name: root.name
+        portraits: root.portraits
     }
-    readonly property string skin: {
-        switch (kind) {
-        case "amp":
-            return circuits[circuit].toLowerCase();
-        case "capture":
-            return captureSkins[artwork];
-        case "compressor":
-            return "comp";
-        case "utility":
-        case "volume":
-        case "octaver":
-            return "boost";
-        case "eq":
-        case "gate":
-        case "limiter":
-            return "eq";
-        case "saturation":
-        case "distortion":
-        case "fuzz":
-            return "red";
-        case "tremolo":
-        case "phaser":
-            return "trem";
-        case "chorus":
-        case "flanger":
-        case "rotary":
-            return "chorus";
-        case "delay":
-        case "reverb":
-        case "cabinet":
-            return kind;
-        case "overdrive":
-            return "pedal";
-        case "input":
-        case "output":
-            return "jack";
-        default:
-            return "filter";
-        }
-    }
+    readonly property var face: look.face
+    readonly property var controls: look.controls
+    readonly property var circuits: look.circuits
+    readonly property var captures: look.captures
+    readonly property int circuit: look.circuit
+    readonly property int artwork: look.artwork
+    readonly property string file: look.file
+    readonly property string skin: look.skin
     readonly property color ink: head && ["edge", "bloom", "forge", "modern", "british"].includes(skin) ? "#fff0cb" : "#16130f"
 
-    function readFace() {
-        if (!terminal)
-            face = editor.surfaceFace(block);
-    }
     function select() {
         if (!terminal) {
             editor.current = row;
@@ -119,34 +73,26 @@ Item {
         editor.setCircuit(block, (circuit + offset + circuits.length) % circuits.length);
     }
 
-    Component.onCompleted: readFace()
-    Connections {
-        target: root.editor
-        enabled: !root.terminal
-        function onRigSynced() {
-            root.readFace();
-        }
-    }
-
     objectName: "rigDevice" + block
     width: dimensions.w
     height: dimensions.h
-    x: (centre?.x ?? 0) - width / 2
-    y: (centre?.y ?? 0) - height / 2
-    z: surface.moving === block ? 3 : selected ? 2 : 1
+    x: docked ? 0 : (centre?.x ?? 0) - width / 2
+    y: docked ? 0 : (centre?.y ?? 0) - height / 2
+    z: surface?.moving === block ? 3 : selected ? 2 : 1
+    signal detailsRequested()
     activeFocusOnTab: true
     Accessible.role: Accessible.Grouping
     Accessible.name: name
-    Accessible.description: qsTr("Drag to move. Press Enter to edit or Space to bypass.")
-    Keys.onReturnPressed: edit()
+    Accessible.description: docked ? name : qsTr("Drag to move. Press Enter to edit or Space to bypass.")
+    Keys.onReturnPressed: docked ? detailsRequested() : edit()
     Keys.onSpacePressed: toggle()
-    Keys.onMenuPressed: surface.options(root, width / 2, height / 2)
+    Keys.onMenuPressed: docked ? detailsRequested() : surface.options(root, width / 2, height / 2)
     Keys.onDeletePressed: {
         if (!terminal)
             editor.remove(row);
     }
     Keys.onPressed: event => {
-        if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key)) {
+        if (!docked && [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key)) {
             const step = surface.grid ? 24 : 4;
             surface.nudge(block, event.key === Qt.Key_Left ? -step : event.key === Qt.Key_Right ? step : 0, event.key === Qt.Key_Up ? -step : event.key === Qt.Key_Down ? step : 0);
             event.accepted = true;
@@ -160,11 +106,11 @@ Item {
         color: "transparent"
         border.width: 2
         border.color: RigIcons.mint
-        visible: root.activeFocus || root.surface.moving === root.block
+        visible: root.activeFocus || root.surface?.moving === root.block
     }
 
     Repeater {
-        model: 2
+        model: root.docked ? 0 : 2
         delegate: Rectangle {
             required property int index
             visible: index === 0 ? root.block !== 0 : root.block !== -1
@@ -204,6 +150,7 @@ Item {
     }
     MouseArea {
         id: housing
+        enabled: !root.docked
         width: parent.width
         y: root.head ? -42 : 0
         height: parent.height - y
@@ -267,6 +214,7 @@ Item {
                 font.bold: true
             }
             Row {
+                visible: !root.docked
                 x: 2
                 y: -40
                 height: 32
@@ -327,6 +275,7 @@ Item {
             }
 
             Row {
+                visible: !root.docked
                 anchors.right: parent.right
                 y: -40
                 spacing: 3

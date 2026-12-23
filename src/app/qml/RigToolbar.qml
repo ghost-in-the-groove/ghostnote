@@ -8,20 +8,23 @@ Rectangle {
 
     required property RigEditor editor
     signal catalogRequested
-    readonly property bool compact: width < 820
+    readonly property bool compact: width < 880
+    readonly property bool wide: width > 1140
+    readonly property int inset: wide ? 34 : 14
+    readonly property int topInset: wide ? 13 : 6
     readonly property bool narrow: width < 600
-    implicitHeight: Math.max(38, scenes.implicitHeight) + (narrow ? 56 : 16)
+    implicitHeight: Math.max(38, scenes.implicitHeight) + (narrow ? 56 : topInset * 2)
     color: RigIcons.panel
 
     Row {
-        x: 18
-        y: 8
+        x: root.inset
+        y: root.topInset
         spacing: 10
         Icon {
             anchors.verticalCenter: parent.verticalCenter
-            path: Icons.rig
+            path: RigIcons.plug
             color: RigIcons.mint
-            visible: !root.compact
+            visible: root.wide
         }
         PlainLabel {
             anchors.verticalCenter: parent.verticalCenter
@@ -40,7 +43,7 @@ Rectangle {
         }
         RigTool {
             id: choice
-            width: Math.max(40, Math.min(choiceText.implicitWidth + 32, 178, root.width - tools.width - (root.narrow ? 42 : scenes.width + 120)))
+            width: Math.max(40, Math.min(choiceText.implicitWidth + 32, 178, root.narrow ? root.width - tools.width - 42 : scenesGroup.x - (root.compact ? 24 : 118)))
             height: 38
             tip: root.editor.rigName
             contentItem: Row {
@@ -88,20 +91,39 @@ Rectangle {
         }
     }
 
-    RigSnapshots {
-        id: scenes
-        objectName: "rigSnapshots"
-        editor: root.editor
+    Item {
+        id: scenesGroup
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.narrow ? 48 : 8
-        width: Math.max(40, root.narrow ? root.width - 24 : root.width - 2 * (tools.width + 24))
+        y: root.narrow ? 48 : root.topInset
+        width: Math.min(available, 418)
+        height: scenes.implicitHeight
+        readonly property real available: Math.max(100, root.narrow ? root.width - 24 : root.width - 2 * (tools.width + root.inset + 8))
+        RigSnapshots {
+            id: scenes
+            objectName: "rigSnapshots"
+            editor: root.editor
+            width: parent.width - direct.width - 8
+        }
+        RigTool {
+            id: direct
+            objectName: "rigDirect"
+            anchors.right: parent.right
+            y: 3
+            path: RigIcons.direct
+            text: !root.wide ? "" : "DI"
+            tip: qsTr("Listen to the instrument without the rig")
+            selected: root.editor.direct
+            enabled: root.editor.audio !== null
+            framed: true
+            onClicked: root.editor.direct = !root.editor.direct
+        }
     }
 
     Row {
         id: tools
         anchors.right: parent.right
-        anchors.rightMargin: 12
-        y: 8
+        anchors.rightMargin: root.inset
+        y: root.topInset
         spacing: 6
         RigTool {
             objectName: "rigClearClips"
@@ -112,17 +134,6 @@ Rectangle {
             labelColor: "#ff9b96"
             framed: true
             onClicked: root.editor.costs.clearClips()
-        }
-        RigTool {
-            objectName: "rigDirect"
-            anchors.verticalCenter: parent.verticalCenter
-            path: RigIcons.direct
-            text: root.compact ? "" : "DI"
-            tip: qsTr("Listen to the instrument without the rig")
-            selected: root.editor.direct
-            enabled: root.editor.audio !== null
-            framed: true
-            onClicked: root.editor.direct = !root.editor.direct
         }
         RigTool {
             objectName: "rigCatalog"

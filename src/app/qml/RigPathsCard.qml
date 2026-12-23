@@ -24,6 +24,9 @@ Rectangle {
     signal boardRequested()
     /// A full view is open: the stretch is one row of small cards.
     property bool viewing: false
+    property int laneWidth: 130
+    property var portraits: ({})
+    signal detailsRequested()
 
     readonly property int miniGap: 6
     readonly property int headHeight: 30
@@ -32,17 +35,18 @@ Rectangle {
                                                                       / Math.max(1, paths.length)
                                                                       - miniGap))
 
-    implicitWidth: (viewing ? flat.width + title.width + 28 : Math.max(title.width
+    implicitWidth: (viewing ? branches.implicitWidth + 72 : Math.max(title.width
                                 + routerRow.width + 24 + door.width + 8, columns.width + 16))
     radius: Theme.radiusCard
-    color: Theme.surface
-    border.width: 1
-    border.color: Theme.line
+    color: viewing ? "#121619" : "#20252a"
+    border.width: viewing ? 0 : 1
+    border.color: RigIcons.edge
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("%n paths", "", card.paths.length)
 
     PlainLabel {
         id: title
+        visible: !card.viewing
 
         x: 12
         y: card.viewing ? (card.height - height) / 2 : 6
@@ -83,6 +87,7 @@ Rectangle {
 
                 editor: card.editor
                 block: modelData
+                showCost: !card.viewing
                 tint: card.tint
                 baseWidth: 150
                 implicitHeight: card.headHeight - 6
@@ -115,6 +120,7 @@ Rectangle {
 
                         editor: card.editor
                         block: modelData
+                        showCost: !card.viewing
                         tint: card.tint
                         implicitHeight: card.rowHeight
                     }
@@ -131,26 +137,103 @@ Rectangle {
             }
         }
     }
-    // With a view open, every block of the stretch in one row.
-    Row {
-        id: flat
-
+    // With the inspector available, draw the parallel signal paths and
+    // keep the split and mix selectable at the two junctions.
+    Item {
+        anchors.fill: parent
         visible: card.viewing
-        x: title.x + title.width + 10
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: card.miniGap
+        clip: true
 
         Repeater {
-            model: card.viewing ? card.routers.concat(...card.paths) : []
+            model: 2
+            delegate: Rectangle {
+                required property int index
+                x: index === 0 ? 0 : card.width - width
+                anchors.verticalCenter: parent.verticalCenter
+                width: 11
+                height: 2
+                color: RigIcons.mint
+            }
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width - 18
+            height: Math.max(0, branches.height - branches.laneHeight)
+            color: "transparent"
+            radius: Math.min(12, height / 2)
+            border.width: 2
+            border.color: RigIcons.mint
+        }
+        Column {
+            id: branches
+            readonly property int laneHeight: Math.max(30, Math.min(48, (card.height - 4) / Math.max(1, card.paths.length) - spacing))
+            anchors.centerIn: parent
+            spacing: 10
 
-            delegate: RigMiniCard {
+            Repeater {
+                model: card.viewing ? card.paths : []
+                delegate: Item {
+                    id: lane
+                    required property var modelData
+                    height: branches.laneHeight
+                    width: Math.max(card.laneWidth, blocks.width)
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: card.width - 42
+                        height: 2
+                        color: RigIcons.mint
+                    }
+                    Row {
+                        id: blocks
+                        anchors.centerIn: parent
+                        spacing: 22
+                        Repeater {
+                            model: lane.modelData
+                            delegate: RigQuickCard {
+                                required property var modelData
+                                editor: card.editor
+                                portraits: card.portraits
+                                width: card.laneWidth
+                                height: lane.height
+                                block: modelData.effectId
+                                row: modelData.row
+                                name: modelData.name
+                                kind: modelData.kind
+                                bypassed: modelData.bypassed
+                                movable: false
+                                onMenuRequested: card.boardRequested()
+                                onDetailsRequested: card.detailsRequested()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Repeater {
+            model: card.viewing ? card.routers : []
+            delegate: AbstractButton {
+                id: junction
+                required property int index
                 required property var modelData
-
-                editor: card.editor
-                block: modelData
-                tint: card.tint
-                baseWidth: 150
-                showCost: false
+                x: index % 2 ? card.width - width : 0
+                y: (card.height - height) / 2 + (Math.floor(index / 2) - Math.floor((card.routers.length - 1) / 2) / 2) * 23
+                width: 22
+                height: 22
+                hoverEnabled: true
+                Accessible.name: modelData.name
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.text: modelData.name
+                background: Rectangle {
+                    anchors.centerIn: parent
+                    width: junction.hovered || junction.visualFocus ? 16 : 10
+                    height: width
+                    radius: width / 2
+                    color: junction.modelData.effectId === card.editor.openId ? RigIcons.amber : RigIcons.mint
+                }
+                onClicked: {
+                    card.editor.current = modelData.row;
+                    card.editor.openId = modelData.effectId;
+                }
             }
         }
     }

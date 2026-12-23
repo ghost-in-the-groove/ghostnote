@@ -120,14 +120,15 @@ FocusScope {
         scaleAt(zoom * factor, width / 2, room / 2);
     }
     function resize() {
-        if (automatic)
+        // The view can be unloaded between the resize and the deferred layout.
+        if (automatic && editor && editor.freeView && visible)
             pack(true);
     }
     onWidthChanged: Qt.callLater(resize)
     onHeightChanged: Qt.callLater(resize)
 
     function sync() {
-        if (cards.count !== editor.count || !editor.hasRig)
+        if (!editor || !editor.freeView || !editor.hasRig || cards.count !== editor.count)
             return;
         const key = editor.track + "/" + editor.rigId;
         const ends = {

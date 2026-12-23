@@ -1,169 +1,174 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A card of a rig's board (ADR-0441, section 6): the colour and the icon of its
-// block's category, its name, its switch, and room for its share of the
-// processor and the light that says it clipped. It has no knobs: the board is
-// for what goes where, and the block chosen has its full view under the board.
-// The rig's input and its output are cards too, with no switch. The card is made
-// once for its block and moved when the board lays out again; it reads a row of
-// the board's model and says what the user did through signals, taps and keys
-// being the board's.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import Ghostnote.App
 
-Rectangle {
+// The model owns the pin and drop geometry. Run each lead from the edge of
+// the cell to the painted enclosure, without stretching the image to the cell.
+Item {
     id: card
 
     objectName: "rigBoardCard"
-
+    required property RigEditor editor
+    required property RigBoardModel patch
+    required property var portraits
     required property int index
-    /// "input", "block" or "output", and a block's identifier and its place in
-    /// the rig's list.
     required property string type
     required property int blockId
-    required property int row
+    required property string kind
     required property string name
-    required property int category
     required property bool bypassed
-    required property bool audible
-    required property bool moves
     required property bool missing
-    /// The file it misses, by name (the board knows only that one is).
-    property string missingName: ""
     required property real cardX
     required property real cardY
     required property string speech
-    required property real share
     required property bool clipped
-    required property string costText
-    required property string costTip
-    required property bool costLoud
     required property string clipTip
     required property bool inRange
-
-    /// The keyboard is on this card, whether the board holds the keyboard, and
-    /// whether the block's full view is open.
-    property bool cursor: false
-    property bool held: false
-    property bool opened: false
-    /// The pointer has the card and is carrying it somewhere.
-    property bool dragging: false
-
+    property string missingName
+    property bool cursor
+    property bool held
+    property bool opened
+    property bool dragging
     readonly property bool isBlock: type === "block"
-    readonly property color hue: isBlock ? Theme.categoryHue(category) : Theme.inkSoft
+    readonly property bool selected: cursor || opened || inRange || dragging
+    readonly property bool router: kind === "split" || kind === "mix"
 
-    /// The switch was clicked, and the clip light.
-    signal switched()
-    signal clipCleared()
+    property var routerPins: []
+    function syncPins() {
+        routerPins = router && patch ? patch.pinsOf(index) : [];
+    }
+    Component.onCompleted: syncPins()
+    onIndexChanged: syncPins()
+    Connections {
+        target: card.patch
+        enabled: card.router
+        function onCablesChanged() {
+            card.syncPins();
+        }
+    }
 
-    x: cardX
-    y: cardY
-    width: Theme.boardCardWidth
-    height: Theme.boardCardHeight
-    radius: Theme.radiusCard
-    color: card.cursor || card.inRange ? Theme.accentWash : Theme.surface
-    border.width: card.cursor && card.held || card.opened || card.dragging ? 2 : 1
-    border.color: card.dragging ? Theme.accentInk
-                  : card.cursor && card.held ? Theme.accentInk
-                                           : card.opened ? card.hue
-                                           : card.cursor || card.inRange ? Qt.alpha(Theme.accentInk, 0.55)
-                                                         : Theme.line
+    signal clipCleared
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: card.speech
-    Accessible.selected: card.cursor
+    Accessible.name: speech
+    Accessible.selected: cursor
     Accessible.focusable: true
-    Accessible.focused: card.cursor && card.held
+    Accessible.focused: cursor && held
 
-    // The stripe of its category's colour.
-    Rectangle {
-        x: 6
-        y: 8
-        width: 3
-        height: parent.height - 16
-        radius: 1.5
-        color: card.hue
-        opacity: card.bypassed ? 0.45 : 1
-        Accessible.ignored: true
+    RigLook {
+        id: look
+        editor: card.editor
+        block: card.blockId
+        kind: card.isBlock ? card.kind : card.type
+        name: card.name
+        portraits: card.portraits
     }
-    Icon {
-        x: 15
-        y: 7
-        width: 16
-        height: 16
-        lineWidth: 1.6
-        path: card.type === "input" ? Icons.rigInput
-              : card.type === "output" ? Icons.rigOutput
-              : Icons.categories[card.category]
-        color: card.hue
-        opacity: card.bypassed ? 0.5 : 1
-        Accessible.ignored: true
-    }
-    PlainLabel {
-        x: 36
-        y: 4
-        width: card.width - 36 - 8
-        height: 20
-        verticalAlignment: Text.AlignVCenter
-        text: card.name
-        elide: Text.ElideRight
-        font.pixelSize: Theme.fontBody
-        font.weight: Font.DemiBold
-        color: card.bypassed ? Theme.inkSoft : Theme.ink
-        Accessible.ignored: true
-    }
-    // The switch: the block heard, or passed by. A click turns it; the keyboard's
-    // Space does the same from the board, so this is no stop of Tab.
-    IconButton {
-        objectName: "rigBoardPower"
-        visible: card.isBlock
-        x: 11
-        y: card.height - height - 5
-        implicitWidth: 26
-        implicitHeight: 26
-        padding: 5
-        iconPath: Icons.power
-        checked: !card.bypassed
-        focusPolicy: Qt.NoFocus
-        tip: card.bypassed ? qsTr("Turn %1 on").arg(card.name) : qsTr("Turn %1 off").arg(card.name)
-        Accessible.ignored: true
-        onClicked: card.switched()
-    }
-    // What the card says of itself in a word: its state, else its share of the
-    // processor (measured while the song plays, "about" while it is stopped).
-    PlainLabel {
-        id: stateLabel
 
-        visible: card.isBlock
-        x: 42
-        y: card.height - height - 7
-        width: card.width - 42 - 26
-        height: 18
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
-        font.pixelSize: Theme.fontCaption
-        color: card.missing ? Theme.dangerInk : Theme.inkSoft
-        text: card.missing ? qsTr("Missing: %1").arg(card.missingName)
-                           : card.bypassed ? qsTr("Off")
-                           : card.costLoud ? card.costText
-                           : !card.audible ? qsTr("Changes nothing yet")
-                           : card.moves ? qsTr("Changes during the song")
-                                        : card.costText
-        Accessible.ignored: true
-
-        HoverHandler {
-            id: costHover
+    Repeater {
+        model: card.router ? 0 : 2
+        delegate: Rectangle {
+            required property int index
+            visible: index === 0 ? card.type !== "input" : card.type !== "output"
+            anchors.verticalCenter: parent.verticalCenter
+            x: index === 0 ? -1 : card.width - width + 1
+            width: Math.max(0, (card.width - picture.width) / 2 + 1)
+            height: 2
+            color: RigIcons.mint
+            Rectangle {
+                x: index === 0 ? parent.width - 7 : 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: 7
+                height: 7
+                radius: 4
+                color: RigIcons.well
+                border.width: 1.5
+                border.color: RigIcons.mint
+            }
         }
-        ToolTip.visible: costHover.hovered && !card.missing && !card.bypassed && card.costLoud
-                         && card.costTip.length > 0
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: card.costTip
     }
-    // The light that says the block clipped: lit until clicked.
+
+    Repeater {
+        model: card.routerPins
+        delegate: Shape {
+            id: lead
+            required property var modelData
+            visible: modelData.used
+            anchors.fill: parent
+            ShapePath {
+                strokeColor: RigIcons.mint
+                strokeWidth: 2
+                fillColor: "transparent"
+                startX: lead.modelData.x - card.cardX
+                startY: lead.modelData.y - card.cardY
+                PathLine {
+                    x: card.width / 2
+                    y: card.height / 2
+                }
+            }
+        }
+    }
+
+    Item {
+        id: picture
+        objectName: "rigBoardPortrait"
+        anchors.centerIn: parent
+        readonly property bool shortBox: card.kind === "delay" || card.kind === "reverb"
+        readonly property real ratio: look.head ? 498 / 192 : !card.isBlock || card.router ? 1 : card.kind === "cabinet" ? 1.035 : shortBox ? 1.46 : 0.73
+        width: Math.min(card.width - 6, ratio * card.height * (shortBox ? 0.67 : 1), look.head ? 205 : !card.isBlock || card.router ? 42 : 115)
+        height: width / ratio
+        opacity: card.bypassed ? 0.44 : 1
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -4
+            radius: card.isBlock ? 8 : width / 2
+            visible: card.selected
+            color: "#15ffbf67"
+            border.width: 2
+            border.color: card.held && card.cursor ? RigIcons.mint : RigIcons.amber
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                radius: parent.radius + 3
+                color: "transparent"
+                border.width: 3
+                border.color: Qt.alpha(parent.border.color, 0.1)
+            }
+        }
+        RigMiniature {
+            visible: !card.router
+            anchors.fill: parent
+            skin: look.skin
+            label: look.title
+            artwork: look.thumbnail
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            visible: card.router
+            width: 10
+            height: width
+            radius: width / 2
+            color: RigIcons.mint
+        }
+    }
+    PlainLabel {
+        width: card.width + 12
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: picture.y + picture.height + 7
+        horizontalAlignment: Text.AlignHCenter
+        font.pixelSize: card.width < 144 ? 12 : 14
+        font.bold: card.isBlock
+        font.strikeout: card.bypassed
+        color: card.missing ? Theme.dangerInk : card.selected ? RigIcons.amber : !card.isBlock || card.bypassed ? RigIcons.silver : "#e1e6eb"
+        text: card.missing ? qsTr("Missing: %1").arg(card.missingName) : look.title
+        elide: Text.ElideRight
+    }
     ClipLight {
         visible: card.clipped
-        x: card.width - width - 4
-        y: card.height - height - 6
+        anchors.right: picture.right
+        y: picture.y
         tip: card.clipTip
         onCleared: card.clipCleared()
     }

@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The quick view of a rig as the lower panel's Rig tab shows it (ADR-0441,
-// section 3): its blocks as cards in a fixed order of sections, Input, Pedals,
-// Amp, Cabinet and After the amp, wherever each stands in the rig. A card turns
-// its block off and on, is dragged to where it should stand, opens a menu and
-// has "Open", which shows the block's full view under the strip; the strip then
-// folds to small cards. A stretch where the sound runs along several paths is
-// one wider card. Each section ends with "+", and the strip ends with a door to
-// the Effects. Every edit is one undo step; the knobs are heard while turned.
+// Quick view. Section boundaries still drive insertion and dragging, but the
+// visible row follows the signal rather than allocating space to empty sections.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -14,36 +8,17 @@ import Ghostnote.App
 
 Item {
     id: root
-
     required property RigEditor editor
-    /// The window's meters; none, no meter shows.
-    property MeterHub meters: null
-
-    /// The player asks for the track's chain of effects, or for the board of
-    /// the rig.
+    property var portraits: ({})
+    property bool inspecting: false
+    signal inputRequested()
     signal effectsRequested()
+    signal detailsRequested()
     signal boardRequested()
 
-    /// A full view is open: the strip is a row of small cards over it.
-    readonly property bool viewing: editor.open >= 0
-    /// The track's hue.
-    readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
-    /// The height a section's name takes above its cards.
-    readonly property int labelHeight: 20
-    /// The strip's room for a card, from its own height, not the list's, which
-    /// follows it.
-    readonly property int cardRoom: height - 10 - 12 - labelHeight
-    /// The card with its macros: four knobs along it and a row under them.
-    readonly property int faceWidth: 232
-    readonly property int faceHeight: 128
-    /// The cards grow into their faces (ADR-0413) while the strip is tall
-    /// enough, however many they are: the strip scrolls. Not while a full view
-    /// is open, which shows the macros itself.
-    readonly property bool faces: !viewing && cardRoom >= faceHeight
-    readonly property int cardWidth: viewing ? 136 : faces ? faceWidth : 168
-    readonly property int cardHeight: viewing ? 40 : Math.min(cardRoom, faces ? faceHeight : 104)
-    /// The room between two cards, where the line from one to the next runs.
-    readonly property int gap: 20
+    readonly property int cardWidth: Math.max(104, Math.min(175, width * 0.106))
+    readonly property int cardHeight: Math.max(38, Math.min(62, height * 0.32))
+    readonly property int gap: Math.max(22, (width * 0.91 - 56 - editor.count * cardWidth) / (editor.count + 1))
     /// The block being dragged (its row), and where it was picked up.
     property int dragRow: -1
     property int dragSection: -1
@@ -133,8 +108,37 @@ Item {
         addMenuLoader.item.popup(item, 0, item.height + 2);
     }
 
+    activeFocusOnTab: true
+    Keys.onMenuPressed: parts.popup()
+    Keys.onReturnPressed: parts.popup()
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Rig %1").arg(editor.rigName)
+
+    component Jack: AbstractButton {
+        id: jack
+        width: 56
+        height: root.cardHeight
+        focusPolicy: Qt.TabFocus
+        hoverEnabled: true
+        background: Item {
+            Image {
+                anchors.centerIn: parent
+                width: 32
+                height: width
+                source: "../rig/jack.png"
+                mipmap: true
+            }
+        }
+        contentItem: PlainLabel {
+            topPadding: root.cardHeight / 2 + 20
+            horizontalAlignment: Text.AlignHCenter
+            text: jack.text
+            color: jack.visualFocus || jack.hovered ? RigIcons.mint : RigIcons.silver
+            font.pixelSize: 12
+            font.bold: true
+        }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+    }
 
     // The wheel scrolls the sections when they do not fit; presses go through
     // to the cards. Declared under them, so a knob takes the wheel first.
@@ -152,11 +156,8 @@ Item {
         id: scroller
 
         objectName: "rigCards"
-        x: 10
-        y: root.viewing ? 4 : 10
-        width: parent.width - 20
-        height: root.labelHeight + root.cardHeight + 12
-        contentWidth: lineUp.width
+        anchors.fill: parent
+        contentWidth: Math.max(width, lineUp.width + 24)
         contentHeight: height
         clip: true
         // Drags move cards; the wheel and the scroll bar scroll it.
@@ -165,10 +166,26 @@ Item {
 
         ScrollBar.horizontal: Scroll {}
 
+        Rectangle {
+            x: lineUp.x + 28
+            y: lineUp.y + root.cardHeight / 2 - 1
+            width: Math.max(0, lineUp.width - 56)
+            height: 2
+            color: RigIcons.mint
+        }
+
         Row {
             id: lineUp
 
-            spacing: 28
+            x: Math.max(12, (scroller.contentWidth - width) / 2)
+            y: Math.max(6, (root.height - root.cardHeight) / 2 - (addButton.visible ? 15 : 8))
+            spacing: root.gap
+
+            Jack {
+                objectName: "rigInput"
+                text: qsTr("Input")
+                onClicked: root.inputRequested()
+            }
 
             Repeater {
                 id: sections
@@ -184,126 +201,16 @@ Item {
                     /// The section has nothing of what it is for (an amp, a cabinet).
                     readonly property bool vacant: entries.vacant
 
-                    width: Math.max(title.implicitWidth, cardRow.width)
-                    height: root.labelHeight + root.cardHeight
-
-                    PlainLabel {
-                        id: title
-
-                        objectName: "rigSectionName"
-                        text: root.sectionNames[section.index]
-                        height: root.labelHeight
-                        font.pixelSize: Theme.fontCaption
-                        font.weight: Font.DemiBold
-                        color: Theme.inkSoft
-                    }
+                    width: cardRow.implicitWidth
+                    height: root.cardHeight
 
                     Row {
                         id: cardRow
-
-                        y: root.labelHeight
                         spacing: root.gap
 
                         property alias count: items.count
                         function itemAt(at: int): Item {
                             return items.itemAt(at);
-                        }
-
-                        // The trim, which the rig adds to the level coming
-                        // into it: a knob, whole-rig whatever snapshot shows.
-                        Item {
-                            visible: section.index === 0
-                            width: visible ? trim.implicitWidth : 0
-                            height: root.cardHeight
-
-                            Knob {
-                                id: trim
-
-                                objectName: "rigTrim"
-                                anchors.verticalCenter: parent.verticalCenter
-                                compact: root.viewing
-                                editor: root.editor
-                                parameter: root.editor.trimKnob
-                                value: root.editor.trimKnob.position ?? 0
-                                tint: root.tint
-                            }
-                        }
-
-                        // The level that arrives at the rig and its clip light, and what
-                        // the rig costs; greyed with its reason when the instrument does not
-                        // reach the level the amp was made for.
-                        Item {
-                            objectName: "rigLevel"
-                            visible: section.index === 0 && !root.viewing && root.editor.costs.wanted
-                                     && (root.editor.costs.levelText.length > 0
-                                         || root.editor.costs.rigText.length > 0
-                                         || root.editor.costs.inputClipped)
-                            width: visible ? 150 : 0
-                            height: root.cardHeight
-
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width
-                                spacing: 2
-
-                                Row {
-                                    spacing: 2
-
-                                    PlainLabel {
-                                        objectName: "rigLevelText"
-                                        visible: text.length > 0
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: root.editor.costs.levelText
-                                        font.pixelSize: Theme.fontCaption
-                                        color: root.editor.costs.levelWhy.length > 0 ? Theme.inkSoft
-                                                                                     : Theme.ink
-
-                                        HoverHandler {
-                                            id: levelHover
-                                        }
-                                        ToolTip.visible: levelHover.hovered
-                                                         && root.editor.costs.levelTip.length > 0
-                                        ToolTip.delay: Theme.tipDelay
-                                        ToolTip.text: root.editor.costs.levelTip
-                                    }
-                                    ClipLight {
-                                        objectName: "rigInputClip"
-                                        visible: root.editor.costs.revision >= 0
-                                                 && root.editor.costs.inputClipped
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        tip: root.editor.costs.clipTipOf(0)
-                                        onCleared: root.editor.costs.clearClip(0)
-                                    }
-                                }
-                                PlainLabel {
-                                    id: levelWhyLabel
-
-                                    objectName: "rigLevelWhy"
-                                    visible: text.length > 0
-                                    width: parent.width
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                    text: root.editor.costs.levelWhy
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.dangerInk
-
-                                    HoverHandler {
-                                        id: levelWhyHover
-                                    }
-                                    ToolTip.visible: levelWhyHover.hovered && levelWhyLabel.truncated
-                                    ToolTip.delay: Theme.tipDelay
-                                    ToolTip.text: levelWhyLabel.text
-                                }
-                                PlainLabel {
-                                    objectName: "rigCostText"
-                                    visible: text.length > 0
-                                    text: root.editor.costs.rigText.length > 0
-                                          ? qsTr("Rig: %1").arg(root.editor.costs.rigText) : ""
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.inkSoft
-                                }
-                            }
                         }
 
                         Repeater {
@@ -320,11 +227,7 @@ Item {
                                 required property string kind
                                 required property string name
                                 required property bool bypassed
-                                required property bool moves
-                                required property bool audible
                                 required property int effectId
-                                required property int macroCount
-                                required property var macros
                                 required property var paths
                                 required property var routers
 
@@ -332,7 +235,8 @@ Item {
 
                                 width: parallel ? (loader.item ? loader.item.implicitWidth : 200)
                                                 : root.cardWidth
-                                height: root.cardHeight
+                                height: parallel ? Math.max(root.cardHeight, root.height - (addButton.visible ? 32 : 18)) : root.cardHeight
+                                y: (root.cardHeight - height) / 2
 
                                 Loader {
                                     id: loader
@@ -344,33 +248,17 @@ Item {
                                 Component {
                                     id: cardComponent
 
-                                    EffectCard {
+                                    RigQuickCard {
                                         editor: root.editor
-                                        index: entry.index
+                                        portraits: root.portraits
                                         row: entry.row
                                         kind: entry.kind
                                         name: entry.name
                                         bypassed: entry.bypassed
-                                        moves: entry.moves
-                                        audible: entry.audible
-                                        effectId: entry.effectId
-                                        macros: entry.macros
-                                        missingName: root.editor.files.missingNames[String(entry.effectId)] ?? ""
-                                        viewing: root.viewing
-                                        faces: root.faces
-                                        tint: root.tint
-                                        gap: root.gap
-                                        dimmed: root.dragRow === entry.row
-                                        costText: root.editor.costs.revision >= 0
-                                                  ? root.editor.costs.textOf(entry.effectId) : ""
-                                        costTip: root.editor.costs.revision >= 0
-                                                 ? root.editor.costs.tipOf(entry.effectId) : ""
-                                        clipped: root.editor.costs.revision >= 0
-                                                 && root.editor.costs.clippedOf(entry.effectId)
-                                        clipTip: root.editor.costs.clipTipOf(entry.effectId)
-                                        onClipCleared: root.editor.costs.clearClip(entry.effectId)
-
-                                        onMenuRequested: anchor => root.openCardMenu(entry.row, anchor)
+                                        block: entry.effectId
+                                        opacity: root.dragRow === entry.row ? 0.45 : 1
+                                        onMenuRequested: root.openCardMenu(entry.row, null)
+                                        onDetailsRequested: root.detailsRequested()
                                         onDragBegan: {
                                             root.dragRow = entry.row;
                                             root.dragSection = section.index;
@@ -389,168 +277,93 @@ Item {
                                         editor: root.editor
                                         paths: entry.paths
                                         routers: entry.routers
-                                        tint: root.tint
-                                        viewing: root.viewing
+                                        tint: RigIcons.mint
+                                        viewing: root.inspecting || root.editor.open >= 0
+                                        portraits: root.portraits
+                                        laneWidth: root.cardWidth
+                                        onDetailsRequested: root.detailsRequested()
                                         onBoardRequested: root.boardRequested()
                                     }
                                 }
                             }
                         }
 
-                        // What the section is for, when the rig has none:
-                        // clicking it offers the kinds that belong.
-                        AbstractButton {
+                        RigTool {
                             id: vacancy
-
                             objectName: "rigVacancy"
                             visible: section.vacant
-                            width: visible ? root.cardWidth : 0
+                            width: root.cardWidth
                             height: root.cardHeight
                             enabled: root.editor.ready && !root.editor.full
-                            focusPolicy: Qt.TabFocus
-                            hoverEnabled: true
-                            text: section.index === 2 ? qsTr("Choose an amp") : qsTr("Choose a cabinet")
-                            Accessible.role: Accessible.Button
-                            Accessible.name: text
+                            framed: true
+                            path: section.index === 2 ? RigIcons.amp : RigIcons.cabinet
+                            tip: section.index === 2 ? qsTr("Choose an amp") : qsTr("Choose a cabinet")
                             onClicked: root.openAddMenu(section.index, vacancy)
-
-                            background: Rectangle {
-                                radius: Theme.radiusCard
-                                color: vacancy.down ? Theme.pressed : vacancy.hovered ? Theme.hover
-                                                                                      : "transparent"
-                                border.width: vacancy.visualFocus ? 2 : 1
-                                border.color: vacancy.visualFocus ? Theme.accentInk : Theme.line
-                            }
-                            contentItem: Item {
-                                opacity: vacancy.enabled ? 1 : 0.5
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 20
-                                    spacing: 4
-
-                                    Icon {
-                                        visible: !root.viewing
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        path: Icons.plus
-                                        color: Theme.accentInk
-                                    }
-                                    PlainLabel {
-                                        width: parent.width
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: vacancy.text
-                                        font.pixelSize: Theme.fontSmall
-                                        color: Theme.accentInk
-                                    }
-                                    PlainLabel {
-                                        visible: !root.viewing
-                                        width: parent.width
-                                        horizontalAlignment: Text.AlignHCenter
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 2
-                                        elide: Text.ElideRight
-                                        text: section.index === 2
-                                              ? qsTr("It gives the rig its tone and its gain.")
-                                              : qsTr("It turns the amp's sound into a speaker's.")
-                                        font.pixelSize: Theme.fontCaption
-                                        color: Theme.inkSoft
-                                    }
-                                }
-                            }
-                        }
-
-                        // The "+" that ends the section.
-                        IconButton {
-                            id: addButton
-
-                            objectName: "rigAdd"
-                            visible: !section.vacant
-                            width: visible ? implicitWidth : 0
-                            y: 0
-                            iconPath: Icons.plus
-                            enabled: root.editor.ready && !root.editor.full
-                            tip: qsTr("Add a block to %1").arg(root.sectionNames[section.index])
-                            onClicked: root.openAddMenu(section.index, addButton)
                         }
                     }
                 }
             }
-
-            // The door to the track's chain of effects.
-            AbstractButton {
-                id: effectsDoor
-
+            Jack {
                 objectName: "rigEffectsDoor"
-                y: root.labelHeight
-                width: 120
-                height: Math.min(root.cardHeight, 56)
-                focusPolicy: Qt.TabFocus
-                hoverEnabled: true
-                text: qsTr("Effects")
-                Accessible.role: Accessible.Button
+                text: qsTr("Output")
                 Accessible.name: qsTr("Open the effects of the track")
                 onClicked: root.effectsRequested()
-
-                background: Rectangle {
-                    radius: Theme.radiusCard
-                    color: effectsDoor.down ? Theme.pressed : effectsDoor.hovered ? Theme.hover
-                                                                                  : "transparent"
-                    border.width: effectsDoor.visualFocus ? 2 : 1
-                    border.color: effectsDoor.visualFocus ? Theme.accentInk : Theme.line
-                }
-                contentItem: Row {
-                    spacing: 6
-
-                    Item {
-                        width: (effectsDoor.width - label.implicitWidth - 22 - 6) / 2
-                        height: 1
-                    }
-                    PlainLabel {
-                        id: label
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: effectsDoor.text
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.accentInk
-                    }
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 16
-                        height: 16
-                        path: Icons.chevronRight
-                        color: Theme.accentInk
-                    }
-                }
             }
         }
 
-        // Where the dragged card would land.
         Rectangle {
-            parent: lineUp
             visible: root.dropMoves
-            x: lineUp.mapFromItem(null, root.dropX, 0).x - 1
-            y: root.labelHeight
+            x: scroller.contentItem.mapFromItem(null, root.dropX, 0).x - 1
+            y: lineUp.y
             width: 2
             height: root.cardHeight
-            radius: 1
-            color: Theme.accentInk
+            color: RigIcons.amber
         }
     }
 
-    // The open block's full view, under the strip; made only while open.
-    Loader {
-        objectName: "rigViewLoader"
-        y: scroller.y + scroller.height + 4
-        width: parent.width
-        height: Math.max(0, parent.height - y)
-        active: root.viewing
-        visible: active
-        sourceComponent: EffectView {
-            objectName: "rigView"
-            editor: root.editor
-            files: root.editor.files
-            meters: root.meters
-            tint: root.tint
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: point => {
+            // A card handles its own menu, including cards on parallel paths.
+            for (let s = 0; s < sections.count; ++s) {
+                const cards = sections.itemAt(s).cards;
+                for (let i = 0; i < cards.count; ++i) {
+                    const entry = cards.itemAt(i);
+                    if (entry && entry.contains(entry.mapFromItem(root, point.position)))
+                        return;
+                }
+            }
+            parts.popup();
+        }
+    }
+    RigTool {
+        id: addButton
+        objectName: "rigAdd"
+        x: root.width > 1100 ? 34 : 12
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 5
+        height: 28
+        visible: root.height >= 115
+        framed: true
+        selected: root.activeFocus
+        path: Icons.plus
+        text: qsTr("Block")
+        tip: qsTr("Add a block")
+        enabled: root.editor.ready && !root.editor.full
+        onClicked: parts.popup()
+        AppMenu {
+            id: parts
+            Instantiator {
+                model: root.sectionNames
+                delegate: AppMenuItem {
+                    required property int index
+                    required property string modelData
+                    text: modelData
+                    onTriggered: root.openAddMenu(index, addButton)
+                }
+                onObjectAdded: (index, object) => parts.insertItem(index, object)
+                onObjectRemoved: (index, object) => parts.removeItem(object)
+            }
         }
     }
 

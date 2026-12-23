@@ -18,6 +18,7 @@
 // the drop. Nothing needs a drag: Sound > Rig has each edit as a command.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import Ghostnote.App
 
 Item {
@@ -27,20 +28,28 @@ Item {
 
     required property RigEditor editor
 
-    /// A full view is open: the board is as tall as it needs, no more.
-    readonly property bool viewing: editor.open >= 0
-    /// The track's hue.
-    readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
-    /// The scroll bars take room only when there is more than fits.
-    readonly property real topRoom: levelRow.visible ? levelRow.height + 4 : 0
-    readonly property real boardRoom: Math.max(0, height - 8 - topRoom - bar.height)
+    required property var portraits
+    signal inputRequested()
+    signal effectsRequested()
+    signal detailsRequested()
+
+    property real zoom: 1
+    readonly property real pitch: Math.round(Math.max(130, Math.min(256, (width - 10) / (editor.count + 2))) * zoom)
+    readonly property int toolRoom: !adding && height >= 118 ? 32 : 0
+    readonly property real cellHeight: 2 * Math.round(Math.max(42, Math.min(110, height - 42 - toolRoom, width * 0.079)) * zoom / 2)
+    readonly property bool adding: !bar.away
+    function showBlocks() {
+        BlockBarState.folded = false;
+        bar.openedByHand = true;
+    }
+
     readonly property alias model: board
     readonly property alias dragger: drag
 
     /// The card under the pointer, whose pins show, and the places on it where a
     /// cable may be taken or dropped.
     property int hover: -1
-    readonly property int pinNode: drag.active ? -1 : hover >= 0 ? hover : board.cursor
+    readonly property int pinNode: drag.active ? -1 : hover >= 0 ? hover : activeFocus ? board.cursor : -1
     property var pins: []
     /// The pointer is over the bar of blocks.
     property bool overBar: false
@@ -77,7 +86,7 @@ Item {
     function dragTo(scene: point) {
         root.lastScene = scene;
         const at = surface.mapFromItem(null, scene.x, scene.y);
-        const over = bar.contains(bar.mapFromItem(null, scene.x, scene.y));
+        const over = bar.visible && bar.contains(bar.mapFromItem(null, scene.x, scene.y));
         root.overBar = over;
         drag.move(at.x, at.y, over);
     }
@@ -92,8 +101,10 @@ Item {
         root.pointed = false;
         if (!board.select(node))
             return;
-        if (root.viewing)
-            board.openCursor();
+        if (!board.openCursor()) {
+            if (node === 0) root.inputRequested();
+            else root.effectsRequested();
+        }
     }
 
     Accessible.role: Accessible.List
@@ -184,11 +195,11 @@ Item {
 
         objectName: "rigBoardModel"
         editor: root.editor
-        cardWidth: Theme.boardCardWidth
-        cardHeight: Theme.boardCardHeight
-        columnPitch: Theme.boardColumnPitch
-        rowPitch: Theme.boardRowPitch
-        margin: Theme.boardMargin
+        cardWidth: Math.round(Math.min(212 * root.zoom, root.pitch - 30 * root.zoom))
+        cardHeight: root.cellHeight
+        columnPitch: root.pitch
+        rowPitch: root.cellHeight + 34
+        margin: 9
         pinRadius: Theme.boardPinRadius
         onCablesChanged: root.refreshPins()
         // The chosen block stays in sight.
@@ -209,93 +220,14 @@ Item {
         }
     }
 
-    // The level arriving at the rig, its clip light, any mismatch or probe
-    // limit reason, and the rig's cost (ADR-0441, section 8).
-    Row {
-        id: levelRow
-
-        objectName: "rigBoardLevel"
-        visible: root.editor.costs.wanted
-                 && (!root.viewing || root.editor.costs.levelWhy.length > 0
-                     || root.editor.costs.inputClipped)
-                 && (root.editor.costs.levelText.length > 0
-                     || root.editor.costs.rigText.length > 0
-                     || root.editor.costs.inputClipped)
-        x: 10
-        y: 4
-        width: Math.max(0, parent.width - 20)
-        height: visible ? Math.max(18, boardLevelLabel.implicitHeight,
-                                   boardCostLabel.implicitHeight,
-                                   boardWhyLabel.implicitHeight) : 0
-        spacing: 8
-
-        PlainLabel {
-            id: boardLevelLabel
-
-            objectName: "rigBoardLevelText"
-            visible: text.length > 0
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.editor.costs.levelText
-            font.pixelSize: Theme.fontCaption
-            color: root.editor.costs.levelWhy.length > 0 ? Theme.inkSoft : Theme.ink
-
-            HoverHandler {
-                id: boardLevelHover
-            }
-            ToolTip.visible: boardLevelHover.hovered && root.editor.costs.levelTip.length > 0
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: root.editor.costs.levelTip
-        }
-        ClipLight {
-            objectName: "rigBoardInputClip"
-            visible: root.editor.costs.revision >= 0 && root.editor.costs.inputClipped
-            anchors.verticalCenter: parent.verticalCenter
-            tip: root.editor.costs.clipTipOf(0)
-            onCleared: root.editor.costs.clearClip(0)
-        }
-        PlainLabel {
-            id: boardCostLabel
-
-            objectName: "rigBoardCostText"
-            visible: text.length > 0
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.editor.costs.rigText.length > 0
-                  ? qsTr("Rig: %1").arg(root.editor.costs.rigText) : ""
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
-        }
-        PlainLabel {
-            id: boardWhyLabel
-
-            objectName: "rigBoardLevelWhy"
-            visible: text.length > 0
-            width: Math.max(0, levelRow.width - x)
-            anchors.verticalCenter: parent.verticalCenter
-            elide: Text.ElideRight
-            text: root.editor.costs.levelWhy
-            font.pixelSize: Theme.fontCaption
-            color: Theme.dangerInk
-
-            HoverHandler {
-                id: boardWhyHover
-            }
-            ToolTip.visible: boardWhyHover.hovered && boardWhyLabel.truncated
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: boardWhyLabel.text
-        }
-    }
-
     Flickable {
         id: scroller
 
         objectName: "rigBoardScroller"
-        x: 10
-        y: 4 + root.topRoom
-        width: parent.width - 20
-        height: root.viewing ? Math.min(board.contentHeight + 8, root.boardRoom * 0.5)
-                             : root.boardRoom
-        contentWidth: board.contentWidth
-        contentHeight: board.contentHeight
+        width: parent.width
+        height: Math.max(0, root.height - (root.adding ? bar.height : root.toolRoom))
+        contentWidth: Math.max(width, board.contentWidth)
+        contentHeight: Math.max(height, board.contentHeight + 18)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
@@ -307,8 +239,10 @@ Item {
             id: surface
 
             objectName: "rigBoardSurface"
-            width: scroller.contentWidth
-            height: scroller.contentHeight
+            x: Math.round((scroller.contentWidth - width) / 2)
+            y: Math.max(0, Math.round((scroller.contentHeight - height - 18) / 2))
+            width: board.contentWidth
+            height: board.contentHeight
             Accessible.ignored: true
 
             // A drag: a card, a cable's end or an output's cable taken at the
@@ -381,25 +315,46 @@ Item {
                 acceptedModifiers: Qt.NoModifier
                 onTapped: point => root.choose(board.nodeAt(point.position.x, point.position.y))
                 onDoubleTapped: point => {
-                    root.choose(board.nodeAt(point.position.x, point.position.y));
-                    board.openCursor();
+                    if (board.select(board.nodeAt(point.position.x, point.position.y)) && board.openCursor())
+                        root.detailsRequested();
                 }
             }
 
-            // All the cables: one item, one node.
+            // The scene graph draws the patch leads in a single node. The
+            // software backend uses the same routed points with Qt Quick Shapes.
             RigCables {
+                id: cables
+                visible: surface.GraphicsInfo.api !== GraphicsInfo.Software
                 objectName: "rigCables"
                 width: parent.width
                 height: parent.height
                 board: board
-                mono: Theme.cableMono
-                stereo: Theme.cableStereo
+                mono: RigIcons.mint
+                stereo: RigIcons.mint
                 thickness: Theme.cableThickness
                 feather: Theme.cableFeather
                 stereoGap: Theme.cableGap
                 taper: Theme.cableTaper
                 drag: drag
                 lit: drag.refused ? Theme.danger : Theme.cableLit
+            }
+
+            Repeater {
+                model: surface.GraphicsInfo.api === GraphicsInfo.Software ? cables.paths : []
+                delegate: Shape {
+                    id: stroke
+                    required property var modelData
+                    width: surface.width
+                    height: surface.height
+                    ShapePath {
+                        strokeColor: stroke.modelData.colour
+                        strokeWidth: cables.thickness
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+                        fillColor: "transparent"
+                        PathPolyline { path: stroke.modelData.points }
+                    }
+                }
             }
 
             // The cell a card dropped here would keep.
@@ -421,6 +376,11 @@ Item {
                 model: board
 
                 delegate: RigBoardCard {
+                    editor: root.editor
+                    portraits: root.portraits
+                    patch: board
+                    width: board.cardWidth
+                    height: board.cardHeight
                     cursor: board.cursor === index
                     held: root.activeFocus
                     opened: isBlock && root.editor.openId === blockId
@@ -431,10 +391,6 @@ Item {
                     y: dragging ? drag.cardPos.y : cardY
                     z: dragging ? 4 : 0
                     opacity: dragging ? 0.88 : 1
-                    onSwitched: {
-                        board.select(index);
-                        board.toggleCursor();
-                    }
                     onClipCleared: root.editor.costs.clearClip(isBlock ? blockId : 0)
                 }
             }
@@ -453,9 +409,9 @@ Item {
                     height: width
                     radius: width / 2
                     z: 3
-                    color: modelData.used ? Theme.accentInk : Theme.surface
+                    color: modelData.used ? RigIcons.mint : RigIcons.well
                     border.width: 1.5
-                    border.color: Theme.accentInk
+                    border.color: RigIcons.mint
                     Accessible.ignored: true
                 }
             }
@@ -527,19 +483,65 @@ Item {
         }
     }
 
-    // The open block's full view, under the board; made only while open.
-    Loader {
-        objectName: "rigViewLoader"
-        y: scroller.y + scroller.height + 4
-        width: parent.width
-        height: Math.max(0, parent.height - y - bar.height)
-        active: root.viewing
-        visible: active
-        sourceComponent: EffectView {
-            objectName: "rigView"
-            editor: root.editor
-            files: root.editor.files
-            tint: root.tint
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: root.showBlocks()
+    }
+    Row {
+        x: root.width > 1100 ? 34 : 12
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 5
+        visible: root.toolRoom > 0
+        spacing: 6
+        Rectangle {
+            visible: root.width > 270
+            height: 28
+            width: buttons.width + 6
+            radius: 6
+            color: RigIcons.panel
+            border.color: RigIcons.edge
+            Row {
+                id: buttons
+                anchors.centerIn: parent
+                RigTool {
+                    width: 28; height: 24
+                    path: Icons.minus
+                    enabled: root.zoom > 0.65
+                    tip: qsTr("Zoom out")
+                    onClicked: root.zoom = Math.max(0.65, root.zoom - 0.1)
+                }
+                RigTool {
+                    height: 24
+                    text: Math.round(root.zoom * 100) + " %"
+                    tip: qsTr("Reset zoom")
+                    onClicked: root.zoom = 1
+                }
+                RigTool {
+                    width: 28; height: 24
+                    path: Icons.plus
+                    tip: qsTr("Zoom in")
+                    enabled: root.zoom < 2
+                    onClicked: root.zoom = Math.min(2, root.zoom + 0.1)
+                }
+                RigTool {
+                    width: 28; height: 24
+                    path: RigIcons.expand
+                    tip: qsTr("Show all")
+                    onClicked: {
+                        root.zoom = Math.max(0.5, Math.min(1, root.zoom * root.width / board.contentWidth,
+                                                            root.zoom * (scroller.height - 18) / board.contentHeight));
+                    }
+                }
+            }
+        }
+        RigTool {
+            objectName: "rigBoardAdd"
+            height: 28
+            framed: true
+            path: Icons.plus
+            text: qsTr("Block")
+            tip: qsTr("Show the bar of blocks")
+            onClicked: root.showBlocks()
         }
     }
 
@@ -552,7 +554,8 @@ Item {
         width: parent.width
         board: board
         drag: drag
-        squeezed: root.viewing && root.height < Theme.boardTallEnough
+        squeezed: true
+        visible: root.adding
         removing: root.overBar && drag.what === "card"
         onDragMoved: scene => root.dragTo(scene)
     }

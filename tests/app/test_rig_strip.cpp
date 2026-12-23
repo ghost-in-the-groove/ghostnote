@@ -465,6 +465,7 @@ TEST_CASE("RigPane shows matched level, mismatch reason and input clip across st
         INFO(accessible.problems().join(QLatin1Char('\n')).toStdString());
         CHECK(accessible.problems().isEmpty());
 
+        const auto levelBefore = stripLevel->property("text").toString();
         ui.editor.setBoard(true);
         REQUIRE(settle(
             [&] { return findItem(ui.pane, QStringLiteral("rigBoardLevelText")) != nullptr; }));
@@ -474,11 +475,10 @@ TEST_CASE("RigPane shows matched level, mismatch reason and input clip across st
         auto* boardClip = findItem(ui.pane, QStringLiteral("rigBoardInputClip"));
         REQUIRE(boardLevel != nullptr);
         REQUIRE(boardWhy != nullptr);
-        REQUIRE(boardCost != nullptr);
+        CHECK(boardCost == nullptr);
         REQUIRE(boardClip != nullptr);
         CHECK(boardLevel->isVisible());
-        CHECK(boardLevel->property("text").toString() == stripLevel->property("text").toString());
-        CHECK(boardCost->isVisible());
+        CHECK(boardLevel->property("text").toString() == levelBefore);
         CHECK_FALSE(boardWhy->isVisible());
         CHECK_FALSE(boardClip->isVisible());
 

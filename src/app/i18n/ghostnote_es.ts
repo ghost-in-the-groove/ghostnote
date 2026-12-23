@@ -9680,6 +9680,120 @@
     </message>
 </context>
 <context>
+    <name>PercussionControls</name>
+    <message>
+        <source>Pads</source>
+        <translation>Pads</translation>
+    </message>
+    <message>
+        <source>Map</source>
+        <translation>Mapa</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Drum kit</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Percussion view</source>
+        <translation>Vista de percusión</translation>
+    </message>
+    <message>
+        <source>Acoustic</source>
+        <translation>Acústica</translation>
+    </message>
+    <message>
+        <source>Electronic</source>
+        <translation>Electrónica</translation>
+    </message>
+    <message>
+        <source>Progressive</source>
+        <translation>Progresiva</translation>
+    </message>
+    <message>
+        <source>Kit style</source>
+        <translation>Estilo de batería</translation>
+    </message>
+    <message>
+        <source>Illustrations</source>
+        <translation>Ilustraciones</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Lista</translation>
+    </message>
+    <message>
+        <source>Bottom strip</source>
+        <translation>Barra inferior</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Editar</translation>
+    </message>
+    <message>
+        <source>Write or remove hits at the caret</source>
+        <translation>Añadir o quitar golpes en el cursor</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Mostrar</translation>
+    </message>
+    <message>
+        <source>Piece names</source>
+        <translation>Nombres de las piezas</translation>
+    </message>
+    <message>
+        <source>Left-handed kit</source>
+        <translation>Batería para zurdos</translation>
+    </message>
+    <message>
+        <source>Next hits</source>
+        <translation>Próximos golpes</translation>
+    </message>
+    <message>
+        <source>Pattern</source>
+        <translation>Patrón</translation>
+    </message>
+    <message>
+        <source>Shortcut keys</source>
+        <translation>Atajos de teclado</translation>
+    </message>
+    <message>
+        <source>Follow caret</source>
+        <translation>Seguir al cursor</translation>
+    </message>
+    <message>
+        <source>Brushes</source>
+        <translation>Escobillas</translation>
+    </message>
+    <message>
+        <source>Soften the snare on the built-in synthesizer</source>
+        <translation>Suaviza la caja en el sintetizador integrado</translation>
+    </message>
+</context>
+<context>
+    <name>PercussionInspector</name>
+    <message>
+        <source>Piece</source>
+        <translation>Pieza</translation>
+    </message>
+    <message>
+        <source>MIDI %1</source>
+        <translation>MIDI %1</translation>
+    </message>
+    <message>
+        <source>Preview without writing</source>
+        <translation>Escuchar sin escribir</translation>
+    </message>
+    <message>
+        <source>Articulations</source>
+        <translation>Articulaciones</translation>
+    </message>
+</context>
+<context>
     <name>PercussionMap</name>
     <message>
         <source>All groups</source>
@@ -9810,36 +9924,109 @@
 <context>
     <name>PercussionPane</name>
     <message>
-        <source>Kit</source>
-        <translation>Kit</translation>
+        <source>Second kick pedal</source>
+        <translation>Pedal de bombo 2</translation>
     </message>
     <message>
-        <source>Pads</source>
-        <translation>Pads</translation>
+        <source>Hi-hat</source>
+        <translation>Charles</translation>
     </message>
     <message>
-        <source>Map</source>
-        <translation>Mapa</translation>
+        <source>High conga</source>
+        <translation>Conga aguda</translation>
     </message>
     <message>
-        <source>Mix</source>
-        <translation>Mezcla</translation>
+        <source>Closed</source>
+        <translation>Cerrado</translation>
     </message>
     <message>
-        <source>Stroke %1</source>
-        <translation>Golpe %1</translation>
+        <source>Half-open</source>
+        <translation>Semiabierto</translation>
     </message>
     <message>
-        <source>Follow caret</source>
-        <translation>Seguir al cursor</translation>
+        <source>Open</source>
+        <translation>Abierto</translation>
     </message>
     <message>
-        <source>Brushes</source>
-        <translation>Escobillas</translation>
+        <source>Pedal</source>
+        <translation>Pedal</translation>
     </message>
     <message>
-        <source>Soften the snare on the built-in synthesizer</source>
-        <translation>Suaviza la caja en el sintetizador integrado</translation>
+        <source>Centre</source>
+        <translation>Centro</translation>
+    </message>
+    <message>
+        <source>Bow</source>
+        <translation>Cuerpo</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <translation>Campana</translation>
+    </message>
+    <message>
+        <source>Edge</source>
+        <translation>Borde</translation>
+    </message>
+    <message>
+        <source>Choke</source>
+        <translation>Apagado</translation>
+    </message>
+    <message>
+        <source>Return</source>
+        <translation>Retorno</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>Redoble</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Mano</translation>
+    </message>
+    <message>
+        <source>Muted</source>
+        <translation>Apagado</translation>
+    </message>
+    <message>
+        <source>Slap</source>
+        <translation>Slap</translation>
+    </message>
+    <message>
+        <source>Tip</source>
+        <translation>Punta</translation>
+    </message>
+    <message>
+        <source>Hit</source>
+        <translation>Golpe</translation>
+    </message>
+</context>
+<context>
+    <name>PercussionPattern</name>
+    <message>
+        <source>Measure %1 · Beat %2</source>
+        <translation>Compás %1 · Tiempo %2</translation>
+    </message>
+    <message>
+        <source>Pattern</source>
+        <translation>Patrón</translation>
+    </message>
+</context>
+<context>
+    <name>PercussionStage</name>
+    <message numerus="yes">
+        <source>%n pieces</source>
+        <translation>
+            <numerusform>%n pieza</numerusform>
+            <numerusform>%n piezas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Actual</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
     </message>
 </context>
 <context>
@@ -13997,6 +14184,17 @@
     <message>
         <source>Zoom: %1</source>
         <translation>Zoom: %1</translation>
+    </message>
+</context>
+<context>
+    <name>StrokeButton</name>
+    <message>
+        <source>Stroke %1</source>
+        <translation>Golpe %1</translation>
+    </message>
+    <message>
+        <source>MIDI %1</source>
+        <translation>MIDI %1</translation>
     </message>
 </context>
 <context>

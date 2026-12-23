@@ -151,6 +151,16 @@
     </message>
 </context>
 <context>
+    <name>PercussionStage</name>
+    <message numerus="yes">
+        <source>%n pieces</source>
+        <translation>
+            <numerusform>%n piece</numerusform>
+            <numerusform>%n pieces</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>PreferencesDialog</name>
     <message numerus="yes">
         <source>%1 · %n update(s) on main</source>

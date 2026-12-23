@@ -64,6 +64,15 @@ chain", once for both:
    The operations (`partOf()`, `cutBeat()`, `makeRest()`, `take()`, `join()`,
    `drawnTheSame()`, `heardTheSame()`) read the classes only.
 
+   A mark of a place has one owner when notes move, so that none is lost and
+   none is left behind as well as taken. A beat whose every note goes takes the
+   marks of its place with it. A line (hairpin, slur, octave line, pedal) that
+   goes on over the beats on both sides is theirs: the rest stays under it and
+   the beat goes without. When only some of the notes go, or a tied part leaves
+   a text, a chord symbol or lyrics, the marks stay. Notes written over rests
+   leave the marks of the rests at their places: a held note is cut there for a
+   mark it does not have.
+
 Which notes a selection or the caret reaches stays with the front ends; the
 drum staff question (clef only in the caret, clef or instrument in the roll)
 is not settled here.

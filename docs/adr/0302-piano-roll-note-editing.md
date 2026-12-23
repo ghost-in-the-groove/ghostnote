@@ -81,7 +81,9 @@ shortcuts.
      place that refuses is left out, and is told only when nothing changes. What
      is written at one place, a chord symbol, a text, a lyric, a clef or a tempo,
      stays at the caret. `+` and `-` in the score resize each selected note from
-     its own length, as in the roll.)
+     its own length, as in the roll. A note value, a dot, a tuplet and deleting
+     the beat go to each beat with a selected note, each keeping the rest of its
+     own duration.)
 3. **Toolless gestures, context menu, and shortcuts (`src/app/src/notes_lane_item.{hpp,cpp}`, `src/app/qml/LowerPanel.qml`, `src/app/qml/Main.qml`, `src/app/src/keyboard_guide.cpp`)**:
    - `NotesLaneView` accepts left and right mouse buttons and updates cursor
      shapes across empty cells, primary bodies (`OpenHandCursor` /

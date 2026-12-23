@@ -199,12 +199,14 @@ FocusScope {
         hidden = [];
         linked = [];
     }
+    // Past the next channel shown: a hidden one in between is stepped over.
     function moveChannel(delta: int) {
-        let list = order.length === count ? order.slice() : Array.from({length: count}, (_, i) => i);
-        const i = list.indexOf(channel);
-        const j = i + delta;
-        if (i >= 0 && j >= 0 && j < count) {
-            list.splice(j, 0, list.splice(i, 1)[0]);
+        const list = order.length === count ? order.slice() : Array.from({length: count}, (_, i) => i);
+        const shown = list.filter(i => !hidden.includes(i));
+        const i = shown.indexOf(channel);
+        const next = shown[i + delta];
+        if (i >= 0 && next !== undefined) {
+            list.splice(list.indexOf(next), 0, list.splice(list.indexOf(channel), 1)[0]);
             order = list;
         }
     }

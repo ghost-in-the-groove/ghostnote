@@ -155,3 +155,50 @@ TEST_CASE("Mix console transfers and bypasses a chain in single undo steps", "[a
     CHECK(score.song()->track(0).effects()[0].bypassed);
     CHECK_FALSE(score.song()->track(0).effects()[1].bypassed);
 }
+
+TEST_CASE("Mix console remembers the inserts that were off when it is made again",
+          "[app][effects]") {
+    ghostnote::app::testing::SongToEdit song("new");
+    auto& score = song.score;
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&score);
+    REQUIRE(editor.add(QStringLiteral("compressor")));
+    REQUIRE(editor.add(QStringLiteral("eq")));
+    editor.setBypassed(0, true);
+    {
+        ghostnote::app::MixConsole desk;
+        desk.setDocument(&score);
+        desk.copyEffect(0, editor.currentId());
+        desk.bypass(0, true);
+    }
+    // The console is closed with its tab and made again.
+    ghostnote::app::MixConsole desk;
+    desk.setDocument(&score);
+    CHECK(desk.canPaste());
+    desk.bypass(0, false);
+    CHECK(score.song()->track(0).effects()[0].bypassed);
+    CHECK_FALSE(score.song()->track(0).effects()[1].bypassed);
+}
+
+TEST_CASE("Mix console switches a return's inserts off and leaves its fader", "[app][effects]") {
+    ghostnote::app::testing::SongToEdit song("new");
+    auto& score = song.score;
+    const auto chain = [&] {
+        return score.song()->effects(
+            ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Reverb));
+    };
+    ghostnote::app::ChannelMix hand;
+    hand.setDocument(&score);
+    hand.setChannel(ghostnote::app::ChannelMix::kReverbReturn);
+    hand.commit(QStringLiteral("gain"), -12.0);
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&score);
+    editor.setChain(QStringLiteral("reverb"));
+    REQUIRE(editor.add(QStringLiteral("delay")));
+    ghostnote::app::MixConsole desk;
+    desk.setDocument(&score);
+    desk.bypass(-1, true);
+    REQUIRE_FALSE(chain().empty());
+    CHECK(chain().back().bypassed);
+    CHECK(hand.returnGain(ghostnote::app::ChannelMix::kReverbReturn) == -12.0);
+}

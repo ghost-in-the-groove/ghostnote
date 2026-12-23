@@ -51,15 +51,34 @@ Popup {
             editor.choosePreset(rows[index].row);
         close();
     }
+    // A preset's file cannot be had back once deleted or written over: both
+    // are asked first.
     function remove(index: int) {
         if (index < 0 || index >= rows.length)
             return;
-        const removed = chainMode ? chainEditor.removeChainPreset(rows[index].row)
-                                  : editor.removePreset(rows[index].row);
+        confirm(false, rows[index].title, rows[index].row);
+    }
+    function removeNow(row: int) {
+        const removed = chainMode ? chainEditor.removeChainPreset(row) : editor.removePreset(row);
         if (removed)
             refresh();
     }
     function saveAs() {
+        const name = nameField.text.trim();
+        if (chainMode ? chainEditor.hasChainPreset(name) : editor.hasPreset(name))
+            confirm(true, name, -1);
+        else
+            saveNow();
+    }
+    function confirm(replacing: bool, name: string, row: int) {
+        askLoader.active = true;
+        const dialog = askLoader.item;
+        dialog.replacing = replacing;
+        dialog.presetName = name;
+        dialog.row = row;
+        dialog.open();
+    }
+    function saveNow() {
         failure = "";
         const saved = chainMode ? chainEditor.saveChainPresetAs(nameField.text, tagsField.text)
                                 : editor.savePresetAs(nameField.text, tagsField.text);
@@ -125,6 +144,50 @@ Popup {
                 list.currentIndex = 0;
             }
             Keys.onReturnPressed: root.choose(list.currentIndex >= 0 ? list.currentIndex : 0)
+        }
+
+        Loader {
+            id: askLoader
+
+            active: false
+            sourceComponent: AppDialog {
+                id: ask
+
+                property bool replacing: false
+                property string presetName
+                property int row: -1
+
+                objectName: "presetAskDialog"
+                parent: Overlay.overlay
+                anchors.centerIn: parent
+                title: replacing ? qsTr("Replace preset") : qsTr("Delete preset")
+                standardButtons: Dialog.Ok | Dialog.Cancel
+                onAccepted: replacing ? root.saveNow() : root.removeNow(row)
+                onAboutToShow: {
+                    const ok = standardButton(Dialog.Ok);
+                    if (ok)
+                        ok.text = replacing ? qsTr("Replace") : qsTr("Delete");
+                }
+
+                contentItem: Column {
+                    spacing: 10
+                    PreviewCard {
+                        width: Theme.scaled(308)
+                        title: ask.presetName
+                        icon: ask.replacing ? Icons.save : Icons.trash
+                        tint: Theme.dangerInk
+                    }
+                    PlainLabel {
+                        width: Theme.scaled(308)
+                        wrapMode: Text.Wrap
+                        text: ask.replacing
+                              ? qsTr("You already have a preset of that name. Its file is written over. This cannot be undone.")
+                              : qsTr("Its file is deleted from your presets folder. This cannot be undone.")
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.ink
+                    }
+                }
+            }
         }
 
         PreviewCard {

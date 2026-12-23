@@ -144,6 +144,34 @@ TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
     score.clearRollSelection();
 }
 
+TEST_CASE("symbol panel: with notes chosen it refuses only what none of them can have") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    score.typeDigit(7);
+    score.caretToMeasure(0);
+    REQUIRE(test.song.laidOut());
+    // Nothing comes before the first note of the song.
+    PanelSymbolState& legato = test.at("legato");
+    REQUIRE(legato.symbol() == Symbol::Legato);
+    const QString form = legato.shown();
+    const QString why = legato.refusal();
+    CHECK_FALSE(why.isEmpty());
+    CHECK(test.panel.refusal(QStringLiteral("legato"), form) == why);
+
+    score.setRollSelection({{.beat = 0}, {.beat = 1}});
+    CHECK(legato.refusal().isEmpty());
+    CHECK(test.panel.refusal(QStringLiteral("legato"), legato.shown()).isEmpty());
+    test.panel.apply(QStringLiteral("legato"), legato.shown());
+    const auto& beats = score.editedSong()->track(0).staff(0).measure(0).voices[0].beats;
+    CHECK_FALSE(beats[0].notes[0].effects.legatoFromPrevious);
+    CHECK(beats[1].notes[0].effects.legatoFromPrevious);
+    score.undo();
+
+    score.setRollSelection({{.beat = 0}});
+    CHECK(legato.refusal() == why);
+}
+
 TEST_CASE("symbol panel: a mark of the beats goes on every beat with a note chosen") {
     Panel test;
     ScoreDocument& score = test.song.score;

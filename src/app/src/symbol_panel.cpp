@@ -263,7 +263,8 @@ void PanelSymbolState::describe(SymbolPlayer player) {
     emit changed();
 }
 
-void PanelSymbolState::read(const CaretSymbols* caret, int amount) {
+void PanelSymbolState::read(const CaretSymbols* caret, int amount,
+                            const std::function<QString(std::string_view)>& refused) {
     const std::string_view usual = entry_.forms[entry_.usual].id;
     State now{.amount = amount, .shown = latin(usual)};
     if (caret != nullptr) {
@@ -271,10 +272,10 @@ void PanelSymbolState::read(const CaretSymbols* caret, int amount) {
             now.form = latin(mark.form);
             now.amount = mark.amount > 0 ? mark.amount : amount;
             now.shown = now.form;
-        } else if (QString why = caret->refusal(entry_.symbol, usual); !why.isEmpty()) {
+        } else if (QString why = refused(usual); !why.isEmpty()) {
             now.refusal = std::move(why);
             for (const SymbolForm& form : entry_.forms) {
-                if (caret->refusal(entry_.symbol, form.id).isEmpty()) {
+                if (refused(form.id).isEmpty()) {
                     now.shown = latin(form.id);
                     now.refusal.clear();
                     break;
@@ -438,6 +439,29 @@ CaretSymbols::Mark SymbolPanel::sharedMark(Symbol symbol, const CaretSymbols& he
     return shared.value_or(mark);
 }
 
+QString SymbolPanel::refusalFor(Symbol symbol, std::string_view form,
+                                const CaretSymbols& here) const {
+    QString why = here.refusal(symbol, form);
+    const SymbolScope scope = state(symbol).entry().scope;
+    const int chosen = document_->rollSelectionCount();
+    if (why.isEmpty() || chosen < 2 || scope == SymbolScope::Measure ||
+        scope == SymbolScope::Action) {
+        return why;
+    }
+    // Every symbol the caret refuses would look at every note of a whole song
+    // each time the caret moves: with many chosen they are all offered, and the
+    // edit says so when none could have it.
+    constexpr int kLookedAt = 64;
+    if (chosen > kLookedAt) {
+        return {};
+    }
+    const std::vector<core::Caret> all = places(symbol, form);
+    const bool goes = std::ranges::any_of(all, [&](const core::Caret& at) {
+        return CaretSymbols(*song(), at, document_->shownScope()).refusal(symbol, form).isEmpty();
+    });
+    return goes ? QString() : why;
+}
+
 int SymbolPanel::amountFor(Symbol symbol) const {
     const int last = amounts_[static_cast<std::size_t>(symbol)];
     return last > 0 ? last : state(symbol).entry().amount;
@@ -577,7 +601,10 @@ void SymbolPanel::refresh() {
         readPlace(*caret, at);
     }
     for (PanelSymbolState* symbol : states_) {
-        symbol->read(caret ? &*caret : nullptr, amountFor(symbol->symbol()));
+        symbol->read(caret ? &*caret : nullptr, amountFor(symbol->symbol()),
+                     [this, symbol, &caret](std::string_view form) {
+                         return refusalFor(symbol->symbol(), form, *caret);
+                     });
         // The dynamic in force is no mark of the note.
         if (!symbol->form().isEmpty() && symbol->symbol() != Symbol::Dynamic) {
             at.present.append(QVariant::fromValue(symbol));
@@ -640,7 +667,7 @@ QString SymbolPanel::refusal(const QString& id, const QString& form) const {
     if (!named || !caret || caret->mark(*named).form == asked) {
         return {};
     }
-    return caret->refusal(*named, asked);
+    return refusalFor(*named, asked, *caret);
 }
 
 QString SymbolPanel::replaced(const QString& id, const QString& form) const {

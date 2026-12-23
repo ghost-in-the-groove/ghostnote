@@ -87,6 +87,7 @@ public:
 
     /// Removes the caret's note, or the notes chosen.
     Q_INVOKABLE void deleteAtCaret();
+    /// Removes the caret's beat, or every beat of the notes chosen.
     Q_INVOKABLE void deleteBeat();
     Q_INVOKABLE void insertRest();
     /// Types a note name, 0 for C to 6 for B (ADR-0034): in the octave nearest

@@ -25,8 +25,9 @@ namespace ghostnote::app {
 ///
 /// A parameter is "volume" (the fader's position, 0 to 1), "pan" (-1 to 1),
 /// "mute" or "solo" (0 or 1), "reverb" or "delay" (the sends, 0 to 1) of a
-/// track, or "gain" (dB) of a return, kept in its final Utility. A value out of
-/// range is held to it, and a parameter the channel has not is ignored.
+/// track, or "gain" (dB) of a return, kept in a Utility of its own in the
+/// return's chain (core::isReturnFader()). A value out of range is held to it,
+/// and a parameter the channel has not is ignored.
 ///
 /// A gesture belongs to the channel it started on: when the channel, the
 /// document or the song's tracks change, what playback heard and nothing kept
@@ -65,7 +66,8 @@ public:
     /// Takes back what playback heard and nothing kept.
     Q_INVOKABLE void cancel();
 
-    /// The gain of a return's final Utility, in dB; 0 without one.
+    /// What a return is turned up or down by, in dB: the gain of the Utilities
+    /// it is heard through, the fader's and the player's; 0 without one.
     Q_INVOKABLE [[nodiscard]] double returnGain(int channel) const;
     /// What the fader of `channel` reads at `position` (0 to 1), in dB, and the
     /// position that reads `db` (ADR-0020); a return's fader is linear over its

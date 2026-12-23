@@ -136,7 +136,7 @@ struct NoteGroupEdit {
 
 /// Makes each of the notes as long as `length` says for the length it has, down
 /// to a 64th. One that meets another note, or the end of the song, grows as far
-/// as there.
+/// as there; the notes of a chord that end together grow together.
 [[nodiscard]] NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> notes,
                                             const std::function<Fraction(const Fraction&)>& length);
 

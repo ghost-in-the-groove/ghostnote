@@ -2488,6 +2488,30 @@
         <translation>Buscar un preajuste</translation>
     </message>
     <message>
+        <source>Replace preset</source>
+        <translation>Sustituir preajuste</translation>
+    </message>
+    <message>
+        <source>Delete preset</source>
+        <translation>Borrar preajuste</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>You already have a preset of that name. Its file is written over. This cannot be undone.</source>
+        <translation>Ya tienes un preajuste con ese nombre. Se sobrescribe su archivo. No se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Its file is deleted from your presets folder. This cannot be undone.</source>
+        <translation>Se borra su archivo de tu carpeta de preajustes. No se puede deshacer.</translation>
+    </message>
+    <message>
         <source>Chain presets</source>
         <translation>Preajustes de cadena</translation>
     </message>
@@ -11392,7 +11416,7 @@
     </message>
     <message>
         <source>This copy could not be opened: it may be damaged, and then it can only be discarded.</source>
-        <translation type="unfinished"></translation>
+        <translation>Esta copia no se ha podido abrir: puede que esté dañada y entonces solo se puede descartar.</translation>
     </message>
     <message>
         <source>The copy is still listed. Check access to the recovery folder and try again.</source>
@@ -21489,6 +21513,10 @@
     <message>
         <source>Those measures do not fit this track.</source>
         <translation>Esos compases no encajan en esta pista.</translation>
+    </message>
+    <message>
+        <source>Percussion has no pitch to change. Choose another piece of the kit.</source>
+        <translation>La percusión no tiene tono que cambiar. Elige otra pieza de la batería.</translation>
     </message>
     <message>
         <source>A note would leave the range or the neck.</source>

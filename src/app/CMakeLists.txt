@@ -479,6 +479,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/channel_mix.cpp
     src/mix_console.hpp
     src/mix_console.cpp
+    src/song_memory.hpp
+    src/song_memory.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp
@@ -618,6 +620,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/song_profile.cpp
     src/tempo_map_view.hpp
     src/tempo_map_view.cpp
+    src/picker_choice.hpp
+    src/picker_choice.cpp
     src/window_keyboard.hpp
     src/window_keyboard.cpp)
 

@@ -25,6 +25,8 @@ Rectangle {
     readonly property bool canStop: controller.busy
     readonly property bool canUndo: shown.canUndo
     signal closeRequested
+    /// Escape in the message: the keyboard goes to the score.
+    signal scoreRequested
     signal fileRequested(string action, string format)
 
     color: Theme.surface
@@ -479,6 +481,7 @@ Rectangle {
                         }
                         Keys.onReturnPressed: event => submit(event)
                         Keys.onEnterPressed: event => submit(event)
+                        Keys.onEscapePressed: pane.scoreRequested()
                     }
                 }
                 PopupComboBox {
@@ -489,6 +492,7 @@ Rectangle {
                         return match ? match[1] : "";
                     }
                     visible: count > 0
+                    keepsChoice: false
                     model: prefix.length > 0 && controller.contextScope > 0 ? controller.contextSuggestions(prefix) : []
                     Accessible.name: qsTr("Insert a track, section or measure")
                     onActivated: index => {

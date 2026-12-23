@@ -17,6 +17,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -104,8 +105,10 @@ public:
     /// Calls it as `player` does.
     void describe(SymbolPlayer player);
     /// Reads it at `caret`, or nowhere for null. `amount` is how far it would
-    /// go.
-    void read(const CaretSymbols* caret, int amount);
+    /// go, and `refused` why a form of it cannot go where an edit would, ""
+    /// when it can.
+    void read(const CaretSymbols* caret, int amount,
+              const std::function<QString(std::string_view)>& refused);
 
 signals:
     void described();
@@ -222,7 +225,8 @@ public:
     Q_INVOKABLE [[nodiscard]] ghostnote::app::PanelSymbolState* symbol(const QString& id) const;
     /// Whether whoever plays the track has `id`, in a group or by looking for it.
     Q_INVOKABLE [[nodiscard]] bool offers(const QString& id) const;
-    /// Why `form` of `id` cannot go on the note, "" when it can or is there.
+    /// Why `form` of `id` cannot go on the note, or on any of those chosen, ""
+    /// when it can or is there.
     Q_INVOKABLE [[nodiscard]] QString refusal(const QString& id, const QString& form) const;
     /// The name of what `form` of `id` would take the place of, "" for nothing.
     Q_INVOKABLE [[nodiscard]] QString replaced(const QString& id, const QString& form) const;
@@ -338,6 +342,11 @@ private:
     /// What every place an edit of `symbol` goes to has of it, from what
     /// notePlace() has: nothing when they differ, no amount when only that does.
     [[nodiscard]] CaretSymbols::Mark sharedMark(Symbol symbol, const CaretSymbols& here) const;
+    /// Why `form` of `symbol` can go on none of the places an edit of it goes
+    /// to, "" when it can on one; `here` reads notePlace(). The others are only
+    /// looked at when that one cannot have it, and only a few of them.
+    [[nodiscard]] QString refusalFor(Symbol symbol, std::string_view form,
+                                     const CaretSymbols& here) const;
     [[nodiscard]] int amountFor(Symbol symbol) const;
     void refresh();
     void describePlayer(SymbolPlayer player);

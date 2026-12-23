@@ -32,8 +32,9 @@ It looks once after the keyboard, a popup or that item's visibility changes, and
 nothing runs per frame.
 
 **Who may ask for the keyboard** (`forceActiveFocus`): what a person goes to. A
-control pressed; the field a popup opens on; the item a key moves to; the score,
-before a card about its caret opens.
+control pressed; the field a popup opens on; the item a key moves to, as the
+score is that of Escape in the chat's message; the score, before a card about its
+caret opens.
 
 **Who may not**: what goes away. A popup says nothing about the keyboard in
 `onClosed`, and no window or popup looks for a lost one. A popup opened in the

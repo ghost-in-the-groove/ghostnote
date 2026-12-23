@@ -1091,7 +1091,11 @@ public:
     /// typeDigit() as if the key were pressed at `at`: what the window between
     /// two digits measures, whatever time the first one's layout took.
     void typeDigit(int digit, core::EditSession::Clock::time_point at);
-    /// The input duration (1, 2, 4... 64), also given to the caret's beat.
+    /// The input duration (1, 2, 4... 64), also given to the caret's beat. With
+    /// notes chosen on other beats it goes to every beat of theirs instead, as
+    /// one undo step, each keeping its own dots and tuplet; so do the dot and
+    /// the tuplet, which come off when all of them have it. The caret then goes
+    /// on the first.
     Q_INVOKABLE void setInputValue(int value);
     Q_INVOKABLE void toggleDot();
     /// Makes the input duration a tuplet of `actual` notes (ADR-0050): 2, 3,
@@ -1331,6 +1335,8 @@ public:
     /// (refusalText()). Returns whether the song changed. Only with a song
     /// open.
     bool enter(core::Entry entry);
+    /// Why no drum moves by semitones: its keys are drums, not pitches.
+    [[nodiscard]] static QString drumPitchText();
     /// Reports through editFailed() an edit that cannot be made.
     void refuse(const QString& message) { emit editFailed(message); }
     /// What the window says for an edit refused for `why` (ADR-0180).
@@ -1363,6 +1369,11 @@ public:
     /// holds beside its measures, such as its chains of effects
     /// (EffectChainEditor, ADR-0413).
     bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+    /// What goes with the next edit of the song: `follow` is called with true
+    /// as that edit is done, and redone, and with false as it is undone, so
+    /// that something the window keeps beside the song moves with it (an
+    /// effect's A/B side, ADR-0413). An empty one takes back what waits.
+    void followNextEdit(std::function<void(bool done)> follow) { follow_ = std::move(follow); }
 
     /// A run of edits with a common intention, split at intervening edits or
     /// the history limit. Keep the revision before notifying the window.
@@ -1538,6 +1549,16 @@ private:
     /// The duration typing uses from now on, which the caret's beat takes too;
     /// reports through editFailed() a beat that cannot take it.
     void giveInput(core::Duration duration);
+    /// The beats of the notes chosen, each once, when a duration goes to them:
+    /// none without notes chosen, or with only the caret's beat among them.
+    [[nodiscard]] std::vector<core::Caret> beatsGiven() const;
+    /// Gives each of `beats` the duration `change` makes of its own, as one undo
+    /// step; the notes stay chosen, with the caret on the first.
+    void giveEach(std::span<const core::Caret> beats,
+                  const std::function<core::Duration(const core::Duration&)>& change);
+    /// The note value `steps` further on in kInputValues (shorter), given as
+    /// setInputValue(); nothing past the ends.
+    void stepInputValue(int steps);
     /// Puts the caret on `caret`, or the nearest place the song has.
     void placeCaretAt(const core::Caret& caret);
     /// The caret back on the track shown and inside the song being edited.
@@ -1630,13 +1651,17 @@ private:
     int caretPage_ = -1;
     QRectF caretRect_;
     QRectF caretColumn_;
-    std::size_t caretBoxMeasure_ = 0; ///< the caret's measure when caretRect_ was found
-    /// Where the caret's box was before a layout an edit caused: in staff
-    /// spaces from the top of the first page, on which page, in which measure.
+    core::Caret caretBoxCaret_;      ///< the caret when caretRect_ was found
+    std::size_t caretBoxTracks_ = 0; ///< how many tracks the song had then
+    /// The page that showed the caret before a layout an edit caused, where it
+    /// started in staff spaces from the top of the first page, which one it
+    /// was, the caret on it and how many tracks the song had.
     struct CaretAnchor {
+        std::shared_ptr<const notation::DisplayList> shown;
         double top = 0.0;
         int page = 0;
-        std::size_t measure = 0;
+        core::Caret caret{};
+        std::size_t tracks = 0;
     };
     std::optional<CaretAnchor> anchor_;
     /// What a drag of a grip shows without editing the song: room before the
@@ -1700,9 +1725,10 @@ private:
     QUrl recoverySource_;                     ///< the source recorded with the copy
     QTimer recoveryTimer_;                    ///< writes the copy when it fires
     bool recoveryWriting_ = false;            ///< a write is running on a worker
-    QString recoveredFrom_;           ///< a recovered copy, to discard once this run's is written
-    std::uint64_t documentsMade_ = 0; ///< documents opened or made so far: a save knows its own
-    int saving_ = 0;                  ///< saves being written
+    QString recoveredFrom_;            ///< a recovered copy, to discard once this run's is written
+    std::function<void(bool)> follow_; ///< followNextEdit()
+    std::uint64_t documentsMade_ = 0;  ///< documents opened or made so far: a save knows its own
+    int saving_ = 0;                   ///< saves being written
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
     std::shared_ptr<audio::ExportProgress> audioExport_;

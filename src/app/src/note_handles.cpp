@@ -6,6 +6,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/symbol_colours.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 
 #include "failure_text.hpp"
 #include "score_common.hpp"
@@ -121,6 +122,11 @@ QVariantList NoteHandles::handles() const {
                         {QStringLiteral("y"), handle.at.y}});
     }
     return list;
+}
+
+bool NoteHandles::marked() const {
+    const Song* const song = held_ && document_ ? document_->editedSong() : nullptr;
+    return song != nullptr && !notation::symbolsAt(*song, *held_).empty();
 }
 
 QVariantMap NoteHandles::drag(int handle, QPointF to, bool apply) {

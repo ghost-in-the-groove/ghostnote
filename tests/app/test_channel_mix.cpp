@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The mix of a channel as a hand changes it: one gesture, its channel, its
 // linked tracks and its one undo step, without a window.
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "channel_mix.hpp"
+#include "effect_chain_editor.hpp"
 #include "songs_to_edit.hpp"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -131,4 +133,53 @@ TEST_CASE("Channel mix: each fader's law", "[app][effects][mix]") {
     CHECK(ChannelMix::decibels(ChannelMix::kDelayReturn, 0.0) == -48.0);
     CHECK(ChannelMix::decibels(ChannelMix::kDelayReturn, 1.0) == 24.0);
     CHECK(ChannelMix::position(ChannelMix::kDelayReturn, -12.0) == Approx(0.5));
+}
+
+TEST_CASE("Channel mix: a return's fader keeps its level and its utility wherever it stands",
+          "[app][effects][mix]") {
+    using ghostnote::core::EffectKind;
+    constexpr std::size_t kGain = ghostnote::core::UtilityParameter::kGain;
+    Hand test;
+    test.hand.setChannel(ChannelMix::kReverbReturn);
+    const auto chain = [&] {
+        return test.score.song()->effects(
+            ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Reverb));
+    };
+    const std::size_t before = chain().size();
+    test.hand.commit(QStringLiteral("gain"), -18.5);
+    REQUIRE(chain().size() == before + 1);
+
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&test.score);
+    editor.setChain(QStringLiteral("reverb"));
+    REQUIRE(editor.add(QStringLiteral("limiter")));
+    CHECK(test.hand.returnGain(ChannelMix::kReverbReturn) == -18.5);
+    test.hand.commit(QStringLiteral("gain"), -7.0);
+    CHECK(test.hand.returnGain(ChannelMix::kReverbReturn) == -7.0);
+    REQUIRE(chain().size() == before + 2);
+    CHECK(chain()[before].kind == EffectKind::Utility);
+    CHECK(chain()[before].values[kGain] == -7.0);
+
+    // A utility of the player's is heard in the level and never written.
+    REQUIRE(editor.add(QStringLiteral("utility")));
+    const int theirs = editor.current();
+    editor.setValue(theirs, QStringLiteral("gain"), -6.0);
+    CHECK(test.hand.returnGain(ChannelMix::kReverbReturn) == -13.0);
+    test.hand.commit(QStringLiteral("gain"), -10.0);
+    CHECK(test.hand.returnGain(ChannelMix::kReverbReturn) == -10.0);
+    CHECK(chain()[before].values[kGain] == -4.0);
+    CHECK(chain().back().values[kGain] == -6.0);
+}
+
+TEST_CASE("Channel mix: a return with two utilities and no fader reads as it sounds",
+          "[app][effects][mix]") {
+    Hand test;
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&test.score);
+    editor.setChain(QStringLiteral("delay"));
+    REQUIRE(editor.add(QStringLiteral("utility")));
+    editor.setValue(editor.current(), QStringLiteral("gain"), -18.0);
+    REQUIRE(editor.add(QStringLiteral("utility")));
+    editor.setValue(editor.current(), QStringLiteral("gain"), -7.0);
+    CHECK(test.hand.returnGain(ChannelMix::kDelayReturn) == -25.0);
 }

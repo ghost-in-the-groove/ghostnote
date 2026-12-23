@@ -493,15 +493,33 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
         QStringLiteral("Remove personal template \"Studio Band\"? Existing songs created from it "
                        "will not change.")));
     checkAccessibleClean(fx.window);
-    // What it asks is brought into view.
+    // What it asks is brought into view, and stays there once its words have
+    // wrapped and its buttons have moved down.
     auto* details = fx.dialog->findChild<QQuickItem*>(QStringLiteral("songTemplateDetails"));
     auto* asked = fx.dialog->findChild<QQuickItem*>(QStringLiteral("templateRemoveConfirmation"));
     REQUIRE(details != nullptr);
     REQUIRE(asked != nullptr);
-    CHECK(settle([&] {
+    const auto inView = [&] {
         const QRectF at = asked->mapRectToItem(details, QRectF({}, asked->size()));
         return at.height() > 0 && at.top() >= -0.5 && at.bottom() <= details->height() + 0.5;
+    };
+    CHECK(settle(inView));
+    settle([] { return false; }, 200);
+    CHECK(inView());
+    const double before = asked->height();
+    auto* chosen = findButton(fx.dialogContent, QStringLiteral("Confirm remove"));
+    REQUIRE(chosen != nullptr);
+    REQUIRE(fx.chooser.renameTemplate(
+        fx.chooser.selectedTemplateId(),
+        QStringLiteral("Studio Band with the long name that a template of three "
+                       "guitars, two basses and a kit of drums ends up with")));
+    REQUIRE(settle([&] { return asked->height() > before; }));
+    CHECK(settle([&] {
+        const QRectF at = chosen->mapRectToItem(details, QRectF({}, chosen->size()));
+        return inView() && at.bottom() <= details->height() + 0.5;
     }));
+    REQUIRE(
+        fx.chooser.renameTemplate(fx.chooser.selectedTemplateId(), QStringLiteral("Studio Band")));
 
     QQuickItem* cancelDeleteBtn = findButton(fx.dialogContent, QStringLiteral("Cancel"));
     REQUIRE(cancelDeleteBtn != nullptr);

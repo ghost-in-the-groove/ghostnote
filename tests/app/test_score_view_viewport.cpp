@@ -641,6 +641,36 @@ TEST_CASE("Score view: it follows the cursor, unless it is held", "[app][viewpor
     }
 }
 
+TEST_CASE("Score view: a song left at its top comes back to it in a lower view",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0), 100);
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !other.busy() && other.pageCount() > 0; }));
+    const auto top = [&v] {
+        return v.pages->property("originY").toDouble() - v.pages->property("topMargin").toDouble();
+    };
+    const auto show = [&v](ScoreDocument& song) {
+        v.view->setProperty("document", QVariant::fromValue(&song));
+        QCoreApplication::processEvents(); // the place is put back once the events turn
+        return settle([&] { return !v.settling(); });
+    };
+    v.scrollTo(top());
+    REQUIRE(settle([&] { return !v.settling(); }));
+    REQUIRE(show(other));
+    v.view->setHeight(500.0);
+    REQUIRE(show(v.document));
+    CHECK(std::abs(v.scroll() - top()) <= 1.0);
+
+    // One left further down keeps its middle (ADR-0160).
+    v.scrollTo(top() + 700.0);
+    const double middle = v.view->property("centre").toDouble();
+    REQUIRE(show(other));
+    v.view->setHeight(800.0);
+    REQUIRE(show(v.document));
+    CHECK(std::abs(v.view->property("centre").toDouble() - middle) < 0.02);
+}
+
 TEST_CASE("Score view: a page turn from the very top shows the next page", "[app][viewport]") {
     Viewport v(QSizeF(1050.0, 700.0), 300);
     REQUIRE(v.document.pageCount() > 1);

@@ -112,8 +112,11 @@ public:
     /// The chain replaced by chain preset `row`'s effects: one "Apply chain
     /// preset". Returns whether the song changed.
     Q_INVOKABLE bool chooseChainPreset(int row);
-    /// Writes the chain shown as a new preset of the player's called `name`,
-    /// with `tags` separated by commas.
+    /// Whether the player has a chain preset called `name`: saving under it
+    /// writes over that one, which the window asks about first.
+    Q_INVOKABLE bool hasChainPreset(const QString& name);
+    /// Writes the chain shown as the player's preset called `name`, with
+    /// `tags` separated by commas, over the one of that name when there is one.
     Q_INVOKABLE bool saveChainPresetAs(const QString& name, const QString& tags);
     /// Deletes the player's chain preset `row` of the last list.
     Q_INVOKABLE bool removeChainPreset(int row);

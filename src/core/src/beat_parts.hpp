@@ -141,6 +141,10 @@ inline constexpr auto kOnFirst = [](const MemberClass& of) {
 inline constexpr auto kOnLast = [](const MemberClass& of) {
     return of.on == Parts::Last;
 };
+/// A line drawn over beats: a hairpin, a slur, an octave line, the pedal.
+inline constexpr auto kIsLine = [](const MemberClass& of) {
+    return kOfPlace(of) && of.on == Parts::Every;
+};
 
 /// Gives `to` the members of `from` whose class satisfies `which`, those that
 /// are not set as well.
@@ -189,15 +193,22 @@ template <typename Which>
     return found;
 }
 
+/// Gives `to` the members of `from` whose class satisfies `which` and that
+/// `from` has set, in the place of its own.
+template <typename T, typename Which>
+void put(T& to, const T& from, const Which& which) {
+    eachMember(to, from, [&which](const MemberClass& of, auto& mine, const auto& theirs) {
+        if (which(of) && !(theirs == std::remove_cvref_t<decltype(mine)>{})) {
+            mine = theirs;
+        }
+    });
+}
+
 /// Gives `to` the marks that end a note of `later`, a part tied on after it,
 /// where `later` has them: the last there is counts.
 template <typename T>
 void endAs(T& to, const T& later) {
-    eachMember(to, later, [](const MemberClass& of, auto& mine, const auto& theirs) {
-        if (kOnLast(of) && !(theirs == std::remove_cvref_t<decltype(mine)>{})) {
-            mine = theirs;
-        }
-    });
+    put(to, later, kOnLast);
 }
 
 // ---- A beat cut in parts ----------------------------------------------------
@@ -226,6 +237,33 @@ void cutBeat(Voice& voice, std::size_t index, std::span<const Duration> lengths)
 
 /// Makes `beat` the rest its notes leave: the marks of its place stay.
 void makeRest(Beat& beat);
+
+// ---- A beat that moves ------------------------------------------------------
+
+// Each mark of a place has one owner when notes move, so that none is lost and
+// none is left behind as well:
+// - A beat whose every note goes takes all its marks with it, those of its
+//   place too, and leaves a plain rest.
+// - But a line over the beats on both sides of it is theirs: the rest stays
+//   under the line and the beat goes without it (linesThrough()).
+// - When only some of its notes go, the marks of its place stay.
+// - Where notes are written over rests, the marks the rests had stay at their
+//   places. A note held over one is cut there for a mark it does not have
+//   (goesOn()).
+
+/// The lines over `at` that go on over the beats on both sides, `before` and
+/// `after`. A slur goes from a beat to the next, so it reaches `at` when
+/// `before` has it.
+[[nodiscard]] BeatEffects linesThrough(const BeatEffects& before, const BeatEffects& at,
+                                       const BeatEffects& after);
+
+/// Takes off `from` the marks it has as `marks` has them.
+void takeOff(BeatEffects& from, const BeatEffects& marks);
+
+/// Whether a beat with the effects `held`, sounding on past its start, has the
+/// marks of a place `marks` there: its lines go on over it, and what holds from
+/// its start on need not be said again. What ends it is on its end.
+[[nodiscard]] bool goesOn(const BeatEffects& held, const BeatEffects& marks);
 
 // ---- Drawn and heard --------------------------------------------------------
 

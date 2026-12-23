@@ -13,8 +13,16 @@ ComboBox {
     /// score. Tab reaches the picker either way (ADR-0235), and while its list
     /// is open the keyboard is the list's, however it was opened.
     property bool takesFocus: true
+    /// Whether a new list keeps the index chosen: off for one that is of other
+    /// things each time, which starts again at its first.
+    property bool keepsChoice: true
     /// What had the keyboard when the list opened, to have it back as it closes.
     property Item keyboardFrom: null
+
+    PickerChoice {
+        picker: root
+        kept: root.keepsChoice
+    }
 
     function takeKeyboard() {
         if (activeFocus)

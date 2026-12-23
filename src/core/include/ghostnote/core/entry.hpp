@@ -95,10 +95,10 @@ enum class TypingMode : std::uint8_t {
 /// keeping its effects (a natural harmonic is touched at the new fret, and
 /// goes when that fret has no node), or joins the chord (a rest becomes a note
 /// of the same duration), or in `TypingMode::Insert` goes on a new beat before
-/// it; on the
-/// free slot it adds a beat of `duration`. The caret stays. A new note takes
-/// the dynamic in force at the caret (see dynamicAt()). Refused on a staff
-/// without a tuning (NeedsStrings) and for a fret off the neck (OffTheNeck).
+/// it; on the free slot it adds a beat of `duration`. The notes tied with the
+/// one replaced move with it. The caret stays. A new note takes the dynamic in
+/// force at the caret (see dynamicAt()). Refused on a staff without a tuning
+/// (NeedsStrings) and for a fret off the neck (OffTheNeck).
 [[nodiscard]] Entry enterFret(const Song& song, const Caret& caret, int fret, Duration duration,
                               TypingMode typing = TypingMode::Overwrite);
 
@@ -140,8 +140,9 @@ enum class PitchMode : std::uint8_t {
                                  Duration duration, PitchMode mode = PitchMode::Replace,
                                  TypingMode typing = TypingMode::Overwrite);
 
-/// Moves the caret's note by `semitones`, spelled in the measure's key and
-/// keeping its effects. On a fretted staff that is the note on the caret's
+/// Moves the caret's note by `semitones`, with the notes tied to it, spelled in
+/// the measure's key and keeping its effects (a natural harmonic as
+/// enterFret() does). On a fretted staff that is the note on the caret's
 /// string, which keeps its string; elsewhere every note of the beat. Nothing
 /// changes on a rest, the free slot or a string without a note. Refused when a
 /// note would leave MIDI 0..127 (OutOfRange) or the neck (OffTheNeck).
@@ -167,10 +168,17 @@ enum class PitchMode : std::uint8_t {
 /// lane's kit piece; on another staff without a tuning, every note of the beat),
 /// leaving a rest when it was the last one. On a rest it
 /// removes the beat, and the caret stays at its index (now the next beat or the
-/// free slot). Nothing changes on the free slot or on a string without a note.
+/// free slot). A note tied on to one removed is struck in its turn, as loud as
+/// the note it held. Nothing changes on the free slot or on a string without a
+/// note.
 [[nodiscard]] Entry deleteAtCaret(const Song& song, const Caret& caret);
 
+/// Removes note `note` of the caret's beat as deleteAtCaret() does ("Delete
+/// note"); refused NothingAtCaret when the beat has none there.
+[[nodiscard]] Entry deleteNote(const Song& song, const Caret& caret, std::size_t note);
+
 /// Removes the caret's beat with all its notes; the caret stays at its index.
+/// The notes tied on to it that no note before continues are struck.
 [[nodiscard]] Entry deleteBeat(const Song& song, const Caret& caret);
 
 /// Insert: a rest of `duration` before the caret's beat (or on the free slot);

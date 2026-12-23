@@ -10,6 +10,9 @@
 #include <QLineF>
 #include <QPointF>
 #include <QQuickItem>
+#include <QString>
+#include <QStringList>
+#include <QtLogging>
 #include <catch2/catch_test_macros.hpp>
 
 using ghostnote::app::ScoreDocument;
@@ -68,6 +71,52 @@ TEST_CASE("app.score lights the notes that sound and tells only when they change
     notes.setSeconds(measures[0].end + beat);
     notes.setSeconds(0.0);
     CHECK(notes.boxes().isEmpty());
+}
+
+namespace {
+
+QStringList& saidByItems() {
+    static QStringList said;
+    return said;
+}
+
+void keepSaid(QtMsgType /*type*/, const QMessageLogContext& /*context*/, const QString& message) {
+    if (message.contains(QStringLiteral("QQuickItem::"))) {
+        saidByItems().append(message);
+    }
+}
+
+} // namespace
+
+TEST_CASE("app.score view lights a note on both staves without a warning",
+          "[app][sounding_notes][score_view]") {
+    ViewWithSettings fx;
+    fx.song.score.setView(ScoreDocument::View::Both);
+    REQUIRE(fx.song.laidOut());
+    const auto lights = [&fx] {
+        int count = 0;
+        const QQuickItem* first = ViewWithSettings::child(fx.view, QStringLiteral("soundingNote"));
+        if (first == nullptr) {
+            return count;
+        }
+        for (const QQuickItem* item : first->parentItem()->childItems()) {
+            const bool light = item->objectName() == QStringLiteral("soundingNote");
+            count += light && item->isVisible() && item->width() > 0 ? 1 : 0;
+        }
+        return count;
+    };
+    saidByItems().clear();
+    const QtMessageHandler previous = qInstallMessageHandler(keepSaid);
+    fx.view->setProperty("cursorSeconds", 0.01);
+    fx.view->setProperty("playing", true);
+    const bool lit = settle([&] { return lights() == 2; });
+    fx.view->setProperty("playing", false);
+    const bool dark = settle([&] { return lights() == 0; });
+    qInstallMessageHandler(previous);
+    CHECK(lit);
+    CHECK(dark);
+    INFO(saidByItems().join(QStringLiteral("\n")).toStdString());
+    CHECK(saidByItems().isEmpty());
 }
 
 TEST_CASE("app.score view lights a note only while the song plays",

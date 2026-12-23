@@ -3,6 +3,7 @@
 // come and go (ADR-0482).
 #pragma once
 
+#include <QEvent>
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -10,6 +11,8 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <vector>
+
+class QKeyEvent;
 
 namespace ghostnote::app {
 
@@ -22,6 +25,13 @@ namespace ghostnote::app {
 ///   4. `home`.
 /// So a popup never says who has the keyboard next: only what a person goes to
 /// takes it. It is looked at once, after what moved it, and never per frame.
+///
+/// On a button Space and Enter do what a click does (ADR-0235), for every
+/// button of the window. Space goes before the window's own shortcut only while
+/// the button shows that it has the keyboard (visualFocus): a click leaves no
+/// ring, and the key is then the song's. In a field of several lines Tab and
+/// Shift+Tab go to the next control and the one before, as in every other one:
+/// Qt writes a tab there, and the keyboard could not leave it.
 class WindowKeyboard : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -41,6 +51,10 @@ public:
     [[nodiscard]] QQuickItem* home() const { return home_; }
     void setHome(QQuickItem* home);
     [[nodiscard]] bool inPopup() const noexcept { return inPopup_; }
+
+    /// The keys of the button or field that has the keyboard, the only item
+    /// watched.
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 signals:
     void overlayChanged();
@@ -63,6 +77,11 @@ private:
 
     void focusMoved();
     void popupsChanged();
+    /// Watches the keys of `item` when it is a button or a field of several
+    /// lines, and no other's.
+    void watchKeys(QQuickItem* item);
+    /// What an Enter does on the button.
+    void enterOnButton(const QKeyEvent& key);
     void settleSoon();
     void settle();
     [[nodiscard]] bool canHave(const QQuickItem* item) const;
@@ -83,6 +102,13 @@ private:
     QPointer<QQuickItem> last_;
     /// The one that had it as a popup finished closing, before Qt moved it.
     QPointer<QQuickItem> before_;
+    /// The one of the two whose keys are watched, which has the keyboard; the
+    /// other is null.
+    QPointer<QQuickItem> button_;
+    QPointer<QQuickItem> field_;
+    /// Whether an Enter is being given to the button, to see if it has a use
+    /// of its own for it.
+    bool asking_ = false;
     /// Whether a popup that takes the keyboard has just opened.
     bool opened_ = false;
     bool inPopup_ = false;

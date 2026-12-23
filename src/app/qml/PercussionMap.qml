@@ -41,6 +41,7 @@ ColumnLayout {
             id: family
             visible: root.families.length > 2
             model: root.families
+            keepsChoice: false
             popupWidthLimit: root.width
             height: Theme.toolSmall
             Accessible.name: qsTr("All groups")

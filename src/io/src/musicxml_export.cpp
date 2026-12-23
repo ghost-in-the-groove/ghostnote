@@ -2052,7 +2052,14 @@ private:
         const bool tapped = firstNote && (beatFx.bassTechnique == BassTechnique::Tap ||
                                           beatFx.bassTechnique == BassTechnique::LeftTap);
         const bool golpe = firstNote && beatFx.golpe;
-        const bool wah = firstNote && beatFx.wah != Wah::None;
+        constexpr int kHiHat = 42; // the piece of a kit its strokes are of
+        bool wah = firstNote && beatFx.wah != Wah::None;
+        if (wah && percussion_ && core::drumSound(core::drumId(note)).piece == kHiHat) {
+            // On a hi-hat "o" and "+" say how it is struck: read back, the
+            // mark would be another stroke.
+            warn("wah marks on hi-hats dropped", place.measure);
+            wah = false;
+        }
         const bool technical = tapped || golpe || wah ||
                                (firstNote && beatFx.pickStroke != PickStroke::None) ||
                                fx.sticking != core::Sticking::None || fx.legatoFromPrevious ||

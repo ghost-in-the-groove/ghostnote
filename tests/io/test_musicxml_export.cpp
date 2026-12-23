@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/validation.hpp>
@@ -807,6 +808,34 @@ TEST_CASE("MusicXML export: wah marks come back as open and stopped marks", "[mu
     CHECK(count("<open/>") == 2);
     CHECK(count("<stopped/>") == 2);
     requireSame(song, roundTrip(song));
+}
+
+TEST_CASE("MusicXML export: a wah mark on a hi-hat is dropped and does not change its stroke",
+          "[musicxml][export][percussion]") {
+    core::Song song;
+    song.appendMeasures(1);
+    const std::size_t d =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("drum-kit")));
+    const core::Duration quarter(core::NoteValue::Quarter);
+    const auto hit = [&](int id, core::Wah wah) {
+        core::Beat beat = beatOf(quarter, {core::drumNote(id)});
+        beat.effects.wah = wah;
+        return beat;
+    };
+    song.track(d).staff(0).measure(0).voices[0].beats = {
+        hit(42, core::Wah::Open), hit(46, core::Wah::Closed), hit(38, core::Wah::Open),
+        hit(38, core::Wah::None)};
+    const ExportResult exported = exportMusicXml(song);
+    CHECK(hasWarning(exported.warnings, "wah marks on hi-hats dropped"));
+    const ImportResult back = reimport(exported);
+    const auto& beats = back.song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(beats.size() == 4);
+    CHECK(core::drumId(beats[0].notes.at(0)) == 42);
+    CHECK(beats[0].effects.wah == core::Wah::None);
+    CHECK(core::drumId(beats[1].notes.at(0)) == 46);
+    CHECK(beats[1].effects.wah == core::Wah::None);
+    CHECK(core::drumId(beats[2].notes.at(0)) == 38);
+    CHECK(beats[2].effects.wah == core::Wah::Open);
 }
 
 TEST_CASE("MusicXML export: the sustain pedal comes back under its staff", "[musicxml][export]") {

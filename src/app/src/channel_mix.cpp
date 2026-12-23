@@ -34,6 +34,18 @@ const core::EffectParameter& utilityGain() {
     return core::effectParameters(core::EffectKind::Utility)[core::UtilityParameter::kGain];
 }
 
+// What a return is turned up or down by: the gain of every utility it is heard
+// through, the fader's and any of the player's, but for `leftOut`.
+double utilityGains(const std::vector<core::Effect>& chain, const core::Effect* leftOut) {
+    double sum = 0.0;
+    for (const core::Effect& effect : chain) {
+        if (&effect != leftOut && !effect.bypassed && effect.kind == core::EffectKind::Utility) {
+            sum += effect.values[core::UtilityParameter::kGain];
+        }
+    }
+    return sum;
+}
+
 double held(core::MixParameter parameter, double value) {
     const core::MixParameterFacts& facts = core::mixParameterFacts(parameter);
     return std::clamp(value, facts.low, facts.high);
@@ -219,13 +231,19 @@ bool ChannelMix::keep(const QString& parameter, double value) {
         std::string(core::edit_names::kChangeMix), std::move(edits)));
 }
 
-// A return has no gain of its own in the song: an ordinary final Utility holds
-// it, so that playback, export and undo see the same signal path.
+// A return has no gain of its own in the song: a Utility holds it, so that
+// playback, export and undo see the same signal path. The fader's own is marked
+// (core::isReturnFader()) and stays where it was put; the player's utilities are
+// never written, the fader's making up the rest of the level asked for.
 bool ChannelMix::keepReturnGain(double db) {
     const core::ChainPlace place = returnPlace(channel_);
-    const double kept = std::clamp(db, utilityGain().min, utilityGain().max);
     auto effects = song()->effects(place);
-    if (effects.empty() || effects.back().kind != core::EffectKind::Utility) {
+    auto fader = std::ranges::find_if(effects, core::isReturnFader);
+    const core::Effect* own = fader != effects.end() ? &*fader : nullptr;
+    const double kept = std::clamp(std::clamp(db, utilityGain().min, utilityGain().max) -
+                                       utilityGains(effects, own),
+                                   utilityGain().min, utilityGain().max);
+    if (fader == effects.end()) {
         if (kept == 0.0) {
             return false;
         }
@@ -233,23 +251,22 @@ bool ChannelMix::keepReturnGain(double db) {
             document_->refuse(tr("The destination chain is full."));
             return false;
         }
-        effects.push_back(core::Effect::of(core::EffectKind::Utility));
-    }
-    double& gain = effects.back().values[core::UtilityParameter::kGain];
-    if (gain == kept) {
+        core::Effect added = core::Effect::of(core::EffectKind::Utility);
+        added.id = core::kReturnFaderId;
+        fader = effects.insert(effects.end(), std::move(added));
+    } else if (fader->values[core::UtilityParameter::kGain] == kept && !fader->bypassed) {
         return false;
     }
-    gain = kept;
+    fader->values[core::UtilityParameter::kGain] = kept;
+    fader->bypassed = false; // a fader moved is heard
     return document_->executeEdit(std::make_unique<core::SetEffects>(
         place, std::move(effects), std::string(core::edit_names::kChangeEffect)));
 }
 
 double ChannelMix::returnGain(int channel) const {
     if (const core::Song* edited = song(); edited != nullptr && isReturn(channel)) {
-        const auto& effects = edited->effects(returnPlace(channel));
-        if (!effects.empty() && effects.back().kind == core::EffectKind::Utility) {
-            return effects.back().values[core::UtilityParameter::kGain];
-        }
+        return std::clamp(utilityGains(edited->effects(returnPlace(channel)), nullptr),
+                          utilityGain().min, utilityGain().max);
     }
     return 0.0;
 }

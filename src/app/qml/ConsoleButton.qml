@@ -11,6 +11,9 @@ AbstractButton {
     property color tint: Theme.accentInk
     property bool struck: false
     property bool small: false
+    /// Set by a press, which may open a menu where the tip would be: the tip
+    /// stays away until the pointer has left.
+    property bool quiet: false
     signal triggered(bool linked)
 
     implicitHeight: small ? 21 : Theme.toolSmall
@@ -19,14 +22,20 @@ AbstractButton {
     hoverEnabled: true
     opacity: enabled ? 1 : 0.4
     Accessible.name: hint
-    ToolTip.visible: hovered && hint.length > 0
+    ToolTip.visible: hovered && !quiet && hint.length > 0
     ToolTip.text: hint
     ToolTip.delay: Theme.tipDelay
     property bool linking: false
     onClicked: triggered(linking)
+    onHoveredChanged: {
+        if (!hovered)
+            quiet = false;
+    }
     MouseArea {
         anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: mouse => {
+            root.quiet = true;
             root.linking = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0;
             mouse.accepted = false;
         }

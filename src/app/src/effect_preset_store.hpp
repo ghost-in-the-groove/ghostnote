@@ -86,6 +86,14 @@ public:
     /// of the kind (by title) tagged kDefaultTag that opens; none for no such file.
     [[nodiscard]] std::optional<Entry> defaultOf(core::EffectKind kind);
 
+    /// The player's preset of `kind` (of whole chains for none) called `name`,
+    /// capitals aside; none for no such one. Saving under that name writes over
+    /// it, so that no two of the player's are called alike.
+    [[nodiscard]] std::optional<Entry> playersNamed(std::optional<core::EffectKind> kind,
+                                                    const QString& name);
+    /// Whether `file` is one of the player's.
+    [[nodiscard]] bool holds(const QString& file);
+
     /// Writes `preset` into the folder as a new file named after it, or over
     /// the player's file `replace`. Returns the file's name, or why nothing
     /// was written.

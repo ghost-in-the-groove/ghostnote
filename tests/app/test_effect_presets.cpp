@@ -287,6 +287,71 @@ TEST_CASE("effect presets: A/B swaps two settings as one step, kept until anothe
     CHECK(f.chain.openPreset().isEmpty());
 }
 
+TEST_CASE("effect presets: the side of A/B goes with the values through undo and redo",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    const auto threshold = [&] {
+        return trackChain(score)[0].values[Comp::kThreshold];
+    };
+    f.chain.switchAB();
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -1.5); // B
+    f.chain.switchAB();                                       // A
+    f.chain.switchAB();                                       // B
+    score.undo();                                             // past the last switch
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    CHECK(threshold() == -18.0);
+    score.redo();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    CHECK(threshold() == -1.5);
+    score.undo();
+    f.chain.switchAB();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    CHECK(threshold() == -1.5);
+    f.chain.switchAB();
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    CHECK(threshold() == -18.0);
+}
+
+TEST_CASE("effect presets: A and B stay with their song while another is shown",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    f.chain.switchAB();
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -40.0); // B
+    f.chain.switchAB();                                        // A
+
+    // Another song in the window, as its tabs change the editor's document.
+    SongToEdit other{"new"};
+    f.chain.setDocument(&other.score);
+    f.chain.setDocument(&score);
+    f.chain.setOpenId(static_cast<int>(trackChain(score)[0].id));
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    f.chain.switchAB();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    CHECK(trackChain(score)[0].values[Comp::kThreshold] == -40.0);
+}
+
+TEST_CASE("effect presets: saving under a name the player has writes over it",
+          "[app][effects][presets]") {
+    Fixture f;
+    CHECK_FALSE(f.chain.hasPreset(QStringLiteral("Mio")));
+    REQUIRE(f.chain.savePresetAs(QStringLiteral("Mio"), {}));
+    CHECK(f.chain.hasPreset(QStringLiteral(" mio ")));
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -33.0);
+    REQUIRE(f.chain.savePresetAs(QStringLiteral("Mio"), {}));
+    const auto listed = f.store.effectPresets(EffectKind::Compressor, QStringLiteral("Mio"));
+    REQUIRE(listed.size() == 1);
+    REQUIRE(listed.front().preset);
+    CHECK(listed.front().preset->effects[0].values[Comp::kThreshold] == -33.0);
+
+    CHECK_FALSE(f.chain.hasChainPreset(QStringLiteral("Mio")));
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("Mio"), {}));
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("Mio"), {}));
+    CHECK(f.chain.hasChainPreset(QStringLiteral("Mio")));
+    CHECK(f.store.chainPresets(QStringLiteral("Mio")).size() == 1);
+}
+
 TEST_CASE("effect presets: a chain preset heard when it fits, chosen as one step",
           "[app][effects][presets]") {
     Fixture f;

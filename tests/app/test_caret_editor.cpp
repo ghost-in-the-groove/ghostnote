@@ -567,6 +567,139 @@ TEST_CASE("caret editor: with several notes chosen each edit is one step for all
     CHECK(marks([](const Beat& beat) { return !beat.isRest(); }).count(u'x') == 0);
 }
 
+TEST_CASE("caret editor: a duration goes to every beat of the notes chosen") {
+    using ghostnote::core::Beat;
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    CaretEditor& editor = song.editor;
+    // Three notes in the first measure, the first beat a chord, and one in the
+    // second, where the caret stays.
+    for (int fret = 5; fret < 8; ++fret) {
+        score.typeDigit(fret);
+        score.moveCaret(Move::NextBeat);
+    }
+    score.caretToMeasure(0);
+    score.moveCaret(Move::StringDown);
+    score.typeDigit(5);
+    score.caretToMeasure(1);
+    score.typeDigit(3);
+    REQUIRE(song.laidOut());
+    const auto beats = [&score](std::size_t measure) -> const std::vector<Beat>& {
+        return score.editedSong()->track(0).staff(0).measure(measure).voices[0].beats;
+    };
+    REQUIRE(beats(0).size() == 3);
+    REQUIRE(beats(0)[0].notes.size() == 2);
+    REQUIRE(beats(1).size() == 1);
+    const Beat other = beats(1)[0];
+    const std::vector<ghostnote::core::RollNoteRef> chosen{
+        {.beat = 0, .note = 0}, {.beat = 0, .note = 1}, {.beat = 1}, {.beat = 2}};
+    const auto choose = [&] {
+        score.caretToMeasure(1);
+        score.setRollSelection(chosen);
+        REQUIRE(score.caretMeasure() == 1);
+    };
+    const auto written = [&] {
+        QString all;
+        for (const Beat& beat : beats(0)) {
+            all +=
+                QString::number(beat.duration.value() == ghostnote::core::NoteValue::Half ? 2 : 4);
+            all += QString(beat.duration.dots(), u'.');
+            all += beat.duration.tuplet().isNone() ? QString() : QStringLiteral("t");
+            all += u' ';
+        }
+        return all;
+    };
+
+    choose();
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("4. 4. 4. "));
+    CHECK(beats(1)[0] == other);
+    // The notes stay chosen, and the caret is on the first.
+    CHECK(score.rollSelectionCount() == 4);
+    CHECK(score.caretMeasure() == 0);
+    CHECK(score.inputDotted());
+    score.undo();
+    CHECK(written() == QStringLiteral("4 4 4 ")); // one step
+
+    // One of them has it already: the others get it, and then all lose it.
+    score.caretToMeasure(0);
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("4. 4 4 "));
+    choose();
+    score.setInputValue(2);
+    CHECK(written() == QStringLiteral("2. 2 2 "));
+    choose();
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("2. 2. 2. "));
+    choose();
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("2 2 2 "));
+    choose();
+    score.setInputTuplet(3);
+    CHECK(written() == QStringLiteral("2t 2t 2t "));
+    choose();
+    score.setInputTuplet(3);
+    CHECK(written() == QStringLiteral("2 2 2 "));
+
+    // One note chosen away from the caret takes it as well.
+    score.caretToMeasure(1);
+    score.setRollSelection({{.beat = 1}});
+    score.shorterDuration();
+    CHECK(written() == QStringLiteral("2 4 2 "));
+    CHECK(beats(1)[0] == other);
+
+    // Two notes of one beat take it away once, with the beat after it.
+    score.caretToMeasure(1);
+    score.setRollSelection({{.beat = 0, .note = 0}, {.beat = 0, .note = 1}, {.beat = 1}});
+    editor.deleteBeat();
+    REQUIRE(beats(0).size() == 1);
+    CHECK(beats(0)[0].notes.front().position->fret == 7);
+    CHECK(beats(1).size() == 1);
+    CHECK_FALSE(score.hasRollSelection());
+    CHECK(score.caretMeasure() == 0);
+    score.undo();
+    CHECK(beats(0).size() == 3);
+}
+
+TEST_CASE("caret editor: no drum changes by semitones, chosen or at the caret") {
+    using ghostnote::core::Beat;
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    CaretEditor& editor = song.editor;
+    score.typeDigit(5);
+    score.addTrack(QStringLiteral("drum-kit"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    REQUIRE(song.laidOut());
+    score.caretToNote(1, 0, 0, 0, 0, 1);
+    REQUIRE(editor.caretOnDrums());
+    editor.toggleDrum();
+    REQUIRE(song.laidOut());
+    const auto beats = [&score](std::size_t track) -> const std::vector<Beat>& {
+        return score.editedSong()->track(track).staff(0).measure(0).voices[0].beats;
+    };
+    REQUIRE(beats(1).size() == 1);
+    const Beat hit = beats(1)[0];
+    int told = 0;
+    QObject::connect(&score, &ScoreDocument::editFailed, [&told] { ++told; });
+
+    editor.shiftPitch(1);
+    CHECK(beats(1)[0] == hit);
+    CHECK(told == 1);
+    score.setRollSelection({{.track = 1}});
+    editor.shiftPitch(-12);
+    CHECK(beats(1)[0] == hit);
+    CHECK(told == 2);
+    CHECK(score.rollSelectionCount() == 1);
+
+    // Beside a note of the guitar, only that one moves; both stay chosen.
+    score.setRollSelection({{.track = 0}, {.track = 1}});
+    editor.shiftPitch(2);
+    CHECK(beats(0)[0].notes.front().position->fret == 7);
+    CHECK(beats(1)[0] == hit);
+    CHECK(told == 2);
+    CHECK(score.rollSelectionCount() == 2);
+}
+
 // ---- Effects on a note typed at the caret of each song the window opens -----
 
 namespace {

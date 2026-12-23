@@ -20,19 +20,6 @@ namespace ghostnote::core::detail {
 
 namespace {
 
-/// The entry of `commands`, the measures an edit named `name` changed.
-Entry entryOf(std::vector<std::unique_ptr<Command>> commands, std::string_view name,
-              const Caret& caret) {
-    if (commands.empty()) {
-        return unchanged(caret);
-    }
-    if (commands.size() == 1) {
-        return Entry{.command = std::move(commands.front()), .caret = caret};
-    }
-    return Entry{.command = std::make_unique<CommandGroup>(std::string(name), std::move(commands)),
-                 .caret = caret};
-}
-
 /// Puts the note at `index` of a chord back where a chord keeps it: from the
 /// highest string (1) down, as entering a fret does.
 void keepStringOrder(std::vector<Note>& notes, std::size_t index) {
@@ -49,6 +36,18 @@ void keepStringOrder(std::vector<Note>& notes, std::size_t index) {
 }
 
 } // namespace
+
+Entry entryOf(std::vector<std::unique_ptr<Command>> commands, std::string_view name,
+              const Caret& caret) {
+    if (commands.empty()) {
+        return unchanged(caret);
+    }
+    if (commands.size() == 1) {
+        return Entry{.command = std::move(commands.front()), .caret = caret};
+    }
+    return Entry{.command = std::make_unique<CommandGroup>(std::string(name), std::move(commands)),
+                 .caret = caret};
+}
 
 Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::string_view name) {
     if (strings == 0) {

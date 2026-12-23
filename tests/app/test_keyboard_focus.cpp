@@ -26,6 +26,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
@@ -212,7 +213,7 @@ TEST_CASE("Keyboard: the list of a picker that leaves it to the score has it whi
     auto* picker = app.window->findChild<QQuickItem*>(QStringLiteral("trackPicker"));
     REQUIRE(picker != nullptr);
     REQUIRE(settle([&] { return picker->isVisible(); }));
-    letPopupsFinish(); // it shows the track a moment after the song has it
+    letPopupsFinish();
     const int first = picker->property("currentIndex").toInt();
     auto* list = picker->property("popup").value<QObject*>();
     REQUIRE(list != nullptr);
@@ -239,6 +240,133 @@ TEST_CASE("Keyboard: the list of a picker that leaves it to the score has it whi
     CHECK(settle([&] { return !shown(list); }));
     CHECK(picker->property("currentIndex").toInt() == 1 - first);
     CHECK(app.view->hasActiveFocus());
+}
+
+TEST_CASE("Keyboard: Tab, Shift+Tab and Escape take it out of the chat's message",
+          "[app][keyboard]") {
+    const App app;
+    auto* panels = app.window->findChild<PanelLayout*>(QStringLiteral("panelLayout"));
+    REQUIRE(panels != nullptr);
+    panels->show(QStringLiteral("chat"));
+    QQuickItem* message = nullptr;
+    REQUIRE(settle([&] {
+        message = app.window->findChild<QQuickItem*>(QStringLiteral("chatInput"));
+        return message != nullptr && message->isVisible() && message->isEnabled();
+    }));
+    const QString undo = app.score->undoName();
+    message->forceActiveFocus(Qt::MouseFocusReason);
+    REQUIRE(settle([&] { return message->hasActiveFocus(); }));
+    type(app.window, Qt::Key_H, Qt::NoModifier, QStringLiteral("h"));
+    REQUIRE(message->property("text").toString() == QStringLiteral("h"));
+
+    type(app.window, Qt::Key_Tab, Qt::NoModifier, QStringLiteral("\t"));
+    CHECK_FALSE(message->hasActiveFocus());
+    CHECK(app.window->activeFocusItem() != nullptr);
+    message->forceActiveFocus(Qt::MouseFocusReason);
+    type(app.window, Qt::Key_Backtab, Qt::ShiftModifier, QStringLiteral("\t"));
+    CHECK_FALSE(message->hasActiveFocus());
+    message->forceActiveFocus(Qt::MouseFocusReason);
+    type(app.window, Qt::Key_Escape);
+    CHECK(settle([&] { return app.view->hasActiveFocus(); }));
+    CHECK(message->property("text").toString() == QStringLiteral("h"));
+    CHECK(app.score->undoName() == undo);
+}
+
+TEST_CASE("Keyboard: Space and Enter click the button that has it, once", "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            id: window
+            property int texts: 0
+            property int icons: 0
+            property int plains: 0
+            property int owns: 0
+            property int played: 0
+            property int defaults: 0
+            width: 600
+            height: 400
+            visible: true
+            Shortcut { sequence: "Space"; onActivated: ++window.played }
+            WindowKeyboard { overlay: window.Overlay.overlay; home: score }
+            Item { id: score; objectName: "score"; focus: true }
+            Column {
+                Keys.onReturnPressed: ++window.defaults
+                Keys.onEnterPressed: ++window.defaults
+                TextButton { objectName: "text"; text: "Save"; onClicked: ++window.texts }
+                IconButton { objectName: "icon"; tip: "Close"; onClicked: ++window.icons }
+                AbstractButton {
+                    objectName: "plain"
+                    checkable: true
+                    width: 20
+                    height: 20
+                    onClicked: ++window.plains
+                }
+                AbstractButton {
+                    objectName: "own"
+                    width: 20
+                    height: 20
+                    Keys.onReturnPressed: ++window.owns
+                    onClicked: window.owns += 100
+                }
+            }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    const auto go = [window](const char* name, Qt::FocusReason reason) {
+        auto* item = window->findChild<QQuickItem*>(QLatin1StringView(name));
+        REQUIRE(item != nullptr);
+        item->forceActiveFocus(reason);
+        REQUIRE(item->hasActiveFocus());
+        return item;
+    };
+    const auto count = [window](const char* name) {
+        return window->property(name).toInt();
+    };
+
+    for (const auto& [name, clicks] :
+         {std::pair{"text", "texts"}, std::pair{"icon", "icons"}, std::pair{"plain", "plains"}}) {
+        INFO(name);
+        const QQuickItem* button = go(name, Qt::TabFocusReason);
+        REQUIRE(button->property("visualFocus").toBool());
+        type(window, Qt::Key_Return);
+        CHECK(count(clicks) == 1);
+        type(window, Qt::Key_Enter, Qt::KeypadModifier);
+        CHECK(count(clicks) == 2);
+        type(window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+        CHECK(count(clicks) == 3);
+    }
+    CHECK(window->findChild<QQuickItem*>(QStringLiteral("plain"))->property("checked").toBool());
+    CHECK(count("played") == 0);
+    CHECK(count("defaults") == 0);
+
+    // With a use of its own for Enter, that one alone.
+    go("own", Qt::TabFocusReason);
+    type(window, Qt::Key_Return);
+    CHECK(count("owns") == 1);
+
+    // Without the ring Enter clicks, as in a dialog that has just opened, and
+    // Space plays, as it does from the score.
+    go("text", Qt::PopupFocusReason);
+    REQUIRE_FALSE(
+        window->findChild<QQuickItem*>(QStringLiteral("text"))->property("visualFocus").toBool());
+    type(window, Qt::Key_Return);
+    CHECK(count("texts") == 4);
+    type(window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    CHECK(count("played") == 1);
+    CHECK(count("texts") == 4);
+    go("score", Qt::OtherFocusReason);
+    type(window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    CHECK(count("played") == 2);
 }
 
 TEST_CASE("Keyboard: going from an open menu to the next takes it along", "[app][keyboard]") {

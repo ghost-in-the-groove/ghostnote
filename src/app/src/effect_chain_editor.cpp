@@ -340,10 +340,12 @@ bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& ta
                               .arg(static_cast<int>(core::kMaxPresetName)));
         return false;
     }
+    const std::optional<EffectPresetStore::Entry> had =
+        presetStore().playersNamed(std::nullopt, title);
     try {
         const core::PresetFile preset =
             core::chainPresetOf(*chain, title.toStdString(), core::presetTags(tags.toStdString()));
-        if (auto saved = presetStore().save(preset); !saved) {
+        if (auto saved = presetStore().save(preset, had ? had->file : QString{}); !saved) {
             emit presetFailed(saved.error());
             return false;
         }
@@ -352,6 +354,10 @@ bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& ta
         return false;
     }
     return true;
+}
+
+bool EffectChainEditor::hasChainPreset(const QString& name) {
+    return presetStore().playersNamed(std::nullopt, name.trimmed()).has_value();
 }
 
 bool EffectChainEditor::removeChainPreset(int row) {

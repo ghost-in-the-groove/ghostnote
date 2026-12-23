@@ -13,6 +13,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/display_list.hpp>
 
 #include "caret_editor.hpp"
@@ -196,6 +197,54 @@ TEST_CASE("editing: the caret's band holds its box, and stays when the string ch
     editing.score.setView(ScoreDocument::View::Standard);
     REQUIRE(settle([&editing] { return !editing.score.busy(); }));
     CHECK(editing.score.caretColumn() == editing.score.caretRect());
+}
+
+TEST_CASE("editing: the page holds the staff, not the string, when an edit moves a note") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    const auto laidOut = [&score] {
+        return settle([&score] { return !score.busy(); });
+    };
+    score.addTrack(QStringLiteral("piano"));
+    score.setTrack(0);
+    score.setTrack(ScoreDocument::kAllTracks);
+    REQUIRE(laidOut());
+    REQUIRE(score.caretTrack() == 0);
+    score.caretToMeasure(0);
+    editing.fret(3);
+    REQUIRE(laidOut());
+    REQUIRE(score.caretPage() == 0);
+    const auto staffTop = [&score](std::size_t track) {
+        const auto staff = ghostnote::notation::caretStaff(*score.page(0), Caret{.track = track});
+        REQUIRE(staff);
+        return staff->y;
+    };
+    int holds = 0;
+    double held = 0.0;
+    QObject::connect(&score, &ScoreDocument::caretHeld, [&](double spaces, int) {
+        ++holds;
+        held += spaces;
+    });
+
+    // The caret follows the note to the next string: the page goes as far as
+    // the staff did, not as far as the caret.
+    const double before = staffTop(0);
+    const double box = score.caretRect().top();
+    editing.editor.moveToString(false);
+    REQUIRE(laidOut());
+    REQUIRE(score.caretRect().top() > box);
+    CHECK(holds > 0);
+    CHECK_THAT(held, Catch::Matchers::WithinAbs(staffTop(0) - before, 1e-6));
+
+    // The same when an edit takes the caret to another track of the system.
+    const double pianoBefore = staffTop(1);
+    holds = 0;
+    held = 0.0;
+    score.addRollNoteAt(1, 0, 0, 0, 0, 1, 60, 4);
+    REQUIRE(laidOut());
+    REQUIRE(score.caretTrack() == 1);
+    CHECK(holds > 0);
+    CHECK_THAT(held, Catch::Matchers::WithinAbs(staffTop(1) - pianoBefore, 1e-6));
 }
 
 TEST_CASE("editing: an input duration given on a beat is given to the beat, as one undo step") {

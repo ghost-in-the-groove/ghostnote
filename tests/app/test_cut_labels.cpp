@@ -76,6 +76,12 @@ Item {
             text: scene.name
         }
     }
+    TextButton {
+        objectName: "words"
+        y: 200
+        width: 90
+        text: scene.name
+    }
     Picker {
         objectName: "picker"
         y: 160
@@ -215,6 +221,16 @@ TEST_CASE("app.cut label: the pointer on a cut one shows the whole text, as plai
     scene.point(button);
     CHECK(waitFor([&scene] { return scene.shownTip() == kName; }));
     CHECK(button->property("hovered").toBool());
+    INFO(scene.said());
+    CHECK(scene.warnings.isEmpty());
+}
+
+TEST_CASE("app.cut label: a button held narrower than its words cuts them", "[app]") {
+    Scene scene;
+    QQuickItem* words = scene.item("words");
+    CHECK(words->property("cut").toBool());
+    words->setWidth(words->implicitWidth());
+    CHECK_FALSE(words->property("cut").toBool());
     INFO(scene.said());
     CHECK(scene.warnings.isEmpty());
 }

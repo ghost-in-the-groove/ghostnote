@@ -28,10 +28,13 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace ghostnote::app {
+
+class ScoreDocument;
+class SongMemory;
+struct KeptEffect;
 
 /// A list of effects that the frame of the Effects tab shows and edits: a card
 /// an effect, the full view of one of them (its sections, values, macros and
@@ -290,9 +293,13 @@ public:
     /// Writes the open effect's every setting over the player's preset chosen
     /// last into it; false when there is none (the window asks for a name).
     Q_INVOKABLE bool savePreset();
-    /// Writes the open effect's every setting as a new preset of the player's
-    /// called `name`, with `tags` separated by commas. Returns whether it was
-    /// written; why not goes to failed().
+    /// Whether the player has a preset of the open effect's kind called
+    /// `name`: saving under it writes over that one, which the window asks
+    /// about first.
+    Q_INVOKABLE bool hasPreset(const QString& name);
+    /// Writes the open effect's every setting as the player's preset called
+    /// `name`, with `tags` separated by commas, over the one of that name when
+    /// there is one. Returns whether it was written; why not goes to failed().
     Q_INVOKABLE bool savePresetAs(const QString& name, const QString& tags);
     /// Deletes the player's preset `row` of the last list.
     Q_INVOKABLE bool removePreset(int row);
@@ -307,8 +314,11 @@ public:
 
     /// Switches the open effect between A and B: its values and the other
     /// setting swap, one "Change effect"; the first switch keeps the values
-    /// as both. The other setting lives in the editor for as long as the song
-    /// is open, never in the song or its file.
+    /// as both. The other setting is kept for as long as the song is open
+    /// (SongMemory), never in the song or its file, and which side shows goes
+    /// with the values through undo and redo: undone past the switch, the
+    /// side and the values are the ones from before it, and the other side
+    /// holds what was switched to.
     Q_INVOKABLE void switchAB();
     /// Makes the other setting equal to the one shown ("Copy A to B").
     Q_INVOKABLE void copyAB();
@@ -440,7 +450,8 @@ protected:
     /// What names the place of the effects shown, so that A/B and the preset
     /// chosen stay with an effect of that place ("track:2"); empty for none.
     [[nodiscard]] virtual QString presetPlace() const { return {}; }
-    /// Forgets every A/B and preset chosen: another song is open.
+    /// Another song is shown: lets go of the presets listed and heard. What is
+    /// kept of each effect stays with its song (SongMemory).
     void forgetPresets();
     /// Hands playback `values` for effect `id` as previews, each parameter
     /// whose value differs from the song's or was handed before in this
@@ -496,26 +507,21 @@ private:
     /// The places of section `section` of the open effect's view.
     [[nodiscard]] std::vector<std::size_t> sectionPlaces(int section) const;
 
-    // What the editor keeps of an effect beyond the song: the preset chosen
-    // last into it and its values then, and A/B.
-    struct Kept {
-        core::EffectKind kind = core::EffectKind::Utility;
-        QString preset;
-        QString presetFile; // the player's file it came from; empty for Ghostnote's
-        std::vector<double> presetValues;
-        std::vector<std::string> presetTags;
-        bool onB = false;
-        std::vector<double> other; // the setting not shown; empty until the first switch
-    };
+    /// The document whose song holds the effects shown (the editor's
+    /// "document" property); none for an editor without one.
+    [[nodiscard]] ScoreDocument* songDocument() const;
     [[nodiscard]] QString keptKey(core::EffectId id) const;
-    /// What is kept of the open effect; none when nothing is (or `make`).
-    [[nodiscard]] const Kept* openKept() const;
-    Kept* openKept(bool make);
+    /// What is kept of the open effect beyond the song: the preset chosen last
+    /// into it and its values then, and A/B. None when nothing is (or `make`).
+    [[nodiscard]] const KeptEffect* openKept() const;
+    std::shared_ptr<KeptEffect> openKept(bool make);
+    /// The player's `file` is gone: no effect of the song has it to write over.
+    void forgetFile(const QString& file);
     /// The open effect's values as `values`, one undo step named `name`.
     bool writeOpenValues(std::span<const double> values, std::string_view name);
 
     EffectPresetStore* store_ = &EffectPresetStore::shared();
-    std::unordered_map<std::string, Kept> kept_;
+    QString openKey_; // keptKey() of the open effect, as last told
     std::vector<EffectPresetStore::Entry> presetList_;
     std::vector<bool> presetHeard_; // the open effect's parameters a preset handed over
     core::EffectId presetHeardId_ = 0;

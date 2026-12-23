@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "window_keyboard.hpp"
 
+#include <QCoreApplication>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QList>
 #include <QMetaObject>
 #include <QVariant>
@@ -18,6 +20,25 @@ namespace {
 // Whether `popup` takes the keyboard as it opens: a tooltip does not.
 bool takesKeyboard(const QObject* popup) {
     return popup->property("focus").toBool();
+}
+
+// A menu's items are clicked by their menu.
+bool isButton(const QQuickItem* item) {
+    return item != nullptr && item->inherits("QQuickAbstractButton") &&
+           !item->inherits("QQuickMenuItem") && !item->inherits("QQuickMenuBarItem");
+}
+
+// Of several lines, or of one that wraps.
+bool isField(const QQuickItem* item) {
+    return item != nullptr && item->inherits("QQuickTextEdit");
+}
+
+bool isPlain(const QKeyEvent& key) {
+    return (key.modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+}
+
+bool isEnter(const QKeyEvent& key) {
+    return key.key() == Qt::Key_Return || key.key() == Qt::Key_Enter;
 }
 
 } // namespace
@@ -65,6 +86,7 @@ void WindowKeyboard::focusMoved() {
             // Hidden, it would go on taking what is typed.
             connect(now, &QQuickItem::visibleChanged, this, &WindowKeyboard::settleSoon);
         }
+        watchKeys(now);
     }
     const bool inPopup = popupOf(now) != nullptr;
     // At once, as a card opens in the same move that gives the score the
@@ -77,6 +99,77 @@ void WindowKeyboard::focusMoved() {
         emit inPopupChanged();
     }
     settleSoon();
+}
+
+void WindowKeyboard::watchKeys(QQuickItem* item) {
+    for (const QPointer<QQuickItem>& watched : {button_, field_}) {
+        if (watched != nullptr) {
+            watched->removeEventFilter(this);
+        }
+    }
+    button_ = isButton(item) ? item : nullptr;
+    field_ = isField(item) ? item : nullptr;
+    if (button_ != nullptr || field_ != nullptr) {
+        item->installEventFilter(this);
+    }
+}
+
+bool WindowKeyboard::eventFilter(QObject* watched, QEvent* event) {
+    const bool press = event->type() == QEvent::KeyPress;
+    if (asking_ || (!press && event->type() != QEvent::ShortcutOverride)) {
+        return QObject::eventFilter(watched, event);
+    }
+    auto* key = static_cast<QKeyEvent*>(event);
+    if (watched == field_.data()) {
+        const bool tab = key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab;
+        if (!press || !tab || (key->modifiers() & ~Qt::ShiftModifier) != Qt::NoModifier) {
+            return false;
+        }
+        const bool on = key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier;
+        key->accept();
+        if (QQuickItem* next = field_->nextItemInFocusChain(on); next != nullptr) {
+            next->forceActiveFocus(on ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+        }
+        return true;
+    }
+    if (watched != button_.data() || !isPlain(*key)) {
+        return false;
+    }
+    if (press) {
+        if (!isEnter(*key)) {
+            return false;
+        }
+        key->accept(); // for no one else: not the default button of its dialog
+        if (!key->isAutoRepeat()) {
+            enterOnButton(*key);
+        }
+        return true;
+    }
+    if ((key->key() != Qt::Key_Space && !isEnter(*key)) ||
+        !button_->property("visualFocus").toBool()) {
+        return false;
+    }
+    key->accept();
+    return true;
+}
+
+void WindowKeyboard::enterOnButton(const QKeyEvent& key) {
+    const QPointer<QQuickItem> button = button_;
+    // Some have a use of their own for it, and some platforms click with it.
+    QKeyEvent own(QEvent::KeyPress, key.key(), key.modifiers(), key.text());
+    asking_ = true;
+    QCoreApplication::sendEvent(button, &own);
+    asking_ = false;
+    if (own.isAccepted()) {
+        return;
+    }
+    // What Space does, so that it is a click in every way.
+    for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+        if (button != nullptr) {
+            QKeyEvent space(type, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+            QCoreApplication::sendEvent(button, &space);
+        }
+    }
 }
 
 // A popup is put in the overlay before it says that it opens, and taken out of

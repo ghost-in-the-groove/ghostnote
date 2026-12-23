@@ -13,6 +13,7 @@
 #include <ghostnote/core/transpose.hpp>
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -20,6 +21,7 @@
 
 namespace ghostnote::core {
 
+class Command;
 class Song;
 class Staff;
 
@@ -80,6 +82,11 @@ namespace detail {
 [[nodiscard]] inline Entry refuse(const Caret& caret, Refusal why) {
     return Entry{.command = nullptr, .caret = caret, .refused = why};
 }
+
+/// The entry of `commands`, each named `name`: the measures one edit changed,
+/// as one undo step; unchanged when there are none.
+[[nodiscard]] Entry entryOf(std::vector<std::unique_ptr<Command>> commands, std::string_view name,
+                            const Caret& caret);
 
 } // namespace detail
 

@@ -13,6 +13,18 @@ writes songs.
 
 ### Interface
 
+- Tab goes on to the next control from the fields of several lines.
+- Enter and Space press the button that has the keyboard, in the window, the panels and
+  the dialogs.
+- The key signature shows the right key after changing between major and minor, and the
+  automation of the console goes on naming the setting being edited after its first
+  point.
+- A song left at its top comes back whole when a lower panel was opened meanwhile.
+- Tips no longer cover the menus of the console and of an effect's header.
+- Moving a console channel left or right steps over hidden channels.
+- Effects can be dragged again in the mixing console, to reorder them or to another
+  channel, with Ctrl to copy.
+- A long preset name is cut inside its button instead of covering the header.
 - In the free view, an amplifier left on its B setting stays marked B when you pick
   another block.
 - The author of a cabinet's or capture's file can be seen and written again.
@@ -136,6 +148,7 @@ writes songs.
 
 ### Chat
 
+- Tab, Shift+Tab and Escape take the keyboard out of the message.
 - Open Chat from the right rail to ask about a passage or edit the score
   in words. Choose a service and preview the context before sending.
   Mention a measure range with `@m12-16`, a track or a section.
@@ -147,6 +160,9 @@ writes songs.
 
 ### Files
 
+- The question before removing or replacing a template shows its buttons whole.
+- Exporting a wah mark on a hi-hat to MusicXML no longer opens or closes the hi-hat; the
+  mark is dropped and said so.
 - Importing MusicXML says when quarter tones are rounded to semitones.
 - Empty measures at the end of a MIDI file that Ghostnote wrote are kept on import.
 - Text tablature indented with tabs or with no-break spaces is read as with spaces.
@@ -256,6 +272,8 @@ writes songs.
 
 ### Notation
 
+- With several notes chosen, the symbols panel offers every symbol that one of them can
+  have.
 - A section's name wider than a short system is no longer cut while the page holds it.
 - A long list of endings over a short measure is written "1.–5." instead of running into
   its bracket's end.
@@ -397,6 +415,10 @@ writes songs.
 
 ### Playing
 
+- Switching a chain back on after visiting another tab leaves the effects that were off
+  still off.
+- A return's fader keeps its level when effects are added after it, and the chain's FX
+  button no longer turns that level off.
 - The end of a song is no longer cut when a measure before a short last one holds too
   many notes.
 - Choosing the same SFZ instrument again for the guitars and the basses keeps it in
@@ -581,6 +603,32 @@ writes songs.
 
 ### Editing
 
+- Durations, dots, tuplets and deleting a beat now change every note chosen, not only
+  the one at the caret.
+- The bar beside a note opens the menu of its symbols when the symbol belongs to the
+  beat, as a fade or a strum.
+- A click on the handle of a vibrato or another symbol chooses the note under it.
+- Moving notes by semitones no longer turns one drum into another.
+- The page no longer jumps when a note is dragged or moved to another string or staff.
+- Saving a preset under a name you already have asks before replacing it, so no two are
+  called alike.
+- Deleting a preset asks first.
+- Undo and redo move between A and B with their values, and both settings stay while the
+  song is open.
+- Deleting the last note of a beat takes its strum, tremolo, breath and other marks of
+  the note, and leaves those of the place.
+- Changing the fret or pitch of a held note changes all of it, and deleting its first
+  note hands the attack to the next one it was tied to, which was left tied to nothing.
+- Transposing or retuning a held natural harmonic keeps the notes tied to it as one
+  note.
+- Choosing strings and frets never puts two notes of one chord on the same string when
+  two voices cross.
+- Moving a note no longer leaves a copy of its fermata, wah, pizzicato or line on each
+  place it was at; a line over the notes on both sides stays whole.
+- Writing, lengthening or moving a note over several rests keeps their pedal, hairpin,
+  octave line, slur, fermata, wah and pizzicato marks.
+- Making the chosen notes of a chord longer, with the keys or by dragging their edge,
+  lengthens all of them and not only one.
 - A clef pasted or written onto a guitar or bass keeps the instrument's octave.
 - A rasgueado goes on downwards or upwards, and a whammy bar vibrato slight or wide.
 - The menu of a symbol on the score changes every note chosen, says why a form cannot go

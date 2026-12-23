@@ -243,6 +243,36 @@ TEST_CASE("Beat parts: a rest keeps the marks of its place", "[core][beat-parts]
                                       .pizzicato = Pizzicato::Pizzicato});
 }
 
+TEST_CASE("Beat parts: a line over the beats on both sides is theirs", "[core][beat-parts]") {
+    // Every line there is: one added fails here until linesThrough() knows it.
+    const BeatEffects full = fullEffects();
+    const BeatEffects through = linesThrough(full, full, full);
+    CHECK(different(through, BeatEffects{}) == membersOf<BeatEffects>(kIsLine));
+    CHECK(linesThrough(BeatEffects{}, full, full) == BeatEffects{});
+    // Past its last beat a slur still reaches the next one.
+    CHECK(linesThrough(full, full, BeatEffects{}) == BeatEffects{.slur = true});
+    BeatEffects other = full;
+    other.hairpin = Hairpin::Diminuendo;
+    CHECK(linesThrough(full, other, full).hairpin == Hairpin::None);
+
+    BeatEffects rest = full;
+    takeOff(rest, through);
+    CHECK(different(rest, full) == membersOf<BeatEffects>(kIsLine));
+    CHECK(rest.wah == Wah::Open);
+}
+
+TEST_CASE("Beat parts: a beat held on is cut only for a mark it lacks", "[core][beat-parts]") {
+    const BeatEffects held{.hairpin = Hairpin::Crescendo, .pedal = Pedal::Change};
+    CHECK(goesOn(held, {}));
+    CHECK(goesOn(held, {.hairpin = Hairpin::Crescendo, .pedal = Pedal::Down}));
+    // A new press of the pedal, another line or a wah mark there is a change.
+    CHECK_FALSE(goesOn(held, {.pedal = Pedal::Change}));
+    CHECK_FALSE(goesOn(held, {.hairpin = Hairpin::Diminuendo}));
+    CHECK_FALSE(goesOn(held, {.wah = Wah::Open}));
+    // A pause is on its end.
+    CHECK(goesOn(held, {.fermata = Fermata::Normal}));
+}
+
 TEST_CASE("Beat parts: a beat joined takes what it lacks", "[core][beat-parts]") {
     BeatEffects plain;
     join(plain, fullEffects(), kAll);

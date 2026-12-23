@@ -185,6 +185,20 @@ std::optional<EffectPresetStore::Entry> EffectPresetStore::defaultOf(core::Effec
     return std::nullopt;
 }
 
+std::optional<EffectPresetStore::Entry>
+EffectPresetStore::playersNamed(std::optional<core::EffectKind> kind, const QString& name) {
+    ensureListed();
+    const auto found = std::ranges::find_if(player_, [&](const Entry& entry) {
+        return entry.kind == kind && entry.title.compare(name, Qt::CaseInsensitive) == 0;
+    });
+    return found != player_.end() ? std::optional<Entry>(*found) : std::nullopt;
+}
+
+bool EffectPresetStore::holds(const QString& file) {
+    ensureListed();
+    return std::ranges::find(player_, file, &Entry::file) != player_.end();
+}
+
 std::vector<EffectPresetStore::Entry> EffectPresetStore::chainPresets(const QString& search) {
     return listed(std::nullopt, search);
 }

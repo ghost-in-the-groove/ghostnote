@@ -121,10 +121,13 @@ Item {
             width: Math.min(implicitWidth, 200)
             iconPath: Icons.chevronDown
             text: root.presetText
+            tells: false
             Accessible.name: qsTr("Presets of %1").arg(root.editor.openName)
-            ToolTip.visible: hovered
+            // No tip over the list it opens.
+            ToolTip.visible: hovered && !(presetLoader.item?.visible ?? false)
             ToolTip.delay: Theme.tipDelay
-            ToolTip.text: qsTr("Choose a preset, hearing each as you go, or save these values")
+            ToolTip.text: (cut ? root.presetText + "\n" : "")
+                          + qsTr("Choose a preset, hearing each as you go, or save these values")
             onClicked: root.togglePresets()
         }
         TextButton {
@@ -184,6 +187,9 @@ Item {
             id: more
 
             objectName: "effectViewMore"
+            // Its tip stays away while what it opened is there.
+            property bool menuOpen: (menuLoader.item?.visible ?? false)
+                                    || (presetLoader.item?.visible ?? false)
             visible: root.folded > 0
             iconPath: Icons.more
             tip: qsTr("More actions for %1").arg(root.editor.openName)

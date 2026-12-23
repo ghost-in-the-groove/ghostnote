@@ -488,6 +488,7 @@ Item {
 
     // Each song keeps its place while another is shown (ADR-0160): where the
     // view's middle was, in pages, goes back to the middle when it shows again.
+    // One left at its top is shown from its top, however high the view is then.
     property ScoreDocument shownSong: null
     function cancelScoreEdits() {
         activeDrag?.cancel();
@@ -503,11 +504,11 @@ Item {
         pendingHold = null;
         returnBand = null;
         if (shownSong)
-            shownSong.viewCentre = centre;
+            shownSong.viewCentre = atTop() ? -1 : centre;
         shownSong = document;
         Qt.callLater(showPlace);
     }
-    /// The shown song where it was left, or at its top the first time.
+    /// The shown song where it was left, or at its top, as the first time.
     function showPlace() {
         if (document.pageCount === 0)
             return; // laid out later: it opens at its top then
@@ -664,6 +665,19 @@ Item {
     }
     /// Asks for the page of the settings with a guitar's symbols, at this one.
     signal symbolSettingsRequested(string symbol)
+
+    /// A click on the note at (x, y) of page `page`, in staff spaces: it is
+    /// chosen, offers its techniques, and playback starts there. False when
+    /// there is no note.
+    function pickNote(page: int, x: real, y: real, modifiers: int): bool {
+        if (!ScoreNotePicker.tap(document, page, Qt.point(x, y), modifiers))
+            return false;
+        noteHandles.hold();
+        const time = document.secondsAt(page, x, y);
+        if (time >= 0)
+            parkAt(time);
+        return true;
+    }
 
     /// Opens the menu of a guitar's symbol (ADR-0476) drawn in `box` of page
     /// `page`: under it, or over it when there is no room below, so that the
@@ -2561,17 +2575,14 @@ Item {
                                         root.editSymbol(sheet.index, symbol);
                                         return;
                                     }
-                                    if (noteTools.tap(x, y, leftClick.point.modifiers)) {
-                                        noteHandles.hold();
+                                    if (noteTools.selecting
+                                            && root.pickNote(sheet.index, x, y, leftClick.point.modifiers)) {
                                         if (leftClick.tapCount === 2) {
                                             const menu = root.made(noteMenuLoader);
                                             if (menu) {
                                                 menu.present(paper, eventPoint.position.x, eventPoint.position.y);
                                             }
                                         }
-                                        const time = root.document.secondsAt(sheet.index, x, y);
-                                        if (time >= 0)
-                                            root.parkAt(time);
                                         return;
                                     }
                                     if (root.notesByClick) {
@@ -2956,6 +2967,10 @@ Item {
                            list.width, list.height)
             onDraggingChanged: dragging ? root.beginDrag(this) : root.endDrag(this)
             onMenuRequested: root.openSymbolMenuAtCaret()
+            onClickedThrough: (at, modifiers) => {
+                root.forceActiveFocus();
+                root.pickNote(root.document.caretPage, at.x, at.y, modifiers);
+            }
         }
     }
 
@@ -2968,23 +2983,28 @@ Item {
         page: root.cursorShown ? root.cursor.page : -1
         seconds: root.playing && root.cursorShown ? root.cursorSeconds : -1
     }
-    Repeater {
-        model: soundingNotes.boxes.length
+    Item {
+        parent: list.contentItem
+        z: 2
 
-        delegate: Rectangle {
-            required property int index
-            readonly property rect box: soundingNotes.boxes[index] ?? Qt.rect(0, 0, 0, 0)
-            readonly property real scale: root.unit * root.shownZoom
+        // It orders its boxes as children of its own parent: that is what goes
+        // on the pages, not each of them.
+        Repeater {
+            model: soundingNotes.boxes.length
 
-            objectName: "soundingNote"
-            parent: list.contentItem
-            z: 2
-            x: root.cursorShown ? list.originX + root.pageX(root.cursor.page) + box.x * scale : 0
-            y: root.cursorShown ? list.originY + root.pageY(root.cursor.page) + box.y * scale : 0
-            width: box.width * scale
-            height: box.height * scale
-            radius: height / 3
-            color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.5 : 0.35)
+            delegate: Rectangle {
+                required property int index
+                readonly property rect box: soundingNotes.boxes[index] ?? Qt.rect(0, 0, 0, 0)
+                readonly property real scale: root.unit * root.shownZoom
+
+                objectName: "soundingNote"
+                x: root.cursorShown ? list.originX + root.pageX(root.cursor.page) + box.x * scale : 0
+                y: root.cursorShown ? list.originY + root.pageY(root.cursor.page) + box.y * scale : 0
+                width: box.width * scale
+                height: box.height * scale
+                radius: height / 3
+                color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.5 : 0.35)
+            }
         }
     }
 

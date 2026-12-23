@@ -158,6 +158,7 @@ ColumnLayout {
         }
         PopupComboBox {
             id: tonicPicker
+            objectName: "keySignature"
             Layout.preferredWidth: Theme.scaled(96)
             takesFocus: false
             model: root.majorTonics.map((tonic, index) => root.keyLabel(index, root.minor))

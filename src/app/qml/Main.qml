@@ -4260,29 +4260,9 @@ ApplicationWindow {
                     swatches: score.trackNames.map((name, index) => Theme.trackHue(index))
                     icons: score.tracks.map(track => Icons.instrument(track.icon ?? ""))
                     iconSolid: true
+                    currentIndex: Math.max(0, score.multiTrack ? score.caretTrack : score.track)
                     onActivated: index => score.focusTrack(index)
-                    // Set after the model has been replaced: a new model resets
-                    // the index, which would undo a binding.
-                    onModelChanged: Qt.callLater(showTrack)
                     Accessible.name: qsTr("Track")
-
-                    function showTrack() {
-                        const active = score.multiTrack ? score.caretTrack : score.track;
-                        if (active >= 0 && active < count)
-                            currentIndex = active;
-                    }
-
-                    Connections {
-                        target: score
-
-                        function onTrackChanged() {
-                            trackPicker.showTrack();
-                        }
-                        function onCaretChanged() {
-                            if (score.multiTrack)
-                                trackPicker.showTrack();
-                        }
-                    }
                 }
             }
 
@@ -4665,6 +4645,11 @@ ApplicationWindow {
                         songs: documents
                         transport: audio
                         onCloseRequested: panelLayout.chat.open = false
+                        onScoreRequested: {
+                            // From the panel's own window too.
+                            window.requestActivate();
+                            scoreView.forceActiveFocus(Qt.OtherFocusReason);
+                        }
                         outside: outsideChat.item as ChatController
                         external: outsideChat.active
                         initialAskTools: outsideChat.rules

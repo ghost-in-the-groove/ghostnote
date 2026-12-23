@@ -128,6 +128,9 @@ struct Stage {
         QCoreApplication::processEvents();
     }
     void key(Qt::Key code) {
+        // What a gesture before left to delete, as the app's event loop does: its
+        // Escape would make this one ambiguous.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         // The window's shortcuts first, as for a key typed.
         if (!qt_sendShortcutOverrideEvent(&window, 0, code, Qt::NoModifier, {}, false, 1)) {
             qt_handleKeyEvent(&window, QEvent::KeyPress, code, Qt::NoModifier, {}, false, 1);

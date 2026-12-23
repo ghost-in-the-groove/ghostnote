@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <iterator>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -73,6 +74,41 @@ void makeRest(Beat& beat) {
     beat.notes.clear();
     beat.graces.clear();
     beat.effects = restEffects(beat.effects);
+}
+
+BeatEffects linesThrough(const BeatEffects& before, const BeatEffects& at,
+                         const BeatEffects& after) {
+    BeatEffects lines;
+    if (before.hairpin == at.hairpin && at.hairpin == after.hairpin) {
+        lines.hairpin = at.hairpin;
+    }
+    if (before.ottava == at.ottava && at.ottava == after.ottava) {
+        lines.ottava = at.ottava;
+    }
+    lines.slur = before.slur && at.slur;
+    if (before.pedal != Pedal::None && after.pedal != Pedal::None) {
+        lines.pedal = at.pedal;
+    }
+    return lines;
+}
+
+void takeOff(BeatEffects& from, const BeatEffects& marks) {
+    eachMember(from, marks, [](const MemberClass& /*of*/, auto& mine, const auto& theirs) {
+        if (mine == theirs) {
+            mine = std::remove_cvref_t<decltype(mine)>{};
+        }
+    });
+}
+
+bool goesOn(const BeatEffects& held, const BeatEffects& marks) {
+    BeatEffects now = partOf(held, {});
+    take(now, held, kOnFirst);
+    bool all = true;
+    eachMember(now, marks, [&all](const MemberClass& of, const auto& mine, const auto& theirs) {
+        all = all && (!kOfPlace(of) || kOnLast(of) || mine == theirs ||
+                      theirs == std::remove_cvref_t<decltype(theirs)>{});
+    });
+    return all;
 }
 
 namespace {

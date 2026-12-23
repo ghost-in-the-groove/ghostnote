@@ -14,10 +14,6 @@ Item {
     required property real unit
     required property bool selecting
 
-    function tap(x: real, y: real, modifiers: int): bool {
-        return selecting && ScoreNotePicker.tap(document, pageIndex, Qt.point(x, y), modifiers);
-    }
-
     Repeater {
         model: root.document.hasRollSelection && !root.document.busy
                && root.document.selectionRevision >= 0

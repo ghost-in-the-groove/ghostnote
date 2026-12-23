@@ -28,7 +28,9 @@ Rectangle {
     readonly property real mixHeight: !mixing ? 0 : sideOpen || !desk.effectsShown ? Math.max(0, room - sendHeight)
         : tiny ? Math.min(room, track && room >= 125 ? 72 : 42)
         : Math.min(room * 0.64, Math.max(Math.min(110, room * 0.55), room * 0.46))
-    readonly property bool allOff: inserts.length > 0 && inserts.every(e => e.off)
+    // A return's fader is kept in an effect of its chain, which is no insert to switch.
+    readonly property var switched: inserts.filter(e => !e.fader)
+    readonly property bool allOff: switched.length > 0 && switched.every(e => e.off)
     property var mix: ({})
     property var inserts: []
     property real gain: 0
@@ -163,7 +165,7 @@ Rectangle {
         hint: root.allOff ? qsTr("Enable chain") : qsTr("Bypass chain")
         checked: enabled && !root.allOff
         tint: root.hue
-        enabled: root.inserts.length > 0
+        enabled: root.switched.length > 0
         struck: root.allOff
         onClicked: root.desk.backend.bypass(root.channel, !root.allOff)
     }

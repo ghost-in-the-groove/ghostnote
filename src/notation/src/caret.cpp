@@ -224,6 +224,13 @@ std::optional<Rect> caretBox(const DisplayList& list, const core::Song& song,
                 .height = staff->height + 2 * kStaffOverhang};
 }
 
+std::optional<StaffBox> caretStaff(const DisplayList& list, const core::Caret& caret) {
+    const MeasureBox* measure = measureBox(list, caret.measure);
+    const StaffBox* staff =
+        measure == nullptr ? nullptr : staffBox(list, *measure, caret.track, caret.staff);
+    return staff == nullptr ? std::nullopt : std::optional(*staff);
+}
+
 std::optional<Rect> caretColumn(const DisplayList& list, const core::Song& song,
                                 const core::Caret& caret, const EngravingFont& font) {
     const std::optional<Rect> box = caretBox(list, song, caret, font);

@@ -364,7 +364,16 @@ void CaretEditor::deleteAtCaret() {
 }
 
 void CaretEditor::deleteBeat() {
-    runEntry([this](const core::Song& song) { return core::deleteBeat(song, where()); });
+    runEntry([this](const core::Song& song) {
+        // The last first: one taken away moves those after it.
+        std::vector<core::Caret> beats = document_->session().places(song, core::EffectScope::Beat);
+        std::ranges::reverse(beats);
+        core::Entry entry = core::editPlaces(song, beats, core::deleteBeat);
+        if (!beats.empty()) {
+            entry.caret = beats.back();
+        }
+        return entry;
+    });
 }
 
 void CaretEditor::insertRest() {
@@ -396,6 +405,10 @@ void CaretEditor::putWritten(int written, bool addToChord) {
 void CaretEditor::shiftPitch(int semitones) {
     if (document_ && (document_->hasRollSelection() || document_->hasSelection())) {
         document_->transposeSelection(semitones);
+        return;
+    }
+    if (caretOnDrums()) {
+        document_->refuse(ScoreDocument::drumPitchText());
         return;
     }
     runEntry([this, semitones](const core::Song& song) {
@@ -438,21 +451,6 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
         const bool onFree = caret.beat >= beats.size();
         const core::KeySignature& key = song.measureHeader(caret.measure).keySignature;
 
-        auto clearNextTie = [&](int targetString, int targetMidi, bool fretted) {
-            if (onFree || caret.beat + 1 >= beats.size()) {
-                return;
-            }
-            for (core::Note& nextNote : beats[caret.beat + 1].notes) {
-                if (fretted) {
-                    if (nextNote.position && nextNote.position->string == targetString) {
-                        nextNote.effects.tiedFromPrevious = false;
-                    }
-                } else if (nextNote.pitch.midiNumber() == targetMidi) {
-                    nextNote.effects.tiedFromPrevious = false;
-                }
-            }
-        };
-
         if (staff.isFretted()) {
             const core::Tuning* tuning = staff.tuningAt(caret.measure);
             if (tuning == nullptr || string < 1 || string > tuning->stringCount() || fret < 0 ||
@@ -468,22 +466,13 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
                            existing.position->fret == fret;
                 });
                 if (exact != notes.end()) {
-                    const int removedMidi = exact->pitch.midiNumber();
-                    notes.erase(exact);
-                    clearNextTie(string, removedMidi, true);
-                    return core::Entry{.command = std::make_unique<core::ReplaceMeasure>(
-                                           caret.track, caret.staff, caret.measure,
-                                           std::move(updatedMeasure), "Delete note"),
-                                       .caret = caret};
+                    return core::deleteNote(song, caret,
+                                            static_cast<std::size_t>(exact - notes.begin()));
                 }
-                const auto sameString =
-                    std::ranges::find_if(notes, [&](const core::Note& existing) {
+                if (std::ranges::any_of(notes, [&](const core::Note& existing) {
                         return existing.position && existing.position->string == string;
-                    });
-                if (sameString != notes.end()) {
-                    const int removedMidi = sameString->pitch.midiNumber();
-                    notes.erase(sameString);
-                    clearNextTie(string, removedMidi, true);
+                    })) {
+                    return core::enterFret(song, caret, fret, inputDuration()); // as typing it
                 }
             }
 
@@ -515,12 +504,8 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
                 return existing.pitch.midiNumber() == midi;
             });
             if (exact != notes.end()) {
-                notes.erase(exact);
-                clearNextTie(0, midi, false);
-                return core::Entry{.command = std::make_unique<core::ReplaceMeasure>(
-                                       caret.track, caret.staff, caret.measure,
-                                       std::move(updatedMeasure), "Delete note"),
-                                   .caret = caret};
+                return core::deleteNote(song, caret,
+                                        static_cast<std::size_t>(exact - notes.begin()));
             }
         }
 

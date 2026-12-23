@@ -11,9 +11,11 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QKeyEvent>
 #include <QList>
 #include <QMetaObject>
+#include <QMetaType>
 #include <QMouseEvent>
 #include <QPointF>
 #include <QQmlComponent>
@@ -24,6 +26,7 @@
 #include <QStyleHints>
 #include <QUrl>
 #include <QVariant>
+#include <QVariantList>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -267,6 +270,45 @@ TEST_CASE("console: a value typed leaves the keyboard on its fader", "[app][effe
     desk.key(Qt::Key_Escape);
     CHECK_FALSE(field->isVisible());
     CHECK(desk.window.activeFocusItem() == fader);
+}
+
+TEST_CASE("console: an insert is dragged past the one after it", "[app][effects][mix]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("saturation")));
+    REQUIRE(settle([&] {
+        const QQuickItem* second = shownItem(desk.console, QStringLiteral("consoleInsert0_1"));
+        return second != nullptr && second->isVisible() && second->width() > 20;
+    }));
+    const QPointF from = within(desk.item("consoleInsert0_0"), 0.5, 0.5);
+    const QPointF to = within(desk.item("consoleInsert0_1"), 0.5, 0.8);
+
+    desk.mouse(QEvent::MouseButtonPress, from);
+    for (int step = 1; step <= 6; ++step) {
+        desk.mouse(QEvent::MouseMove, from + (to - from) * (step / 6.0));
+    }
+    desk.mouse(QEvent::MouseButtonRelease, to);
+
+    const auto chain = [&] {
+        return desk.score.song()->track(0).effects();
+    };
+    CHECK(settle([&] { return chain().front().kind == ghostnote::core::EffectKind::Saturation; }));
+    CHECK(chain().size() == 2);
+}
+
+TEST_CASE("console: a channel moves past a hidden one in one step", "[app][effects][mix]") {
+    Desk desk;
+    desk.score.addTrack(QStringLiteral("electric-guitar"));
+    desk.score.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(desk.song.laidOut());
+    desk.console->setProperty("hidden", QVariantList{1});
+    desk.chain.setPinnedTrack(2);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "moveChannel", Q_ARG(int, -1)));
+    QVariant order = desk.console->property("order");
+    if (order.metaType() == QMetaType::fromType<QJSValue>()) {
+        order = order.value<QJSValue>().toVariant();
+    }
+    CHECK(order.toList() == QVariantList{2, 0, 1});
 }
 
 TEST_CASE("console: a double click on the number selects all of it", "[app][effects][mix]") {

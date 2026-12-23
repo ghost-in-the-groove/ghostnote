@@ -376,6 +376,27 @@ TEST_CASE("A natural harmonic keeps ringing at its node", "[core][transpose]") {
         CHECK(note.effects.harmonic.kind == HarmonicKind::Artificial);
         CHECK(note.effects.harmonic.fretTenths == 120);
     }
+    SECTION("held on by plain ties") {
+        // Ties copy the key and the fret of their note, not its harmonic.
+        Note tied = song.track(0).staff(0).frettedNote(6, 12);
+        tied.effects.tiedFromPrevious = true;
+        auto& beats = song.track(0).staff(0).measure(1).voices[0].beats;
+        beats = {Beat{.duration = Duration(NoteValue::Half), .notes = {tied}},
+                 Beat{.duration = Duration(NoteValue::Quarter), .notes = {tied}},
+                 Beat{.duration = Duration(NoteValue::Quarter),
+                      .notes = {song.track(0).staff(0).frettedNote(6, 12)}}};
+        for (const int semitones : {2, 5}) {
+            Document doc = transposedBand(song, {.semitones = semitones});
+            const Note& struck = chordOf(doc.song())[0];
+            const auto& held = doc.song().track(0).staff(0).measure(1).voices[0].beats;
+            for (std::size_t b = 0; b < 2; ++b) {
+                CHECK(held[b].notes[0].pitch == struck.pitch);
+                CHECK(held[b].notes[0].position == struck.position);
+            }
+            // One struck again at that fret is a note of its own.
+            CHECK(held[2].notes[0].pitch.midiNumber() == parsed("E3").midiNumber() + semitones);
+        }
+    }
 }
 
 TEST_CASE("Transposing across mid-song tuning changes uses each measure's tuning",

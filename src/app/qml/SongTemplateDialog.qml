@@ -405,11 +405,37 @@ AppDialog {
                 contentHeight: detailsColumn.implicitHeight
                 clip: true
 
-                // Brings a row that has just appeared into view.
+                // The row that appeared last, kept in view until the player
+                // scrolls: its words wrap, and it grows, after it has shown.
+                property Item appeared: null
+
                 function reveal(row: Item) {
+                    appeared = row;
+                    showAppeared();
+                }
+
+                function showAppeared() {
+                    const row = appeared;
+                    if (!row || !row.visible)
+                        return;
                     detailsColumn.ensurePolished();
                     const lowest = Math.max(0, contentHeight - height);
                     contentY = Math.min(lowest, row.y, Math.max(contentY, row.y + row.height - height));
+                }
+
+                onContentHeightChanged: Qt.callLater(showAppeared)
+                onHeightChanged: Qt.callLater(showAppeared)
+                onMovementStarted: appeared = null
+
+                Connections {
+                    target: details.appeared
+
+                    function onYChanged() {
+                        Qt.callLater(details.showAppeared);
+                    }
+                    function onHeightChanged() {
+                        Qt.callLater(details.showAppeared);
+                    }
                 }
 
                 ScrollBar.vertical: Scroll {}

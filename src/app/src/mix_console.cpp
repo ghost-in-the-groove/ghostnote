@@ -6,6 +6,7 @@
 #include <ghostnote/core/names.hpp>
 
 #include "mix_lane.hpp"
+#include "song_memory.hpp"
 #include "track_icons.hpp"
 
 #include <algorithm>
@@ -37,6 +38,11 @@ std::optional<ChainPlace> channelPlace(const ScoreDocument* document, int channe
     }
 }
 
+// A return's fader is no insert: switching its chain off leaves it be.
+bool faderOfReturn(const ChainPlace& place, const Effect& effect) {
+    return !place.track && place.bus != Bus::Master && isReturnFader(effect);
+}
+
 using Edits = std::vector<std::unique_ptr<Command>>;
 bool commit(ScoreDocument& document, Edits edits, std::string_view name) {
     if (edits.empty()) {
@@ -58,19 +64,16 @@ void MixConsole::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
-    reset();
     if (document_) {
         connect(document_, &ScoreDocument::songChanged, this, &MixConsole::changed);
-        connect(document_, &ScoreDocument::songReplaced, this, &MixConsole::reset);
+        connect(document_, &ScoreDocument::songReplaced, this, &MixConsole::clipboardChanged);
     }
+    emit clipboardChanged();
     emit changed();
 }
 
-void MixConsole::reset() {
-    disabled_.clear();
-    recalledSolos_.clear();
-    clipboard_.reset();
-    emit clipboardChanged();
+bool MixConsole::canPaste() const {
+    return document_ && SongMemory::of(*document_).copiedEffect.has_value();
 }
 
 void MixConsole::copyEffect(int channel, int id) {
@@ -80,23 +83,24 @@ void MixConsole::copyEffect(int channel, int id) {
     }
     const auto& chain = document_->editedSong()->effects(*place);
     if (const auto index = core::effectIndexOf(chain, static_cast<core::EffectId>(id))) {
-        clipboard_ = chain[*index];
+        SongMemory::of(*document_).copiedEffect = chain[*index];
         emit clipboardChanged();
     }
 }
 
 bool MixConsole::pasteEffect(int channel) {
     const auto place = channelPlace(document_, channel);
-    if (!place || !clipboard_) {
+    if (!place || !canPaste()) {
         return false;
     }
+    const core::Effect& copied = *SongMemory::of(*document_).copiedEffect;
     auto chain = document_->editedSong()->effects(*place);
     if (chain.size() >= core::kMaxEffects) {
         document_->refuse(tr("The destination chain is full."));
         return false;
     }
     const auto id = core::nextEffectId(chain);
-    chain.push_back(*clipboard_);
+    chain.push_back(copied);
     chain.back().id = id;
     return document_->executeEdit(std::make_unique<core::SetEffects>(
         *place, std::move(chain), std::string(core::edit_names::kAddEffect)));
@@ -128,7 +132,8 @@ QVariantList MixConsole::inserts(int channel) const {
                 QVariantMap{{QStringLiteral("effectId"), static_cast<int>(effect.id)},
                             {QStringLiteral("name"), formatEffectName(effect.kind)},
                             {QStringLiteral("kind"), QString::fromUtf8(core::nameOf(effect.kind))},
-                            {QStringLiteral("off"), effect.bypassed}});
+                            {QStringLiteral("off"), effect.bypassed},
+                            {QStringLiteral("fader"), faderOfReturn(*place, effect)}});
         }
     }
     return result;
@@ -177,27 +182,34 @@ void MixConsole::bypass(int channel, bool bypassed) {
         return;
     }
     auto effects = document_->editedSong()->effects(*place);
-    if (std::ranges::all_of(effects,
-                            [bypassed](const auto& e) { return e.bypassed == bypassed; })) {
+    if (std::ranges::all_of(effects, [bypassed, &place](const auto& e) {
+            return faderOfReturn(*place, e) || e.bypassed == bypassed;
+        })) {
         return;
     }
     // A round trip through chain bypass preserves individually muted inserts.
+    auto& memory = SongMemory::of(*document_).offInserts;
     if (bypassed) {
-        auto& off = disabled_[channel];
+        auto& off = memory[channel];
         off.clear();
         for (auto& e : effects) {
+            if (faderOfReturn(*place, e)) {
+                continue;
+            }
             if (e.bypassed) {
                 off.push_back(e.id);
             }
             e.bypassed = true;
         }
     } else {
-        const auto mask = disabled_.find(channel);
+        const auto mask = memory.find(channel);
         for (auto& e : effects) {
-            e.bypassed = mask != disabled_.end() &&
-                         std::ranges::find(mask->second, e.id) != mask->second.end();
+            if (!faderOfReturn(*place, e)) {
+                e.bypassed = mask != memory.end() &&
+                             std::ranges::find(mask->second, e.id) != mask->second.end();
+            }
         }
-        disabled_.erase(channel);
+        memory.erase(channel);
     }
     document_->executeEdit(std::make_unique<core::SetEffects>(
         *place, std::move(effects),
@@ -239,12 +251,13 @@ bool MixConsole::toggleSolos() {
             active.push_back(i);
         }
     }
+    auto& memory = SongMemory::of(*document_);
     const bool recall = active.empty();
-    if (recall && (recalledCount_ != count || recalledSolos_.empty())) {
+    if (recall && (memory.recalledTracks != count || memory.recalledSolos.empty())) {
         return false;
     }
     Edits edits;
-    for (const auto track : recall ? recalledSolos_ : active) {
+    for (const auto track : recall ? memory.recalledSolos : active) {
         auto updated = song.track(track).mix();
         updated.solo = recall;
         edits.push_back(core::changeTrackMix(song, track, updated));
@@ -252,8 +265,8 @@ bool MixConsole::toggleSolos() {
     if (!commit(*document_, std::move(edits), core::edit_names::kChangeMix)) {
         return false;
     }
-    recalledSolos_ = std::move(active);
-    recalledCount_ = count;
+    memory.recalledSolos = std::move(active);
+    memory.recalledTracks = count;
     return true;
 }
 } // namespace ghostnote::app

@@ -50,7 +50,13 @@ once a reader is active. So the test reads what the QML declares.
   - A role: Qt's own controls have one; anything else declares
     `Accessible.role`.
   - The Tab key: `activeFocusOnTab`, or a `focusPolicy` with `Qt.TabFocus`.
-    Space or Enter does what a click does.
+    Space or Enter does what a click does. (Amended 2026-12-23: Qt clicks a
+    button with Space alone, and the window's own Space, which plays, went
+    before it. The window's `WindowKeyboard` (ADR-0482) sees to both keys for
+    every button that has the keyboard: Enter clicks it once, whatever the
+    dialog around it does with Enter, and Space goes before the shortcut only
+    while the button shows the keyboard's ring. It also takes Tab and Shift+Tab
+    out of a field of several lines, where Qt writes a tab.)
 - **The one way out.** `Accessible.ignored: true` says that an item is no
   control: it only helps the pointer, and the keyboard does its work
   elsewhere. Examples:

@@ -403,6 +403,160 @@ TEST_CASE("Note groups: a chord moved over a barline takes its breath to its las
     CHECK(beatAt(1, 0).effects.breath == Breath::None);
 }
 
+TEST_CASE("Note groups: a note written over rests keeps the marks they had, each at its place",
+          "[core][note-groups]") {
+    const BeatEffects marks{.hairpin = Hairpin::Crescendo,
+                            .fermata = Fermata::Normal,
+                            .pedal = Pedal::Down,
+                            .pizzicato = Pizzicato::Pizzicato};
+    Song song = withPreset("piano", 1);
+    beatsOf(song, 0) = {play(kQuarter, {60}), play(kQuarter, {}), play(kQuarter, {62}),
+                        play(kQuarter, {})};
+    beatsOf(song, 0)[1].effects = marks;
+    const std::array first{at(0, 0)};
+    {
+        // Lengthened over the rest, the note is cut there for them.
+        Document doc(song);
+        run(doc, resizeNotes(doc.song(), first, Fraction(1, 4)));
+        CHECK(written(doc.song(), 0) == "4:60 4:~60 4:62 4:-");
+        const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+        CHECK(beats[0].effects == BeatEffects{});
+        CHECK(beats[1].effects == marks);
+        CHECK(beats[2].effects == BeatEffects{});
+    }
+
+    // Over two rests under one line, it stays one note under the line.
+    beatsOf(song, 0) = {play(kQuarter, {}), play(kQuarter, {}), play(kQuarter, {}),
+                        play(kQuarter, {62})};
+    beatsOf(song, 0)[0].effects = {.hairpin = Hairpin::Crescendo, .wah = Wah::Open};
+    beatsOf(song, 0)[1].effects = {.hairpin = Hairpin::Crescendo};
+    Document doc(song);
+    Entry added = addRollNote(doc.song(), RollPlace{}, 60, kHalf);
+    REQUIRE(added.command != nullptr);
+    doc.execute(std::move(added.command));
+    CHECK(written(doc.song(), 0) == "2:60 4:- 4:62");
+    CHECK(beatsOf(song, 0)[0].effects ==
+          doc.song().track(0).staff(0).measure(0).voices[0].beats[0].effects);
+    doc.undo();
+
+    // Longer than the line, it is cut where the line ends.
+    added = addRollNote(doc.song(), RollPlace{}, 60, Duration(NoteValue::Half, 1));
+    REQUIRE(added.command != nullptr);
+    doc.execute(std::move(added.command));
+    CHECK(written(doc.song(), 0) == "2:60 4:~60 4:62");
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0].beats[1].effects == BeatEffects{});
+}
+
+TEST_CASE("Note groups: a beat that moves whole takes the marks of its place and leaves none",
+          "[core][note-groups]") {
+    const BeatEffects marks{.fermata = Fermata::Normal, .wah = Wah::Open};
+    Song song = withPreset("electric-guitar", 1);
+    beatsOf(song,
+            0) = {Beat{.duration = kQuarter, .notes = {song.track(0).staff(0).frettedNote(3, 5)}},
+                  play(kQuarter, {}), play(kQuarter, {}), play(kQuarter, {})};
+    beatsOf(song, 0)[0].effects = marks;
+    Document doc(std::move(song));
+    for (std::size_t beat = 0; beat < 3; ++beat) {
+        const std::array note{at(0, beat)};
+        run(doc, moveNotes(doc.song(), note, Fraction(1, 4), 0));
+    }
+    CHECK(written(doc.song(), 0) == "4:- 4:- 4:- 4:60");
+    const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    for (std::size_t beat = 0; beat < 3; ++beat) {
+        CHECK(beats[beat].effects == BeatEffects{});
+    }
+    CHECK(beats[3].effects == marks);
+}
+
+TEST_CASE("Note groups: a line over the beats on both sides stays with them",
+          "[core][note-groups]") {
+    const BeatEffects octave{.ottava = Ottava::Alta};
+    Song song = withPreset("piano", 2);
+    beatsOf(song, 0) = {play(kHalf, {72}), play(kHalf, {74})};
+    beatsOf(song, 1) = {play(kQuarter, {76}), play(kQuarter, {}), play(kHalf, {})};
+    beatsOf(song, 0)[0].effects = octave;
+    beatsOf(song, 0)[1].effects = octave;
+    beatsOf(song, 1)[0].effects = octave;
+    const auto effectsAt = [](const Document& doc, std::size_t measure, std::size_t beat) {
+        return doc.song().track(0).staff(0).measure(measure).voices[0].beats.at(beat).effects;
+    };
+    {
+        // The one in the middle leaves its rest under the line, over the barline too.
+        const std::array middle{at(0, 1)};
+        Document doc(song);
+        run(doc, moveNotes(doc.song(), middle, Fraction(1), 0));
+        CHECK(written(doc.song(), 0) == "2:72 2:-");
+        CHECK(written(doc.song(), 1) == "4:76 4:- 2:74");
+        CHECK(effectsAt(doc, 0, 1) == octave);
+        CHECK(effectsAt(doc, 1, 2) == BeatEffects{});
+    }
+    {
+        // The last one takes its end of it.
+        const std::array last{at(1, 0)};
+        Document doc(song);
+        run(doc, moveNotes(doc.song(), last, Fraction(1, 4), 0));
+        CHECK(effectsAt(doc, 1, 0) == BeatEffects{});
+        CHECK(effectsAt(doc, 1, 1) == octave);
+    }
+    // All of them take all of it.
+    const std::array phrase{at(0, 0), at(0, 1), at(1, 0)};
+    Document doc(song);
+    run(doc, moveNotes(doc.song(), phrase, Fraction(1, 2), 0));
+    CHECK(written(doc.song(), 0) == "2:- 2:72");
+    CHECK(written(doc.song(), 1) == "2:74 4:76 4:-");
+    CHECK(effectsAt(doc, 0, 0) == BeatEffects{});
+    CHECK(effectsAt(doc, 0, 1) == octave);
+    CHECK(effectsAt(doc, 1, 0) == octave);
+    CHECK(effectsAt(doc, 1, 1) == octave);
+    CHECK(effectsAt(doc, 1, 2) == BeatEffects{});
+}
+
+TEST_CASE("Note groups: a held note moved takes its lines and its end from the beats it was over",
+          "[core][note-groups]") {
+    Song song = withPreset("piano", 1);
+    beatsOf(song, 0) = {play(kQuarter, {60}), play(kQuarter, {60}, true), play(kHalf, {})};
+    beatsOf(song, 0)[0].effects = {.pedal = Pedal::Change};
+    beatsOf(song, 0)[1].effects = {.fermata = Fermata::Long, .pedal = Pedal::Down};
+    beatsOf(song, 0)[1].text = SharedOptional<std::string>("riff");
+    const std::array held{at(0, 1)};
+    Document doc(song);
+    run(doc, moveNotes(doc.song(), held, Fraction(1, 2), 0));
+    CHECK(written(doc.song(), 0) == "4:- 4:- 2:60");
+    const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(beats[0].effects == BeatEffects{});
+    CHECK(beats[1].effects == BeatEffects{});
+    // The text is of where it was.
+    CHECK(beats[1].text == beatsOf(song, 0)[1].text);
+    CHECK(beats[2].effects == BeatEffects{.fermata = Fermata::Long, .pedal = Pedal::Change});
+}
+
+TEST_CASE("Note groups: a held note made shorter takes its lines off the rests it leaves",
+          "[core][note-groups]") {
+    const BeatEffects octave{.ottava = Ottava::Alta};
+    Song song = withPreset("piano", 2);
+    beatsOf(song, 0) = {play(kHalf, {}), play(kHalf, {72})};
+    beatsOf(song, 1) = {play(kHalf, {}), play(kHalf, {})};
+    beatsOf(song, 0)[1].effects = octave;
+    const std::array note{at(0, 1)};
+    {
+        // Over the barline and back.
+        Document doc(song);
+        run(doc, resizeNotes(doc.song(), note, Fraction(1, 2)));
+        CHECK(written(doc.song(), 1) == "2:~72 2:-");
+        CHECK(doc.song().track(0).staff(0).measure(1).voices[0].beats[0].effects == octave);
+        run(doc, resizeNotes(doc.song(), note, Fraction(-1, 2)));
+        CHECK(doc.song() == song);
+    }
+    // The line goes on after it: the rest is under it.
+    beatsOf(song, 1) = {play(kHalf, {72}, true), play(kHalf, {74})};
+    beatsOf(song, 1)[0].effects = octave;
+    beatsOf(song, 1)[1].effects = octave;
+    Document doc(song);
+    run(doc, resizeNotes(doc.song(), note, Fraction(-1, 2)));
+    CHECK(written(doc.song(), 1) == "2:- 2:74");
+    CHECK(doc.song().track(0).staff(0).measure(1).voices[0].beats[0].effects == octave);
+}
+
 TEST_CASE("Note groups: lengthening takes the last first and follows the beats it moves",
           "[core][note-groups]") {
     Song song = withPreset("piano", 1);
@@ -429,6 +583,72 @@ TEST_CASE("Note groups: lengthening takes the last first and follows the beats i
               .voices[0]
               .beats.at(least.notes[0].ref.beat)
               .duration.length() == Fraction(1, 64));
+}
+
+TEST_CASE("Note groups: the notes of a chord grow together", "[core][note-groups]") {
+    Song song = withPreset("piano", 2);
+    beatsOf(song, 0) = {play(kQuarter, {67, 64, 60}), play(kQuarter, {}), play(kHalf, {})};
+    const std::array all{at(0, 0, 0), at(0, 0, 1), at(0, 0, 2)};
+    {
+        Document doc(song);
+        const Song before = doc.song();
+        const NoteGroupEdit longer = run(doc, resizeNotes(doc.song(), all, Fraction(1, 4)));
+        CHECK(written(doc.song(), 0) == "2:67+64+60 2:-");
+        REQUIRE(longer.notes.size() == 3);
+        CHECK(keyOf(doc.song(), longer.notes[0].ref) == 67);
+        CHECK(keyOf(doc.song(), longer.notes[2].ref) == 60);
+        run(doc, resizeNotes(doc.song(), all, Fraction(-1, 4)));
+        CHECK(written(doc.song(), 0) == "4:67+64+60 4:- 2:-");
+        doc.undo();
+        doc.undo();
+        CHECK(doc.song() == before);
+    }
+    {
+        // Two of them: the third stays as long as it was.
+        const std::array two{at(0, 0, 0), at(0, 0, 2)};
+        Document doc(song);
+        run(doc, resizeNotes(doc.song(), two, Fraction(1, 4)));
+        CHECK(written(doc.song(), 0) == "4:67+64+60 4:~67+~60 2:-");
+    }
+    {
+        // What ends the chord is on its last part alone.
+        beatsOf(song, 0)[0].effects.breath = Breath::Comma;
+        Document doc(song);
+        run(doc, resizeNotes(doc.song(), all, Fraction(3, 8)));
+        const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+        REQUIRE(beats.size() >= 2);
+        CHECK(beats[0].duration.length() + beats[1].duration.length() == Fraction(5, 8));
+        CHECK(beats[0].notes.size() == 3);
+        CHECK(beats[1].notes.size() == 3);
+        CHECK(beats[1].notes[2].effects.tiedFromPrevious);
+        CHECK(beats[0].effects.breath == Breath::None);
+        CHECK(beats[1].effects.breath == Breath::Comma);
+    }
+
+    // Over the barline, as far as the next note.
+    beatsOf(song, 0) = {play(kHalf, {}), play(kHalf, {67, 60})};
+    beatsOf(song, 1) = {play(kQuarter, {}), play(kQuarter, {66}), play(kHalf, {})};
+    const std::array over{at(0, 1, 0), at(0, 1, 1)};
+    Document doc(song);
+    run(doc, resizeNotes(doc.song(), over, Fraction(1, 2)));
+    CHECK(written(doc.song(), 0) == "2:- 2:67+60");
+    CHECK(written(doc.song(), 1) == "4:~67+~60 4:66 2:-");
+}
+
+TEST_CASE("Note groups: the notes of a fretted chord grow on their strings",
+          "[core][note-groups]") {
+    Song song = withPreset("electric-guitar", 1);
+    const Staff& staff = song.track(0).staff(0);
+    const Beat chord{.duration = kQuarter,
+                     .notes = {staff.frettedNote(3, 5), staff.frettedNote(2, 5)}};
+    beatsOf(song, 0) = {chord, play(kQuarter, {}), chord, play(kQuarter, {})};
+    const std::array both{at(0, 0, 0), at(0, 0, 1), at(0, 2, 0), at(0, 2, 1)};
+    Document doc(song);
+    run(doc, resizeNotes(doc.song(), both, Fraction(1, 4)));
+    CHECK(written(doc.song(), 0) == "2:60+64 2:60+64");
+    for (const Beat& beat : doc.song().track(0).staff(0).measure(0).voices[0].beats) {
+        CHECK(beat.notes == chord.notes);
+    }
 }
 
 TEST_CASE("Note groups: a note grows as far as a measure repeat, and not into it",

@@ -57,6 +57,7 @@ Item {
         }
         ConsoleButton {
             id: label
+            objectName: "consoleInsert" + root.strip.channel + "_" + root.row
             x: 19
             width: parent.width - 36
             height: parent.height
@@ -73,10 +74,13 @@ Item {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                preventStealing: pressedButtons === Qt.LeftButton
+                // Read as the button goes down: the strip's own scroll must
+                // not take the drag away.
+                preventStealing: true
                 drag.target: ghost
                 drag.smoothed: false
                 onPressed: mouse => {
+                    label.quiet = true;
                     label.forceActiveFocus(Qt.MouseFocusReason);
                     ghost.x = mouse.x;
                     ghost.y = mouse.y;

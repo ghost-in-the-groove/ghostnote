@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -45,49 +46,66 @@ struct TupletSpan {
     [[nodiscard]] bool holds(const Fraction& at) const { return start < at && at < end; }
 };
 
-// The tuplet groups of a voice in order (TupletGroupCloser); one left open by
-// another tuplet, a plain beat or the end of the voice ends there.
-std::vector<TupletSpan> tupletSpans(const Voice& voice) {
-    std::vector<TupletSpan> spans;
+// Gives `each` the tuplet groups of a voice in order (TupletGroupCloser), until
+// it answers false; one left open by another tuplet, a plain beat or the end
+// of the voice ends there.
+template <typename Each>
+void forEachTuplet(const Voice& voice, Each each) {
     TupletGroupCloser closer;
     Tuplet open;
     Fraction start; // of the open group
     Fraction at;
     const auto endSpan = [&] {
-        if (!open.isNone() && start < at) {
-            spans.push_back({.start = start, .end = at});
-        }
+        const TupletSpan span{.start = start, .end = at};
         start = at;
+        return open.isNone() || !(span.start < span.end) || each(span);
     };
     for (const Beat& beat : voice.beats) {
         if (const Tuplet tuplet = beat.duration.tuplet(); tuplet != open) {
-            endSpan();
+            if (!endSpan()) {
+                return;
+            }
             closer.reset();
             open = tuplet;
         }
         at += beat.duration.length();
-        if (!open.isNone() && closer.add(beat.duration)) {
-            endSpan();
-        } else if (open.isNone()) {
+        if (open.isNone()) {
             start = at;
+        } else if (closer.add(beat.duration) && !endSpan()) {
+            return;
         }
     }
-    endSpan();
+    (void)endSpan();
+}
+
+// The tuplet groups of a voice in order.
+std::vector<TupletSpan> tupletSpans(const Voice& voice) {
+    std::vector<TupletSpan> spans;
+    forEachTuplet(voice, [&spans](const TupletSpan& span) {
+        spans.push_back(span);
+        return true;
+    });
     return spans;
 }
 
-// Where `offset` into a measure `length` long is played under `feel` in a
-// voice whose tuplets are `tuplets`: evenly along the one that holds it.
-Fraction playedAmong(std::span<const TupletSpan> tuplets, TripletFeel feel, const Fraction& offset,
-                     const Fraction& length) {
-    const auto held = std::ranges::find_if(
-        tuplets, [&offset](const TupletSpan& span) { return span.holds(offset); });
-    if (held == tuplets.end()) {
+// Where `offset` into a measure `length` long is played under `feel`: evenly
+// along the tuplet `held` that holds it, if one does.
+Fraction playedIn(const TupletSpan* held, TripletFeel feel, const Fraction& offset,
+                  const Fraction& length) {
+    if (held == nullptr) {
         return swung(feel, offset, length);
     }
     const Fraction from = swung(feel, held->start, length);
     const Fraction to = swung(feel, held->end, length);
     return from + (offset - held->start) / (held->end - held->start) * (to - from);
+}
+
+// The same in a voice whose tuplets are `tuplets`.
+Fraction playedAmong(std::span<const TupletSpan> tuplets, TripletFeel feel, const Fraction& offset,
+                     const Fraction& length) {
+    const auto held = std::ranges::find_if(
+        tuplets, [&offset](const TupletSpan& span) { return span.holds(offset); });
+    return playedIn(held == tuplets.end() ? nullptr : &*held, feel, offset, length);
 }
 
 // A note of the previous beat that a tie can continue.
@@ -395,7 +413,19 @@ Fraction playedOffset(const Song& song, const SoundingNote& note, std::size_t me
     const Fraction length = header.timeSignature.measureLength();
     const Staff& staff = song.track(note.track).staff(note.staff);
     const Voice& voice = staff.measure(repeatSource(song, staff, measure)).voices.at(note.voice);
-    return playedAmong(tupletSpans(voice), header.tripletFeel, offset, length);
+    // Asked twice for every note of a swung song, so nothing is listed: most
+    // voices have no tuplet, and the others are read as far as the place.
+    std::optional<TupletSpan> held;
+    if (std::ranges::any_of(voice.beats,
+                            [](const Beat& beat) { return !beat.duration.tuplet().isNone(); })) {
+        forEachTuplet(voice, [&held, &offset](const TupletSpan& span) {
+            if (span.holds(offset)) {
+                held = span;
+            }
+            return span.end < offset;
+        });
+    }
+    return playedIn(held ? &*held : nullptr, header.tripletFeel, offset, length);
 }
 
 std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure) {

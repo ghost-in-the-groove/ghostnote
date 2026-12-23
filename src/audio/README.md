@@ -232,8 +232,10 @@ Five targets with different rules:
   and the app: duplicate paths read once, the last layer that claims a track
   plays it. A program opens them through one `BankLoader` (`bank_loader.hpp`,
   ADR-0481): each file read once while anyone plays it, a reading no one waits
-  for stopped, all of them within one budget of memory. Palm mutes, dead notes,
-  harmonics, taps, slaps and pops (`techniqueOf()` a note's strike)
+  for stopped, all of them within one budget of memory, in which `keep()` holds
+  those an open song may play again until one asked for needs the room. Palm
+  mutes, dead notes, harmonics, taps, slaps and pops (`techniqueOf()` a note's
+  strike)
   play on the library's own keyswitch or controller for them, found by name
   (`techniques()`, ADR-0068); without one the first three are imitated and
   the others play plain. Hammer-ons and pull-offs

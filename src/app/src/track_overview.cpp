@@ -5,9 +5,14 @@
 #include <ghostnote/core/song.hpp>
 
 #include <QPainter>
+#include <QQuickWindow>
+#include <QSGNode>
+#include <QSGRectangleNode>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <optional>
 #include <ranges>
 
 namespace ghostnote::app {
@@ -67,6 +72,7 @@ void TrackOverview::refresh() {
 }
 
 void TrackOverview::paint(QPainter* painter) {
+    ++paints_;
     if (!axis_ || rowHeight_ < 12 || height() <= 0) {
         return;
     }
@@ -77,29 +83,7 @@ void TrackOverview::paint(QPainter* painter) {
     for (Range& range : ranges_) {
         range.shadedTo = 0;
     }
-    // Only the visible passes, including repeated measures. The playhead
-    // remains a separate item, so it never invalidates the note drawing.
-    if (currentMeasure_ >= 0) {
-        for (const auto& pass : time->measuresInView()) {
-            if (pass.measure == static_cast<std::size_t>(currentMeasure_)) {
-                const double x = std::max(0.0, time->x(pass.start));
-                painter->fillRect(QRectF(x, 0, std::min(width(), time->x(pass.end)) - x, height()),
-                                  highlight_);
-            }
-        }
-    }
     const auto measures = time->sequence().measures();
-    if (selectedFrom_ >= 0 && selectedTo_ >= selectedFrom_) {
-        auto first = std::lower_bound(measures.begin(), measures.end(), time->from(),
-                                      [](const auto& m, double start) { return m.end < start; });
-        for (; first != measures.end() && first->start < time->to(); ++first) {
-            const auto m = static_cast<int>(first->measure);
-            if (m >= selectedFrom_ && m <= selectedTo_) {
-                const double x = time->x(first->start);
-                painter->fillRect(QRectF(x, 0, time->x(first->end) - x, height()), rangeTint_);
-            }
-        }
-    }
     const auto& notes = time->sequence().notes();
     auto it =
         std::ranges::lower_bound(notes, time->from() - longest_, {}, &audio::PlayedNote::start);
@@ -142,6 +126,77 @@ void TrackOverview::paint(QPainter* painter) {
                                  std::max(1.0, right - x - 1), thickness),
                           hue);
     }
+}
+
+TrackWashes::TrackWashes(QQuickItem* parent) : QQuickItem(parent) {
+    setFlag(ItemHasContents, true);
+    connect(this, &TrackWashes::displayChanged, this, &QQuickItem::update);
+    connect(this, &QQuickItem::widthChanged, this, &QQuickItem::update);
+    connect(this, &QQuickItem::heightChanged, this, &QQuickItem::update);
+}
+
+void TrackWashes::setAxis(TimeAxis* axis) {
+    if (axis == axis_) {
+        return;
+    }
+    if (axis_) {
+        disconnect(axis_, nullptr, this, nullptr);
+    }
+    axis_ = axis;
+    if (axis_) {
+        connect(axis_, &TimeAxis::timeChanged, this, &QQuickItem::update);
+        connect(axis_, &TimeAxis::viewChanged, this, &QQuickItem::update);
+    }
+    update();
+    emit axisChanged();
+}
+
+std::vector<TrackWashes::Wash> TrackWashes::washes() const {
+    std::vector<Wash> found;
+    const auto time = axis_ ? axis_->played(width()) : std::nullopt;
+    if (!time || !time->shows()) {
+        return found;
+    }
+    const auto add = [&](int from, int to, const QColor& colour) {
+        const std::size_t first = found.size();
+        for (const audio::PlayedMeasure& pass : time->measuresInView()) {
+            const auto measure = static_cast<int>(pass.measure);
+            if (measure < from || measure > to) {
+                continue;
+            }
+            const double left = std::max(0.0, time->x(pass.start));
+            const double right = std::min(width(), time->x(pass.end));
+            if (found.size() > first && left <= found.back().area.right() + 1e-6) {
+                found.back().area.setRight(right);
+            } else {
+                found.push_back(
+                    {.area = QRectF(left, 0, right - left, height()), .colour = colour});
+            }
+        }
+    };
+    if (currentMeasure_ >= 0) {
+        add(currentMeasure_, currentMeasure_, highlight_);
+    }
+    if (selectedFrom_ >= 0) {
+        add(selectedFrom_, selectedTo_, rangeTint_);
+    }
+    return found;
+}
+
+QSGNode* TrackWashes::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
+    QSGNode* root = old != nullptr ? old : new QSGNode;
+    // A handful at most, so they are made again rather than matched.
+    while (QSGNode* child = root->firstChild()) {
+        root->removeChildNode(child);
+        delete child;
+    }
+    for (const Wash& wash : washes()) {
+        QSGRectangleNode* node = window()->createRectangleNode();
+        node->setRect(wash.area);
+        node->setColor(wash.colour);
+        root->appendChildNode(node);
+    }
+    return root;
 }
 
 } // namespace ghostnote::app

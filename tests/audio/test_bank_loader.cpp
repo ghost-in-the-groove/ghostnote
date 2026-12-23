@@ -212,3 +212,71 @@ TEST_CASE("Bank loader: all the instruments share one budget of memory", "[audio
     two = std::unexpected(std::string());
     CHECK(loader.openSfz(more).has_value());
 }
+
+TEST_CASE("Bank loader: what is kept for a song is not read again when the song comes back",
+          "[audio][sfz]") {
+    const Folder folder("ghostnote-loader-kept");
+    folder.sample("a.wav");
+    folder.sample("b.wav");
+    const auto first = folder.instrument("first", {"a.wav"});
+    const auto second = folder.instrument("second", {"b.wav"});
+    BankLoader loader;
+    int readings = 0;
+    // Plays `file` for as long as the instrument returned is held.
+    const auto play = [&](const std::filesystem::path& file) {
+        return loader.open(fileKey(file), [&](const LoadLimits& limits) {
+            ++readings;
+            return SfzBank::open(file, limits);
+        });
+    };
+    // Two songs, each kept as it plays: songs A, B, A.
+    const int songs[2] = {};
+    for (const int song : {0, 1, 0}) {
+        const auto played = play(song == 0 ? first : second);
+        REQUIRE(played.has_value());
+        loader.keep(&songs[song], {*played});
+    }
+    CHECK(readings == 2);
+    CHECK(loader.memory().used() == 2 * kSampleBytes);
+
+    // A song closed gives its own back; the other's stays.
+    loader.keep(&songs[0], {});
+    CHECK(loader.memory().used() == kSampleBytes);
+    CHECK(play(second).has_value());
+    CHECK(readings == 2);
+    CHECK(play(first).has_value());
+    CHECK(readings == 3);
+
+    CHECK(loader.letKeptGo());
+    CHECK_FALSE(loader.letKeptGo());
+    CHECK(loader.memory().used() == 0);
+}
+
+TEST_CASE("Bank loader: what is only kept makes room for an instrument wanted now",
+          "[audio][sfz]") {
+    const Folder folder("ghostnote-loader-room");
+    for (const char* name : {"a.wav", "b.wav", "c.wav"}) {
+        folder.sample(name);
+    }
+    BankLoader loader(2 * kSampleBytes);
+    auto two = loader.openSfz(folder.instrument("two", {"a.wav", "b.wav"}));
+    REQUIRE(two.has_value());
+    const int song = 0;
+    loader.keep(&song, {*two});
+    const auto more = folder.instrument("more", {"c.wav"});
+
+    // Still played, it stays whole and there is no room.
+    CHECK_FALSE(loader.openSfz(more).has_value());
+    CHECK(loader.memory().used() == 2 * kSampleBytes);
+
+    loader.keep(&song, {*two});
+    two = std::unexpected(std::string());
+    const auto opened = loader.openSfz(more);
+    CHECK(opened.has_value());
+    CHECK(loader.memory().used() == kSampleBytes);
+
+    // A file that does not open for another reason lets nothing go.
+    loader.keep(&song, {*opened});
+    CHECK_FALSE(loader.openSfz(folder.path / "none.sfz").has_value());
+    CHECK(loader.letKeptGo());
+}

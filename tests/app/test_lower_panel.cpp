@@ -11,14 +11,20 @@
 #include <ghostnote/io/native_format.hpp>
 
 #include "effect_chain_editor.hpp"
+#include "meter_hub.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QString>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
 #include <catch2/catch_approx.hpp>
@@ -875,6 +881,108 @@ TEST_CASE("Lower panel: an effect's lane follows it when moved, when one before 
     CHECK(placeOf() == 1);
     CHECK(lanes.height(lane) == 120);
     CHECK(nameOf().startsWith(QStringLiteral("Compressor")));
+}
+
+TEST_CASE("Lower panel: the names of a chain's parameters are listed once while its effects stay",
+          "[app][lower][effects]") {
+    using ghostnote::app::EffectChainEditor;
+    using ghostnote::app::ScoreDocument;
+
+    ghostnote::app::testing::SongToEdit edited("new");
+    ScoreDocument& score = edited.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const int track = score.caretTrack();
+
+    LowerLanes lanes;
+    lanes.syncWithDocument(&score);
+    REQUIRE(lanes.effectNameBuilds() == 1);
+
+    // Notes, caret moves and a parameter's value leave the names as they are.
+    score.typeDigit(5);
+    lanes.syncWithDocument(&score);
+    score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    lanes.syncWithDocument(&score);
+    CHECK(lanes.effectNameBuilds() == 1);
+
+    // A point drawn on one opens its lane all the same, and undo folds it.
+    const QString lane = QStringLiteral("effect:2:threshold");
+    CHECK_FALSE(lanes.isShown(lane));
+    score.setEffectPoint(track, 2, QStringLiteral("threshold"), 0, 0, 1, -30.0, false);
+    lanes.syncWithDocument(&score);
+    CHECK(lanes.isShown(lane));
+    score.undo();
+    lanes.syncWithDocument(&score);
+    CHECK_FALSE(lanes.isShown(lane));
+    CHECK(lanes.effectNameBuilds() == 1);
+
+    // Another chain has names of its own: a second compressor numbers both.
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    lanes.syncWithDocument(&score);
+    CHECK(lanes.effectNameBuilds() == 2);
+    lanes.toggleEffectLane(2, QStringLiteral("threshold"));
+    CHECK(lanes.data(lanes.index(static_cast<int>(LowerLanes::kLaneCount)), LowerLanes::NameRole)
+              .toString()
+              .startsWith(QStringLiteral("Compressor 1")));
+}
+
+TEST_CASE("Lower panel: the effects of the lanes menu are listed as it opens, not at each edit",
+          "[app][lower][effects]") {
+    using ghostnote::app::EffectChainEditor;
+    using ghostnote::app::ScoreDocument;
+
+    ghostnote::app::testing::SongToEdit edited("new");
+    ScoreDocument& score = edited.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    LowerLanes lanes;
+    lanes.syncWithDocument(&score);
+    ghostnote::app::MeterHub meters;
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(900, 400);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LowerPanel");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties(
+        {{QStringLiteral("activeTab"), QStringLiteral("piano-roll")},
+         {QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("lanes"), QVariant::fromValue(&lanes)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 300}}));
+    auto* panel = qobject_cast<QQuickItem*>(made.get());
+    REQUIRE(panel != nullptr);
+    panel->setParentItem(window.contentItem());
+    window.show();
+    QCoreApplication::processEvents();
+
+    score.typeDigit(5);
+    REQUIRE(edited.laidOut());
+    score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    QCoreApplication::processEvents();
+    CHECK(score.effectListBuilds() == 0);
+
+    auto* menu = panel->findChild<QObject*>(QStringLiteral("lowerLanesMenu"));
+    REQUIRE(menu != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menu, "open"));
+    CHECK(score.effectListBuilds() == 1);
+    CHECK(menu->property("trackEffects").toList().size() == 1);
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+
+    // Opened again, it lists the chain of now.
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    QCoreApplication::processEvents();
+    CHECK(score.effectListBuilds() == 1);
+    REQUIRE(QMetaObject::invokeMethod(menu, "open"));
+    CHECK(score.effectListBuilds() == 2);
+    CHECK(menu->property("trackEffects").toList().size() == 2);
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
 }
 
 TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier",

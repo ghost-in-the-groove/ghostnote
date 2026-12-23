@@ -7,8 +7,10 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QList>
 #include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -16,6 +18,8 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -53,6 +57,18 @@ public slots:
 private:
     QQuickItem* view_;
     int requests_ = 0;
+};
+
+// Counts a signal of an item QML declares.
+class Count : public QObject {
+    Q_OBJECT
+public:
+    [[nodiscard]] int times() const { return times_; }
+public slots:
+    void add() { ++times_; }
+
+private:
+    int times_ = 0;
 };
 
 void shown(QQuickItem* item, const char* name, QList<QQuickItem*>& found) {
@@ -209,6 +225,112 @@ TEST_CASE("Score view: voice gap bars clear the tempo and the next system", "[ap
                 CHECK(diameter == 0.0);
             }
         }
+    }
+}
+
+TEST_CASE("Score view: the mark of a short voice stays while an edit leaves one gap",
+          "[app][viewport][gap]") {
+    Viewport v(QSizeF(1050.0, 1400.0));
+    auto& score = v.document;
+    const auto marks = [&v] {
+        QList<QQuickItem*> found;
+        shown(v.view, "gapMark", found);
+        return found;
+    };
+    const auto settled = [&] {
+        return !score.busy() && !v.settling();
+    };
+    score.setInputValue(4);
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return settled() && marks().size() == 1; }));
+    const QPointer<QQuickItem> mark = marks().front();
+    const auto left = [&mark] {
+        return mark->property("mark").toMap().value(QStringLiteral("remaining")).toString();
+    };
+    CHECK(left() == QStringLiteral("3/4"));
+
+    // A beat more: the same item, over the gap of now.
+    score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    score.typeDigit(7);
+    REQUIRE(settle(settled));
+    REQUIRE(marks().size() == 1);
+    CHECK(marks().front() == mark.data());
+    REQUIRE(mark);
+    CHECK(left() == QStringLiteral("1/2"));
+
+    // A second short measure adds its own and leaves the first; with both
+    // filled there is none, and undo brings them back.
+    score.caretToMeasure(1);
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return settled() && marks().size() == 2; }));
+    CHECK(marks().contains(mark.data()));
+    score.caretToMeasure(0);
+    score.extendSelection(1);
+    score.fillWithRests();
+    REQUIRE(settle([&] { return settled() && marks().isEmpty(); }));
+    score.undo();
+    REQUIRE(settle([&] { return settled() && marks().size() == 2; }));
+}
+
+TEST_CASE("Score view: the measure numbers of a page an edit left alone are not read again",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 1400.0), 160);
+    auto& score = v.document;
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    REQUIRE(score.pageCount() >= 2);
+    const auto rows = [&v] {
+        QList<QQuickItem*> found;
+        shown(v.view, "measureNumberRow", found);
+        return found;
+    };
+    const auto firstOf = [](const QQuickItem* row) {
+        const QVariantList places = row->property("places").toList();
+        return places.isEmpty() ? -1
+                                : places.front().toMap().value(QStringLiteral("measure")).toInt();
+    };
+    const auto rowFrom = [&](int measure) -> QQuickItem* {
+        for (QQuickItem* row : rows()) {
+            if (firstOf(row) == measure) {
+                return row;
+            }
+        }
+        return nullptr;
+    };
+    REQUIRE(settle([&] { return rowFrom(v.measureOf(0, 0)) && rowFrom(v.measureOf(1, 0)); }));
+    QQuickItem* first = rowFrom(v.measureOf(0, 0));
+    QQuickItem* second = rowFrom(v.measureOf(1, 0));
+    Count ofFirst;
+    Count ofSecond;
+    QObject::connect(first, SIGNAL(placesChanged()), &ofFirst, SLOT(add()));
+    QObject::connect(second, SIGNAL(placesChanged()), &ofSecond, SLOT(add()));
+
+    // Another fret in the place of the first: no measure moves.
+    const auto page = score.page(1);
+    const QList<int> before = score.pageRevisions();
+    score.endTyping();
+    score.typeDigit(7);
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    REQUIRE(score.page(1) == page); // handed back as it was
+    CHECK(score.pageRevisions().at(0) != before.at(0));
+    CHECK(score.pageRevisions().at(1) == before.at(1));
+    CHECK(ofFirst.times() >= 1);
+    CHECK(ofSecond.times() == 0);
+
+    // A page that changes tells its numbers of now, and of undo.
+    score.insertMeasure(false);
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    CHECK(firstOf(second) == v.measureOf(1, 0));
+    score.undo();
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    CHECK(firstOf(second) == v.measureOf(1, 0));
+
+    // No page of another document has the number of one of this.
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !other.busy() && other.pageCount() > 0; }));
+    for (const int revision : other.pageRevisions()) {
+        CHECK_FALSE(score.pageRevisions().contains(revision));
     }
 }
 

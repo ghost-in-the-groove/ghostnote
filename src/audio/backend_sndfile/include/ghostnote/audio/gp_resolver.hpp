@@ -36,6 +36,9 @@ struct GpRoute {
 struct GpResolution {
     std::shared_ptr<const SoundBank> bank;
     std::vector<GpRoute> routes;
+    /// The instruments the routes play, each once: what to keep for the song
+    /// while it is not the one playing (BankLoader::keep()).
+    std::vector<std::shared_ptr<const SfzBank>> instruments{};
     std::size_t sampleBytes = 0;
 };
 /// Prepare immutable routes on the loading worker. A missing resource keeps

@@ -17,9 +17,15 @@ counted them together. Sampled libraries (ADR-0473) are larger and more.
 - **A program opens its instruments through one `BankLoader`**: the app has one
   for its life, a CLI command one for its run. It knows an instrument by its
   files, their size and time, and how they are read.
-- **Read once while anyone plays it.** The loader keeps no instrument alive: it
-  remembers those that are. Threads that ask for one being read wait for that
-  reading.
+- **Read once while anyone plays it.** The loader by itself keeps no instrument
+  alive: it remembers those that are. Threads that ask for one being read wait
+  for that reading.
+- **What an open song may play again is kept, in memory no one else wants**
+  (`keep()`): the app keeps the Guitar Pro sounds of every song open in a tab,
+  from the first time it plays until its tab closes or the automatic sounds are
+  turned off, so that going back to it decodes nothing. They count in the
+  budget. When an instrument asked for does not fit beside them, all that is
+  kept goes and the instrument is read again.
 - **A reading stops when no one waits for it.** Each asker brings a flag it can
   raise; the reader looks before each sample file, on every core.
 - **One budget, 2 GiB (`kSampleMemory`)**, for all the instruments of a loader,

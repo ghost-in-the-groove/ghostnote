@@ -147,6 +147,7 @@ class ScoreDocument : public QObject {
                    secondDigitTimeChanged)
     Q_PROPERTY(bool showsStrips READ showsStrips NOTIFY layoutChanged)
     Q_PROPERTY(QList<qreal> pageTops READ pageTops NOTIFY layoutChanged)
+    Q_PROPERTY(QList<int> pageRevisions READ pageRevisions NOTIFY layoutChanged)
     Q_PROPERTY(double staffSpace READ staffSpace NOTIFY layoutChanged)
     Q_PROPERTY(int layoutIssueCount READ layoutIssueCount NOTIFY layoutIssuesChanged)
     /// How many voices of the tracks shown do not fill their measure, short
@@ -405,6 +406,11 @@ public:
     /// Where each page (or strip) starts, in staff spaces from the top of the
     /// first, stacked without gaps, and where the last one ends.
     [[nodiscard]] QList<qreal> pageTops() const { return pageTops_; }
+    /// A number from 1 on for each page: another once a layout changes the
+    /// page, the same while layouts hand it back as it was, and never that of
+    /// another page or another document. What is read off page() alone and
+    /// needs reading again only then follows it.
+    [[nodiscard]] QList<int> pageRevisions() const { return pageRevisions_; }
     /// Millimetres per staff space on paper: smaller as more staves are shown
     /// at once, so that two systems fit a page (ADR-0171). It follows the
     /// layout; pageSize() is in these staff spaces.
@@ -935,7 +941,10 @@ public:
     /// Effect chains and automatable parameter descriptors for `track`,
     /// marking active vs inactive repeated groups and existing automation;
     /// each effect's `effectIndex` (its place now) and `effectId` (ADR-0415).
+    /// A menu's list: a map for each parameter, so not for every edit.
     Q_INVOKABLE [[nodiscard]] QVariantList trackEffectParameters(int track) const;
+    /// How many times trackEffectParameters() listed a track so far.
+    [[nodiscard]] int effectListBuilds() const noexcept { return effectListBuilds_; }
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
     Q_INVOKABLE void setCaretTrack(int track);
@@ -1583,6 +1592,7 @@ private:
     mutable int tracksOfTrack_ = 0;
     mutable std::vector<std::size_t> tracksOfHidden_;
     mutable int trackListBuilds_ = 0;        ///< trackListBuilds()
+    mutable int effectListBuilds_ = 0;       ///< effectListBuilds()
     std::optional<core::Document> document_; ///< the song being edited
     std::shared_ptr<const notation::SharedPages> pages_;
     /// The bands of each of pages_ cut so far (bands()).
@@ -1652,6 +1662,7 @@ private:
     notation::SymbolDrawings drawings_;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;
+    QList<int> pageRevisions_;
     bool hasTablature_ = false;
     double staffSpace_ = 1.75; ///< of the pages shown
     int layoutsKept_ = 0;

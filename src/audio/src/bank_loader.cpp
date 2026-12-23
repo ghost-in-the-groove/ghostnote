@@ -17,6 +17,7 @@ bool SampleBudget::take(std::size_t bytes) noexcept {
     std::size_t used = used_.load();
     do {
         if (bytes > limit_ || used > limit_ - bytes) {
+            ++refused_;
             return false;
         }
     } while (!used_.compare_exchange_weak(used, used + bytes));
@@ -116,12 +117,19 @@ OpenedBank BankLoader::open(const std::string& key, const Read& read, const Stop
     opening_.insert_or_assign(key, opening); // in place of an abandoned one
     lock.unlock();
 
-    OpenedBank result = std::unexpected(std::string());
-    try {
-        result =
-            read({.memory = memory_, .stopped = [this, &opening] { return abandoned(*opening); }});
-    } catch (const std::exception& error) {
-        result = std::unexpected(std::string(error.what()));
+    const auto attempt = [&]() -> OpenedBank {
+        try {
+            return read(
+                {.memory = memory_, .stopped = [this, &opening] { return abandoned(*opening); }});
+        } catch (const std::exception& error) {
+            return std::unexpected(std::string(error.what()));
+        }
+    };
+    const std::size_t refused = memory_->refused();
+    OpenedBank result = attempt();
+    // What is only kept makes room for what is wanted now.
+    if (!result && memory_->refused() != refused && letKeptGo()) {
+        result = attempt();
     }
 
     lock.lock();
@@ -148,6 +156,26 @@ void BankLoader::forget(const std::filesystem::path& file) {
     const std::string name = nameOf(file);
     const std::scoped_lock lock(mutex_);
     std::erase_if(open_, [&name](const auto& entry) { return entry.first.contains(name); });
+}
+
+void BankLoader::keep(const void* owner, std::vector<std::shared_ptr<const SfzBank>> banks) {
+    // Those kept before go as `banks` does, once the lock is let go.
+    const std::scoped_lock lock(mutex_);
+    if (banks.empty()) {
+        if (const auto found = kept_.find(owner); found != kept_.end()) {
+            banks.swap(found->second);
+            kept_.erase(found);
+        }
+    } else {
+        kept_[owner].swap(banks);
+    }
+}
+
+bool BankLoader::letKeptGo() {
+    decltype(kept_) gone; // outlives the lock
+    const std::scoped_lock lock(mutex_);
+    gone.swap(kept_);
+    return !gone.empty();
 }
 
 std::string fileKey(const std::filesystem::path& file) {

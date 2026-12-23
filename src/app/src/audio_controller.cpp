@@ -1876,6 +1876,9 @@ void AudioController::refreshGpSounds() {
     using namespace ghostnote::audio;
     const auto song = document_ ? document_->song() : nullptr;
     if (!autoGp_ || !song) {
+        if (!autoGp_) {
+            loader_->letKeptGo();
+        }
         gpLane_.drop();
         gpBank_.reset();
         gpReport_.clear();
@@ -1901,6 +1904,7 @@ void AudioController::refreshGpSounds() {
         },
         [this](const std::shared_ptr<const GpResolution>& result) {
             gpBank_ = result->bank;
+            keepGpSounds(*result);
             QStringList lines;
             for (const auto& route : result->routes) {
                 if (lines.size() >= 12) {
@@ -1920,6 +1924,27 @@ void AudioController::refreshGpSounds() {
         [this](const std::exception_ptr& failure) {
             setErrorMessage(ghostnote::app::workerError(failure));
         });
+}
+
+std::size_t AudioController::sampleBytes() const {
+    return loader_->memory().used();
+}
+
+// The instruments of the song shown stay decoded while it is open, whichever
+// song plays, as far as the loader's memory goes.
+void AudioController::keepGpSounds(const ghostnote::audio::GpResolution& result) {
+    const QObject* song = document_;
+    if (song == nullptr) {
+        return;
+    }
+    loader_->keep(song, result.instruments);
+    if (std::ranges::find(gpKeptFor_, song) == gpKeptFor_.end()) {
+        gpKeptFor_.push_back(song);
+        connect(song, &QObject::destroyed, &gpKeeper_, [this, song] {
+            std::erase(gpKeptFor_, song);
+            loader_->keep(song, {});
+        });
+    }
 }
 
 void AudioController::restoreSound() {

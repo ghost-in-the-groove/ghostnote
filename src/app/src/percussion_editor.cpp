@@ -7,8 +7,13 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <exception>
 #include <string_view>
+#include <utility>
+#include <vector>
+
 namespace ghostnote::app {
 namespace {
 // The catalogue lives in core. Mark its literals for lupdate without a runtime lookup table.
@@ -140,6 +145,7 @@ void PercussionEditor::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
+    shape_.reset(); // another song: told again whatever it holds
     if (document) {
         connect(document, &ScoreDocument::songChanged, this, &PercussionEditor::refresh);
         connect(document, &ScoreDocument::caretChanged, this, &PercussionEditor::refreshCaret);
@@ -173,84 +179,115 @@ void PercussionEditor::refreshCaret() {
     lightHits();
 }
 void PercussionEditor::refresh() {
-    groups_.clear();
-    sources_.clear();
-    strokes_.clear();
+    static const std::vector<core::DrumSource> kNoSources;
     track_ = document_ ? document_->caretTrack() : -1;
-    const auto* current = track();
-    if (current) {
-        const auto& usage = index_.update(*current);
-        const auto& kit = current->instrument().kit;
-        brushes_ = kit && kit->brushes;
-        padsFirst_ = usage.pads && !usage.kit;
-        for (std::size_t i = 0; i < core::kDrumGroups; ++i) {
-            const auto level = kit ? kit->levels[i] : core::DrumLevel{};
-            if (!usage.hits[i] && level == core::DrumLevel{}) {
-                continue;
-            }
-            QStringList voices;
-            for (std::size_t v = 0; v < usage.voices[i].size(); ++v) {
-                if (usage.voices[i][v]) {
-                    voices.append(QString::number(static_cast<int>(v + 1)));
-                }
-            }
-            groups_.append(
-                QVariantMap{{QStringLiteral("group"), static_cast<int>(i)},
-                            {QStringLiteral("name"), groupName(static_cast<core::DrumGroup>(i))},
-                            {QStringLiteral("hits"), static_cast<int>(usage.hits[i])},
-                            {QStringLiteral("voices"), voices.join(QStringLiteral(", "))},
-                            {QStringLiteral("measures"), static_cast<int>(usage.measures[i])},
-                            {QStringLiteral("volume"), level.volume},
-                            {QStringLiteral("pan"), level.pan},
-                            {QStringLiteral("mute"), level.mute},
-                            {QStringLiteral("solo"), level.solo}});
-        }
-        std::array<QString, 128> origins{};
-        if (kit) {
-            for (const auto& item : kit->sources) {
-                if (!core::isMidi(item.id)) {
-                    continue;
-                }
-                const QString description =
-                    QString::fromStdString(item.piece + " " + item.technique).simplified();
-                sources_.append(
-                    QVariantMap{{QStringLiteral("number"), static_cast<int>(sources_.size() + 1)},
-                                {QStringLiteral("title"), QStringLiteral("%1 · %2 · MIDI %3")
-                                                              .arg(sources_.size() + 1)
-                                                              .arg(description)
-                                                              .arg(item.midi)},
-                                {QStringLiteral("code"), item.id},
-                                {QStringLiteral("line"), item.line}});
-                auto& source = origins[static_cast<std::size_t>(item.id)];
-                if (!source.isEmpty()) {
-                    source += QStringLiteral(" / ");
-                }
-                source +=
-                    description.isEmpty() ? QStringLiteral("MIDI %1").arg(item.midi) : description;
-            }
-        }
-        for (int id = 0; id <= 127; ++id) {
-            const auto index = static_cast<std::size_t>(id);
-            const auto info = core::drumSound(id);
-            if (!usage.used[index] && info.name == "Unmapped" && origins[index].isEmpty()) {
-                continue;
-            }
-            strokes_.append(QVariantMap{{QStringLiteral("code"), id},
-                                        {QStringLiteral("name"), label(id)},
-                                        {QStringLiteral("source"), origins[index]},
-                                        {QStringLiteral("used"), usage.used[index] != 0},
-                                        {QStringLiteral("family"), groupName(info.group)},
-                                        {QStringLiteral("group"), static_cast<int>(info.group)},
-                                        {QStringLiteral("piece"), info.piece},
-                                        {QStringLiteral("midi"), info.output}});
-        }
+    Shape shape;
+    const core::DrumUsage none{};
+    const core::DrumUsage* usage = &none;
+    const core::DrumKit* kit = nullptr;
+    if (const auto* current = track()) {
+        usage = &index_.update(*current);
+        const auto& own = current->instrument().kit;
+        kit = own ? &*own : nullptr;
+        shape.track = track_;
+        shape.brushes = kit != nullptr && kit->brushes;
+        shape.padsFirst = usage->pads && !usage->kit;
+        std::ranges::transform(usage->used, shape.used.begin(),
+                               [](std::size_t hits) { return hits != 0; });
     } else {
         index_ = {};
-        brushes_ = false;
-        padsFirst_ = false;
     }
-    emit kitChanged();
+    // The strokes to choose from are told again only when they are others: the
+    // panel makes an item for each.
+    const auto& sources = kit != nullptr ? kit->sources : kNoSources;
+    const bool moved = shape_ != shape || kitSources_ != sources;
+    if (moved) {
+        shape_ = shape;
+        kitSources_ = sources;
+        listKit();
+    }
+    listGroups(*usage, kit);
+    if (moved) {
+        emit kitChanged();
+    }
     refreshCaret();
+}
+void PercussionEditor::listGroups(const core::DrumUsage& usage, const core::DrumKit* kit) {
+    QVariantList groups;
+    QStringList families;
+    for (std::size_t i = 0; i < core::kDrumGroups; ++i) {
+        const auto level = kit != nullptr ? kit->levels[i] : core::DrumLevel{};
+        if (!usage.hits[i] && level == core::DrumLevel{}) {
+            continue;
+        }
+        QStringList voices;
+        for (std::size_t v = 0; v < usage.voices[i].size(); ++v) {
+            if (usage.voices[i][v]) {
+                voices.append(QString::number(static_cast<int>(v + 1)));
+            }
+        }
+        families.append(groupName(static_cast<core::DrumGroup>(i)));
+        groups.append(QVariantMap{{QStringLiteral("group"), static_cast<int>(i)},
+                                  {QStringLiteral("name"), families.back()},
+                                  {QStringLiteral("hits"), static_cast<int>(usage.hits[i])},
+                                  {QStringLiteral("voices"), voices.join(QStringLiteral(", "))},
+                                  {QStringLiteral("measures"), static_cast<int>(usage.measures[i])},
+                                  {QStringLiteral("volume"), level.volume},
+                                  {QStringLiteral("pan"), level.pan},
+                                  {QStringLiteral("mute"), level.mute},
+                                  {QStringLiteral("solo"), level.solo}});
+    }
+    if (groups != groups_) {
+        groups_ = std::move(groups);
+        emit groupsChanged();
+    }
+    if (families != families_) {
+        families_ = std::move(families);
+        emit familiesChanged();
+    }
+}
+void PercussionEditor::listKit() {
+    sources_.clear();
+    strokes_.clear();
+    if (!shape_ || shape_->track < 0) {
+        return;
+    }
+    std::array<QString, 128> origins{};
+    for (const auto& item : kitSources_) {
+        if (!core::isMidi(item.id)) {
+            continue;
+        }
+        const QString description =
+            QString::fromStdString(item.piece + " " + item.technique).simplified();
+        sources_.append(
+            QVariantMap{{QStringLiteral("number"), static_cast<int>(sources_.size() + 1)},
+                        {QStringLiteral("title"), QStringLiteral("%1 · %2 · MIDI %3")
+                                                      .arg(sources_.size() + 1)
+                                                      .arg(description)
+                                                      .arg(item.midi)},
+                        {QStringLiteral("code"), item.id},
+                        {QStringLiteral("line"), item.line}});
+        auto& source = origins[static_cast<std::size_t>(item.id)];
+        if (!source.isEmpty()) {
+            source += QStringLiteral(" / ");
+        }
+        source += description.isEmpty() ? QStringLiteral("MIDI %1").arg(item.midi) : description;
+    }
+    for (int id = 0; id <= 127; ++id) {
+        const auto index = static_cast<std::size_t>(id);
+        const auto info = core::drumSound(id);
+        if (!shape_->used[index] && info.name == "Unmapped" && origins[index].isEmpty()) {
+            continue;
+        }
+        strokes_.append(QVariantMap{{QStringLiteral("code"), id},
+                                    {QStringLiteral("name"), label(id)},
+                                    {QStringLiteral("source"), origins[index]},
+                                    {QStringLiteral("used"), shape_->used[index]},
+                                    {QStringLiteral("family"), groupName(info.group)},
+                                    {QStringLiteral("group"), static_cast<int>(info.group)},
+                                    {QStringLiteral("piece"), info.piece},
+                                    {QStringLiteral("midi"), info.output}});
+    }
 }
 QVariantList PercussionEditor::choices() const {
     QVariantList choices;

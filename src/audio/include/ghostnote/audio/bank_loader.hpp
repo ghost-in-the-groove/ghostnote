@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace ghostnote::audio {
 
@@ -31,7 +32,8 @@ inline constexpr std::size_t kSampleMemory = std::size_t{2} << 30U;
 /// Opens the sampled instruments of a program, from any thread and reading on
 /// the caller's (and the worker pool). An instrument is read once while anyone
 /// plays it, however many ask for it and even at the same time; all of them
-/// share one budget of memory, which one that no one plays any more gives back.
+/// share one budget of memory, which one that no one plays any more gives back,
+/// unless it is kept for whoever may play it again (keep()).
 class BankLoader {
 public:
     using Read = std::function<OpenedBank(const LoadLimits&)>;
@@ -57,6 +59,14 @@ public:
     /// its samples may have changed. Those already open play on.
     void forget(const std::filesystem::path& file);
 
+    /// Keeps `banks` open for `owner`, in place of those kept for it before,
+    /// though no one plays them; none lets them go. They only fill memory no
+    /// one else wants: when an instrument asked for does not fit beside them,
+    /// all that is kept goes and the instrument is read again.
+    void keep(const void* owner, std::vector<std::shared_ptr<const SfzBank>> banks);
+    /// Lets go what is kept for every owner; whether there was any.
+    bool letKeptGo();
+
     [[nodiscard]] const SampleBudget& memory() const noexcept { return *memory_; }
 
 private:
@@ -68,6 +78,7 @@ private:
     std::condition_variable done_;
     std::map<std::string, std::weak_ptr<const SfzBank>> open_;
     std::map<std::string, std::shared_ptr<Opening>> opening_;
+    std::map<const void*, std::vector<std::shared_ptr<const SfzBank>>> kept_; ///< by owner
 };
 
 /// What an instrument read from `file` is known by: its path, size and time, so

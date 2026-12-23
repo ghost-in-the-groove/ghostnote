@@ -1040,13 +1040,64 @@ QVariantList LowerLanes::foldedLanesWithPoints() const {
     return out;
 }
 
+bool LowerLanes::readTrackEffects(std::span<const core::Effect> effects) {
+    const bool sameChain =
+        std::ranges::equal(effects, cachedTrackEffects_,
+                           [](const core::Effect& effect, const TrackEffectCache& cached) {
+                               return effect.id == cached.id && effect.kind == cached.kind;
+                           });
+    if (!sameChain) {
+        ++effectNameBuilds_;
+        std::vector<TrackEffectCache> next;
+        next.reserve(effects.size());
+        for (std::size_t e = 0; e < effects.size(); ++e) {
+            const core::Effect& effect = effects[e];
+            const auto sameKindTotal =
+                std::ranges::count(effects, effect.kind, &core::Effect::kind);
+            const QString baseTitle = formatEffectName(effect.kind);
+            TrackEffectCache cache{.id = effect.id, .kind = effect.kind, .title = baseTitle};
+            if (sameKindTotal > 1) {
+                const auto occurrence =
+                    std::ranges::count(effects.first(e), effect.kind, &core::Effect::kind) + 1;
+                cache.title = QStringLiteral("%1 %2").arg(baseTitle).arg(occurrence);
+            }
+            const std::span<const core::EffectParameter> specs =
+                core::effectParameters(effect.kind);
+            cache.params.reserve(specs.size());
+            for (std::size_t p = 0; p < specs.size(); ++p) {
+                cache.params.push_back({.name = qstring(specs[p].name),
+                                        .label = formatEffectParamName(effect.kind, p)});
+            }
+            next.push_back(std::move(cache));
+        }
+        cachedTrackEffects_ = std::move(next);
+    }
+    bool moved = !sameChain;
+    for (std::size_t e = 0; e < effects.size(); ++e) {
+        std::vector<TrackParamCache>& params = cachedTrackEffects_[e].params;
+        std::vector<bool> points(params.size(), false);
+        for (const core::EffectChange& change : effects[e].changes) {
+            if (change.parameter < points.size()) {
+                points[change.parameter] = true;
+            }
+        }
+        for (std::size_t p = 0; p < params.size(); ++p) {
+            if (params[p].hasPoints != points[p]) {
+                params[p].hasPoints = points[p];
+                moved = true;
+            }
+        }
+    }
+    return moved;
+}
+
 void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
     std::array<bool, kLaneCount> nextBuiltinPoints{};
     std::array<bool, kLaneCount> nextBuiltinContent{first(0).shown, first(1).shown, false, false,
                                                     song != nullptr &&
                                                         song->recording().has_value()};
-    std::vector<TrackEffectCache> nextTrackEffects;
-    hasSynced_ = (song != nullptr);
+    std::span<const core::Effect> effects;
+    const bool syncedBefore = std::exchange(hasSynced_, song != nullptr);
 
     if (song != nullptr && caretTrack >= 0 &&
         static_cast<std::size_t>(caretTrack) < song->trackCount()) {
@@ -1063,45 +1114,7 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
         }
         nextBuiltinContent[2] = nextBuiltinPoints[2];
         nextBuiltinContent[3] = nextBuiltinPoints[3];
-        const std::span<const core::Effect> effects = track.effects();
-        nextTrackEffects.reserve(effects.size());
-        for (std::size_t e = 0; e < effects.size(); ++e) {
-            const core::Effect& effect = effects[e];
-            const auto sameKindTotal =
-                std::ranges::count(effects, effect.kind, &core::Effect::kind);
-            int occurrence = 1;
-            if (sameKindTotal > 1) {
-                for (std::size_t prev = 0; prev < e; ++prev) {
-                    if (effects[prev].kind == effect.kind) {
-                        ++occurrence;
-                    }
-                }
-            }
-            const QString baseTitle = formatEffectName(effect.kind);
-            const QString title = sameKindTotal > 1
-                                      ? QStringLiteral("%1 %2").arg(baseTitle).arg(occurrence)
-                                      : baseTitle;
-
-            const std::span<const core::EffectParameter> specs =
-                core::effectParameters(effect.kind);
-            std::vector<bool> paramHasPoints(specs.size(), false);
-            for (const core::EffectChange& change : effect.changes) {
-                if (change.parameter < paramHasPoints.size()) {
-                    paramHasPoints[change.parameter] = true;
-                }
-            }
-
-            TrackEffectCache cache;
-            cache.id = effect.id;
-            cache.title = title;
-            cache.params.reserve(specs.size());
-            for (std::size_t p = 0; p < specs.size(); ++p) {
-                cache.params.push_back({.name = qstring(specs[p].name),
-                                        .label = formatEffectParamName(effect.kind, p),
-                                        .hasPoints = paramHasPoints[p]});
-            }
-            nextTrackEffects.push_back(std::move(cache));
-        }
+        effects = track.effects();
     }
 
     builtinHasContent_ = nextBuiltinContent;
@@ -1122,8 +1135,10 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
         }
     }
 
-    cachedTrackEffects_ = std::move(nextTrackEffects);
-    if (reconcileEffectLanes()) {
+    // The rows follow the chain and what was chosen of its lanes; a choice
+    // brings them up to date as it is made.
+    const bool chainMoved = readTrackEffects(effects);
+    if ((chainMoved || hasSynced_ != syncedBefore) && reconcileEffectLanes()) {
         anyChanged = true;
     }
     if (anyChanged) {

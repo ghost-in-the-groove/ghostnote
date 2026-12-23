@@ -1773,6 +1773,17 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             tabRhythmMoved = true;
         }
     }
+    // The pages shown until now are still held, so no new page has the address
+    // of one of them. Counted over every document, since a view may be given
+    // another one.
+    static int revisionsMade = 0;
+    QList<int> revisions;
+    revisions.reserve(static_cast<qsizetype>(layout.pages->size()));
+    for (std::size_t p = 0; p < layout.pages->size(); ++p) {
+        const bool kept = pages_ && p < pages_->size() && (*pages_)[p] == (*layout.pages)[p];
+        revisions.append(kept ? pageRevisions_.at(static_cast<qsizetype>(p)) : ++revisionsMade);
+    }
+    pageRevisions_ = std::move(revisions);
     pages_ = layout.pages;
     // A preview's song is no state of the song edited (step 0): its pages
     // follow none.
@@ -4988,6 +4999,7 @@ QVariantList ScoreDocument::trackEffectParameters(int track) const {
     if (t >= song.trackCount()) {
         return out;
     }
+    ++effectListBuilds_;
     const std::span<const core::Effect> effects = song.track(t).effects();
     out.reserve(static_cast<qsizetype>(effects.size()));
     for (std::size_t e = 0; e < effects.size(); ++e) {

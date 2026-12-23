@@ -161,6 +161,9 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
             "Kit", drums, {ghostnote::core::Staff(ghostnote::core::Clef::Percussion)}));
         auto assigned = audio::resolveGpSounds(song, scan, {}, loader);
         REQUIRE(assigned.sampleBytes == (*kit)->sampleBytes());
+        // What to keep while another song plays: the instrument, not a copy.
+        REQUIRE(assigned.instruments.size() == 1);
+        CHECK(assigned.instruments.front() == *kit);
         // The kit plays it, with what a hit it has no recording of goes to.
         const audio::SoundChoice played = assigned.bank->choose(drums);
         CHECK(played.reason == audio::SoundReason::Own);

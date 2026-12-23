@@ -3,15 +3,18 @@
 #include "audio_controller.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "track_overview.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRectF>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -110,6 +113,80 @@ TEST_CASE("Track timeline: fit every resize before the next frame and preserve m
     timeline->setWidth(580);
     CHECK(axis->property("span").toDouble() < duration);
     CHECK(scrollBar->property("size").toDouble() < 1.0);
+}
+
+TEST_CASE("Track timeline: the caret's measure and the selection move without painting the notes",
+          "[app][tracks]") {
+    using ghostnote::app::TrackOverview;
+    using ghostnote::app::TrackWashes;
+    QQmlEngine engine;
+    ghostnote::app::ScoreDocument score;
+    const auto turnUntil = [](const auto& done, int most) {
+        QElapsedTimer clock;
+        clock.start();
+        while (!done() && clock.elapsed() < most) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
+        return done();
+    };
+    const auto never = [] {
+        return false;
+    };
+    score.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(turnUntil([&] { return score.sequence() != nullptr && !score.busy(); }, 30000));
+    QQuickWindow window;
+    window.resize(640, 180);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TrackTimeline");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("width"), 640},
+         {QStringLiteral("height"), 180},
+         {QStringLiteral("position"), 0},
+         {QStringLiteral("speed"), 1},
+         {QStringLiteral("playing"), false},
+         {QStringLiteral("rowHeight"), 64},
+         {QStringLiteral("scroll"), 0},
+         {QStringLiteral("header"), 28},
+         {QStringLiteral("count"), 1}}));
+    auto* timeline = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(timeline);
+    timeline->setParentItem(window.contentItem());
+    window.show();
+    auto* notes =
+        qobject_cast<TrackOverview*>(findItem(timeline, QStringLiteral("tracksOverview")));
+    auto* washes = qobject_cast<TrackWashes*>(findItem(timeline, QStringLiteral("tracksWashes")));
+    REQUIRE(notes);
+    REQUIRE(washes);
+    REQUIRE(turnUntil([&] { return notes->paints() > 0; }, 5000));
+    turnUntil(never, 100);
+    const int painted = notes->paints();
+
+    // The caret's measure, the fourth of eight as long, over every track.
+    score.caretToMeasure(3);
+    REQUIRE(washes->washes().size() == 1);
+    const QRectF fourth = washes->washes().front().area;
+    CHECK(std::abs(fourth.left() - 3 * fourth.width()) < 0.01);
+    CHECK(fourth.height() == washes->height());
+
+    // The selection, as one stretch over it.
+    score.extendSelection(2);
+    REQUIRE(washes->washes().size() == 2);
+    const QRectF range = washes->washes().back().area;
+    CHECK(std::abs(range.left() - fourth.left()) < 0.01);
+    CHECK(std::abs(range.width() - 3 * fourth.width()) < 0.01);
+    CHECK(washes->washes().front().area.left() > fourth.left());
+    turnUntil(never, 100);
+    CHECK(notes->paints() == painted);
+
+    score.clearSelection();
+    CHECK(washes->washes().size() == 1);
+
+    // A note is painted.
+    score.typeDigit(5);
+    CHECK(turnUntil([&] { return notes->paints() > painted; }, 5000));
 }
 
 TEST_CASE(

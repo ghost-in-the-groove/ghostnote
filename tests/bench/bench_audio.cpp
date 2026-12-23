@@ -145,6 +145,32 @@ TEST_CASE("sequencer benchmarks", "[benchmark][audio]") {
     };
 }
 
+// The same song swung (ADR-0104): where each note is played is asked for its
+// voice, first with no tuplet anywhere and then with a triplet in every voice.
+TEST_CASE("sequencer benchmarks of a swung song", "[benchmark][audio][feel]") {
+    using namespace ghostnote::core;
+    Song song = ghostnote::bench::largeSong();
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        song.measureHeader(m).tripletFeel = TripletFeel::Eighth;
+    }
+    BENCHMARK("sequence the large song with a triplet feel") {
+        return ghostnote::audio::Sequence(song).eventCount();
+    };
+    const Duration third(NoteValue::Eighth, 0, Tuplet(3, 2));
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            auto& beats = song.track(t).staff(0).measure(m).voices[0].beats;
+            beats[2].duration = third;
+            beats[3].duration = third;
+            Beat last = beats[3];
+            beats.insert(beats.begin() + 4, std::move(last));
+        }
+    }
+    BENCHMARK("sequence the large song with a triplet feel and a triplet in every measure") {
+        return ghostnote::audio::Sequence(song).eventCount();
+    };
+}
+
 // Not a timing: what a sequence of the large song holds, so that a change to a
 // played note's size shows up next to the model's (python scripts/ghostnote.py
 // bench -- "[memory]"; ADR-0211).

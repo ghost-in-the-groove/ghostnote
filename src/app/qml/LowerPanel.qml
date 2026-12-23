@@ -115,13 +115,6 @@ Rectangle {
     property int notesGridDen: 0
     property var notesLaneItem: null
     property var recordingLaneItem: null
-    property int syncTick: 0
-    readonly property var trackEffects: {
-        const _ = root.syncTick;
-        return root.document && root.document.caretTrack >= 0
-               ? root.document.trackEffectParameters(root.document.caretTrack)
-               : [];
-    }
 
     readonly property var instrumentOpts: {
         const raw = root.lanes ? root.lanes.instrumentOptions : "";
@@ -168,12 +161,6 @@ Rectangle {
         if (next.left)
             tokens.push("left=1");
         root.lanes.instrumentOptions = tokens.join(";");
-    }
-
-    function syncLanes() {
-        if (root.lanes)
-            root.lanes.syncWithDocument(root.document);
-        root.syncTick += 1;
     }
 
     function currentSongFolder(): string {
@@ -237,29 +224,15 @@ Rectangle {
             masterPopup.close();
         }
     }
-    onDocumentChanged: syncLanes()
-    onLanesChanged: syncLanes()
     onRecordingControllerChanged: syncRecordingBinding()
     onRecordingLaneItemChanged: syncRecordingBinding()
     Component.onCompleted: {
         focusCaret();
-        syncLanes();
         syncRecordingBinding();
     }
     Component.onDestruction: {
         if (root.recordingController)
             root.recordingController.bindLaneView(null);
-    }
-
-    Connections {
-        target: root.document
-
-        function onSongChanged() {
-            root.syncLanes();
-        }
-        function onCaretChanged() {
-            root.syncLanes();
-        }
     }
 
     color: Theme.bar
@@ -1624,15 +1597,18 @@ Rectangle {
 
         AppMenu {
             id: lanesMenu
+            objectName: "lowerLanesMenu"
             previewTitle: root.effectsTrackName
             previewIcon: Icons.trackList
 
-            property bool wanted: false
+            // The effects of the caret's track, with a map for each of their
+            // parameters: listed as the menu opens, not at every edit.
+            property var trackEffects: []
 
             onAboutToShow: {
-                if (!wanted)
-                    wanted = true;
-                root.syncLanes();
+                trackEffects = root.document && root.document.caretTrack >= 0
+                               ? root.document.trackEffectParameters(root.document.caretTrack)
+                               : [];
                 fitWidth();
             }
 
@@ -1665,10 +1641,10 @@ Rectangle {
                 previewIcon: Icons.tuning
 
                 title: qsTr("Effect parameters")
-                enabled: root.trackEffects.length > 0
+                enabled: lanesMenu.trackEffects.length > 0
 
                 Instantiator {
-                    model: lanesMenu.wanted ? root.trackEffects : []
+                    model: lanesMenu.trackEffects
 
                     delegate: AppMenu {
                         id: fxMenu

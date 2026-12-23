@@ -205,6 +205,10 @@ public:
     /// the next start when rememberSound is on.
     Q_INVOKABLE void setOutputDevice(const QString& type, const QString& name);
 
+    /// The memory the samples of the instruments take, played or kept for the
+    /// songs open in other tabs.
+    [[nodiscard]] std::size_t sampleBytes() const;
+
     /// Plays the score, or pauses it. The first time, the device opens first,
     /// on a worker, and playback starts once it has. The song's sounds are
     /// made on a worker too, the first time and for another song: playback
@@ -593,6 +597,7 @@ private:
     void setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     [[nodiscard]] std::shared_ptr<const ghostnote::audio::SoundBank> chosenBank() const;
+    void keepGpSounds(const ghostnote::audio::GpResolution& result);
     void useSoundBank();
     void recordingAttachmentChanged();
     void recordingSyncPointsChanged();
@@ -714,6 +719,11 @@ private:
         this, [this] { tellLoading(); }};
     QString gpReport_;
     std::shared_ptr<const ghostnote::audio::SoundBank> gpBank_;
+    /// The songs open whose Guitar Pro sounds the loader keeps, so that going
+    /// back to one decodes nothing. Theirs go when the song is closed, which
+    /// `gpKeeper_` hears of whichever song plays.
+    std::vector<const QObject*> gpKeptFor_;
+    QObject gpKeeper_;
     bool rememberSound_ = false;
     QString audioFormat_ = QStringLiteral("wav16");
     QString errorMessage_;

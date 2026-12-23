@@ -1467,7 +1467,14 @@ Item {
                     id: sheetContent
 
                     Item {
+                        id: content
+
                         readonly property alias rows: bands
+                        /// Moves when a layout changes this page, and stays
+                        /// when it hands it back as it was: what is read off
+                        /// the page alone follows it, not every layout.
+                        readonly property int revision: root.document.pageRevisions[sheet.index] ?? 0
+
                         // A soft shadow under the paper, drawn analytically on the GPU.
                         RectangularShadow {
                             anchors.fill: paper
@@ -1507,7 +1514,7 @@ Item {
                                 // The top and the bottom of each band, in staff
                                 // spaces from the top of the page, as the last
                                 // layout cut them.
-                                readonly property var edges: root.document.pageCount > 0
+                                readonly property var edges: content.revision > 0
                                                              ? root.document.bandEdges(sheet.index)
                                                              : []
 
@@ -1829,24 +1836,34 @@ Item {
                             // for the caret's voice a light wash across the staff
                             // too. Another voice's gap is a faint outline, as
                             // strong as the caret's while every voice shows. Over
-                            // the page and never in it, so never printed.
+                            // the page and never in it, so never printed. Its
+                            // items are kept while an edit leaves as many gaps
+                            // on the page.
                             Repeater {
-                                model: root.showVoiceGaps && root.document.pageCount > 0
-                                       && root.document.measureIssueCount > 0
-                                       ? root.document.gapMarks(sheet.index) : []
+                                id: gaps
 
+                                // Read at each layout, which finds the short
+                                // voices before it tells of its pages.
+                                readonly property var marks: root.showVoiceGaps && root.document.pageCount > 0
+                                                             ? root.document.gapMarks(sheet.index) : []
+
+                                model: marks.length
                                 delegate: Item {
                                     id: gap
 
-                                    required property var modelData
+                                    required property int index
+                                    readonly property var mark: gaps.marks[index] ?? ({
+                                        track: 0, staff: 0, measure: 0, voice: 1, remaining: "", polyphonic: false,
+                                        x: 0, y: 0, width: 0, height: 0, barY: 0, barHeight: 0
+                                    })
                                     readonly property real scale: root.unit * root.shownZoom
-                                    readonly property int voice: modelData.voice
+                                    readonly property int voice: mark.voice
                                     readonly property color hue: Theme.voiceHue(voice, true)
                                     readonly property bool caretVoice: root.document.caretVoice === voice
                                     readonly property bool strong: caretVoice || !root.dimInactiveVoices
                                     // Fit the whole marker inside the clear strip.
                                     // Keep just the line if the digit would be illegible.
-                                    readonly property real room: modelData.barHeight * scale
+                                    readonly property real room: mark.barHeight * scale
                                     readonly property real thickness: Math.min(room, Math.max(3, 0.45 * scale))
                                     readonly property real badgeSize: Math.min(width, room) >= 10
                                                                       ? Math.min(width, room, 18, Math.max(12, 1.3 * scale))
@@ -1855,11 +1872,11 @@ Item {
                                     objectName: "gapMark"
                                     Accessible.role: Accessible.StaticText
                                     Accessible.name: qsTr("Voice %1 · %2 left in this measure")
-                                                     .arg(gap.voice).arg(modelData.remaining)
-                                    x: modelData.x * scale
-                                    y: modelData.y * scale
-                                    width: modelData.width * scale
-                                    height: modelData.height * scale
+                                                     .arg(gap.voice).arg(mark.remaining)
+                                    x: mark.x * scale
+                                    y: mark.y * scale
+                                    width: mark.width * scale
+                                    height: mark.height * scale
 
                                     Rectangle {
                                         anchors.fill: parent
@@ -1870,7 +1887,7 @@ Item {
                                         // Another voice can still have notes inside this gap.
                                         Repeater {
                                             id: hatches
-                                            model: gap.caretVoice && !gap.modelData.polyphonic
+                                            model: gap.caretVoice && !gap.mark.polyphonic
                                                    ? Math.min(8, Math.floor(gap.width / 10)) : 0
                                             delegate: Rectangle {
                                                 required property int index
@@ -1891,7 +1908,7 @@ Item {
                                         x: gap.badgeSize / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness
-                                        y: (gap.modelData.barY - gap.modelData.y) * gap.scale - height / 2
+                                        y: (gap.mark.barY - gap.mark.y) * gap.scale - height / 2
                                         radius: height / 2
                                         color: gap.strong ? gap.hue : "transparent"
                                         border.width: gap.strong ? 0 : 1
@@ -1934,12 +1951,12 @@ Item {
                                             border.width: parent.hovered || parent.visualFocus ? 1 : 0
                                         }
                                         Accessible.name: qsTr("Fill %1 in voice %2 with rests")
-                                                         .arg(gap.modelData.remaining).arg(gap.voice)
+                                                         .arg(gap.mark.remaining).arg(gap.voice)
                                         ToolTip.visible: hovered
                                         ToolTip.delay: Theme.tipDelay
                                         ToolTip.text: Accessible.name
                                         onClicked: {
-                                            const mark = gap.modelData;
+                                            const mark = gap.mark;
                                             root.forceActiveFocus();
                                             root.document.fillGap(mark.track, mark.staff, mark.measure, gap.voice);
                                         }
@@ -1996,9 +2013,9 @@ Item {
                             Repeater {
                                 id: numbers
 
+                                objectName: "measureNumberRow"
                                 readonly property real scale: root.unit * root.shownZoom
-                                // The page count says when the pages are new.
-                                readonly property var places: root.numberRow && root.document.pageCount > 0
+                                readonly property var places: root.numberRow && content.revision > 0
                                                               ? scoreGestures.measureNumbers(sheet.index) : []
 
                                 model: places.length

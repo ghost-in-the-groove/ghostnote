@@ -194,6 +194,39 @@ TEST_CASE("A triplet feel leaves the notes of a tuplet even", "[core][performanc
     CHECK(std::ranges::is_sorted(places, {}, &PlayedPlace::played));
 }
 
+TEST_CASE("Each place of a swung voice is held by its own tuplet", "[core][performance][feel]") {
+    using ghostnote::core::playedOffset;
+    Song song = pianoSong(1);
+    song.measureHeader(0).tripletFeel = ghostnote::core::TripletFeel::Eighth;
+    auto& voices = song.track(0).staff(0).measure(0).voices;
+    const Beat eighth = beat(NoteValue::Eighth, {note(62)});
+    Beat third = eighth;
+    third.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+    Beat fifth = eighth;
+    fifth.duration = Duration(NoteValue::Sixteenth, 0, Tuplet(5, 4));
+    // A triplet across the second half of a pair and the first of the next, a
+    // quintuplet on a beat, and a triplet left open.
+    voices[0].beats = {eighth, third, third, third, eighth, fifth,
+                       fifth,  fifth, fifth, fifth, third,  third};
+    const SoundingNote sung{.voice = 0};
+    const auto at = [&](const Fraction& offset) {
+        return playedOffset(song, sung, 0, offset);
+    };
+    CHECK(at(Fraction(0)) == Fraction(0));
+    CHECK(at(Fraction(1, 8)) == Fraction(1, 6)); // where the triplet starts
+    CHECK(at(Fraction(1, 8) + Fraction(1, 12)) == Fraction(1, 4));
+    CHECK(at(Fraction(1, 8) + Fraction(2, 12)) == Fraction(1, 3));
+    CHECK(at(Fraction(3, 8)) == Fraction(5, 12)); // where it ends
+    CHECK(at(Fraction(1, 2)) == Fraction(1, 2));
+    CHECK(at(Fraction(1, 2) + Fraction(1, 20)) == Fraction(1, 2) + Fraction(1, 20));
+    CHECK(at(Fraction(1, 2) + Fraction(4, 20)) == Fraction(1, 2) + Fraction(4, 20));
+    CHECK(at(Fraction(3, 4)) == Fraction(3, 4));
+    // Two thirds of a quarter, open: from 3/4 to 11/12, played to 3/4 + 7/36.
+    CHECK(at(Fraction(3, 4) + Fraction(1, 12)) == Fraction(3, 4) + Fraction(7, 72));
+    // Past what the voice writes, the feel alone.
+    CHECK(at(Fraction(1)) == Fraction(1));
+}
+
 TEST_CASE("Sounding notes stay in time order when a measure holds too much",
           "[core][performance]") {
     // Five quarters in a 4/4 measure: the fifth sounds where it is written,

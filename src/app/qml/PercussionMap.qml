@@ -10,7 +10,7 @@ ColumnLayout {
     required property PercussionEditor editor
     required property bool playing
     signal strike(int code)
-    readonly property var families: [qsTr("All groups")].concat(editor.groups.map(row => row.name))
+    readonly property var families: [qsTr("All groups"), ...editor.families]
     spacing: 5
 
     Flow {

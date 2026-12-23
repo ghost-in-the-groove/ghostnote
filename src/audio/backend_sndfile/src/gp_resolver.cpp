@@ -232,6 +232,7 @@ GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Ba
                             : OpenedBank(std::unexpected("too many local instruments in one song"));
                     if (instrument) {
                         result.sampleBytes += (*instrument)->sampleBytes();
+                        result.instruments.push_back(*instrument);
                     }
                     it = opened.emplace(std::move(key), std::move(instrument)).first;
                 }

@@ -21,10 +21,13 @@ public:
 
     [[nodiscard]] std::size_t limit() const noexcept { return limit_; }
     [[nodiscard]] std::size_t used() const noexcept { return used_.load(); }
+    /// How many times take() gave nothing so far.
+    [[nodiscard]] std::size_t refused() const noexcept { return refused_.load(); }
 
 private:
     std::size_t limit_;
     std::atomic<std::size_t> used_{0};
+    std::atomic<std::size_t> refused_{0};
 };
 
 /// What one instrument takes: within a limit of its own and, when it is opened

@@ -576,6 +576,15 @@ struct WahMark {
     friend bool operator==(const WahMark&, const WahMark&) = default;
 };
 
+/// A change of how a track's bowed strings are played (ADR-0478): plucked or
+/// bowed again from `start` whole notes into the measure.
+struct PizzicatoMark {
+    Fraction start;
+    Pizzicato pizzicato = Pizzicato::None;
+
+    friend bool operator==(const PizzicatoMark&, const PizzicatoMark&) = default;
+};
+
 /// Where the beats of one staff's measure are under the sustain pedal
 /// (ADR-0092), its voices joined as Song::pedalSpans() joins staves.
 [[nodiscard]] std::vector<PedalSpan> pedalSpans(const Measure& measure);
@@ -816,6 +825,11 @@ public:
     /// it repeats (ADR-0102). Throws std::out_of_range for a track or a
     /// measure out of range.
     [[nodiscard]] std::vector<WahMark> wahMarks(std::size_t track, std::size_t measure) const;
+
+    /// The pizzicato and arco marks in measure m of a track (ADR-0478),
+    /// gathered and ordered as wahMarks() are.
+    [[nodiscard]] std::vector<PizzicatoMark> pizzicatoMarks(std::size_t track,
+                                                            std::size_t measure) const;
     [[nodiscard]] double durationSeconds() const { return secondsAt(measureCount()); }
 
     /// Tempo in force at a position (a change exactly there counts).

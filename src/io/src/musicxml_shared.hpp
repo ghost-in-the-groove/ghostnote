@@ -227,6 +227,33 @@ inline constexpr std::array<Named<core::PickStroke>, 2> kPickStrokes{{
     {"up-bow", core::PickStroke::Up},
 }};
 
+/// The accents written with the dynamics, on one beat alone (ADR-0478).
+/// The first three are written; the others are only read, as the nearest.
+inline constexpr std::array<Named<core::Stress>, 9> kStresses{{
+    {"sf", core::Stress::Sforzando},
+    {"sfz", core::Stress::Sforzato},
+    {"fp", core::Stress::Fortepiano},
+    {"fz", core::Stress::Sforzando},
+    {"rf", core::Stress::Sforzando},
+    {"rfz", core::Stress::Sforzando},
+    {"sffz", core::Stress::Sforzato},
+    {"sfp", core::Stress::Fortepiano},
+    {"sfpp", core::Stress::Fortepiano},
+}};
+
+/// The strums MusicXML has no mark for, all of them <arpeggiate>: what an
+/// <other-notation> beside it says of how the hand goes (ADR-0478).
+inline constexpr std::array<Named<core::StrumStyle>, 2> kStrumStyles{{
+    {"strum", core::StrumStyle::Brush},
+    {"rasgueado", core::StrumStyle::Rasgueado},
+}};
+
+/// The hands of drum strokes, as fingerings (ADR-0478).
+inline constexpr std::array<Named<core::Sticking>, 2> kStickings{{
+    {"R", core::Sticking::Right},
+    {"L", core::Sticking::Left},
+}};
+
 /// Tremolo picking (ADR-0025) as the strokes of a single <tremolo> through the
 /// stem: one for eighths, two for sixteenths, three for thirty-seconds
 /// (index = strokes - 1).

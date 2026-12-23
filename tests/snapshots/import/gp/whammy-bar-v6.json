@@ -152,12 +152,12 @@
            {
             "pitch": "A4",
             "string": 2,
-            "fret": 10,
-            "effects": {
-             "vibrato": "wide"
-            }
+            "fret": 10
            }
-          ]
+          ],
+          "effects": {
+           "barVibrato": "wide"
+          }
          }
         ]
        ]

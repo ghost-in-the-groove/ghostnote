@@ -108,7 +108,7 @@ TEST_CASE("key map: keys that type or move in the score are refused") {
         CHECK_FALSE(keys.refusal(QString::fromLatin1(key)).isEmpty());
     }
     for (const char* key : {"Ctrl+H", "Alt+H", "Ctrl+Shift+9", "F5", "Shift+F5", "Space", "End",
-                            "Ctrl+8", "Ctrl+Tab"}) {
+                            "Ctrl+8", "Ctrl+Tab", "/"}) {
         INFO(key);
         CHECK(keys.refusal(QString::fromLatin1(key)).isEmpty());
     }

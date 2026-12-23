@@ -3,6 +3,7 @@
 
 #include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/smufl.hpp>
+#include <ghostnote/notation/tried_marks.hpp>
 
 #include "score_style.hpp"
 #include <QCoreApplication>
@@ -58,16 +59,49 @@ QColor dimmedInk(const QColor& paper, const QColor& ink) {
 struct PaintInk {
     QColor full;
     QColor faded;
+    QColor tried;
     int activeVoice = 0;
     std::array<QColor, 3> voices{};
+    std::array<QColor, notation::kSymbolKindCount> symbols{};
+    bool coloured = false; // any of `symbols` is valid
 
-    [[nodiscard]] const QColor& of(std::uint8_t voice) const noexcept {
-        if (activeVoice > 0) {
-            return voice > 0 && static_cast<int>(voice) != activeVoice ? faded : full;
+    [[nodiscard]] const QColor& of(notation::Role role, std::uint8_t voice) const noexcept {
+        if (voice == notation::kTriedVoice) {
+            return tried;
         }
-        return voice >= 2 && voice <= 4 && voices[voice - 2U].isValid() ? voices[voice - 2U] : full;
+        if (activeVoice > 0 && voice > 0 && static_cast<int>(voice) != activeVoice) {
+            return faded;
+        }
+        if (coloured) {
+            const auto kind = notation::symbolKind(role);
+            if (kind && symbols[static_cast<std::size_t>(*kind)].isValid()) {
+                return symbols[static_cast<std::size_t>(*kind)];
+            }
+        }
+        return activeVoice == 0 && voice >= 2 && voice <= 4 && voices[voice - 2U].isValid()
+                   ? voices[voice - 2U]
+                   : full;
     }
 };
+
+// The inks of `colours`, those of the symbols as they read on its paper.
+PaintInk inkOf(const ScoreColours& colours) {
+    PaintInk ink{
+        .full = colours.ink,
+        .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
+        .tried = colours.tried.isValid() ? colours.tried : colours.ink,
+        .activeVoice = colours.activeVoice,
+        .voices = colours.voiceInks,
+    };
+    const std::uint32_t paper = colours.paper.rgb() & 0xffffffU;
+    for (const notation::SymbolKind kind : notation::kSymbolKinds) {
+        if (const auto rgb = colours.symbols[kind].on(paper)) {
+            ink.symbols[static_cast<std::size_t>(kind)] = QColor::fromRgb(*rgb);
+            ink.coloured = true;
+        }
+    }
+    return ink;
+}
 
 // A face of the text font from its bytes or, without them, the system's
 // sans-serif in that face.
@@ -333,7 +367,8 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }
-        pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
+        pen.setColor(line.role == notation::Role::StaffLine ? staff
+                                                            : ink.of(line.role, line.voice));
         pen.setWidthF(style.width(line, lightPaper) * scale);
         if (line.dash > 0.0 && line.thickness > 0.0) {
             // Dash patterns are in pen widths.
@@ -364,7 +399,7 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale, const 
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }
-        const QColor& target = ink.of(beam.voice);
+        const QColor& target = ink.of(notation::Role::Beam, beam.voice);
         if (&target != current) {
             current = &target;
             painter.setBrush(*current);
@@ -396,7 +431,7 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
                 QTransform transform;
                 transform.translate(origin.x(), origin.y());
                 transform.scale(scale * item.scale, scale * item.scale);
-                painter.fillPath(transform.map(path), ink.of(item.voice));
+                painter.fillPath(transform.map(path), ink.of(item.role, item.voice));
             } else {
                 if (!fallback) {
                     fallback = threadFontCache().findOrCreateMusic(painterId, musicFont,
@@ -406,8 +441,8 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
                     const auto indexes = fallback->font().glyphIndexesForString(
                         QString(QChar(static_cast<char16_t>(notation::codepoint(item.glyph)))));
                     if (!indexes.empty()) {
-                        fallback->fill(painter, indexes.front(), origin, ink.of(item.voice),
-                                       item.scale);
+                        fallback->fill(painter, indexes.front(), origin,
+                                       ink.of(item.role, item.voice), item.scale);
                     }
                 }
             }
@@ -435,7 +470,7 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
         }
         const notation::GlyphItem& item = list.glyphs[i];
         outlines->fill(painter, indexes[static_cast<qsizetype>(i)], at(item.origin, scale),
-                       ink.of(item.voice), item.scale);
+                       ink.of(item.role, item.voice), item.scale);
     }
 }
 
@@ -461,6 +496,9 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
     letters.reserve(list.texts.size() * 2);
     std::size_t count = 0;
     for (const notation::TextItem& item : list.texts) {
+        if (item.role == notation::Role::MeasureNumber && !colours.measureNumbers) {
+            continue;
+        }
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }
@@ -472,7 +510,8 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
                     QTransform transform;
                     transform.translate(x * scale, item.origin.y * scale);
                     transform.scale(run->xScale * scale, run->yScale * scale);
-                    painter.fillPath(transform.map(art->letters[index]), ink.of(item.voice));
+                    painter.fillPath(transform.map(art->letters[index]),
+                                     ink.of(item.role, item.voice));
                     x += art->chords->letters[index].advance * run->xScale;
                 }
                 continue;
@@ -503,7 +542,7 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
                 notation::textKnockoutBox(left, origin.y(), width, item.size * scale);
             painter.fillRect(QRectF(box.x, box.y, box.width, box.height), colours.paper);
         }
-        const QColor& color = ink.of(item.voice);
+        const QColor& color = ink.of(item.role, item.voice);
         double x = left;
         for (qsizetype i = 0; i < indexes.size() && i < advances.size(); ++i) {
             letters.push_back({outlines.get(), indexes[i], QPointF(x, origin.y()), color,
@@ -530,7 +569,7 @@ void paintCurves(QPainter& painter, const DisplayList& list, double scale, const
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }
-        const QColor& target = ink.of(curve.voice);
+        const QColor& target = ink.of(curve.role, curve.voice);
         if (&target != current) {
             current = &target;
             painter.setBrush(*current);
@@ -565,7 +604,7 @@ void paintPolygons(QPainter& painter, const DisplayList& list, double scale, con
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }
-        const QColor& target = ink.of(polygon.voice);
+        const QColor& target = ink.of(polygon.role, polygon.voice);
         if (&target != current) {
             current = &target;
             painter.setBrush(*current);
@@ -586,12 +625,7 @@ void paintWithTicket(QPainter& painter, const DisplayList& list, double scale,
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     painter.setBrush(colours.ink);
-    const PaintInk ink{
-        .full = colours.ink,
-        .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
-        .activeVoice = colours.activeVoice,
-        .voices = colours.voiceInks,
-    };
+    const PaintInk ink = inkOf(colours);
     // The order of the SVG writer: knockouts clear lines and glyphs, curves
     // and polygons go on top.
     const auto* art = ScoreArtwork::forFace(style.face);

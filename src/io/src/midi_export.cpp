@@ -583,20 +583,30 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
                         }
                     };
                     drop(be.wah != core::Wah::None, "wah marks dropped");
+                    drop(be.pizzicato != core::Pizzicato::None, "pizzicato and arco marks dropped");
                     if (!beat.notes.empty()) {
                         drop(!be.whammyBar.isEmpty() && !strung, "whammy bar dropped");
                         drop(be.pickStroke != core::PickStroke::None, "pick strokes dropped");
                         drop(be.strum != core::Strum::None && !played, "strums dropped");
                         drop(be.tremoloPicking.has_value() && !played, "tremolo picking dropped");
                         const bool bassCarried =
-                            played &&
-                            carried[static_cast<std::size_t>(
-                                be.bassTechnique == core::BassTechnique::Tap ? core::Technique::Tap
-                                : be.bassTechnique == core::BassTechnique::Slap
-                                    ? core::Technique::Slap
-                                    : core::Technique::Pop)];
+                            played && carried[static_cast<std::size_t>(
+                                          be.bassTechnique == core::BassTechnique::Tap ||
+                                                  be.bassTechnique == core::BassTechnique::LeftTap
+                                              ? core::Technique::Tap
+                                          : be.bassTechnique == core::BassTechnique::Slap
+                                              ? core::Technique::Slap
+                                              : core::Technique::Pop)];
                         drop(be.bassTechnique != core::BassTechnique::None && !bassCarried,
                              "bass techniques (tap, slap, pop) dropped");
+                        drop(be.barVibrato != core::Vibrato::None && !strung,
+                             "whammy bar vibrato dropped");
+                        drop(be.fade != core::Fade::None, "fades within a note dropped");
+                        drop(be.stress != core::Stress::None && !played,
+                             "sforzandos and fortepianos dropped");
+                        drop(be.pickScrape != core::PickScrape::None, "pick scrapes dropped");
+                        drop(be.golpe, "golpes dropped");
+                        drop(be.buzzRoll && !played, "buzz rolls dropped");
                     }
                     // Grace notes sound (ADR-0079), with what MIDI drops of any note.
                     const auto dropFrom = [&](const Note& note) {
@@ -1523,7 +1533,8 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
             const std::int64_t bendEnd =
                 custom && hasNext ? std::min(end, playedTicks[mine[j + 1]].start) : end;
             const double perTick = tempos.secondsPerTick(start);
-            core::pitchLine(effects, core::beatOf(song, note).effects.whammyBar,
+            const core::BeatEffects& beat = core::beatOf(song, note).effects;
+            core::pitchLine(effects, beat.whammyBar, beat.barVibrato,
                             static_cast<double>(end - start) * perTick,
                             core::slideOutCents(effects.slideOut, note.key, next), times, line);
             const int opening = line.empty() ? 0 : bendValue(line.front().cents, beyond);

@@ -31,6 +31,31 @@ writes songs.
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
 - Read a score as one continuous page from its first line: the title, the artist and the authors
   share a line on screen. Printed pages keep their heading.
+- Find any symbol in the panel at the left (/) by its name, its sign or what it does. Each is drawn
+  as the score writes it, says what it does, and says why it cannot go on a note or what it
+  would replace.
+- See the symbols on cards, in a list or all at a glance, those of your instrument alone. Pin
+  the ones you use, and close the panel down to a strip with them.
+- Draw a bend or a whammy bar dive as a curve over the note.
+- See a chord's strum or arpeggio beside its numbers. Drag how long it takes and whether it
+  starts or ends on the beat.
+- Read crowded marks one by one: none is written over another, the accents of two voices go
+  outside the staff, and the notes of a chord hammered on together share one arc.
+- Rest the pointer on a symbol to see it on the score, in colour, before putting it on.
+- Listen to a symbol before putting it on, and to a bend or a strum as you draw it.
+- Write fades and volume swells, sforzandos, rasgueados, golpes, pick scrapes, left-hand taps and
+  vibratos with the bar; pizzicato and arco for bowed strings; buzz rolls, drags and the hand of
+  each stroke for drums. Guitar Pro and MusicXML files bring theirs.
+- Choose how each guitar symbol is drawn and its colour in Settings > Score > Symbols: pictures
+  of each drawing, eight palettes and your own. Exported PDFs take the same.
+- Right-click a guitar symbol, or press the menu key on its note, to change it on that note,
+  take it off, or choose how every one of its kind looks.
+- Click a guitar note to get its techniques in a bar beside it, and drag its bend, vibrato or
+  palm mute to change how far they go. View > Techniques beside the note turns it off.
+- See each note light up while it sounds.
+- Read every measure's number in a row of its own over the system, and drag along it to select
+  measures.
+- See the note a bend reaches when a guitar shows standard notation alone.
 - Read pages vertically or horizontally and choose the printed orientation in Layout settings.
 - Find the written tempo map in Edit and distinguish playback speed and loop actions.
 - Review import changes, retry audio input and choose Save as after a failed save.
@@ -139,6 +164,13 @@ writes songs.
   or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
+- Tablature shown alone writes accents, staccato, tenuto, marcato and breath
+  marks. A tied note has its tie, and only a ghost note is in parentheses.
+- Tablature draws the vibrato on its string, bends that rise as far as the
+  string is bent, a solid bar over palm mutes and a line that opens over notes
+  that ring. Marks that do not meet share a height, so staves sit closer.
+- A mordent or a turn on tablature names the frets it goes to. With standard
+  notation over it, tablature writes just the frets of trills, mordents and turns.
 - Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
   storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
   keeping built-ins read-only behind editable copies, open strings separate

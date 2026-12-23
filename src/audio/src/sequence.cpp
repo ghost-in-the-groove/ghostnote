@@ -47,7 +47,6 @@ constexpr std::size_t kParallelNotes = 20'000; // notes from which work goes on 
 constexpr std::size_t kNotesPerBlock = 8192;   // written notes timed together on one thread
 constexpr int kDynamicStep = 16;               // velocity between two dynamics (mf 80, f 96)
 constexpr double kClick = 0.05;                // seconds a metronome click is held at most
-constexpr double kStrumStep = 0.01;            // seconds between the strings of a strum
 constexpr std::int16_t kAccentClick = 100;     // velocity of the first click of a measure
 constexpr std::int16_t kClickVelocity = 80;
 
@@ -268,6 +267,7 @@ std::vector<MixPoint> wahLane(const core::Song& song, std::size_t track,
 struct Timing {
     double start = 0.0;
     double end = 0.0;
+    double spread = 0.0; // seconds a strum takes over its chord, 0 for a plain brush (ADR-0478)
     bool crosses = false;
     Fraction endOffset{};
 };
@@ -285,6 +285,7 @@ struct Articulation {
     bool moves = false; // a bend, whammy bar, slide, hammer-on or vibrato (ADR-0023)
     int string = 0;     // 0 when the note has no fret position
     int strum = 0;      // place in the order its chord is strummed (ADR-0025)
+    int strummed = 0;   // how many notes that chord has, 0 without a strum
     Fraction tremolo{}; // whole notes between tremolo-picked attacks; 0 for none
     int trill = 0;      // semitones to a trill's other note, struck every `tremolo`
     // The semitones from the note of a mordent's or a turn's quick notes (ADR-0091).
@@ -352,6 +353,63 @@ int strumPlace(const core::Beat& beat, const core::Note& note, core::Strum strum
 }
 
 using core::PitchPoint;
+
+// A note whose volume moves within its beat (ADR-0478), in seconds.
+struct FadedNote {
+    std::uint32_t track = 0;
+    double start = 0.0;
+    double end = 0.0;
+    core::Fade fade = core::Fade::None; // none: a fortepiano's fall
+};
+
+// The volume of each track over its faded notes (Sequence::swell()): a note
+// that starts before the one before it ends follows that one's. What fades out
+// stays out until the track's next attack, so that a sound still dying away
+// does not come back.
+std::vector<std::vector<MixPoint>>
+swellsOf(std::vector<FadedNote>& faded, const std::vector<PlayedNote>& notes, std::size_t tracks) {
+    constexpr double kMeet = 1e-9;
+    constexpr double kLoud = 0.05;  // seconds a fortepiano stays loud
+    constexpr double kFall = 0.1;   // seconds it falls in, at most half the note in all
+    constexpr double kPiano = 0.55; // of the fader: about 10 dB under
+    std::vector<std::vector<MixPoint>> swells(tracks);
+    std::ranges::stable_sort(faded, {}, &FadedNote::start);
+    std::vector<double> until(tracks, -1.0);
+    for (const FadedNote& note : faded) {
+        if (note.start + kMeet < until[note.track] || note.end <= note.start) {
+            continue;
+        }
+        until[note.track] = note.end;
+        std::vector<MixPoint>& points = swells[note.track];
+        const double length = note.end - note.start;
+        double left = 1.0; // where the note leaves the volume
+        if (note.fade == core::Fade::None) {
+            const double loud = std::min(kLoud, length / 6.0);
+            points.push_back({.time = note.start + loud, .value = 1.0, .gradual = true});
+            points.push_back(
+                {.time = note.start + loud + std::min(kFall, length / 3.0), .value = kPiano});
+            left = kPiano;
+        } else {
+            const bool in = note.fade != core::Fade::Out;
+            const bool out = note.fade != core::Fade::In;
+            points.push_back({.time = note.start, .value = in ? 0.0 : 1.0, .gradual = true});
+            if (in && out) {
+                points.push_back(
+                    {.time = note.start + (length / 2.0), .value = 1.0, .gradual = true});
+            }
+            left = out ? 0.0 : 1.0;
+            points.push_back({.time = note.end, .value = left});
+        }
+        if (left < 1.0) {
+            auto next = std::ranges::lower_bound(notes, note.end - kMeet, {}, &PlayedNote::start);
+            next = std::ranges::find(next, notes.end(), note.track, &PlayedNote::track);
+            if (next != notes.end()) {
+                points.push_back({.time = std::max(next->start, note.end), .value = 1.0});
+            }
+        }
+    }
+    return swells;
+}
 
 // When a note's pitch line starts and ends, in seconds.
 struct Span {
@@ -524,6 +582,15 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     } else if (effects.accent == core::Accent::Marcato) {
         result.velocity += 2 * kDynamicStep;
     }
+    // A stress over the beat (ADR-0478): sf between an accent and a marcato,
+    // sfz a marcato, fp a loud attack that fadesOf() lets fall.
+    if (beatEffects.stress != core::Stress::None) {
+        result.velocity +=
+            beatEffects.stress == core::Stress::Sforzato ? 2 * kDynamicStep : 3 * kDynamicStep / 2;
+    }
+    if (beatEffects.bassTechnique == core::BassTechnique::LeftTap || beatEffects.buzzRoll) {
+        result.velocity -= kDynamicStep; // nothing picked, or strokes that bounce
+    }
     if (effects.ghost) {
         result.velocity -= 2 * kDynamicStep;
     }
@@ -535,6 +602,8 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     }
     if (beatEffects.tremoloPicking) {
         result.tremolo = core::Duration(*beatEffects.tremoloPicking).length();
+    } else if (beatEffects.buzzRoll) {
+        result.tremolo = Fraction(1, 64);
     }
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
         result.bass = core::BassTechnique::None;
@@ -543,6 +612,7 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     }
     if (beatEffects.strum != core::Strum::None) {
         result.strum = strumPlace(beat, note, beatEffects.strum);
+        result.strummed = static_cast<int>(beat.notes.size());
     }
     // A trill alternates with its other note at its own speed (ADR-0090).
     if (effects.trill.isTrill()) {
@@ -564,8 +634,9 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     result.moves = !effects.bend.isEmpty() || !beatEffects.whammyBar.isEmpty() ||
                    effects.slideIn != core::SlideIn::None ||
                    effects.slideOut != core::SlideOut::None || effects.legatoFromPrevious ||
-                   effects.vibrato != core::Vibrato::None;
-    if (effects.deadNote) {
+                   effects.vibrato != core::Vibrato::None ||
+                   beatEffects.barVibrato != core::Vibrato::None;
+    if (effects.deadNote || beatEffects.pickScrape != core::PickScrape::None) {
         result.touch = Touch::Dead;
     } else if (effects.harmonic.kind != core::HarmonicKind::None) {
         result.touch = Touch::Harmonic;
@@ -925,6 +996,47 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             });
     }
 
+    // Bowed strings plucked from a mark on, or bowed again (ADR-0478): the
+    // program of plucked strings in the place of the track's own meanwhile.
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Instrument& instrument = song.track(t).instrument();
+        if (!core::isBowed(instrument)) {
+            continue;
+        }
+        std::vector<std::pair<double, bool>> marks; // whether plucked, from each time on
+        for (const PlayedMeasure& played : measures_) {
+            for (const core::PizzicatoMark& mark : song.pizzicatoMarks(t, played.measure)) {
+                marks.emplace_back(played.start + secondsInto(played.measure, mark.start),
+                                   mark.pizzicato == core::Pizzicato::Pizzicato);
+            }
+        }
+        if (marks.empty()) {
+            continue;
+        }
+        mixPoints_.resize(song.trackCount());
+        std::vector<MixPoint>& programs =
+            mixPoints_[t][std::to_underlying(core::MixParameter::Program)];
+        const std::vector<MixPoint> own = std::exchange(programs, {});
+        double program = instrument.midiProgram;
+        double sounding = program;
+        bool plucked = false;
+        for (std::size_t i = 0, j = 0; i < own.size() || j < marks.size();) {
+            const double time = std::min(i < own.size() ? own[i].time : marks[j].first,
+                                         j < marks.size() ? marks[j].first : own[i].time);
+            for (; i < own.size() && own[i].time <= time; ++i) {
+                program = own[i].value;
+            }
+            for (; j < marks.size() && marks[j].first <= time; ++j) {
+                plucked = marks[j].second;
+            }
+            const double now = plucked ? core::kPizzicatoProgram : program;
+            if (now != sounding) {
+                programs.push_back({.time = time, .value = now});
+                sounding = now;
+            }
+        }
+    }
+
     // Each track's rig changes every time their measure is played (ADR-0410,
     // section 5), timed as mix changes are: the rig in force from each
     // time, then a lane into each rig the track plays.
@@ -1062,28 +1174,36 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     std::vector<Timing> timings(sounding.size());
     std::vector<Articulation> articulations(sounding.size());
     const std::size_t blocks = (sounding.size() + kNotesPerBlock - 1) / kNotesPerBlock;
-    core::forEachIndex(0, blocks, core::threadsFor(0, sounding.size(), kParallelNotes, blocks),
-                       [&](std::size_t block) {
-                           const std::size_t last =
-                               std::min(sounding.size(), (block + 1) * kNotesPerBlock);
-                           for (std::size_t i = block * kNotesPerBlock; i < last; ++i) {
-                               const core::SoundingNote& note = sounding[i];
-                               const Articulation& art = articulations[i] =
-                                   articulationOf(song, note);
-                               if (!art.timingOverride.isCustom()) [[likely]] {
-                                   const Fraction offset = note.start - written[note.measure];
-                                   const Fraction end = offset + heldLength(note.length, art);
-                                   Timing& timing = timings[i];
-                                   timing.start = secondsInto(note.measure, offset);
-                                   timing.crosses = end > lengths[note.measure];
-                                   if (timing.crosses) {
-                                       timing.endOffset = end;
-                                   } else {
-                                       timing.end = secondsInto(note.measure, end);
-                                   }
-                               }
-                           }
-                       });
+    core::forEachIndex(
+        0, blocks, core::threadsFor(0, sounding.size(), kParallelNotes, blocks),
+        [&](std::size_t block) {
+            const std::size_t last = std::min(sounding.size(), (block + 1) * kNotesPerBlock);
+            for (std::size_t i = block * kNotesPerBlock; i < last; ++i) {
+                const core::SoundingNote& note = sounding[i];
+                const Articulation& art = articulations[i] = articulationOf(song, note);
+                if (!art.timingOverride.isCustom()) [[likely]] {
+                    const Fraction offset = note.start - written[note.measure];
+                    const Fraction end = offset + heldLength(note.length, art);
+                    Timing& timing = timings[i];
+                    timing.start = secondsInto(note.measure, offset);
+                    timing.crosses = end > lengths[note.measure];
+                    if (timing.crosses) {
+                        timing.endOffset = end;
+                    } else {
+                        timing.end = secondsInto(note.measure, end);
+                    }
+                }
+                const int ticks =
+                    art.strummed > 1 ? art.beat->strumTiming.ticksOf(art.beat->strumStyle) : 0;
+                if (ticks > 0) {
+                    const Fraction offset = note.start - written[note.measure];
+                    timings[i].spread =
+                        secondsInto(note.measure,
+                                    offset + Fraction(ticks, core::NoteTiming::kTicksPerWhole)) -
+                        secondsInto(note.measure, offset);
+                }
+            }
+        });
     // Where a note crossing out of played measure k ends: over the measures
     // played after it, the last one going on past its end.
     const auto endAfter = [&](std::size_t k, Fraction into) {
@@ -1111,6 +1231,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     bool letRing = false;
     bool moves = false;
     bool reorder = false; // strums and tremolo picking move attacks out of order
+    std::vector<FadedNote> faded;
     // Once a note is tremolo-picked, the span of every note's pitch line: the
     // whole written note, over all its attacks.
     bool tremolo = false;
@@ -1176,11 +1297,26 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             }
             letRing = letRing || articulation.letRing;
             moves = moves || articulation.moves;
-            // A strum delays each string, by at most half the note (ADR-0025).
-            if (articulation.strum > 0) {
-                attack.start +=
-                    std::min(articulation.strum * kStrumStep, (attack.end - attack.start) / 2.0);
+            // A strum delays each string, by at most half the note (ADR-0025);
+            // one that lasts a written time spreads its strings evenly over it,
+            // part of it before the beat (ADR-0478).
+            if (timing.spread > 0.0) {
+                const double all = std::min(timing.spread, (attack.end - attack.start) / 2.0);
+                const double early =
+                    std::min(all * articulation.beat->strumTiming.before / 100.0, attack.start);
+                attack.start += (all * articulation.strum / (articulation.strummed - 1)) - early;
                 reorder = true;
+            } else if (articulation.strum > 0) {
+                attack.start += std::min(articulation.strum * core::StrumTiming::kBrushStep,
+                                         (attack.end - attack.start) / 2.0);
+                reorder = true;
+            }
+            if (articulation.beat->fade != core::Fade::None ||
+                articulation.beat->stress == core::Stress::Fortepiano) {
+                faded.push_back({.track = attack.track,
+                                 .start = attack.start,
+                                 .end = attack.end,
+                                 .fade = articulation.beat->fade});
             }
             // Tremolo picking strikes the note again at its speed: as many
             // times as that value fits in the note, rounded, evenly. A trill
@@ -1271,6 +1407,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         notes_ = std::move(sortedNotes);
         writtenAs = std::move(sortedWrittenAs);
         spans = std::move(sortedSpans);
+    }
+    if (!faded.empty()) {
+        swells_ = swellsOf(faded, notes_, song.trackCount());
     }
     // Each note's written end, before let ring: the span of its pitch line.
     std::vector<double> writtenEnds;
@@ -1486,11 +1625,11 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                     .end = span.end,
                                     .curve = &articulation.beat->whammyBar});
                 }
-                core::pitchLine(*articulation.effects,
-                                readsBar[t] != 0 && pedalMoves(t, span.start)
-                                    ? still
-                                    : articulation.beat->whammyBar,
-                                span.end - span.start, slideOut, times, line);
+                core::pitchLine(
+                    *articulation.effects,
+                    readsBar[t] != 0 && pedalMoves(t, span.start) ? still
+                                                                  : articulation.beat->whammyBar,
+                    articulation.beat->barVibrato, span.end - span.start, slideOut, times, line);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);
                 if (!note.struck) {
@@ -1642,6 +1781,11 @@ std::span<const MixPoint> Sequence::mixPoints(std::size_t track,
                : std::span<const MixPoint>();
 }
 
+std::span<const MixPoint> Sequence::swell(std::size_t track) const noexcept {
+    return track < swells_.size() ? std::span<const MixPoint>(swells_[track])
+                                  : std::span<const MixPoint>();
+}
+
 std::span<const EffectLane> Sequence::effectLanes(core::ChainPlace place) const noexcept {
     if (place.track) {
         return *place.track < trackLanes_.size()
@@ -1696,6 +1840,7 @@ core::Technique techniqueOf(const PlayedNote& note) noexcept {
     }
     switch (note.bass) {
     case core::BassTechnique::Tap:
+    case core::BassTechnique::LeftTap:
         return core::Technique::Tap;
     case core::BassTechnique::Slap:
         return core::Technique::Slap;

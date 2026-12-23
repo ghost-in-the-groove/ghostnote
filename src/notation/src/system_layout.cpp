@@ -11,6 +11,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 
 #include "layout_common.hpp"
+#include "technique_rows.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1132,7 +1133,8 @@ std::vector<std::unique_ptr<StaffWriter>> makeWriters(const core::Song& song,
         const core::Staff& staff = song.track(selection.track).staff(selection.staff);
         if (selection.view == StaffView::Standard) {
             writers.push_back(makeStandardWriter(song, selection.track, selection.staff, font,
-                                                 !shows(selection, StaffView::Tablature)));
+                                                 !shows(selection, StaffView::Tablature),
+                                                 selection.drawings));
             continue;
         }
         if (!staff.isFretted()) {
@@ -1140,7 +1142,7 @@ std::vector<std::unique_ptr<StaffWriter>> makeWriters(const core::Song& song,
         }
         writers.push_back(makeTabWriter(song, selection.track, selection.staff, font,
                                         !shows(selection, StaffView::Standard),
-                                        showsTabRhythm(selection, staves)));
+                                        showsTabRhythm(selection, staves), selection.drawings));
     }
     return writers;
 }

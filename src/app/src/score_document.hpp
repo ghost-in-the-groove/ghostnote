@@ -21,6 +21,7 @@
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/page_layout.hpp>
+#include <ghostnote/notation/symbol_handles.hpp>
 #include <ghostnote/steps/song_changes.hpp>
 
 #include "job_lane.hpp"
@@ -126,6 +127,8 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(QSizeF pageSize READ pageSize NOTIFY layoutChanged)
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
+    Q_PROPERTY(QString symbolDrawings READ symbolDrawings WRITE setSymbolDrawings NOTIFY
+                   symbolDrawingsChanged)
     /// Whether typing a fret or a note name on a beat inserts a new beat
     /// before it instead of changing it (core::TypingMode::Insert); off for a
     /// new document.
@@ -376,6 +379,11 @@ public:
     /// (ADR-0057).
     [[nodiscard]] bool continuous() const { return continuous_; }
     void setContinuous(bool continuous);
+    /// How the symbols of a guitar are drawn, as notation::SymbolDrawings
+    /// writes them (ADR-0476): the window's choice, not part of the song. What
+    /// it cannot read is as at first.
+    [[nodiscard]] QString symbolDrawings() const;
+    void setSymbolDrawings(const QString& drawings);
     [[nodiscard]] bool insertMode() const noexcept {
         return session_.typing() == core::TypingMode::Insert;
     }
@@ -653,6 +661,16 @@ public:
     Q_INVOKABLE void cancelPreview();
     /// Whether a preview is shown in place of the song.
     [[nodiscard]] bool previewing() const noexcept { return preview_.has_value(); }
+    /// Shows the score as `command` would leave it, what it draws that the
+    /// score does not have in the ink of ScorePage::triedInk (ADR-0477), without
+    /// editing the song: nothing of it is heard, saved or undone. Another
+    /// command takes its place; null, any edit, any other layout and any move
+    /// of the caret end it.
+    /// Nothing is shown while the pages wait for an edit or a drag.
+    void tryOut(std::unique_ptr<core::Command> command);
+    /// Lays out the song as it is again after tryOut().
+    void endTryOut();
+    [[nodiscard]] bool tryingOut() const noexcept { return triedOver_ != nullptr; }
     /// Change the signature from the first measure until its next change.
     Q_INVOKABLE void setTimeSignature(int numerator, int denominator);
     Q_INVOKABLE void setKeySignature(int fifths, bool minor);
@@ -1229,6 +1247,18 @@ public:
     /// the start of a system is the one set some measures before. "track" and
     /// "staff" are the staff it is on.
     Q_INVOKABLE [[nodiscard]] QVariantMap symbolAt(int index, double x, double y) const;
+    /// The symbol of a guitar drawn at (x, y) on page `index` (ADR-0476), the
+    /// caret going to the note it is written for: "kind", its name
+    /// (notation::symbolName()), and "rect", the box round it on the page. An
+    /// empty map, the caret staying, where there is none.
+    Q_INVOKABLE QVariantMap pickGuitarSymbol(int index, double x, double y);
+    /// Where the symbols of the note at the caret are taken hold of on page
+    /// caretPage() (notation::symbolHandles()); none while the pages are behind
+    /// the song or show one tried out.
+    [[nodiscard]] std::vector<notation::SymbolHandle> caretHandles() const;
+    /// The beat of the caret's voice and string a click at (x, y) on page
+    /// `index` would pick, the caret staying; none away from every measure.
+    [[nodiscard]] std::optional<core::Caret> beatUnder(int index, double x, double y) const;
     /// A measure's time and key signatures: "numerator", "denominator",
     /// "fifths" and "minor"; empty for a measure the song lacks.
     Q_INVOKABLE [[nodiscard]] QVariantMap signatureAt(int measure) const;
@@ -1340,6 +1370,7 @@ signals:
     void viewChanged();
     void tabRhythmChanged();
     void continuousChanged();
+    void symbolDrawingsChanged();
     void insertModeChanged();
     void secondDigitTimeChanged();
     void layoutChanged();
@@ -1489,8 +1520,10 @@ private:
     /// are cut once, though each is cut before any of its bands holds it.
     void letBandsGo() const;
     /// Lays out `song`, a preview of the song being edited, as an edit's
-    /// layout is laid out.
-    void requestPreview(std::shared_ptr<const core::Song> song);
+    /// layout is laid out; what `over`, the pages of the song as it is, does not
+    /// have round the caret is marked as tried when they are given.
+    void requestPreview(std::shared_ptr<const core::Song> song,
+                        std::shared_ptr<const notation::SharedPages> over = nullptr);
     /// Lays out the song as `command` would leave it, without executing it.
     void preview(std::unique_ptr<core::Command> command);
     /// Where column `column` of the caret's measure starts, from the pages
@@ -1572,6 +1605,9 @@ private:
         int value = 0;
     };
     std::optional<LayoutPreview> preview_;
+    /// The pages of the song as it is while tryOut() shows it otherwise.
+    std::shared_ptr<const notation::SharedPages> triedOver_;
+    core::Caret triedAt_; ///< the caret when tryOut() was last called
     /// A layout asked for since the last one shown was not an edit's (a track,
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;
@@ -1599,6 +1635,7 @@ private:
     /// tracks as they move (followMoves()).
     std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
+    notation::SymbolDrawings drawings_;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;
     bool hasTablature_ = false;

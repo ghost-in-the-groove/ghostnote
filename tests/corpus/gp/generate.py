@@ -789,7 +789,7 @@ def harmonic_case() -> str:
 # ---- rasgueado.gp -----------------------------------------------------------------
 
 def rasgueado() -> str:
-    """A rasgueado, which the model has no place for (ADR-0277): a chord strummed
+    """A rasgueado (ADR-0478): a chord strummed
     finger by finger, then the same chord plain."""
     guitar = Track("Guitar", set_type="classicalGuitar", set_name="Nylon Guitar",
                    program=24, transpose=(0, -1), staves=[{"tuning": GUITAR}])

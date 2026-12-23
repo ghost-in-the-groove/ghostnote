@@ -206,6 +206,14 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     beat.effects.ottava = Ottava::QuindicesimaBassa;
     beat.effects.pedal = Pedal::Change;
     beat.effects.breath = Breath::Caesura;
+    beat.effects.strum = Strum::Up;
+    beat.effects.strumStyle = StrumStyle::Arpeggio;
+    beat.effects.strumTiming = {.ticks = 90, .before = 25};
+    beat.effects.pickScrape = PickScrape::Down;
+    beat.effects.barVibrato = Vibrato::Wide;
+    beat.effects.golpe = true;
+    beat.effects.fade = Fade::Swell;
+    beat.effects.stress = Stress::Fortepiano;
     beat.chord = SharedOptional<ChordSymbol>(
         ChordSymbol{.name = "C/G \"open\"",
                     .diagram = ChordDiagram{.firstFret = 3, .frets = {0, 1, 0, 2, 3, -1}}});
@@ -247,6 +255,14 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
                   Note{.pitch = Pitch::fromMidi(42), .position = std::nullopt, .effects = {}}})};
     song.track(2).staff(0).measure(0) = drums;
     CHECK(measureText(song, {.track = 2, .staff = 0, .measure = 0}) == "8 d36+d42");
+    auto& played = song.track(2).staff(0).measure(0).voices[0].beats[0];
+    played.effects.buzzRoll = true;
+    played.notes[1].effects.sticking = Sticking::Left;
+    const StaffMeasure kit{.track = 2, .staff = 0, .measure = 0};
+    CHECK(measureText(song, kit).find("hand=left") != std::string::npos);
+    CHECK(parseMeasureText(song, kit, measureText(song, kit)) == song.track(2).staff(0).measure(0));
+    played.effects.buzzRoll = false;
+    played.notes[1].effects.sticking = Sticking::None;
     auto& hat = song.track(2).staff(0).measure(0).voices[0].beats[0].notes[1];
     hat.pitch = Pitch::fromMidi(46);
     hat.drumArticulation = 92;

@@ -174,6 +174,14 @@ static_assert(namesEnd(Finger::Little));
 /// The plucking finger after `finger`: p, i, m, a, c, then none, then p again.
 [[nodiscard]] Finger nextPluck(Finger finger) noexcept;
 
+/// The hand a drum stroke is written for (ADR-0478), "R" or "L" under the note.
+enum class Sticking : std::uint8_t { None, Right, Left };
+template <>
+struct EnumNames<Sticking> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "right", "left"});
+};
+static_assert(namesEnd(Sticking::Left));
+
 /// The quick notes an ornament starts its note with, as steps of the key from
 /// the note (+1 the step above, -1 the step below, 0 the note); the note
 /// itself follows them for the rest of its length.
@@ -376,6 +384,7 @@ struct NoteEffects {
     Ornament ornament = Ornament::None; // ADR-0091
     Finger fingering = Finger::None;    // the finger that plays it (ADR-0093)
     Finger pluck = Finger::None;        // the one that plucks it, on strings
+    Sticking sticking = Sticking::None; // the hand that strikes it, on drums (ADR-0478)
 
     friend bool operator==(const NoteEffects&, const NoteEffects&) = default;
 };
@@ -407,12 +416,90 @@ struct EnumNames<Strum> {
 };
 static_assert(namesEnd(Strum::Up));
 
-enum class BassTechnique : std::uint8_t { None, Tap, Slap, Pop };
+/// How the hand goes over the strings of a strum (ADR-0478): a brush in one
+/// movement, a straight arrow; an arpeggio, each string on its own, a wavy
+/// one; a rasgueado, the fingers one after another. `Strum` says which way.
+enum class StrumStyle : std::uint8_t { Brush, Arpeggio, Rasgueado };
+template <>
+struct EnumNames<StrumStyle> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"brush", "arpeggio", "rasgueado"});
+};
+static_assert(namesEnd(StrumStyle::Rasgueado));
+
+/// When the strings of a strum sound (ADR-0478): how long from the first to
+/// the last, in 480-ppqn ticks, and how much of that comes before the beat, in
+/// percent: 0 starts on the beat, 100 ends on it. No ticks: as long as its
+/// style takes by itself (StrumTiming::ticksOf()), 10 ms a string for a brush.
+/// The spread never takes more than half of its note.
+struct StrumTiming {
+    static constexpr int kMaxTicks = 480;      // a quarter note
+    static constexpr double kBrushStep = 0.01; // seconds a string of a brush without ticks
+    std::uint16_t ticks = 0;
+    std::uint8_t before = 0;
+
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        return ticks <= kMaxTicks && before <= 100;
+    }
+    /// The ticks from the first string to the last for a strum of `style`: an
+    /// eighth note for an arpeggio and a sixteenth for a rasgueado when none
+    /// are set, 0 for a brush timed by its strings.
+    [[nodiscard]] constexpr int ticksOf(StrumStyle style) const noexcept {
+        if (ticks != 0) {
+            return ticks;
+        }
+        return style == StrumStyle::Arpeggio ? 240 : (style == StrumStyle::Rasgueado ? 120 : 0);
+    }
+    friend constexpr bool operator==(const StrumTiming&, const StrumTiming&) noexcept = default;
+};
+
+/// Tap: the picking hand strikes the string on the fret; LeftTap: the
+/// fretting hand does, with nothing picked (ADR-0478).
+enum class BassTechnique : std::uint8_t { None, Tap, Slap, Pop, LeftTap };
 template <>
 struct EnumNames<BassTechnique> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"none", "tap", "slap", "pop"});
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"none", "tap", "slap", "pop", "left-tap"});
 };
-static_assert(namesEnd(BassTechnique::Pop));
+static_assert(namesEnd(BassTechnique::LeftTap));
+
+/// The volume within a beat (ADR-0478): its notes fade in with no attack, fade
+/// out, or do one and then the other.
+enum class Fade : std::uint8_t { None, In, Out, Swell };
+template <>
+struct EnumNames<Fade> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "in", "out", "swell"});
+};
+static_assert(namesEnd(Fade::Swell));
+
+/// A stress written with the dynamics, on this beat alone (ADR-0478): sforzando
+/// ("sf"), a drier one ("sfz"), and a loud attack that falls to soft at once
+/// ("fp").
+enum class Stress : std::uint8_t { None, Sforzando, Sforzato, Fortepiano };
+template <>
+struct EnumNames<Stress> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "sf", "sfz", "fp"});
+};
+static_assert(namesEnd(Stress::Fortepiano));
+
+/// The edge of the pick dragged along the wound strings, towards the low notes
+/// or the high ones (ADR-0478).
+enum class PickScrape : std::uint8_t { None, Down, Up };
+template <>
+struct EnumNames<PickScrape> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "down", "up"});
+};
+static_assert(namesEnd(PickScrape::Up));
+
+/// A bowed string plucked with the finger from this beat on, or bowed again
+/// (ADR-0478): "pizz." and "arco" over the staff. It holds until the next
+/// mark of the track.
+enum class Pizzicato : std::uint8_t { None, Pizzicato, Arco };
+template <>
+struct EnumNames<Pizzicato> {
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "pizzicato", "arco"});
+};
+static_assert(namesEnd(Pizzicato::Arco));
 
 /// A wedge under the staff over the beat: the music gets louder or softer
 /// (ADR-0078). Consecutive beats with the same hairpin share one wedge.
@@ -533,6 +620,16 @@ struct BeatEffects {
     Pedal pedal = Pedal::None;    // ADR-0092
     Breath breath = Breath::None; // after the beat (ADR-0095)
     Wah wah = Wah::None;          // the pedal's position from this beat on (ADR-0429)
+    // ADR-0478, from here on.
+    StrumTiming strumTiming{};                 // of `strum`
+    StrumStyle strumStyle = StrumStyle::Brush; // of `strum`
+    Fade fade = Fade::None;
+    Stress stress = Stress::None;
+    PickScrape pickScrape = PickScrape::None;
+    Pizzicato pizzicato = Pizzicato::None; // from this beat on
+    Vibrato barVibrato = Vibrato::None;    // made with the whammy bar, not a curve
+    bool golpe = false;                    // a tap on the guitar's top, with the beat
+    bool buzzRoll = false;                 // a drum roll whose strokes are not counted, "z"
 
     friend bool operator==(const BeatEffects&, const BeatEffects&) = default;
 };

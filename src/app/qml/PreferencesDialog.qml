@@ -243,6 +243,9 @@ AppDialog {
         { id: "MuseJazz", name: "MuseJazz" },
         { id: "FinaleBroadway", name: "Finale Broadway" }
     ]
+    readonly property SymbolPreferences symbolPreferences: SymbolPreferences {
+        state: root.windowSettings
+    }
     readonly property var staffStrokes: [
         { id: "auto", name: qsTr("Follow style") },
         { id: "straight", name: qsTr("Straight · Regular") },
@@ -337,6 +340,12 @@ AppDialog {
             return labelForId(scoreStyles, windowSettings.scoreStyle, scoreStyles[0].name);
         case "staffStroke":
             return labelForId(staffStrokes, windowSettings.staffStroke, staffStrokes[0].name);
+        case "symbols": {
+            const id = symbolPreferences.palette;
+            return symbolPreferences.isDefault
+                    ? qsTr("Default")
+                    : symbolPreferences.palettes.find(entry => entry.id === id)?.name ?? qsTr("Customised");
+        }
         case "horizontalReading":
             return windowSettings.horizontalReading ? qsTranslate("ScoreOrientationMenu", "Horizontal")
                                                     : qsTranslate("ScoreOrientationMenu", "Vertical");
@@ -349,6 +358,8 @@ AppDialog {
                                                     : qsTr("Show all voices");
         case "layoutMarks":
             return windowSettings.layoutMarks ? qsTr("On") : qsTr("Off");
+        case "noteTechniques":
+            return windowSettings.noteTechniques ? qsTr("On") : qsTr("Off");
         case "lowerPanelFullWidth":
             return windowSettings.lowerPanelFullWidth ? qsTr("Full window")
                                                       : qsTr("Score width");
@@ -432,6 +443,8 @@ AppDialog {
     property bool suppressRestoreOnClear: false
     property int currentSearchResult: -1
     property string pendingFocusPrefId: ""
+    /// The part of that row to show, by its name: a long one has several.
+    property string pendingPart: ""
     readonly property bool searching: searchField.text.trim().length > 0
 
     function isSectionExpanded(sectionId: string): bool {
@@ -584,9 +597,11 @@ AppDialog {
             Qt.callLater(applyPendingPreferenceFocus);
             return;
         }
-        const row = findObjectByName(categoryPageLoader.item, "prefRow-" + prefId);
-        const control = findObjectByName(categoryPageLoader.item, "prefControl-" + prefId);
+        const part = pendingPart.length > 0 ? findObjectByName(categoryPageLoader.item, pendingPart) : null;
+        const row = part ?? findObjectByName(categoryPageLoader.item, "prefRow-" + prefId);
+        const control = part ? null : findObjectByName(categoryPageLoader.item, "prefControl-" + prefId);
         pendingFocusPrefId = "";
+        pendingPart = "";
         const target = findFocusableTarget(control) ?? findFocusableTarget(row);
         if (target)
             target.forceActiveFocus(Qt.TabFocusReason);
@@ -624,6 +639,12 @@ AppDialog {
         else
             Qt.callLater(applyPendingPreferenceFocus);
         return true;
+    }
+
+    /// Opens the page of the symbols at the one with this id.
+    function openSymbol(symbol: string) {
+        pendingPart = "symbolRow-" + symbol;
+        openPreference("symbols");
     }
 
     function selectCategory(index: int) {
@@ -2352,6 +2373,18 @@ AppDialog {
                 }
             }
 
+            FoldableSection {
+                sectionId: "symbols"
+                title: PreferencesCatalog.sectionTitle("symbols")
+                summary: root.currentValueText("symbols")
+
+                SymbolsSettings {
+                    objectName: "prefRow-symbols"
+                    Layout.fillWidth: true
+                    preferences: root.symbolPreferences
+                }
+            }
+
             PreferenceRow {
                 prefId: "continuous"
                 title: qsTr("Score layout mode")
@@ -2473,6 +2506,22 @@ AppDialog {
                     settingId: "layoutMarks"
                     currentIndex: root.windowSettings.layoutMarks ? 1 : 0
                     onActivated: index => root.windowSettings.layoutMarks = (index === 1)
+                }
+            }
+
+            PreferenceRow {
+                prefId: "noteTechniques"
+                title: qsTr("Techniques beside the note")
+                scope: root.scopeWindow
+                valueText: root.windowSettings.noteTechniques ? qsTr("On") : qsTr("Off")
+                helpText: qsTr("Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click.")
+                isDefault: root.windowSettings.noteTechniques
+                onResetRequested: root.windowSettings.noteTechniques = true
+
+                PreferenceSwitch {
+                    settingId: "noteTechniques"
+                    currentIndex: root.windowSettings.noteTechniques ? 1 : 0
+                    onActivated: index => root.windowSettings.noteTechniques = (index === 1)
                 }
             }
 

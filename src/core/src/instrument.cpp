@@ -423,6 +423,14 @@ std::string_view generalMidiName(int program) noexcept {
                : kGeneralMidiNames[static_cast<std::size_t>(program)];
 }
 
+bool isBowed(const Instrument& instrument) noexcept {
+    // Violin to tremolo strings and the pizzicato ones, then the ensembles;
+    // the harp and the timpani between them are not.
+    const int program = instrument.midiProgram;
+    return instrument.kind == InstrumentKind::Pitched &&
+           ((program >= 40 && program <= kPizzicatoProgram) || (program >= 48 && program <= 51));
+}
+
 std::string_view generalMidiFamily(int program) noexcept {
     return program < 0 || program >= static_cast<int>(kGeneralMidiNames.size())
                ? std::string_view()

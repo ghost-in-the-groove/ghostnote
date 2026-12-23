@@ -43,7 +43,7 @@ name = 'font'
 run = '--json font'
 json_has = [
   '{"name":"Bravura","version":"1.482"}',
-  '{"described":150,"missing":[],"defaults":{"staffLineThickness":0.13,"stemThickness":0.12}}',
+  '{"described":159,"missing":[],"defaults":{"staffLineThickness":0.13,"stemThickness":0.12}}',
 ]
 
 [[case]]
@@ -98,7 +98,7 @@ json_has = [
 [[case]]
 name = 'render_arpeggio'
 run = '--json render {corpus}/gp/piano.gp5 --tracks 0 --count 1'
-stdout = '"technique":0,.*"brace":1,"arpeggio":[1-9][0-9]*,"hairpin":0,"chord":0,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0}.*"role":"arpeggio"'
+stdout = '"technique":0,.*"brace":1,"arpeggio":[1-9][0-9]*,"hairpin":0,"chord":0,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0,"palmMute":0,.*}.*"role":"arpeggio"'
 
 # Hairpins are wedges under the staff (ADR-0078): the crescendo of bar 1 and the
 # diminuendo of bar 3 of the guitar techniques, two lines each.
@@ -131,12 +131,12 @@ exit = 2
 [[case]]
 name = 'render_tab'
 run = '--json render {corpus}/gp/guitar-techniques.gp --view tab'
-stdout = '"view":"tab",.*"notehead":0,"accidental":0,"dot":1,"stem":11,"flag":1,"beam":1,"rest":1,"fretNumber":12,"tie":0,"slur":1,"technique":4,"bend":3,"slide":1,"vibrato":6,.*"staves":\[{"track":0,"staff":0,"view":"tablature","x":0,"y":0,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\].*"texts":\[{"text":"0","role":"fretNumber",.*{"text":"<12>",.*{"text":"P\.M\.",.*{"text":"full","role":"bend"'
+stdout = '"view":"tab",.*"notehead":0,"accidental":0,"dot":1,"stem":11,"flag":1,"beam":1,"rest":1,"fretNumber":12,"tie":1,"slur":1,"technique":0,"bend":4,"slide":2,"vibrato":6,.*"palmMute":2,"letRing":1,"harmonic":0,"stroke":1,"whammy":0},.*"staves":\[{"track":0,"staff":0,"view":"tablature","x":0,"y":0,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\].*"texts":\[{"text":"0","role":"fretNumber",.*{"text":"<12>",.*{"text":"P\.M\.",.*{"text":"1","role":"bend"'
 
 [[case]]
 name = 'render_both'
 run = '--json render {corpus}/gp/guitar-techniques.gp --view both'
-stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":1,.*"articulation":2,"measureNumber":0,"credit":0,"trackName":0,"repeat":9,"volta":7,"tuplet":1,"tempo":4,"dynamic":3,"navigation":0,"section":0,"brace":0,"arpeggio":0,"hairpin":4,"chord":55,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0},"systems":\[{"firstMeasure":0,"measureCount":3,"x":0,"y":0,.*"staves":\[{"track":0,"staff":0,"view":"standard","x":0,"y":0,"width":[1-9][0-9.]*,"height":4,"lines":5},{"track":0,"staff":0,"view":"tablature","x":0,"y":[1-9][0-9.]*,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\]'
+stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":2,.*"articulation":2,"measureNumber":0,"credit":0,"trackName":0,"repeat":9,"volta":7,"tuplet":1,"tempo":4,"dynamic":3,"navigation":0,"section":0,"brace":0,"arpeggio":0,"hairpin":4,"chord":55,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0,"palmMute":2,"letRing":1,"harmonic":0,"stroke":1,"whammy":0},"systems":\[{"firstMeasure":0,"measureCount":3,"x":0,"y":0,.*"staves":\[{"track":0,"staff":0,"view":"standard","x":0,"y":0,"width":[1-9][0-9.]*,"height":4,"lines":5},{"track":0,"staff":0,"view":"tablature","x":0,"y":[1-9][0-9.]*,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\]'
 
 [[case]]
 name = 'render_tab_svg'
@@ -311,14 +311,14 @@ json_has = '{"section":10,"brace":0,"arpeggio":0,"hairpin":0,"chord":0,"beatText
 [[case]]
 name = 'render_cursor_in_a_repeat'
 run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --cursor-at 6'
-stdout = '"cursor":{"seconds":6,"played":2,"measure":0,"page":0,"x":[0-9.]+,"y":[0-9.]+,"height":4},"pages":\['
+stdout = '"cursor":{"seconds":6,"played":2,"measure":0,"page":0,"x":[0-9.]+,"y":[0-9.]+,"height":4,"notes":\[[0-9,]*\]},"pages":\['
 
 # The second measure played, the first time through measure 2, goes back to
 # measure 1 (ADR-0198); 6 s, in the measure 2 follows, says nothing more.
 [[case]]
 name = 'render_cursor_jumps_back'
 run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --cursor-at 3.75'
-stdout = '"cursor":{"seconds":3.75,"played":1,"measure":1,[^}]*"height":4,"jumpsTo":0},"pages":\['
+stdout = '"cursor":{"seconds":3.75,"played":1,"measure":1,[^}]*"height":4,"notes":\[[0-9,]*\],"jumpsTo":0},"pages":\['
 
 [[case]]
 name = 'render_cursor_jumps_back_text'
@@ -334,8 +334,8 @@ stdout = 'cursor at 99 s: after the end'
 # starts playback on the same column the first time through: at 1 s.
 [[case]]
 name = 'render_time_at_a_note'
-run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --time-at 0 29.9 45.7'
-stdout = '"timeAt":{"page":0,"x":29.9,"y":45.7,"measure":0,"seconds":1},"pages":\['
+run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --time-at 0 38.3 41'
+stdout = '"timeAt":{"page":0,"x":38.3,"y":41,"measure":0,"seconds":1},"pages":\['
 
 # The symbol drawn at a point of a page, of those that are edited where they
 # are drawn (ADR-0130): the 3/4 that starts the third measure, with its
@@ -343,18 +343,25 @@ stdout = '"timeAt":{"page":0,"x":29.9,"y":45.7,"measure":0,"seconds":1},"pages":
 # name; and nothing in the page's corner.
 [[case]]
 name = 'render_symbol_at_a_time_signature'
-run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --symbol-at 0 54.6 45.5'
-stdout = '"symbolAt":{"page":0,"x":54.6,"y":45.5,"role":"timeSignature","measure":2,"box":\[[0-9.,]+\],"staff":{"track":0,"staff":0}},"pages":\['
+run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --symbol-at 0 86.8 40.8'
+stdout = '"symbolAt":{"page":0,"x":86.8,"y":40.8,"role":"timeSignature","measure":2,"box":\[[0-9.,]+\],"staff":{"track":0,"staff":0}},"pages":\['
 
 [[case]]
 name = 'render_symbol_at_a_key_signature'
-run = 'render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --symbol-at 0 13.2 44'
-stdout = 'symbol at page 1, x 13.2, y 44: keySignature of measure 1'
+run = 'render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --symbol-at 0 13.2 39.3'
+stdout = 'symbol at page 1, x 13.2, y 39.3: keySignature of measure 1'
 
 [[case]]
 name = 'render_symbol_at_nothing'
 run = 'render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --symbol-at 0 1 1'
 stdout = 'symbol at page 1, x 1, y 1: none there'
+
+# A guitar's symbol, with the note it is written for (ADR-0476): the arrow of a
+# bend leads to the note at its foot.
+[[case]]
+name = 'render_symbol_at_a_bend'
+run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --view tab --symbol-at 0 29.6 38'
+stdout = '"role":"bend","measure":0,"box":\[[0-9.,]+\],"staff":{"track":0,"staff":0},"symbol":"bend","note":{"measure":0,"voice":0,"beat":4,"string":3}},"pages":\['
 
 # What the layout could not keep (ADR-0150): nothing on a corpus file, and
 # measures wider than a page of huge staff spaces.
@@ -485,6 +492,31 @@ makes = 'cli-tab-rhythm.ghost'
 name = 'render_track_tab_rhythm_two_tracks'
 run = '--json render {out}/cli-tab-rhythm.ghost --tracks all --view both --track-tab-rhythm 0=show,1=hide --layout page --issues'
 stdout = '"tabRhythm":"auto","tabRhythms":\[{"track":0,"staff":0,"choice":"show","shown":true},{"track":1,"staff":0,"choice":"hide","shown":false}\].*"issues":\[\]'
+
+# How the symbols with several drawings are drawn (ADR-0476), each reported.
+[[case]]
+name = 'render_symbols'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --symbols palm-mute=dashes,legato=arc'
+stdout = '"symbols":{"vibrato":"string","bend":"height","legato":"arc","slide":"straight","tie":"number","ornament":"fret","palm-mute":"dashes","let-ring":"line","stroke":"signs"}'
+
+[[case]]
+name = 'render_symbols_unknown'
+run = 'render {corpus}/gp/guitar-techniques.gp --view tab --symbols vibrato=wavy'
+exit = 2
+stderr = '--symbols: not SYMBOL=DRAWING,\.\.\. as in vibrato=string\|above, .*palm-mute=bar\|dashes\|sleeve.*: vibrato=wavy'
+
+# Their colours in SVG and PDF: a palette, or one by one.
+[[case]]
+name = 'render_symbol_colours'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --symbol-colours family --svg {out}/cli-colours.svg'
+stdout = '"symbolColours":{"vibrato":"blue","bend":"blue","whammy":"blue","legato":"notes","slide":"notes","tie":"notes","ornament":"blue","palm-mute":"amber","let-ring":"green","harmonic":"notes","articulation":"notes","stroke":"notes"}'
+makes = 'cli-colours.svg'
+
+[[case]]
+name = 'render_symbol_colours_unknown'
+run = 'render {corpus}/gp/guitar-techniques.gp --view tab --symbol-colours vibrato=mauve'
+exit = 2
+stderr = '--symbol-colours: not a palette \(notes, family, .*\) or SYMBOL=COLOUR,.*, a symbol of vibrato, .* and a colour of notes, .* or #rrggbb: vibrato=mauve'
 
 [[case]]
 name = 'render_track_tab_rhythm_needs_tracks'

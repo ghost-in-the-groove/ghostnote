@@ -172,6 +172,15 @@ constexpr std::array<GlyphInfo, kGlyphCount> kGlyphs{{
     {"fretboardFilledCircle", 0xE858},
     {"fretboardX", 0xE859},
     {"fretboardO", 0xE85A},
+    {"dynamicSforzando1", 0xE536},
+    {"dynamicSforzato", 0xE539},
+    {"dynamicFortePiano", 0xE534},
+    {"buzzRoll", 0xE22A},
+    {"guitarLeftHandTapping", 0xE840},
+    {"guitarGolpe", 0xE842},
+    {"guitarFadeIn", 0xE843},
+    {"guitarFadeOut", 0xE844},
+    {"guitarVolumeSwell", 0xE845},
 }};
 
 constexpr std::array<std::string_view, kAnchorCount> kAnchorNames{

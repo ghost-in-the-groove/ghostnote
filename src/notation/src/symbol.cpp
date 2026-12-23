@@ -2,6 +2,8 @@
 #include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/symbol.hpp>
 
+#include "symbol_pieces.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -16,13 +18,7 @@ namespace {
 // system are further apart.
 constexpr double kJoin = 1.0;
 
-// One drawn item of a symbol.
-struct Piece {
-    Role role{};
-    std::size_t measure = 0;
-    Rect box;
-    SymbolNumber symbol = 0;
-};
+using detail::Piece;
 
 Rect united(const Rect& a, const Rect& b) {
     const double left = std::min(a.x, b.x);
@@ -49,9 +45,30 @@ bool wanted(std::span<const Role> roles, Role role) {
     return std::ranges::find(roles, role) != roles.end();
 }
 
-// Every item of `roles`, with the rectangle round its ink.
-std::vector<Piece> piecesOf(const DisplayList& list, std::span<const Role> roles,
-                            const EngravingFont& font) {
+// The staff `box` is drawn on, or the nearest one of the system it is in.
+std::optional<std::size_t> staffOf(const DisplayList& list, const Rect& box) {
+    std::optional<std::size_t> nearest;
+    double least = std::numeric_limits<double>::infinity();
+    const double middle = box.y + (box.height / 2.0);
+    const double centre = box.x + (box.width / 2.0);
+    for (std::size_t i = 0; i < list.staves.size(); ++i) {
+        const StaffBox& staff = list.staves[i];
+        // A staff of another system across the page is not this symbol's.
+        const double beside = std::max({0.0, staff.x - centre, centre - (staff.x + staff.width)});
+        const double away = std::max({0.0, staff.y - middle, middle - (staff.y + staff.height)});
+        const double distance = away + (beside > 0.0 ? 1.0e6 : 0.0);
+        if (distance < least) {
+            least = distance;
+            nearest = i;
+        }
+    }
+    return nearest;
+}
+
+} // namespace
+
+std::vector<Piece> detail::piecesOf(const DisplayList& list, std::span<const Role> roles,
+                                    const EngravingFont& font) {
     std::vector<Piece> pieces;
     for (const GlyphItem& glyph : list.glyphs) {
         if (!wanted(roles, glyph.role)) {
@@ -67,7 +84,7 @@ std::vector<Piece> piecesOf(const DisplayList& list, std::span<const Role> roles
         if (!wanted(roles, text.role) || text.text.empty()) {
             continue;
         }
-        pieces.push_back({text.role, text.measure, textInk(text), text.symbol});
+        pieces.push_back({text.role, text.measure, textInk(text), text.symbol, true});
     }
     for (const LineItem& line : list.lines) {
         if (wanted(roles, line.role)) {
@@ -95,31 +112,9 @@ std::vector<Piece> piecesOf(const DisplayList& list, std::span<const Role> roles
     return pieces;
 }
 
-// The staff `box` is drawn on, or the nearest one of the system it is in.
-std::optional<std::size_t> staffOf(const DisplayList& list, const Rect& box) {
-    std::optional<std::size_t> nearest;
-    double least = std::numeric_limits<double>::infinity();
-    const double middle = box.y + (box.height / 2.0);
-    const double centre = box.x + (box.width / 2.0);
-    for (std::size_t i = 0; i < list.staves.size(); ++i) {
-        const StaffBox& staff = list.staves[i];
-        // A staff of another system across the page is not this symbol's.
-        const double beside = std::max({0.0, staff.x - centre, centre - (staff.x + staff.width)});
-        const double away = std::max({0.0, staff.y - middle, middle - (staff.y + staff.height)});
-        const double distance = away + (beside > 0.0 ? 1.0e6 : 0.0);
-        if (distance < least) {
-            least = distance;
-            nearest = i;
-        }
-    }
-    return nearest;
-}
-
-} // namespace
-
 std::optional<Symbol> symbolAt(const DisplayList& list, Point point, std::span<const Role> roles,
                                const EngravingFont& font, double slack) {
-    const std::vector<Piece> pieces = piecesOf(list, roles, font);
+    const std::vector<Piece> pieces = detail::piecesOf(list, roles, font);
     const Piece* hit = nullptr;
     for (const Piece& piece : pieces) {
         if (holds(piece.box, point, slack) &&

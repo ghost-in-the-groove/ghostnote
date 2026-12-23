@@ -145,6 +145,24 @@ void ScorePage::setVoiceInks(const QList<QColor>& inks) {
     repaint();
 }
 
+void ScorePage::setTriedInk(const QColor& ink) {
+    if (ink == colours_.tried) {
+        return;
+    }
+    colours_.tried = ink;
+    emit coloursChanged();
+    repaint();
+}
+
+void ScorePage::setMeasureNumbers(bool painted) {
+    if (painted == colours_.measureNumbers) {
+        return;
+    }
+    colours_.measureNumbers = painted;
+    emit coloursChanged();
+    repaint();
+}
+
 void ScorePage::setIndex(int index) {
     if (index == index_) {
         return;
@@ -286,6 +304,9 @@ void ScorePage::repaint() {
     // started its first paint. Unchanged pages (ADR-0244) match by address,
     // and a band that only moved down the page matches by value.
     const auto style = styleSettings_ ? styleSettings_->style() : notation::ScoreStyle{};
+    if (styleSettings_) {
+        effective.symbols = styleSettings_->symbols();
+    }
     if (shown_ && style == shownStyle_ && scale == shownScale_ && ratio == shownRatio_ &&
         effective == shownColours_ && (page == shown_ || *page == *shown_)) {
         shown_ = std::move(page); // lets the previous layout go

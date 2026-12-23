@@ -738,7 +738,8 @@ struct SlurEnd {
 struct DynamicMark {
     Fraction onset{};
     std::optional<std::size_t> staff{}; // nullopt: every staff
-    Dynamic dynamic = Dynamic::MF;
+    std::optional<Dynamic> dynamic{};
+    core::Stress stress = core::Stress::None; // of the beat there alone (ADR-0478)
 };
 
 /// A volume, pan or program a <sound> sets, and where (ADR-0191, ADR-0208).
@@ -760,6 +761,7 @@ struct TextMark {
     Fraction onset{};
     std::optional<std::size_t> staff{}; // nullopt: the first staff
     std::string text{};
+    core::Pizzicato pizzicato = core::Pizzicato::None; // "pizz." or "arco", no text (ADR-0478)
 };
 
 /// A clef change read in a measure, where its <attributes> stood (ADR-0087).
@@ -1690,6 +1692,10 @@ private:
                 warn("text directions dropped", index);
                 continue;
             }
+            if (mark.pizzicato != core::Pizzicato::None) {
+                target->effects.pizzicato = mark.pizzicato;
+                continue;
+            }
             if (target->text) {
                 mark.text = *target->text + ' ' + mark.text;
             }
@@ -1952,10 +1958,7 @@ private:
             for (pugi::xml_node mark : type.children()) {
                 const std::string_view name = mark.name();
                 if (name == "dynamics") {
-                    if (const auto dynamic = readDynamics(mark, index)) {
-                        dynamics.push_back(
-                            DynamicMark{.onset = onset, .staff = staff, .dynamic = *dynamic});
-                    }
+                    readDynamics(mark, onset, staff, dynamics, index);
                 } else if (name == "metronome") {
                     tempo = readMetronome(mark);
                 } else if (name == "words") {
@@ -2028,7 +2031,11 @@ private:
         // Words of a ramp become the gradual change (ADR-0082); with no tempo to
         // go to, they stay the text of the beat.
         const bool ramp = !fromWords && rampWords(words) && tempoFollows(direction);
-        if (!fromWords && !ramp && !trim(text).empty()) {
+        if (const core::Pizzicato pizzicato = pizzicatoOf(words, direction);
+            pizzicato != core::Pizzicato::None) {
+            texts.push_back(
+                TextMark{.onset = onset, .staff = staff, .text = {}, .pizzicato = pizzicato});
+        } else if (!fromWords && !ramp && !trim(text).empty()) {
             texts.push_back(
                 TextMark{.onset = onset, .staff = staff, .text = std::string(trim(text))});
         }
@@ -2356,7 +2363,10 @@ private:
         }
         if (beat.strum == Strum::None) {
             beat.strum = note.strum;
+            beat.strumStyle = note.strumStyle;
         }
+        beat.golpe = beat.golpe || note.golpe;
+        beat.buzzRoll = beat.buzzRoll || note.buzzRoll;
         if (beat.pickStroke == PickStroke::None) {
             beat.pickStroke = note.pickStroke;
         }
@@ -2508,11 +2518,9 @@ private:
                     // Rolled upwards is played like a downstroke (low strings first).
                     event.beatEffects.strum =
                         mark.attribute("direction").value() == "down"sv ? Strum::Up : Strum::Down;
+                    event.beatEffects.strumStyle = strumStyleIn(notations);
                 } else if (name == "dynamics") {
-                    if (const auto dynamic = readDynamics(mark, index)) {
-                        dynamics.push_back(DynamicMark{
-                            .onset = event.onset, .staff = event.staff, .dynamic = *dynamic});
-                    }
+                    readDynamics(mark, event.onset, event.staff, dynamics, index);
                 } else if (name == "technical") {
                     readTechnical(mark, event, fx, string, fret, bends, index);
                 } else if (name == "articulations") {
@@ -2571,21 +2579,62 @@ private:
         }
     }
 
-    /// The level a <dynamics> sets, if any. Its accents (sf, sfz, fp...) and
+    /// How the hand goes over an <arpeggiate> of `notations` (ADR-0478): string
+    /// by string unless a mark beside it says otherwise.
+    static core::StrumStyle strumStyleIn(pugi::xml_node notations) {
+        for (const pugi::xml_node other : notations.children("other-notation")) {
+            if (const auto style = detail::valueNamed(detail::kStrumStyles, textView(other))) {
+                return *style;
+            }
+        }
+        return core::StrumStyle::Arpeggio;
+    }
+
+    /// Whether a direction plucks bowed strings or bows them again (ADR-0478):
+    /// by its words, else by its <sound>.
+    [[nodiscard]] core::Pizzicato pizzicatoOf(std::string_view words,
+                                              pugi::xml_node direction) const {
+        if (!core::isBowed(layout_.instrument)) {
+            return core::Pizzicato::None;
+        }
+        const std::string_view word = trim(words);
+        if (word == "pizz." || word == "pizz" || word == "pizzicato") {
+            return core::Pizzicato::Pizzicato;
+        }
+        if (word == "arco") {
+            return core::Pizzicato::Arco;
+        }
+        if (const pugi::xml_attribute sound = direction.child("sound").attribute("pizzicato");
+            sound && word.empty()) {
+            return sound.as_bool() ? core::Pizzicato::Pizzicato : core::Pizzicato::Arco;
+        }
+        return core::Pizzicato::None;
+    }
+
+    /// Adds what a <dynamics> sets at `onset`: a level from there on, an accent
+    /// (sf, sfz, fp and the like) on that beat alone (ADR-0478), or both. Its
     /// words have no place in the model and are reported (ADR-0279).
-    std::optional<Dynamic> readDynamics(pugi::xml_node dynamics, std::size_t index) {
+    void readDynamics(pugi::xml_node dynamics, const Fraction& onset,
+                      std::optional<std::size_t> staff, std::vector<DynamicMark>& marks,
+                      std::size_t index) {
         std::optional<Dynamic> level;
+        core::Stress stress = core::Stress::None;
         for (pugi::xml_node mark : dynamics.children()) {
             if (mark.type() != pugi::node_element) {
                 continue;
             }
             if (const auto dynamic = detail::dynamicNamed(mark.name())) {
                 level = level.value_or(*dynamic);
+            } else if (const auto accent = detail::valueNamed(detail::kStresses, mark.name())) {
+                stress = *accent;
             } else {
-                warn("dynamics other than ppp to fff dropped", index);
+                warn("dynamics other than ppp to fff and accents dropped", index);
             }
         }
-        return level;
+        if (level || stress != core::Stress::None) {
+            marks.push_back(
+                DynamicMark{.onset = onset, .staff = staff, .dynamic = level, .stress = stress});
+        }
     }
 
     void readTechnical(pugi::xml_node technical, Event& event, NoteEffects& fx,
@@ -2598,6 +2647,12 @@ private:
             if (name == "fingering" || name == "pluck") { // ADR-0093
                 const std::string_view text = textView(mark);
                 const bool fingering = name == "fingering";
+                if (const auto hand = fingering && isPercussion()
+                                          ? detail::valueNamed(detail::kStickings, text)
+                                          : std::nullopt) {
+                    fx.sticking = *hand; // ADR-0478
+                    continue;
+                }
                 const std::optional<Finger> finger =
                     fingering
                         ? fingerOfText(text, layout_.instrument.kind == InstrumentKind::Fretted)
@@ -2630,7 +2685,12 @@ private:
                                   ? Harmonic{.kind = HarmonicKind::Artificial, .fretTenths = 120}
                                   : Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 0};
             } else if (name == "tap") {
-                event.beatEffects.bassTechnique = BassTechnique::Tap; // the beat's (ADR-0060)
+                // The beat's (ADR-0060), with either hand (ADR-0478).
+                event.beatEffects.bassTechnique = mark.attribute("hand").value() == "left"sv
+                                                      ? BassTechnique::LeftTap
+                                                      : BassTechnique::Tap;
+            } else if (name == "golpe") {
+                event.beatEffects.golpe = true;
             } else if (name == "open" || name == "stopped") {
                 // "o" and "+", the wah pedal's marks (ADR-0429).
                 event.beatEffects.wah = name == "open" ? Wah::Open : Wah::Closed;
@@ -2638,7 +2698,7 @@ private:
                 event.beatEffects.pickStroke = *stroke;
             } else if (mark.type() == pugi::node_element) {
                 warn("technical marks other than fingers, string and fret, hammer-ons, pull-offs, "
-                     "bends, harmonics, taps, wah marks and pick strokes dropped",
+                     "bends, harmonics, taps, golpes, wah marks and pick strokes dropped",
                      index);
             }
         }
@@ -2676,6 +2736,8 @@ private:
                 const std::string_view type = mark.attribute("type").value();
                 if (type.empty() || type == "single") {
                     event.beatEffects.tremoloPicking = detail::tremoloSpeed(mark.text().as_int(3));
+                } else if (type == "unmeasured") {
+                    event.beatEffects.buzzRoll = true; // ADR-0478
                 } else {
                     warn("tremolos between notes dropped", index);
                 }
@@ -2958,8 +3020,8 @@ private:
                 if (mark.onset > onset) {
                     break;
                 }
-                if (!mark.staff || *mark.staff == staff) {
-                    dynamic = mark.dynamic;
+                if (mark.dynamic && (!mark.staff || *mark.staff == staff)) {
+                    dynamic = *mark.dynamic;
                 }
             }
             return dynamic;
@@ -3143,6 +3205,7 @@ private:
                     warn("voices longer than their measure kept as written", index);
                 }
             }
+            markStresses(built[staff], staff, dynamics, index);
             markHairpins(built[staff], staff, hairpins);
             markOttavas(built[staff], staff, hairpins);
             markPedals(built[staff], staff, hairpins);
@@ -3150,9 +3213,40 @@ private:
         }
         for (const DynamicMark& mark : dynamics) {
             for (std::size_t staff = 0; staff < staffCount; ++staff) {
-                if (!mark.staff || *mark.staff == staff) {
-                    dynamics_[staff] = mark.dynamic;
+                if (mark.dynamic && (!mark.staff || *mark.staff == staff)) {
+                    dynamics_[staff] = *mark.dynamic;
                 }
+            }
+        }
+    }
+
+    /// The accents written with the dynamics go on the notes that start under
+    /// them, of the first voice that has some there (ADR-0478).
+    void markStresses(Measure& measure, std::size_t staff, const std::vector<DynamicMark>& marks,
+                      std::size_t index) {
+        for (const DynamicMark& mark : marks) {
+            if (mark.stress == core::Stress::None || (mark.staff && *mark.staff != staff)) {
+                continue;
+            }
+            bool found = false;
+            for (Voice& voice : measure.voices) {
+                Fraction at;
+                for (Beat& beat : voice.beats) {
+                    if (at >= mark.onset) {
+                        if (at == mark.onset && !beat.isRest()) {
+                            beat.effects.stress = mark.stress;
+                            found = true;
+                        }
+                        break;
+                    }
+                    at += beat.duration.length();
+                }
+                if (found) {
+                    break;
+                }
+            }
+            if (!found) {
+                warn("accents under no note dropped", index);
             }
         }
     }

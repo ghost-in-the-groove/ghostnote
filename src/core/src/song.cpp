@@ -1433,27 +1433,45 @@ std::vector<PedalSpan> Song::pedalSpans(std::size_t track, std::size_t measure) 
     return joinPedalPieces(pieces);
 }
 
-std::vector<WahMark> Song::wahMarks(std::size_t track, std::size_t measure) const {
-    if (track >= trackCount() || measure >= measureCount()) {
-        throw std::out_of_range("Song::wahMarks: track or measure out of range");
-    }
-    std::vector<WahMark> marks;
-    const Track& part = tracks_[track];
+namespace {
+
+// The marks of a measure of a track, `Mark{start, value}` for each beat whose
+// `field` holds one: those of every staff and voice, by where they start.
+template <typename Mark, typename Value>
+std::vector<Mark> marksOf(const Song& song, std::size_t track, std::size_t measure,
+                          Value BeatEffects::* field) {
+    std::vector<Mark> marks;
+    const Track& part = song.track(track);
     for (std::size_t s = 0; s < part.staffCount(); ++s) {
         const Staff& staff = part.staff(s);
-        for (const Voice& voice : staff.measure(repeatSource(*this, staff, measure)).voices) {
+        for (const Voice& voice : staff.measure(repeatSource(song, staff, measure)).voices) {
             Fraction at;
             for (const Beat& beat : voice.beats) {
-                if (beat.effects.wah != Wah::None) {
-                    marks.push_back({.start = at, .wah = beat.effects.wah});
+                if (beat.effects.*field != Value::None) {
+                    marks.push_back({at, beat.effects.*field});
                 }
                 at += beat.duration.length();
             }
         }
     }
-    std::ranges::stable_sort(marks,
-                             [](const WahMark& a, const WahMark& b) { return a.start < b.start; });
+    std::ranges::stable_sort(marks, [](const Mark& a, const Mark& b) { return a.start < b.start; });
     return marks;
+}
+
+} // namespace
+
+std::vector<WahMark> Song::wahMarks(std::size_t track, std::size_t measure) const {
+    if (track >= trackCount() || measure >= measureCount()) {
+        throw std::out_of_range("Song::wahMarks: track or measure out of range");
+    }
+    return marksOf<WahMark>(*this, track, measure, &BeatEffects::wah);
+}
+
+std::vector<PizzicatoMark> Song::pizzicatoMarks(std::size_t track, std::size_t measure) const {
+    if (track >= trackCount() || measure >= measureCount()) {
+        throw std::out_of_range("Song::pizzicatoMarks: track or measure out of range");
+    }
+    return marksOf<PizzicatoMark>(*this, track, measure, &BeatEffects::pizzicato);
 }
 
 std::vector<FermataHold> Song::fermataHolds(std::size_t measure) const {

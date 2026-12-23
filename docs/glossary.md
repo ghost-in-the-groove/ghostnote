@@ -28,7 +28,12 @@ base speaks one vocabulary. American terms follow MusicXML.
 | muelle | spring | `Spring` | The space after a column of notes: an ideal length and the least its ink needs (ADR-0014) |
 | créditos | credits | `Role::Credit` | Title, subtitle, artist, words and music by, copyright and page numbers |
 | lista de visualización | display list | `DisplayList` | What layout produces: glyphs, lines, beams, text and curves in staff spaces (ADR-0012) |
-| carril de técnicas | technique lane | `Lane` | Band above a staff for palm mute, let ring, vibrato... (ADR-0013) |
+| fila de técnicas | technique row | `Row`, `TechniqueRows` | Marks of one kind over a tablature, or over a standard staff alone, on one baseline; rows share a height where their marks do not meet (ADR-0476) |
+| dibujo de un símbolo | symbol drawing | `SymbolDrawings`, `kSymbolChoices` | One of the ways a symbol can be drawn, such as a vibrato as a wave of its string or over the staff; a preference of the reader, not part of the song (ADR-0476) |
+| color de un símbolo | symbol colour | `SymbolColours`, `SymbolKind` | The ink of one of the twelve symbols that take one of their own, that of the notes unless chosen; a preference of the reader (ADR-0476) |
+| símbolo | symbol | `Symbol`, `SymbolEntry` | What the panel beside the score puts on a note, a beat or a measure: a technique, an articulation, a dynamic, a repeat sign (ADR-0477) |
+| forma (de un símbolo) | form | `SymbolForm` | One of the ways to write a symbol: a bend's “bend and release”, a harmonic's “pinch” (ADR-0477) |
+| paleta de símbolos | symbol palette | `SymbolPalette`, `kSymbolPalettes` | A colour for each symbol, ready or kept by the reader under a name (ADR-0476) |
 | clave | clef | `Clef` | A staff's clef; a measure can change it until the next change, `Staff::clefAt()` (ADR-0087) |
 | compás (unidad) | measure | `Measure` | Not "bar"; one staff's content |
 | cabecera de compás | measure header | `MeasureHeader` | Song-wide: signatures, repeats |
@@ -101,7 +106,18 @@ base speaks one vocabulary. American terms follow MusicXML.
 | palm mute | palm mute | `palmMute` | `P.M.` |
 | dejar sonar | let ring | `letRing` | |
 | púa abajo / arriba | pick stroke | `PickStroke` | Down / up |
-| rasgueo | strum | `Strum` | Down strikes a chord from its lowest string, up from its highest; 0.01 s between strings in playback (ADR-0025) |
+| rasgueo | strum | `Strum`, `StrumStyle::Brush` | Down strikes a chord from its lowest string, up from its highest; 0.01 s between strings in playback unless it says how long it takes (ADR-0025, ADR-0478) |
+| arpegio | arpeggio | `StrumStyle::Arpeggio` | A chord whose strings sound one by one, a wavy line beside it (ADR-0478) |
+| rasgueado | rasgueado | `StrumStyle::Rasgueado` | A chord strummed by each finger in turn, "rasg." (ADR-0478) |
+| duración del rasgueo | strum timing | `StrumTiming` | From the first string to the last, and how much of it comes before the beat (ADR-0478) |
+| rascar con la púa | pick scrape | `PickScrape` | The edge of the pick along the wound strings (ADR-0478) |
+| golpe en la caja | golpe | `BeatEffects::golpe` | A tap on the top of the guitar with the beat (ADR-0478) |
+| entrada, salida gradual; oleada | fade in, fade out; volume swell | `Fade` | The volume moved within a beat (ADR-0478) |
+| golpe de volumen | stress | `Stress` | A sforzando or a fortepiano, on its beat alone (ADR-0478) |
+| pizzicato, arco | pizzicato, bow | `Pizzicato` | A bowed string plucked from a beat on, or bowed again (ADR-0478) |
+| vibrato con palanca | whammy bar vibrato | `BeatEffects::barVibrato` | Made with the bar, not with the finger (ADR-0478) |
+| redoble cerrado | buzz roll | `BeatEffects::buzzRoll` | A roll whose strokes are not counted, "z" (ADR-0478) |
+| mano (baqueta) | sticking | `Sticking` | The hand a drum stroke is written for, R or L (ADR-0478) |
 | trémolo de púa | tremolo picking | `BeatEffects::tremoloPicking` | The note struck again and again at that note value (ADR-0025) |
 | nota muerta | dead note | `deadNote` | |
 | nota fantasma | ghost note | `ghost`, `Role::Parenthesis` | Played very softly; its fret number and notehead between parentheses (ADR-0099) |

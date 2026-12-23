@@ -10,6 +10,7 @@
 #include <ghostnote/core/rig.hpp>
 
 #include "output_device_session.hpp"
+#include "phrase.hpp"
 #include "rig_timings.hpp"
 #include "score_document.hpp"
 #include <QObject>
@@ -445,6 +446,12 @@ public:
     /// (`kind`, `midiProgram`) or fall back / miss samples, without blocking.
     Q_INVOKABLE [[nodiscard]] QVariantMap instrumentSoundStatus(const QString& kind,
                                                                 int midiProgram) const;
+    /// Plays `phrase` once with the sound bank in use, while the song is
+    /// stopped (ADR-0478): rendered on a worker, then handed to the player. One
+    /// asked for meanwhile takes its place. Opens the device when it is not.
+    void playPhrase(ghostnote::app::Phrase phrase);
+    /// How phrases were rendered, for tests.
+    [[nodiscard]] ghostnote::app::LaneWork phraseWork() const { return phrases_.work(); }
 
 signals:
     void documentChanged();
@@ -656,6 +663,8 @@ private:
     std::optional<PendingInstrumentAudition> pendingInstrumentAudition_;
     bool instrumentAuditioning_ = false;
     QTimer instrumentAuditionTimer_;
+    std::optional<ghostnote::app::Phrase> pendingPhrase_; // until the device opens
+    ghostnote::app::JobLane<std::shared_ptr<std::vector<float>>> phrases_{this};
     bool playingSong_ = false;
     double position_ = 0.0;
     bool countIn_ = false;

@@ -97,6 +97,7 @@ ApplicationWindow {
         property real pressedAt: 0
         property real widthAtPress: 0
 
+        objectName: dock.objectName + "Edge"
         z: 2
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -108,7 +109,7 @@ ApplicationWindow {
             width: 2
             height: parent.height
             color: Theme.accent
-            visible: parent.containsMouse || parent.pressed
+            visible: parent.containsMouse || parent.pressed || parent.activeFocus
         }
         onDoubleClicked: {
             const entry = panelLayout.panel(dock.held);
@@ -116,8 +117,30 @@ ApplicationWindow {
                 entry.width = 0;
         }
         cursorShape: Qt.SizeHorCursor
-        // A pointer's handle, like the lower panel's top edge.
-        Accessible.ignored: true
+        // A pointer's handle, like the lower panel's top edge, but for the note
+        // effects, which the arrows size too (ADR-0477).
+        readonly property bool keyed: dock.held === "note-effects"
+
+        activeFocusOnTab: keyed
+        Accessible.ignored: !keyed
+        Accessible.role: Accessible.Separator
+        Accessible.name: qsTr("Width of the note effects")
+        Accessible.focusable: keyed
+        /// The width `event`'s key takes the dock to, 0 for another key.
+        function widthAfter(event: var): int {
+            const other = grows > 0 ? rightDock : leftDock;
+            return keyed && event.modifiers === Qt.NoModifier
+                    ? window.noteEffectsWidthAfter(event.key, window.sideBudget() - other.width) : 0;
+        }
+        // Home, which stops the player elsewhere, is the edge's here.
+        Keys.onShortcutOverride: event => event.accepted = widthAfter(event) > 0
+        Keys.onPressed: event => {
+            const next = widthAfter(event);
+            if (next > 0) {
+                panelLayout.noteEffects.width = next;
+                event.accepted = true;
+            }
+        }
         onPressed: mouse => {
             pressedAt = mapToItem(null, mouse.x, mouse.y).x;
             widthAtPress = dock.width;
@@ -129,9 +152,11 @@ ApplicationWindow {
             if (entry) {
                 const delta = grows * (mapToItem(null, mouse.x, mouse.y).x - pressedAt);
                 const other = grows > 0 ? rightDock : leftDock;
-                entry.width = Math.max(window.minimumSideWidth(dock.held),
-                                       Math.min(window.sideBudget() - other.width,
-                                                Math.round(widthAtPress + delta)));
+                const most = window.sideBudget() - other.width;
+                entry.width = dock.held === "note-effects"
+                        ? window.noteEffectsWidth(widthAtPress + delta, most)
+                        : Math.max(window.minimumSideWidth(dock.held),
+                                   Math.min(most, Math.round(widthAtPress + delta)));
             }
         }
     }
@@ -303,6 +328,8 @@ ApplicationWindow {
     function minimumSideWidth(name: string): int {
         if (!name)
             return 0;
+        if (name === "note-effects")
+            return palette.stripWidth;
         return name === "song" || name === "track" || name === "tuner" ? 280 : 200;
     }
 
@@ -313,7 +340,21 @@ ApplicationWindow {
         const total = extra + sideWidth(other) - minimumSideWidth(other);
         if (total <= spare || total <= 0)
             return preferred;
-        return minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
+        const fitted = minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
+        // Between its strip and its first stop there is no palette.
+        return name === "note-effects" && fitted < palette.stops[0] ? palette.stripWidth : fitted;
+    }
+
+    // What the note effects answer, asked for here: within an item,
+    // `palette` is the item's own.
+    function noteEffectsWidth(wanted: real, most: real): int {
+        return palette.widthFor(wanted, most, true);
+    }
+    function noteEffectsWidthAfter(key: int, most: real): int {
+        return palette.widthAfter(key, most);
+    }
+    function findSymbol() {
+        palette.find();
     }
 
     function sideWidth(name: string): real {
@@ -775,6 +816,12 @@ ApplicationWindow {
         property: "continuous"
         value: window.continuous
     }
+    // The symbols are drawn as the window's reader chose (ADR-0476).
+    Binding {
+        target: window.score
+        property: "symbolDrawings"
+        value: windowState.symbolDrawings
+    }
     // Typing goes into the song shown, at the window's pace.
     Binding {
         target: window.score
@@ -1124,6 +1171,13 @@ ApplicationWindow {
 
     CaretEditor {
         id: caretEditor
+
+        document: score
+    }
+
+    // The symbols of the caret's note, for the command that opens their menu.
+    NoteSymbols {
+        id: noteSymbols
 
         document: score
     }
@@ -2271,6 +2325,15 @@ ApplicationWindow {
                         onTriggered: scoreView.openMeasurePopupAtCaret()
                     }
                     AppMenuItem {
+                        command: "edit.symbol"
+                        text: qsTr("Symbol of the note…")
+                        readonly property string paletteWords: qsTr("vibrato bend slide palm mute colour drawing")
+                        disabledReason: score.caretPage < 0 ? menuBar.caretHint
+                                                            : qsTr("Put the caret on a note with a symbol")
+                        enabled: score.caretPage >= 0 && noteSymbols.symbols.length > 0
+                        onTriggered: scoreView.openSymbolMenuAtCaret()
+                    }
+                    AppMenuItem {
                         command: "edit.chord"
                         text: qsTr("Chord symbol and explorer…")
                         disabledReason: menuBar.caretHint
@@ -2842,6 +2905,13 @@ ApplicationWindow {
                         onTriggered: window.togglePanel("note-effects")
                     }
                     AppMenuItem {
+                        command: "view.findSymbol"
+                        text: qsTr("Find a symbol")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        onTriggered: window.findSymbol()
+                    }
+                    AppMenuItem {
                         command: "view.songAndTracks"
                         text: PanelNames.title("song")
                         readonly property string paletteWords: "song title artist credits tempo canción título artista créditos"
@@ -2965,6 +3035,13 @@ ApplicationWindow {
                         previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
                         previewDetail: text
                         onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
+                    }
+                    AppMenuItem {
+                        objectName: "noteTechniquesItem"
+                        command: "view.noteTechniques"
+                        text: qsTr("Techniques beside the note")
+                        chosen: windowState.noteTechniques
+                        onTriggered: windowState.noteTechniques = !windowState.noteTechniques
                     }
                     AppMenuItem {
                         objectName: "tracksTabMenuItem"
@@ -4328,9 +4405,12 @@ ApplicationWindow {
                     visible: window.panelVisible("note-effects")
                     document: score
                     editor: caretEditor
+                    sound: audio
                     onMeasureRequested: scoreView.openMeasurePopupAtCaret()
                     onTextRequested: scoreView.openTextPopupAtCaret()
                     onLyricsRequested: scoreView.openLyricsPopupAtCaret()
+                    onChordRequested: scoreView.openChordPopupAtCaret()
+                    onWideRequested: panelLayout.noteEffects.width = openWidth
                     onOpenedChanged: panelLayout.noteEffects.open = opened
                 }
 
@@ -4361,6 +4441,7 @@ ApplicationWindow {
             chordAudio: audio
             rememberChords: window.rememberSettings
             layoutMarks: window.layoutMarks
+            noteTechniques: windowState.noteTechniques
             anchors.top: parent.top
             anchors.bottom: bottomDock.top
             anchors.left: leftDock.right
@@ -4383,6 +4464,7 @@ ApplicationWindow {
             loopTo: audio.loopTo
             followCursor: true
             onSeekRequested: seconds => audio.seek(seconds)
+            onSymbolSettingsRequested: symbol => window.made(preferencesDialogLoader).openSymbol(symbol)
             opacity: window.hasScore ? 1.0 : 0.0
             visible: opacity > 0
 

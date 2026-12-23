@@ -520,7 +520,7 @@ stderr = 'whammyCurve: the bar must go 1 to 2400 cents down or up'
 name = 'edit_rejects_unknown_bass_technique'
 run = 'edit "add-track electric-bass" "append-measures 1" "fret 5" "bass thumb"'
 exit = 2
-stderr = 'bass: none, tap, slap, pop, not thumb'
+stderr = 'bass: none, tap, slap, pop, left-tap, not thumb'
 
 # Hairpins at the caret (ADR-0078): the first two beats get a crescendo, the
 # third a diminuendo that undo takes back.

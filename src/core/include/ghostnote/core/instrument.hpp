@@ -131,6 +131,12 @@ struct InstrumentPreset {
 /// The General MIDI name of `program`, counting from 0 ("Overdriven Guitar"
 /// is 29); empty outside 0 to 127.
 [[nodiscard]] std::string_view generalMidiName(int program) noexcept;
+/// Whether `instrument` is played with a bow: General MIDI's strings but its
+/// plucked ones and its timpani, and the string ensembles.
+[[nodiscard]] bool isBowed(const Instrument& instrument) noexcept;
+/// The General MIDI program of plucked strings, "Pizzicato Strings".
+inline constexpr int kPizzicatoProgram = 45;
+
 /// The General MIDI family of `program`, one for each eight programs
 /// ("Guitar" for 24 to 31); empty outside 0 to 127.
 [[nodiscard]] std::string_view generalMidiFamily(int program) noexcept;

@@ -1,0 +1,48 @@
+# End-to-end cases of ghostnote-cli: how a strum goes and the marks of a beat
+# (ADR-0478), put at the caret by edit steps, kept by the native format, read in
+# the compact notation, found by `find` and drawn.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'edit_sets_beat_symbols'
+run = '--json edit --out {out}/cli-symbols.ghost "add-track electric-guitar" "append-measures 2" "fret 5" "string down" "fret 5" "strum down arpeggio 120 50" "stress sf" right "fret 7" "strum up" "golpe on" "fade in" right "fret 7" "scrape down" "bar-vibrato wide" right "fret 5" "bass left-tap"'
+stdout = '"undo":\{"count":[0-9]+,"next":"Change beat effects"'
+makes = 'cli-symbols.ghost'
+
+[[case]]
+name = 'read_beat_symbols'
+run = 'read {out}/cli-symbols.ghost'
+stdout = ['strum=down:arpeggio:120@50', 'stress=sf', 'strum=up', 'golpe', 'fade=in', 'scrape=down', 'bar=wide', 'bass=left-tap']
+
+[[case]]
+name = 'dump_beat_symbols'
+run = '--json dump {out}/cli-symbols.ghost'
+json_has = ['{"strumStyle":"arpeggio"}', '{"ticks":120,"before":50}', '{"golpe":true}', '{"pickScrape":"down"}']
+
+[[case]]
+name = 'find_beat_symbols'
+run = 'find {out}/cli-symbols.ghost --technique golpe'
+stdout = 'golpe'
+
+[[case]]
+name = 'edit_sets_drum_symbols'
+run = '--json edit --out {out}/cli-drum-symbols.ghost "add-track drum-kit" "append-measures 1" "drum 38" "sticking right" "grace drag" "buzz-roll on"'
+stdout = '"count":[0-9]+'
+makes = 'cli-drum-symbols.ghost'
+
+[[case]]
+name = 'read_drum_symbols'
+run = 'read {out}/cli-drum-symbols.ghost'
+stdout = ['hand=right', 'buzz']
+
+[[case]]
+name = 'edit_strum_too_long'
+run = 'edit --in {out}/cli-symbols.ghost "strum down arpeggio 481"'
+exit = 2
+stderr = 'strum: up to 480 ticks and 100 percent before the beat'
+
+[[case]]
+name = 'edit_golpe_by_the_word'
+run = 'edit --in {out}/cli-symbols.ghost "golpe loud"'
+exit = 2
+stderr = 'golpe: none, on, not loud'

@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <format>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -23,31 +22,6 @@
 namespace ghostnote::notation::detail {
 
 namespace {
-
-// Technique lanes, in staff spaces.
-constexpr double kLaneGap = 0.6;        // between the staff's ink and the first lane
-constexpr double kLaneTextSize = 1.55;  // "P.M.", "let ring", harmonic labels
-constexpr double kLaneBaseline = 0.2;   // text baseline above the bottom of its lane
-constexpr double kLaneGlyphScale = 0.7; // strum arrows and ornaments in their lanes
-// The line after "P.M." and "let ring" is dashed as an octave line is (ADR-0089, ADR-0190).
-constexpr double kRunDash = 0.4;       // its dashes and gaps
-constexpr double kTrillFretGap = 0.15; // between a trill's "tr" and its fret
-constexpr double kRunLineGap = 0.25;   // between the text and its line
-constexpr double kVibratoLift = 0.25;  // vibrato strokes above the bottom of their lane
-// Tremolo picking: slashes across a short stem, as on a note's stem (ADR-0190).
-constexpr double kTremoloScale = 0.85; // of the slashes
-constexpr double kTremoloStem = 2.5;   // the stem, long enough to read as one under one slash
-// One per lane, in the order of `Lane`.
-constexpr std::array kLaneHeight{1.7, 2.75, 1.2, 1.7, 1.7, 1.7, 1.6, 1.6, 2.3, 1.9, 1.6, 1.9};
-static_assert(kLaneHeight.size() == kLaneCount);
-// The whammy-bar lane (ADR-0061, ADR-0190): its labels on top, the curve under them.
-constexpr double kWhammyLow = 0.25;      // the lowest pitch of the curve above the lane's bottom
-constexpr double kWhammyHigh = 1.25;     // its highest
-constexpr double kWhammyBaseline = 1.5;  // the labels' baseline
-constexpr double kWhammyTextSize = 1.35; // "w/bar", "-1 1/2"
-constexpr double kWhammyLabelGap = 0.4;  // at least between neighbouring labels
-constexpr double kWhammyMinWidth = 1.0;  // a curve is at least this wide
-constexpr double kWhammyEndGap = 0.3;    // between a curve and the next column
 
 // Dynamics marks, in staff spaces (ADR-0044).
 constexpr double kDynamicBaseline = 2.8;  // the baseline at least this far under the staff
@@ -271,6 +245,19 @@ void reserveFor(DisplayList& to, std::span<const DisplayList* const> from) {
     room(&DisplayList::polygons);
 }
 
+Glyph stressGlyph(core::Stress stress) noexcept {
+    switch (stress) {
+    case core::Stress::Sforzato:
+        return Glyph::DynamicSforzato;
+    case core::Stress::Fortepiano:
+        return Glyph::DynamicFortePiano;
+    case core::Stress::Sforzando:
+    case core::Stress::None:
+        break;
+    }
+    return Glyph::DynamicSforzando1;
+}
+
 Glyph dynamicGlyph(core::Dynamic dynamic) noexcept {
     switch (dynamic) {
     case core::Dynamic::PPP:
@@ -336,7 +323,8 @@ void DynamicMarks::strike(core::Dynamic dynamic, double centre, std::size_t meas
         known_ = true;
     }
     if (dynamic != current_) {
-        marks_.push_back(Mark{.dynamic = dynamic, .centre = centre, .measure = measure});
+        marks_.push_back(
+            Mark{.glyph = dynamicGlyph(dynamic), .centre = centre, .measure = measure});
         current_ = dynamic;
     }
 }
@@ -418,7 +406,7 @@ void DynamicMarks::placeWedges(DisplayList& list, double middle, double end) {
         // Clear of the marks: a mark in the first half pushes the start right,
         // one in the second half pulls the end left.
         for (std::size_t i = 0; i < marks_.size(); ++i) {
-            const BoundingBox& box = font_.metrics(dynamicGlyph(marks_[i].dynamic)).box;
+            const BoundingBox& box = font_.metrics(marks_[i].glyph).box;
             const double markLeft = origins_[i] + box.southWest.x;
             const double markRight = origins_[i] + box.northEast.x;
             if (markRight + kDynamicGap <= wedge.left || markLeft - kDynamicGap >= wedge.right) {
@@ -460,7 +448,7 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     }
     double ascent = 0.0;
     for (const Mark& mark : marks_) {
-        ascent = std::max(ascent, font_.metrics(dynamicGlyph(mark.dynamic)).box.northEast.y);
+        ascent = std::max(ascent, font_.metrics(mark.glyph).box.northEast.y);
     }
     // Wedges are centred on the middle of the letters of the marks.
     const double rise = font_.metrics(Glyph::DynamicMezzo).box.northEast.y / 2;
@@ -473,8 +461,8 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     origins_.clear();
     double right = -std::numeric_limits<double>::infinity();
     for (const Mark& mark : marks_) {
-        const BoundingBox& box = font_.metrics(dynamicGlyph(mark.dynamic)).box;
-        const double middle = font_.metrics(dynamicGlyph(mark.dynamic))
+        const BoundingBox& box = font_.metrics(mark.glyph).box;
+        const double middle = font_.metrics(mark.glyph)
                                   .anchor(Anchor::OpticalCenter)
                                   .value_or(Point{.x = (box.southWest.x + box.northEast.x) / 2})
                                   .x;
@@ -486,60 +474,19 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     // start of the line, overlapping when there is no room at all.
     double limit = end;
     for (std::size_t i = marks_.size(); i-- > 0;) {
-        const BoundingBox& box = font_.metrics(dynamicGlyph(marks_[i].dynamic)).box;
+        const BoundingBox& box = font_.metrics(marks_[i].glyph).box;
         origins_[i] = std::max(std::min(origins_[i], limit - box.northEast.x), -box.southWest.x);
         limit = origins_[i] + box.southWest.x - kDynamicGap;
     }
     for (std::size_t i = 0; i < marks_.size(); ++i) {
         list.glyphs.push_back(GlyphItem{.origin = {origins_[i], baseline},
                                         .measure = static_cast<std::uint32_t>(marks_[i].measure),
-                                        .glyph = dynamicGlyph(marks_[i].dynamic),
+                                        .glyph = marks_[i].glyph,
                                         .role = Role::Dynamic});
     }
     placeWedges(list, baseline - rise, end);
     marks_.clear();
     wedges_.clear();
-}
-
-// A bend or a whammy bar's dip written in quarter steps of 50 cents, and the
-// fractions of a whole step a label writes after the whole ones.
-constexpr double kCentsPerQuarterStep = 50.0;
-constexpr std::array<const char*, 4> kQuarterSteps{"", "1/4", "1/2", "3/4"};
-
-std::string whammyLabel(int cents) {
-    const int quarters = static_cast<int>(std::lround(std::abs(cents) / kCentsPerQuarterStep));
-    if (quarters == 0) {
-        return {};
-    }
-    std::string label = cents < 0 ? "-" : "+";
-    if (quarters >= 4) {
-        label += std::to_string(quarters / 4);
-    }
-    if (quarters % 4 != 0) {
-        if (quarters >= 4) {
-            label += ' ';
-        }
-        label += kQuarterSteps.at(static_cast<std::size_t>(quarters % 4));
-    }
-    return label;
-}
-
-std::string bendLabel(int cents) {
-    const int quarters = static_cast<int>(std::lround(cents / kCentsPerQuarterStep));
-    if (quarters <= 0) {
-        return {};
-    }
-    if (quarters == 4) {
-        return "full";
-    }
-    std::string label = quarters >= 4 ? std::to_string(quarters / 4) : std::string();
-    if (quarters % 4 != 0) {
-        if (!label.empty()) {
-            label += ' ';
-        }
-        label += kQuarterSteps.at(static_cast<std::size_t>(quarters % 4));
-    }
-    return label;
 }
 
 int tremoloStrokes(core::NoteValue speed) noexcept {
@@ -550,10 +497,22 @@ int tremoloStrokes(core::NoteValue speed) noexcept {
 }
 
 Glyph tremoloGlyph(int strokes) noexcept {
+    if (strokes >= kBuzzRoll) {
+        return Glyph::BuzzRoll;
+    }
     return strokes >= 3 ? Glyph::Tremolo3 : strokes == 2 ? Glyph::Tremolo2 : Glyph::Tremolo1;
 }
 
 void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
+    if (beat.notes.empty()) { // the pedal's mark and the bow's, a rest's too
+        if (marks.wah == core::Wah::None) {
+            marks.wah = beat.effects.wah;
+        }
+        if (marks.pizzicato == core::Pizzicato::None) {
+            marks.pizzicato = beat.effects.pizzicato;
+        }
+        return;
+    }
     if (marks.whammy.isEmpty()) {
         marks.whammy = beat.effects.whammyBar;
     }
@@ -565,6 +524,7 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
     }
     if (beat.effects.strum != core::Strum::None) {
         marks.strum = beat.effects.strum;
+        marks.strumStyle = beat.effects.strumStyle;
     }
     if (beat.effects.wah != core::Wah::None) {
         marks.wah = beat.effects.wah;
@@ -573,6 +533,20 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
         marks.tremoloStrokes =
             std::max(marks.tremoloStrokes, tremoloStrokes(*beat.effects.tremoloPicking));
     }
+    if (beat.effects.buzzRoll) {
+        marks.tremoloStrokes = kBuzzRoll;
+    }
+    if (beat.effects.fade != core::Fade::None) {
+        marks.fade = beat.effects.fade;
+    }
+    if (beat.effects.pickScrape != core::PickScrape::None) {
+        marks.pickScrape = beat.effects.pickScrape;
+    }
+    if (beat.effects.pizzicato != core::Pizzicato::None) {
+        marks.pizzicato = beat.effects.pizzicato;
+    }
+    marks.barVibrato = std::max(marks.barVibrato, beat.effects.barVibrato);
+    marks.golpe = marks.golpe || beat.effects.golpe;
     for (const core::Note& note : beat.notes) {
         const core::NoteEffects& effects = note.effects;
         marks.palmMute = marks.palmMute || effects.palmMute;
@@ -592,330 +566,6 @@ ColumnTechniques openingTechniques(const core::Measure& measure) {
         }
     }
     return marks;
-}
-
-// ---- TechniqueLanes ---------------------------------------------------------------------
-
-TechniqueLanes::TechniqueLanes(const EngravingFont& font) : font_(font) {}
-
-bool TechniqueLanes::empty() const noexcept {
-    return std::ranges::none_of(used_, [](bool used) { return used; });
-}
-
-void TechniqueLanes::column(const ColumnTechniques& marks, double centre, double end,
-                            std::size_t measure) {
-    extend(Lane::PalmMute, marks.palmMute, centre, end, measure);
-    extend(Lane::LetRing, marks.letRing, centre, end, measure);
-    extend(Lane::Vibrato, marks.vibrato != core::Vibrato::None, centre, end, measure,
-           marks.vibrato);
-    // A trill: "tr" and, after it, the fret its other note is at (ADR-0090).
-    if (marks.trillFret >= 0) {
-        const BoundingBox& box = font_.metrics(Glyph::OrnamentTrill).box;
-        mark(Lane::Ornament, Glyph::OrnamentTrill, centre, measure, kLaneGlyphScale);
-        TextItem item;
-        item.text = std::format("({})", marks.trillFret);
-        item.origin = {centre + box.width() * kLaneGlyphScale / 2 + kTrillFretGap, -kLaneBaseline};
-        item.size = kLaneTextSize;
-        item.align = TextAlign::Left;
-        item.role = Role::Technique;
-        item.measure = static_cast<std::uint32_t>(measure);
-        items(Lane::Ornament).texts.push_back(std::move(item));
-    } else if (marks.ornament != core::Ornament::None) {
-        mark(Lane::Ornament, ornamentGlyph(marks.ornament), centre, measure, kLaneGlyphScale);
-    }
-    if (marks.pickStroke != core::PickStroke::None) {
-        mark(Lane::PickStroke,
-             marks.pickStroke == core::PickStroke::Down ? Glyph::StringsDownBow
-                                                        : Glyph::StringsUpBow,
-             centre, measure);
-    }
-    // A strum is an arrow the way the pick goes, as strumming patterns write it.
-    if (marks.strum != core::Strum::None) {
-        mark(Lane::Strum,
-             marks.strum == core::Strum::Down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp, centre,
-             measure, kLaneGlyphScale);
-    }
-    // The wah pedal: "o" for open, "+" for closed, as Guitar Pro writes it.
-    if (marks.wah != core::Wah::None) {
-        TextItem item;
-        item.text = marks.wah == core::Wah::Open ? "o" : "+";
-        item.origin = {centre, -kLaneBaseline};
-        item.size = kLaneTextSize;
-        item.role = Role::Technique;
-        item.measure = static_cast<std::uint32_t>(measure);
-        items(Lane::Wah).texts.push_back(std::move(item));
-        use(Lane::Wah);
-    }
-    if (marks.tremoloStrokes > 0) {
-        tremolo(marks.tremoloStrokes, centre, measure);
-    }
-    if (marks.whammy.isEmpty()) {
-        whammyRun_ = false;
-    } else {
-        whammy(marks.whammy, centre, end, measure);
-    }
-    if (marks.bass != core::BassTechnique::None) {
-        static constexpr std::array<const char*, 4> kLetters{"", "T", "S", "P"};
-        TextItem item;
-        item.text = kLetters.at(static_cast<std::size_t>(marks.bass));
-        item.origin = {centre, -kLaneBaseline};
-        item.size = kLaneTextSize;
-        item.role = Role::Technique;
-        item.measure = static_cast<std::uint32_t>(measure);
-        items(Lane::Bass).texts.push_back(std::move(item));
-        use(Lane::Bass);
-    }
-    const char* label = nullptr;
-    switch (marks.harmonic) {
-    case core::HarmonicKind::Artificial:
-        label = "A.H.";
-        break;
-    case core::HarmonicKind::Pinch:
-        label = "P.H.";
-        break;
-    case core::HarmonicKind::Tapped:
-        label = "T.H.";
-        break;
-    case core::HarmonicKind::Semi:
-        label = "S.H.";
-        break;
-    case core::HarmonicKind::None:
-    case core::HarmonicKind::Natural:
-        break;
-    }
-    if (label != nullptr) {
-        TextItem item;
-        item.text = label;
-        item.origin = {centre, -kLaneBaseline};
-        item.size = kLaneTextSize;
-        item.role = Role::Technique;
-        item.measure = static_cast<std::uint32_t>(measure);
-        items(Lane::Harmonic).texts.push_back(std::move(item));
-        use(Lane::Harmonic);
-    }
-}
-
-// Tremolo picking: the slashes across a short stem, the picture a note's stem
-// gives them (ADR-0101), so that they do not read as dashes (ADR-0190).
-void TechniqueLanes::tremolo(int strokes, double centre, std::size_t measure) {
-    const Glyph slashes = tremoloGlyph(strokes);
-    const BoundingBox& box = font_.metrics(slashes).box;
-    const double middle = -kLaneBaseline - kTremoloStem / 2; // of the stem and the slashes
-    DisplayList& out = items(Lane::Tremolo);
-    out.glyphs.push_back(
-        GlyphItem{.origin = {centre - (box.southWest.x + box.northEast.x) * kTremoloScale / 2,
-                             middle + (box.southWest.y + box.northEast.y) * kTremoloScale / 2},
-                  .scale = kTremoloScale,
-                  .measure = static_cast<std::uint32_t>(measure),
-                  .glyph = slashes,
-                  .role = Role::Technique});
-    LineItem stem;
-    stem.from = {centre, -kLaneBaseline};
-    stem.to = {centre, -kLaneBaseline - kTremoloStem};
-    stem.thickness = font_.defaults().stemThickness;
-    stem.role = Role::Technique;
-    stem.measure = static_cast<std::uint32_t>(measure);
-    out.lines.push_back(stem);
-    use(Lane::Tremolo);
-}
-
-// A whammy bar: its curve from the column's centre towards the next column,
-// as high as the lane allows whatever its depth. The first of a run of
-// whammy-bar columns says "w/bar" from the curve's start; over the point
-// where the bar goes farthest, how far it goes, moved right off the label
-// before it, and left out when it would only repeat that label (ADR-0190).
-void TechniqueLanes::whammy(const core::BendCurve& curve, double centre, double end,
-                            std::size_t measure) {
-    const std::vector<core::BendPoint>& points = curve.points();
-    int lowest = 0;
-    int highest = 0;
-    for (const core::BendPoint& point : points) {
-        lowest = std::min(lowest, point.cents);
-        highest = std::max(highest, point.cents);
-    }
-    const double range = highest > lowest ? static_cast<double>(highest - lowest) : 1.0;
-    const auto y = [&](int cents) {
-        return -kWhammyLow - (cents - lowest) / range * (kWhammyHigh - kWhammyLow);
-    };
-    const double width = std::max(kWhammyMinWidth, end - centre - kWhammyEndGap);
-    const auto x = [&](int position) {
-        return centre + width * position / 100.0;
-    };
-    const double thickness = font_.defaults().stemThickness;
-    DisplayList& out = items(Lane::Whammy);
-    const auto segment = [&](Point from, Point to) {
-        LineItem item;
-        item.from = from;
-        item.to = to;
-        item.thickness = thickness;
-        item.role = Role::Bend;
-        item.measure = static_cast<std::uint32_t>(measure);
-        out.lines.push_back(item);
-    };
-    // Pushed or pulled before the attack: upright from the written pitch.
-    if (points.front().cents != 0) {
-        segment({x(points.front().position), y(0)},
-                {x(points.front().position), y(points.front().cents)});
-    }
-    for (std::size_t i = 1; i < points.size(); ++i) {
-        segment({x(points[i - 1].position), y(points[i - 1].cents)},
-                {x(points[i].position), y(points[i].cents)});
-    }
-    if (points.size() == 1) {
-        segment({x(0), y(points.front().cents)}, {x(100), y(points.front().cents)});
-    }
-    if (!whammyRun_) {
-        whammyText("w/bar", std::max(centre, whammyRight_ + kWhammyLabelGap), measure);
-        whammyLast_.clear();
-    }
-    whammyRun_ = true;
-    const int depth = core::whammyCents(curve);
-    std::string label = whammyLabel(depth);
-    if (!label.empty()) {
-        const auto farthest = std::ranges::find(points, depth, &core::BendPoint::cents);
-        const double wanted = x(farthest->position) - textWidth(label, kWhammyTextSize) / 2;
-        const double left = std::max(wanted, whammyRight_ + kWhammyLabelGap);
-        if (left <= wanted + kEpsilon || label != whammyLast_) {
-            whammyLast_ = label;
-            whammyText(std::move(label), left, measure);
-        }
-    }
-    use(Lane::Whammy);
-}
-
-void TechniqueLanes::whammyText(std::string text, double left, std::size_t measure) {
-    TextItem item;
-    item.text = std::move(text);
-    item.origin = {left, -kWhammyBaseline};
-    item.size = kWhammyTextSize;
-    item.align = TextAlign::Left;
-    item.role = Role::Bend;
-    item.measure = static_cast<std::uint32_t>(measure);
-    whammyRight_ = left + textWidth(item.text, kWhammyTextSize);
-    items(Lane::Whammy).texts.push_back(std::move(item));
-}
-
-void TechniqueLanes::mark(Lane lane, Glyph glyph, double centre, std::size_t measure,
-                          double scale) {
-    const BoundingBox& box = font_.metrics(glyph).box;
-    items(lane).glyphs.push_back(
-        GlyphItem{.origin = {centre - (box.southWest.x + box.northEast.x) * scale / 2,
-                             -kLaneBaseline + box.southWest.y * scale},
-                  .scale = scale,
-                  .measure = static_cast<std::uint32_t>(measure),
-                  .glyph = glyph,
-                  .role = Role::Technique});
-    use(lane);
-}
-
-void TechniqueLanes::extend(Lane lane, bool active, double centre, double end, std::size_t measure,
-                            core::Vibrato vibrato) {
-    Run& run = runs_[static_cast<std::size_t>(lane)];
-    if (!active || (run.open && run.vibrato != vibrato)) {
-        close(lane);
-    }
-    if (!active) {
-        return;
-    }
-    if (!run.open) {
-        run = Run{.open = true, .from = centre, .to = end, .measure = measure, .vibrato = vibrato};
-        use(lane);
-        return;
-    }
-    run.to = std::max(run.to, end);
-}
-
-void TechniqueLanes::close(Lane lane, bool cut, double end) {
-    Run& run = runs_[static_cast<std::size_t>(lane)];
-    if (!run.open) {
-        return;
-    }
-    run.open = false;
-    DisplayList& out = items(lane);
-    if (lane == Lane::Vibrato) {
-        const Glyph stroke = run.vibrato == core::Vibrato::Wide ? Glyph::GuitarWideVibratoStroke
-                                                                : Glyph::GuitarVibratoStroke;
-        const double advance = font_.metrics(stroke).advanceWidth;
-        const double from = run.from - advance / 2;
-        const int count =
-            std::max(1, static_cast<int>(std::floor((run.to - from) / advance + kEpsilon)));
-        for (int i = 0; i < count; ++i) {
-            out.glyphs.push_back(GlyphItem{.origin = {from + i * advance, -kVibratoLift},
-                                           .measure = static_cast<std::uint32_t>(run.measure),
-                                           .glyph = stroke,
-                                           .role = Role::Vibrato});
-        }
-        return;
-    }
-    const std::string label = lane == Lane::PalmMute ? "P.M." : "let ring";
-    const TextFace face = lane == Lane::LetRing ? TextFace::Italic : TextFace::Regular;
-    const double width = textWidth(label, kLaneTextSize, face);
-    const double left = std::min(run.from - 0.3, end - width); // ending with the line (ADR-0176)
-    TextItem item;
-    item.text = label;
-    item.origin = {left, -kLaneBaseline};
-    item.size = kLaneTextSize;
-    item.align = TextAlign::Left;
-    item.face = face;
-    item.role = Role::Technique;
-    item.measure = static_cast<std::uint32_t>(run.measure);
-    out.texts.push_back(std::move(item));
-    const double lineFrom = left + width + kRunLineGap;
-    if (run.to - lineFrom < 2 * kRunDash) {
-        return;
-    }
-    // Through the middle of the capitals, as heavy as an octave line, and a
-    // hook down to the text's baseline, towards the staff (ADR-0190).
-    const double y = -kLaneBaseline - capHeight(kLaneTextSize) / 2;
-    const double thickness = font_.defaults().octaveLineThickness;
-    LineItem dashes;
-    dashes.from = {lineFrom, y};
-    dashes.to = {run.to, y};
-    dashes.thickness = thickness;
-    dashes.role = Role::Technique;
-    dashes.measure = static_cast<std::uint32_t>(run.measure);
-    dashes.dash = kRunDash;
-    out.lines.push_back(dashes);
-    if (cut) {
-        return; // the next line goes on with it
-    }
-    LineItem hook;
-    hook.from = {run.to, y};
-    hook.to = {run.to, -kLaneBaseline};
-    hook.thickness = thickness;
-    hook.role = Role::Technique;
-    hook.measure = static_cast<std::uint32_t>(run.measure);
-    out.lines.push_back(hook);
-}
-
-void TechniqueLanes::place(DisplayList& list, double top, double end,
-                           const ColumnTechniques& next) {
-    for (std::size_t lane = 0; lane < kLaneCount; ++lane) {
-        const auto which = static_cast<Lane>(lane);
-        close(which,
-              (which == Lane::PalmMute && next.palmMute) ||
-                  (which == Lane::LetRing && next.letRing),
-              end);
-    }
-    // The whammy bar's labels end with the line, those before them moving
-    // back to stay clear (ADR-0176).
-    double limit = end;
-    std::vector<TextItem>& labels = items(Lane::Whammy).texts;
-    for (auto label = labels.rbegin(); label != labels.rend(); ++label) {
-        label->origin.x = std::min(label->origin.x, limit - textWidth(*label));
-        limit = label->origin.x - kWhammyLabelGap;
-    }
-    double base = std::min(top, 0.0) - kLaneGap;
-    for (std::size_t lane = 0; lane < kLaneCount; ++lane) {
-        if (!used_[lane]) {
-            continue;
-        }
-        bottom_[lane] = base;
-        shift(items_[lane], 0.0, base);
-        append(list, std::move(items_[lane]));
-        items_[lane] = DisplayList{};
-        base -= kLaneHeight[lane];
-    }
 }
 
 // ---- ChordRow ---------------------------------------------------------------------------
@@ -1772,6 +1422,48 @@ void StaffWriter::polygon(std::vector<Point> points, Role role) {
     item.measure = static_cast<std::uint32_t>(measure_);
     markVoice(voice_);
     list_.polygons.push_back(std::move(item));
+}
+
+void StaffWriter::spread(double x, double top, double bottom, bool up, bool wavy, bool plainUp) {
+    // Half waves kWave long whose control points stand kSwing off the line, so
+    // that it swings about a fifth of a space either side.
+    constexpr double kWave = 0.5;
+    constexpr double kSwing = 0.27;
+    constexpr double kWaveThickness = 0.12;
+    constexpr double kLineThickness = 0.2;
+    constexpr double kHead = 0.6;
+    constexpr double kLongHead = 1.0; // of a straight line's
+    const double tip = up ? top : bottom;
+    const bool headed = !(up && wavy && plainUp);
+    const double head = wavy ? kHead : kLongHead;
+    const double join = tip + (up ? 1.0 : -1.0) * (headed ? head * 0.75 : 0.0);
+    const double from = up ? join : top;
+    const double to = up ? bottom : join;
+    if (wavy) {
+        const int halves = std::max(2, static_cast<int>(std::lround((to - from) / kWave)));
+        const double length = (to - from) / halves;
+        for (int i = 0; i < halves; ++i) {
+            const double y = from + length * i;
+            const double swing = i % 2 == 0 ? kSwing : -kSwing;
+            list_.curves.push_back(CurveItem{.from = {x, y},
+                                             .control1 = {x + swing, y + length / 3},
+                                             .control2 = {x + swing, y + length * 2 / 3},
+                                             .to = {x, y + length},
+                                             .thickness = kWaveThickness,
+                                             .endThickness = kWaveThickness,
+                                             .role = Role::Arpeggio,
+                                             .voice = currentVoice(),
+                                             .measure = static_cast<std::uint32_t>(measure_)});
+        }
+        markVoice(currentVoice());
+    } else {
+        line({x, from}, {x, to}, kLineThickness, Role::Arpeggio);
+    }
+    if (headed) {
+        const double half = kSpreadWidth / 2;
+        const double base = tip + (up ? head : -head);
+        polygon({{x - half, base}, {x + half, base}, {x, tip}}, Role::Arpeggio);
+    }
 }
 
 double StaffWriter::timeSignature(const core::TimeSignature& time, double x, double middle) {

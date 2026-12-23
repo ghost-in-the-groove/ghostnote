@@ -47,7 +47,8 @@ ornaments.
 **Drawn** on standard notation as the trill's "tr" is: centred over the
 notehead, `kTrillGap` clear of the ink, under the staff for the lower voice
 of two, with `Role::Ornament`; a trill on the same chord takes the place.
-Tablature shows the glyph in the ornament lane, where a trill's "tr" goes.
+Tablature shows the glyph in the ornament row, where a trill's "tr" goes, with
+the frets it goes to; under standard notation, the frets alone (ADR-0476).
 
 **Edited** with the CLI's `ornament <mordent|upper-mordent|turn|inverted-turn|none>`
 and four buttons in the app's entry bar, next to the trill's.

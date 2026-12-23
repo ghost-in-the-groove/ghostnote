@@ -18,10 +18,10 @@ using ghostnote::core::Vibrato;
 namespace {
 
 std::vector<PitchPoint> lineOf(const NoteEffects& effects, double length, double slideOut = 0.0,
-                               const BendCurve& whammy = {}) {
+                               const BendCurve& whammy = {}, Vibrato bar = Vibrato::None) {
     std::vector<double> times;
     std::vector<PitchPoint> line;
-    ghostnote::core::pitchLine(effects, whammy, length, slideOut, times, line);
+    ghostnote::core::pitchLine(effects, whammy, bar, length, slideOut, times, line);
     return line;
 }
 
@@ -88,4 +88,14 @@ TEST_CASE("A note's pitch line follows its bend, whammy bar, slides and vibrato"
         CHECK_THAT(high.cents, WithinAbs(50.0, 1e-9));
         CHECK_THAT(low.cents, WithinAbs(-50.0, 1e-9));
     }
+}
+
+TEST_CASE("Vibrato with the whammy bar shakes a note as its own does", "[core][pitch-line]") {
+    // ADR-0478.
+    NoteEffects shaken;
+    shaken.vibrato = Vibrato::Wide;
+    const std::vector<PitchPoint> own = lineOf(shaken, 1.0);
+    REQUIRE(own.size() > 2);
+    CHECK(lineOf({}, 1.0, 0.0, {}, Vibrato::Wide) == own);
+    CHECK(lineOf({}, 1.0) != own);
 }

@@ -69,15 +69,16 @@ double slideOutCents(SlideOut slide, int key, int nextKey) noexcept {
     return 0.0;
 }
 
-void pitchLine(const NoteEffects& effects, const BendCurve& whammy, double length, double slideOut,
-               std::vector<double>& times, std::vector<PitchPoint>& out) {
+void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar, double length,
+               double slideOut, std::vector<double>& times, std::vector<PitchPoint>& out) {
     out.clear();
     if (length <= 0.0) {
         return;
     }
-    const double depth = effects.vibrato == Vibrato::Wide     ? kWideVibrato
-                         : effects.vibrato == Vibrato::Slight ? kSlightVibrato
-                                                              : 0.0;
+    const Vibrato vibrato = std::max(effects.vibrato, bar);
+    const double depth = vibrato == Vibrato::Wide     ? kWideVibrato
+                         : vibrato == Vibrato::Slight ? kSlightVibrato
+                                                      : 0.0;
     const double slideIn = effects.slideIn == SlideIn::FromBelow   ? -kSlideCents
                            : effects.slideIn == SlideIn::FromAbove ? kSlideCents
                                                                    : 0.0;

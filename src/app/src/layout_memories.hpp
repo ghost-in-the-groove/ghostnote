@@ -10,6 +10,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
+#include <ghostnote/notation/symbol_drawings.hpp>
 
 #include <cstddef>
 #include <expected>
@@ -85,6 +86,8 @@ public:
         bool continuous = false;
         /// Hidden track indices (sorted) when `track == kAllTracks`.
         std::vector<std::size_t> hiddenTracks{};
+        /// How the symbols of a guitar are drawn (ADR-0476).
+        notation::SymbolDrawings drawings{};
         friend bool operator==(const View&, const View&) = default;
     };
 

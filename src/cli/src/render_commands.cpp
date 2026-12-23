@@ -14,11 +14,15 @@
 #include <ghostnote/notation/layout_marks.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/pdf.hpp>
+#include <ghostnote/notation/score_notes.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/svg.hpp>
 #include <ghostnote/notation/symbol.hpp>
+#include <ghostnote/notation/symbol_colours.hpp>
+#include <ghostnote/notation/symbol_drawings.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 
 #include "common.hpp"
 #include <CLI/CLI.hpp>
@@ -32,6 +36,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -60,6 +65,10 @@ struct RenderOptions {
     // TRACK=VIEW: a track of `tracks` shown another way than `view` (ADR-0418).
     std::vector<std::string> trackViews;
     std::string tabRhythm = "auto";
+    // SYMBOL=DRAWING: how the symbols with several drawings are drawn (ADR-0476).
+    std::string symbols;
+    // A palette or SYMBOL=COLOUR: their colours in SVG and PDF.
+    std::string symbolColours;
     // TRACK=MODE: a track of `tracks` with another tab rhythm mode than `tabRhythm` (SE-21).
     std::vector<std::string> trackTabRhythms;
     std::string layout = "line";
@@ -122,6 +131,21 @@ CursorReport cursorReport(const core::Song& song, std::span<const notation::Disp
         .field("x", cursor->x)
         .field("y", cursor->y)
         .field("height", cursor->height);
+    // The keys of the notes that light up, in the order of the page, once each
+    // where two views show them.
+    out.key("notes").beginArray();
+    const double offset =
+        fraction * song.measureHeader(measure.measure).timeSignature.measureLength().toDouble();
+    std::vector<core::RollNoteRef> lit;
+    for (const notation::ScoreNote& note :
+         notation::scoreNotes(pages[cursor->page], song, measure.measure)) {
+        if (song.audible(note.ref.track) && notation::soundsAt(note, offset) &&
+            std::ranges::find(lit, note.ref) == lit.end()) {
+            lit.push_back(note.ref);
+            out.value(note.key);
+        }
+    }
+    out.endArray();
     if (jump) {
         out.field("jumpsTo", *jump);
     }
@@ -283,9 +307,10 @@ CursorReport gapsReport(std::span<const notation::DisplayList> pages, const core
     return report;
 }
 
-/// The symbol that is edited where it is drawn (ADR-0130) at `at` (page, x,
-/// y), as JSON, with its role "null" when there is none there.
-CursorReport symbolReport(std::span<const notation::DisplayList> pages,
+/// The symbol that is edited where it is drawn (ADR-0130), or else the one of
+/// a guitar (ADR-0476) with the note it is written for, at `at` (page, x, y),
+/// as JSON, with its role "null" when there is none there.
+CursorReport symbolReport(const core::Song& song, std::span<const notation::DisplayList> pages,
                           const notation::EngravingFont& font, std::span<const double> at) {
     const double page = at[0];
     const double x = at[1];
@@ -295,6 +320,9 @@ CursorReport symbolReport(std::span<const notation::DisplayList> pages,
     if (page >= 0.0 && page == std::floor(page) && page < static_cast<double>(pages.size())) {
         list = &pages[static_cast<std::size_t>(page)];
         symbol = notation::symbolAt(*list, {x, y}, notation::kEditedRoles, font);
+        if (!symbol) {
+            symbol = notation::symbolAt(*list, {x, y}, notation::kGuitarRoles, font);
+        }
     }
     JsonWriter out;
     out.beginObject().field("page", page).field("x", x).field("y", y).key("role");
@@ -319,6 +347,20 @@ CursorReport symbolReport(std::span<const notation::DisplayList> pages,
         out.beginObject().field("track", on.track).field("staff", on.staff).endObject();
     } else {
         out.null();
+    }
+    if (const std::optional<notation::SymbolKind> kind = notation::symbolKind(symbol->role)) {
+        out.field("symbol", notation::symbolName(*kind)).key("note");
+        const auto near = notation::caretUnder(*list, song, *symbol, {x, y}, core::Caret{}, font);
+        if (const auto note = near ? notation::symbolNote(song, *near, *kind) : std::nullopt) {
+            out.beginObject()
+                .field("measure", note->measure)
+                .field("voice", note->voice)
+                .field("beat", note->beat)
+                .field("string", note->string)
+                .endObject();
+        } else {
+            out.null();
+        }
     }
     out.endObject();
     return {.json = out.text(),
@@ -584,6 +626,28 @@ constexpr std::string_view tabRhythmName(notation::TabRhythm mode) noexcept {
     return "auto";
 }
 
+// "vibrato=string|above, bend=height|level...".
+std::string symbolChoicesHelp() {
+    std::string text;
+    for (const notation::SymbolChoice& choice : notation::kSymbolChoices) {
+        text += std::format("{}{}=", text.empty() ? "" : ", ", choice.symbol);
+        for (const std::string_view drawing : choice.drawings()) {
+            text += std::format("{}{}", text.ends_with('=') ? "" : "|", drawing);
+        }
+    }
+    return text;
+}
+
+// "a, b, c": the names of `items`.
+template <class Items, class Name = std::identity>
+std::string listed(const Items& items, Name name = {}) {
+    std::string text;
+    for (const auto& item : items) {
+        text += std::format("{}{}", text.empty() ? "" : ", ", std::invoke(name, item));
+    }
+    return text;
+}
+
 // The staves to lay out, or a usage error.
 std::expected<std::vector<notation::StaffSelection>, std::string>
 selectStaves(const core::Song& song, const RenderOptions& options) {
@@ -734,12 +798,29 @@ int runRender(bool json, RenderOptions options) {
     if (!song) {
         return fail(song.error());
     }
-    const auto selection = selectStaves(*song, options);
+    auto selection = selectStaves(*song, options);
     if (!selection) {
         return usageError(selection.error());
     }
     if (selection->empty()) {
         return usageError("no staves to render");
+    }
+    const auto drawings = notation::SymbolDrawings::parse(options.symbols);
+    if (!drawings) {
+        return usageError(std::format("--symbols: not SYMBOL=DRAWING,... as in {}: {}",
+                                      symbolChoicesHelp(), options.symbols));
+    }
+    for (notation::StaffSelection& staff : *selection) {
+        staff.drawings = *drawings;
+    }
+    const auto colours = notation::SymbolColours::parse(options.symbolColours);
+    if (!colours) {
+        return usageError(
+            std::format("--symbol-colours: not a palette ({}) or SYMBOL=COLOUR,..., a symbol of {} "
+                        "and a colour of {} or #rrggbb: {}",
+                        listed(notation::kSymbolPalettes, &notation::SymbolPalette::name),
+                        listed(notation::kSymbolKindNames), listed(notation::kSymbolToneNames),
+                        options.symbolColours));
     }
     // The measure layouts the pages read (ADR-0152), for the issues.
     const core::MeasureLayouts& stored = song->measureLayouts(notation::layoutScope(*selection));
@@ -794,6 +875,7 @@ int runRender(bool json, RenderOptions options) {
             const std::filesystem::path out =
                 split ? pagePath(options.svg, p, pages.size()) : std::filesystem::path(options.svg);
             notation::SvgOptions svg;
+            svg.colours = *colours;
             svg.fontFamily = font->name();
             svg.fontUrl = fontUrl(otf, out);
             if (paged) {
@@ -845,6 +927,7 @@ int runRender(bool json, RenderOptions options) {
                                        .title = song->info().title,
                                        .compress = io::zlibCompress,
                                        .style = *style,
+                                       .colours = *colours,
                                        .alternative = alternative ? &*alternative : nullptr,
                                        .chords = chords ? &*chords : nullptr};
         const std::string document = notation::toPdf(pages, *outlines, pdf);
@@ -908,6 +991,20 @@ int runRender(bool json, RenderOptions options) {
         if (options.fitStaves) {
             out.field("staffSpace", staffSpace);
         }
+        if (!options.symbols.empty()) {
+            out.key("symbols").beginObject();
+            for (const notation::SymbolChoice& choice : notation::kSymbolChoices) {
+                out.field(choice.symbol, drawings->chosen(choice.symbol));
+            }
+            out.endObject();
+        }
+        if (!options.symbolColours.empty()) {
+            out.key("symbolColours").beginObject();
+            for (const notation::SymbolKind kind : notation::kSymbolKinds) {
+                out.field(notation::symbolName(kind), (*colours)[kind].toString());
+            }
+            out.endObject();
+        }
         if (options.tabRhythm != "auto" || !options.trackTabRhythms.empty()) {
             out.field("tabRhythm", options.tabRhythm);
             out.key("tabRhythms").beginArray();
@@ -930,7 +1027,7 @@ int runRender(bool json, RenderOptions options) {
             out.key("timeAt").raw(timeReport(*song, pages, options.timeAt).json);
         }
         if (!options.symbolAt.empty()) {
-            out.key("symbolAt").raw(symbolReport(pages, *font, options.symbolAt).json);
+            out.key("symbolAt").raw(symbolReport(*song, pages, *font, options.symbolAt).json);
         }
         if (!options.noteAt.empty()) {
             out.key("noteAt").raw(noteReport(*song, pages, *font, options.noteAt).json);
@@ -1005,7 +1102,7 @@ int runRender(bool json, RenderOptions options) {
         std::cout << timeReport(*song, pages, options.timeAt).text;
     }
     if (!options.symbolAt.empty()) {
-        std::cout << symbolReport(pages, *font, options.symbolAt).text;
+        std::cout << symbolReport(*song, pages, *font, options.symbolAt).text;
     }
     if (!options.noteAt.empty()) {
         std::cout << noteReport(*song, pages, *font, options.noteAt).text;
@@ -1057,14 +1154,17 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->add_option("--track-view", options->trackViews,
                          "TRACK=VIEW: a track of --tracks shown another way than --view")
             ->delimiter(',');
-        render
-            ->add_option("--tab-rhythm", options->tabRhythm, "Tablature rhythm: auto, show or hide")
+        render->add_option("--tab-rhythm", options->tabRhythm, "Tablature rhythm")
             ->check(CLI::IsMember({"auto", "show", "hide"}))
             ->capture_default_str();
         render
             ->add_option("--track-tab-rhythm", options->trackTabRhythms,
                          "TRACK=MODE: tab rhythm for a track of --tracks")
             ->delimiter(',');
+        render->add_option("--symbols", options->symbols,
+                           "SYMBOL=DRAWING,... for the symbols with several, as vibrato=above");
+        render->add_option("--symbol-colours", options->symbolColours,
+                           "Palette, or SYMBOL=COLOUR,..., of SVG and PDF, as vibrato=blue");
         render
             ->add_option("--layout", options->layout,
                          "line (one line, natural spacing), page (systems on pages), scroll "
@@ -1073,29 +1173,26 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->capture_default_str();
         render
             ->add_option("--paper", options->paper,
-                         "Page size: a4 or letter (default: the song's layout settings, A4 unless "
-                         "set)")
+                         "Page size (default: the song's, A4 unless set)")
             ->check(CLI::IsMember({"a4", "letter"}));
         render
             ->add_option("--staff-space", options->staffSpace,
                          "Staff space in mm (default: the song's, 1.75 unless set)")
             ->check(CLI::Range(0.5, 10.0));
-        render->add_flag("--fit-staves", options->fitStaves,
-                         "Shrink the staff space, as the app does, to fit two systems a page and "
-                         "each measure in the page's width");
+        render->add_flag(
+            "--fit-staves", options->fitStaves,
+            "Shrink the staff space to fit two systems a page and a measure in its width");
         render
             ->add_option("--margin", options->margin,
                          "Page margins in mm (default: the song's, 15 unless set)")
             ->check(CLI::Range(0.0, 100.0));
         render
             ->add_option("--width", options->width,
-                         "Width of the scroll and strips layouts in staff spaces (default: the "
-                         "paper's)")
+                         "Width of scroll and strips in staff spaces (default: the paper's)")
             ->check(CLI::PositiveNumber);
         render
             ->add_option("--strip-height", options->stripHeight,
-                         "Height of the strips layout's strips in staff spaces (default: the "
-                         "paper's)")
+                         "Height of a strip in staff spaces (default: the paper's)")
             ->check(CLI::PositiveNumber);
         render->add_option("--measures-per-system", options->measuresPerSystem,
                            "Measures in every system (default: as many as space evenly)");
@@ -1110,8 +1207,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->expected(3);
         render
             ->add_option("--symbol-at", options->symbolAt,
-                         "Report the symbol at PAGE X Y that is edited where it is drawn (a clef, "
-                         "key, time, tempo, section, chord or beat's text)")
+                         "Report the symbol at PAGE X Y: a clef, key, time, tempo, section, chord, "
+                         "beat's text or a guitar's, with its note")
             ->expected(3);
         render
             ->add_option("--note-at", options->noteAt,

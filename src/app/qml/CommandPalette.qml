@@ -220,6 +220,7 @@ Popup {
 
     /// Every command the palette offers now, in the order it lists them.
     function gather() {
+        symbols.following = true;
         const all = [];
         for (let at = 0; at < menus.count; ++at) {
             const menu = menus.menuAt(at);
@@ -503,6 +504,23 @@ Popup {
                               () => editor.setBassTechnique(on ? 0 : technique),
                               { strings: true, chosen: on, words: words + " bass" }));
         });
+        // The marks the panel of symbols puts on as well (ADR-0478), those of
+        // whoever plays the track.
+        for (const [id, only] of [["arpeggio", ""], ["rasgueado", ""], ["pick-scrape", ""],
+                                  ["golpe", ""], ["tap", "left"], ["tremolo", "buzz"],
+                                  ["fade", ""], ["stress", ""], ["pizzicato", ""],
+                                  ["sticking", ""], ["whammy", "vibrato"]]) {
+            const symbol = symbols.offers(id) ? symbols.symbol(id) : null;
+            for (const form of symbol?.forms ?? []) {
+                if (only.length > 0 && form.id !== only)
+                    continue;
+                into.push(atCaret("symbol." + id + "." + form.id, group, form.name,
+                                  () => symbols.apply(id, form.id), {
+                                      chosen: symbol.form === form.id,
+                                      words: id + " " + symbol.formSign(form.id)
+                                  }));
+            }
+        }
 
         group = fx("Whammy bar");
         const diving = editor.caretWhammyCents < 0;
@@ -769,6 +787,17 @@ Popup {
 
     onAboutToShow: leaving = false
     onAboutToHide: leaving = true
+    onClosed: symbols.following = false
+
+    SymbolPanel {
+        id: symbols
+
+        document: root.document
+        editor: root.editor
+        remember: false
+        // From gather() on, and not while it is closed.
+        following: false
+    }
 
     CommandSearch {
         id: search

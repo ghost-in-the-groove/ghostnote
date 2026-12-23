@@ -79,7 +79,7 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
     const std::size_t s = pick(random, track.staffCount());
     Staff& staff = track.staff(s);
     MeasureHeader& header = song.measureHeader(m);
-    const std::size_t which = pick(random, 22);
+    const std::size_t which = pick(random, 24);
     // What the edit did, at measure m of track t, staff s (from 0).
     const auto did = [&](std::string_view what) {
         return std::format("{} at measure {} of track {}, staff {}", what, m, t, s);
@@ -308,6 +308,46 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
             what = std::format("a tuning change, the lowest string {} semitones down", down);
         }
         return did(what);
+    }
+    case 21: { // the marks of a beat, several at once, or none (ADR-0478)
+        std::vector<Beat>* beats = firstVoiceWithNotes(staff.measure(m));
+        if (beats == nullptr) {
+            return did("no beat to mark");
+        }
+        Beat& beat = (*beats)[pick(random, beats->size())];
+        BeatEffects& effects = beat.effects;
+        const auto some = [&random] {
+            return pick(random, 3) == 0;
+        };
+        effects.pickStroke = some() ? PickStroke::Down : PickStroke::None;
+        effects.strum = some() ? Strum::Down : some() ? Strum::Up : Strum::None;
+        effects.strumStyle = static_cast<StrumStyle>(pick(random, 3));
+        effects.fade = static_cast<Fade>(pick(random, 4));
+        effects.stress = some() ? Stress::Sforzato : Stress::None;
+        effects.fermata = some() ? Fermata::Normal : Fermata::None;
+        effects.wah = some() ? Wah::Open : Wah::None;
+        effects.golpe = some();
+        effects.bassTechnique = some() ? BassTechnique::LeftTap : BassTechnique::None;
+        effects.pickScrape = some() ? PickScrape::Down : PickScrape::None;
+        effects.barVibrato = some() ? Vibrato::Wide : Vibrato::None;
+        return did("the marks of a beat");
+    }
+    case 22: { // the marks of a note, several at once, or none
+        Note* note = firstNote(staff.measure(m));
+        if (note == nullptr) {
+            return did("no note to mark");
+        }
+        NoteEffects& effects = note->effects;
+        const auto some = [&random] {
+            return pick(random, 3) == 0;
+        };
+        effects.staccato = some();
+        effects.accent = some() ? Accent::Marcato : Accent::None;
+        effects.vibrato = some() ? Vibrato::Slight : Vibrato::None;
+        effects.ornament = some() ? Ornament::Turn : Ornament::None;
+        effects.fingering = some() ? Finger::Ring : Finger::None;
+        effects.pluck = some() ? Finger::Index : Finger::None;
+        return did("the marks of a note");
     }
     default:
         header.keySignature = KeySignature(static_cast<int>(pick(random, 15)) - 7, KeyMode::Major);

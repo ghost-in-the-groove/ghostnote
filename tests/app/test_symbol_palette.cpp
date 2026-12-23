@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The side panel of symbols as the window shows it: its three views, what it
+// says of the caret's note, the search, the forms, the curve and its widths.
+#include "accessible_controls.hpp"
+#include "songs_to_edit.hpp"
+#include "symbol_panel.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QtQml/qqml.h>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+
+using namespace ghostnote::app;
+using ghostnote::app::testing::SongToEdit;
+
+namespace {
+
+constexpr int kFaded = 500; // ms, by when a popup that closes is gone
+
+QStringList problems;
+
+void listen(QtMsgType type, const QMessageLogContext&, const QString& text) {
+    // The machine the tests run on may have no fonts of Qt's own.
+    if (type != QtDebugMsg && type != QtInfoMsg &&
+        !text.startsWith(QStringLiteral("QFontDatabase:"))) {
+        problems.append(text);
+    }
+}
+
+QQuickItem* findItem(QQuickItem* root, const QString& name) {
+    if (root == nullptr || root->objectName() == name) {
+        return root;
+    }
+    for (QQuickItem* child : root->childItems()) {
+        if (QQuickItem* found = findItem(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+struct Palette {
+    SongToEdit song{"new"};
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QQuickItem> host;
+    QQuickItem* palette = nullptr;
+    SymbolPanel* panel = nullptr;
+    QtMessageHandler before;
+    bool pressed = false; // the button
+    quint64 now = 1000;   // ms, of the last event
+
+    explicit Palette(int width = 332, int height = 860) {
+        problems.clear();
+        before = qInstallMessageHandler(listen);
+        qputenv("QT_QUICK_CONTROLS_STYLE", "Material"); // the app's
+        song.score.typeDigit(5);
+        REQUIRE(song.laidOut());
+        window.resize(700, height);
+        window.show();
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import Ghostnote.App
+Item {
+    id: root
+    required property ScoreDocument document
+    required property CaretEditor editor
+    property int measures: 0
+    property int texts: 0
+    property int lyrics: 0
+    width: 700
+    height: 860
+    EffectsPalette {
+        objectName: "palette"
+        width: 332
+        height: parent.height
+        document: root.document
+        editor: root.editor
+        onMeasureRequested: ++root.measures
+        onTextRequested: ++root.texts
+        onLyricsRequested: ++root.lyrics
+    }
+}
+)",
+                          QUrl());
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        host.reset(qobject_cast<QQuickItem*>(component.createWithInitialProperties(
+            {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
+             {QStringLiteral("editor"), QVariant::fromValue(&song.editor)}})));
+        REQUIRE(host);
+        host->setParentItem(window.contentItem());
+        host->setHeight(height);
+        palette = findItem(host.get(), QStringLiteral("palette"));
+        REQUIRE(palette != nullptr);
+        palette->setWidth(width);
+        panel = palette->findChild<SymbolPanel*>();
+        REQUIRE(panel != nullptr);
+        settle();
+    }
+    ~Palette() {
+        host.reset();
+        qInstallMessageHandler(before);
+    }
+    Palette(const Palette&) = delete;
+    Palette& operator=(const Palette&) = delete;
+
+    void settle(int ms = 120) {
+        now += static_cast<quint64>(ms);
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < ms) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
+        REQUIRE(song.laidOut());
+    }
+    QQuickItem* at(const char* name) {
+        QQuickItem* item = findItem(window.contentItem(), QString::fromUtf8(name));
+        INFO(name);
+        REQUIRE(item != nullptr);
+        return item;
+    }
+    [[nodiscard]] bool has(const char* name) const {
+        QQuickItem* item = findItem(window.contentItem(), QString::fromUtf8(name));
+        return item != nullptr && item->isVisible();
+    }
+    void click(const char* name) {
+        REQUIRE(QMetaObject::invokeMethod(at(name), "clicked"));
+        settle();
+    }
+    void mouse(QEvent::Type type, QPointF where) {
+        pressed = type != QEvent::MouseButtonRelease && (pressed || type != QEvent::MouseMove);
+        QMouseEvent event(type, where, window.mapToGlobal(where),
+                          type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          pressed ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+        event.setTimestamp(now += 20);
+        QCoreApplication::sendEvent(&window, &event);
+        QCoreApplication::processEvents();
+    }
+    void key(int key, const QString& text = {}) {
+        QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
+        QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
+        QCoreApplication::sendEvent(&window, &press);
+        QCoreApplication::sendEvent(&window, &release);
+        settle();
+    }
+    // The points of the bend: "at:cents at:cents".
+    [[nodiscard]] std::string curve() const {
+        QStringList points;
+        for (const QVariant& point : panel->curve(QStringLiteral("bend"))) {
+            const QVariantMap at = point.toMap();
+            points.append(at[QStringLiteral("at")].toString() + u':' +
+                          at[QStringLiteral("cents")].toString());
+        }
+        return points.join(u' ').toStdString();
+    }
+    void quiet() const {
+        INFO(problems.join(QStringLiteral("\n")).toStdString());
+        CHECK(problems.isEmpty());
+    }
+};
+
+} // namespace
+
+TEST_CASE("symbol palette: a card puts its symbol on, the note's line says so and takes it off") {
+    Palette test;
+    CHECK_FALSE(test.has("chip-palm-mute"));
+    test.click("symbol-palm-mute");
+    CHECK(test.panel->symbol(QStringLiteral("palm-mute"))->form().size() > 0);
+    CHECK(test.has("chip-palm-mute"));
+    test.click("chipOff-palm-mute");
+    CHECK_FALSE(test.has("chip-palm-mute"));
+    // Its card tells what it does, whatever the note has.
+    CHECK(test.at("symbolInfo")->property("symbol").value<PanelSymbolState*>() ==
+          test.panel->symbol(QStringLiteral("palm-mute")));
+    test.click("raisePitchTile");
+    CHECK(test.panel->fret() == 6);
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: the symbol the pointer rests on is told, straight from another too") {
+    Palette test;
+    const auto over = [&](const char* name) {
+        QQuickItem* card = test.at(name);
+        test.mouse(QEvent::MouseMove, card->mapToScene({card->width() / 2, card->height() / 2}));
+        test.settle();
+        return test.at("symbolInfo")->property("symbol").value<PanelSymbolState*>();
+    };
+    CHECK(over("symbol-bend") == test.panel->symbol(QStringLiteral("bend")));
+    CHECK(over("symbol-vibrato") == test.panel->symbol(QStringLiteral("vibrato")));
+    CHECK(over("symbol-bend") == test.panel->symbol(QStringLiteral("bend")));
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: the curve under the forms opened comes into sight") {
+    Palette test(332, 780);
+    test.click("forms-bend");
+    test.click("form-bend-bend");
+    QQuickItem* graph = test.at("curveGraph");
+    CHECK(graph->mapToScene({0, graph->height()}).y() <= test.at("symbolInfo")->mapToScene({}).y());
+    CHECK(graph->mapToScene({}).y() >= test.at("symbolList")->mapToScene({}).y());
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: the forms unfold under the card and the curve is dragged") {
+    Palette test(332, 1400);
+    test.click("symbol-bend");
+    CHECK(test.panel->symbol(QStringLiteral("bend"))->form() == QStringLiteral("bend"));
+    test.click("forms-bend");
+    test.click("form-bend-release");
+    CHECK(test.panel->symbol(QStringLiteral("bend"))->form() == QStringLiteral("release"));
+    CHECK_FALSE(test.at("curveSays")->property("text").toString().isEmpty());
+
+    const std::string curve = test.curve();
+    REQUIRE(curve == "0:0 33:200 66:200 100:0");
+    QQuickItem* point = test.at("curvePoint-1");
+    QQuickItem* graph = test.at("curveGraph");
+    const QPointF from = point->mapToScene({point->width() / 2, point->height() / 2});
+    test.mouse(QEvent::MouseButtonPress, from);
+    test.mouse(QEvent::MouseMove, from + QPointF(8, 10));
+    test.mouse(QEvent::MouseMove, from + QPointF(24, 34));
+    // Nothing is written until it is let go: one undo step.
+    CHECK(test.curve() == curve);
+    test.mouse(QEvent::MouseButtonRelease, from + QPointF(24, 34));
+    test.settle();
+    CHECK(test.curve() != curve);
+    test.song.score.undo();
+    test.settle();
+    CHECK(test.curve() == curve);
+
+    // A click in the empty part adds one; Delete takes it out.
+    test.mouse(QEvent::MouseButtonPress, graph->mapToScene({graph->width() * 0.72, 14}));
+    test.mouse(QEvent::MouseButtonRelease, graph->mapToScene({graph->width() * 0.72, 14}));
+    test.settle();
+    CHECK(std::ranges::count(test.curve(), ':') == 5);
+    test.key(Qt::Key_Delete);
+    CHECK(test.curve() == curve);
+
+    // So does a double click on one.
+    test.settle(kFaded);
+    point = test.at("curvePoint-1");
+    const QPointF on = point->mapToScene({point->width() / 2, point->height() / 2});
+    test.mouse(QEvent::MouseButtonPress, on);
+    test.mouse(QEvent::MouseButtonRelease, on);
+    test.mouse(QEvent::MouseButtonPress, on); // as the window system sends one
+    test.mouse(QEvent::MouseButtonDblClick, on);
+    test.mouse(QEvent::MouseButtonRelease, on);
+    test.settle();
+    CHECK(test.curve() == "0:0 66:200 100:0");
+
+    // By the keyboard: Enter adds one where the line is longest, the arrows
+    // move it.
+    graph->forceActiveFocus(Qt::TabFocusReason);
+    test.key(Qt::Key_Return);
+    CHECK(test.curve() == "0:0 33:100 66:200 100:0");
+    test.key(Qt::Key_Up);
+    CHECK(test.curve() == "0:0 33:150 66:200 100:0");
+    test.song.score.undo();
+    test.song.score.undo();
+    test.song.score.undo();
+    test.settle();
+    CHECK(test.curve() == curve);
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: the curve and what is dimmed follow the note") {
+    Palette test(332, 1400);
+    test.click("symbol-bend");
+    test.click("forms-bend");
+    CHECK_FALSE(test.has("curvePoint-3"));
+    test.click("form-bend-release");
+    CHECK(test.has("curvePoint-3")); // up, held, and down
+    test.click("form-bend-bend");
+    CHECK_FALSE(test.has("curvePoint-3"));
+
+    // Past the last beat there is no note to bend; back on it there is.
+    test.panel->setView(QStringLiteral("all"));
+    test.settle();
+    const QQuickItem* bend = test.at("all-bend-release");
+    CHECK(bend->opacity() == 1.0);
+    test.song.score.moveCaret(ghostnote::app::ScoreDocument::CaretMove::NextBeat);
+    test.settle();
+    REQUIRE_FALSE(test.panel->refusal(QStringLiteral("bend"), QStringLiteral("release")).isEmpty());
+    CHECK(bend->opacity() < 1.0);
+    test.song.score.moveCaret(ghostnote::app::ScoreDocument::CaretMove::PreviousBeat);
+    test.settle();
+    CHECK(bend->opacity() == 1.0);
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: a card stays under the pointer when the note's line grows") {
+    Palette test;
+    const QQuickItem* card = test.at("symbol-bend");
+    const QQuickItem* line = test.at("symbolNote");
+    const double before = line->height();
+    const QPointF first = card->mapToScene({});
+    REQUIRE(first.y() + card->height() < test.at("symbolInfo")->mapToScene({}).y());
+    test.mouse(QEvent::MouseMove, first + QPointF(10, 10));
+    test.settle();
+    // Each puts its name on the line, until it takes another row.
+    const std::array names{QStringLiteral("palm-mute"), QStringLiteral("vibrato"),
+                           QStringLiteral("let-ring"), QStringLiteral("staccato")};
+    for (const QString& name : names) {
+        test.panel->apply(name, test.panel->symbol(name)->shown());
+        test.settle();
+    }
+    CHECK(line->height() > before);
+    CHECK(std::abs(card->mapToScene({}).y() - first.y()) < 1.0);
+    for (const QString& name : names) {
+        test.panel->remove(name);
+        test.settle();
+    }
+    CHECK(line->height() == before);
+    CHECK(std::abs(card->mapToScene({}).y() - first.y()) < 1.0);
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: the forms open beside a sign, and a press elsewhere closes them") {
+    Palette test;
+    test.panel->setView(QStringLiteral("all"));
+    test.settle();
+    test.click("all-bend-bend");
+    CHECK(test.has("removeSymbol"));
+    test.key(Qt::Key_Escape);
+    test.settle(kFaded);
+    CHECK_FALSE(test.has("removeSymbol"));
+    test.click("all-bend-release");
+    CHECK(test.has("removeSymbol"));
+    test.mouse(QEvent::MouseButtonPress, {680, 840});
+    test.mouse(QEvent::MouseButtonRelease, {680, 840});
+    test.settle(kFaded);
+    CHECK_FALSE(test.has("removeSymbol"));
+    CHECK(test.panel->symbol(QStringLiteral("bend"))->form() == QStringLiteral("release"));
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: a chord's strum is dragged to last and to end on the beat") {
+    Palette test(332, 1400);
+    test.click("forms-strum");
+    CHECK(test.has("spreadRefusal")); // one note alone
+    test.song.score.moveCaret(ScoreDocument::CaretMove::StringDown);
+    test.song.score.typeDigit(7);
+    test.settle();
+    CHECK_FALSE(test.has("spreadRefusal"));
+    REQUIRE(test.has("form-arpeggio-down"));
+    test.click("form-arpeggio-up");
+    CHECK(test.panel->symbol(QStringLiteral("arpeggio"))->form() == QStringLiteral("up"));
+    CHECK_FALSE(test.at("spreadSays")->property("text").toString().isEmpty());
+
+    const auto spread = [&] {
+        return test.panel->spread(QStringLiteral("strum"));
+    };
+    test.click("spreadFigure-120");
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 120);
+    test.click("spreadFrom-100");
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 100);
+    CHECK(test.panel->symbol(QStringLiteral("arpeggio"))->form() == QStringLiteral("up"));
+
+    // Dragged by its middle back onto the beat: written when it is let go.
+    QQuickItem* graph = test.at("spreadGraph");
+    const double unit = graph->width() / 300;
+    const double tick = 134.0 / spread().value(QStringLiteral("most")).toDouble();
+    const QPointF from = graph->mapToScene({(150 - 60 * tick) * unit, 22 * unit});
+    REQUIRE(from.y() > test.at("symbolList")->mapToScene({}).y());
+    REQUIRE(from.y() < test.at("symbolInfo")->mapToScene({}).y());
+    test.mouse(QEvent::MouseButtonPress, from);
+    test.mouse(QEvent::MouseMove, from + QPointF(20 * unit, 0));
+    test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 100);
+    test.mouse(QEvent::MouseButtonRelease, from + QPointF(120 * tick * unit, 0));
+    test.settle();
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 0);
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 120);
+    test.key(Qt::Key_Left);
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 60);
+    test.song.score.undo();
+    test.settle();
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 120);
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: what is typed is found, and Enter puts the first on") {
+    Palette test;
+    REQUIRE(QMetaObject::invokeMethod(test.palette, "find"));
+    test.settle();
+    auto* field = test.at("findSymbol");
+    CHECK(field->hasActiveFocus());
+    field->setProperty("text", QStringLiteral("vibrato"));
+    test.settle();
+    CHECK(test.has("found-0"));
+    CHECK_FALSE(test.has("symbol-palm-mute"));
+    test.key(Qt::Key_Return);
+    CHECK_FALSE(test.panel->symbol(QStringLiteral("vibrato"))->form().isEmpty());
+    test.key(Qt::Key_Escape);
+    CHECK(field->property("text").toString().isEmpty());
+    CHECK(test.has("symbol-palm-mute"));
+    field->setProperty("text", QStringLiteral("xyzzy"));
+    test.settle();
+    CHECK(test.has("nothingFound"));
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: every view, width and instrument fits and is accessible") {
+    const int width = GENERATE(48, 236, 332, 524);
+    const char* view = GENERATE("cards", "list", "all");
+    if (width == 48 && std::string_view(view) != "cards") {
+        return;
+    }
+    Palette test(width);
+    test.panel->setView(QString::fromUtf8(view));
+    // Nothing a pointer reaches is cut by the panel's right edge.
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+        if (!item->isVisible()) {
+            return;
+        }
+        if (item->activeFocusOnTab() && item->width() > 0) {
+            const double right = item->mapToItem(test.palette, QPointF(item->width(), 0)).x();
+            INFO(item->objectName().toStdString());
+            CHECK(
+                (right <= width + 0.5 || item->objectName().startsWith(QStringLiteral("group-"))));
+        }
+        for (QQuickItem* child : item->childItems()) {
+            walk(child);
+        }
+    };
+    for (const char* preset : {"electric-guitar", "drum-kit", "piano"}) {
+        INFO(width << " " << view << " " << preset);
+        test.song.score.newSong(QString::fromUtf8(preset));
+        test.settle();
+        AccessibleControls controls;
+        controls.walk(test.window.contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+        CHECK(test.palette->property("strip").toBool() == (width == 48));
+        walk(test.palette);
+    }
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: its width settles on its stops and closes down to a strip") {
+    Palette test;
+    const auto settled = [&](double wanted, double most, bool free) {
+        int width = 0;
+        REQUIRE(QMetaObject::invokeMethod(test.palette, "widthFor", Q_RETURN_ARG(int, width),
+                                          Q_ARG(double, wanted), Q_ARG(double, most),
+                                          Q_ARG(bool, free)));
+        return width;
+    };
+    CHECK(settled(338, 900, true) == 332);
+    CHECK(settled(345, 900, true) == 345);
+    CHECK(settled(338, 900, false) == 338);
+    CHECK(settled(140, 900, true) == 48);
+    CHECK(settled(180, 900, true) == 236);
+    CHECK(settled(700, 900, true) == 524);
+    CHECK(settled(500, 400, true) == 400);
+}

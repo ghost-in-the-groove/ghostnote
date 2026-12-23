@@ -5,6 +5,8 @@
 
 #include <cstdint>
 #include <format>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -76,22 +78,40 @@ std::string_view faceStyle(TextFace face) {
     return "";
 }
 
-void writeCurve(std::string& svg, const CurveItem& curve) {
+constexpr std::uint32_t kPaper = 0xffffff;
+
+// ` fill="#1d5a96"` for each of `attributes`, for an item of a symbol with a
+// colour of its own; nothing for the others, black as the group they are in.
+std::string tint(const SymbolColours& colours, Role role,
+                 std::initializer_list<std::string_view> attributes) {
+    const std::optional<SymbolKind> kind = symbolKind(role);
+    const auto ink = kind ? colours[*kind].on(kPaper) : std::nullopt;
+    std::string text;
+    if (ink) {
+        for (const std::string_view attribute : attributes) {
+            text += std::format(R"( {}="#{:06x}")", attribute, *ink);
+        }
+    }
+    return text;
+}
+
+void writeCurve(std::string& svg, const CurveItem& curve, const SymbolColours& colours) {
     const std::string_view role = roleName(curve.role);
     const auto lens = curveLens(curve);
     if (!lens) {
-        svg += std::format(R"(<path class="{}" fill="none" stroke-width="{}" d="M{} C{} {} {}"/>)"
+        svg += std::format(R"(<path class="{}"{} fill="none" stroke-width="{}" d="M{} C{} {} {}"/>)"
                            "\n",
-                           role, number(curve.thickness), point(curve.from), point(curve.control1),
-                           point(curve.control2), point(curve.to));
+                           role, tint(colours, curve.role, {"stroke"}), number(curve.thickness),
+                           point(curve.from), point(curve.control1), point(curve.control2),
+                           point(curve.to));
         return;
     }
     svg += std::format(
-        R"(<path class="{}" stroke-width="{}" stroke-linejoin="round" d="M{} C{} {} {} C{} {} {}Z"/>)"
+        R"(<path class="{}"{} stroke-width="{}" stroke-linejoin="round" d="M{} C{} {} {} C{} {} {}Z"/>)"
         "\n",
-        role, number(curve.endThickness), point(curve.from), point(lens->upper1),
-        point(lens->upper2), point(curve.to), point(lens->lower1), point(lens->lower2),
-        point(curve.from));
+        role, tint(colours, curve.role, {"fill", "stroke"}), number(curve.endThickness),
+        point(curve.from), point(lens->upper1), point(lens->upper2), point(curve.to),
+        point(lens->lower1), point(lens->lower2), point(curve.from));
 }
 
 } // namespace
@@ -122,11 +142,12 @@ std::string toSvg(const DisplayList& list, const SvgOptions& options) {
     for (const LineItem& line : list.lines) {
         const std::string dash =
             line.dash > 0.0 ? std::format(R"( stroke-dasharray="{}")", number(line.dash)) : "";
-        svg +=
-            std::format(R"(<line class="{}" x1="{}" y1="{}" x2="{}" y2="{}" stroke-width="{}"{}/>)"
-                        "\n",
-                        roleName(line.role), number(line.from.x), number(line.from.y),
-                        number(line.to.x), number(line.to.y), number(line.thickness), dash);
+        svg += std::format(
+            R"(<line class="{}"{} x1="{}" y1="{}" x2="{}" y2="{}" stroke-width="{}"{}/>)"
+            "\n",
+            roleName(line.role), tint(options.colours, line.role, {"stroke"}), number(line.from.x),
+            number(line.from.y), number(line.to.x), number(line.to.y), number(line.thickness),
+            dash);
     }
     for (const BeamItem& beam : list.beams) {
         const BeamQuad quad = beamQuad(beam);
@@ -141,10 +162,11 @@ std::string toSvg(const DisplayList& list, const SvgOptions& options) {
         const std::string size = glyph.scale == 1.0 ? std::string()
                                                     : std::format(R"( style="font-size:{}px")",
                                                                   number(4.0 * glyph.scale));
-        svg += std::format(R"(<text class="{}" x="{}" y="{}"{} stroke="none">&#x{:X};</text>)"
+        svg += std::format(R"(<text class="{}"{} x="{}" y="{}"{} stroke="none">&#x{:X};</text>)"
                            "\n",
-                           roleName(glyph.role), number(glyph.origin.x), number(glyph.origin.y),
-                           size, static_cast<std::uint32_t>(codepoint(glyph.glyph)));
+                           roleName(glyph.role), tint(options.colours, glyph.role, {"fill"}),
+                           number(glyph.origin.x), number(glyph.origin.y), size,
+                           static_cast<std::uint32_t>(codepoint(glyph.glyph)));
     }
     for (const TextItem& text : list.texts) {
         if (text.knockout) {
@@ -155,13 +177,14 @@ std::string toSvg(const DisplayList& list, const SvgOptions& options) {
                 number(box.x), number(box.y), number(box.width), number(box.height));
         }
         svg += std::format(
-            R"(<text class="t {}" x="{}" y="{}" style="font-size:{}px{}" text-anchor="{}" stroke="none">{}</text>)"
+            R"(<text class="t {}"{} x="{}" y="{}" style="font-size:{}px{}" text-anchor="{}" stroke="none">{}</text>)"
             "\n",
-            roleName(text.role), number(text.origin.x), number(text.origin.y), number(text.size),
-            faceStyle(text.face), anchor(text.align), escapeAttribute(text.text));
+            roleName(text.role), tint(options.colours, text.role, {"fill"}), number(text.origin.x),
+            number(text.origin.y), number(text.size), faceStyle(text.face), anchor(text.align),
+            escapeAttribute(text.text));
     }
     for (const CurveItem& curve : list.curves) {
-        writeCurve(svg, curve);
+        writeCurve(svg, curve, options.colours);
     }
     for (const PolygonItem& polygon : list.polygons) {
         std::string points;
@@ -171,9 +194,10 @@ std::string toSvg(const DisplayList& list, const SvgOptions& options) {
             }
             points += point(p);
         }
-        svg += std::format(R"(<polygon class="{}" stroke="none" points="{}"/>)"
+        svg += std::format(R"(<polygon class="{}"{} stroke="none" points="{}"/>)"
                            "\n",
-                           roleName(polygon.role), points);
+                           roleName(polygon.role), tint(options.colours, polygon.role, {"fill"}),
+                           points);
     }
     svg += "</g>\n</svg>\n";
     return svg;

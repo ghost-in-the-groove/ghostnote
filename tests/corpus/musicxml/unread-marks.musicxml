@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <!-- Self-made test file, CC0 1.0. Marks the model has no place for (ADR-0279):
-     a sforzando and a forte-piano among the dynamics, a mute among the
-     directions and an open string among the technical marks are dropped and
-     reported; the levels around them, a pppp read as ppp, the words a dashed
-     line extends and an up-bow are kept. -->
+     a mute among the directions and an open string among the technical marks are
+     dropped and reported; the levels around them, a pppp read as ppp, a sforzando
+     and a forte-piano on one note each (ADR-0478), the words a dashed line extends
+     and an up-bow are kept. -->
 <score-partwise version="4.0">
   <work><work-title>Corpus Unread Marks</work-title></work>
   <part-list>

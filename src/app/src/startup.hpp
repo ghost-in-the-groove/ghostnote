@@ -119,6 +119,7 @@ private:
     void queueLayoutMenu();
     void queueChosenKeys();
     void queueTabOrder();
+    void queueSymbolPanel();
     void queueTunerFollowsTrack();
     void queueTunerFits();
     void queueTunerWidens();

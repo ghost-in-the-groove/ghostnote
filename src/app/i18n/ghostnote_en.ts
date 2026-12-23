@@ -70,6 +70,16 @@
     </message>
 </context>
 <context>
+    <name>EffectsPalette</name>
+    <message numerus="yes">
+        <source>%n form(s) of %1</source>
+        <translation>
+            <numerusform>%n form of %1</numerusform>
+            <numerusform>%n forms of %1</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>LowerPanel</name>
     <message numerus="yes">
         <source>%n tracks</source>
@@ -210,6 +220,16 @@
     </message>
 </context>
 <context>
+    <name>SymbolMenu</name>
+    <message numerus="yes">
+        <source>%n beat(s) in a row</source>
+        <translation>
+            <numerusform>%n beat</numerusform>
+            <numerusform>%n beats in a row</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>TempoPointList</name>
     <message numerus="yes">
         <source>%n point(s)</source>
@@ -236,6 +256,16 @@
         <translation>
             <numerusform>A chain holds %n effect at most.</numerusform>
             <numerusform>A chain holds %n effects at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::NoteHandles</name>
+    <message numerus="yes">
+        <source>Palm mute, %n beat(s)</source>
+        <translation>
+            <numerusform>Palm mute, %n beat</numerusform>
+            <numerusform>Palm mute, %n beats</numerusform>
         </translation>
     </message>
 </context>

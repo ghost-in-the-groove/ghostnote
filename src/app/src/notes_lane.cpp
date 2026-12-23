@@ -1258,8 +1258,9 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                     : lastEnd;
             const double spanSec = spanEnd - spanStart;
             if (spanSec > 0.0) {
-                core::pitchLine(effects, written.beatEffects->whammyBar, spanSec, slideOut,
-                                scratchTimes, scratchPoints);
+                core::pitchLine(effects, written.beatEffects->whammyBar,
+                                written.beatEffects->barVibrato, spanSec, slideOut, scratchTimes,
+                                scratchPoints);
                 bool clipped = false;
                 if (strokeRun.first < strokeRun.second) {
                     const double clipFrom = std::max(0.0, note.start - spanStart);

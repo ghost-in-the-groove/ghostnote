@@ -115,6 +115,7 @@ ghostnote-cli [--json] sfz [--no-samples] <FILE.sfz>              # what Ghostno
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
                            [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
                            [--tab-rhythm auto|show|hide] [--track-tab-rhythm TRACK=MODE,...]
+                           [--symbols SYMBOL=DRAWING,...] [--symbol-colours PALETTE|SYMBOL=COLOUR,...]
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
@@ -354,10 +355,14 @@ A note's marks follow it after `/`, a beat's in brackets:
 | Note's mark | | Beat's mark | |
 | --- | --- | --- | --- |
 | `t` | tied | `pick=down` | pick stroke |
-| `h` | hammer-on, pull-off | `strum=up` | strum |
+| `h` | hammer-on, pull-off | `strum=up`, `strum=down:arpeggio:240@50` | strum; its style, ticks and per cent before the beat |
 | `b=bend:200`, `b=0:0;60:200` | bend, its curve | `tremolo=16` | tremolo picking |
 | `sib` `sia` | slide in from below, above | `whammy=dive:200` | whammy bar |
-| `ss` `sl` `sod` `sou` | slide out | `bass=slap` | slap, pop |
+| `ss` `sl` `sod` `sou` | slide out | `bass=slap` | slap, pop, tap, left-tap |
+| `hand=right` | the hand of a drum stroke | `bar=wide` | vibrato of the whammy bar |
+| | | `scrape=down` `golpe` | pick scrape, golpe |
+| | | `fade=in` `stress=sfz` | volume within the beat, sforzando |
+| | | `pizz=pizzicato` `buzz` | plucked or bowed, buzz roll |
 | `v` `vw` | vibrato, wide | `cresc` `dim` | hairpins |
 | `pm` `x` `g` `lr` | palm mute, dead, ghost, let ring | `fermata=long` | fermata |
 | `st` `sti` `ten` `ac` `mc` | articulations | `slur` | slur |
@@ -439,7 +444,18 @@ as the notation engine does (ADR-0012, ADR-0013), from measure `--first`
 (`--view tab`, fretted staves only) or both, notation above tablature.
 `--tracks` takes whole tracks instead (every staff of each, tablature only where
 a staff has a tuning); `--track-view 0=tab,2=both` shows some of them another
-way than `--view`, as each track of the app shows its own way (ADR-0418). `--layout line` (the default) puts the measures on one
+way than `--view`, as each track of the app shows its own way (ADR-0418).
+`--symbols` chooses the drawing of the symbols that have several (ADR-0476):
+`vibrato` (`string`, `above`), `bend` (`height`, `level`), `legato` (`letter`,
+`arc`), `slide` (`straight`, `curved`), `tie` (`number`, `arc`), `ornament`
+(`fret`, `sign`), `palm-mute` (`bar`, `dashes`, `sleeve`), `let-ring` (`line`,
+`arcs`) and `stroke` (`signs`, `arrows`), the first of each unless given;
+`"symbols"` then says what each is drawn as. `--symbol-colours` gives symbols a
+colour of their own in SVG and PDF: a palette (`notes`, `family`, `two-inks`,
+`varied`, `warm`, `cold`, `blue-amber`, `grey`) or `SYMBOL=COLOUR` pairs, the
+symbols those above and `whammy`, `harmonic` and `articulation`, the colours
+`notes`, `grey`, `blue`, `green`, `amber`, `red`, `pink` or `#rrggbb`, which is
+darkened until it can be read on the paper; `"symbolColours"` says each. `--layout line` (the default) puts the measures on one
 line at their natural spacing; `--layout page` breaks them into systems on
 pages of the song's layout settings (ADR-0153), or of `--paper` with staff
 spaces `--staff-space` mm apart and `--margin` mm margins where those are
@@ -479,10 +495,11 @@ stay the same (ADR-0455).
 
 The playback cursor and clicks on the score (the app's transport): with
 `--cursor-at SECONDS`, `--json` adds `"cursor": {"seconds", "played",
-"measure", "page", "x", "y", "height"}` before the display lists: the measure
-played then (`played` counts repeats, `measure` is the written one) and the
-line across its system, standing on each column of notes as it starts; `null`
-after the end; `"jumpsTo"`, after `height`, is the written measure played
+"measure", "page", "x", "y", "height", "notes"}` before the display lists: the
+measure played then (`played` counts repeats, `measure` is the written one), the
+line across its system, standing on each column of notes as it starts, and the
+MIDI keys of the notes the app lights there (ADR-0476), those of the tracks that
+sound; `null` after the end; `"jumpsTo"`, after `notes`, is the written measure played
 next when playback leaves the order of the page there (a repeat going back,
 an ending skipped, a sign; ADR-0198), which the text adds as "then measure
 N". `--time-at PAGE X Y` (the page from 0, x and y as the cursor
@@ -494,7 +511,10 @@ its measure plays; `measure` and `seconds` are `null` away from every measure.
 they are drawn (a clef, a key or time signature, a tempo mark, a section, a
 chord symbol, a beat's text; ADR-0130), the measure it was laid out for, the
 box round its ink as `[x, y, width, height]` and the staff it is on as
-`{"track", "staff"}`; `role` is `null` where there is none.
+`{"track", "staff"}`; `role` is `null` where there is none. Of the symbols of a
+guitar (a vibrato, a bend, a palm mute; ADR-0476) it says as well which it is,
+`"symbol"`, and the note it is written for, `"note": {"measure", "voice",
+"beat", "string"}`.
 `--note-at PAGE X Y` adds `"noteAt": {"page", "x", "y", "written", "track",
 "staff", "measure", "beat", "head"}`: the note a click there puts on a
 standard staff (ADR-0200), `written` as the staff writes it (`"E5"`), on the
@@ -1000,15 +1020,23 @@ staccato (ADR-0094).
 `bend <none|bend|release|pre-bend|pre-release> [cents]` sets a bend on them
 (ADR-0055), `release` a bend and its release, `pre-release` a pre-bend and its
 release, up by
-`cents` (a full step, 200, by default). `strum <down|up|none>`, `pick
+`cents` (a full step, 200, by default).
+`strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [percent before]`, `pick
 <down|up|none>` and `tremolo <8|16|32|none>` set the strum, the pick stroke and
-the tremolo picking of the caret's beat (ADR-0056). `slide-in
+the tremolo picking of the caret's beat (ADR-0056). A strum is a brush unless
+it says `arpeggio` or `rasgueado`, and may say how many ticks it takes (480 a
+quarter note) and the per cent of them before the beat: `strum down arpeggio 120
+50`. `scrape <down|up|none>`, `golpe <on|none>`, `fade <in|out|swell|none>`,
+`stress <sf|sfz|fp|none>`, `bar-vibrato <slight|wide|none>`, `bowing
+<pizzicato|arco|none>` and `buzz-roll <on|none>` set the other marks of the beat,
+`sticking <right|left|none>` the hand of a drum stroke and `grace <flam|drag>`
+the small strokes before it (ADR-0478). `slide-in
 <from-below|from-above|none>`, `slide-out <shift|legato|downwards|upwards|none>`,
 `vibrato <slight|wide|none>`, `accent <accent|marcato|none>` and `harmonic
 <natural|artificial|pinch|tapped|semi|none>` set those effects of the caret's
 notes to any of their kinds (ADR-0058). `whammy <dive|dip|pre-dive|return|none>
 [cents]` gives the caret's beat a whammy bar (a step down by default, up for
-positive cents) and `bass <tap|slap|pop|none>` a bass technique (ADR-0060).
+positive cents) and `bass <tap|left-tap|slap|pop|none>` a bass technique (ADR-0060).
 `hairpin <crescendo|diminuendo|none>` puts the caret's beat under a hairpin;
 neighbouring beats with the same one share a wedge (ADR-0078).
 `slur <on|none>` slurs the caret's beat to the next beat of its voice: a slur

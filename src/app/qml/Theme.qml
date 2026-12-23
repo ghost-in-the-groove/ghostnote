@@ -164,6 +164,8 @@ QtObject {
     }
 
     readonly property color playbackInk: pageDark ? "#58dec9" : "#007368"
+    /// The same outside the page: where the beat falls.
+    readonly property color beatInk: dark ? "#58dec9" : "#007368"
 
     /// Corners: controls, cards and panels, sheets that float.
     readonly property real radiusSmall: 6

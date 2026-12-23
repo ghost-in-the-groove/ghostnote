@@ -274,7 +274,10 @@
            }
           ],
           "effects": {
-           "strum": "down"
+           "strum": "down",
+           "strumTiming": {
+            "ticks": 30
+           }
           }
          }
         ]

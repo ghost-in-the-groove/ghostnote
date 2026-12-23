@@ -83,6 +83,8 @@ Item {
     /// read from their boxes: turning them on or off lays nothing out and
     /// paints no page again.
     property bool layoutMarks: false
+    /// Whether a note one clicks shows its techniques beside it (ADR-0476).
+    property bool noteTechniques: true
     /// Notes by click (ADR-0200): a click on a staff of notation puts the note
     /// written there at the beat under it, with Shift adding it to the beat's
     /// chord, and the note shows under the pointer before it is put. Off, a
@@ -374,7 +376,8 @@ Item {
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
     readonly property bool sheetOpen: [explorerLoader, sectionLoader, batchLoader, fillPreview, creditEditor,
-                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader]
+                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader,
+                                       symbolMenuLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
     /// width up to the reading zoom ("page", as a song opens), the page's
@@ -645,6 +648,37 @@ Item {
                 : 8;
         popup.open();
     }
+    /// Asks for the page of the settings with a guitar's symbols, at this one.
+    signal symbolSettingsRequested(string symbol)
+
+    /// Opens the menu of a guitar's symbol (ADR-0476) drawn in `box` of page
+    /// `page`: under it, or over it when there is no room below, so that the
+    /// symbol shows as it changes.
+    function openSymbolMenu(symbol: string, page: int, box: rect) {
+        const popup = made(symbolMenuLoader);
+        if (!popup)
+            return;
+        const scale = unit * shownZoom;
+        const middle = list.originX + pageX(page) + (box.x + box.width / 2) * scale - list.contentX;
+        const top = list.y + list.originY + pageY(page) + box.y * scale - list.contentY;
+        popup.over = top - 12;
+        popup.under = top + box.height * scale + 12;
+        popup.middle = middle;
+        popup.show(symbol);
+    }
+    /// The same at the caret, for its note's first symbol; false when the
+    /// note has none.
+    function openSymbolMenuAtCaret(): bool {
+        if (document.caretPage < 0)
+            return false;
+        const popup = made(symbolMenuLoader);
+        if (!popup || popup.symbols.length === 0)
+            return false;
+        const caret = document.caretRect;
+        openSymbolMenu(popup.symbols[0], document.caretPage, caret);
+        return true;
+    }
+
     /// Edits `symbol` (ScoreDocument::symbolAt()) of page `page` where it is
     /// drawn (ADR-0130): the chord symbol or the text of its beat in their
     /// popups, any other (signatures, clef, tempo, section) in the measure
@@ -774,6 +808,8 @@ Item {
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
     // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape && !(activeNoteDrag?.dragging ?? false))
+            noteHandles.release();
         if (rangeDrag.tracking && event.key === Qt.Key_Escape) {
             rangeDrag.stop();
             event.accepted = true;
@@ -801,6 +837,12 @@ Item {
                    && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
             const step = (event.modifiers & Qt.ControlModifier) ? 12 : 1;
             root.document.transposeSelection(event.key === Qt.Key_Up ? step : -step);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Menu
+                   || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+            // The keys of a menu open what a right click there would.
+            if (!root.openSymbolMenuAtCaret())
+                root.openMeasurePopupAtCaret();
             event.accepted = true;
         } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
             root.document.clearHighlights();
@@ -1079,6 +1121,11 @@ Item {
     }
 
     // Keep the grab on the viewport when the originating page unloads.
+    /// Whether every measure is numbered in a row over its system, in place of
+    /// the number a system starts with. The marks of the layout and their grips
+    /// stand where it would.
+    readonly property bool numberRow: !layoutMarks
+
     MouseArea {
         id: rangeDrag
         objectName: "scoreMeasureNumbers"
@@ -1110,9 +1157,9 @@ Item {
             // The loop endpoints sit over the outer edges of the number band.
             if (numbersOnly && root.looping && root.chordAudio) {
                 for (const firstEnd of [true, false]) {
-                    const box = root.document.measureBox(page, firstEnd ? root.loopFirst : root.loopLast);
-                    if (box.width > 0 && Math.abs(px - box.x - (firstEnd ? 0 : box.width)) * scale <= 9
-                            && Math.abs(py - box.y + 1.3) * scale <= 9)
+                    const place = scoreGestures.numberPlace(page, firstEnd ? root.loopFirst : root.loopLast);
+                    if (place.width > 0 && Math.abs(px - place.x - (firstEnd ? 0 : place.width)) * scale <= 9
+                            && Math.abs(py - place.y - place.height / 2) * scale <= 9)
                         return -1;
                 }
             }
@@ -1533,6 +1580,8 @@ Item {
                                             activeVoice: root.dimInactiveVoices && root.document
                                                          ? root.document.caretVoice : 0
                                             voiceInks: root.voiceInks
+                                            measureNumbers: !root.numberRow
+                                            triedInk: root.markColor
                                         }
                                     }
                                 }
@@ -1656,7 +1705,7 @@ Item {
                                     readonly property int measure: first ? root.loopFirst : root.loopLast
                                     readonly property real factor: root.unit * root.shownZoom
                                     readonly property rect area: root.document.selectionRevision >= 0
-                                        ? root.document.measureBox(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
+                                        ? scoreGestures.numberPlace(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
                                     visible: area.width > 0
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Slider
@@ -1677,7 +1726,7 @@ Item {
                                     z: 6
                                     x: (area.x + (first ? 0 : area.width)) * factor - width / 2
                                        + (handle.pressed ? handle.delta.x : 0)
-                                    y: (area.y - 1.3) * factor - height / 2
+                                    y: (area.y + area.height / 2) * factor - height / 2
                                        + (handle.pressed ? handle.delta.y : 0)
                                     width: 18
                                     height: 18
@@ -1935,22 +1984,43 @@ Item {
                                 }
                             }
 
+                            // The row of measure numbers over each system
+                            // (ADR-0476), clear of its notes: dragging along it
+                            // marks measures. Its items are kept while an edit
+                            // leaves as many measures on the page.
                             Repeater {
-                                model: rangeDrag.enabled && root.document.pageCount > 0 && !root.document.busy
-                                       ? scoreGestures.measureNumbers(sheet.index) : []
+                                id: numbers
+
+                                readonly property real scale: root.unit * root.shownZoom
+                                // The page count says when the pages are new.
+                                readonly property var places: root.numberRow && root.document.pageCount > 0
+                                                              ? scoreGestures.measureNumbers(sheet.index) : []
+
+                                model: places.length
                                 delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property real scaleFactor: root.unit * root.shownZoom
-                                    x: modelData.x * scaleFactor
-                                    y: modelData.y * scaleFactor
-                                    width: modelData.width * scaleFactor
-                                    height: 2.25 * scaleFactor
-                                    color: mouseOver.hovered ? Theme.pageAccent : Qt.alpha(Theme.pageAccent, 0.1)
+                                    required property int index
+                                    readonly property var place: numbers.places[index] ?? ({ measure: 0, area: Qt.rect(0, 0, 0, 0) })
+                                    readonly property bool marked: root.document.hasSelection
+                                                                   && place.measure >= root.document.selectionFirst
+                                                                   && place.measure <= root.document.selectionLast
+
+                                    x: place.area.x * numbers.scale
+                                    y: place.area.y * numbers.scale
+                                    width: place.area.width * numbers.scale
+                                    height: place.area.height * numbers.scale
+                                    color: mouseOver.hovered ? Theme.pageAccent
+                                                             : Qt.alpha(Theme.pageAccent, marked ? 0.3 : 0.08)
                                     radius: 3
-                                    HoverHandler { id: mouseOver; cursorShape: Qt.PointingHandCursor }
+                                    HoverHandler {
+                                        id: mouseOver
+
+                                        enabled: rangeDrag.enabled
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
                                     Text {
-                                        anchors.centerIn: parent
-                                        text: parent.modelData.measure + 1
+                                        x: 0.4 * numbers.scale
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: parent.place.measure + 1
                                         color: mouseOver.hovered ? Theme.pageAccentText : Theme.pageAccentInk
                                         font.pixelSize: Math.max(6, Math.min(Theme.fontCaption, parent.height * 0.72))
                                     }
@@ -2360,7 +2430,8 @@ Item {
                                 }
                             }
 
-                            // A right click opens the measure under it.
+                            // A right click opens the menu of the guitar's symbol
+                            // under it (ADR-0476), or else the measure.
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: eventPoint => {
@@ -2368,6 +2439,13 @@ Item {
                                     if (barline.visible && barline.containsMouse)
                                         return;
                                     root.forceActiveFocus();
+                                    const symbol = root.document.pickGuitarSymbol(
+                                                     sheet.index, eventPoint.position.x / scale,
+                                                     eventPoint.position.y / scale);
+                                    if (symbol.kind !== undefined) {
+                                        root.openSymbolMenu(symbol.kind, sheet.index, symbol.rect);
+                                        return;
+                                    }
                                     if (root.document.placeCaret(sheet.index, eventPoint.position.x / scale,
                                                                  eventPoint.position.y / scale)) {
                                         const at = paper.mapToItem(root, eventPoint.position.x,
@@ -2416,6 +2494,7 @@ Item {
                                         return;
                                     }
                                     if (noteTools.tap(x, y, leftClick.point.modifiers)) {
+                                        noteHandles.hold();
                                         if (leftClick.tapCount === 2) {
                                             const menu = root.made(noteMenuLoader);
                                             if (menu) {
@@ -2546,6 +2625,32 @@ Item {
                 if (visible)
                     root.keepInside(measurePopup);
             }
+        }
+    }
+
+    Loader {
+        id: symbolMenuLoader
+
+        objectName: "symbolMenuLoader"
+        active: false
+        sourceComponent: SymbolMenu {
+            id: symbolMenu
+
+            /// The symbol on the view: what the menu stands under, or over.
+            property real over
+            property real under
+            property real middle
+
+            objectName: "symbolMenu"
+            parent: root
+            document: root.document
+            settings: root.settings
+            x: Math.max(8, Math.min(root.width - width - 8, middle - width / 2))
+            y: under + implicitHeight <= root.height - 8 ? under
+                                                         : Math.max(8, Math.min(root.height - implicitHeight - 8,
+                                                                                over - implicitHeight))
+            onClosed: root.forceActiveFocus()
+            onSettingsRequested: symbol => root.symbolSettingsRequested(symbol)
         }
     }
 
@@ -2758,6 +2863,74 @@ Item {
                     TextButton { text: qsTr("Apply"); kind: "main"; onClicked: credits.applyText() }
                 }
             }
+        }
+    }
+
+    // The note one clicked: its techniques in a bar under it, and handles on
+    // its symbols to drag (ADR-0476).
+    NoteHandles {
+        id: noteHandles
+
+        document: root.document
+    }
+    Loader {
+        id: noteTechniquesLoader
+
+        readonly property bool wanted: root.noteTechniques && noteHandles.held && !root.playing
+                                       && !root.notesByClick && !root.layoutMarks && root.editor.caretFretted
+                                       && root.document.rollSelectionCount <= 1 && !root.document.hasSelection
+        readonly property int page: root.document.caretPage
+        readonly property real unit: root.unit * root.shownZoom
+
+        objectName: "noteTechniquesLoader"
+        parent: list.contentItem
+        z: 4
+        active: wanted && page >= 0
+        visible: root.activeNoteDrag === item || !(root.activeNoteDrag?.dragging ?? false)
+        x: page >= 0 ? list.originX + root.pageX(page) : 0
+        y: page >= 0 ? list.originY + root.pageY(page) : 0
+        sourceComponent: NoteTechniques {
+            note: noteHandles
+            document: root.document
+            editor: root.editor
+            unit: noteTechniquesLoader.unit
+            paper: root.paper
+            place: root.document.caretRect
+            system: root.document.selectionRevision >= 0
+                    ? scoreGestures.systemInk(root.document.caretPage, root.document.caretMeasure) : Qt.rect(0, 0, 0, 0)
+            shown: Qt.rect(list.contentX - noteTechniquesLoader.x, list.contentY - noteTechniquesLoader.y,
+                           list.width, list.height)
+            onDraggingChanged: root.activeNoteDrag = dragging ? this : null
+            onMenuRequested: root.openSymbolMenuAtCaret()
+        }
+    }
+
+    // The notes that sound now, lit where they stand (ADR-0476). It follows
+    // the cursor only while the song plays.
+    SoundingNotes {
+        id: soundingNotes
+
+        document: root.document
+        page: root.cursorShown ? root.cursor.page : -1
+        seconds: root.playing && root.cursorShown ? root.cursorSeconds : -1
+    }
+    Repeater {
+        model: soundingNotes.boxes.length
+
+        delegate: Rectangle {
+            required property int index
+            readonly property rect box: soundingNotes.boxes[index] ?? Qt.rect(0, 0, 0, 0)
+            readonly property real scale: root.unit * root.shownZoom
+
+            objectName: "soundingNote"
+            parent: list.contentItem
+            z: 2
+            x: root.cursorShown ? list.originX + root.pageX(root.cursor.page) + box.x * scale : 0
+            y: root.cursorShown ? list.originY + root.pageY(root.cursor.page) + box.y * scale : 0
+            width: box.width * scale
+            height: box.height * scale
+            radius: height / 3
+            color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.5 : 0.35)
         }
     }
 

@@ -1310,6 +1310,7 @@ private:
         enumIfNot("ornament", fx.ornament, Ornament::None);
         enumIfNot("fingering", fx.fingering, Finger::None);
         enumIfNot("pluck", fx.pluck, Finger::None);
+        enumIfNot("sticking", fx.sticking, Sticking::None);
         enumIfNot("dynamic", fx.dynamic, Dynamic::MF);
         if (fx.velocity.isCustom()) {
             out_.key("velocity");
@@ -1340,10 +1341,27 @@ private:
         }
         enumIfNot("pickStroke", fx.pickStroke, PickStroke::None);
         enumIfNot("strum", fx.strum, Strum::None);
+        enumIfNot("strumStyle", fx.strumStyle, StrumStyle::Brush);
+        if (fx.strumTiming != StrumTiming{}) {
+            out_.key("strumTiming");
+            out_.beginObject();
+            integer("ticks", fx.strumTiming.ticks);
+            if (fx.strumTiming.before != 0) {
+                integer("before", fx.strumTiming.before);
+            }
+            out_.endObject();
+        }
+        enumIfNot("pickScrape", fx.pickScrape, PickScrape::None);
         if (fx.tremoloPicking) {
             text("tremoloPicking", Duration(*fx.tremoloPicking).toString());
         }
         enumIfNot("bassTechnique", fx.bassTechnique, BassTechnique::None);
+        enumIfNot("barVibrato", fx.barVibrato, Vibrato::None);
+        enumIfNot("pizzicato", fx.pizzicato, Pizzicato::None);
+        flag("golpe", fx.golpe);
+        flag("buzzRoll", fx.buzzRoll);
+        enumIfNot("fade", fx.fade, Fade::None);
+        enumIfNot("stress", fx.stress, Stress::None);
         enumIfNot("hairpin", fx.hairpin, Hairpin::None);
         enumIfNot("fermata", fx.fermata, Fermata::None);
         flag("slur", fx.slur);
@@ -3497,6 +3515,30 @@ private:
         return result;
     }
 
+    StrumTiming readStrumTiming(yyjson_val* timing) {
+        Scope scope(*this, "strumTiming");
+        if (!yyjson_is_obj(timing)) {
+            fail("expected an object");
+        }
+        StrumTiming result{};
+        yyjson_obj_iter iter = yyjson_obj_iter_with(timing);
+        while (yyjson_val* keyVal = yyjson_obj_iter_next(&iter)) {
+            const std::string_view key = keyOf(keyVal);
+            yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
+            if (key == "ticks") {
+                Scope inner(*this, "ticks");
+                result.ticks =
+                    static_cast<std::uint16_t>(integerValue(val, 0, StrumTiming::kMaxTicks));
+            } else if (key == "before") {
+                Scope inner(*this, "before");
+                result.before = static_cast<std::uint8_t>(integerValue(val, 0, 100));
+            } else {
+                fail(std::format("unknown field: {}", key));
+            }
+        }
+        return result;
+    }
+
     NoteTiming readNoteTiming(yyjson_val* timing) {
         Scope scope(*this, "timing");
         if (!yyjson_is_obj(timing)) {
@@ -3572,6 +3614,8 @@ private:
                 fx.fingering = enumValueOf<Finger>(val, "fingering");
             } else if (key == "pluck") {
                 fx.pluck = enumValueOf<Finger>(val, "pluck");
+            } else if (key == "sticking") {
+                fx.sticking = enumValueOf<Sticking>(val, "sticking");
             } else if (key == "dynamic") {
                 fx.dynamic = enumValueOf<Dynamic>(val, "dynamic");
             } else if (key == "harmonic") {
@@ -3599,6 +3643,24 @@ private:
                 fx.pickStroke = enumValueOf<PickStroke>(val, "pickStroke");
             } else if (key == "strum") {
                 fx.strum = enumValueOf<Strum>(val, "strum");
+            } else if (key == "strumStyle") {
+                fx.strumStyle = enumValueOf<StrumStyle>(val, "strumStyle");
+            } else if (key == "strumTiming") {
+                fx.strumTiming = readStrumTiming(val);
+            } else if (key == "pickScrape") {
+                fx.pickScrape = enumValueOf<PickScrape>(val, "pickScrape");
+            } else if (key == "barVibrato") {
+                fx.barVibrato = enumValueOf<Vibrato>(val, "barVibrato");
+            } else if (key == "pizzicato") {
+                fx.pizzicato = enumValueOf<Pizzicato>(val, "pizzicato");
+            } else if (key == "golpe") {
+                fx.golpe = boolValue(val, "golpe");
+            } else if (key == "buzzRoll") {
+                fx.buzzRoll = boolValue(val, "buzzRoll");
+            } else if (key == "fade") {
+                fx.fade = enumValueOf<Fade>(val, "fade");
+            } else if (key == "stress") {
+                fx.stress = enumValueOf<Stress>(val, "stress");
             } else if (key == "tremoloPicking") {
                 const Duration speed = durationValue(val, "tremoloPicking");
                 if (speed.dots() != 0 || !speed.tuplet().isNone()) {

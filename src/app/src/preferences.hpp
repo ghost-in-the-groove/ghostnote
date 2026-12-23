@@ -149,9 +149,13 @@ inline constexpr std::array kAll{
     flag("fillOnWriteAdvance", "editor", false),
     names("scoreStyle", "score", "Bravura", kFaceNames),
     names("staffStroke", "score", "auto", notation::kStaffStrokes),
+    text("symbolDrawings", "score"), // notation::SymbolDrawings::toString()
+    text("symbolColours", "score"),  // notation::SymbolColours::toString()
+    text("symbolPalettes", "score"), // the reader's own (SymbolPreferences)
     flag("continuous", "score", false),
     flag("horizontalReading", "score", false),
     flag("layoutMarks", "score", false),
+    flag("noteTechniques", "score", true),
     flag("dimInactiveVoices", "score", true),
     flag("lowerPanelFullWidth", "score", false),
     names("zoomFit", "score", "page", kZoomFits),

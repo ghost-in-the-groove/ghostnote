@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -275,6 +276,9 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// The finger that plucks the caret's notes ("Change plucking finger",
 /// ADR-0093). Refused (NeedsStrings) on a staff without strings.
 [[nodiscard]] Entry setPluck(const Song& song, const Caret& caret, Finger finger);
+/// The hand that strikes the caret's notes ("Change sticking", ADR-0478).
+/// Refused (NeedsDrums) on a staff that is not of drums.
+[[nodiscard]] Entry setSticking(const Song& song, const Caret& caret, Sticking sticking);
 /// A harmonic of `kind`, or none ("Change harmonic"): a natural harmonic at the
 /// note's fret, the others an octave above the fretted note. Refused for a
 /// harmonic on a staff without strings (NeedsStrings) and for a natural one at
@@ -306,6 +310,11 @@ template <typename Value>
     return setBeatEffects(song, caret, effects);
 }
 
+/// How the caret's chord is spread over its strings (ADR-0478): which way, by
+/// what movement and when. No way takes the style and the timing with it.
+[[nodiscard]] Entry setStrum(const Song& song, const Caret& caret, Strum way, StrumStyle style,
+                             StrumTiming timing = {});
+
 /// Grace note entry (ADR-0079): adds a grace note `semitones` from the caret's
 /// note after the grace notes leading into its beat, `duration` long and
 /// played before the beat or, with `onBeat`, on it, as one undo step ("Add
@@ -318,6 +327,12 @@ template <typename Value>
 /// neck (OffTheNeck) or MIDI 0..127 (OutOfRange).
 [[nodiscard]] Entry addGraceNote(const Song& song, const Caret& caret, int semitones,
                                  Duration duration, bool onBeat);
+
+/// Gives the caret's beat `count` grace notes, each as addGraceNote() makes it,
+/// in place of those it has, as one undo step ("Add grace note", ADR-0478): one
+/// before a drum stroke is a flam, two a drag. Refused as addGraceNote() is.
+[[nodiscard]] Entry setGraceNotes(const Song& song, const Caret& caret, std::size_t count,
+                                  int semitones, Duration duration, bool onBeat);
 
 /// Removes the grace notes leading into the caret's beat, as one undo step
 /// ("Remove grace notes"); nothing changes when it has none.
@@ -474,6 +489,39 @@ struct VerseEntry {
 };
 [[nodiscard]] VerseEntry setVerse(const Song& song, const Caret& caret, std::size_t verse,
                                   std::size_t first, std::string_view text);
+
+/// Changes what the notes the caret is on (as for toggleEffect) and their beat
+/// have, as one undo step called `name`: `change` is given the effects of each
+/// of those notes in turn, with those of the beat, and on a rest once, with
+/// those of no note. Nothing changes when they stay as they were; refused
+/// (NothingAtCaret) on the free slot or a string without a note.
+[[nodiscard]] Entry changeEffectsAt(const Song& song, const Caret& caret, std::string_view name,
+                                    const std::function<void(NoteEffects&, BeatEffects&)>& change);
+
+/// The beats in a row, over the barlines, that have a note with `effect` in
+/// the caret's voice, the caret's among them: a palm-muted passage as it is
+/// read. None (0 beats) when no note of the caret's beat has it.
+struct EffectRun {
+    std::size_t measure = 0; ///< where it starts
+    std::size_t beat = 0;
+    std::size_t beats = 0;
+
+    friend bool operator==(const EffectRun&, const EffectRun&) = default;
+};
+[[nodiscard]] EffectRun effectRun(const Song& song, const Caret& caret, NoteEffect effect);
+
+/// Takes `effect` off every note of effectRun(), as one undo step ("Change
+/// effect"). Refused (NothingAtCaret) when there is no such passage.
+[[nodiscard]] Entry removeEffectRun(const Song& song, const Caret& caret, NoteEffect effect);
+
+/// Makes effectRun() end on the beat `last` is on, in the caret's voice, as one
+/// undo step ("Change effect"): the notes up to it have `effect`, those the
+/// passage had after it lose it. It never gets shorter than its first beat.
+/// Only for what is written once for a passage, palm mute and let ring; throws
+/// std::invalid_argument for another effect. Refused (NothingAtCaret) when
+/// there is no such passage.
+[[nodiscard]] Entry stretchEffectRun(const Song& song, const Caret& caret, NoteEffect effect,
+                                     const Caret& last);
 
 /// Whether the notes the caret is on (as for toggleEffect) all have `effect`,
 /// in any of its forms: what the next toggle turns off. False on a rest, the

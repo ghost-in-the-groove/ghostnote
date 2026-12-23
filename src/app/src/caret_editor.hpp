@@ -105,6 +105,8 @@ public:
     [[nodiscard]] bool caretOnDrums() const;
     /// The translated name of drum lane `lane` (1 at the top of the staff).
     [[nodiscard]] static QString laneName(int lane);
+    /// A pitch with music signs and its octave: "C♯4", "B♭3".
+    [[nodiscard]] static QString pitchText(const core::Pitch& pitch);
 
     Q_INVOKABLE void deleteAtCaret();
     Q_INVOKABLE void deleteBeat();
@@ -343,6 +345,13 @@ public:
     /// the next the two before them (2); 0 takes the sign away, writing out
     /// what it played (ADR-0102).
     Q_INVOKABLE void setMeasureRepeat(int measures);
+
+    // ---- For SymbolPanel (ADR-0477); QML does not call these ----
+    /// Enters what `make` makes for the caret's notes, or says why it cannot
+    /// when no note there takes it (core::Entry::missed); silent when they
+    /// have it already. What `make` throws goes on to the caller.
+    void changeNoteEffects(
+        const std::function<core::Entry(const core::Song&, const core::Caret&)>& make);
 signals:
     void amountsChanged();
     void documentChanged();
@@ -378,11 +387,6 @@ private:
     void setBeatEffect(Value core::BeatEffects::* field, std::type_identity_t<Value> value);
     /// The effects of the caret's first note, none without a caret.
     [[nodiscard]] core::NoteEffects noteEffectsAtCaret() const;
-    /// Enters what `make` makes for the caret's notes, or says why it cannot
-    /// when no note there takes it (core::Entry::missed); silent when they
-    /// have it already. What `make` throws goes on to the caller.
-    void changeNoteEffects(
-        const std::function<core::Entry(const core::Song&, const core::Caret&)>& make);
     /// Makes an entry from the song being edited and enters it, reporting
     /// what it throws through editFailed().
     void runEntry(const std::function<core::Entry(const core::Song&)>& make);

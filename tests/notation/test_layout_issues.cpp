@@ -242,6 +242,35 @@ TEST_CASE("Layout issues: fret numbers, syllables and chord names are texts",
     CHECK(found[1].second == Role::Lyric);
 }
 
+TEST_CASE("Layout issues: a mark's strokes across another mark or a number are found",
+          "[notation][issues]") {
+    using ghostnote::notation::CurveItem;
+    using ghostnote::notation::LineItem;
+    DisplayList list = page();
+    // The bar's line of one note through the words of the next one's.
+    list.texts.push_back(text("w/bar", Role::Whammy, {20.0, 18.0}));
+    list.lines.push_back(
+        LineItem{.from = {18.0, 18.5}, .to = {23.0, 16.5}, .thickness = 0.2, .role = Role::Whammy});
+    // An arc over the number of the string above, and one that leaves its side.
+    list.texts.push_back(text("5", Role::FretNumber, {40.0, 18.0}, 1.8));
+    list.curves.push_back(CurveItem{.from = {40.1, 17.9},
+                                    .control1 = {41.0, 17.0},
+                                    .control2 = {42.0, 17.0},
+                                    .to = {43.0, 17.9},
+                                    .thickness = 0.2,
+                                    .endThickness = 0.1,
+                                    .role = Role::Slur});
+    list.texts.push_back(text("7", Role::FretNumber, {50.0, 18.0}, 1.8));
+    list.lines.push_back(
+        LineItem{.from = {51.2, 18.0}, .to = {54.0, 17.0}, .thickness = 0.2, .role = Role::Slide});
+    const std::vector<LayoutIssue> found = of(list);
+    REQUIRE(found.size() == 2); // once for each two, however long they cross
+    CHECK(found[0].first == Role::Whammy);
+    CHECK(found[0].second == Role::Whammy);
+    CHECK(found[1].first == Role::FretNumber);
+    CHECK(found[1].second == Role::Slur);
+}
+
 TEST_CASE("Layout issues: dynamics under a staff never touch", "[notation][issues]") {
     DisplayList list = page();
     list.glyphs.push_back(glyph(Glyph::DynamicForte, Role::Dynamic, {30.0, 18.0}));
@@ -501,8 +530,8 @@ TEST_CASE("Layout issues: a grace note clears the other voice's accidentals",
 }
 
 TEST_CASE("Layout issues: fret numbers on neighbouring strings stay apart", "[notation][issues]") {
-    // Tied notes are written in parentheses, smaller, and natural harmonics
-    // in angle brackets, which reach no higher than the digits.
+    // Tied notes are written smaller, their ties under them, and natural
+    // harmonics in angle brackets, which reach no higher than the digits.
     std::vector<Beat> beats;
     beats.push_back(
         Beat{.duration = Duration(NoteValue::Half), .notes = {fretted(2, 5), fretted(3, 5)}});

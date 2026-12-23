@@ -4,6 +4,7 @@
 
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/score_style.hpp>
+#include <ghostnote/notation/symbol_colours.hpp>
 
 #include <QByteArray>
 #include <QColor>
@@ -48,6 +49,15 @@ struct ScoreColours {
     /// default, leaves its voice in the ink. Voice 1 and what the voices
     /// share stay in the ink.
     std::array<QColor, 3> voiceInks{};
+    /// The colours the reader chose for the symbols (ADR-0476): one with a
+    /// colour has it whatever its voice, but in a voice that is dimmed.
+    notation::SymbolColours symbols{};
+    /// What the marks only tried are painted in (notation::kTriedVoice): the
+    /// ink unless set.
+    QColor tried{};
+    /// Whether the number each system starts with is painted: not where the
+    /// view numbers every measure in a row of its own.
+    bool measureNumbers = true;
     friend bool operator==(const ScoreColours&, const ScoreColours&) = default;
 };
 

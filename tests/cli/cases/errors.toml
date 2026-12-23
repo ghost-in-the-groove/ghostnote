@@ -40,7 +40,7 @@ json = '{"error":{"message":"step 3 (note 0 0 6 3): note: missing argument 5","h
 name = 'error_json_step_word'
 run = '--json edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0" "strum sideways"'
 exit = 2
-json = '{"error":{"message":"step 4 (strum sideways): strum: down, up or none, not sideways","hint":"strum <down|up|none>","valid":["none","down","up"]}}'
+json = '{"error":{"message":"step 4 (strum sideways): strum: down, up or none, not sideways","hint":"strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [percent before]","valid":["none","down","up"]}}'
 
 # A tuning not known: the presets, the step's form and how strings are written.
 [[case]]

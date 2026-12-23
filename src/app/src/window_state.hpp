@@ -90,12 +90,23 @@ class WindowState : public QObject {
     Q_PROPERTY(QString darkThemePage MEMBER darkThemePage_ NOTIFY stateChanged)
     Q_PROPERTY(QString scoreStyle READ scoreStyle WRITE setScoreStyle NOTIFY engravingChanged)
     Q_PROPERTY(QString staffStroke READ staffStroke WRITE setStaffStroke NOTIFY engravingChanged)
+    /// How the symbols of a guitar are drawn and coloured, as
+    /// notation::SymbolDrawings and SymbolColours write them, and the palettes
+    /// the reader kept (SymbolPreferences, ADR-0476); what cannot be read is
+    /// as at first.
+    Q_PROPERTY(QString symbolDrawings MEMBER symbolDrawings_ NOTIFY symbolsChanged)
+    Q_PROPERTY(QString symbolColours MEMBER symbolColours_ NOTIFY symbolsChanged)
+    Q_PROPERTY(QString symbolPalettes MEMBER symbolPalettes_ NOTIFY symbolsChanged)
     Q_PROPERTY(bool horizontalReading READ horizontalReading WRITE setHorizontalReading NOTIFY
                    horizontalReadingChanged)
     /// The continuous view (ADR-0057).
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
     /// The marks where the layout is adjusted (ADR-0152).
     Q_PROPERTY(bool layoutMarks READ layoutMarks WRITE setLayoutMarks NOTIFY layoutMarksChanged)
+    /// Whether a note one clicks in the score shows its techniques beside it
+    /// (ADR-0476).
+    Q_PROPERTY(bool noteTechniques READ noteTechniques WRITE setNoteTechniques NOTIFY
+                   noteTechniquesChanged)
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
@@ -170,11 +181,16 @@ public:
     [[nodiscard]] QString staffStroke() const;
     void setScoreStyle(const QString& name);
     void setStaffStroke(const QString& stroke);
+    [[nodiscard]] QString symbolDrawings() const { return symbolDrawings_; }
+    [[nodiscard]] QString symbolColours() const { return symbolColours_; }
+    [[nodiscard]] QString symbolPalettes() const { return symbolPalettes_; }
     [[nodiscard]] bool horizontalReading() const noexcept { return horizontalReading_; }
     void setHorizontalReading(bool on);
     void setContinuous(bool on);
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
     void setLayoutMarks(bool on);
+    [[nodiscard]] bool noteTechniques() const noexcept { return noteTechniques_; }
+    void setNoteTechniques(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
     void setDimInactiveVoices(bool on);
     [[nodiscard]] bool extendOnWriteAdvance() const noexcept { return extendOnWriteAdvance_; }
@@ -217,9 +233,11 @@ signals:
     /// so that the zoom changing every frame wakes none of them.
     void lowerPanelHeightChanged();
     void engravingChanged();
+    void symbolsChanged();
     void horizontalReadingChanged();
     void continuousChanged();
     void layoutMarksChanged();
+    void noteTechniquesChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
     void extendOnWriteAdvanceChanged();
@@ -236,6 +254,8 @@ private:
     void read();
     void putBack();
     void follow();
+    /// Hands the window's pages its engraving and the colours of its symbols.
+    void style();
     void settled();
     template <typename T>
     void set(T& member, const T& value, void (WindowState::*changed)());
@@ -268,9 +288,13 @@ private:
     QString lightThemePage_ = preferences::defaultText("lightThemePage");
     QString darkThemePage_ = preferences::defaultText("darkThemePage");
     notation::ScoreStyle engraving_;
+    QString symbolDrawings_;
+    QString symbolColours_;
+    QString symbolPalettes_;
     bool horizontalReading_ = preferences::get("horizontalReading").defaultFlag();
     bool continuous_ = preferences::get("continuous").defaultFlag();
     bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();
+    bool noteTechniques_ = preferences::get("noteTechniques").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
     bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();

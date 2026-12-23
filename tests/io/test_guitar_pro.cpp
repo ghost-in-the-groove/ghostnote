@@ -554,13 +554,70 @@ TEST_CASE("Guitar Pro: a harmonic's kind is read in whatever case", "[io][guitar
     }
 }
 
-TEST_CASE("Guitar Pro: a rasgueado is told, not lost silently", "[io][guitarpro]") {
-    // ADR-0277: the model has none; the notes stay as written.
+TEST_CASE("Guitar Pro: a rasgueado is a strum finger by finger", "[io][guitarpro]") {
+    // ADR-0478: whichever fingers the file names, downwards unless it says so.
     const ImportResult strummed = load("rasgueado.gp");
-    CHECK(strummed.warnings == std::vector<std::string>{"Guitar: rasgueado dropped (measure 1)"});
+    CHECK(strummed.warnings.empty());
     const auto& beats = strummed.song.track(0).staff(0).measure(0).voices[0].beats;
     REQUIRE(beats.size() == 2);
     CHECK(beats[0].notes == beats[1].notes);
+    CHECK(beats[0].effects.strum == core::Strum::Down);
+    CHECK(beats[0].effects.strumStyle == core::StrumStyle::Rasgueado);
+    CHECK(beats[1].effects == core::BeatEffects{});
+}
+
+TEST_CASE("Guitar Pro: the marks of a beat are read, whoever carries them", "[io][guitarpro]") {
+    // ADR-0478: fades, a golpe and how a strum goes are the beat's in the file
+    // too; a scrape of the pick and a tap with the fretting hand are a note's.
+    const auto beat = [](int id, int note, std::string_view inside) {
+        return std::format(R"(<Beat id="{}"><Rhythm ref="0"/><Notes>{}</Notes>{}</Beat>)", id, note,
+                           inside);
+    };
+    const auto note = [](int id, std::string_view property) {
+        return std::format(R"(<Note id="{}"><Properties><Property name="Fret"><Fret>5</Fret>)"
+                           R"(</Property><Property name="String"><String>1</String></Property>)"
+                           R"({}</Properties></Note>)",
+                           id, property);
+    };
+    const std::string beats =
+        beat(0, 0, "<Fadding>FadeIn</Fadding><Golpe>Finger</Golpe>") +
+        beat(1, 0, "<Fadding>FadeOut</Fadding>") + beat(2, 0, "<Fadding>VolumeSwell</Fadding>") +
+        beat(3, 0,
+             R"(<Arpeggio>Up</Arpeggio><XProperties><XProperty id="687935489"><Int>240</Int>)"
+             R"(</XProperty></XProperties>)") +
+        beat(
+            4, 0,
+            R"(<Properties><Property name="Brush"><Direction>Up</Direction></Property>)"
+            R"(<Property name="VibratoWTremBar"><Strength>Wide</Strength></Property></Properties>)") +
+        beat(5, 1, "") + beat(6, 2, "") + beat(7, 3, "");
+    std::string score = guitarScore(0, "0 1 2 3 4 5 6 7", beats,
+                                    R"(<Rhythm id="0"><NoteValue>Eighth</NoteValue></Rhythm>)");
+    score.insert(score.find("</Notes><Rhythms>"),
+                 note(1, R"(<Property name="Slide"><Flags>64</Flags></Property>)") +
+                     note(2, R"(<Property name="Slide"><Flags>128</Flags></Property>)") +
+                     note(3, R"(<Property name="LeftHandTapped"><Enable /></Property>)"));
+    const auto imported = importGpif(score);
+    REQUIRE(imported.has_value());
+    CHECK(imported->warnings.empty());
+    CHECK(core::validate(imported->song).empty());
+    const auto& read = imported->song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(read.size() == 8);
+    CHECK(read[0].effects.fade == core::Fade::In);
+    CHECK(read[0].effects.golpe);
+    CHECK(read[1].effects.fade == core::Fade::Out);
+    CHECK_FALSE(read[1].effects.golpe);
+    CHECK(read[2].effects.fade == core::Fade::Swell);
+    CHECK(read[3].effects.strum == core::Strum::Down);
+    CHECK(read[3].effects.strumStyle == core::StrumStyle::Arpeggio);
+    CHECK(read[3].effects.strumTiming == core::StrumTiming{.ticks = 120});
+    CHECK(read[4].effects.strum == core::Strum::Up);
+    CHECK(read[4].effects.strumStyle == core::StrumStyle::Brush);
+    CHECK(read[4].effects.barVibrato == core::Vibrato::Wide);
+    CHECK(read[4].notes.at(0).effects.vibrato == core::Vibrato::None);
+    CHECK(read[5].effects.pickScrape == core::PickScrape::Down);
+    CHECK(read[6].effects.pickScrape == core::PickScrape::Up);
+    CHECK(read[6].notes.at(0).effects.slideOut == core::SlideOut::None);
+    CHECK(read[7].effects.bassTechnique == core::BassTechnique::LeftTap);
 }
 
 TEST_CASE("Guitar Pro: the wah pedal's marks are read, from beats and from mix tables",
@@ -697,7 +754,7 @@ TEST_CASE("Guitar Pro: a tapped note taps its beat", "[io][guitarpro]") {
     CHECK(read[0].effects.bassTechnique == core::BassTechnique::Tap);
     CHECK(read[0].notes.at(0).position == core::FretPosition{.string = 1, .fret = 12});
     CHECK(read[1].effects.bassTechnique == core::BassTechnique::None);
-    CHECK(read[2].effects.bassTechnique == core::BassTechnique::Tap);
+    CHECK(read[2].effects.bassTechnique == core::BassTechnique::LeftTap);
     CHECK(read[3].effects.bassTechnique == core::BassTechnique::None);
 }
 
@@ -1112,7 +1169,7 @@ TEST_CASE("Guitar Pro: what other importers are reported to lose is kept",
 TEST_CASE("Guitar Pro: the whammy bar of Guitar Pro 6 to 8 is the beat's", "[io][guitarpro]") {
     // ADR-0275: Guitar Pro 7-8 write a beat's <Whammy>, 6 its WhammyBar
     // properties, values in hundredths of a tone; an offset left out is at its
-    // default. Vibrato with the bar is the vibrato of the beat's notes.
+    // default. Vibrato with the bar is the beat's as well (ADR-0478).
     using Points = std::vector<core::BendPoint>;
     const auto curve = [](Points points) {
         return core::BendCurve(std::move(points));
@@ -1143,8 +1200,9 @@ TEST_CASE("Guitar Pro: the whammy bar of Guitar Pro 6 to 8 is the beat's", "[io]
         const auto& bar2 = staff.measure(1).voices[0].beats;
         REQUIRE(bar2.size() == 3);
         REQUIRE(bar2[0].notes.size() == 2);
-        CHECK(bar2[0].notes[0].effects.vibrato == core::Vibrato::Wide);
-        CHECK(bar2[0].notes[1].effects.vibrato == core::Vibrato::Wide);
+        CHECK(bar2[0].effects.barVibrato == core::Vibrato::Wide);
+        CHECK(bar2[0].notes[0].effects.vibrato == core::Vibrato::None);
+        CHECK(bar2[0].notes[1].effects.vibrato == core::Vibrato::None);
         CHECK(bar2[0].effects.whammyBar.isEmpty());
         CHECK(bar2[1].notes.at(0).effects.vibrato == core::Vibrato::Wide); // its own
         CHECK(bar2[2].notes.at(0).effects.vibrato == core::Vibrato::None);
@@ -1171,8 +1229,7 @@ TEST_CASE("Guitar Pro: the whammy bar of Guitar Pro 6 to 8 is the beat's", "[io]
         CHECK(bar1[3].notes.at(0).effects.bend == curve({{.position = 0, .cents = 0},
                                                          {.position = 50, .cents = 200},
                                                          {.position = 100, .cents = 100}}));
-        CHECK(staff.measure(1).voices[0].beats.at(0).notes.at(0).effects.vibrato ==
-              core::Vibrato::Wide);
+        CHECK(staff.measure(1).voices[0].beats.at(0).effects.barVibrato == core::Vibrato::Wide);
     }
 }
 

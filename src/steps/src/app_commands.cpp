@@ -81,6 +81,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
            "ending <m> <time>..., sign <m> <sign>..., jump <m> <jump> [<then>], "
            "section <m> [name], clef <clef>, simile <1|2|none>, tuning <track> <notes> from <m>, "
            "insert-measures <at>, remove-measures <at>"),
+    inWindow("edit.symbol", "view", "render --symbol-at"),
     byStep("edit.chord", "chord <name|none>"),
     byStep("edit.text", "text <words|none>"),
     byStep("edit.lyrics", "lyrics <verse> <measure> <text>"),
@@ -109,10 +110,12 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.zoomOut", "view"),
     inWindow("view.fitWidth", "view"),
     inWindow("view.noteEffects", "view"),
+    inWindow("view.findSymbol", "view"),
     inWindow("view.songAndTracks", "view"),
     inWindow("view.track", "view"),
     inWindow("view.allTracks", "view"),
     inWindow("view.allVoices", "view"),
+    inWindow("view.noteTechniques", "view"),
     inWindow("view.chat", "view"),
     inWindow("chat.new", "view"),
     inWindow("chat.history", "view"),
@@ -268,6 +271,11 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("stroke.down", "pick down"),
     byStep("stroke.up", "pick up"),
     byStep("bass.*", "bass <tap|slap|pop|none>"),
+    byStep("symbol.*", "strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [percent before], "
+                       "scrape <down|up|none>, golpe <on|none>, buzz-roll <on|none>, "
+                       "sticking <right|left|none>, bowing <pizzicato|arco|none>, "
+                       "bar-vibrato <slight|wide|none>, fade <in|out|swell|none>, "
+                       "stress <sf|sfz|fp|none>, bass <left-tap|none>"),
     byStep("measure.insertAfter", "insert-measures <at>"),
     byStep("measure.repeatStart", "repeat <m> start"),
     byStep("measure.repeatEnd", "repeat <m> end <times>"),

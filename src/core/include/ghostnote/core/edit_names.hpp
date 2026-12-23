@@ -64,6 +64,7 @@ inline constexpr std::string_view kChangeTrill = "Change trill";
 inline constexpr std::string_view kChangeOrnament = "Change ornament";
 inline constexpr std::string_view kChangeFingering = "Change fingering";
 inline constexpr std::string_view kChangePluckingFinger = "Change plucking finger";
+inline constexpr std::string_view kChangeSticking = "Change sticking";
 inline constexpr std::string_view kChangeHarmonic = "Change harmonic";
 inline constexpr std::string_view kChangeBeatEffects = "Change beat effects";
 inline constexpr std::string_view kAddGraceNote = "Add grace note";
@@ -209,6 +210,7 @@ inline constexpr std::array kCoreEditNames{
     kChangeOrnament,
     kChangeFingering,
     kChangePluckingFinger,
+    kChangeSticking,
     kChangeHarmonic,
     kChangeBeatEffects,
     kAddGraceNote,

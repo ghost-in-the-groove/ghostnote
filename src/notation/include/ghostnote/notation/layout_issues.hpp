@@ -44,8 +44,10 @@ struct LayoutIssue {
 inline constexpr double kOverlapTolerance = 0.15;
 
 /// Whether the ink of `a` and `b` must never overlap: noteheads, accidentals,
-/// fret numbers, syllables of lyrics, chord names and dynamics, among
-/// themselves, and noteheads with accidentals.
+/// fret numbers and syllables of lyrics, among themselves; noteheads with
+/// accidentals; and the marks written round the notes (techniques,
+/// articulations, dynamics, ornaments, fingerings, chord names, texts and the
+/// like) with each other, with noteheads and with fret numbers (ADR-0478).
 [[nodiscard]] bool mustNotTouch(Role a, Role b) noexcept;
 
 /// The overlaps of `pages`: items of roles that must never touch whose ink goes
@@ -53,8 +55,11 @@ inline constexpr double kOverlapTolerance = 0.15;
 /// compared only within the system that holds them. A glyph drawn twice at one
 /// place (a notehead two voices share) is one glyph. Glyphs are where the
 /// font's metrics put their ink; texts where layout assumes they are, digits
-/// from their baseline up to their cap height. In page order, then from left to
-/// right in each system.
+/// from their baseline up to their cap height. The lines and curves of the marks
+/// round the notes (bends, vibratos, the whammy bar, strums and the like) may not
+/// cross those marks nor a fret number, and what joins two fret numbers may not
+/// cross a third (ADR-0478). In page order, then from left to right in each
+/// system.
 [[nodiscard]] std::vector<LayoutIssue> overlaps(std::span<const DisplayList> pages,
                                                 const EngravingFont& font);
 

@@ -53,7 +53,8 @@ ornaments.
 two), with `Role::Ornament` ("ornament"). When there is room before the next
 column a wavy line of `wiggleTrill` follows it through the middle of the
 letters and stops `kTrillEndGap` before the next column. Tablature has a lane
-with "tr" and the other note's fret in parentheses.
+with "tr" and the other note's fret in parentheses; only the fret when the
+standard notation shows over it (ADR-0476).
 
 **Edited** with the CLI's `trill <on|semitones|none> [16|32|64]`, where `on`
 trills each of the caret's notes to the next step of the key

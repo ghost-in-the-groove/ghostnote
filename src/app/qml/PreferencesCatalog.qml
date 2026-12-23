@@ -56,6 +56,8 @@ QtObject {
         switch (sectionId) {
         case "mixerStyle":
             return qsTr("Mixer style");
+        case "symbols":
+            return qsTr("Symbols");
         case "mouseGestures":
             return qsTr("Mouse gestures");
         }
@@ -256,6 +258,14 @@ QtObject {
             keywords: "staff stroke thin heavy line thickness pentagrama grosor fino grueso lineas líneas trazo"
         },
         {
+            prefId: "symbols",
+            categoryId: "score",
+            sectionId: "symbols",
+            title: qsTr("Symbols"),
+            description: qsTr("How vibratos, bends, palm mutes and other guitar symbols are drawn, and their colours, one by one or by palette."),
+            keywords: "symbols colour color palette drawing vibrato bend whammy hammer-on pull-off slide tie trill mordent palm mute let ring harmonic accent staccato pick stroke símbolos simbolos colores paleta dibujo palanca ligado trino mordente armónico acento púa rasgueo"
+        },
+        {
             prefId: "continuous",
             categoryId: "score",
             sectionId: "",
@@ -302,6 +312,14 @@ QtObject {
             title: qsTr("Show layout adjustments"),
             description: qsTr("Draws adjustment indicators and drag handles over modified beats, measures, and breaks."),
             keywords: "layout marks handles adjustments spacing breaks indicators guides maquetación maquetacion ajustes indicadores saltos guias guías"
+        },
+        {
+            prefId: "noteTechniques",
+            categoryId: "score",
+            sectionId: "",
+            title: qsTr("Techniques beside the note"),
+            description: qsTr("Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click."),
+            keywords: "techniques bar note handles drag bend vibrato palm mute toolbar técnicas tecnicas barra nota tiradores arrastrar"
         },
         {
             prefId: "zoomFit",

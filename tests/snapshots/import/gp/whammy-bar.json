@@ -163,20 +163,17 @@
            {
             "pitch": "B3",
             "string": 4,
-            "fret": 9,
-            "effects": {
-             "vibrato": "wide"
-            }
+            "fret": 9
            },
            {
             "pitch": "E4",
             "string": 3,
-            "fret": 9,
-            "effects": {
-             "vibrato": "wide"
-            }
+            "fret": 9
            }
-          ]
+          ],
+          "effects": {
+           "barVibrato": "wide"
+          }
          },
          {
           "duration": "4",
@@ -189,7 +186,10 @@
              "vibrato": "wide"
             }
            }
-          ]
+          ],
+          "effects": {
+           "barVibrato": "slight"
+          }
          },
          {
           "duration": "4",

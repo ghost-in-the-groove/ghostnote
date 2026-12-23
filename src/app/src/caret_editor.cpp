@@ -78,19 +78,6 @@ constexpr std::array kDrumPieceNames{
     Translation{"Hi-hat pedal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hi-hat pedal")},
 };
 
-// A pitch with music signs and its octave: "C♯4", "B♭3".
-QString pitchName(const core::Pitch& pitch) {
-    constexpr std::string_view kLetters = "CDEFGAB";
-    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
-    for (int i = 0; i < pitch.alter(); ++i) {
-        text += QChar(0x266F);
-    }
-    for (int i = 0; i > pitch.alter(); --i) {
-        text += QChar(0x266D);
-    }
-    return text + QString::number(pitch.octave());
-}
-
 } // namespace
 
 CaretEditor::CaretEditor(QObject* parent) : QObject(parent) {}
@@ -155,7 +142,7 @@ QString CaretEditor::caretStatus() const {
     }
     QStringList names;
     for (const core::Pitch& pitch : pitchesAtCaret()) {
-        names.append(pitchName(pitch));
+        names.append(pitchText(pitch));
     }
     if (!names.isEmpty() && caretPitched()) {
         parts.append(names.join(QLatin1Char(' ')));
@@ -220,9 +207,62 @@ QString CaretEditor::caretStatus() const {
     if (fx.pluck != core::Finger::None) {
         parts.append(tr("Plucked with %1").arg(latin(core::pluckText(fx.pluck))));
     }
+    if (fx.sticking != core::Sticking::None) {
+        parts.append(fx.sticking == core::Sticking::Right ? tr("Right hand") : tr("Left hand"));
+    }
     // Then the beat's own effects.
-    if (const int strum = caretStrum(); strum != 0) {
-        parts.append(strum == 1 ? tr("Strum down") : tr("Strum up"));
+    const core::BeatEffects beat = beatEffectsAtCaret();
+    if (beat.strum != core::Strum::None) {
+        const bool down = beat.strum == core::Strum::Down;
+        switch (beat.strumStyle) {
+        case core::StrumStyle::Brush:
+            parts.append(down ? tr("Strum down") : tr("Strum up"));
+            break;
+        case core::StrumStyle::Arpeggio: // named for where the notes go
+            parts.append(down ? tr("Arpeggio up") : tr("Arpeggio down"));
+            break;
+        case core::StrumStyle::Rasgueado:
+            parts.append(tr("Rasgueado"));
+            break;
+        }
+    }
+    switch (beat.pickScrape) {
+    case core::PickScrape::Down:
+        parts.append(tr("Pick scrape down"));
+        break;
+    case core::PickScrape::Up:
+        parts.append(tr("Pick scrape up"));
+        break;
+    case core::PickScrape::None:
+        break;
+    }
+    if (beat.golpe) {
+        parts.append(tr("Golpe"));
+    }
+    if (beat.buzzRoll) {
+        parts.append(tr("Buzz roll"));
+    }
+    if (beat.pizzicato != core::Pizzicato::None) {
+        parts.append(beat.pizzicato == core::Pizzicato::Pizzicato ? tr("Pizzicato") : tr("Arco"));
+    }
+    if (beat.barVibrato != core::Vibrato::None) {
+        parts.append(tr("Vibrato with the whammy bar"));
+    }
+    switch (beat.fade) {
+    case core::Fade::In:
+        parts.append(tr("Fade in"));
+        break;
+    case core::Fade::Out:
+        parts.append(tr("Fade out"));
+        break;
+    case core::Fade::Swell:
+        parts.append(tr("Volume swell"));
+        break;
+    case core::Fade::None:
+        break;
+    }
+    if (beat.stress != core::Stress::None) {
+        parts.append(latin(core::nameOf(beat.stress))); // "sf", "sfz" or "fp"
     }
     if (const int stroke = caretPickStroke(); stroke != 0) {
         parts.append(stroke == 1 ? tr("Down stroke") : tr("Up stroke"));
@@ -332,6 +372,18 @@ bool CaretEditor::caretPitched() const {
 
 bool CaretEditor::caretOnDrums() const {
     return editedSong() != nullptr && onDrumStaff(edited(), where());
+}
+
+QString CaretEditor::pitchText(const core::Pitch& pitch) {
+    constexpr std::string_view kLetters = "CDEFGAB";
+    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
+    for (int i = 0; i < pitch.alter(); ++i) {
+        text += QChar(0x266F);
+    }
+    for (int i = 0; i > pitch.alter(); --i) {
+        text += QChar(0x266D);
+    }
+    return text + QString::number(pitch.octave());
 }
 
 QString CaretEditor::laneName(int lane) {
@@ -1030,6 +1082,8 @@ QString CaretEditor::bassTechniqueName(int technique) const {
         return tr("Slap");
     case core::BassTechnique::Pop:
         return tr("Pop");
+    case core::BassTechnique::LeftTap:
+        return tr("Left-hand tapping");
     }
     return {};
 }

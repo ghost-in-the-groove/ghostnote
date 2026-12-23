@@ -79,7 +79,9 @@ Five targets with different rules:
   ring and harmonics applied (ADR-0022), portato notes three quarters long (ADR-0088), staccatissimo ones a quarter (ADR-0094), a sixteenth or an eighth taken off the notes before a breath mark or a caesura (ADR-0095), bends, slides and vibrato sent as
   pitch events (ADR-0023), hammer-ons, pull-offs and legato slides as legato
   events (ADR-0070), and strums and tremolo picking
-  spreading and repeating attacks (ADR-0025), trills repeating them on the
+  spreading and repeating attacks (ADR-0025), for as long as a strum says and
+  before the beat when it does, `swell()` the volume its fades and fortepianos
+  move within a beat (ADR-0478), trills repeating them on the
   note and the other note by turns (ADR-0090), and mordents and turns
   starting their notes with quick notes on the steps of the key (ADR-0091),
   and the sustain pedal holding every note of its track on until it comes up

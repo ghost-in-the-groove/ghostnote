@@ -24,7 +24,19 @@ TEST_CASE("Score gestures select one measure and extend across the original anch
     REQUIRE(numbers.size() >= 4);
     const auto third = numbers.at(2).toMap();
     CHECK(third.value(QStringLiteral("measure")).toInt() == 2);
-    CHECK(gestures.numberAt(0, box.x() + 0.5, box.y() - 1) == 2);
+    // Its number is in a row over the system, clear of what it draws, as wide
+    // as the measure.
+    const QRectF place = third.value(QStringLiteral("area")).toRectF();
+    CHECK(gestures.numberPlace(0, 2) == place);
+    CHECK(place.left() == box.left());
+    CHECK(place.width() > box.width() - 0.5);
+    CHECK(place.bottom() < gestures.systemInk(0, 2).top());
+    CHECK(place.height() > 1.0);
+    CHECK(gestures.numberAt(0, place.left() + 0.5, place.center().y()) == 2);
+    CHECK(gestures.numberAt(0, place.right() - 0.1, place.center().y()) == 2);
+    CHECK(gestures.numberAt(0, box.x() + 0.5, box.y() - 0.1) == -1);
+    CHECK(gestures.numberPlace(0, -1).isEmpty());
+    CHECK(gestures.numberPlace(0, 999).isEmpty());
     gestures.selectMeasure(score.measureCount() - 1, false);
     CHECK(score.selectionFirst() == score.measureCount() - 1);
     gestures.selectMeasure(2, false);

@@ -208,25 +208,7 @@ inline void appendShifted(DisplayList& to, const DisplayList& from, double dx, d
 /// its own.
 void reserveFor(DisplayList& to, std::span<const DisplayList* const> from);
 
-// ---- Technique lanes ----------------------------------------------------------------
-
-/// Bands above a staff for technique marks, from the staff upwards. Only the
-/// lanes a line of music uses take room.
-enum class Lane : std::uint8_t {
-    Bend,
-    Whammy,
-    Vibrato,
-    Ornament, ///< "tr" and the other note's fret (ADR-0090), a mordent or a turn (ADR-0091)
-    PalmMute,
-    LetRing,
-    Harmonic,
-    Bass,
-    PickStroke,
-    Strum,
-    Wah, ///< "o" (open) and "+" (closed), the wah pedal's marks (ADR-0429)
-    Tremolo
-};
-inline constexpr std::size_t kLaneCount = static_cast<std::size_t>(Lane::Tremolo) + 1;
+// ---- Technique marks ----------------------------------------------------------------
 
 /// The glyph of a mordent or a turn (ADR-0091).
 [[nodiscard]] constexpr Glyph ornamentGlyph(core::Ornament ornament) noexcept {
@@ -257,19 +239,27 @@ struct ColumnTechniques {
     core::HarmonicKind harmonic = core::HarmonicKind::None;
     core::BendCurve whammy{}; ///< the whammy bar, empty without it (ADR-0061)
     core::BassTechnique bass = core::BassTechnique::None;
-    int trillFret = -1; ///< the fret a trill goes to (ADR-0090), -1 without one
-    core::Ornament ornament = core::Ornament::None; ///< a mordent or a turn (ADR-0091)
+    // ADR-0478, from here on.
+    core::StrumStyle strumStyle = core::StrumStyle::Brush; ///< of `strum`
+    core::Fade fade = core::Fade::None;
+    core::PickScrape pickScrape = core::PickScrape::None;
+    core::Pizzicato pizzicato = core::Pizzicato::None;
+    core::Vibrato barVibrato = core::Vibrato::None;
+    bool golpe = false;
 
     [[nodiscard]] bool any() const noexcept {
-        return palmMute || letRing || vibrato != core::Vibrato::None || trillFret >= 0 ||
-               ornament != core::Ornament::None || pickStroke != core::PickStroke::None ||
-               strum != core::Strum::None || wah != core::Wah::None || tremoloStrokes > 0 ||
+        return palmMute || letRing || vibrato != core::Vibrato::None ||
+               pickStroke != core::PickStroke::None || strum != core::Strum::None ||
+               wah != core::Wah::None || tremoloStrokes > 0 ||
                harmonic != core::HarmonicKind::None || !whammy.isEmpty() ||
-               bass != core::BassTechnique::None;
+               bass != core::BassTechnique::None || fade != core::Fade::None ||
+               pickScrape != core::PickScrape::None || pizzicato != core::Pizzicato::None ||
+               barVibrato != core::Vibrato::None || golpe;
     }
 };
 
-/// Adds the marks of the notes of `beat` to `marks`.
+/// Adds the marks of the notes of `beat` to `marks`; of a rest, only those it
+/// can have.
 void addTechniques(ColumnTechniques& marks, const core::Beat& beat);
 
 /// The marks of the beats that start `measure`, in every voice: what a run
@@ -280,88 +270,18 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat);
 /// notes, three at most.
 [[nodiscard]] int tremoloStrokes(core::NoteValue speed) noexcept;
 
-/// The glyph of `strokes` tremolo slashes, 1 to 3.
+/// The slashes a buzz roll counts as: its "z" takes their place (ADR-0478).
+inline constexpr int kBuzzRoll = 4;
+/// The glyph of `strokes` tremolo slashes, 1 to 3, or kBuzzRoll.
 [[nodiscard]] Glyph tremoloGlyph(int strokes) noexcept;
-
-/// Collects technique marks column by column: "P.M.", "let ring" and vibrato
-/// run on while consecutive columns have them, across barlines.
-class TechniqueLanes {
-public:
-    explicit TechniqueLanes(const EngravingFont& font);
-
-    /// The marks of the column centred at `centre` whose notes last until `end`;
-    /// columns come in time order, rests included.
-    void column(const ColumnTechniques& marks, double centre, double end, std::size_t measure);
-
-    /// Gives `lane` room even without marks (bends draw their arrows into it).
-    void use(Lane lane) { used_[static_cast<std::size_t>(lane)] = true; }
-
-    /// Whether any lane has marks or open runs.
-    [[nodiscard]] bool empty() const noexcept;
-
-    /// Whether column() has anything to do with `marks`: marks to add or runs
-    /// to end.
-    [[nodiscard]] bool wants(const ColumnTechniques& marks) const noexcept {
-        return marks.any() || whammyRun_ ||
-               std::ranges::any_of(runs_, [](const Run& run) { return run.open; });
-    }
-
-    /// Ends open runs, places the used lanes above `top` (the highest ink of
-    /// the staff, negative above it) and moves their marks into `list`. A
-    /// "P.M." or "let ring" that `next`, the marks the next line starts with,
-    /// goes on with is cut at the end of the line, without its closing hook;
-    /// its words and the whammy bar's labels end by `end`, the line's end
-    /// (ADR-0176, ADR-0190).
-    void place(DisplayList& list, double top, double end, const ColumnTechniques& next = {});
-
-    /// The bottom of `lane` once placed.
-    [[nodiscard]] double bottom(Lane lane) const { return bottom_[static_cast<std::size_t>(lane)]; }
-
-private:
-    struct Run {
-        bool open = false;
-        double from = 0.0;
-        double to = 0.0;
-        std::size_t measure = 0;
-        core::Vibrato vibrato = core::Vibrato::None;
-    };
-
-    // A glyph centred at `centre`, its ink just above the bottom of `lane`.
-    void mark(Lane lane, Glyph glyph, double centre, std::size_t measure, double scale = 1.0);
-    void extend(Lane lane, bool active, double centre, double end, std::size_t measure,
-                core::Vibrato vibrato = core::Vibrato::None);
-    // Draws the run of `lane`, with a closing hook unless it is `cut`, its
-    // words ending by `end`.
-    void close(Lane lane, bool cut = false, double end = 1e9);
-    // Tremolo picking: `strokes` slashes across a short stem (ADR-0190).
-    void tremolo(int strokes, double centre, std::size_t measure);
-    // The whammy bar of the column from `centre` to `end` (ADR-0061, ADR-0190).
-    void whammy(const core::BendCurve& curve, double centre, double end, std::size_t measure);
-    // A whammy-bar label on the label row from `left`.
-    void whammyText(std::string text, double left, std::size_t measure);
-    DisplayList& items(Lane lane) { return items_[static_cast<std::size_t>(lane)]; }
-
-    const EngravingFont& font_;
-    std::array<DisplayList, kLaneCount> items_{}; // y from the bottom of the lane
-    std::array<Run, kLaneCount> runs_{};
-    std::array<bool, kLaneCount> used_{};
-    std::array<double, kLaneCount> bottom_{};
-    bool whammyRun_ = false;    // the last column had a whammy bar
-    double whammyRight_ = -1e9; // where the last whammy-bar label ends
-    std::string whammyLast_;    // the last depth written in the run
-};
-
-/// "full", "1/2", "1 1/2": a bend of `cents` in tones, to the nearest quarter.
-[[nodiscard]] std::string bendLabel(int cents);
-
-/// "-1 1/2", "+1/2": how far a whammy bar goes from the written pitch, in
-/// tones to the nearest quarter, with its direction; empty under an eighth.
-[[nodiscard]] std::string whammyLabel(int cents);
 
 // ---- Dynamics -----------------------------------------------------------------------
 
 /// The mark of a dynamic ("mf": dynamicMF).
 [[nodiscard]] Glyph dynamicGlyph(core::Dynamic dynamic) noexcept;
+
+/// The mark of a stress ("sf"); there has to be one.
+[[nodiscard]] Glyph stressGlyph(core::Stress stress) noexcept;
 
 /// Makes `loudest` the loudest of itself and the notes of `beat` that are
 /// struck: tied notes only sustain.
@@ -387,6 +307,12 @@ public:
     /// time order.
     void strike(core::Dynamic dynamic, double centre, std::size_t measure);
 
+    /// A stress written on the notes at `centre` alone (ADR-0478), after the
+    /// dynamic struck there, if any: it changes none.
+    void stress(core::Stress stress, double centre, std::size_t measure) {
+        marks_.push_back(Mark{.glyph = stressGlyph(stress), .centre = centre, .measure = measure});
+    }
+
     /// The hairpins of `measure`, measure m of the staff: wedges from the
     /// column of their first beat to the column after their last, or to
     /// `barline`; measures come in order (ADR-0078).
@@ -403,7 +329,7 @@ public:
 
 private:
     struct Mark {
-        core::Dynamic dynamic = core::Dynamic::MF;
+        Glyph glyph = Glyph::DynamicMF;
         double centre = 0.0;
         std::size_t measure = 0;
     };
@@ -687,6 +613,8 @@ enum class BarlineKind : std::uint8_t { Single, Double, Final, RepeatEnd };
 /// columns of all its staves together. The y of the staff's top line is 0.
 class StaffWriter {
 public:
+    static constexpr double kSpreadWidth = 0.6;
+
     StaffWriter(const EngravingFont& font, double height, std::size_t lines);
     virtual ~StaffWriter() = default;
     StaffWriter(const StaffWriter&) = delete;
@@ -822,6 +750,14 @@ protected:
                Role role);
     void polygon(std::vector<Point> points, Role role);
 
+    /// The mark of a chord spread over its strings (ADR-0076, ADR-0478), beside
+    /// it at `x`, from `top` to `bottom`: a straight line for a brush, a wavy
+    /// one for an arpeggio, with an arrowhead at the end the hand goes to.
+    /// `plainUp` leaves out the head of a wavy line going up, as piano music
+    /// writes it.
+    /// kSpreadWidth wide at its head.
+    void spread(double x, double top, double bottom, bool up, bool wavy, bool plainUp = false);
+
     [[nodiscard]] const GlyphMetrics& metrics(Glyph which) const { return font_.metrics(which); }
     [[nodiscard]] double widthOf(Glyph which) const { return metrics(which).box.width(); }
 
@@ -892,19 +828,9 @@ private:
 
 /// Standard notation of a staff; with `techniques`, palm mutes, vibrato and the
 /// other technique marks go above it (when no tablature shows them).
-[[nodiscard]] std::unique_ptr<StaffWriter> makeStandardWriter(const core::Song& song,
-                                                              std::size_t track, std::size_t staff,
-                                                              const EngravingFont& font,
-                                                              bool techniques);
-
-/// Tablature of a fretted staff; `alone` when no standard notation of the
-/// staff shows (time signature, chords, lyrics, dynamics, fermatas), and
-/// `rhythm` when stems, beams, flags, dots, rests and tuplets show (ADR-0041,
-/// SE-21).
-[[nodiscard]] std::unique_ptr<StaffWriter> makeTabWriter(const core::Song& song, std::size_t track,
-                                                         std::size_t staff,
-                                                         const EngravingFont& font, bool alone,
-                                                         bool rhythm);
+[[nodiscard]] std::unique_ptr<StaffWriter>
+makeStandardWriter(const core::Song& song, std::size_t track, std::size_t staff,
+                   const EngravingFont& font, bool techniques, const SymbolDrawings& drawings);
 
 // ---- Lines of music --------------------------------------------------------------------
 

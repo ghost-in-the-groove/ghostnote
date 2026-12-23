@@ -6,6 +6,7 @@
 #include <ghostnote/audio/gp_bank.hpp>
 #include <ghostnote/audio/gp_resolver.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
+#include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
@@ -366,6 +367,7 @@ void AudioController::listOutputDevices() {
 void AudioController::deviceOpened(const QString& error) {
     const int drum = std::exchange(pendingDrum_, -1);
     const auto pendingInstrument = std::exchange(pendingInstrumentAudition_, std::nullopt);
+    std::optional<ghostnote::app::Phrase> phrase = std::exchange(pendingPhrase_, std::nullopt);
     if (!error.isEmpty()) {
         setErrorMessage(tr("Audio device unavailable: %1").arg(error));
         playWhenOpen_ = false;
@@ -395,6 +397,8 @@ void AudioController::deviceOpened(const QString& error) {
         startInstrumentAudition(pendingInstrument->instrument, pendingInstrument->midiKeys);
     } else if (drum >= 0) {
         auditionDrum(drum);
+    } else if (phrase) {
+        playPhrase(*std::move(phrase));
     }
 }
 
@@ -2169,6 +2173,45 @@ void AudioController::auditionDrum(int id) {
         makePlayer();
     }
     player_->previewDrum(id, brushes);
+}
+
+void AudioController::playPhrase(ghostnote::app::Phrase phrase) {
+    if (playingSong_ || !phrase.song || !document_ || !document_->editedSong()) {
+        return;
+    }
+    if (!device_.isReady()) {
+        if (!device_.isOpening() && device_.isBusy()) {
+            return;
+        }
+        pendingPhrase_ = std::move(phrase);
+        if (!device_.isOpening()) {
+            device_.open();
+        }
+        return;
+    }
+    if (!player_) {
+        makePlayer();
+    }
+    constexpr double kTail = 0.8; // seconds a note rings on
+    const double rate = device_.sampleRate();
+    phrases_.request(
+        [phrase = std::move(phrase), rate, bank = bank_] {
+            const ghostnote::audio::Sequence sequence(*phrase.song, {.metronome = phrase.counted});
+            ghostnote::audio::OfflineRenderer renderer(
+                *phrase.song, sequence,
+                {.sampleRate = rate,
+                 .tail = kTail,
+                 .threads = 1,
+                 .bank = bank,
+                 .range = std::pair(phrase.from, phrase.to)});
+            return std::make_shared<std::vector<float>>(renderer.renderRest());
+        },
+        [this, rate](const std::shared_ptr<std::vector<float>>& made) {
+            if (player_ && !playingSong_ && rate == device_.sampleRate()) {
+                player_->playPhrase(std::move(*made));
+            }
+        },
+        [this](std::exception_ptr error) { setErrorMessage(ghostnote::app::workerError(error)); });
 }
 
 void AudioController::auditionMidi(int midiKey) {

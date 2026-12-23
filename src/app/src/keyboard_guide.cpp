@@ -109,6 +109,9 @@ constexpr std::array kEffects{
     Line{.command = "view.noteEffects",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "The palette of note effects, each with its key")},
+    Line{.command = "view.findSymbol",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Find a symbol by its name, its sign or what it does")},
 };
 
 constexpr std::array kWindow{

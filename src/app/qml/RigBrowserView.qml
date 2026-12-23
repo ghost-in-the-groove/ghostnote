@@ -18,13 +18,13 @@ FocusScope {
     /// The caret's track's name.
     property string trackName
 
-    /// Opens the menu of row `row`, under `item`.
-    function openRowMenu(row: int, item: Item) {
+    /// Opens the menu of row `row`, whose item is `item`, under `from`.
+    function openRowMenu(row: int, item: Item, from: Item) {
         rowMenuLoader.active = true;
         const menu = rowMenuLoader.item;
         menu.row = row;
         menu.anchor = item;
-        menu.popup(item, 0, item.height);
+        menu.popup(from, 0, from.height);
     }
 
     Accessible.role: Accessible.Pane
@@ -296,7 +296,7 @@ FocusScope {
         Keys.onMenuPressed: {
             const item = list.currentItem;
             if (item && session.current >= 0)
-                root.openRowMenu(session.current, item);
+                root.openRowMenu(session.current, item, item);
         }
 
         Connections {
@@ -355,7 +355,7 @@ FocusScope {
                 onClicked: mouse => {
                     session.current = row.index;
                     if (mouse.button === Qt.RightButton)
-                        root.openRowMenu(row.index, row);
+                        root.openRowMenu(row.index, row, row);
                 }
                 onDoubleClicked: session.choose(row.index)
             }
@@ -438,7 +438,7 @@ FocusScope {
                 Accessible.ignored: true
                 onClicked: {
                     session.current = row.index;
-                    root.openRowMenu(row.index, row);
+                    root.openRowMenu(row.index, row, moreButton);
                 }
             }
         }
@@ -463,8 +463,9 @@ FocusScope {
             /// The row it was opened for and the row's item.
             property int row: -1
             property Item anchor: null
+            // No item once its rig is removed.
             readonly property var held: row >= 0 ? list.itemAtIndex(row) : null
-            readonly property bool own: held !== null && !held.builtin
+            readonly property bool own: !!held && !held.builtin
 
             objectName: "rigRowMenuPopup"
             previewTitle: held?.name ?? ""
@@ -487,6 +488,7 @@ FocusScope {
             }
             AppMenuSeparator {
                 visible: menu.own
+                height: visible ? implicitHeight : 0
             }
             AppMenuItem {
                 objectName: "rigToggleFavourite"
@@ -511,7 +513,7 @@ FocusScope {
                 previewIcon: Icons.rig
 
                 title: qsTr("Style")
-                visible: menu.own
+                shown: menu.own
                 enabled: menu.own
 
                 Instantiator {
@@ -524,7 +526,7 @@ FocusScope {
                         checkable: true
                         previewTitle: menu.previewTitle
                         previewDetail: checked ? qsTr("Remove %1").arg(text) : text
-                        checked: menu.held !== null && menu.held.style === modelData.value
+                        checked: menu.held?.style === modelData.value
                         onTriggered: session.setTags(menu.row, checked ? modelData.value : "",
                                                      menu.held ? menu.held.gain : "")
                     }
@@ -539,7 +541,7 @@ FocusScope {
                 previewIcon: Icons.rig
 
                 title: qsTr("Gain")
-                visible: menu.own
+                shown: menu.own
                 enabled: menu.own
 
                 Instantiator {
@@ -552,7 +554,7 @@ FocusScope {
                         checkable: true
                         previewTitle: menu.previewTitle
                         previewDetail: checked ? qsTr("Remove %1").arg(text) : text
-                        checked: menu.held !== null && menu.held.gain === modelData.value
+                        checked: menu.held?.gain === modelData.value
                         onTriggered: session.setTags(menu.row, menu.held ? menu.held.style : "",
                                                      checked ? modelData.value : "")
                     }
@@ -562,6 +564,7 @@ FocusScope {
             }
             AppMenuSeparator {
                 visible: menu.own
+                height: visible ? implicitHeight : 0
             }
             AppMenuItem {
                 objectName: "rigRemove"

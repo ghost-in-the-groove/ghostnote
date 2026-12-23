@@ -554,10 +554,15 @@ void readStrings(std::vector<Source>& sources, std::size_t first,
     std::ranges::move(kept, std::back_inserter(sources));
 }
 
+// The longest silence after a song's last note that its conductor track's end
+// keeps: 256 measures of 4/4.
+constexpr std::int64_t kMostEmptyQuarters = 1024;
+
 Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter& budget) {
     Gathered out;
     bool anyNotes = false;
     std::int64_t maxSmallEmptyEnd = 0;
+    std::int64_t conductorEnd = 0; // where a format 1 file's conductor track ends
     for (std::size_t t = 0; t < file.tracks.size(); ++t) {
         const detail::MidiTrack& track = file.tracks[t];
         bool trackHasNotes = false;
@@ -678,6 +683,9 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                 warnings.add("", "pitch bends dropped");
             }
         }
+        if (file.format != 0 && t == 0 && !hasChannelEvents) {
+            conductorEnd = track.end;
+        }
         std::int64_t effectiveTrackEnd = 0;
         if (trackHasNotes) {
             // End-of-track can trail legitimate ending rests, never millions of empty bars.
@@ -773,6 +781,16 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         for (const RawNote& note : source.notes) {
             out.end = std::max(out.end, note.end);
             out.lastStart = std::max(out.lastStart, note.start);
+        }
+    }
+    // The conductor track ends with the song, its empty measures too
+    // (ADR-0009), up to a length no song leaves empty.
+    if (anyNotes && conductorEnd > out.end) {
+        const std::int64_t most = out.end + (kMostEmptyQuarters * std::int64_t{file.division});
+        if (conductorEnd > most) {
+            warnings.add("", "empty measures long after the last note dropped");
+        } else {
+            out.end = conductorEnd;
         }
     }
     const auto byTick = [](const auto& a, const auto& b) {

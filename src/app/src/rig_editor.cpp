@@ -63,6 +63,17 @@ RigEditor::RigEditor(QObject* parent) : EffectEditor(parent), costs_(new RigCost
     connect(this, &RigEditor::placeChanged, this, &RigEditor::clearNotice);
     // The view of the open block going lets go of what was heard through it.
     connect(this, &EffectEditor::openChanged, this, &RigEditor::letAllGo);
+    connect(this, &EffectEditor::presetChanged, this, [this] {
+        if (openId() <= 0) {
+            return;
+        }
+        const QString block = lookKey() + QLatin1Char('/') + QString::number(openId());
+        if (abSide() == QStringLiteral("B")) {
+            onB_.insert(block);
+        } else {
+            onB_.remove(block);
+        }
+    });
     // Choosing another block on its own gives a range up.
     connect(this, &EffectEditor::currentChanged, this, [this] {
         if (!extending_) {
@@ -212,6 +223,10 @@ void RigEditor::keepLook(const QString& key, const QString& name, const QVariant
 
 QVariantMap RigEditor::keptLook(const QString& key, const QString& name) const {
     return looks_.value(key + QLatin1Char('/') + name);
+}
+
+bool RigEditor::isOnB(int block) const {
+    return onB_.contains(lookKey() + QLatin1Char('/') + QString::number(block));
 }
 
 int RigEditor::rigId() const noexcept {

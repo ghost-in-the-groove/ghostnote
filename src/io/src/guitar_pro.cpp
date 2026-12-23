@@ -1339,10 +1339,10 @@ public:
         Measure& measure = staff.measure(m);
         if (m > 0 && !layout.percussion) {
             // A clef unlike the bar before's changes it (ADR-0087), keeping the
-            // staff's octave: it is in the instrument's written offset.
+            // staff's octave.
             const std::string name = trimmed(textOf(bar.child("Clef")));
-            const bool octave = staff.clef() == Clef::Treble8vb || staff.clef() == Clef::Bass8vb;
-            const Clef clef = name.empty() ? clef_ : clefFor(name, octave ? -1 : 0);
+            const Clef clef =
+                name.empty() ? clef_ : core::writtenClef(staff.clef(), clefFor(name, 0));
             if (clef == Clef::Percussion) {
                 warnings_.add(layout.name, "clef changes dropped", m);
             } else if (clef != clef_) {

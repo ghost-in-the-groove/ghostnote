@@ -955,6 +955,7 @@ struct LineOptions {
     double density = 1.0;
     double staffDistance = 4.0;
     double staffInkGap = 1.0;
+    double room = 0.0; ///< the page's width between its margins; 0 with no page
 };
 
 /// Room for the names of the tracks left of the first system's staves: 0 for

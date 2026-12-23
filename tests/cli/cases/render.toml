@@ -113,7 +113,7 @@ json_has = [
 
 [[case]]
 name = 'render_svg'
-run = 'render {corpus}/musicxml/melody.musicxml --first 2 --count 1 --svg {out}/melody-measure-3.svg'
+run = 'render {corpus}/musicxml/melody.musicxml --first 2 --count 1 --svg {out}/melody-measure-3.svg --force'
 stdout = 'measures 2 to 2 of 4.*saved .*melody-measure-3\.svg'
 makes = 'melody-measure-3.svg'
 
@@ -140,7 +140,7 @@ stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":2,.*"articulation":2,"m
 
 [[case]]
 name = 'render_tab_svg'
-run = 'render {corpus}/gp/guitar-techniques.gp --view both --svg {out}/guitar-techniques-tab.svg'
+run = 'render {corpus}/gp/guitar-techniques.gp --view both --svg {out}/guitar-techniques-tab.svg --force'
 stdout = '\(both\), measures 0 to 2 of 3'
 makes = 'guitar-techniques-tab.svg'
 
@@ -176,7 +176,7 @@ stdout = '"layout":"strips","pages":\[{"width":40,"top":0,"bottom":[0-9.]+,"coun
 
 [[case]]
 name = 'render_strips_svg'
-run = 'render {corpus}/gp/guitar-techniques.gp --layout strips --width 40 --strip-height 68 --no-credits --svg {out}/strips.svg'
+run = 'render {corpus}/gp/guitar-techniques.gp --layout strips --width 40 --strip-height 68 --no-credits --svg {out}/strips.svg --force'
 stdout = 'measures 0 to 2 of 3: 3 systems on 2 strips.*saved .*strips-1\.svg.*saved .*strips-2\.svg'
 
 [[case]]
@@ -186,7 +186,7 @@ exit = 2
 
 [[case]]
 name = 'render_tracks_pages'
-run = 'render {corpus}/gp/band.gp --tracks all --layout page --staff-space 6 --svg {out}/band-pages.svg'
+run = 'render {corpus}/gp/band.gp --tracks all --layout page --staff-space 6 --svg {out}/band-pages.svg --force'
 stdout = '5 staves \(standard\), measures 0 to 1 of 2: 2 systems on 2 pages.*trackName 4.*saved .*band-pages-1\.svg.*saved .*band-pages-2\.svg'
 makes = 'band-pages-1.svg'
 
@@ -269,7 +269,7 @@ exit = 2
 # outlines. The text before the first compressed stream is plain.
 [[case]]
 name = 'render_pdf'
-run = '--json render {corpus}/gp/band.gp --tracks all --layout page --staff-space 6 --pdf {out}/band-pages.pdf'
+run = '--json render {corpus}/gp/band.gp --tracks all --layout page --staff-space 6 --pdf {out}/band-pages.pdf --force'
 stdout = '"svg":null,"pdf":\{"file":"[^"]*band-pages\.pdf","pages":2,"bytes":[1-9][0-9]+\},'
 makes = 'band-pages.pdf'
 
@@ -280,18 +280,18 @@ stdout = '^%PDF-1\.7.*/Type /Pages /Kids \[[0-9]+ 0 R [0-9]+ 0 R\] /Count 2 >>.*
 
 [[case]]
 name = 'render_pdf_line'
-run = 'render {corpus}/gp/melody.gp3 --pdf {out}/melody.pdf'
+run = 'render {corpus}/gp/melody.gp3 --pdf {out}/melody.pdf --force'
 stdout = 'saved .*melody\.pdf \(1 page, [1-9][0-9]+ bytes\)'
 
 [[case]]
 name = 'render_pdf_rejects_unwritable'
-run = 'render {corpus}/gp/melody.gp3 --pdf {out}/no-such-folder/melody.pdf'
+run = 'render {corpus}/gp/melody.gp3 --pdf {out}/no-such-folder/melody.pdf --force'
 exit = 1
 
 # Metadata without its OpenType font next to it: SVG still works, PDF cannot.
 [[case]]
 name = 'render_pdf_needs_the_font'
-run = 'render {corpus}/gp/melody.gp3 --metadata {out}/metadata-only/Bravura.json --pdf {out}/metadata-only.pdf'
+run = 'render {corpus}/gp/melody.gp3 --metadata {out}/metadata-only/Bravura.json --pdf {out}/metadata-only.pdf --force'
 exit = 1
 
 # Drawn above the staff: the segno and coda signs, "To Coda" and "D.S. al Coda".
@@ -508,7 +508,7 @@ stderr = '--symbols: not SYMBOL=DRAWING,\.\.\. as in vibrato=string\|above, .*pa
 # Their colours in SVG and PDF: a palette, or one by one.
 [[case]]
 name = 'render_symbol_colours'
-run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --symbol-colours family --svg {out}/cli-colours.svg'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --symbol-colours family --svg {out}/cli-colours.svg --force'
 stdout = '"symbolColours":{"vibrato":"blue","bend":"blue","whammy":"blue","legato":"notes","slide":"notes","tie":"notes","ornament":"blue","palm-mute":"amber","let-ring":"green","harmonic":"notes","articulation":"notes","stroke":"notes"}'
 makes = 'cli-colours.svg'
 

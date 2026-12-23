@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "recovery_store.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQmlExtensionPlugin>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <catch2/catch_test_macros.hpp>
+
+Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
+
+namespace {
+
+template <typename Done>
+bool waitFor(Done done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return done();
+}
+
+} // namespace
+
+TEST_CASE("Recovery dialog: a damaged copy is told as one that can only be discarded",
+          "[app][recovery]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString folder = dir.filePath(QStringLiteral("recovery"));
+    QString path;
+    {
+        ghostnote::app::RecoveryStore writer(folder);
+        ghostnote::core::Song song;
+        song.addTrack(ghostnote::core::Track::fromPreset(
+            *ghostnote::core::findInstrumentPreset("electric-guitar")));
+        song.appendMeasures(1);
+        REQUIRE(writer.write(song, {}, QStringLiteral("Riff"), writer.removals()));
+        path = writer.copyFile();
+    }
+    {
+        QFile damaged(path);
+        REQUIRE(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        REQUIRE(damaged.write("not a song") == 10);
+    }
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({
+        {QStringLiteral("rememberSettings"), false},
+        {QStringLiteral("windowStateFile"), dir.filePath(QStringLiteral("window.ini"))},
+        {QStringLiteral("recoveryFolder"), folder},
+    });
+    engine.loadFromModule("Ghostnote.App", "Main");
+    REQUIRE_FALSE(engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    REQUIRE(window);
+    QObject* dialog = nullptr;
+    REQUIRE(waitFor([&] {
+        dialog = window->findChild<QObject*>(QStringLiteral("recoveryDialog"));
+        return dialog != nullptr && dialog->property("count").toInt() == 1;
+    }));
+
+    REQUIRE(QMetaObject::invokeMethod(dialog, "recover", Q_ARG(int, 0)));
+    REQUIRE(waitFor([&] { return !dialog->property("problem").toString().isEmpty(); }));
+    CHECK(dialog->property("problem").toString().contains(QStringLiteral("damaged")));
+    CHECK(dialog->property("count").toInt() == 1);
+}

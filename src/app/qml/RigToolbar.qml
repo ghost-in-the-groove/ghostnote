@@ -43,6 +43,7 @@ Rectangle {
             width: Math.max(40, Math.min(choiceText.implicitWidth + 32, 178, root.width - tools.width - (root.narrow ? 42 : scenes.width + 120)))
             height: 38
             tip: root.editor.rigName
+            ToolTip.visible: (hovered || visualFocus) && !choices.visible
             contentItem: Row {
                 spacing: 6
                 PlainLabel {

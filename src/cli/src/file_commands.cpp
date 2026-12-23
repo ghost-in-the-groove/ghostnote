@@ -53,6 +53,7 @@ struct NewOptions {
     std::string key = "C major";
     int tempo = 120;
     bool force = false;
+    std::string shaped; // the first option given of those a template decides
 };
 
 std::vector<std::string> builtInTemplateIdStrings() {
@@ -198,6 +199,9 @@ int runNew(bool json, const NewOptions& options) {
         if (!options.tracks.empty()) {
             return usageError("--template cannot be combined with --track");
         }
+        if (!options.shaped.empty()) {
+            return usageError(std::format("--template cannot be combined with {}", options.shaped));
+        }
         std::optional<core::Song> created;
         if (!options.libraryPath.empty()) {
             auto loaded = loadTemplateLibrary(options.libraryPath);
@@ -249,8 +253,8 @@ int runNew(bool json, const NewOptions& options) {
         }
     }
 
-    if (!options.force && std::filesystem::exists(options.file)) {
-        return fail(std::format("{} already exists (use --force to replace it)", options.file));
+    if (const auto refused = refusedOutput(options.file, options.force)) {
+        return fail(*refused);
     }
     try {
         io::saveNative(song, options.file);
@@ -384,8 +388,8 @@ int runImport(bool json, const ImportOptions& options) {
     }
     const core::Song& song = imported->song;
     if (!options.out.empty()) {
-        if (!options.force && std::filesystem::exists(options.out)) {
-            return fail(std::format("{} already exists (use --force to replace it)", options.out));
+        if (const auto refused = refusedOutput(options.out, options.force, path)) {
+            return fail(*refused);
         }
         try {
             io::saveNative(song, options.out);
@@ -493,8 +497,8 @@ int runExport(bool json, const ExportOptions& options) {
     if (!song) {
         return fail(std::format("{}: {}", options.file, song.error().message));
     }
-    if (!options.force && std::filesystem::exists(out)) {
-        return fail(std::format("{} already exists (use --force to replace it)", options.out));
+    if (const auto refused = refusedOutput(out, options.force, options.file)) {
+        return fail(*refused);
     }
     std::vector<std::string> warnings;
     try {
@@ -572,8 +576,14 @@ void addFileCommands(CLI::App& app, Context& context) {
                            static_cast<int>(core::Tempo::kMaxBpm)))
         ->capture_default_str();
     newCommand->add_flag("--force", created->force, "Replace the file if it exists");
-    newCommand->callback(
-        [&context, created] { context.exitCode = runNew(context.json, *created); });
+    newCommand->callback([&context, created, newCommand] {
+        for (const char* name : {"--measures", "--time", "--key", "--tempo"}) {
+            if (created->shaped.empty() && newCommand->count(name) > 0) {
+                created->shaped = name;
+            }
+        }
+        context.exitCode = runNew(context.json, *created);
+    });
 
     auto dumped = std::make_shared<std::string>();
     auto* dumpCommand = app.add_subcommand(

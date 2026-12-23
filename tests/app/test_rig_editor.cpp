@@ -1113,3 +1113,19 @@ TEST_CASE("app.rig editor: a built-in rig's words show in the window's language"
     // The song keeps its own words.
     CHECK(rigOfTrack(song.score).macros.front().name == "Gain");
 }
+
+TEST_CASE("rig editor: a block left on B says so while another one is open", "[app][rig]") {
+    WithRig w;
+    const int first = idOfRow(w.editor, 0);
+    const int second = idOfRow(w.editor, 1);
+    REQUIRE(w.editor.setProperty("openId", first));
+    CHECK_FALSE(w.editor.isOnB(first));
+    w.editor.switchAB();
+    CHECK(w.editor.isOnB(first));
+    REQUIRE(w.editor.setProperty("openId", second));
+    CHECK(w.editor.isOnB(first));
+    CHECK_FALSE(w.editor.isOnB(second));
+    REQUIRE(w.editor.setProperty("openId", first));
+    w.editor.switchAB();
+    CHECK_FALSE(w.editor.isOnB(first));
+}

@@ -676,10 +676,12 @@ std::string sectionName(const std::string& name, double room) {
 // staff: each name in a box from the start of its measure, on the lowest line
 // where the box clears the boxes already there. A name that would run past the
 // end of the system, into the margin or off the page, ends with the system
-// instead, as far back as its start allows (ADR-0176), and is cut when it is
-// wider than the system.
+// instead, as far back as its start allows (ADR-0176). One wider than the
+// system, as a short last one, runs past its end as far as the page goes,
+// `room` from the system's start (0 with no page), and is cut when wider still.
 void markSections(DisplayList& system, const core::Song& song, std::span<const MeasureBox> measures,
-                  std::span<const double> barlineEnds, const EngravingFont& font) {
+                  std::span<const double> barlineEnds, const EngravingFont& font, double room) {
+    const double page = std::max(system.width, room);
     const double height = (kTextAscent + kTextDescent) * kSectionSize + 2 * kSectionPad;
     const double thickness = font.defaults().thinBarlineThickness;
     const double lowest = std::min(kSectionLowest, system.top - kSectionInkGap - thickness / 2);
@@ -690,12 +692,12 @@ void markSections(DisplayList& system, const core::Song& song, std::span<const M
         if (song.measureHeader(m).section.empty()) {
             continue;
         }
-        const std::string name =
-            sectionName(song.measureHeader(m).section, system.width - 2 * kSectionPad);
+        const std::string name = sectionName(song.measureHeader(m).section, page - 2 * kSectionPad);
         const double width = textWidth(name, kSectionSize, TextFace::Bold) + 2 * kSectionPad;
+        const double end = width > system.width ? page : system.width;
         const double left =
             std::max(0.0, std::min((i > 0 ? barlineEnds[i - 1] : measures[i].x) + kNavigationInset,
-                                   system.width - width));
+                                   end - width));
         const double right = left + width;
         const auto line = static_cast<std::size_t>(
             std::ranges::find_if(lineEnds,
@@ -1375,7 +1377,10 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
     markRepeats(system, song, measures, barlineEnds, font);
     markNavigation(system, song, measures, barlineEnds, font);
     markTempo(system, song, measures, font);
-    markSections(system, song, measures, barlineEnds, font);
+    // The names and the brace go left of the system once it is drawn.
+    const double names = options.named ? nameIndent(song, staves) : 0.0;
+    const double indent = names + braceRoom(staves);
+    markSections(system, song, measures, barlineEnds, font, options.room - indent);
     const double height = previousY + previousHeight;
     if (writers.size() > 1) {
         // The line joining the staves at the start of the system.
@@ -1404,8 +1409,6 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
     system.measures = std::move(measures);
     system.columns = std::move(columnBoxes);
     braceStaves(system, staves, font);
-    const double names = options.named ? nameIndent(song, staves) : 0.0;
-    const double indent = names + braceRoom(staves);
     if (indent > 0.0) {
         shift(system, indent, 0.0);
         system.width += indent;

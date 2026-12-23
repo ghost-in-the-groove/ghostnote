@@ -15,7 +15,7 @@ makes = ['rec-440.wav', 'rec-embedded.gp', 'rec-linked.gp', 'rec-relative/linked
 
 [[case]]
 name = 'recording_render_external'
-run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --sync-point 1=0.0 --sync-point 2=1.0 --recording-volume 0.5 --recording-a4 442 --out {out}/rec-rendered.wav --tail 0'
+run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --sync-point 1=0.0 --sync-point 2=1.0 --recording-volume 0.5 --recording-a4 442 --out {out}/rec-rendered.wav --tail 0 --force'
 stdout = '"peak":0\.[0-9]*[1-9][0-9]*,.*"recording":{"path":"[^"]*rec-440\.wav","volume":0\.5,"muted":false,"referenceA4Hz":442,"syncPoints":2}'
 makes = 'rec-rendered.wav'
 
@@ -45,7 +45,7 @@ stdout = '"peak":0\.[0-9]*[1-9][0-9]*,.*"recording":{"path":"[^"]*rec-440\.wav",
 
 [[case]]
 name = 'recording_render_stems_excludes_recording'
-run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --stems --out {out}/rec-stem.wav --tail 0'
+run = '--json render-audio {out}/rec-song.ghost --recording {out}/rec-440.wav --stems --out {out}/rec-stem.wav --tail 0 --force'
 json_has = '{"peak":0}'
 
 [[case]]
@@ -96,7 +96,7 @@ absent = '"recording"'
 # with score time 1.0, leaving the first 0.75 seconds outside the take.
 [[case]]
 name = 'recording_preserves_fractional_gp_sync'
-run = '--json render-audio {out}/rec-inner-pin.gp --tail 0 --out {out}/rec-inner-pin.wav --format wav16 --no-dither'
+run = '--json render-audio {out}/rec-inner-pin.gp --tail 0 --out {out}/rec-inner-pin.wav --format wav16 --no-dither --force'
 json_has = '{"recording":{"syncPoints":1}}'
 makes = 'rec-inner-pin.wav'
 
@@ -109,7 +109,7 @@ stdout = '^peak: 0$'
 # remain silent. The soloed recording must still sound before it ends.
 [[case]]
 name = 'recording_gp_solo_renders_recording'
-run = '--json render-audio {out}/rec-solo.gp --tail 0 --out {out}/rec-solo.wav --format wav16 --no-dither'
+run = '--json render-audio {out}/rec-solo.gp --tail 0 --out {out}/rec-solo.wav --format wav16 --no-dither --force'
 stdout = '"peak":0\.[0-9]*[1-9][0-9]*,'
 makes = 'rec-solo.wav'
 

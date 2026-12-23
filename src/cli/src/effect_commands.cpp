@@ -1374,6 +1374,11 @@ int runRigProbe(bool json, const RigsOptions& options) {
     if (options.costs.empty()) {
         return usageError("rig-probe needs --costs FILE, where the timings are kept");
     }
+    // The timings are added to their file in place, never written over the song.
+    if (const auto refused = refusedOutput(files::pathFromUtf8(options.costs), true,
+                                           files::pathFromUtf8(options.file))) {
+        return fail(*refused);
+    }
     std::string error;
     auto store = readCosts(options.costs, error);
     if (!store) {
@@ -1424,7 +1429,7 @@ int runRigProbe(bool json, const RigsOptions& options) {
 // rig-save FILE TRACK RIG OUT (ADR-0414): one rig and the files it plays
 // as a rig file.
 int runRigSave(bool json, const std::string& file, std::size_t track, core::RigId rig,
-               const std::string& out) {
+               const std::string& out, bool force) {
     const auto opened = openSong(file);
     if (!opened) {
         return fail(opened.error());
@@ -1438,6 +1443,9 @@ int runRigSave(bool json, const std::string& file, std::size_t track, core::RigI
         return usageError(std::format("no rig {} on track {}", rig, track));
     }
     const std::filesystem::path path = files::pathFromUtf8(out);
+    if (const auto refused = refusedOutput(path, force, files::pathFromUtf8(file))) {
+        return fail(*refused);
+    }
     try {
         io::saveRigFile(*found, path);
     } catch (const std::exception& error) {
@@ -2227,6 +2235,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
         std::size_t track = 0;
         core::RigId rig = 0;
         std::string out;
+        bool force = false;
     };
     auto save = std::make_shared<RigSave>();
     auto* rigSave = app.add_subcommand(
@@ -2242,9 +2251,11 @@ void addEffectCommands(CLI::App& app, Context& context) {
         rigSave->add_option("track", save->track, "The track, counted from 0")->required();
         rigSave->add_option("rig", save->rig, "The rig's identifier, as rigs lists it")->required();
         rigSave->add_option("out", save->out, "The rig file to write (.ghostrig)")->required();
+        rigSave->add_flag("--force", save->force, "Replace the file if it exists");
     });
     rigSave->callback([&context, save] {
-        context.exitCode = runRigSave(context.json, save->file, save->track, save->rig, save->out);
+        context.exitCode =
+            runRigSave(context.json, save->file, save->track, save->rig, save->out, save->force);
     });
 }
 

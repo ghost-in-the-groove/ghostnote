@@ -2096,3 +2096,15 @@ TEST_CASE("MusicXML: a gap of 11/16 is a half rest and a dotted eighth rest", "[
     CHECK(beats[1].isRest());
     CHECK_FALSE(beats[2].isRest());
 }
+
+TEST_CASE("MusicXML: a quarter tone is rounded to a semitone and said so", "[musicxml]") {
+    const ImportResult result =
+        parse(onePart(R"(<note><pitch><step>C</step><alter>0.5</alter><octave>4</octave></pitch>)"
+                      R"(<duration>4</duration><type>quarter</type></note>)"));
+    CHECK(noteOf(result.song, 0, 0).pitch.toString() == "C#4");
+    CHECK(hasWarning(result, "quarter tones rounded", "measure 1"));
+    const ImportResult plain =
+        parse(onePart(R"(<note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>)"
+                      R"(<duration>4</duration><type>quarter</type></note>)"));
+    CHECK_FALSE(hasWarning(plain, "quarter tones", "measure 1"));
+}

@@ -22,6 +22,7 @@ Item {
     readonly property var dimensions: Layout.size(kind)
     readonly property var centre: surface.moving === block ? surface.dragPoint : surface.points[block]
     property var face: ({})
+    property bool sideB: false
     readonly property var controls: face.controls ?? []
     readonly property var circuits: ["Chime", "Edge", "Roar", "Bloom", "Forge"]
     readonly property var captures: ["American Clean", "British Lead", "Modern High Gain", "Vintage Crunch"]
@@ -84,8 +85,13 @@ Item {
     readonly property color ink: head && ["edge", "bloom", "forge", "modern", "british"].includes(skin) ? "#fff0cb" : "#16130f"
 
     function readFace() {
-        if (!terminal)
+        if (!terminal) {
             face = editor.surfaceFace(block);
+            readSide();
+        }
+    }
+    function readSide() {
+        sideB = editor.isOnB(block);
     }
     function select() {
         if (!terminal) {
@@ -125,6 +131,9 @@ Item {
         enabled: !root.terminal
         function onRigSynced() {
             root.readFace();
+        }
+        function onPresetChanged() {
+            root.readSide();
         }
     }
 
@@ -335,7 +344,7 @@ Item {
                     delegate: RigTool {
                         required property string modelData
                         text: modelData
-                        selected: (root.editor.openId === root.block ? root.editor.abSide : "A") === modelData
+                        selected: (root.sideB ? "B" : "A") === modelData
                         tip: qsTr("Compare %1").arg(modelData)
                         onClicked: {
                             root.select();

@@ -178,3 +178,50 @@ TEST_CASE("App menu: a submenu stays beside its scrolled parent at either window
     CHECK(second.right() <= window.width());
     CHECK(second.bottom() <= window.height());
 }
+
+TEST_CASE("App menu: a submenu that is not shown has no row and stays closed") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(900, 500);
+    window.show();
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import Ghostnote.App
+        Item {
+            id: host
+            AppMenu {
+                id: menu
+                AppMenuItem { text: "First" }
+                AppMenu {
+                    id: childMenu
+                    objectName: "childMenu"
+                    title: "Hidden"
+                    shown: false
+                    enabled: false
+                    AppMenuItem { text: "Nested" }
+                }
+            }
+            function showMenu() { menu.open(); }
+            function childRow() { return menu.itemAt(1); }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.create());
+    auto* host = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(host);
+    host->setParentItem(window.contentItem());
+    REQUIRE(QMetaObject::invokeMethod(host, "showMenu"));
+    QCoreApplication::processEvents();
+    QVariant row;
+    REQUIRE(QMetaObject::invokeMethod(host, "childRow", Q_RETURN_ARG(QVariant, row)));
+    auto* item = qobject_cast<QQuickItem*>(row.value<QObject*>());
+    REQUIRE(item);
+    CHECK_FALSE(item->isVisible());
+    CHECK(item->implicitHeight() == 0);
+    auto* child = host->findChild<QObject*>(QStringLiteral("childMenu"));
+    REQUIRE(child);
+    CHECK_FALSE(child->property("visible").toBool());
+}

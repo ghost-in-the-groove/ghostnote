@@ -97,10 +97,14 @@ void addToneOptions(CLI::App& command, ToneOptions& options) {
 struct RenderOptions {
     ToneOptions tone;
     std::string out;
+    bool force = false;
     std::uint32_t sampleRate = audio::kDefaultSampleRate;
 };
 
 int runRenderTone(bool json, const RenderOptions& options) {
+    if (const auto refused = refusedOutput(files::pathFromUtf8(options.out), options.force)) {
+        return fail(*refused);
+    }
     const auto& tone = options.tone;
     const auto samples = audio::renderTone(
         tone.frequencyHz, static_cast<double>(options.sampleRate), tone.seconds, 0.2f);
@@ -1042,6 +1046,7 @@ constexpr const char* kSfzHelp =
 struct RenderAudioOptions {
     std::string file;
     std::string out;
+    bool force = false;
     std::uint32_t sampleRate = audio::kDefaultSampleRate;
     double tail = 2.0;
     bool events = false;
@@ -1257,6 +1262,21 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                                                    .volume = recording->volume,
                                                    .muted = recording->muted,
                                                    .referenceA4Hz = recording->referenceA4Hz};
+    }
+    // Every file the export would write, the stems included.
+    if (!options.out.empty()) {
+        const std::filesystem::path source = files::pathFromUtf8(options.file);
+        for (const audio::ExportFile& file :
+             audio::exportFiles(*song, sequence, request.out, options.stems)) {
+            auto refused = refusedOutput(file.path, options.force, source);
+            // The recording the song plays is read too.
+            if (!refused && recording) {
+                refused = refusedOutput(file.path, true, recording->path);
+            }
+            if (refused) {
+                return fail(*refused);
+            }
+        }
     }
     audio::ExportProgress progress;
     auto exported = audio::runExport(*song, sequence, request, progress);
@@ -2426,6 +2446,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
     renderAudio->add_option("--out", rendering->out,
                             "Output file: WAV, FLAC, MP3 or Ogg Vorbis, as --format says or its "
                             "extension (.wav, .flac, .mp3, .ogg) names");
+    renderAudio->add_flag("--force", rendering->force, "Replace the files if they exist");
     renderAudio->add_option("--sample-rate", rendering->sampleRate, "Sample rate in Hz")
         ->check(CLI::IsMember({44100, 48000, 88200, 96000}))
         ->capture_default_str();
@@ -2592,6 +2613,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
         app.add_subcommand("render-tone", "Render a sine test tone to a 16-bit PCM WAV file");
     addToneOptions(*renderTone, render->tone);
     renderTone->add_option("--out", render->out, "Output WAV path")->required();
+    renderTone->add_flag("--force", render->force, "Replace the file if it exists");
     renderTone->add_option("--sample-rate", render->sampleRate, "Sample rate in Hz")
         ->check(CLI::IsMember({44100, 48000, 96000}))
         ->capture_default_str();

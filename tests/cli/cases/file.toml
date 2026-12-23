@@ -435,3 +435,64 @@ stdout = '^\{"'
 name = 'song_file_help_alike'
 run = 'fretting --help'
 stdout = 'A \.ghost file or any file import reads'
+
+# No command writes over the song it reads, and none over a file that is there
+# without --force.
+
+[[case]]
+name = "overwrite_song"
+run = 'edit --out {out}/cli-overwrite.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 6 3 1" "effect-add 0 overdrive"'
+makes = ["cli-overwrite.ghost"]
+
+[[case]]
+name = "overwrite_other"
+run = 'edit --out {out}/cli-overwrite-other.ghost "append-measures 1"'
+makes = ["cli-overwrite-other.ghost"]
+
+[[case]]
+name = "render_audio_never_over_song"
+run = 'render-audio {out}/cli-overwrite.ghost --out {out}/cli-overwrite.ghost --force'
+exit = 1
+stderr = 'is the file being read'
+
+[[case]]
+name = "render_audio_keeps_existing"
+run = 'render-audio {out}/cli-overwrite.ghost --out {out}/cli-overwrite-other.ghost'
+exit = 1
+stderr = 'already exists \(use --force'
+
+[[case]]
+name = "render_pdf_never_over_song"
+run = 'render {out}/cli-overwrite.ghost --pdf {out}/cli-overwrite.ghost --force'
+exit = 1
+stderr = 'is the file being read'
+
+[[case]]
+name = "render_pdf_keeps_existing"
+run = 'render {out}/cli-overwrite.ghost --pdf {out}/cli-overwrite-other.ghost'
+exit = 1
+stderr = 'already exists \(use --force'
+
+[[case]]
+name = "render_svg_keeps_existing"
+run = 'render {out}/cli-overwrite.ghost --svg {out}/cli-overwrite-other.ghost'
+exit = 1
+stderr = 'already exists \(use --force'
+
+[[case]]
+name = "render_tone_keeps_existing"
+run = 'render-tone --out {out}/cli-overwrite-other.ghost'
+exit = 1
+stderr = 'already exists \(use --force'
+
+[[case]]
+name = "preset_save_never_over_song"
+run = 'preset-save {out}/cli-overwrite.ghost 0 --name Mine --out {out}/cli-overwrite.ghost --force'
+exit = 1
+stderr = 'is the file being read'
+
+[[case]]
+name = "rig_probe_never_over_song"
+run = 'rig-probe {out}/cli-overwrite.ghost --costs {out}/cli-overwrite.ghost'
+exit = 1
+stderr = 'is the file being read'

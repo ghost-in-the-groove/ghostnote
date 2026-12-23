@@ -2383,3 +2383,11 @@ TEST_CASE("MIDI export and re-import preserve per-note velocity values and offse
     }
     CHECK(repeatedGuitarVels == std::vector<int>{68, 123, 68, 123, 68, 123, 68, 123});
 }
+
+TEST_CASE("MIDI keeps the empty measures after the last note", "[io][midi]") {
+    Song song = pianoSong(12);
+    song.track(0).staff(0).measure(0).voices[0].beats = {noteBeat(Duration(NoteValue::Whole), 60)};
+    const auto imported = importMidi(bytesOf(exportMidi(song).data));
+    REQUIRE(imported.has_value());
+    CHECK(imported->song.measureCount() == 12);
+}

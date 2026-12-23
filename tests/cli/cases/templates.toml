@@ -35,3 +35,9 @@ run = '--json new {out}/bad-template.ghost --template does-not-exist'
 exit = 2
 json_has = '{"error":{"message":"unknown song template: does-not-exist"}}'
 stdout = '"valid":\[[^]]*"blank-score"[^]]*"string-quartet"'
+
+[[case]]
+name = "new_template_takes_no_shape"
+run = 'new {out}/shaped-template.ghost --template rock-band --tempo 90'
+exit = 2
+stderr = '--template cannot be combined with --tempo'

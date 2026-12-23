@@ -72,7 +72,7 @@ stderr = "limiter's ceiling must be from -24 to 0"
 # peak at -3 dBTP lets it have 10.75.
 [[case]]
 name = 'limiter_normalized_ceiling'
-run = '--json render-audio {out}/cli-mix-dry.ghost --tail 0 --no-master --format wav32f --normalize loudness --target -10 --ceiling -3 --out {out}/cli-limiter-ceiling.wav'
+run = '--json render-audio {out}/cli-mix-dry.ghost --tail 0 --no-master --format wav32f --normalize loudness --target -10 --ceiling -3 --out {out}/cli-limiter-ceiling.wav --force'
 stdout = '"normalize":"loudness","target":-10,"ceiling":-3,"range":null,"files":\[{"path":"[^"]*cli-limiter-ceiling\.wav","track":null,"name":"","frames":96000,"peak":0\.6[0-9]+,"rms":0\.[0-9]+,"loudness":-21\.[0-9]+,"truePeak":0\.7079,"gain":3\.4[0-9]*}\]'
 makes = 'cli-limiter-ceiling.wav'
 

@@ -16,6 +16,7 @@
 #include "score_document.hpp"
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
@@ -194,6 +195,9 @@ public:
     Q_INVOKABLE [[nodiscard]] static QVariantList cabinets();
     Q_INVOKABLE bool chooseCabinet(int index);
     Q_INVOKABLE [[nodiscard]] QVariantMap surfaceFace(int block) const;
+    /// Whether block `block` of the rig shown stands on its B setting, open or
+    /// not (abSide() answers for the open one only).
+    Q_INVOKABLE [[nodiscard]] bool isOnB(int block) const;
     Q_INVOKABLE bool setCircuit(int block, int circuit);
     /// Insert a kind or move an existing block onto one particular cable.
     Q_INVOKABLE bool patchCable(int cable, const QString& kind, int moving);
@@ -578,6 +582,8 @@ private:
 
     // The views' own, by lookKey() and name, and how many songs were opened.
     QHash<QString, QVariantMap> looks_;
+    // The blocks left on their B setting, each by its rig's lookKey() and itself.
+    QSet<QString> onB_;
     std::uint32_t songs_ = 0;
 
     bool board_ = false;

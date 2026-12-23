@@ -2,6 +2,7 @@
 // Signs and jumps above the first staff (ADR-0049).
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <iterator>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -406,6 +408,27 @@ TEST_CASE("Section marks: a song without sections draws none", "[notation][layou
     CHECK(texts(list, Role::Section).empty());
     CHECK(std::ranges::none_of(list.lines,
                                [](const auto& line) { return line.role == Role::Section; }));
+}
+
+TEST_CASE("Section marks: a name wider than a short system is whole while the page holds it",
+          "[notation][layout][navigation]") {
+    Song song = quarters(1);
+    const std::string name = "Last chorus with the guitar solo and the whole choir";
+    song.measureHeader(0).section = name;
+    const auto options = ghostnote::notation::pageOptions(ghostnote::notation::kA4, 1.75, 15.0);
+    const ghostnote::notation::StaffSelection staff{};
+    const auto pages =
+        ghostnote::notation::layoutPages(song, std::span(&staff, 1), bravura(), options);
+    REQUIRE(pages.size() == 1);
+    const DisplayList& page = pages.front();
+    REQUIRE(page.systems.size() == 1);
+    const auto names = texts(page, Role::Section);
+    REQUIRE(names.size() == 1);
+    CHECK(names[0].text == name);
+    const Box box = sectionBox(page, 0);
+    CHECK(box.right > page.systems[0].x + page.systems[0].width);
+    CHECK(box.right <= options.width - options.margin + 0.2);
+    CHECK(box.left >= options.margin - kEpsilon);
 }
 
 TEST_CASE("Section marks: a name that would run past the end of the system ends with it",

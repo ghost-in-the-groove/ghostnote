@@ -643,3 +643,20 @@ TEST_CASE("rig browser: Listen says why a track cannot be listened to", "[app][r
     CHECK_FALSE(b.browser->listenProblem().isEmpty());
     CHECK_FALSE(b.browser->listen());
 }
+
+TEST_CASE("rig browser: an editor with a rig can be saved from the start", "[app][rig]") {
+    const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-can-save");
+    const RemovedAfter removed{folder};
+    SongToEdit song("new");
+    RigEditor editor;
+    editor.setDocument(&song.score);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    RigBrowser browser;
+    browser.setFolder(pathText(folder));
+    CHECK_FALSE(browser.canSave());
+    int told = 0;
+    QObject::connect(&browser, &RigBrowser::listenChanged, [&told] { ++told; });
+    browser.setEditor(&editor);
+    CHECK(browser.canSave());
+    CHECK(told > 0);
+}

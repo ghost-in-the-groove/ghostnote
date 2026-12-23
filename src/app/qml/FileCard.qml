@@ -142,14 +142,9 @@ Rectangle {
             color: Theme.inkSoft
         }
 
-        Grid {
-            columns: 2
-            columnSpacing: 10
-            rowSpacing: 6
+        Column {
+            spacing: 6
             width: parent.width
-
-            readonly property real fieldWidth: Math.max(80, width - labelWidth - columnSpacing)
-            readonly property real labelWidth: 64
 
             Repeater {
                 model: [

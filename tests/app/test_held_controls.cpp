@@ -39,6 +39,9 @@
 Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
                                     Qt::KeyboardModifiers modifiers, const QString& text,
                                     bool autorepeat, ushort count);
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k,
+                                               Qt::KeyboardModifiers mods, const QString& text,
+                                               bool autorep, ushort count);
 
 namespace {
 
@@ -125,7 +128,10 @@ struct Stage {
         QCoreApplication::processEvents();
     }
     void key(Qt::Key code) {
-        qt_handleKeyEvent(&window, QEvent::KeyPress, code, Qt::NoModifier, {}, false, 1);
+        // The window's shortcuts first, as for a key typed.
+        if (!qt_sendShortcutOverrideEvent(&window, 0, code, Qt::NoModifier, {}, false, 1)) {
+            qt_handleKeyEvent(&window, QEvent::KeyPress, code, Qt::NoModifier, {}, false, 1);
+        }
         qt_handleKeyEvent(&window, QEvent::KeyRelease, code, Qt::NoModifier, {}, false, 1);
         QCoreApplication::processEvents();
     }

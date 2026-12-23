@@ -2,6 +2,8 @@
 #include "../app/songs_to_edit.hpp"
 #include "rig_editor.hpp"
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QPointF>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -22,6 +24,30 @@ QQuickItem* visualChild(QQuickItem& parent, const QString& name) {
             return child;
         }
         if (auto* nested = visualChild(*child, name)) {
+            return nested;
+        }
+    }
+    return nullptr;
+}
+
+template <typename Done>
+bool settle(Done done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 3000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return done();
+}
+
+// The chip of the snapshot shown, under `parent`.
+const QQuickItem* shownChip(const QQuickItem& parent) {
+    for (const auto* child : parent.childItems()) {
+        if (child->objectName() == QStringLiteral("snapshotChip") &&
+            child->property("on").toBool()) {
+            return child;
+        }
+        if (const auto* nested = shownChip(*child)) {
             return nested;
         }
     }
@@ -250,4 +276,121 @@ TEST_CASE_METHOD(RigSurface, "Free rig keeps the boxes put by hand while its pan
     auto* head = visualChild(*surface, amp);
     REQUIRE(head);
     CHECK(head->position() == moved);
+}
+
+TEST_CASE_METHOD(RigSurface, "Free rig takes undo only while it has a move of its own",
+                 "[rig][surface]") {
+    editor.setView(QStringLiteral("free:0"));
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1440, 610);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("width"), 1440},
+         {QStringLiteral("height"), 610}}));
+    auto* item = qobject_cast<QQuickItem*>(pane.get());
+    REQUIRE(item);
+    item->setParentItem(window.contentItem());
+    window.show();
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    auto* surface = item->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
+    REQUIRE(surface);
+    // Whether the view keeps the undo keys from the window.
+    const auto claims = [&] {
+        QKeyEvent event(QEvent::ShortcutOverride, Qt::Key_Z, Qt::ControlModifier);
+        event.ignore();
+        QCoreApplication::sendEvent(surface, &event);
+        return event.isAccepted();
+    };
+    CHECK_FALSE(claims());
+    const int amp = editor.surfaceTarget(QStringLiteral("amp"));
+    REQUIRE(QMetaObject::invokeMethod(surface, "nudge", Q_ARG(int, amp), Q_ARG(double, 48.0),
+                                      Q_ARG(double, 0.0)));
+    CHECK(claims());
+    // An edit of the rig that moves nothing keeps the move undoable.
+    REQUIRE(editor.setCircuit(amp, 0));
+    QCoreApplication::processEvents();
+    CHECK(claims());
+    REQUIRE(QMetaObject::invokeMethod(surface, "history", Q_ARG(bool, true)));
+    CHECK_FALSE(claims());
+}
+
+TEST_CASE_METHOD(RigSurface, "A rig file's card puts its fields one under another",
+                 "[rig][surface]") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(600, 600);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "FileCard");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const QVariantMap file{{QStringLiteral("name"), QStringLiteral("Cabinet")},
+                           {QStringLiteral("author"), QStringLiteral("Someone")},
+                           {QStringLiteral("licence"), QStringLiteral("CC0")},
+                           {QStringLiteral("state"), QStringLiteral("ready")},
+                           {QStringLiteral("missing"), false}};
+    std::unique_ptr<QObject> card(
+        component.createWithInitialProperties({{QStringLiteral("files"), editor.property("files")},
+                                               {QStringLiteral("file"), file},
+                                               {QStringLiteral("slot"), 0},
+                                               {QStringLiteral("width"), 360}}));
+    auto* item = qobject_cast<QQuickItem*>(card.get());
+    REQUIRE(item);
+    item->setParentItem(window.contentItem());
+    window.show();
+    auto* name = visualChild(*item, QStringLiteral("fileCard_name"));
+    auto* author = visualChild(*item, QStringLiteral("fileCard_author"));
+    auto* licence = visualChild(*item, QStringLiteral("fileCard_licence"));
+    REQUIRE(name);
+    REQUIRE(author);
+    REQUIRE(licence);
+    const auto at = [&](const QQuickItem* field) {
+        return field->mapToItem(item, QPointF());
+    };
+    CHECK(
+        settle([&] { return at(licence).y() > at(author).y() && at(author).y() > at(name).y(); }));
+    CHECK(at(author).x() == at(name).x());
+    CHECK(at(author).x() + author->width() <= item->width());
+}
+
+TEST_CASE_METHOD(RigSurface, "The snapshot shown and the store button stay in sight",
+                 "[rig][surface]") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(600, 200);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigSnapshots");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> row(component.createWithInitialProperties(
+        {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("width"), 260}}));
+    auto* item = qobject_cast<QQuickItem*>(row.get());
+    REQUIRE(item);
+    item->setParentItem(window.contentItem());
+    window.show();
+    for (int stored = 0; stored < 16 && editor.property("canStore").toBool(); ++stored) {
+        editor.storeSnapshot();
+        QCoreApplication::processEvents();
+    }
+    auto* strip = visualChild(*item, QStringLiteral("snapshotStrip"));
+    auto* store = visualChild(*item, QStringLiteral("snapshotStore"));
+    REQUIRE(strip);
+    REQUIRE(store);
+    const auto shownInSight = [&] {
+        const auto* shown = shownChip(*strip);
+        if (shown == nullptr) {
+            return false;
+        }
+        const double left = shown->mapToItem(strip, QPointF()).x();
+        return left >= -0.5 && left + shown->width() <= strip->width() + 0.5;
+    };
+    CHECK(settle(shownInSight));
+    REQUIRE(strip->property("contentWidth").toDouble() > strip->width());
+    CHECK(store->mapToItem(item, QPointF()).x() + store->width() <= item->width() + 0.5);
 }

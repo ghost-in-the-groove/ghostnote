@@ -3,7 +3,7 @@
 
 [[case]]
 name = 'render_tone'
-run = '--json render-tone --out {out}/tone.wav --seconds 0.5 --sample-rate 48000'
+run = '--json render-tone --out {out}/tone.wav --seconds 0.5 --sample-rate 48000 --force'
 json_has = '{"frames":24000,"sampleRate":48000,"channels":1,"peak":0.2}'
 makes = 'tone.wav'
 
@@ -15,7 +15,7 @@ size = 48044
 
 [[case]]
 name = 'rejects_bad_arguments'
-run = 'render-tone --out {out}/rejected-tone.wav --frequency 5'
+run = 'render-tone --out {out}/rejected-tone.wav --frequency 5 --force'
 exit = 2
 
 # The tuner hears the test tone: 440 Hz is A4, and 31.8 cents sharp of an A4 at 432 Hz.
@@ -38,7 +38,7 @@ stdout = '^A4 \+31\.8 cents \(440\.00 Hz, clarity [0-9.]+, 13 of 13 windows\)'
 
 [[case]]
 name = 'tune_render_low_a'
-run = 'render-tone --out {out}/low_a.wav --frequency 110 --seconds 0.5'
+run = 'render-tone --out {out}/low_a.wav --frequency 110 --seconds 0.5 --force'
 makes = 'low_a.wav'
 
 [[case]]
@@ -84,7 +84,7 @@ exit = 2
 # with the default 2 s tail that is 10.4 s, 499200 frames at 48 kHz.
 [[case]]
 name = 'render_audio_events'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --out {out}/melody.wav --events'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --out {out}/melody.wav --events --force'
 stdout = '"sampleRate":48000,"channels":2,"frames":499200,"seconds":10\.4,"peak":0\.[0-9]*[1-9][0-9]*,"rms":0\.[0-9]+,"loudness":-[0-9.]+,"truePeak":0\.[0-9]+,"tracks":\[{"track":0,"name":"Flute","timbre":"wind","sound":"wind"}\],"eventCount":20,"events":\[{"frame":0,"kind":"on","track":0,"key":60,"velocity":80},{"frame":28800,"kind":"off","track":0,"key":60,"velocity":0},{"frame":28800,"kind":"on","track":0,"key":62,'
 makes = 'melody.wav'
 
@@ -103,7 +103,7 @@ stdout = 'rendered 6\.333 s \(279300 frames @ 44100 Hz, stereo\), peak 0\.[0-9]+
 # without a tail are 403200 stereo frames, 3 or 4 bytes a sample.
 [[case]]
 name = 'render_audio_24_bits'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav24 --out {out}/melody24.wav'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav24 --out {out}/melody24.wav --force'
 stdout = '"format":"wav24","bits":24,"dither":true,"quality":null,"master":true,"normalize":null,"target":null,"ceiling":null,"range":null,"files":\[{"path":"[^"]*melody24\.wav","track":null,"name":"","frames":403200,.*"frames":403200,"seconds":8\.4,'
 makes = 'melody24.wav'
 
@@ -114,7 +114,7 @@ size = 2419244
 
 [[case]]
 name = 'render_audio_float'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav32f --out {out}/melody32f.wav'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav32f --out {out}/melody32f.wav --force'
 json_has = '{"format":"wav32f","bits":32,"dither":false}'
 makes = 'melody32f.wav'
 
@@ -127,37 +127,37 @@ size = 3225644
 # --out's extension. FLAC holds the WAV file's samples in fewer bytes.
 [[case]]
 name = 'render_audio_flac'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format flac24 --out {out}/melody24.flac'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format flac24 --out {out}/melody24.flac --force'
 json_has = '{"format":"flac24","bits":24,"dither":true,"quality":null}'
 makes = 'melody24.flac'
 
 [[case]]
 name = 'render_audio_format_from_the_extension'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --out {out}/melody.ogg'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --out {out}/melody.ogg --force'
 json_has = '{"format":"ogg","bits":null,"dither":false,"quality":0.6}'
 makes = 'melody.ogg'
 
 [[case]]
 name = 'render_audio_mp3'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --quality 0.5 --out {out}/melody.mp3'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --quality 0.5 --out {out}/melody.mp3 --force'
 json_has = '{"format":"mp3","bits":null,"quality":0.5}'
 makes = 'melody.mp3'
 
 [[case]]
 name = 'render_audio_format_and_extension_differ'
-run = 'render-audio {corpus}/musicxml/melody.musicxml --format mp3 --out {out}/melody.wav'
+run = 'render-audio {corpus}/musicxml/melody.musicxml --format mp3 --out {out}/melody.wav --force'
 exit = 2
 stderr = '--format mp3 does not write .wav files: name the file .mp3'
 
 [[case]]
 name = 'render_audio_quality_needs_a_lossy_format'
-run = 'render-audio {corpus}/musicxml/melody.musicxml --quality 0.5 --out {out}/melody.flac'
+run = 'render-audio {corpus}/musicxml/melody.musicxml --quality 0.5 --out {out}/melody.flac --force'
 exit = 2
 stderr = '--quality is for --format mp3 or ogg'
 
 [[case]]
 name = 'render_audio_mp3_too_fast'
-run = 'render-audio {corpus}/musicxml/melody.musicxml --tail 0 --sample-rate 96000 --out {out}/fast.mp3'
+run = 'render-audio {corpus}/musicxml/melody.musicxml --tail 0 --sample-rate 96000 --out {out}/fast.mp3 --force'
 exit = 1
 stderr = '96000 Hz'
 
@@ -167,13 +167,13 @@ stderr = '96000 Hz'
 # summed. --target alone is a usage error.
 [[case]]
 name = 'render_audio_normalized_peak'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav32f --normalize peak --target -3 --out {out}/peak.wav'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format wav32f --normalize peak --target -3 --out {out}/peak.wav --force'
 stdout = '"master":true,"normalize":"peak","target":-3,"ceiling":null,"range":null,"files":\[{"path":"[^"]*peak\.wav","track":null,"name":"","frames":403200,"peak":0\.7079,"rms":0\.[0-9]+,"loudness":-[0-9.]+,"truePeak":0\.7[0-9]+,"gain":[0-9.]+}\]'
 makes = 'peak.wav'
 
 [[case]]
 name = 'render_audio_normalized_loudness'
-run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format flac16 --normalize loudness --target -20 --out {out}/loud.flac'
+run = '--json render-audio {corpus}/musicxml/melody.musicxml --tail 0 --format flac16 --normalize loudness --target -20 --out {out}/loud.flac --force'
 stdout = '"normalize":"loudness","target":-20,"ceiling":-1,"range":null,"files":\[{"path":"[^"]*loud\.flac","track":null,"name":"","frames":403200,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":-20,"truePeak":0\.[0-9]+,"gain":[0-9.]+}\]'
 makes = 'loud.flac'
 
@@ -202,14 +202,14 @@ json_has = '{"format":"wav16","bits":16,"dither":false}'
 # track: band.gp's four, 5.333 s each.
 [[case]]
 name = 'render_audio_stems'
-run = '--json render-audio {corpus}/gp/band.gp --tail 0 --stems --out {out}/band.wav'
+run = '--json render-audio {corpus}/gp/band.gp --tail 0 --stems --out {out}/band.wav --force'
 stdout = '"files":\[{"path":"[^"]*band-1-Bass\.wav","track":0,"name":"Bass","frames":256000,"peak":0\.[0-9]+,"rms":0\.[0-9]+,"loudness":-[0-9.]+,"truePeak":0\.[0-9]+,"gain":1},{"path":"[^"]*band-2-Piano\.wav","track":1,.*"path":"[^"]*band-3-Drums\.wav","track":2,.*"path":"[^"]*band-4-Clarinet\.wav","track":3,"name":"Clarinet",[^}]*}\],"soundFont":null,'
 
 # Stems normalised take the mix's gain, and the line tells the mix's
 # loudness, the target, not the first stem's.
 [[case]]
 name = 'render_audio_stems_normalized_text'
-run = 'render-audio {corpus}/gp/band.gp --tail 0 --stems --normalize loudness --target -30 --out {out}/band-quiet.wav'
+run = 'render-audio {corpus}/gp/band.gp --tail 0 --stems --normalize loudness --target -30 --out {out}/band-quiet.wav --force'
 stdout = 'normalized to loudness -30\.0 LUFS: gain [+-][0-9.]+ dB, -30\.0 LUFS\n'
 
 [[case]]
@@ -315,7 +315,7 @@ stdout = '{"time":0,"kind":"on","track":0,"key":50,"velocity":80},{"time":0\.25,
 
 [[case]]
 name = 'sfz_legato_render'
-run = 'render-audio {out}/sfz-legato.ghost --sfz {out}/test-sfz/test-legato.sfz --out {out}/sfz-legato.wav'
+run = 'render-audio {out}/sfz-legato.ghost --sfz {out}/test-sfz/test-legato.sfz --out {out}/sfz-legato.wav --force'
 makes = 'sfz-legato.wav'
 needs = 'cli_sfz'
 
@@ -353,7 +353,7 @@ makes = 'sfz-d3.ghost'
 
 [[case]]
 name = 'sfz_render_song'
-run = 'render-audio {out}/sfz-d3.ghost --sfz {out}/test-sfz/test-guitar.sfz --out {out}/sfz-d3.wav'
+run = 'render-audio {out}/sfz-d3.ghost --sfz {out}/test-sfz/test-guitar.sfz --out {out}/sfz-d3.wav --force'
 makes = 'sfz-d3.wav'
 needs = 'cli_sfz'
 

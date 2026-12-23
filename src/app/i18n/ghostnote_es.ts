@@ -1763,7 +1763,7 @@
     <name>ConsoleFader</name>
     <message>
         <source>Utility gain</source>
-        <translation>Ganancia de Utility</translation>
+        <translation>Ganancia de Utilidad</translation>
     </message>
     <message>
         <source>Volume</source>
@@ -11391,6 +11391,10 @@
         <translation>Descartar copia</translation>
     </message>
     <message>
+        <source>This copy could not be opened: it may be damaged, and then it can only be discarded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>The copy is still listed. Check access to the recovery folder and try again.</source>
         <translation>La copia sigue en la lista. Comprueba el acceso a la carpeta de recuperación y vuelve a intentarlo.</translation>
     </message>
@@ -14773,7 +14777,7 @@
     <name>TransientView</name>
     <message>
         <source>Transient shaper</source>
-        <translation>Moldeador de transitorios</translation>
+        <translation>Modelador de transitorios</translation>
     </message>
     <message>
         <source>Level, its fast and slow followers and the gain asked for</source>
@@ -14809,7 +14813,7 @@
     </message>
     <message>
         <source>Transient shaper response</source>
-        <translation>Respuesta del moldeador de transitorios</translation>
+        <translation>Respuesta del modelador de transitorios</translation>
     </message>
     <message>
         <source>How far the fast follower stands over the slow one across, the gain up, in dB</source>
@@ -16171,7 +16175,7 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sustain</translation>
+        <translation>Sostenimiento</translation>
     </message>
     <message>
         <source>Width</source>
@@ -16223,7 +16227,7 @@
     </message>
     <message>
         <source>Blend</source>
-        <translation>Combinación</translation>
+        <translation>Mezcla</translation>
     </message>
     <message>
         <source>Crossover</source>

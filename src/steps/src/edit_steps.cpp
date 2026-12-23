@@ -2353,6 +2353,9 @@ std::unique_ptr<Command> writeStep(const Song& song, const Step& step) {
     const std::string text = step.has(3) ? step.rawRest(3) : std::string();
     Measure content = parseMeasureText(
         song, StaffMeasure{.track = track, .staff = staff, .measure = measure}, text);
+    if (content.clef) {
+        content.clef = core::writtenClef(song.track(track).staff(staff).clef(), *content.clef);
+    }
     return replaceWrittenMeasure(song, track, staff, measure, std::move(content));
 }
 

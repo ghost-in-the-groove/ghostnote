@@ -13,6 +13,19 @@ writes songs.
 
 ### Interface
 
+- In the free view, an amplifier left on its B setting stays marked B when you pick
+  another block.
+- The author of a cabinet's or capture's file can be seen and written again.
+- "Save to my rigs…" is available as soon as the rig browser opens.
+- The tip of a rig's name or snapshot no longer covers the menu it opens.
+- With many snapshots, the one shown and the button that stores another stay in sight,
+  and the wheel scrolls the row.
+- The menu of one of your own rigs opens by its button, with Style and Gain closed until
+  you point at them.
+- In the free view of the rig, Undo and Redo take back the pedals you moved before they
+  reach the song.
+- A recovery copy that cannot be read is told as damaged, to be discarded, instead of
+  asking to check the folder.
 - A rig's dial gives a drag up with Escape.
 - A command or knob name too long to fit is shown whole when the pointer rests on it.
 - The menu of a vibrato with the whammy bar offers slight and wide, instead of depths
@@ -98,6 +111,10 @@ writes songs.
 
 ### Command line
 
+- new refuses --measures, --time, --key and --tempo with --template instead of ignoring
+  them.
+- render, render-audio, render-tone, rig-save and preset-save no longer replace a file
+  unless --force is given, and no command writes over the song it reads.
 - `read` writes a tempo with the decimals it has, and `tempo` and `tempo-from` take
   them.
 - `ghostnote-cli effects` numbers the measure of a send change from 0, like the rest of
@@ -130,6 +147,13 @@ writes songs.
 
 ### Files
 
+- Importing MusicXML says when quarter tones are rounded to semitones.
+- Empty measures at the end of a MIDI file that Ghostnote wrote are kept on import.
+- Text tablature indented with tabs or with no-break spaces is read as with spaces.
+- A string of a text tablature written with capital marks, or with a repeat count or
+  words after its last bar line, is no longer dropped as text.
+- A text tablature's bend target in brackets, 7b(9), is read.
+- SVG and PDF files are written whole or not at all.
 - MusicXML import reads the open, half-open and closed marks of a hi-hat.
 - MusicXML keeps the hand that strikes and pizzicato and arco on any instrument, and
   says when velocities relative to the dynamics are written as fixed ones.
@@ -232,6 +256,7 @@ writes songs.
 
 ### Notation
 
+- A section's name wider than a short system is no longer cut while the page holds it.
 - A long list of endings over a short measure is written "1.–5." instead of running into
   its bracket's end.
 - A trill on a long note is no longer reported as a layout problem, a note stands clear
@@ -556,6 +581,7 @@ writes songs.
 
 ### Editing
 
+- A clef pasted or written onto a guitar or bass keeps the instrument's octave.
 - A rasgueado goes on downwards or upwards, and a whammy bar vibrato slight or wide.
 - The menu of a symbol on the score changes every note chosen, says why a form cannot go
   on a note, and lists staccatissimo.

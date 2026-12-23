@@ -16,6 +16,9 @@ Item {
 
     required property RigEditor editor
 
+    /// A chip's menu or name field is open over the row: no tip covers it.
+    readonly property bool popupOpen: (menuLoader.item?.visible ?? false) || (renameLoader.item?.visible ?? false)
+
     implicitHeight: flow.height + (notice.visible ? notice.height + 4 : 0)
 
     /// The menu of snapshot `slot`, under `item`.
@@ -52,11 +55,30 @@ Item {
         focusPolicy: Qt.TabFocus
         Accessible.checked: on
         ToolTip.text: tip
-        ToolTip.visible: hovered
+        ToolTip.visible: hovered && !root.popupOpen
         ToolTip.delay: Theme.tipDelay
+        /// Scrolls the strip as little as shows the whole chip.
+        function reveal() {
+            strip.contentX = Math.max(0, Math.min(x, Math.max(strip.contentX, x + width - strip.width)));
+        }
+        /// The same for the chip shown, once the row has placed it.
+        function follow() {
+            if (scene.on)
+                Qt.callLater(reveal);
+        }
         onActiveFocusChanged: {
             if (activeFocus)
-                strip.contentX = Math.max(0, Math.min(x, Math.max(strip.contentX, x + width - strip.width)));
+                reveal();
+        }
+        onOnChanged: follow()
+        onXChanged: follow()
+        onWidthChanged: follow()
+        Component.onCompleted: follow()
+        Connections {
+            target: strip
+            function onWidthChanged() {
+                scene.follow();
+            }
         }
         height: 30
         width: Math.min(140, Math.max(60, Math.ceil(contentItem.implicitWidth) + 32))
@@ -79,22 +101,38 @@ Item {
 
     Rectangle {
         id: flow
-        width: Math.min(root.width, slots.implicitWidth + 8)
+        width: Math.min(root.width, slots.implicitWidth + store.width + 11)
         height: 38
         anchors.horizontalCenter: parent.horizontalCenter
         color: RigIcons.well
         border.color: RigIcons.edge
         radius: 8
+        // The strip scrolls sideways: a wheel turned either way moves it.
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const turned = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                const last = Math.max(0, strip.contentWidth - strip.width);
+                strip.contentX = Math.max(0, Math.min(last, strip.contentX - turned / 2));
+            }
+        }
         Flickable {
             id: strip
-            anchors.fill: parent
+            objectName: "snapshotStrip"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: store.left
             anchors.margins: 4
+            anchors.rightMargin: 3
             clip: true
             contentWidth: slots.implicitWidth
             contentHeight: height
             boundsBehavior: Flickable.StopAtBounds
+            // Stays while some are out of sight.
             ScrollBar.horizontal: ScrollBar {
                 height: 3
+                policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
 
             Row {
@@ -142,20 +180,24 @@ Item {
                         }
                     }
                 }
-                IconButton {
-                    objectName: "snapshotStore"
-                    nightBar: true
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconPath: Icons.plus
-                    implicitWidth: Theme.toolSmall
-                    implicitHeight: Theme.toolSmall
-                    enabled: root.editor.canStore
-                    tip: root.editor.canStore ? qsTr("Store the rig as it stands as a snapshot") : root.editor.storeReason
-                    Accessible.name: qsTr("Store a snapshot")
-                    Accessible.description: root.editor.canStore ? "" : root.editor.storeReason
-                    onClicked: root.editor.storeSnapshot()
-                }
             }
+        }
+        // Outside the strip, so that it is always at hand.
+        IconButton {
+            id: store
+            objectName: "snapshotStore"
+            nightBar: true
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            iconPath: Icons.plus
+            implicitWidth: Theme.toolSmall
+            implicitHeight: Theme.toolSmall
+            enabled: root.editor.canStore
+            tip: root.editor.canStore ? qsTr("Store the rig as it stands as a snapshot") : root.editor.storeReason
+            Accessible.name: qsTr("Store a snapshot")
+            Accessible.description: root.editor.canStore ? "" : root.editor.storeReason
+            onClicked: root.editor.storeSnapshot()
         }
     }
 

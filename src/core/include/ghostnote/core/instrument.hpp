@@ -45,6 +45,21 @@ struct EnumNames<Clef> {
 };
 static_assert(namesEnd(Clef::Percussion));
 
+/// The clef a change to `clef` writes on a staff whose own clef is `own`
+/// (ADR-0087): the staff keeps its octave, which is in the instrument's written
+/// offset, so on a staff with an octave clef the treble and bass clefs become
+/// their octave forms and elsewhere the octave forms become the plain ones.
+[[nodiscard]] constexpr Clef writtenClef(Clef own, Clef clef) noexcept {
+    const bool octave = own == Clef::Treble8vb || own == Clef::Bass8vb;
+    if (clef == Clef::Treble || clef == Clef::Treble8vb) {
+        return octave ? Clef::Treble8vb : Clef::Treble;
+    }
+    if (clef == Clef::Bass || clef == Clef::Bass8vb) {
+        return octave ? Clef::Bass8vb : Clef::Bass;
+    }
+    return clef;
+}
+
 /// Portable labels from the score. They never designate local files.
 struct GpSound {
     int program = 0;

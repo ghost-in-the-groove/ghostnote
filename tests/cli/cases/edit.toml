@@ -1832,3 +1832,16 @@ name = 'edit_timing_rejects_out_of_range'
 run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "timing length 61441"'
 exit = 2
 stderr = 'timing length: must be 1 to 61440, not 61441'
+
+# A clef written on a staff with an octave clef is its octave form, as the
+# clef step and the importers write it.
+
+[[case]]
+name = "edit_write_clef_keeps_the_octave"
+run = '--json edit --out {out}/cli-write-clef.ghost "add-track electric-guitar" "append-measures 2" "write 0 1 clef=bass 1 C3"'
+makes = ["cli-write-clef.ghost"]
+
+[[case]]
+name = "read_write_clef_keeps_the_octave"
+run = 'read {out}/cli-write-clef.ghost'
+stdout = 'clef=bass-8vb'

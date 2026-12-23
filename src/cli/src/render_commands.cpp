@@ -6,6 +6,7 @@
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/compression.hpp>
+#include <ghostnote/io/write_file.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/cursor.hpp>
 #include <ghostnote/notation/display_list.hpp>
@@ -32,10 +33,10 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <expected>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -87,6 +88,7 @@ struct RenderOptions {
     bool gaps = false;   // report where the short voices' gaps show (ADR-0021)
     std::string svg;
     std::string pdf;
+    bool force = false; // replace files that are there
     std::string scoreStyle = "Bravura";
     std::string staffStroke = "auto";
     std::string metadata;
@@ -866,13 +868,27 @@ int runRender(bool json, RenderOptions options) {
     }
     // Pages and strips are written one file each.
     const bool split = options.layout == "page" || options.layout == "strips";
+    // Every file asked for may be written before any of them is.
+    std::vector<std::filesystem::path> svgFiles;
+    for (std::size_t p = 0; !options.svg.empty() && p < pages.size(); ++p) {
+        svgFiles.push_back(split ? pagePath(options.svg, p, pages.size())
+                                 : std::filesystem::path(options.svg));
+    }
+    std::vector<std::filesystem::path> targets = svgFiles;
+    if (!options.pdf.empty()) {
+        targets.emplace_back(options.pdf);
+    }
+    for (const std::filesystem::path& target : targets) {
+        if (const auto refused = refusedOutput(target, options.force, options.file)) {
+            return fail(*refused);
+        }
+    }
     std::vector<std::string> written;
     if (!options.svg.empty()) {
         std::filesystem::path otf = metadata;
         otf.replace_extension(".otf");
         for (std::size_t p = 0; p < pages.size(); ++p) {
-            const std::filesystem::path out =
-                split ? pagePath(options.svg, p, pages.size()) : std::filesystem::path(options.svg);
+            const std::filesystem::path& out = svgFiles[p];
             notation::SvgOptions svg;
             svg.colours = *colours;
             svg.fontFamily = font->name();
@@ -880,10 +896,10 @@ int runRender(bool json, RenderOptions options) {
             if (paged) {
                 svg.margin = 0.0; // the page has its own
             }
-            std::ofstream file(out, std::ios::binary);
-            file << notation::toSvg(pages[p], svg);
-            if (!file) {
-                return fail(std::format("cannot write {}", files::genericUtf8(out)));
+            try {
+                io::writeFile(out, notation::toSvg(pages[p], svg));
+            } catch (const std::exception& error) {
+                return fail(error.what());
             }
             written.push_back(files::genericUtf8(out));
         }
@@ -931,10 +947,10 @@ int runRender(bool json, RenderOptions options) {
                                        .chords = chords ? &*chords : nullptr};
         const std::string document = notation::toPdf(pages, *outlines, pdf);
         const std::filesystem::path out(options.pdf);
-        std::ofstream file(out, std::ios::binary);
-        file << document;
-        if (!file) {
-            return fail(std::format("cannot write {}", files::genericUtf8(out)));
+        try {
+            io::writeFile(out, document);
+        } catch (const std::exception& error) {
+            return fail(error.what());
         }
         pdfBytes = document.size();
     }
@@ -1225,6 +1241,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
         render->add_option("--svg", options->svg,
                            "Write one SVG per page or strip (name-1.svg, ...)");
         render->add_option("--pdf", options->pdf, "Write all pages or the line to one PDF");
+        render->add_flag("--force", options->force,
+                         "Replace the --svg and --pdf files if they exist");
         render->add_option(
             "--score-style", options->scoreStyle,
             "PDF engraving: Bravura, Leland, FinaleMaestro, Petaluma, MuseJazz or FinaleBroadway");

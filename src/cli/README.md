@@ -19,7 +19,7 @@ ghostnote-cli [--json] update-check --releases FILE [--main FILE] [--main-link L
                                  [--build-version V] [--build-commit SHA] [--build-time T]
                                  # what a check for a newer Ghostnote finds in GitHub's
                                  # answers saved in files (ADR-0192); no network
-ghostnote-cli [--json] render-tone --out tone.wav [--frequency 440] [--seconds 1] [--sample-rate 48000]
+ghostnote-cli [--json] render-tone --out tone.wav [--frequency 440] [--seconds 1] [--sample-rate 48000] [--force]
 ghostnote-cli [--json] devices                         # outputs and inputs
 ghostnote-cli [--json] midi-inputs                     # the MIDI inputs connected
 ghostnote-cli [--json] pedal [--map ACTION=TRIGGER]... [--macro SLOT=SOURCE]... (--messages "B0 40 7F"... | --listen SECONDS [--input ID])
@@ -38,9 +38,9 @@ ghostnote-cli [--json] rigs --library FOLDER [--search WORDS] [--style S] [--gai
                  [--add RIGFILE] [--rename FILE NAME] [--tags FILE STYLE GAIN] [--favourite FILE]
                  [--unfavourite FILE] [--use FILE] [--remove FILE]  # the player's own rig files, their index, filters and edits (ADR-0441)
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
-ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
+ghostnote-cli [--json] rig-save FILE TRACK RIG OUT [--force]  # one rig and its files as a rig file
 ghostnote-cli [--json] presets [--kind K] [--chains] [--search WORDS] [--folder DIR] [--remove FILE]  # Ghostnote's presets and the player's (ADR-0457)
-ghostnote-cli [--json] preset-save FILE CHAIN [EFFECT] --name N [--tags T] (--folder DIR [--replace FILE] | --out PATH)  # an effect or a chain as a preset
+ghostnote-cli [--json] preset-save FILE CHAIN [EFFECT] --name N [--tags T] (--folder DIR [--replace FILE] | --out PATH [--force])  # an effect or a chain as a preset
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]|<track>:rig:<rig>:in|out|before:<block>|after:<block>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
@@ -65,6 +65,7 @@ ghostnote-cli [--json] fingering <SHAPE> [--tuning guitar] [--capo 0] [--chord N
                                [--forbid-barre] [--reserve-string N]... [--flats]
 ghostnote-cli [--json] new <FILE> [--title T] [--template ID [--library FOLDER_OR_FILE]] [--track PRESET]... [--measures 4] [--time 4/4]
                        [--key "C major"] [--tempo 120] [--force]
+                       # a template sets its own music: none of --track, --measures, --time, --key, --tempo with --template
 ghostnote-cli [--json] templates [--library FOLDER_OR_FILE]  # list built-in song templates and structures, or a folder's personal ones
 ghostnote-cli [--json] dump <FILE>                    # with --json: the whole model
 ghostnote-cli [--json] read <FILE> [--measures FIRST LAST] [--tracks T...]  # measures as edit steps
@@ -101,6 +102,7 @@ ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--s
                                  [--audition TRACK builtin:NAME|FILE.ghostrig [--audition-snapshot SLOT]]
                                  [--recording FILE | --no-recording] [--recording-volume V]
                                  [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...
+                                 [--force]
 ghostnote-cli [--json] play <FILE> [--from 0] [--seconds S] [--speed 100] [--metronome]
                          [--count-in] [--loop FROM TO | --loop-named NAME] [--soundfont FILE.sf2] [--sfz [TRACKS=]FILE.sfz]...
                          [--recording FILE | --no-recording] [--recording-volume V]
@@ -119,7 +121,7 @@ ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] 
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
-                           [--svg OUT] [--pdf OUT] [--metadata FILE]
+                           [--svg OUT] [--pdf OUT] [--force] [--metadata FILE]
                            [--score-style NAME] [--staff-stroke auto|straight|fine|heavy]
                            [--cursor-at SECONDS] [--time-at PAGE X Y]
                            [--symbol-at PAGE X Y] [--note-at PAGE X Y]
@@ -386,8 +388,11 @@ match, those of the page in the arrays. Asking for
 nothing, or a technique or section not in the song, fails with the names
 there are.
 
-`new` creates a `.ghost` song (ADR-0006) and refuses to replace a file without
-`--force`. `dump --json` prints `{"file", "warnings", "song", "durationSeconds",
+`new` creates a `.ghost` song (ADR-0006). No command that writes a file (`new`,
+`import`, `export`, `render`, `render-audio`, `render-tone`, `rig-save`,
+`preset-save --out`) replaces one without `--force`, and none writes over the
+file it reads, with `--force` or without; `edit` and `mcp` save where `--out`
+says, the song they read included. `dump --json` prints `{"file", "warnings", "song", "durationSeconds",
 "issues"}` where `song` is the file's complete `song.json`: the model snapshot
 later tests compare against; `warnings` says when a newer Ghostnote saved the file,
 whose additions saving here leaves out (ADR-0139), which `edit --in` also says

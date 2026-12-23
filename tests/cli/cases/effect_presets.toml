@@ -47,7 +47,7 @@ makes = 'cli-presets-folder'
 
 [[case]]
 name = 'preset_files_save_chain'
-run = '--json preset-save {out}/cli-presets-song.ghost 0 --name "My chain" --out {out}/cli-my-chain.ghostpreset'
+run = '--json preset-save {out}/cli-presets-song.ghost 0 --name "My chain" --out {out}/cli-my-chain.ghostpreset --force'
 json_has = '{"saved":"{out}/cli-my-chain.ghostpreset","name":"My chain","effects":2}'
 makes = 'cli-my-chain.ghostpreset'
 

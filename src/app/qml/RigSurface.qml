@@ -154,7 +154,8 @@ FocusScope {
                     w: card.width,
                     h: card.height
                 }));
-        const structural = key !== identity || next.length !== nodes.length || next.some((n, i) => n.id !== nodes[i].id || n.kind !== nodes[i].kind || devices[n.id] !== ends[n.id]);
+        const rearranged = key !== identity || next.length !== nodes.length || next.some((n, i) => n.id !== nodes[i].id || n.kind !== nodes[i].kind);
+        const structural = rearranged || next.some(n => devices[n.id] !== ends[n.id]);
         const wires = editor.surfaceCables();
         if (structural || wires.length !== cables.length || wires.some((c, i) => c.from !== cables[i].from || c.to !== cables[i].to || c.sourcePort !== cables[i].sourcePort || c.targetPort !== cables[i].targetPort))
             cables = wires;
@@ -162,8 +163,11 @@ FocusScope {
             return;
         devices = ends;
         nodes = next;
-        undoLayout = [];
-        redoLayout = [];
+        // Moves made by hand stay undoable while the same blocks stand.
+        if (rearranged) {
+            undoLayout = [];
+            redoLayout = [];
+        }
         // A rig laid out before comes back as it was left.
         let unseen = false;
         if (identity !== key) {
@@ -311,6 +315,10 @@ FocusScope {
     clip: true
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Free rig")
+    // While there is a move of its own to undo or redo, the keys are the
+    // view's; else they are the window's, which undoes in the song.
+    Keys.onShortcutOverride: event => event.accepted = (event.matches(StandardKey.Undo) && undoLayout.length > 0)
+                                                       || (event.matches(StandardKey.Redo) && redoLayout.length > 0)
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
             if (moving !== -2)

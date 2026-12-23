@@ -8,6 +8,8 @@ Menu {
     id: root
 
     property string disabledReason
+    /// Whether, as a submenu, it has a row in the menu that holds it.
+    property bool shown: true
     property string previewTitle
     property string previewDetail
     property string previewIcon

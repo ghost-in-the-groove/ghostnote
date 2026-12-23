@@ -1597,7 +1597,7 @@ ApplicationWindow {
                 target: documents
 
                 function onRecoveryFinished(file, recovered) {
-                    recoveryDialogLoader.item.settled(file, recovered);
+                    recoveryDialogLoader.item.settled(file, recovered, !recovered);
                 }
             }
         }

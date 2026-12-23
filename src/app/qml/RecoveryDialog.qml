@@ -41,11 +41,15 @@ AppDialog {
         discardRequested(copies[index].file);
     }
 
-    function settled(file, succeeded) {
+    /// A recovery or a removal of `file` ended; `unreadable` when it was the
+    /// copy that could not be read, not the folder that could not be used.
+    function settled(file, succeeded, unreadable) {
         if (pendingFile === file)
             pendingFile = "";
         if (!succeeded) {
-            problem = qsTr("The copy is still listed. Check access to the recovery folder and try again.");
+            problem = unreadable
+                    ? qsTr("This copy could not be opened: it may be damaged, and then it can only be discarded.")
+                    : qsTr("The copy is still listed. Check access to the recovery folder and try again.");
             return;
         }
         problem = "";

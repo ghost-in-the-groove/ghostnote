@@ -12,13 +12,13 @@ makes = 'cli-rig-library.ghost'
 
 [[case]]
 name = 'rig_library_make_lead'
-run = '--json rig-save {out}/cli-rig-library.ghost 0 1 {out}/cli-lead.ghostrig'
+run = '--json rig-save {out}/cli-rig-library.ghost 0 1 {out}/cli-lead.ghostrig --force'
 json_has = '{"rig":"Lead"}'
 makes = 'cli-lead.ghostrig'
 
 [[case]]
 name = 'rig_library_make_crunch'
-run = '--json rig-save {out}/cli-rig-library.ghost 0 2 {out}/cli-crunch.ghostrig'
+run = '--json rig-save {out}/cli-rig-library.ghost 0 2 {out}/cli-crunch.ghostrig --force'
 json_has = '{"rig":"Crunch"}'
 makes = 'cli-crunch.ghostrig'
 

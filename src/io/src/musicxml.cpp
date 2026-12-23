@@ -537,8 +537,7 @@ ClefChange clefChange(const ClefInfo& clef, Clef own) {
     }
     if (clef.sign == "G" || clef.sign == "F") {
         const bool treble = clef.sign == "G";
-        return {.clef = octave ? (treble ? Clef::Treble8vb : Clef::Bass8vb)
-                               : (treble ? Clef::Treble : Clef::Bass),
+        return {.clef = core::writtenClef(own, treble ? Clef::Treble : Clef::Bass),
                 .octaveDropped = clef.octaveChange != (octave ? -1 : 0)};
     }
     if (clef.sign == "C") {
@@ -2231,6 +2230,10 @@ private:
 
         Note note;
         if (parts.pitch) {
+            const double alter = numberIn(parts.pitch.child("alter"), -3.0, 3.0);
+            if (std::abs(alter - std::round(alter)) > 0.001) {
+                warn("quarter tones rounded to semitones", index);
+            }
             const auto sounding = soundingPitch(parts.pitch);
             if (!sounding) {
                 warn("notes outside the MIDI range dropped", index);

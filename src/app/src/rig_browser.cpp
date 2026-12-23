@@ -135,6 +135,7 @@ void RigBrowser::setEditor(RigEditor* editor) {
     }
     takeTimings();
     emit editorChanged();
+    emit listenChanged(); // canSave and the rest are the new editor's
 }
 
 bool RigBrowser::listening() const {

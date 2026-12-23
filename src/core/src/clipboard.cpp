@@ -6,6 +6,7 @@
 #include "fret_placement.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -129,13 +130,19 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                 if (m > 0 && change) {
                     landing = &*change;
                 }
+                // A clef change keeps the octave of the staff it lands on
+                // (ADR-0087).
+                std::optional<Clef> clef = copied.get().clef;
+                if (clef) {
+                    clef = writtenClef(to.clef(), *clef);
+                }
                 // Frets mean nothing without a tuning, and something else on
                 // another tuning or capo: there the notes find strings again.
                 const bool place =
                     landing != nullptr &&
                     (source == nullptr || *landing != *source || to.capo() != from.capo);
                 if (!place && (landing != nullptr || !hasFrets(copied.get())) &&
-                    copied.get().tuning == change) {
+                    copied.get().tuning == change && copied.get().clef == clef) {
                     // Its frets stay as they are: the measure is shared, not copied.
                     commands.push_back(
                         std::make_unique<ReplaceMeasure>(track + i, s, at + m, copied));
@@ -143,6 +150,7 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                 }
                 Measure content = copied.get();
                 content.tuning = change;
+                content.clef = clef;
                 if (landing == nullptr) {
                     for (Voice& voice : content.voices) {
                         for (Beat& beat : voice.beats) {

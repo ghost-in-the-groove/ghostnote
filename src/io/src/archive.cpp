@@ -2,6 +2,7 @@
 #include "archive.hpp"
 
 #include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/write_file.hpp>
 
 #include <algorithm>
 #include <array>
@@ -867,3 +868,11 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
 }
 
 } // namespace ghostnote::io::detail
+
+namespace ghostnote::io {
+
+void writeFile(const std::filesystem::path& path, std::string_view content) {
+    detail::writeFileAtomically(path, content);
+}
+
+} // namespace ghostnote::io

@@ -634,7 +634,8 @@ DisplayList layOutLine(const core::Song& song, std::span<const StaffSelection> s
                                .named = line.first == 0,
                                .density = options.density,
                                .staffDistance = options.staffDistance,
-                               .staffInkGap = options.staffInkGap});
+                               .staffInkGap = options.staffInkGap,
+                               .room = span.width});
 }
 
 // How many items each list of a display list holds, in the order

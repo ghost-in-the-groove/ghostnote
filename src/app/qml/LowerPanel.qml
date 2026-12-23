@@ -290,12 +290,18 @@ Rectangle {
         }
 
         property string glyph: PanelNames.icon(panel)
+        readonly property bool showLabel: tabButton.active || root.width >= 520
+        readonly property bool showIcon: !showLabel || root.width >= 680
         // Leave room for the choosers after the tabs in a narrow panel.
-        implicitWidth: tabContent.implicitWidth + (root.width < 560 ? 8 : 14)
+        implicitWidth: showLabel ? tabContent.implicitWidth + (root.width < 680 ? 8 : 14)
+                                 : Math.max(Theme.toolSmall, tabContent.implicitWidth + 8)
         padding: 0
         implicitHeight: Theme.panelRow - 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
+        ToolTip.visible: hovered && !showLabel
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: tabButton.text
         Accessible.role: Accessible.PageTab
         Accessible.name: text
         Accessible.selected: active
@@ -325,13 +331,14 @@ Rectangle {
                 spacing: 4
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.width >= 560
+                    visible: tabButton.showIcon
                     path: tabButton.glyph
                     solid: tabButton.panel === "instrument" && instrumentEditor.caretOnDrums
                     color: tabButton.active ? Theme.accentInk : Theme.inkSoft
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: tabButton.showLabel
                     text: tabButton.text
                     font.pixelSize: Theme.fontBody
                     font.weight: tabButton.active ? Font.DemiBold : Font.Normal
@@ -997,7 +1004,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         // 180 px when there is room, less beside the window's
                         // own buttons in a narrow panel.
-                        implicitWidth: Math.max(0, Math.min(180, toolRow.chooserRoom
+                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom
                             - (previousPart.visible ? previousPart.width + nextPart.width + 12 : 0)))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false

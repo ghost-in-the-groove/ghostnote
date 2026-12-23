@@ -55,7 +55,8 @@ Song strummed(Strum way, StrumStyle style, StrumTiming timing) {
 // The starts of the second chord's notes, from the lowest string to the highest.
 std::vector<double> starts(const Song& song) {
     std::vector<double> found(3, -1.0);
-    for (const PlayedNote& note : Sequence(song).notes()) {
+    const Sequence sequence(song);
+    for (const PlayedNote& note : sequence.notes()) {
         if (note.start > 0.1) {
             found[note.key == 40 ? 0 : (note.key == 47 ? 1 : 2)] = note.start;
         }
@@ -103,7 +104,8 @@ TEST_CASE("Beat symbols: a strum takes no more than half its chord nor starts be
     quick.effects.strumTiming = {.ticks = 480, .before = 100};
     voice(song) = {quick};
     double last = 0.0;
-    for (const PlayedNote& note : Sequence(song).notes()) {
+    const Sequence sequence(song);
+    for (const PlayedNote& note : sequence.notes()) {
         CHECK(note.start >= 0.0);
         last = std::max(last, note.start);
     }

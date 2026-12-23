@@ -174,7 +174,7 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Icon {
-                path: root.meterPage ? Icons.tuner : root.headPage ? Icons.instrumentElectricGuitar : Icons.gear
+                path: root.meterPage ? Icons.tuner : root.headPage ? Icons.instrument("electric-guitar") : Icons.gear
                 color: Theme.accentInk
             }
             Label {
@@ -215,7 +215,7 @@ Popup {
                 Link {
                     visible: root.general && root.count > 0
                     text: root.labels[TunerSettings.Instrument]
-                    iconPath: Icons.instrumentElectricGuitar
+                    iconPath: Icons.instrument("electric-guitar")
                     onClicked: root.page = TunerSettings.Instrument
                 }
                 GridLayout {

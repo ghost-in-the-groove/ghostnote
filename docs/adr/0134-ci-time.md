@@ -126,3 +126,21 @@ Not done:
   vcpkg packages.
 - A debug-only failure on Windows or macOS (the MSVC debug runtime's checked
   iterators, say) shows only on a developer's machine, not in CI.
+
+## Update (2026-12-23)
+
+- **CI `ccache` limit raised from `500M` to `2G` with `CCACHE_COMPRESSLEVEL=6`**
+  in `ci.yml`, `package.yml` and `sanitize.yml`. At `500M`, the suite's ~1,250
+  compiled objects evicted themselves mid-build: PRs #958 and #959 recorded 762
+  to 998 cleanups per job and only 1.68% to 3.51% cache hits.
+- **Windows uses `lld-link` when available** for new build trees configured by
+  `scripts/ghostnote.py` (with `GHOSTNOTE_LINKER=msvc` to force `link.exe`),
+  stripping `/INCREMENTAL` in Debug links so `lld-link` emits no flag warnings.
+- **Pure Catch2 unit-test binaries run in parallel shards** for whole and
+  module-level `dev`/`release` runs (`core`, `audio`, `io`, `notation`, `cli`,
+  `update`, `chat`, `files`), avoiding thousands of separate process launches on
+  Windows while keeping CTest discovery intact for narrowed `-R` filters, `app`
+  tests, CLI/fuzz tests, and sanitizer presets (`GHOSTNOTE_SHARD_TESTS=0` opts
+  out).
+- **Precompiled headers are not enabled** because `sccache` does not cache
+  MSVC `/Yu` precompiled headers, which would drop cross-worktree cache reuse.

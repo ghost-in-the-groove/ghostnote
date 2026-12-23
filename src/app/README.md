@@ -268,6 +268,16 @@ and playback together and the cursor hides; an edit from a panel, an undo or a r
 (`ScoreDocument::measureBox`, ADR-0170). The A-B loop is a band over the top of its measures on the pages, a
 system at a time (`ScoreDocument::measureSpans`, ADR-0172). While the measure before a repeat going back, an ending skipped or a sign plays, the measure playback goes to is outlined with "Next" over its corner (`ScoreDocument::jumpAt`, ADR-0198). While Show layout adjustments is on (Layout menu, remembered with the window), a sign above the system marks each layout adjustment on the pages made (`ScoreDocument::layoutMarks`, ADR-0152): its shape tells room, spacing, a system or page break and a keep apart; turning it on or off lays out and paints nothing. With it on, the caret's measure has grips above its system (`ScoreDocument::caretGrips`): one per column for its room and one at the closing barline for the measure's spacing, the staves they move lit under the pointer. A drag shows each step on a copy of the song laid out through the layout lane, the song unchanged (`previewRoom()`, `previewSpacing()`, `previewing`), lets go as one undo step (`commitPreview()`) or, on Escape, lays out the song as it is (`cancelPreview()`); a double click opens `GripCard.qml` (`setColumnRoom()`, `setMeasureSpacing()`).
 
+## Popup previews
+
+A menu item can provide a proposed title, detail and icon. The menu presents
+these in a shared `PreviewCard` when the item is highlighted. Mutations stay in
+the activation handler. `PopupComboBox` uses the width of the selected value,
+while `Picker` measures its options when it opens. The score note sheet reads
+`ScoreDocument::selectedNotePreview()` once per opening and shares the duration
+step and velocity offset with the commands. `TimelineOptions` is loaded on demand
+and sends tentative display settings back to the existing song profile.
+
 ## Made on first use (ADR-0247)
 
 What the welcome pane does not show is declared inside a `Loader` that is

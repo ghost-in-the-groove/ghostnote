@@ -43,11 +43,46 @@ AppDialog {
     focus: true
     width: Math.min(620, (parent ? parent.width : 620) - 48)
     standardButtons: Dialog.Close
-    onOpened: list.positionViewAtBeginning()
+    onOpened: {
+        search.clear();
+        list.positionViewAtBeginning();
+        search.forceActiveFocus();
+    }
 
     ColumnLayout {
         width: root.availableWidth
         spacing: 10
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Field {
+                id: search
+
+                objectName: "keyboardGuideFilter"
+                Layout.fillWidth: true
+                Layout.maximumWidth: Theme.scaled(260)
+                Layout.minimumWidth: 0
+                placeholderText: qsTr("Find a command or shortcut")
+                Accessible.name: placeholderText
+                readonly property string query: text.trim().toLowerCase()
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: search.query.length > 0
+                text: list.count ? qsTr("%1 of %2").arg(list.count).arg(root.rows.length) : qsTr("No matches")
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontSmall
+                elide: Text.ElideRight
+            }
+            Item { Layout.fillWidth: true }
+            TextButton {
+                objectName: "keyboardGuideKeys"
+                text: qsTr("Choose keys…")
+                onClicked: root.chooseKeys()
+            }
+        }
 
         ListView {
             id: list
@@ -56,7 +91,8 @@ AppDialog {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(460, (root.parent ? root.parent.height : 600) - 240)
             clip: true
-            model: root.rows
+            model: !search.query ? root.rows : root.rows.filter(line =>
+                (line.group + " " + line.what + " " + line.keys.join(" ")).toLowerCase().includes(search.query))
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
             section.property: "group"
@@ -110,8 +146,10 @@ AppDialog {
                                 implicitWidth: Math.max(22, cap.implicitWidth + 12)
                                 implicitHeight: 22
                                 radius: Theme.radiusSmall
-                                color: Theme.hover
-                                border.color: Theme.line
+                                readonly property bool matched: search.query.length > 0
+                                    && key.modelData.toLowerCase().includes(search.query)
+                                color: matched ? Theme.accentWash : Theme.hover
+                                border.color: matched ? Theme.accentInk : Theme.line
 
                                 Label {
                                     id: cap
@@ -143,24 +181,6 @@ AppDialog {
                     wrapMode: Text.Wrap
                     color: Theme.ink
                 }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Every command has its keys beside its name in the menus, and in Find a command.")
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSmall
-                color: Theme.inkSoft
-            }
-            TextButton {
-                objectName: "keyboardGuideKeys"
-                text: qsTr("Choose keys…")
-                onClicked: root.chooseKeys()
             }
         }
     }

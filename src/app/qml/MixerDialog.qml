@@ -6,9 +6,15 @@ import Ghostnote.App
 AppDialog {
     id: root
 
+    property ScoreDocument document: null
+    readonly property var mix: document && visible ? document.caretMix : ({})
+
     title: qsTr("Mixer appearance")
-    implicitWidth: Theme.scaled(400) + 40
-    standardButtons: Dialog.Close
+    implicitWidth: Theme.scaled(336) + 40
+    standardButtons: Dialog.Ok | Dialog.Cancel
+    onAboutToShow: options.begin()
+    onOpened: standardButton(Dialog.Ok).text = qsTr("Apply")
+    onAccepted: options.apply(true)
 
     function selectStyles(dial: int, meter: int, stereo: bool) {
         MixerStyle.dial = dial;
@@ -20,29 +26,42 @@ AppDialog {
         MixerStyle.reset();
     }
 
-    contentItem: Column {
-        spacing: 12
-        Row {
-            spacing: 6
-            TextButton {
-                text: qsTr("Volume")
-                kind: options.dial ? "plain" : "main"
-                onClicked: options.dial = false
+    contentItem: Flickable {
+        implicitHeight: Math.min(content.implicitHeight, Math.max(130, (root.parent?.height ?? 720) - 154))
+        contentWidth: width
+        contentHeight: content.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: Scroll {}
+
+        Column {
+            id: content
+
+            width: parent.width
+            spacing: 12
+            Flow {
+                width: parent.width
+                spacing: 8
+                SegmentedControl {
+                    labels: [qsTr("Volume"), qsTr("Pan")]
+                    sidePadding: 8
+                    currentIndex: options.dial ? 1 : 0
+                    onActivated: i => options.dial = i === 1
+                }
+                TextButton {
+                    text: qsTr("Restore defaults")
+                    onClicked: options.reset(true)
+                }
             }
-            TextButton {
-                text: qsTr("Pan")
-                kind: options.dial ? "main" : "plain"
-                onClicked: options.dial = true
+            MixerOptions {
+                id: options
+                dial: false
+                width: parent.width
+                trackName: root.mix.trackName ?? ""
+                level: root.mix.volume?.value ?? 0.8
+                pan: root.mix.pan?.value ?? 0
+                tint: Theme.trackHue(root.mix.track ?? 0)
             }
-        }
-        MixerOptions {
-            id: options
-            dial: false
-            width: Theme.scaled(400)
-        }
-        TextButton {
-            text: qsTr("Restore defaults")
-            onClicked: root.resetStyles()
         }
     }
 }

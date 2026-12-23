@@ -33,7 +33,6 @@ RowLayout {
         elide: Text.ElideRight
     }
     component TrainerStepper: Stepper {
-        implicitWidth: 120
         ToolTip.visible: hovered
         ToolTip.delay: Theme.tipDelay
     }
@@ -166,6 +165,8 @@ RowLayout {
                 objectName: "practiceMenuMetronome"
                 command: "sound.metronome"
                 text: qsTr("Metronome")
+                previewTitle: root.document.metronome ? qsTr("Mute clicks") : qsTr("Play a click on each beat")
+                previewIcon: Icons.metronome
                 chosen: root.document.metronome
                 onTriggered: root.document.metronome = !root.document.metronome
             }
@@ -173,6 +174,8 @@ RowLayout {
                 objectName: "practiceMenuCountIn"
                 command: "sound.countIn"
                 text: qsTr("Count-in")
+                previewTitle: root.playback.countIn ? qsTr("Start immediately") : qsTr("One measure before playback")
+                previewIcon: Icons.countIn
                 chosen: root.playback.countIn
                 onTriggered: root.playback.countIn = !root.playback.countIn
             }
@@ -249,10 +252,14 @@ RowLayout {
             id: speedPopup
 
             objectName: "speedPopup"
+            property int hoveredSpeed: 0
+            onClosed: hoveredSpeed = 0
+
+            TempoClock { id: clock }
             // Under the command bar, its right edge on the button's.
             x: speedButton.width - width
             y: speedButton.height + 12
-            width: 280
+            width: Theme.scaled(312)
             padding: 14
             topPadding: 12
             focus: true
@@ -329,6 +336,92 @@ RowLayout {
                     }
                 }
 
+                Rectangle {
+                    id: speedPreview
+
+                    objectName: "speedPreview"
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.scaled(68)
+                    radius: Theme.radiusCard
+                    color: Theme.accentWash
+                    readonly property bool training: root.playback.trainer
+                    readonly property int proposed: speedPopup.hoveredSpeed || Math.round(speedSlider.value)
+                    readonly property real written: {
+                        if (!speedPopup.visible || root.document.duration <= 0)
+                            return 0;
+                        return clock.writtenBpm(root.document, root.playback.position);
+                    }
+                    readonly property int tempo: Math.round(written * proposed / 100)
+                    readonly property int seconds: speedPopup.visible
+                        ? Math.round(root.document.duration * root.playback.positionSpeed * 100 / Math.max(1, proposed)) : 0
+                    readonly property string title: training
+                        ? qsTr("%1 % → %2 %").arg(root.playback.trainerFrom).arg(root.playback.trainerTo)
+                        : tempo > 0 ? qsTr("%1 BPM").arg(tempo) : qsTr("%1 %").arg(proposed)
+                    readonly property int passes: Math.max(1, root.playback.trainerPasses)
+                    readonly property int meter: speedPopup.visible ? Math.max(1, root.document.caretTimeNumerator) : 1
+                    readonly property int count: training ? Math.min(24, passes)
+                                                          : Math.min(48, Math.max(1, Math.ceil(tempo / 10)))
+
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Theme.scaled(10)
+                        Label {
+                            Layout.fillWidth: true
+                            text: speedPreview.title
+                            font.pixelSize: Theme.fontTitle
+                            font.weight: Font.DemiBold
+                            color: Theme.accentInk
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            text: speedPreview.training
+                                ? qsTr("Goal on pass %1").arg(speedPreview.passes)
+                                : speedPreview.seconds > 0 ? Math.floor(speedPreview.seconds / 60) + ":"
+                                    + String(speedPreview.seconds % 60).padStart(2, "0") : ""
+                            font: Theme.figuresSmall
+                            color: Theme.inkSoft
+                        }
+                    }
+
+                    // Six seconds of beats, or a sampled staircase of trainer passes.
+                    Item {
+                        id: beats
+
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: Theme.scaled(10)
+                        height: Theme.scaled(21)
+                        readonly property real pitch: width / (speedPreview.training ? speedPreview.count
+                            : Math.max(1, Math.min(48, speedPreview.tempo / 10)))
+                        Repeater {
+                            model: speedPopup.visible && (speedPreview.training || speedPreview.tempo > 0)
+                                ? speedPreview.count : 0
+                            delegate: Rectangle {
+                                required property int index
+                                readonly property int pass: Math.round(index * (speedPreview.passes - 1)
+                                    / Math.max(1, speedPreview.count - 1))
+                                readonly property real level: {
+                                    const first = root.playback.trainerFrom, last = root.playback.trainerTo;
+                                    const gain = Math.floor(pass / Math.max(1, root.playback.trainerEvery))
+                                        * root.playback.trainerStep;
+                                    return (Math.min(first, last) === first ? Math.min(last, first + gain)
+                                        : Math.max(last, first - gain)) / Math.max(first, last, 1);
+                                }
+                                x: Math.min(beats.width - width, beats.pitch * index)
+                                anchors.bottom: parent.bottom
+                                width: speedPreview.training ? Math.max(1, beats.pitch - 3) : 3
+                                height: beats.height * (speedPreview.training ? level : index % speedPreview.meter ? 0.52 : 1)
+                                radius: 1.5
+                                color: Theme.accent
+                                opacity: speedPreview.training || index % speedPreview.meter === 0 ? 1 : 0.55
+                            }
+                        }
+                    }
+                }
+
                 Fader {
                     id: speedSlider
 
@@ -353,11 +446,11 @@ RowLayout {
                 }
 
                 RowLayout {
-                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignHCenter
                     spacing: 6
 
                     Repeater {
-                        model: [50, 75, 100]
+                        model: [50, 75, 100, 125]
 
                         delegate: AbstractButton {
                             id: preset
@@ -365,8 +458,14 @@ RowLayout {
                             required property int modelData
                             readonly property bool on: root.document.speed === modelData
 
-                            Layout.fillWidth: true
-                            implicitHeight: Theme.control - 2
+                            implicitWidth: Theme.scaled(58)
+                            implicitHeight: Theme.control
+                            onHoveredChanged: {
+                                if (hovered)
+                                    speedPopup.hoveredSpeed = modelData;
+                                else if (speedPopup.hoveredSpeed === modelData)
+                                    speedPopup.hoveredSpeed = 0;
+                            }
                             focusPolicy: Qt.TabFocus
                             hoverEnabled: true
                             text: qsTr("%1 %").arg(modelData)
@@ -476,17 +575,6 @@ RowLayout {
                     }
                 }
 
-                Label {
-                    Layout.fillWidth: true
-                    visible: !root.playback.trainer
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: Theme.fontSmall
-                    color: Theme.inkSoft
-                    text: qsTr("%1 % → %2 %, +%3 % every %n pass(es)", "", root.playback.trainerEvery)
-                              .arg(root.playback.trainerFrom)
-                              .arg(root.playback.trainerTo)
-                              .arg(root.playback.trainerStep)
-                }
                 Label {
                     objectName: "trainerStatus"
                     Layout.fillWidth: true

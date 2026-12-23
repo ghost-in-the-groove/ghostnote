@@ -7,30 +7,19 @@ Sheet {
     id: root
 
     required property bool dial
-    property var initial: ({})
-    property bool applied: false
     objectName: dial ? "panSettings" : "volumeSettings"
-    width: Theme.scaled(374)
+    width: Theme.scaled(350)
     height: Math.min(content.implicitHeight + topPadding + bottomPadding, Math.max(100, parent.Window.height - 16))
     margins: 8
     focus: true
 
     function popup() {
-        const keys = dial ? ["dial", "sensitivity", "showPanValue", "ticks", "snap"]
-                          : ["meter", "stereo", "handleStyle", "filled", "strength"];
-        for (const key of keys)
-            initial[key] = MixerStyle[key];
+        options.begin();
         x = parent.width + 4;
         y = (parent.height - height) / 2;
         open();
     }
 
-    onAboutToHide: {
-        if (!applied) {
-            for (const key of Object.keys(initial))
-                MixerStyle[key] = initial[key];
-        }
-    }
     onClosed: destroy()
 
     contentItem: Flickable {
@@ -50,15 +39,18 @@ Sheet {
                 color: Theme.ink
             }
             MixerOptions {
+                id: options
+                level: root.dial ? 0.8 : root.parent?.stored ?? 0.8
+                pan: root.dial ? root.parent?.stored ?? 0 : 0
                 width: parent.width
                 dial: root.dial
-                tint: root.parent.tint ?? Theme.accentInk
+                tint: root.parent?.tint ?? Theme.accentInk
             }
             Row {
                 spacing: 6
                 TextButton {
                     text: qsTr("Reset")
-                    onClicked: root.dial ? MixerStyle.resetPan() : MixerStyle.resetVolume()
+                    onClicked: options.reset(false)
                 }
                 TextButton {
                     text: qsTr("Cancel")
@@ -68,7 +60,7 @@ Sheet {
                     kind: "main"
                     text: qsTr("Apply")
                     onClicked: {
-                        root.applied = true;
+                        options.apply(false);
                         root.close();
                     }
                 }

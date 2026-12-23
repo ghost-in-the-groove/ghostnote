@@ -1147,6 +1147,8 @@ public:
     [[nodiscard]] std::vector<int>
     effectivePlayedLengthTicks(std::span<const core::RollNoteRef> refs) const;
     void setRollSelection(std::vector<core::RollNoteRef> notes);
+    /// Read once when opening a note menu. Never change selection to obtain a sample.
+    Q_INVOKABLE QVariantMap selectedNotePreview() const;
     Q_INVOKABLE void editPickedNote(const QString& property, int value = 0);
     Q_INVOKABLE void clearRollSelection();
     Q_INVOKABLE void selectRollNote(int track, int staff, int measure, int voice, int beat,

@@ -7978,19 +7978,8 @@ void ScoreDocument::moveRollSelectionTime(int steps, int stepNum, int stepDen) {
     moveRollNoteTo(*anchor, dest->first, dest->second, anchorNote->pitch.midiNumber());
 }
 
-void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
-    if (steps == 0 || !document_ || !hasCaret(document_->song())) {
-        return;
-    }
-    const std::optional<core::RollNoteRef> anchor = resolveRollFocusRef();
-    if (!anchor) {
-        return;
-    }
-    const core::Song& song = document_->song();
-    const core::Fraction origLen = rollNoteChainLength(song, *anchor);
-    if (!(origLen > core::Fraction{})) {
-        return;
-    }
+namespace {
+core::Fraction steppedLength(core::Fraction origLen, int steps, int stepNum, int stepDen) {
     core::Fraction targetLen = origLen;
     if (stepNum > 0 && stepDen > 0) {
         const core::Fraction step(stepNum, stepDen);
@@ -8022,7 +8011,62 @@ void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
             targetLen = std::max(core::Fraction(1, 64), origLen + core::Fraction(steps) * unit);
         }
     }
-    resizeRollNoteLength(*anchor, targetLen);
+    return targetLen;
+}
+} // namespace
+
+QVariantMap ScoreDocument::selectedNotePreview() const {
+    if (!document_ || rollSelection_.size() != 1) {
+        return {};
+    }
+    const auto& song = document_->song();
+    const auto& ref = rollSelection_.front();
+    const auto* note = rollNoteAt(song, ref);
+    if (!note) {
+        return {};
+    }
+    const auto length = rollNoteChainLength(song, ref);
+    const auto showLength = [](core::Fraction value) {
+        return QStringLiteral("%1/%2").arg(value.numerator()).arg(value.denominator());
+    };
+    const auto key = note->pitch.midiNumber();
+    const auto pitchAt = [](int midi) {
+        return core::isMidi(midi) ? QString::fromStdString(core::Pitch::fromMidi(midi).toString())
+                                  : QString{};
+    };
+    const bool current = sequence_ && states_.follows(SongStates::Follower::Sequence);
+    const int velocity = effectiveVelocityOf(song, sequence_.get(), current, ref);
+    const auto& fx = note->effects;
+    return {{QStringLiteral("pitch"), QString::fromStdString(note->pitch.toString())},
+            {QStringLiteral("midi"), key},
+            {QStringLiteral("pitchUp"), pitchAt(key + 1)},
+            {QStringLiteral("pitchDown"), pitchAt(key - 1)},
+            {QStringLiteral("length"), showLength(length)},
+            {QStringLiteral("lengthUp"), showLength(steppedLength(length, 1, 0, 0))},
+            {QStringLiteral("lengthDown"), showLength(steppedLength(length, -1, 0, 0))},
+            {QStringLiteral("velocity"), velocity},
+            {QStringLiteral("velocityUp"), offsetVelocity(velocity, 10)},
+            {QStringLiteral("velocityDown"), offsetVelocity(velocity, -10)},
+            {QStringLiteral("accent"), fx.accent != core::Accent::None},
+            {QStringLiteral("staccato"), fx.staccato},
+            {QStringLiteral("vibrato"), fx.vibrato != core::Vibrato::None},
+            {QStringLiteral("dynamic"), static_cast<int>(fx.dynamic)}};
+}
+
+void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
+    if (steps == 0 || !document_ || !hasCaret(document_->song())) {
+        return;
+    }
+    const std::optional<core::RollNoteRef> anchor = resolveRollFocusRef();
+    if (!anchor) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const core::Fraction origLen = rollNoteChainLength(song, *anchor);
+    if (!(origLen > core::Fraction{})) {
+        return;
+    }
+    resizeRollNoteLength(*anchor, steppedLength(origLen, steps, stepNum, stepDen));
 }
 
 void ScoreDocument::navigateRollNote(int direction, bool extendSelection) {

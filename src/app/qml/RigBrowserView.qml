@@ -467,14 +467,21 @@ FocusScope {
             readonly property bool own: held !== null && !held.builtin
 
             objectName: "rigRowMenuPopup"
+            previewTitle: held?.name ?? ""
+            previewDetail: held ? held.problem || [held.tags, held.costText].filter(Boolean).join(" · ") : ""
+            previewIcon: Icons.rig
 
             AppMenuItem {
                 objectName: "rigChoose"
+                previewTitle: menu.previewTitle
+                previewDetail: root.trackName || root.editor.rigName
                 text: qsTr("Choose this rig")
                 onTriggered: session.choose(menu.row)
             }
             AppMenuItem {
                 objectName: "rigAddAnother"
+                previewTitle: menu.previewTitle
+                previewDetail: qsTr("Add as another rig")
                 text: qsTr("Add as another rig")
                 onTriggered: session.addAnother(menu.row)
             }
@@ -483,6 +490,9 @@ FocusScope {
             }
             AppMenuItem {
                 objectName: "rigToggleFavourite"
+                previewTitle: menu.previewTitle
+                previewDetail: text
+                previewIcon: Icons.star
                 visible: menu.own
                 text: menu.held && menu.held.favourite ? qsTr("Remove from favourites")
                                                        : qsTr("Add to favourites")
@@ -496,6 +506,9 @@ FocusScope {
             }
             AppMenu {
                 id: styleMenu
+                previewTitle: menu.previewTitle
+                previewDetail: menu.held?.tags ?? ""
+                previewIcon: Icons.rig
 
                 title: qsTr("Style")
                 visible: menu.own
@@ -509,6 +522,8 @@ FocusScope {
 
                         text: modelData.title
                         checkable: true
+                        previewTitle: menu.previewTitle
+                        previewDetail: checked ? qsTr("Remove %1").arg(text) : text
                         checked: menu.held !== null && menu.held.style === modelData.value
                         onTriggered: session.setTags(menu.row, checked ? modelData.value : "",
                                                      menu.held ? menu.held.gain : "")
@@ -519,6 +534,9 @@ FocusScope {
             }
             AppMenu {
                 id: gainMenu
+                previewTitle: menu.previewTitle
+                previewDetail: menu.held?.tags ?? ""
+                previewIcon: Icons.rig
 
                 title: qsTr("Gain")
                 visible: menu.own
@@ -532,6 +550,8 @@ FocusScope {
 
                         text: modelData.title
                         checkable: true
+                        previewTitle: menu.previewTitle
+                        previewDetail: checked ? qsTr("Remove %1").arg(text) : text
                         checked: menu.held !== null && menu.held.gain === modelData.value
                         onTriggered: session.setTags(menu.row, menu.held ? menu.held.style : "",
                                                      checked ? modelData.value : "")
@@ -545,6 +565,9 @@ FocusScope {
             }
             AppMenuItem {
                 objectName: "rigRemove"
+                previewTitle: menu.previewTitle
+                previewDetail: text
+                previewIcon: Icons.trash
                 visible: menu.own
                 text: qsTr("Remove from my rigs…")
                 onTriggered: {
@@ -573,6 +596,7 @@ FocusScope {
             id: rename
 
             property int row: -1
+            property string original
 
             objectName: "rigRenamePopup"
             y: parent ? parent.height + 2 : 0
@@ -580,7 +604,8 @@ FocusScope {
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
             onOpened: {
                 const held = list.itemAtIndex(row);
-                nameField.text = held ? held.name : "";
+                original = held ? held.name : "";
+                nameField.text = original;
                 nameField.forceActiveFocus();
                 nameField.selectAll();
             }
@@ -591,15 +616,25 @@ FocusScope {
                 border.width: 1
                 border.color: Theme.line
             }
-            contentItem: Field {
-                id: nameField
+            width: Theme.scaled(206) + leftPadding + rightPadding
+            contentItem: Column {
+                spacing: 6
+                PreviewCard {
+                    width: parent.width
+                    title: nameField.text.trim() || nameField.Accessible.name
+                    detail: title === rename.original ? root.editor.rigName : rename.original
+                    icon: Icons.rig
+                }
+                Field {
+                    id: nameField
 
-                objectName: "rigRenameField"
-                implicitWidth: 220
-                Accessible.name: qsTr("New name of the rig")
-                onAccepted: {
-                    if (session.rename(rename.row, text))
-                        rename.close();
+                    objectName: "rigRenameField"
+                    width: parent.width
+                    Accessible.name: qsTr("New name of the rig")
+                    onAccepted: {
+                        if (session.rename(rename.row, text))
+                            rename.close();
+                    }
                 }
             }
         }
@@ -619,7 +654,7 @@ FocusScope {
             objectName: "rigRemoveDialog"
             parent: Overlay.overlay
             anchors.centerIn: parent
-            title: qsTr("Remove %1?").arg(rigName)
+            title: qsTr("Remove from my rigs…")
             standardButtons: Dialog.Ok | Dialog.Cancel
             onAccepted: session.removeRow(row)
             onOpened: {
@@ -628,12 +663,21 @@ FocusScope {
                     ok.text = qsTr("Remove");
             }
 
-            PlainLabel {
-                width: 340
-                wrapMode: Text.Wrap
-                text: qsTr("Its file is deleted from your rigs folder. This cannot be undone.")
-                font.pixelSize: Theme.fontBody
-                color: Theme.ink
+            contentItem: Column {
+                spacing: 10
+                PreviewCard {
+                    width: Theme.scaled(308)
+                    title: confirm.rigName
+                    icon: Icons.trash
+                    tint: Theme.dangerInk
+                }
+                PlainLabel {
+                    width: Theme.scaled(308)
+                    wrapMode: Text.Wrap
+                    text: qsTr("Its file is deleted from your rigs folder. This cannot be undone.")
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.ink
+                }
             }
         }
     }
@@ -690,59 +734,45 @@ FocusScope {
             contentItem: Column {
                 spacing: 8
 
-                PlainLabel {
-                    text: qsTr("Save to my rigs")
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Font.DemiBold
-                    color: Theme.ink
+                PreviewCard {
+                    width: Theme.scaled(288)
+                    title: saveName.text.trim() || qsTr("Name of the rig")
+                    detail: [session.list.styles.find(row => row.value === save.style)?.title,
+                             session.list.gains.find(row => row.value === save.gain)?.title]
+                            .filter(Boolean).join(" · ") || qsTr("Save to my rigs")
+                    icon: Icons.save
                 }
                 Field {
                     id: saveName
 
                     objectName: "rigSaveName"
-                    width: 300
+                    width: Theme.scaled(222)
                     placeholderText: qsTr("Name")
                     Accessible.name: qsTr("Name of the rig")
                     onAccepted: saveButton.clicked()
                 }
-                Flow {
-                    width: 300
-                    spacing: 4
+                Row {
+                    spacing: 8
 
-                    Repeater {
-                        model: session.list.styles
-
-                        delegate: Chip {
-                            required property var modelData
-
-                            text: modelData.title
-                            on: save.style === modelData.value
-                            Accessible.name: qsTr("Style %1").arg(modelData.title)
-                            onClicked: save.style = on ? "" : modelData.value
-                        }
+                    PopupComboBox {
+                        popupWidthLimit: Theme.scaled(140)
+                        Accessible.name: qsTr("Style")
+                        model: [qsTr("Style")].concat(session.list.styles.map(row => row.title))
+                        currentIndex: save.style ? session.list.styles.findIndex(row => row.value === save.style) + 1 : 0
+                        onActivated: index => save.style = index ? session.list.styles[index - 1].value : ""
                     }
-                }
-                Flow {
-                    width: 300
-                    spacing: 4
-
-                    Repeater {
-                        model: session.list.gains
-
-                        delegate: Chip {
-                            required property var modelData
-
-                            text: modelData.title
-                            on: save.gain === modelData.value
-                            Accessible.name: qsTr("Gain %1").arg(modelData.title)
-                            onClicked: save.gain = on ? "" : modelData.value
-                        }
+                    PopupComboBox {
+                        popupWidthLimit: Theme.scaled(140)
+                        Accessible.name: qsTr("Gain")
+                        model: [qsTr("Gain")].concat(session.list.gains.map(row => row.title))
+                        currentIndex: save.gain ? session.list.gains.findIndex(row => row.value === save.gain) + 1 : 0
+                        onActivated: index => save.gain = index ? session.list.gains[index - 1].value : ""
                     }
                 }
                 PlainLabel {
                     objectName: "rigSaveFiles"
                     visible: save.carried.length > 0
-                    width: 300
+                    width: Theme.scaled(288)
                     wrapMode: Text.WordWrap
                     text: save.carried
                     font.pixelSize: Theme.fontSmall
@@ -751,7 +781,7 @@ FocusScope {
                 Row {
                     spacing: 8
                     layoutDirection: Qt.RightToLeft
-                    width: 300
+                    width: Theme.scaled(288)
 
                     TextButton {
                         id: saveButton

@@ -9,11 +9,15 @@ AppDialog {
     required property ScoreDocument document
     parent: Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min(420, parent ? parent.width : 420)
+    width: Math.min(Theme.scaled(346), parent ? parent.width : 346)
     title: qsTr("Insert measures")
     focus: true
     standardButtons: Dialog.Ok | Dialog.Cancel
-    readonly property int total: document.measureBatchTotal(action.currentIndex, amount.value)
+    readonly property int proposed: action.popup.visible && action.highlightedIndex >= 0
+                                    ? action.highlightedIndex : action.currentIndex
+    // Re-evaluate the dry run for each request, even if the same count
+    // and operation were used the last time the dialog opened.
+    readonly property int total: visible ? document.measureBatchTotal(proposed, amount.value) : -1
 
     function request(mode: int) {
         amount.value = 1;
@@ -21,7 +25,8 @@ AppDialog {
         open();
     }
 
-    onOpened: standardButton(Dialog.Ok).enabled = Qt.binding(() => root.total > 0)
+    onOpened: standardButton(Dialog.Ok).enabled = Qt.binding(
+                  () => root.visible && root.document.measureBatchTotal(action.currentIndex, amount.value) > 0)
     onAccepted: {
         if (document.applyMeasureBatch(action.currentIndex, amount.value))
             batchApplied();
@@ -30,9 +35,11 @@ AppDialog {
 
     contentItem: ColumnLayout {
         spacing: 12
-        Picker {
+        PopupComboBox {
             id: action
-            Layout.fillWidth: true
+            popupWidthLimit: Theme.scaled(348)
+            Layout.maximumWidth: root.availableWidth
+            Layout.alignment: Qt.AlignRight
             Accessible.name: root.title
             model: {
                 const options = [qsTr("Insert before measure %1").arg(root.document.caretMeasure + 1),
@@ -53,12 +60,25 @@ AppDialog {
             }
             Stepper {
                 id: amount
+                Layout.preferredWidth: Theme.scaled(112)
                 Accessible.name: countLabel.text
                 from: 1
                 to: 512
                 editable: true
                 live: true
             }
+        }
+        MeasureStrip {
+            objectName: "measureBatchPreview"
+            Layout.fillWidth: true
+            visible: root.total > 0
+            mark: root.proposed === 3 ? root.document.selectionLast + 2
+                  : root.proposed === 2 ? root.document.measureCount + 1
+                  : root.document.caretMeasure + root.proposed + 1
+            marked: root.total - root.document.measureCount
+            first: Math.max(1, mark - 1)
+            count: root.total - first + 1
+            caption: qsTr("%1 → %2 measures").arg(root.document.measureCount).arg(root.total)
         }
         Label {
             visible: action.currentIndex >= 2
@@ -68,11 +88,11 @@ AppDialog {
             text: qsTr("Creates editable copies on every track without repeat signs.")
         }
         Label {
-            color: Theme.ink
+            visible: root.total <= 0
+            color: Theme.warning
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: root.total > 0 ? qsTr("Measures after insertion: %1").arg(root.total)
-                                 : qsTr("Too many measures. Reduce the count.")
+            text: qsTr("Too many measures. Reduce the count.")
         }
     }
 }

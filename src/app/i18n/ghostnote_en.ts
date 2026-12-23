@@ -111,16 +111,6 @@
     </message>
 </context>
 <context>
-    <name>PracticeControls</name>
-    <message numerus="yes">
-        <source>%1 % → %2 %, +%3 % every %n pass(es)</source>
-        <translation>
-            <numerusform>%1 % → %2 %, +%3 % every %n pass</numerusform>
-            <numerusform>%1 % → %2 %, +%3 % every %n passes</numerusform>
-        </translation>
-    </message>
-</context>
-<context>
     <name>PreferencesDialog</name>
     <message numerus="yes">
         <source>%1 · %n update(s) on main</source>

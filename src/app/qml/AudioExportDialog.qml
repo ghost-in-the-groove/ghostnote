@@ -44,7 +44,8 @@ AppDialog {
         if (playback.looping)
             list.push({ kind: "loop", label: qsTr("The A-B loop") });
         for (const loop of document.loops)
-            list.push({ kind: "named", name: loop.name, label: qsTr("The loop “%1”").arg(loop.name) });
+            list.push({ kind: "named", name: loop.name, first: loop.first, last: loop.last,
+                        label: qsTr("The loop “%1”").arg(loop.name) });
         return list;
     }
     readonly property int range: Math.max(0, ranges.findIndex(
@@ -80,6 +81,7 @@ AppDialog {
     objectName: "audioExportDialog"
     title: qsTr("Export as audio")
     standardButtons: Dialog.Ok | Dialog.Cancel
+    onOpened: viewport.contentY = 0
     onAboutToShow: draft = {
         format: playback.audioFormat,
         quality: defaultQuality(playback.audioFormat),
@@ -114,7 +116,8 @@ AppDialog {
         /// Steps of the value per unit shown.
         readonly property real unit: Math.pow(10, decimals)
 
-        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignRight
+        onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
         from: Math.round(least * unit)
         to: Math.round(most * unit)
         stepSize: Math.max(1, Math.round(step * unit))
@@ -139,126 +142,267 @@ AppDialog {
         ToolTip.delay: Theme.tipDelay
     }
 
-    GridLayout {
-        columns: 2
-        columnSpacing: 16
-        rowSpacing: 8
+    implicitWidth: Math.min(Theme.scaled(330) + 40, (parent?.width ?? 720) - 24)
 
-        ChoiceLabel {
-            text: qsTr("Format")
-        }
-        Picker {
-            objectName: "audioFormatPicker"
-            Layout.preferredWidth: 220
-            takesFocus: false
-            model: root.formats.map(f => f.label)
-            currentIndex: root.format
-            onActivated: index => root.set("format", root.formats[index].name)
-            Accessible.name: qsTr("Format")
-        }
+    contentItem: Flickable {
+        id: viewport
 
-        ChoiceLabel {
-            visible: root.lossy
-            text: qsTr("Quality (%)")
-        }
-        ChoiceStepper {
-            visible: root.lossy
-            choice: "quality"
-            factor: 100
-            step: 10
-            Accessible.name: qsTr("Quality")
-            ToolTip.text: qsTr("Higher sounds closer to the song and makes a larger file")
+        implicitHeight: Math.min(form.implicitHeight, Math.max(130, (root.parent?.height ?? 720) - 154))
+        contentWidth: width
+        contentHeight: form.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: Scroll {}
+
+        function reveal(top: real, itemHeight: real) {
+            if (top < contentY)
+                contentY = top;
+            else if (top + itemHeight > contentY + height)
+                contentY = top + itemHeight - height;
         }
 
-        ChoiceLabel {
-            text: qsTr("Range")
-        }
-        Picker {
-            objectName: "audioRangePicker"
-            Layout.preferredWidth: 220
-            takesFocus: false
-            model: root.ranges.map(r => r.label)
-            currentIndex: root.range
-            onActivated: index => root.chooseRange(index)
-            Accessible.name: qsTr("Range")
-        }
+        GridLayout {
+            id: form
 
-        ChoiceLabel {
-            text: qsTr("Sample rate")
-        }
-        Picker {
-            objectName: "audioRatePicker"
-            Layout.preferredWidth: 220
-            takesFocus: false
-            model: root.rates.map(rate => qsTr("%1 kHz").arg(Number(rate / 1000).toLocaleString(locale, "f", rate % 1000 === 0 ? 0 : 1)))
-            currentIndex: Math.max(0, root.rates.indexOf(root.draft.sampleRate ?? 48000))
-            onActivated: index => root.set("sampleRate", root.rates[index])
-            Accessible.name: qsTr("Sample rate")
-        }
+            width: Math.max(0, viewport.width - (viewport.contentHeight > viewport.height ? 12 : 0))
+            columns: 2
+            columnSpacing: 16
+            rowSpacing: 8
 
-        ChoiceLabel {
-            text: qsTr("Tracks")
-        }
-        Chip {
-            objectName: "audioStemsChip"
-            text: qsTr("A file each")
-            on: root.draft.stems === true
-            tip: qsTr("A file for each track heard, named after the song's")
-            onClicked: root.set("stems", !on)
-        }
+            Rectangle {
+                id: audioPreview
 
-        ChoiceLabel {
-            text: qsTr("Master")
-        }
-        Chip {
-            objectName: "audioMasterChip"
-            text: qsTr("Through the limiter")
-            on: root.draft.master !== false
-            tip: qsTr("The soft limiter every mix goes through as it plays; off, the tracks only summed")
-            onClicked: root.set("master", !on)
-        }
+                objectName: "audioExportPreview"
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                Layout.preferredWidth: Theme.scaled(330)
+                Layout.bottomMargin: 4
+                implicitHeight: Theme.scaled(74)
+                color: Theme.accentWash
+                radius: Theme.radiusCard
+                readonly property int formatIndex: formatPicker.popup.visible && formatPicker.highlightedIndex >= 0
+                    ? formatPicker.highlightedIndex : root.format
+                readonly property int rangeIndex: rangePicker.popup.visible && rangePicker.highlightedIndex >= 0
+                    ? rangePicker.highlightedIndex : root.range
+                readonly property int audible: root.visible && root.draft.stems
+                    ? root.document.tracks.filter(track => track.audible).length : 0
+                readonly property string title: {
+                    if (!root.visible)
+                        return "";
+                    const extension = root.formats[formatIndex].suffix;
+                    const file = root.document.exportFile(extension).toString().split("/").pop();
+                    const name = root.draft.stems ? file.slice(0, -extension.length - 1) + "-…." + extension : file;
+                    try {
+                        return decodeURIComponent(name);
+                    } catch (error) {
+                        return name;
+                    }
+                }
+                // The sequence uses practice seconds. The export plays as written.
+                readonly property real duration: root.visible ? root.document.duration : 0
+                readonly property var span: {
+                    if (duration <= 0)
+                        return [];
+                    const range = root.ranges[rangeIndex] ?? root.ranges[root.range];
+                    if (range.kind === "selection")
+                        return root.document.loopSpan(root.document.selectionFirst, root.document.selectionLast);
+                    if (range.kind === "named")
+                        return root.document.loopSpan(range.first, range.last);
+                    if (range.kind === "loop")
+                        return [root.playback.loopFrom, root.playback.loopTo];
+                    return [0, duration];
+                }
+                readonly property real start: span.length ? Math.max(0, span[0]) : 0
+                readonly property real end: span.length ? Math.min(duration, span[1]) : 0
+                readonly property int seconds: Math.round(Math.max(0, end - start) * root.playback.positionSpeed)
 
-        ChoiceLabel {
-            text: qsTr("Normalise")
-        }
-        Picker {
-            readonly property var kinds: ["off", "peak", "loudness"]
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Theme.scaled(10)
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: audioPreview.title
+                            font.pixelSize: Theme.fontBody
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideMiddle
+                            color: Theme.ink
+                        }
+                        Label {
+                            visible: audioPreview.seconds > 0
+                            text: "≈ " + Math.floor(audioPreview.seconds / 60) + ":"
+                                  + String(audioPreview.seconds % 60).padStart(2, "0")
+                            font: Theme.figuresSmall
+                            color: Theme.accentInk
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 6
+                        radius: 3
+                        color: Theme.line
+                        Rectangle {
+                            visible: audioPreview.end > audioPreview.start
+                            x: parent.width * audioPreview.start / Math.max(0.001, audioPreview.duration)
+                            width: Math.max(1, parent.width * audioPreview.end / Math.max(0.001, audioPreview.duration) - x)
+                            height: parent.height
+                            radius: 3
+                            color: Theme.accent
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: {
+                            const format = root.formats[audioPreview.formatIndex].name;
+                            const rate = sampleRate.popup.visible && sampleRate.highlightedIndex >= 0
+                                ? root.rates[sampleRate.highlightedIndex] : root.draft.sampleRate ?? 48000;
+                            const hz = format === "mp3" ? Math.min(48000, rate) : rate;
+                            const files = root.draft.stems ? qsTr("Files: %1").arg(audioPreview.audible) : qsTr("Stereo mix");
+                            return files + " · " + qsTr("%1 kHz").arg(Number(hz / 1000)
+                                .toLocaleString(locale, "f", hz % 1000 === 0 ? 0 : 1))
+                                + (root.draft.master ? " · " + qsTr("Limiter") : "");
+                        }
+                        color: Theme.inkSoft
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                    }
+                }
+            }
 
-            objectName: "audioNormalisePicker"
-            Layout.preferredWidth: 220
-            takesFocus: false
-            model: [qsTr("No"), qsTr("To a peak"), qsTr("To a loudness")]
-            currentIndex: Math.max(0, kinds.indexOf(root.draft.normalise ?? "off"))
-            onActivated: index => root.set("normalise", kinds[index])
-            Accessible.name: qsTr("Normalise")
-        }
+            ChoiceLabel {
+                text: qsTr("Format")
+            }
+            PopupComboBox {
+                id: formatPicker
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                objectName: "audioFormatPicker"
+                Layout.alignment: Qt.AlignRight
+                popupWidthLimit: Theme.scaled(202)
+                takesFocus: false
+                model: root.formats.map(f => f.label)
+                currentIndex: root.format
+                onActivated: index => root.set("format", root.formats[index].name)
+                Accessible.name: qsTr("Format")
+            }
 
-        ChoiceLabel {
-            visible: root.draft.normalise === "peak"
-            text: qsTr("Peak (dBFS)")
-        }
-        ChoiceStepper {
-            visible: root.draft.normalise === "peak"
-            choice: "peak"
-            decimals: 1
-            least: -20
-            most: 0
-            step: 0.5
-            Accessible.name: qsTr("Peak")
-            ToolTip.text: qsTr("The loudest sample, under full scale")
-        }
+            ChoiceLabel {
+                visible: root.lossy
+                text: qsTr("Quality (%)")
+            }
+            ChoiceStepper {
+                visible: root.lossy
+                choice: "quality"
+                factor: 100
+                step: 10
+                Accessible.name: qsTr("Quality")
+                ToolTip.text: qsTr("Higher sounds closer to the song and makes a larger file")
+            }
 
-        ChoiceLabel {
-            visible: root.draft.normalise === "loudness"
-            text: qsTr("Loudness (LUFS)")
-        }
-        ChoiceStepper {
-            visible: root.draft.normalise === "loudness"
-            choice: "loudness"
-            least: -40
-            most: -5
-            Accessible.name: qsTr("Loudness")
-            ToolTip.text: qsTr("-14 for most streaming services, -23 for broadcast; the peak stays at -1 dBFS at most")
+            ChoiceLabel {
+                text: qsTr("Range")
+            }
+            PopupComboBox {
+                id: rangePicker
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                objectName: "audioRangePicker"
+                Layout.alignment: Qt.AlignRight
+                popupWidthLimit: Theme.scaled(202)
+                takesFocus: false
+                model: root.ranges.map(r => r.label)
+                currentIndex: root.range
+                onActivated: index => root.chooseRange(index)
+                Accessible.name: qsTr("Range")
+            }
+
+            ChoiceLabel {
+                text: qsTr("Sample rate")
+            }
+            PopupComboBox {
+                id: sampleRate
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+
+                objectName: "audioRatePicker"
+                Layout.alignment: Qt.AlignRight
+                popupWidthLimit: Theme.scaled(202)
+                takesFocus: false
+                model: root.rates.map(rate => qsTr("%1 kHz").arg(Number(rate / 1000).toLocaleString(locale, "f", rate % 1000 === 0 ? 0 : 1)))
+                currentIndex: Math.max(0, root.rates.indexOf(root.draft.sampleRate ?? 48000))
+                onActivated: index => root.set("sampleRate", root.rates[index])
+                Accessible.name: qsTr("Sample rate")
+            }
+
+            ChoiceLabel {
+                text: qsTr("Tracks")
+            }
+            Chip {
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                Layout.alignment: Qt.AlignRight
+                objectName: "audioStemsChip"
+                text: qsTr("A file each")
+                on: root.draft.stems === true
+                tip: qsTr("A file for each track heard, named after the song's")
+                onClicked: root.set("stems", !on)
+            }
+
+            ChoiceLabel {
+                text: qsTr("Master")
+            }
+            Chip {
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                Layout.alignment: Qt.AlignRight
+                objectName: "audioMasterChip"
+                text: qsTr("Through the limiter")
+                on: root.draft.master !== false
+                tip: qsTr("The soft limiter every mix goes through as it plays; off, the tracks only summed")
+                onClicked: root.set("master", !on)
+            }
+
+            ChoiceLabel {
+                text: qsTr("Normalise")
+            }
+            PopupComboBox {
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                readonly property var kinds: ["off", "peak", "loudness"]
+
+                objectName: "audioNormalisePicker"
+                Layout.alignment: Qt.AlignRight
+                popupWidthLimit: Theme.scaled(202)
+                takesFocus: false
+                model: [qsTr("No"), qsTr("To a peak"), qsTr("To a loudness")]
+                currentIndex: Math.max(0, kinds.indexOf(root.draft.normalise ?? "off"))
+                onActivated: index => root.set("normalise", kinds[index])
+                Accessible.name: qsTr("Normalise")
+            }
+
+            ChoiceLabel {
+                visible: root.draft.normalise === "peak"
+                text: qsTr("Peak (dBFS)")
+            }
+            ChoiceStepper {
+                visible: root.draft.normalise === "peak"
+                choice: "peak"
+                decimals: 1
+                least: -20
+                most: 0
+                step: 0.5
+                Accessible.name: qsTr("Peak")
+                ToolTip.text: qsTr("The loudest sample, under full scale")
+            }
+
+            ChoiceLabel {
+                visible: root.draft.normalise === "loudness"
+                text: qsTr("Loudness (LUFS)")
+            }
+            ChoiceStepper {
+                visible: root.draft.normalise === "loudness"
+                choice: "loudness"
+                least: -40
+                most: -5
+                Accessible.name: qsTr("Loudness")
+                ToolTip.text: qsTr("-14 for most streaming services, -23 for broadcast; the peak stays at -1 dBFS at most")
+            }
         }
     }
 }

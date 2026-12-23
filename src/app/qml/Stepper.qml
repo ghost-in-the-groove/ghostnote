@@ -8,7 +8,14 @@ import Ghostnote.App
 T.SpinBox {
     id: root
 
-    implicitWidth: 140
+    // Reserve room for both limits so typing a third digit never shifts the ends.
+    implicitWidth: 2 * Theme.control + Math.max(Theme.scaled(40),
+                   Math.ceil(Math.max(bounds.advanceWidth(textFromValue(from, locale)),
+                                      bounds.advanceWidth(textFromValue(to, locale)))) + 12)
+    FontMetrics {
+        id: bounds
+        font: root.font
+    }
     implicitHeight: Theme.control
     leftPadding: Theme.control
     rightPadding: Theme.control

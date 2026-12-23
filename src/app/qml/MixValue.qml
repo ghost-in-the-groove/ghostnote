@@ -66,6 +66,21 @@ AbstractButton {
         visible: root.editing
         anchors.fill: parent
         focusTint: root.tint
+        bottomPadding: 3
+        Loader {
+            active: root.editing
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 2
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 12
+            height: 3
+            sourceComponent: LevelPreview {
+                centred: root.pan
+                field: input
+                previous: root.value
+                tint: root.tint
+            }
+        }
         leftPadding: 1
         rightPadding: 1
         horizontalAlignment: TextInput.AlignHCenter

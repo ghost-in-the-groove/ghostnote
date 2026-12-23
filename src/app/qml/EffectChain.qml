@@ -451,6 +451,8 @@ Item {
             id: addMenu
 
             objectName: "effectAddMenu"
+            previewTitle: root.editor.chain === "track" ? root.trackName : root.editor.chain
+            previewIcon: Icons.tuning
 
             Instantiator {
                 model: root.editor.kinds
@@ -459,6 +461,8 @@ Item {
                     required property var modelData
 
                     text: modelData.name
+                    previewTitle: modelData.name
+                    previewDetail: addMenu.previewTitle
                     onTriggered: root.editor.add(modelData.kind)
                 }
                 onObjectAdded: (index, object) => addMenu.insertItem(index, object)
@@ -481,21 +485,30 @@ Item {
                                         && root.editor.currentBypassed
 
             objectName: "effectCardMenu"
+            previewTitle: root.editor.currentName
+            previewDetail: qsTr("Position %1 of %2").arg(at + 1).arg(root.editor.count)
+            previewIcon: Icons.tuning
 
             AppMenuItem {
                 command: "effects.bypass"
                 text: cardMenu.off ? qsTr("Turn on") : qsTr("Turn off")
+                previewTitle: root.editor.currentName
+                previewDetail: cardMenu.off ? qsTr("On") : qsTr("Bypassed")
                 onTriggered: root.editor.setBypassed(cardMenu.at, !cardMenu.off)
             }
             AppMenuItem {
                 command: "effects.moveEarlier"
                 text: qsTr("Move earlier")
+                previewTitle: root.editor.currentName
+                previewDetail: qsTr("Position %1 of %2").arg(cardMenu.at).arg(root.editor.count)
                 enabled: cardMenu.at > 0
                 onTriggered: root.editor.move(cardMenu.at, cardMenu.at - 1)
             }
             AppMenuItem {
                 command: "effects.moveLater"
                 text: qsTr("Move later")
+                previewTitle: root.editor.currentName
+                previewDetail: qsTr("Position %1 of %2").arg(cardMenu.at + 2).arg(root.editor.count)
                 enabled: cardMenu.at >= 0 && cardMenu.at < root.editor.count - 1
                 onTriggered: root.editor.move(cardMenu.at, cardMenu.at + 1)
             }
@@ -503,6 +516,9 @@ Item {
             AppMenuItem {
                 command: "effects.remove"
                 text: qsTr("Remove")
+                previewTitle: root.editor.currentName
+                previewDetail: text
+                previewIcon: Icons.trash
                 onTriggered: root.editor.remove(cardMenu.at)
             }
         }

@@ -70,7 +70,8 @@ Popup {
     }
 
     objectName: "effectPresetPopup"
-    width: 320
+    width: Theme.scaled(320)
+    margins: 6
     padding: 8
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -114,6 +115,7 @@ Popup {
             id: search
 
             objectName: "presetSearch"
+            visible: !root.saving
             width: parent.width
             placeholderText: root.chainMode ? qsTr("Find a chain preset") : qsTr("Find a preset")
             Accessible.name: placeholderText
@@ -125,12 +127,32 @@ Popup {
             Keys.onReturnPressed: root.choose(list.currentIndex >= 0 ? list.currentIndex : 0)
         }
 
+        PreviewCard {
+            readonly property var preset: root.rows[root.heard]
+            readonly property string origin: root.editor?.openPreset || root.editor?.openName
+                                             || qsTr("Chain presets")
+
+            objectName: "presetPreview"
+            // Keep each row under the pointer when the next preset has tags.
+            height: Theme.scaled(54)
+            width: parent.width
+            visible: root.rows.length > 0 || root.saving
+            title: root.saving ? nameField.text.trim() || qsTr("Name of the preset")
+                   : preset?.title ?? origin
+            detail: root.saving ? tagsField.text.trim() || origin
+                    : preset ? preset.problem || preset.tags || (title !== origin ? origin : "") : ""
+            icon: root.saving ? Icons.save : preset?.usable && (!root.chainMode || preset.fits)
+                  ? Icons.sound : Icons.tuning
+            tint: preset?.problem && !root.saving ? Theme.dangerInk : Theme.accentInk
+        }
+
         ListView {
             id: list
 
             objectName: "presetList"
+            visible: !root.saving
             width: parent.width
-            height: Math.min(contentHeight, 300)
+            height: Math.min(contentHeight, 270, Math.max(75, (root.parent ? root.parent.Window.height : 700) - 275))
             clip: true
             model: root.rows
             keyNavigationEnabled: true
@@ -220,7 +242,7 @@ Popup {
 
         PlainLabel {
             objectName: "presetNoneFound"
-            visible: root.rows.length === 0
+            visible: !root.saving && root.rows.length === 0
             width: parent.width
             wrapMode: Text.Wrap
             text: search.text.length > 0 ? qsTr("No preset has those words.")
@@ -230,7 +252,7 @@ Popup {
         // A chain preset of other effects is heard once chosen.
         PlainLabel {
             objectName: "presetHeardOnceChosen"
-            visible: root.chainMode && root.heard >= 0 && root.heard < root.rows.length
+            visible: !root.saving && root.chainMode && root.heard >= 0 && root.heard < root.rows.length
                      && !root.rows[root.heard].fits
             width: parent.width
             wrapMode: Text.Wrap
@@ -318,7 +340,7 @@ Popup {
                 id: nameField
 
                 objectName: "presetName"
-                width: parent.width
+                width: Math.min(parent.width, Theme.scaled(220))
                 placeholderText: qsTr("Name of the preset")
                 Accessible.name: placeholderText
                 onAccepted: root.saveAs()
@@ -327,7 +349,7 @@ Popup {
                 id: tagsField
 
                 objectName: "presetTags"
-                width: parent.width
+                width: Math.min(parent.width, Theme.scaled(258))
                 placeholderText: qsTr("Tags, separated by commas")
                 Accessible.name: placeholderText
                 onAccepted: root.saveAs()
@@ -337,7 +359,10 @@ Popup {
 
                 TextButton {
                     text: qsTr("Cancel")
-                    onClicked: root.saving = false
+                    onClicked: {
+                        root.saving = false;
+                        search.forceActiveFocus();
+                    }
                 }
                 TextButton {
                     objectName: "presetSaveConfirm"

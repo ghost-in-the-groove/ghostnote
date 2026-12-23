@@ -10,6 +10,9 @@ Fader {
     id: root
 
     required property real stored
+    property bool showTicks: MixerStyle.ticks
+    property bool snapToCentre: MixerStyle.snap
+    property int dragSensitivity: MixerStyle.sensitivity
     property int design: MixerStyle.dial
     property bool example: false
     property bool stacked: false
@@ -18,7 +21,7 @@ Fader {
         if (!example)
             menu.createObject(root, { dial: true }).popup();
     }
-    Accessible.ignored: example
+    Accessible.ignored: example && !enabled
     Keys.onPressed: event => {
         if (!example && event.key === Qt.Key_Menu) {
             root.openMenu();
@@ -72,7 +75,7 @@ Fader {
                 color: root.tint
             }
             Repeater {
-                model: root.linearDial && MixerStyle.ticks ? 5 : 0
+                model: root.linearDial && root.showTicks ? 5 : 0
                 Rectangle {
                     required property int index
                     x: parent.width * index / 4
@@ -99,7 +102,7 @@ Fader {
             }
         }
         Repeater {
-            model: !root.linearDial && MixerStyle.ticks ? 9 : 0
+            model: !root.linearDial && root.showTicks ? 9 : 0
             Item {
                 required property int index
                 anchors.fill: parent
@@ -228,10 +231,10 @@ Fader {
             if (pressed && !cancelled) {
                 const pos = mouse.x - (root.linearDial ? 0 : mouse.y);
                 const fine = (mouse.modifiers & Qt.ShiftModifier) !== 0;
-                const speed = MixerStyle.sensitivity === 0 ? 0.006 : MixerStyle.sensitivity === 2 ? 0.021 : 0.0125;
+                const speed = root.dragSensitivity === 0 ? 0.006 : root.dragSensitivity === 2 ? 0.021 : 0.0125;
                 raw = Math.max(-1, Math.min(1, raw + (pos - start) * speed * (fine ? 0.2 : 1)));
                 start = pos;
-                shown = !fine && MixerStyle.snap && Math.abs(raw) <= 0.03 ? 0 : raw;
+                shown = !fine && root.snapToCentre && Math.abs(raw) <= 0.03 ? 0 : raw;
                 root.preview(shown);
             }
         }

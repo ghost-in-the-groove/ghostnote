@@ -343,7 +343,16 @@ FocusScope {
         rangeFrom: root.mark.from ?? 0
         rangeTo: root.mark.to ?? 0
         rangeColour: root.locked ? Theme.accentInk : "transparent"
-        to: root.shareOf(root.shown)
+        // Preview a valid typed value on the dial only. Keep the editor
+        // and audio untouched until the field accepts it.
+        to: {
+            if (root.field && !root.locked) {
+                const entered = root.editor.parseValue(root.place, root.field.text);
+                if (isFinite(entered))
+                    return root.shareOf(entered);
+            }
+            return root.shareOf(root.shown);
+        }
 
         onDraggingChanged: {
             root.cancelled = false;
@@ -465,16 +474,23 @@ FocusScope {
         active: false
         sourceComponent: AppMenu {
             objectName: "knobMenu"
+            previewTitle: root.parameter.name ?? ""
+            previewDetail: root.valueText
+            previewIcon: Icons.tuning
 
             AppMenuItem {
                 objectName: "knobBack"
                 command: "rig.snapshotBack"
+                previewTitle: root.parameter.name ?? ""
+                previewDetail: qsTr("Back to the rig's value")
                 text: qsTr("Back to the rig's value")
                 onTriggered: root.editor.takeBack(root.rigKnob, root.which)
             }
             AppMenuItem {
                 objectName: "knobGive"
                 command: "rig.snapshotGive"
+                previewTitle: (root.parameter.name ?? "") + " · " + root.valueText
+                previewDetail: qsTr("for the whole rig")
                 text: qsTr("Give it to the whole rig")
                 // A macro's value has no door to the rig.
                 enabled: !root.isRigKnob

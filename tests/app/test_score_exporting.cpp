@@ -34,7 +34,10 @@
 #include <QFileInfo>
 #include <QIODevice>
 #include <QLocale>
+#include <QMetaObject>
 #include <QObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -625,6 +628,69 @@ TEST_CASE("exporting: MIDI as it sounds writes the keyswitches of the instrument
                                                         asked, pitched.performance(),
                                                         pitched.performedPitch(), strungOptions)
                                                         .data));
+}
+
+TEST_CASE("exporting: the audio preview follows the draft without starting an export", "[app]") {
+    SongToEdit song("band.gp");
+    ScoreDocument& score = song.score;
+    REQUIRE(settle([&] { return !score.busy() && score.duration() > 2.0; }));
+    score.clearSelection();
+    AudioController audio([] { return std::make_unique<PlaybackDevice>(); });
+    audio.setDocument(&score);
+    audio.setAudioFormat(QStringLiteral("wav16"));
+    audio.setLoop(0.5, 1.5);
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+
+        ApplicationWindow {
+            id: win
+            width: 800
+            height: 720
+            visible: true
+            required property ScoreDocument document
+            required property AudioController playback
+
+            AudioExportDialog {
+                document: win.document
+                playback: win.playback
+                parent: win.contentItem
+            }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> window(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("playback"), QVariant::fromValue(&audio)}}));
+    REQUIRE(window);
+    auto* dialog = window->findChild<QObject*>(QStringLiteral("audioExportDialog"));
+    REQUIRE(dialog);
+    REQUIRE(QMetaObject::invokeMethod(dialog, "open"));
+    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+    auto* preview = dialog->findChild<QObject*>(QStringLiteral("audioExportPreview"));
+    auto* format = dialog->findChild<QObject*>(QStringLiteral("audioFormatPicker"));
+    auto* range = dialog->findChild<QObject*>(QStringLiteral("audioRangePicker"));
+    REQUIRE(preview);
+    REQUIRE(format);
+    REQUIRE(range);
+    CHECK(preview->property("title").toString().endsWith(QStringLiteral(".wav")));
+    CHECK(preview->property("end").toDouble() == score.duration());
+    REQUIRE(QMetaObject::invokeMethod(format, "activated", Q_ARG(int, 3)));
+    CHECK(preview->property("title").toString().endsWith(QStringLiteral(".flac")));
+    REQUIRE(QMetaObject::invokeMethod(range, "activated", Q_ARG(int, 1)));
+    CHECK(preview->property("start").toDouble() == 0.5);
+    CHECK(preview->property("end").toDouble() == 1.5);
+    CHECK(preview->property("seconds").toInt() == 1);
+    REQUIRE(QMetaObject::invokeMethod(dialog, "reject"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    CHECK(audio.audioFormat() == QStringLiteral("wav16"));
+    CHECK_FALSE(score.audioExporting());
 }
 
 TEST_CASE("exporting: audio is the song as written, through the mixer, rendered on the worker") {

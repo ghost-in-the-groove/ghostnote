@@ -104,8 +104,8 @@ AppDialog {
                                 id: optionName
                                 text: option.modelData.name || option.modelData.id
                             }
-                            Picker {
-                                Layout.fillWidth: true
+                            PopupComboBox {
+                                popupWidthLimit: Math.min(Theme.scaled(240), root.availableWidth - 20)
                                 enabled: !root.controller.busy
                                 Accessible.name: optionName.text
                                 model: option.choices.map(item => item.name || item.value)
@@ -170,7 +170,7 @@ AppDialog {
                                 color: Theme.ink
                                 wrapMode: Text.Wrap
                             }
-                            Picker {
+                            PopupComboBox {
                                 Accessible.name: permission.modelData.label
                                 model: [qsTr("Allow"), qsTr("Ask")]
                                 currentIndex: root.controller.askTools.includes(permission.modelData.tool) ? 1 : 0

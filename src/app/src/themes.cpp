@@ -517,8 +517,11 @@ void Themes::setDarkThemePage(const QString& id) {
 QVariantList Themes::pages() {
     QVariantList list;
     for (const PageStyle& page : pageStyles()) {
-        list.append(
-            QVariantMap{{QStringLiteral("id"), page.id}, {QStringLiteral("name"), name(page)}});
+        const auto& c = page.colours;
+        list.append(QVariantMap{
+            {QStringLiteral("id"), page.id},
+            {QStringLiteral("name"), name(page)},
+            {QStringLiteral("samples"), QVariantList{c.paper, c.staff, c.ink, c.accent}}});
     }
     return list;
 }
@@ -584,8 +587,11 @@ QVariantList Themes::listed(bool dark) {
     QVariantList list;
     for (const Theme& theme : all()) {
         if (theme.dark == dark) {
+            const auto& c = theme.colours;
             list.append(QVariantMap{{QStringLiteral("id"), theme.id},
-                                    {QStringLiteral("name"), name(theme)}});
+                                    {QStringLiteral("name"), name(theme)},
+                                    {QStringLiteral("samples"),
+                                     QVariantList{c.desk, c.surface, c.line, c.accent, c.ink}}});
         }
     }
     return list;

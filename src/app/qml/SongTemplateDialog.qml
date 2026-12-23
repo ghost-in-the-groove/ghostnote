@@ -253,7 +253,7 @@ AppDialog {
             ListView {
                 id: templateList
 
-                Layout.preferredWidth: 270
+                Layout.preferredWidth: Math.min(Theme.scaled(244), root.availableWidth * 0.39)
                 Layout.fillHeight: true
                 clip: true
                 spacing: 4
@@ -393,7 +393,7 @@ AppDialog {
 
                     PlainLabel {
                         Layout.fillWidth: true
-                        text: root.summary.name ?? ""
+                        text: root.renaming ? renameField.text : root.summary.name ?? ""
                         font.pixelSize: Theme.fontTitle
                         font.weight: Font.DemiBold
                         color: Theme.ink
@@ -409,41 +409,77 @@ AppDialog {
                         wrapMode: Text.Wrap
                     }
 
-                    PlainLabel {
-                        Layout.fillWidth: true
-                        text: qsTr("Key: %1 · Time: %2 · Tempo: %3 BPM · %4 measures")
-                                  .arg(root.summary.keySignature ?? "C")
-                                  .arg(root.summary.timeSignature ?? "4/4")
-                                  .arg(root.summary.tempoBpm ?? 120)
-                                  .arg(root.summary.measureCount ?? 1)
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.ink
-                        wrapMode: Text.Wrap
-                    }
+                    Rectangle {
+                        id: templatePreview
+                        objectName: "templatePreview"
 
-                    PlainLabel {
-                        Layout.fillWidth: true
-                        text: qsTr("Ensemble: %1")
-                                  .arg((root.summary.trackNames && root.summary.trackNames.length > 0)
-                                           ? root.summary.trackNames.join(", ")
-                                           : qsTr("No tracks"))
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                        wrapMode: Text.Wrap
-                    }
+                        readonly property var parts: root.summary.sections ?? []
+                        readonly property int measures: root.summary.measureCount ?? 0
 
-                    PlainLabel {
                         Layout.fillWidth: true
-                        visible: Boolean(root.summary.sections && root.summary.sections.length > 0)
-                        text: {
-                            if (!root.summary.sections)
-                                return "";
-                            return qsTr("Sections: %1")
-                                .arg(root.summary.sections.map(s => s.name + " (" + s.measureCount + ")").join(", "));
+                        implicitHeight: summaryColumn.implicitHeight + 20
+                        radius: Theme.radiusCard
+                        color: Theme.hover
+
+                        ColumnLayout {
+                            id: summaryColumn
+
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 8
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: [root.summary.keySignature, root.summary.timeSignature,
+                                       qsTr("%1 BPM").arg(root.summary.tempoBpm),
+                                       qsTr("%1 measures").arg(templatePreview.measures)].join("  ·  ")
+                                color: Theme.accentInk
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
+                            }
+
+                            // One strip per section, proportional to its actual length.
+                            Row {
+                                id: sections
+                                Layout.fillWidth: true
+                                spacing: 2
+                                visible: templatePreview.parts.length > 0
+                                clip: true
+
+                                Repeater {
+                                    model: templatePreview.parts
+                                    Rectangle {
+                                        required property var modelData
+                                        required property int index
+
+                                        width: Math.max(0, sections.width - (templatePreview.parts.length - 1) * 2)
+                                               * modelData.measureCount / Math.max(1, templatePreview.measures)
+                                        height: Theme.scaled(10)
+                                        radius: 2
+                                        color: Qt.alpha(Theme.accentInk, index % 2 ? 0.42 : 0.84)
+                                    }
+                                }
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                visible: templatePreview.parts.length > 0
+                                text: qsTr("Sections: %1").arg(templatePreview.parts.map(
+                                          s => s.name + " (" + s.measureCount + ")").join(", "))
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                                wrapMode: Text.Wrap
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: (root.summary.trackNames ?? []).join(", ") || qsTr("No tracks")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.ink
+                                wrapMode: Text.Wrap
+                            }
                         }
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                        wrapMode: Text.Wrap
                     }
 
                     PlainLabel {
@@ -558,6 +594,7 @@ AppDialog {
                         Field {
                             id: renameField
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(174)
                             Accessible.name: qsTr("New template name")
                             placeholderText: qsTr("New template name")
                             onAccepted: {

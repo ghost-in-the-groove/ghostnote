@@ -137,6 +137,12 @@ struct PopupFixture {
                     document: win.document
                     editor: win.editor
                 }
+                WordsPopup {
+                    objectName: "previewWords"
+                    canExplore: true
+                    current: "Am"
+                    offered: ["Dm", "C7"]
+                }
             }
         )",
                           QUrl());
@@ -171,6 +177,56 @@ struct PopupFixture {
 };
 
 } // namespace
+
+TEST_CASE("Measure and word previews follow edits without applying drafts",
+          "[app][measure_popup]") {
+    PopupFixture fx;
+    auto* sample = fx.item(QStringLiteral("measurePreview"));
+    REQUIRE(sample != nullptr);
+    auto& doc = fx.document;
+    CHECK(sample->property("numerator").toInt() == doc.caretTimeNumerator());
+    CHECK(sample->property("denominator").toInt() == doc.caretTimeDenominator());
+    doc.setTimeSignatureFrom(doc.caretMeasure(), 6, 8);
+    REQUIRE(settle([&] {
+        return sample->property("numerator").toInt() == 6 &&
+               sample->property("denominator").toInt() == 8;
+    }));
+    for (const auto& name : {QStringLiteral("beatsInMeasure"), QStringLiteral("beatUnit")}) {
+        const auto* picker = fx.item(name);
+        REQUIRE(picker != nullptr);
+        CHECK(picker->width() > 0);
+        CHECK(picker->width() <= 100);
+    }
+
+    auto* section = fx.item(QStringLiteral("sectionField"));
+    REQUIRE(section != nullptr);
+    const auto original = doc.caretSection();
+    const auto draft = QStringLiteral("New section");
+    REQUIRE(section->setProperty("text", draft));
+    CHECK(sample->property("section").toString() == draft);
+    CHECK(doc.caretSection() == original);
+
+    auto* words = fx.window->findChild<QObject*>(QStringLiteral("previewWords"));
+    REQUIRE(words != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(words, "open"));
+    REQUIRE(settle([&] { return words->property("opened").toBool(); }));
+    auto* content = qvariant_cast<QQuickItem*>(words->property("contentItem"));
+    auto* field = findItem(content, QStringLiteral("wordsField"));
+    auto* preview = findItem(content, QStringLiteral("wordsPreview"));
+    REQUIRE(field != nullptr);
+    REQUIRE(preview != nullptr);
+    REQUIRE(field->setProperty("text", QStringLiteral("G7")));
+    CHECK(preview->property("text").toString() == QStringLiteral("G7"));
+    REQUIRE(words->setProperty("pointed", 1));
+    CHECK(preview->property("text").toString() == QStringLiteral("C7"));
+    CHECK(field->property("text").toString() == QStringLiteral("G7"));
+    REQUIRE(words->setProperty("pointed", -1));
+    CHECK(preview->property("text").toString() == QStringLiteral("G7"));
+    CHECK(words->property("current").toString() == QStringLiteral("Am"));
+    REQUIRE(QMetaObject::invokeMethod(words, "close"));
+    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(capturedWarnings().isEmpty());
+}
 
 TEST_CASE("SE-19 MeasurePopup: groups settings separately from structure with icons, scope and "
           "accessible controls",

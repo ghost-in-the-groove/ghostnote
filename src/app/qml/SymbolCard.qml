@@ -111,7 +111,25 @@ Sheet {
             }
         }
 
+        MeasureSample {
+            Layout.fillWidth: true
+            visible: !root.parent || root.parent.height >= Theme.scaled(260)
+            numerator: signatures.proposedNumerator
+            denominator: signatures.proposedDenominator
+            fifths: signatures.proposedFifths
+            clef: clefPicker.popup.visible && clefPicker.highlightedIndex >= 0
+                  ? clefPicker.highlightedIndex : root.clef
+            bpm: tempoField.value
+            beatSymbol: root.beatSymbol
+            section: sectionField.text
+            detail: root.kind === "key" ? signatures.proposedKey : qsTr("Measure %1").arg(root.measure + 1)
+            pending: numerator !== signatures.numerator || denominator !== signatures.denominator
+                     || signatures.minor !== signatures.proposedMinor
+                     || fifths !== signatures.fifths || clef !== root.clef || section !== root.section
+        }
+
         SignatureFields {
+            id: signatures
             Layout.fillWidth: true
             visible: root.kind === "time" || root.kind === "key"
             showTime: root.kind === "time"
@@ -127,8 +145,9 @@ Sheet {
                                                                              minor)
         }
 
-        Picker {
-            Layout.fillWidth: true
+        PopupComboBox {
+            id: clefPicker
+            Layout.alignment: Qt.AlignRight
             visible: root.kind === "clef"
             takesFocus: false
             model: [qsTr("Treble"), qsTr("Bass"), qsTr("Alto"), qsTr("Tenor")]
@@ -152,8 +171,9 @@ Sheet {
                 color: Theme.inkSoft
             }
             Stepper {
+                id: tempoField
                 objectName: "symbolTempo"
-                Layout.fillWidth: true
+                Layout.preferredWidth: Theme.scaled(108)
                 from: 10
                 to: 999
                 value: root.tempo.bpm ?? 120
@@ -186,6 +206,8 @@ Sheet {
 
             objectName: "symbolSection"
             Layout.fillWidth: true
+            Layout.maximumWidth: Theme.scaled(172)
+            Layout.alignment: Qt.AlignRight
             visible: root.kind === "section"
             text: root.section
             placeholderText: qsTr("Intro, Verse, Chorus…")

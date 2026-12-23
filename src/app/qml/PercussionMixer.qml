@@ -119,20 +119,34 @@ ListView {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: preview
         property var group: null
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
-        width: Math.min(410, parent ? parent.width - 24 : 410)
+        width: Math.min(Theme.scaled(370), parent ? parent.width - 24 : 370)
         title: qsTr("Extract percussion")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        contentItem: PlainLabel {
-            wrapMode: Text.WordWrap
-            text: preview.group ? qsTr("Move %1 hits from %2 measures to a new %3 track? Voices %4. Shared effects will run on each track separately. You can undo this in one step.")
-                     .arg(preview.group.hits).arg(preview.group.measures).arg(preview.group.name).arg(preview.group.voices) : ""
+        contentItem: ColumnLayout {
+            spacing: 10
+            PreviewCard {
+                Layout.fillWidth: true
+                icon: Icons.trackList
+                title: preview.group ? qsTr("New track · %1").arg(preview.group.name) : ""
+                detail: preview.group ? qsTr("%1 hits · %2 measures · Voices %3")
+                                        .arg(preview.group.hits).arg(preview.group.measures)
+                                        .arg(preview.group.voices) : ""
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Shared effects will run on each track separately.")
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
+            }
         }
+        onOpened: standardButton(Dialog.Ok).text = qsTr("Extract")
         onAccepted: root.editor.extract(group.group)
         Connections {
             target: root.editor

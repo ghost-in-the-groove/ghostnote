@@ -38,14 +38,18 @@ AppDialog {
 
     contentItem: ColumnLayout {
         spacing: 12
-        Label {
-            color: Theme.ink
-            text: qsTr("Section span: measures %1–%2").arg(root.passage.first ?? 0)
-                                                       .arg(root.passage.last ?? 0)
+        MeasureStrip {
+            Layout.fillWidth: true
+            first: root.passage.first ?? 1
+            count: (root.passage.last ?? first) - first + 1
+            marked: count
+            caption: qsTr("Measures %1–%2").arg(first).arg(first + count - 1)
+                     + (nameField.text.trim() ? "  ·  " + nameField.text.trim() : "")
         }
         Field {
             id: nameField
             Layout.fillWidth: true
+            Layout.maximumWidth: Theme.scaled(264)
             Accessible.name: root.title
             placeholderText: qsTr("Intro, Verse, Chorus…")
             onAccepted: {

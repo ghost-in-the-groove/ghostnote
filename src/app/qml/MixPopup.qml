@@ -37,6 +37,7 @@ Sheet {
         property bool centred: false
         /// What the document says of it at the caret's beat.
         readonly property var at: root.mix[parameter] ?? ({})
+        readonly property real shown: fader.value
         readonly property bool here: at.here === true
 
         Layout.fillWidth: true
@@ -95,7 +96,7 @@ Sheet {
         }
     }
 
-    width: 380
+    width: Theme.scaled(380)
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
@@ -135,12 +136,72 @@ Sheet {
             }
         }
 
+        // A single stereo image. Position shows the pan, height the
+        // volume. The outline stays at the stored settings during a drag.
+        Rectangle {
+            visible: root.room
+            Layout.fillWidth: true
+            implicitHeight: Theme.scaled(52)
+            radius: Theme.radiusSmall
+            color: Theme.bar
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 10
+                PlainLabel {
+                    text: qsTr("L", "left channel")
+                    color: Theme.inkSoft
+                    font.pixelSize: Theme.fontSmall
+                }
+                Item {
+                    id: stereoImage
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Repeater {
+                        model: 17
+                        Rectangle {
+                            required property int index
+                            width: 1
+                            x: index * (stereoImage.width - 1) / 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: index === 8 ? stereoImage.height : index % 4 === 0 ? 14 : 6
+                            color: index === 8 ? Theme.faint : Theme.line
+                        }
+                    }
+                    Repeater {
+                        model: 2
+                        Rectangle {
+                            required property int index
+                            readonly property real pan: index ? panLine.shown : panLine.at.value ?? 0
+                            readonly property real level: index ? volumeLine.shown : volumeLine.at.value ?? 0
+                            width: 12
+                            height: 3 + level * (stereoImage.height - 3)
+                            radius: 4
+                            x: (pan + 1) / 2 * (stereoImage.width - width)
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: index ? root.hue : "transparent"
+                            border.color: index ? root.hue : Theme.inkSoft
+                        }
+                    }
+                }
+                PlainLabel {
+                    text: qsTr("R", "right channel")
+                    color: Theme.inkSoft
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+        }
+
         MixLine {
+            id: volumeLine
             parameter: "volume"
             name: qsTr("Volume")
             removeTip: qsTr("Remove the volume change")
         }
         MixLine {
+            id: panLine
             parameter: "pan"
             name: qsTr("Pan")
             removeTip: qsTr("Remove the pan change")

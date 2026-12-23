@@ -62,12 +62,12 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: assignment
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
-        width: Math.min(420, parent ? parent.width - 24 : 420)
+        width: Math.min(Theme.scaled(352), parent ? parent.width - 24 : 352)
         title: qsTr("Assign source…")
         standardButtons: Dialog.Ok | Dialog.Cancel
         readonly property var targets: root.editor.strokes.filter(row => row.code > 0)
@@ -87,22 +87,44 @@ ColumnLayout {
         }
         contentItem: ColumnLayout {
             spacing: 8
-            Basic.ComboBox {
-                id: slot
+            PreviewCard {
+                readonly property var target: assignment.targets[destination.currentIndex]
+                readonly property var source: root.editor.sources[slot.currentIndex]
+
                 Layout.fillWidth: true
+                icon: Icons.sound
+                title: target ? target.name : qsTr("Stroke or number")
+                detail: source && target ? qsTr("%1 → %2 · MIDI %3").arg(source.code).arg(target.code)
+                                                                       .arg(target.midi) : ""
+            }
+            PlainLabel {
+                text: qsTr("Source kit")
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontSmall
+            }
+            PopupComboBox {
+                id: slot
+                popupWidthLimit: assignment.availableWidth
                 model: root.editor.sources
                 textRole: "title"
                 Accessible.name: qsTr("Source kit")
                 onActivated: assignment.selectTarget()
             }
-            Basic.ComboBox {
+            PlainLabel {
+                text: qsTr("Stroke or number")
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontSmall
+            }
+            PopupComboBox {
                 id: destination
-                Layout.fillWidth: true
+                popupWidthLimit: assignment.availableWidth
                 model: assignment.targets.map(row => row.code + " · " + row.name)
                 Accessible.name: qsTr("Stroke or number")
             }
             PlainLabel {
                 Layout.fillWidth: true
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
                 text: qsTr("Applies to this source throughout the track. The original MIDI number is kept.")
                 wrapMode: Text.WordWrap
             }

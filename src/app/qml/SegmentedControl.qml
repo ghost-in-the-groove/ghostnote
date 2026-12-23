@@ -22,6 +22,7 @@ Rectangle {
                                          ? repeater.itemAt(currentIndex) : null
 
     signal activated(int index)
+    signal previewed(int index)
 
     implicitWidth: row.implicitWidth + 4
     implicitHeight: Theme.control
@@ -90,6 +91,7 @@ Rectangle {
                 // it was.
                 enabled: choosable
                 activeFocusOnTab: true
+                onActiveFocusChanged: root.previewed(activeFocus ? index : -1)
                 Keys.onSpacePressed: choose()
                 Keys.onReturnPressed: choose()
                 Keys.onEnterPressed: choose()
@@ -154,6 +156,7 @@ Rectangle {
                     enabled: choice.choosable && root.enabled
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    onContainsMouseChanged: root.previewed(containsMouse ? choice.index : -1)
                     onClicked: choice.choose()
                 }
             }

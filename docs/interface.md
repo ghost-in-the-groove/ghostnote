@@ -285,6 +285,24 @@ Figures that change (time, measure, tempo, zoom, cents) use tabular numerals
 and sit in a cell as wide as their widest value (`Readout.qml`), so that a
 change never moves what is beside them.
 
+## Previewing an edit
+
+- A right-click on the song timeline opens four views and the settings for
+  labels, height and played colour. Hover or move the keyboard focus to try a
+  view on the actual timeline. Activate a control to keep its setting.
+- A menu can show the affected item, a proposed value or a colour sample in
+  a fixed strip below its commands. The strip stays outside the scrolling list.
+  Informational notices and navigation need no extra confirmation.
+- Double-click a score note to see its pitch, duration and velocity. The small
+  roll compares the original note with the proposed change. Moving focus or
+  closing the sheet leaves the selection and undo history alone.
+- Show a draft in the same window as its controls. Use the actual selection,
+  measures, tracks or export range when available. Label an illustrative
+  timing pattern as an example. Keep the system's native file and folder dialogs.
+- Size a choice by the value it displays and allow the list to open wider.
+  Keep both ends of a number control still while typing. Reserve wide fields
+  for free text, search terms and paths.
+
 ## Tool tips
 
 See [window command names](command-labels.md) for action names, scope and

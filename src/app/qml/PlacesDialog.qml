@@ -41,8 +41,9 @@ AppDialog {
             required property string modelData
             required property int index
 
-            width: ListView.view.width
-            implicitHeight: label.implicitHeight + (root.choosable ? 12 : 0)
+            readonly property bool highlighted: root.choosable && (hover.hovered || activeFocus)
+            width: ListView.view.width - 12
+            implicitHeight: label.implicitHeight + (root.choosable ? 16 : 0)
             activeFocusOnTab: root.choosable
             Keys.onSpacePressed: root.chosen(row.index)
             Keys.onReturnPressed: root.chosen(row.index)
@@ -52,7 +53,7 @@ AppDialog {
                     ListView.view.positionViewAtIndex(index, ListView.Contain);
             }
             Accessible.role: root.choosable ? Accessible.Button : Accessible.StaticText
-            Accessible.name: modelData
+            Accessible.name: root.choosable ? qsTr("Go to %1").arg(modelData) : modelData
 
             HoverHandler {
                 id: hover
@@ -70,17 +71,37 @@ AppDialog {
                 anchors.fill: parent
                 visible: root.choosable
                 radius: Theme.radiusSmall
-                color: hover.hovered ? Theme.hover : "transparent"
+                color: row.highlighted ? Theme.accentWash : "transparent"
                 border.width: row.activeFocus ? 2 : 0
                 border.color: Theme.accentInk
             }
 
+            Icon {
+                id: arrow
+
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                visible: root.choosable
+                path: Icons.chevronRight
+                color: row.highlighted ? Theme.accentInk : Theme.inkSoft
+            }
+            Label {
+                id: destination
+
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: arrow.left
+                visible: row.highlighted
+                text: qsTr("Go to")
+                font.pixelSize: Theme.fontSmall
+                color: Theme.accentInk
+            }
             PlainLabel {
                 id: label
 
                 anchors.verticalCenter: parent.verticalCenter
                 x: root.choosable ? 8 : 0
-                width: parent.width - (root.choosable ? 16 : 0)
+                width: parent.width - (root.choosable ? 24 + arrow.width + destination.implicitWidth : 0)
                 text: root.choosable ? row.modelData : "• " + row.modelData
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontBody

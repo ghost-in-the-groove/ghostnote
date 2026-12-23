@@ -672,7 +672,20 @@ AppDialog {
     readonly property int rowHeight: Theme.scaled(compact ? 34 : height < 780 ? 36 : 38)
     property string helpTitle: ""
     property string helpBody: ""
+
+    // The inspector follows the highlighted choice, including keyboard focus.
+    // The actual setting still changes only in its control's activation handler.
+    property var candidate: null
+
+    function previewChoice(control: Item, proposing: bool) {
+        if (proposing)
+            candidate = control;
+        else if (candidate === control)
+            candidate = null;
+    }
+
     onCurrentCategoryChanged: {
+        candidate = null;
         helpTitle = "";
         helpBody = "";
     }
@@ -700,6 +713,7 @@ AppDialog {
     }
 
     onClosed: {
+        candidate = null;
         helpTitle = "";
         helpBody = "";
         pendingFocusPrefId = "";
@@ -725,8 +739,38 @@ AppDialog {
         }
     }
 
+    component PreferencePicker: PopupComboBox {
+        id: picker
+
+        readonly property string before: currentText
+        readonly property int proposedIndex: popup.visible ? highlightedIndex : -1
+        readonly property string after: proposedIndex >= 0 ? textAt(proposedIndex) : ""
+        readonly property bool proposing: visible && enabled && after.length > 0 && after !== before
+        onProposingChanged: root.previewChoice(picker, proposing)
+    }
+
+    component PreferenceSegments: SegmentedControl {
+        id: segments
+
+        sidePadding: Theme.scaled(8)
+        property int proposedIndex: -1
+        readonly property string before: labels[currentIndex] ?? ""
+        readonly property string after: labels[proposedIndex] ?? ""
+        readonly property bool proposing: visible && enabled && after.length > 0 && after !== before
+        onPreviewed: index => proposedIndex = index
+        onProposingChanged: root.previewChoice(segments, proposing)
+    }
+
     component PreferenceSwitch: AbstractButton {
         id: toggle
+        hoverEnabled: true
+        property int proposedIndex: -1
+        readonly property string before: currentIndex ? qsTr("On") : qsTr("Off")
+        readonly property string after: proposedIndex ? qsTr("On") : qsTr("Off")
+        readonly property bool inspecting: visible && enabled && (hovered || visualFocus)
+        readonly property bool proposing: inspecting && proposedIndex >= 0 && proposedIndex !== currentIndex
+        onInspectingChanged: proposedIndex = inspecting ? 1 - currentIndex : -1
+        onProposingChanged: root.previewChoice(toggle, proposing)
         required property int currentIndex
         signal activated(int index)
         implicitWidth: Theme.scaled(38)
@@ -870,7 +914,14 @@ AppDialog {
                         spacing: 6
                     }
                     IconButton {
+                        id: reset
+
                         objectName: "prefReset-" + prefRow.prefId
+                        readonly property string before: prefRow.valueText
+                        readonly property string after: qsTr("Default")
+                        readonly property int proposedIndex: -1
+                        readonly property bool proposing: visible && enabled && (hovered || visualFocus)
+                        onProposingChanged: root.previewChoice(reset, proposing)
                         visible: prefRow.showReset && !prefRow.isDefault
                         iconPath: Icons.undo
                         tip: qsTr("Reset %1").arg(prefRow.title)
@@ -1109,7 +1160,7 @@ AppDialog {
                 color: Theme.ink
                 elide: Text.ElideRight
             }
-            SegmentedControl {
+            PreferenceSegments {
                 visible: !root.searching
                 objectName: "preferencesDensity"
                 labels: [qsTr("Comfortable"), qsTr("Compact")]
@@ -1501,12 +1552,53 @@ AppDialog {
                 anchors.margins: 8
                 spacing: 10
 
+                Row {
+                    id: swatches
+
+                    // Use the palette assigned to the candidate theme, without applying it.
+                    readonly property var samples: {
+                        if (!root.candidate)
+                            return [];
+                        const index = root.candidate.proposedIndex;
+                        const control = root.candidate.objectName;
+                        let theme = "";
+                        if (control === "prefControl-lightTheme")
+                            theme = Themes.lightThemes[index]?.id;
+                        else if (control === "prefControl-darkTheme")
+                            theme = Themes.darkThemes[index]?.id;
+                        else if (control === "prefControl-appearance" && index > 0)
+                            theme = index === 1 ? Themes.lightTheme : Themes.darkTheme;
+                        if (!theme)
+                            return [];
+                        const palettes = Themes.palettesFor(theme);
+                        const selected = palettes.find(one => one.id === Themes.paletteChoices[theme]) ?? palettes[0];
+                        return selected?.samples ?? [];
+                    }
+                    visible: samples.length > 0
+                    spacing: 2
+                    Repeater {
+                        model: swatches.samples
+                        delegate: Rectangle {
+                            required property var modelData
+
+                            width: Theme.scaled(10)
+                            height: Theme.control
+                            radius: 2
+                            color: modelData
+                        }
+                    }
+                }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     spacing: 2
                     PlainLabel {
+                        objectName: "preferencePreview"
                         Layout.fillWidth: true
-                        text: root.helpTitle || qsTr("Changes apply immediately")
+                        Layout.minimumWidth: 0
+                        text: root.candidate ? (root.candidate.before ? root.candidate.before + " → " : "")
+                                                    + root.candidate.after
+                            : root.helpTitle || qsTr("Changes apply immediately")
                         font.weight: Font.DemiBold
                         font.pixelSize: Theme.fontBody
                         color: Theme.accentInk
@@ -1515,17 +1607,17 @@ AppDialog {
                     Label {
                         objectName: "preferencesContextHelp"
                         Layout.fillWidth: true
-                        visible: root.helpBody.length > 0
-                        text: root.helpBody
+                        visible: text.length > 0
+                        text: root.candidate && root.helpTitle ? root.helpTitle : root.helpBody
                         color: Theme.inkSoft
                         font.pixelSize: Theme.fontSmall
                         wrapMode: Text.Wrap
                     }
                     Label {
-                        visible: !root.helpBody
+                        visible: !root.helpBody && !root.candidate
                         objectName: "preferencesInspectorNote"
                         Layout.fillWidth: true
-                        text: qsTr("Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.")
+                        text: qsTr("Song and Track settings are in View. Paper settings are in Layout.")
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                         wrapMode: Text.Wrap
@@ -1621,7 +1713,7 @@ AppDialog {
 
         ColumnLayout {
             spacing: 6
-            SegmentedControl {
+            PreferenceSegments {
                 objectName: "appearanceTabs"
                 labels: [qsTr("Theme and colour"), qsTr("Interface"), qsTr("Mixer")]
                 currentIndex: root.appearanceTab
@@ -1641,7 +1733,7 @@ AppDialog {
                     isDefault: Themes.appearance === "system"
                     onResetRequested: Themes.appearance = "system"
 
-                    SegmentedControl {
+                    PreferenceSegments {
                         objectName: "prefControl-appearance"
                         labels: root.appearances.map(entry => entry.label)
                         currentIndex: Math.max(0, root.appearances.findIndex(entry => entry.id === Themes.appearance))
@@ -1667,9 +1759,9 @@ AppDialog {
                         isDefault: Themes.lightTheme === root.defaultLightTheme
                         onResetRequested: Themes.lightTheme = root.defaultLightTheme
 
-                        Picker {
+                        PreferencePicker {
                             objectName: "prefControl-lightTheme"
-                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                             takesFocus: false
                             model: Themes.lightThemes.map(entry => entry.name)
                             currentIndex: Math.max(0, Themes.lightThemes.findIndex(entry => entry.id === Themes.lightTheme))
@@ -1684,9 +1776,9 @@ AppDialog {
                         isDefault: Themes.darkTheme === root.defaultDarkTheme
                         onResetRequested: Themes.darkTheme = root.defaultDarkTheme
 
-                        Picker {
+                        PreferencePicker {
                             objectName: "prefControl-darkTheme"
-                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                             takesFocus: false
                             model: Themes.darkThemes.map(entry => entry.name)
                             currentIndex: Math.max(0, Themes.darkThemes.findIndex(entry => entry.id === Themes.darkTheme))
@@ -1707,9 +1799,9 @@ AppDialog {
                         isDefault: Themes.lightThemePage.length === 0
                         onResetRequested: Themes.lightThemePage = ""
 
-                        Picker {
+                        PreferencePicker {
                             objectName: "prefControl-lightThemePage"
-                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                             takesFocus: false
                             model: root.pageChoices.map(entry => entry.name)
                             currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.lightThemePage))
@@ -1724,9 +1816,9 @@ AppDialog {
                         isDefault: Themes.darkThemePage.length === 0
                         onResetRequested: Themes.darkThemePage = ""
 
-                        Picker {
+                        PreferencePicker {
                             objectName: "prefControl-darkThemePage"
-                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                             takesFocus: false
                             model: root.pageChoices.map(entry => entry.name)
                             currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.darkThemePage))
@@ -1850,7 +1942,7 @@ AppDialog {
                 }
                 CategoryNote {
                     objectName: "appearanceScopeNote"
-                    text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.")
+                    text: qsTr("For this song, use Layout settings for paper and View ▸ Track for track colours.")
                 }
             }
             ColumnLayout {
@@ -1867,7 +1959,7 @@ AppDialog {
                     isDefault: root.windowSettings.interfaceScale === 100
                     onResetRequested: root.windowSettings.interfaceScale = 100
 
-                    SegmentedControl {
+                    PreferenceSegments {
                         objectName: "prefControl-interfaceScale"
                         labels: root.scalePercents.map(value => value + " %")
                         currentIndex: Math.max(0, root.scalePercents.indexOf(root.windowSettings.interfaceScale))
@@ -1894,7 +1986,7 @@ AppDialog {
                         isDefault: MixerStyle.dial === 0
                         onResetRequested: MixerStyle.dial = 0
 
-                        SegmentedControl {
+                        PreferenceSegments {
                             objectName: "prefControl-mixerDial"
                             labels: MixerStyle.dials
                             currentIndex: MixerStyle.dial
@@ -1908,7 +2000,7 @@ AppDialog {
                         isDefault: MixerStyle.meter === 0
                         onResetRequested: MixerStyle.meter = 0
 
-                        SegmentedControl {
+                        PreferenceSegments {
                             objectName: "prefControl-mixerMeter"
                             labels: MixerStyle.meters
                             currentIndex: MixerStyle.meter
@@ -1922,7 +2014,7 @@ AppDialog {
                         isDefault: MixerStyle.stereo
                         onResetRequested: MixerStyle.stereo = true
 
-                        SegmentedControl {
+                        PreferenceSegments {
                             objectName: "prefControl-mixerStereo"
                             labels: MixerStyle.channels
                             currentIndex: MixerStyle.stereo ? 1 : 0
@@ -1964,9 +2056,9 @@ AppDialog {
                 isDefault: root.windowSettings.secondDigit === 700
                 onResetRequested: root.windowSettings.secondDigit = 700
 
-                Picker {
+                PreferencePicker {
                     objectName: "prefControl-secondDigit"
-                    Layout.preferredWidth: Theme.scaled(220)
+                    popupWidthLimit: Theme.scaled(188)
                     takesFocus: false
                     model: root.secondDigitChoices.map(choice => choice.label)
                     currentIndex: Math.max(0, root.secondDigitChoices.findIndex(
@@ -1986,7 +2078,7 @@ AppDialog {
                             root.document.insertMode = false;
                     }
 
-                    SegmentedControl {
+                    PreferenceSegments {
                         objectName: "prefControl-insertMode"
                         enabled: root.hasOpenScore
                         labels: [qsTr("Replace"), qsTr("Insert")]
@@ -2069,9 +2161,9 @@ AppDialog {
                 isDefault: KeyMap.preset === "ghostnote"
                 onResetRequested: KeyMap.preset = "ghostnote"
 
-                Picker {
+                PreferencePicker {
                     objectName: "prefControl-keyPreset"
-                    Layout.preferredWidth: Theme.scaled(180)
+                    popupWidthLimit: Theme.scaled(180)
                     takesFocus: false
                     model: keyPresets.map(id => KeyMap.presetLabel(id))
                     currentIndex: Math.max(0, keyPresets.indexOf(KeyMap.preset))
@@ -2117,6 +2209,7 @@ AppDialog {
 
                         objectName: "prefControl-mouseGestures"
                         Layout.fillWidth: true
+                        Layout.maximumWidth: Theme.scaled(320)
                         placeholderText: qsTr("Filter gestures (e.g. wheel, right-click, piano roll)…")
                         Accessible.name: qsTr("Filter mouse gestures")
                         text: gestureFilter
@@ -2230,9 +2323,9 @@ AppDialog {
                     isDefault: root.windowSettings.scoreStyle === "Bravura"
                     onResetRequested: root.windowSettings.scoreStyle = "Bravura"
 
-                    Picker {
+                    PreferencePicker {
                         objectName: "prefControl-scoreStyle"
-                        Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                        popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                         takesFocus: false
                         model: root.scoreStyles.map(entry => entry.name)
                         currentIndex: root.scoreStyles.findIndex(entry => entry.id === root.windowSettings.scoreStyle)
@@ -2247,9 +2340,9 @@ AppDialog {
                     isDefault: root.windowSettings.staffStroke === "auto"
                     onResetRequested: root.windowSettings.staffStroke = "auto"
 
-                    Picker {
+                    PreferencePicker {
                         objectName: "prefControl-staffStroke"
-                        Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                        popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                         takesFocus: false
                         model: root.staffStrokes.map(entry => entry.name)
                         currentIndex: root.staffStrokes.findIndex(entry => entry.id === root.windowSettings.staffStroke)
@@ -2268,7 +2361,7 @@ AppDialog {
                 isDefault: !root.windowSettings.continuous
                 onResetRequested: root.windowSettings.continuous = false
 
-                SegmentedControl {
+                PreferenceSegments {
                     objectName: "prefControl-continuous"
                     labels: [qsTr("Page view"), qsTr("Continuous view")]
                     currentIndex: root.windowSettings.continuous ? 1 : 0
@@ -2282,7 +2375,7 @@ AppDialog {
                 isDefault: !root.windowSettings.horizontalReading
                 onResetRequested: root.windowSettings.horizontalReading = false
 
-                SegmentedControl {
+                PreferenceSegments {
                     objectName: "prefControl-horizontalReading"
                     labels: [qsTranslate("ScoreOrientationMenu", "Vertical"),
                              qsTranslate("ScoreOrientationMenu", "Horizontal")]
@@ -2302,7 +2395,7 @@ AppDialog {
                         root.document.view = ScoreDocument.Both;
                 }
 
-                SegmentedControl {
+                PreferenceSegments {
                     objectName: "prefControl-scoreView"
                     enabled: root.hasOpenScore && root.document.hasTablature
                     labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
@@ -2336,7 +2429,7 @@ AppDialog {
                     isDefault: root.windowSettings.dimInactiveVoices === true
                     onResetRequested: root.windowSettings.dimInactiveVoices = true
 
-                    SegmentedControl {
+                    PreferenceSegments {
                         objectName: "prefControl-dimInactiveVoices"
                         labels: [qsTr("Dimmed"), qsTr("Show all")]
                         currentIndex: root.windowSettings.dimInactiveVoices ? 0 : 1
@@ -2354,7 +2447,7 @@ AppDialog {
                     isDefault: !root.windowSettings.lowerPanelFullWidth
                     onResetRequested: root.windowSettings.lowerPanelFullWidth = false
 
-                    SegmentedControl {
+                    PreferenceSegments {
                         objectName: "prefControl-lowerPanelFullWidth"
                         labels: [qsTr("Score width"), qsTr("Full window")]
                         currentIndex: root.windowSettings.lowerPanelFullWidth ? 1 : 0
@@ -2397,7 +2490,7 @@ AppDialog {
                 isDefault: root.effectiveZoomFit === "page"
                 onResetRequested: root.applyZoomFit("page")
 
-                SegmentedControl {
+                PreferenceSegments {
                     objectName: "prefControl-zoomFit"
                     labels: [qsTr("Fit page"), qsTr("Fit width")]
                     currentIndex: root.effectiveZoomFit === "page"
@@ -2679,9 +2772,9 @@ AppDialog {
                 isDefault: root.playback.outputDeviceName.length === 0
                 onResetRequested: root.playback.setOutputDevice("", "")
 
-                Picker {
+                PreferencePicker {
                     objectName: "prefControl-outputDevice"
-                    Layout.preferredWidth: Theme.scaled(220)
+                    popupWidthLimit: Theme.scaled(188)
                     takesFocus: false
                     model: outputChoices.map(choice => choice.label)
                     currentIndex: outputChoiceIndex
@@ -2866,9 +2959,9 @@ AppDialog {
                 isDefault: root.playback.audioFormat === "wav16"
                 onResetRequested: root.playback.audioFormat = "wav16"
 
-                Picker {
+                PreferencePicker {
                     objectName: "prefControl-audioFormat"
-                    Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                    popupWidthLimit: Theme.scaled(root.compact ? 146 : 180)
                     takesFocus: false
                     model: root.formats.map(entry => entry.label)
                     currentIndex: Math.max(0, root.formats.findIndex(entry => entry.name === root.playback.audioFormat))

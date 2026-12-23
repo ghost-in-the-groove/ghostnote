@@ -56,7 +56,11 @@ AppDialog {
     objectName: "layoutSettingsDialog"
     title: qsTr("Layout settings")
     standardButtons: Dialog.Ok | Dialog.Cancel
-    onAboutToShow: draft = document.layoutSettings
+    onAboutToShow: {
+        draft = document.layoutSettings;
+        spacingToggle.on = false;
+        viewport.contentY = 0;
+    }
     onAccepted: document.setLayoutSettings(draft)
 
     component SettingLabel: Label {
@@ -80,7 +84,8 @@ AppDialog {
         /// Steps of the value per unit shown.
         readonly property real unit: Math.pow(10, decimals)
 
-        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignRight
+        onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
         from: Math.round(least * unit)
         to: Math.round(most * unit)
         stepSize: Math.max(1, Math.round(step * unit))
@@ -105,148 +110,348 @@ AppDialog {
         ToolTip.delay: Theme.tipDelay
     }
 
-    GridLayout {
-        columns: 2
-        columnSpacing: 16
-        rowSpacing: 8
+    implicitWidth: Math.min(Theme.scaled(350) + 40, (parent?.width ?? 720) - 24)
 
-        SettingLabel {
-            text: qsTr("Paper")
+    contentItem: Flickable {
+        id: viewport
+
+        implicitHeight: Math.min(form.implicitHeight, Math.max(130, (root.parent?.height ?? 720) - 154))
+        contentWidth: width
+        contentHeight: form.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: Scroll {}
+
+        function reveal(top: real, itemHeight: real) {
+            if (top < contentY)
+                contentY = top;
+            else if (top + itemHeight > contentY + height)
+                contentY = top + itemHeight - height;
         }
-        Picker {
-            objectName: "layoutPaperPicker"
-            Layout.preferredWidth: 200
-            takesFocus: false
-            model: {
-                const names = root.papers.map(size => size.name);
-                if (root.paper < 0)
-                    names.push(qsTr("%1 × %2 mm").arg(Number(root.draft.paperWidth ?? 0).toLocaleString(locale, "f", 1))
-                               .arg(Number(root.draft.paperHeight ?? 0).toLocaleString(locale, "f", 1)));
-                return names;
+
+        GridLayout {
+            id: form
+
+            width: Math.max(0, viewport.width - (viewport.contentHeight > viewport.height ? 12 : 0))
+            columns: 2
+            columnSpacing: 16
+            rowSpacing: 8
+
+            // A scale drawing of the usable paper and a magnified spacing sample.
+            // No score layout is requested until the dialog is accepted.
+            Rectangle {
+                id: layoutPreview
+
+                objectName: "layoutPreview"
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                Layout.preferredWidth: Theme.scaled(350)
+                Layout.bottomMargin: 4
+                implicitHeight: Theme.scaled(106)
+                radius: Theme.radiusCard
+                color: Theme.accentWash
+                readonly property bool landscape: orientation.popup.visible && orientation.highlightedIndex >= 0
+                    ? orientation.highlightedIndex === 1 : root.landscape
+                readonly property var size: paperChoice.popup.visible && paperChoice.highlightedIndex >= 0
+                    ? root.papers[paperChoice.highlightedIndex] : null
+                readonly property real shortSide: size ? size.width
+                    : Math.min(root.draft.paperWidth ?? 210, root.draft.paperHeight ?? 297)
+                readonly property real longSide: size ? size.height
+                    : Math.max(root.draft.paperWidth ?? 210, root.draft.paperHeight ?? 297)
+                readonly property real paperWidth: landscape ? longSide : shortSide
+                readonly property real paperHeight: landscape ? shortSide : longSide
+                readonly property real pageRatio: paperWidth / Math.max(1, paperHeight)
+                readonly property real margin: Math.min(root.draft.margin ?? 15, Math.floor(shortSide / 3 * 10) / 10)
+                readonly property real space: root.draft.staffSpace ?? 1.75
+
+                Item {
+                    id: pageArea
+
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Theme.scaled(126)
+
+                    Rectangle {
+                        id: paper
+
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width - 18, (parent.height - 16) * layoutPreview.pageRatio)
+                        height: width / Math.max(0.01, layoutPreview.pageRatio)
+                        color: Theme.page
+                        border.color: Theme.gauge
+                        Rectangle {
+                            id: printArea
+
+                            anchors.fill: parent
+                            anchors.margins: paper.width * layoutPreview.margin / Math.max(1, layoutPreview.paperWidth)
+                            color: Qt.alpha(Theme.pageAccent, 0.1)
+                            border.color: Theme.pageAccentInk
+                            clip: true
+                            // Pairs of staves illustrate the two minimum separations.
+                            readonly property real unit: layoutPreview.space * paper.width / Math.max(1, layoutPreview.paperWidth)
+                            readonly property real staffGap: unit * Math.max(root.draft.staffDistance ?? 6,
+                                                                           2 + (root.draft.staffInkGap ?? 1))
+                            readonly property real systemGap: unit * Math.max(root.draft.systemDistance ?? 10,
+                                                                            2 + (root.draft.systemInkGap ?? 1))
+                            readonly property real step: Math.max(5, 8 * unit + staffGap + systemGap)
+                            Repeater {
+                                model: root.visible ? Math.max(0, Math.min(20, Math.ceil(printArea.height / printArea.step))) : 0
+                                delegate: Item {
+                                    required property int index
+
+                                    x: 2
+                                    y: 2 + index * printArea.step
+                                    width: Math.max(0, printArea.width - 4)
+                                    height: 8 * printArea.unit + printArea.staffGap
+                                    Rectangle {
+                                        width: parent.width
+                                        height: Math.max(1, 4 * printArea.unit)
+                                        color: Qt.alpha(Theme.pageStaff, 0.58)
+                                    }
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: Math.max(1, 4 * printArea.unit)
+                                        color: Qt.alpha(Theme.pageStaff, 0.58)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    anchors.left: pageArea.right
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.scaled(14)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 3
+                    Label {
+                        text: qsTr("Printable area")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("%1 × %2 mm").arg((layoutPreview.paperWidth - 2 * layoutPreview.margin)
+                                                        .toLocaleString(locale, "f", 1))
+                            .arg((layoutPreview.paperHeight - 2 * layoutPreview.margin).toLocaleString(locale, "f", 1))
+                        font.pixelSize: Theme.fontTitle
+                        font.weight: Font.DemiBold
+                        color: Theme.accentInk
+                        elide: Text.ElideRight
+                    }
+                    Item {
+                        id: sample
+
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        readonly property real lineGap: Math.min(8, Math.max(2, 2.4 * layoutPreview.space))
+                        readonly property real pitch: lineGap * 5 * (root.draft.density ?? 100) / 100
+                        implicitHeight: 4 * lineGap + 8
+                        clip: true
+                        Repeater {
+                            model: 5
+                            delegate: Rectangle {
+                                required property int index
+
+                                width: sample.width
+                                height: 1
+                                y: 4 + index * sample.lineGap
+                                color: Theme.gauge
+                            }
+                        }
+                        Rectangle {
+                            visible: spacingToggle.on
+                            anchors.bottom: parent.bottom
+                            width: parent.width * (root.draft.lastSystemFill ?? 0.6)
+                            height: 2
+                            color: Theme.accent
+                        }
+                        Repeater {
+                            model: root.visible ? Math.max(0, Math.min(32, Math.floor(sample.width / sample.pitch))) : 0
+                            delegate: Rectangle {
+                                required property int index
+
+                                x: (index + 0.5) * sample.pitch - width / 2
+                                y: 4 + (3 - index % 4 * 0.5) * sample.lineGap - height / 2
+                                width: sample.lineGap * 1.6
+                                height: sample.lineGap * 1.1
+                                radius: height / 2
+                                rotation: -18
+                                color: Theme.accentInk
+                            }
+                        }
+                    }
+                }
             }
-            currentIndex: root.paper < 0 ? root.papers.length : root.paper
-            onActivated: index => root.choosePaper(index)
-            Accessible.name: qsTr("Paper")
-        }
 
-        SettingLabel {
-            text: qsTr("Paper orientation")
-        }
-        Picker {
-            objectName: "layoutOrientationPicker"
-            Layout.preferredWidth: 200
-            model: [qsTranslate("ScoreOrientationMenu", "Portrait"),
-                    qsTranslate("ScoreOrientationMenu", "Landscape")]
-            Accessible.name: qsTr("Paper orientation")
-            currentIndex: root.landscape ? 1 : 0
-            onActivated: index => {
-                if ((index === 1) !== root.landscape)
-                    root.draft = Object.assign({}, root.draft, {
-                        paperWidth: root.draft.paperHeight,
-                        paperHeight: root.draft.paperWidth
-                    });
+            SettingLabel {
+                text: qsTr("Paper")
             }
-        }
+            PopupComboBox {
+                id: paperChoice
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                objectName: "layoutPaperPicker"
+                Layout.alignment: Qt.AlignRight
+                popupWidthLimit: Theme.scaled(196)
+                takesFocus: false
+                model: {
+                    const names = root.papers.map(size => size.name);
+                    if (root.paper < 0)
+                        names.push(qsTr("%1 × %2 mm").arg(Number(root.draft.paperWidth ?? 0).toLocaleString(locale, "f", 1))
+                                   .arg(Number(root.draft.paperHeight ?? 0).toLocaleString(locale, "f", 1)));
+                    return names;
+                }
+                currentIndex: root.paper < 0 ? root.papers.length : root.paper
+                onActivated: index => root.choosePaper(index)
+                Accessible.name: qsTr("Paper")
+            }
 
-        SettingLabel {
-            text: qsTr("Staff space (mm)")
-        }
-        SettingStepper {
-            setting: "staffSpace"
-            decimals: 2
-            least: 0.5
-            most: 5
-            step: 0.05
-            Accessible.name: qsTr("Staff space")
-            ToolTip.text: qsTr("Between two lines of a staff; smaller when many staves are shown at once")
-        }
+            SettingLabel {
+                text: qsTr("Paper orientation")
+            }
+            PopupComboBox {
+                id: orientation
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
+                objectName: "layoutOrientationPicker"
+                Layout.alignment: Qt.AlignRight
+                popupWidthLimit: Theme.scaled(196)
+                model: [qsTranslate("ScoreOrientationMenu", "Portrait"),
+                        qsTranslate("ScoreOrientationMenu", "Landscape")]
+                Accessible.name: qsTr("Paper orientation")
+                currentIndex: root.landscape ? 1 : 0
+                onActivated: index => {
+                    if ((index === 1) !== root.landscape)
+                        root.draft = Object.assign({}, root.draft, {
+                            paperWidth: root.draft.paperHeight,
+                            paperHeight: root.draft.paperWidth
+                        });
+                }
+            }
 
-        SettingLabel {
-            text: qsTr("Margins (mm)")
-        }
-        SettingStepper {
-            setting: "margin"
-            decimals: 1
-            most: root.widestMargin
-            Accessible.name: qsTr("Margins")
-            ToolTip.text: qsTr("White on every side of the page")
-        }
+            SettingLabel {
+                text: qsTr("Staff space (mm)")
+            }
+            SettingStepper {
+                setting: "staffSpace"
+                decimals: 2
+                least: 0.5
+                most: 5
+                step: 0.05
+                Accessible.name: qsTr("Staff space")
+                ToolTip.text: qsTr("Between two lines of a staff; smaller when many staves are shown at once")
+            }
 
-        SettingLabel {
-            text: qsTr("Spacing (%)")
-        }
-        SettingStepper {
-            setting: "density"
-            least: 70
-            most: 150
-            step: 5
-            Accessible.name: qsTr("Spacing")
-            ToolTip.text: qsTr("Looser above 100 and tighter below: fewer or more measures in a system")
-        }
+            SettingLabel {
+                text: qsTr("Margins (mm)")
+            }
+            SettingStepper {
+                setting: "margin"
+                decimals: 1
+                most: root.widestMargin
+                Accessible.name: qsTr("Margins")
+                ToolTip.text: qsTr("White on every side of the page")
+            }
 
-        SettingLabel {
-            Layout.columnSpan: 2
-            Layout.topMargin: 6
-            text: qsTr("At least, in staff spaces")
-            font.weight: Font.DemiBold
-        }
+            SettingLabel {
+                text: qsTr("Spacing (%)")
+            }
+            SettingStepper {
+                setting: "density"
+                least: 70
+                most: 150
+                step: 5
+                Accessible.name: qsTr("Spacing")
+                ToolTip.text: qsTr("Looser above 100 and tighter below: fewer or more measures in a system")
+            }
 
-        SettingLabel {
-            text: qsTr("Between staves")
-        }
-        SettingStepper {
-            setting: "staffDistance"
-            decimals: 1
-            step: 0.5
-            Accessible.name: qsTr("Between staves")
-            ToolTip.text: qsTr("From the lowest line of a staff to the top line of the next")
-        }
+            Chip {
+                id: spacingToggle
+                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
 
-        SettingLabel {
-            text: qsTr("Between the marks of staves")
-        }
-        SettingStepper {
-            setting: "staffInkGap"
-            decimals: 1
-            step: 0.5
-            Accessible.name: qsTr("Between the marks of staves")
-            ToolTip.text: qsTr("From the lowest mark of a staff to the highest of the next")
-        }
+                objectName: "layoutSpacingToggle"
+                Layout.columnSpan: 2
+                Layout.topMargin: 4
+                text: qsTr("Staff and system spacing")
+                tip: qsTr("At least, in staff spaces")
+                onClicked: on = !on
+            }
 
-        SettingLabel {
-            text: qsTr("Between systems")
-        }
-        SettingStepper {
-            setting: "systemDistance"
-            decimals: 1
-            step: 0.5
-            Accessible.name: qsTr("Between systems")
-            ToolTip.text: qsTr("From the lowest line of a system to the top line of the next")
-        }
+            SettingLabel {
+                Layout.columnSpan: 2
+                visible: spacingToggle.on
+                text: qsTr("At least, in staff spaces")
+                font.weight: Font.DemiBold
+            }
+            SettingLabel {
+                visible: spacingToggle.on
+                text: qsTr("Between staves")
+            }
+            SettingStepper {
+                visible: spacingToggle.on
+                setting: "staffDistance"
+                decimals: 1
+                step: 0.5
+                Accessible.name: qsTr("Between staves")
+                ToolTip.text: qsTr("From the lowest line of a staff to the top line of the next")
+            }
 
-        SettingLabel {
-            text: qsTr("Between the marks of systems")
-        }
-        SettingStepper {
-            setting: "systemInkGap"
-            decimals: 1
-            step: 0.5
-            Accessible.name: qsTr("Between the marks of systems")
-            ToolTip.text: qsTr("From the lowest mark of a system to the highest of the next")
-        }
+            SettingLabel {
+                visible: spacingToggle.on
+                text: qsTr("Between the marks of staves")
+            }
+            SettingStepper {
+                visible: spacingToggle.on
+                setting: "staffInkGap"
+                decimals: 1
+                step: 0.5
+                Accessible.name: qsTr("Between the marks of staves")
+                ToolTip.text: qsTr("From the lowest mark of a staff to the highest of the next")
+            }
 
-        SettingLabel {
-            Layout.topMargin: 6
-            text: qsTr("Fill the last system from (%)")
-        }
-        SettingStepper {
-            Layout.topMargin: 6
-            setting: "lastSystemFill"
-            factor: 100
-            most: 100
-            step: 5
-            Accessible.name: qsTr("Fill the last system from")
-            ToolTip.text: qsTr("The last system is stretched to the full width only when it is at least this full")
+            SettingLabel {
+                visible: spacingToggle.on
+                text: qsTr("Between systems")
+            }
+            SettingStepper {
+                visible: spacingToggle.on
+                setting: "systemDistance"
+                decimals: 1
+                step: 0.5
+                Accessible.name: qsTr("Between systems")
+                ToolTip.text: qsTr("From the lowest line of a system to the top line of the next")
+            }
+
+            SettingLabel {
+                visible: spacingToggle.on
+                text: qsTr("Between the marks of systems")
+            }
+            SettingStepper {
+                visible: spacingToggle.on
+                setting: "systemInkGap"
+                decimals: 1
+                step: 0.5
+                Accessible.name: qsTr("Between the marks of systems")
+                ToolTip.text: qsTr("From the lowest mark of a system to the highest of the next")
+            }
+
+            SettingLabel {
+                visible: spacingToggle.on
+                Layout.topMargin: 6
+                text: qsTr("Fill the last system from (%)")
+            }
+            SettingStepper {
+                visible: spacingToggle.on
+                Layout.topMargin: 6
+                setting: "lastSystemFill"
+                factor: 100
+                most: 100
+                step: 5
+                Accessible.name: qsTr("Fill the last system from")
+                ToolTip.text: qsTr("The last system is stretched to the full width only when it is at least this full")
+            }
         }
     }
 }

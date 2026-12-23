@@ -406,6 +406,28 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
     CHECK(readout->property("value").toInt() == 90);
     REQUIRE(settle([&] { return !document.busy(); }));
 
+    // A speed preset is audible only after activation. Previewing it never
+    // rebuilds the sequence or changes the speed the transport displays.
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
+    auto* popup = window->findChild<QObject*>(QStringLiteral("speedPopup"));
+    REQUIRE(popup);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    auto* preview = popup->findChild<QQuickItem*>(QStringLiteral("speedPreview"));
+    REQUIRE(preview);
+    const auto jobs = document.sequenceWork();
+    CHECK(preview->property("tempo").toInt() == 90);
+    REQUIRE(popup->setProperty("hoveredSpeed", 50));
+    CHECK(preview->property("tempo").toInt() == 60);
+    CHECK(document.speed() == 75);
+    CHECK(document.sequenceWork() == jobs);
+    playback.setTrainer(true);
+    CHECK(preview->property("training").toBool());
+    CHECK(preview->property("passes").toInt() == playback.trainerPasses());
+    playback.setTrainer(false);
+    REQUIRE(QMetaObject::invokeMethod(popup, "close"));
+    REQUIRE(settle([&] { return !popup->property("visible").toBool(); }));
+    CHECK(popup->property("hoveredSpeed").toInt() == 0);
+
     REQUIRE(QMetaObject::invokeMethod(readout, "clicked"));
 
     QObject* popover = nullptr;
@@ -443,6 +465,10 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
     auto* speed = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapSpeed"));
     REQUIRE(speed);
     const auto width = readout->width();
+    speed->setProperty("text", QStringLiteral("50"));
+    CHECK(popover->property("proposedReading").toString() == QStringLiteral("60"));
+    CHECK(model->currentEffectiveBpmText() == QStringLiteral("90"));
+    CHECK(document.speed() == 75);
     speed->setProperty("text", QStringLiteral("81"));
     REQUIRE(QMetaObject::invokeMethod(speed, "editingFinished"));
     REQUIRE(settle([&] { return document.speed() == 81 && !document.busy(); }));

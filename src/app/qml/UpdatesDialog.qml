@@ -20,8 +20,7 @@ AppDialog {
         case "up-to-date":
             return qsTr("You have the latest Ghostnote (%1).").arg(updates.version);
         case "new-release":
-            return qsTr("Ghostnote %1 is out, from %2. You have %3.").arg(updates.newVersion)
-                .arg(updates.date).arg(updates.version);
+            return qsTr("Released %1").arg(updates.date);
         case "new-on-main":
             return qsTr("No version is released yet. Main has %n change(s) this build lacks, the newest from %1:",
                         "", updates.changes).arg(updates.date);
@@ -48,8 +47,21 @@ AppDialog {
     ColumnLayout {
         spacing: 10
 
+        PreviewCard {
+            objectName: "updatePreview"
+            Layout.preferredWidth: root.textWidth
+            Layout.fillWidth: true
+            visible: root.news
+            icon: Icons.open
+            title: root.updates.status === "new-release"
+                ? "Ghostnote " + root.updates.version + " → " + root.updates.newVersion
+                : "Ghostnote " + root.updates.version + " → main"
+            detail: download.hovered || download.visualFocus ? root.updates.download.toString()
+                : root.updates.status === "new-release" ? root.finding : root.updates.page.toString()
+        }
         PlainLabel {
             objectName: "updatesText"
+            visible: root.updates.status !== "new-release"
             Layout.preferredWidth: root.textWidth
             text: root.finding
             wrapMode: Text.Wrap
@@ -67,7 +79,7 @@ AppDialog {
         Label {
             Layout.preferredWidth: root.textWidth
             visible: updates.status === "new-on-main"
-            text: qsTr("Builds of main are on GitHub, which asks you to sign in to download them. From the sources, pull and build again.")
+            text: qsTr("Sign in to GitHub to download a build of main.")
             wrapMode: Text.Wrap
             color: Theme.inkSoft
             font.pixelSize: Theme.fontSmall
@@ -83,6 +95,7 @@ AppDialog {
                 onClicked: root.openUpdateUrl(updates.page)
             }
             TextButton {
+                id: download
                 objectName: "updatesDownload"
                 kind: "main"
                 text: qsTr("Download")

@@ -15,8 +15,9 @@ AppDialog {
     required property ScoreDocument document
 
     readonly property var options: document.readingOptions
-    readonly property real textWidth: Math.min(460, (parent ? parent.width : 560) - 120)
-    readonly property real labelWidth: 150
+    readonly property real textWidth: Math.min(Theme.scaled(374), (parent ? parent.width : 560) - 100)
+    readonly property real labelWidth: Theme.scaled(148)
+    property string tuningPreview
     /// Meters a tab is commonly in; the one chosen is added when it is not.
     readonly property var meters: {
         const meters = ["4/4", "3/4", "2/4", "6/8", "12/8", "2/2", "5/4", "7/8"];
@@ -63,9 +64,80 @@ AppDialog {
     ColumnLayout {
         spacing: 10
 
+        Rectangle {
+            id: readingPreview
+
+            objectName: "readingPreview"
+            Layout.preferredWidth: root.textWidth
+            Layout.fillWidth: true
+            implicitHeight: Theme.scaled(66)
+            color: Theme.accentWash
+            radius: Theme.radiusCard
+            readonly property int meterIndex: meter.popup.visible ? meter.highlightedIndex : meter.currentIndex
+            readonly property int beatIndex: beat.popup.visible ? beat.highlightedIndex : beat.currentIndex
+            readonly property int columns: root.beatColumns[beatIndex] ?? 0
+            readonly property string signature: meterIndex > 0 && meterIndex <= root.meters.length
+                ? root.meters[meterIndex - 1]
+                : root.options.numerator > 0 ? qsTr("As written")
+                : root.document.timeNumerator + "/" + root.document.timeDenominator
+            readonly property int beats: Math.min(16, parseInt(signature) || 0)
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: Theme.scaled(10)
+                spacing: 5
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        text: readingPreview.signature
+                        color: Theme.accentInk
+                        font.pixelSize: Theme.fontTitle
+                        font.weight: Font.DemiBold
+                    }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: root.tuningPreview || (readingPreview.beatIndex < 0 ? "" : beat.textAt(readingPreview.beatIndex))
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                        color: Theme.ink
+                        font.pixelSize: Theme.fontSmall
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.scaled(16)
+                    spacing: 4
+                    Repeater {
+                        model: root.visible ? readingPreview.beats : 0
+                        delegate: Rectangle {
+                            id: pulse
+
+                            required property int index
+
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 3
+                            color: index === 0 ? Theme.accent : Qt.alpha(Theme.accentInk, 0.30)
+                            Repeater {
+                                model: Math.max(0, readingPreview.columns - 1)
+                                delegate: Rectangle {
+                                    required property int index
+
+                                    width: 1
+                                    height: pulse.height
+                                    x: (index + 1) * pulse.width / Math.max(1, readingPreview.columns)
+                                    color: Theme.surface
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Label {
             Layout.preferredWidth: root.textWidth
-            text: qsTr("Tell what the text leaves to guess. The song is read again as you choose, and Undo gives back the reading before.")
+            Layout.fillWidth: true
+            text: qsTr("Each choice re-reads the song. Undo restores the previous reading.")
             wrapMode: Text.Wrap
             color: Theme.inkSoft
             font.pixelSize: Theme.fontSmall
@@ -93,12 +165,21 @@ AppDialog {
                 spacing: 8
 
                 Label {
-                    Layout.preferredWidth: root.labelWidth
+                    Layout.minimumWidth: root.labelWidth
+                    Layout.fillWidth: true
                     text: qsTr("Tuning, %1 strings").arg(tuningRow.strings)
                     color: Theme.ink
                 }
-                Picker {
-                    Layout.preferredWidth: 240
+                PopupComboBox {
+                    popupWidthLimit: Theme.scaled(214)
+                    readonly property string suggestion: {
+                        if (!popup.visible || highlightedIndex < 0)
+                            return "";
+                        const id = tuningRow.ids[highlightedIndex];
+                        const preset = root.document.tuningPresets.find(one => one.id === id);
+                        return preset ? preset.notes : id || qsTr("As written");
+                    }
+                    onSuggestionChanged: root.tuningPreview = suggestion
                     Accessible.name: qsTr("Tuning, %1 strings").arg(tuningRow.strings)
                     model: tuningRow.ids.map((id, index) => {
                         if (index === 0)
@@ -115,13 +196,15 @@ AppDialog {
             spacing: 8
 
             Label {
-                Layout.preferredWidth: root.labelWidth
+                Layout.minimumWidth: root.labelWidth
+                Layout.fillWidth: true
                 text: qsTr("Time signature")
                 color: Theme.ink
             }
-            Picker {
+            PopupComboBox {
+                id: meter
                 objectName: "readingMeterPicker"
-                Layout.preferredWidth: 240
+                popupWidthLimit: Theme.scaled(214)
                 Accessible.name: qsTr("Time signature")
                 model: [qsTr("As written")].concat(root.meters)
                 currentIndex: Math.max(0, root.meters.indexOf(root.meterOf(root.options)) + 1)
@@ -132,13 +215,15 @@ AppDialog {
             spacing: 8
 
             Label {
-                Layout.preferredWidth: root.labelWidth
+                Layout.minimumWidth: root.labelWidth
+                Layout.fillWidth: true
                 text: qsTr("A beat")
                 color: Theme.ink
             }
-            Picker {
+            PopupComboBox {
+                id: beat
                 objectName: "readingBeatPicker"
-                Layout.preferredWidth: 240
+                popupWidthLimit: Theme.scaled(214)
                 Accessible.name: qsTr("A beat")
                 model: root.beatColumns.map(columns => columns === 0
                                             ? qsTr("Guessed from the spacing")
@@ -149,9 +234,9 @@ AppDialog {
             }
         }
         Label {
+            visible: root.document.importWarnings.length > 0
             Layout.topMargin: 6
-            text: root.document.importWarnings.length > 0 ? qsTr("Still guessed or left out")
-                                                          : qsTr("Nothing left to guess.")
+            text: qsTr("Still guessed or left out")
             color: Theme.ink
             font.weight: Font.DemiBold
         }

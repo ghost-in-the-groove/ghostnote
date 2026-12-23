@@ -2,9 +2,10 @@
 // Family and string count follow the staff. Local changes keep its string count.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Ghostnote.App
 
-Picker {
+PopupComboBox {
     id: root
 
     required property var presets
@@ -63,13 +64,24 @@ Picker {
         id: custom
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: 340
+        width: Math.min(340, parent ? parent.width : 340)
         title: qsTr("Custom")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        contentItem: Field {
-            id: strings
-            Accessible.name: qsTr("Tuning")
-            onAccepted: custom.accept()
+        contentItem: ColumnLayout {
+            spacing: 8
+            StringPreview {
+                Layout.fillWidth: true
+                before: root.notes
+                notes: strings.text
+            }
+            Field {
+                id: strings
+                Layout.fillWidth: true
+                Layout.maximumWidth: Math.min(custom.availableWidth, Theme.scaled(204))
+                Layout.alignment: Qt.AlignHCenter
+                Accessible.name: qsTr("Tuning")
+                onAccepted: custom.accept()
+            }
         }
         onOpened: strings.forceActiveFocus()
         onAccepted: {

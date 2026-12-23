@@ -455,6 +455,117 @@ Rectangle {
         }
     }
 
+    // A stable example phrase: neither changing the settings nor redrawing
+    // this view consumes a humanize seed or touches the selection. Times are
+    // in quarters (480 ticks). Grey is the original attack, accent the result.
+    component TimingPreview: Rectangle {
+        id: timing
+
+        required property bool humanize
+        required property real amount
+        property int division: 16
+        property real swing: 0
+        readonly property real step: humanize ? 0.25 : 4 / division
+        readonly property var starts: humanize ? [0, 0.25, 0.5, 0.75]
+                                               : [0.105, 0.424, 0.845, 1.335, 1.915, 2.391, 2.826, 3.391]
+        readonly property var pitches: [3, 1, 0, 2, 4, 3, 0, 2]
+        readonly property var scatter: [17, -19, 10, -14]
+        readonly property var accents: [12, -9, 6, -13]
+
+        function divisionAt(i: int): real {
+            return (i + (i % 2 && i < division ? swing / 3 : 0)) * step;
+        }
+
+        function result(i: int): real {
+            const start = starts[i];
+            if (humanize)
+                return start + Math.round(amount * scatter[i]) / 480;
+            const target = divisionAt(Math.round(start / step));
+            return start + amount * (target - start);
+        }
+
+        implicitHeight: Theme.scaled(112)
+        color: Theme.bar
+        border.color: Theme.line
+        radius: Theme.radiusSmall
+
+        RowLayout {
+            id: legend
+            anchors.top: parent.top
+            anchors.topMargin: 7
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 5
+            PlainLabel {
+                Layout.fillWidth: true
+                text: qsTr("Example")
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontCaption
+            }
+            Rectangle { width: 10; height: 4; radius: 2; color: Theme.faint }
+            PlainLabel {
+                text: qsTr("Original")
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontCaption
+            }
+            Rectangle { Layout.leftMargin: 5; width: 10; height: 6; radius: 2; color: Theme.accent }
+            PlainLabel {
+                text: qsTr("Result")
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontCaption
+            }
+        }
+        Item {
+            id: phrase
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: legend.bottom
+            anchors.bottom: parent.bottom
+            anchors.margins: 10
+            readonly property real beatWidth: width / (timing.humanize ? 1 : 4)
+            readonly property real laneHeight: height / (timing.humanize ? 4 : 5)
+
+            Repeater {
+                model: timing.humanize ? 5 : timing.division + 1
+                Rectangle {
+                    required property int index
+                    x: Math.round(timing.divisionAt(index) * phrase.beatWidth)
+                    height: phrase.height
+                    width: 1
+                    color: timing.humanize || index % (timing.division / 4) === 0 ? Theme.faint : Theme.line
+                }
+            }
+            Repeater {
+                model: timing.starts.length
+                Item {
+                    id: attack
+                    required property int index
+                    y: timing.pitches[index] * phrase.laneHeight
+                    width: phrase.beatWidth * (timing.humanize ? 0.15 : 0.27)
+                    height: phrase.laneHeight
+                    Rectangle {
+                        x: timing.starts[attack.index] * phrase.beatWidth
+                        width: parent.width
+                        height: 4
+                        radius: 2
+                        color: Theme.faint
+                    }
+                    Rectangle {
+                        x: timing.result(attack.index) * phrase.beatWidth
+                        y: 5
+                        width: parent.width
+                        height: Math.max(4, phrase.laneHeight - 7)
+                        radius: 2
+                        color: Theme.accent
+                        opacity: timing.humanize ? 0.72 + timing.accents[attack.index] * timing.amount / 48 : 1
+                    }
+                }
+            }
+        }
+    }
+
     component PercentControl: ColumnLayout {
         id: pctCtrl
 
@@ -502,7 +613,6 @@ Rectangle {
                 id: stepper
 
                 objectName: pctCtrl.stepperObjectName
-                implicitWidth: 108
                 from: 0
                 to: 100
                 stepSize: 5
@@ -1266,23 +1376,31 @@ Rectangle {
 
         AppMenu {
             id: instrumentShowMenu
+            previewTitle: root.effectsTrackName
+            previewIcon: Icons.tuning
 
             objectName: "lowerInstrumentShowMenu"
 
             AppMenuItem {
                 objectName: "lowerInstrumentShowNext"
+                previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                previewIcon: chosen ? Icons.eyeOff : Icons.eye
                 text: qsTr("Next notes")
                 chosen: root.instrumentOpts.next
                 onTriggered: root.setInstrumentOpt({ next: !root.instrumentOpts.next })
             }
             AppMenuItem {
                 objectName: "lowerInstrumentShowOthers"
+                previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                previewIcon: chosen ? Icons.eyeOff : Icons.eye
                 text: qsTr("Other tracks")
                 chosen: root.instrumentOpts.others
                 onTriggered: root.setInstrumentOpt({ others: !root.instrumentOpts.others })
             }
             AppMenuItem {
                 objectName: "lowerInstrumentShowLeftHanded"
+                previewTitle: chosen ? qsTr("Off") : text
+                previewDetail: root.effectsTrackName
                 text: qsTr("Left-handed neck")
                 enabled: instrumentEditor.caretFretted
                 chosen: root.instrumentOpts.left
@@ -1291,6 +1409,9 @@ Rectangle {
             AppMenuSeparator {}
             AppMenu {
                 id: instrumentLabelsMenu
+                previewChoices: true
+                previewDetail: root.effectsTrackName
+                previewIcon: Icons.notesByClick
 
                 title: qsTr("Labels")
 
@@ -1312,6 +1433,9 @@ Rectangle {
             }
             AppMenu {
                 id: instrumentOverlayMenu
+                previewChoices: true
+                previewDetail: root.effectsTrackName
+                previewIcon: Icons.tuning
 
                 title: qsTr("Overlay")
 
@@ -1335,6 +1459,8 @@ Rectangle {
 
         AppMenu {
             id: lanesMenu
+            previewTitle: root.effectsTrackName
+            previewIcon: Icons.trackList
 
             property bool wanted: false
 
@@ -1355,6 +1481,9 @@ Rectangle {
                     required property bool hasPoints
 
                     text: name
+                    previewTitle: chosen ? qsTr("Hide %1").arg(name) : qsTr("Show %1").arg(name)
+                    previewDetail: root.effectsTrackName
+                    previewIcon: chosen ? Icons.eyeOff : Icons.eye
                     chosen: shown
                     marked: !shown && hasPoints
                     onTriggered: root.lanes.show(lane, !shown)
@@ -1363,6 +1492,8 @@ Rectangle {
             AppMenuSeparator {}
             AppMenu {
                 id: effectParametersMenu
+                previewTitle: root.effectsTrackName
+                previewIcon: Icons.tuning
 
                 title: qsTr("Effect parameters")
                 enabled: root.trackEffects.length > 0
@@ -1396,6 +1527,8 @@ Rectangle {
                                                                   && root.lanes.isShown(fxId)
 
                                 text: modelData.label
+                                previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                                previewDetail: fxMenu.title
                                 chosen: laneShown
                                 marked: !laneShown && modelData.hasPoints
                                 onTriggered: root.lanes.toggleEffectLane(
@@ -1427,6 +1560,8 @@ Rectangle {
                                                                           && root.lanes.isShown(fxId)
 
                                         text: modelData.label
+                                        previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                                        previewDetail: fxMenu.title
                                         chosen: laneShown
                                         marked: !laneShown && modelData.hasPoints
                                         onTriggered: root.lanes.toggleEffectLane(
@@ -1458,7 +1593,7 @@ Rectangle {
             x: quantizeGroup.optionsButton.width - width
             y: -height - 6
             margins: 8
-            width: 288
+            width: Theme.scaled(338)
             focus: true
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
@@ -1472,18 +1607,30 @@ Rectangle {
                     color: Theme.ink
                 }
 
-                ColumnLayout {
+                Loader {
                     Layout.fillWidth: true
-                    spacing: 4
+                    active: quantizePopup.visible
+                    sourceComponent: TimingPreview {
+                        objectName: "quantizeTimingPreview"
+                        humanize: false
+                        amount: root.lanes?.quantizeStrength ?? 1
+                        swing: root.lanes?.quantizeSwing ?? 0
+                        division: root.lanes?.quantizeGridDen ?? 16
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Grid")
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                     }
 
                     GridLayout {
-                        Layout.fillWidth: true
                         columns: 3
                         columnSpacing: 6
                         rowSpacing: 6
@@ -1502,7 +1649,7 @@ Rectangle {
                                 required property var modelData
 
                                 objectName: "quantizeGrid_" + modelData.den
-                                Layout.fillWidth: true
+                                Layout.preferredWidth: Theme.scaled(61)
                                 text: modelData.label
                                 on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
                                                : modelData.den === 16
@@ -1549,7 +1696,7 @@ Rectangle {
             x: humanizeGroup.optionsButton.width - width
             y: -height - 6
             margins: 8
-            width: 268
+            width: Theme.scaled(338)
             focus: true
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
@@ -1561,6 +1708,16 @@ Rectangle {
                     font.pixelSize: Theme.fontBody
                     font.weight: Font.DemiBold
                     color: Theme.ink
+                }
+
+                Loader {
+                    Layout.fillWidth: true
+                    active: humanizePopup.visible
+                    sourceComponent: TimingPreview {
+                        objectName: "humanizeTimingPreview"
+                        humanize: true
+                        amount: root.lanes?.humanizeAmount ?? 0.35
+                    }
                 }
 
                 PercentControl {
@@ -2143,6 +2300,8 @@ Rectangle {
 
                                         AppMenu {
                                             id: gridMenu
+                                            previewTitle: strip.label(root.notesGridDen)
+                                            previewIcon: Icons.quantize
 
                                             Repeater {
                                                 model: strip.compact ? strip.divisions : []
@@ -2150,6 +2309,8 @@ Rectangle {
                                                 delegate: AppMenuItem {
                                                     required property int modelData
                                                     text: strip.label(modelData)
+                                                    previewTitle: text
+                                                    previewDetail: gridMenu.previewTitle
                                                     chosen: root.notesGridDen === modelData
                                                     onTriggered: root.notesGridDen = modelData
                                                 }
@@ -2287,7 +2448,7 @@ Rectangle {
                                     }
                                     onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
                                         notesContextMenu.targetLane = notesView;
-                                        notesContextMenu.onNote = onNote;
+                                        notesContextMenu.overNote = onNote;
                                         notesContextMenu.fretted = fretted;
                                         notesContextMenu.canAddHere = canAddHere;
                                         notesContextMenu.popup(notesView, x, y);
@@ -2524,15 +2685,28 @@ Rectangle {
     AppMenu {
         id: notesContextMenu
 
+        property var selectedNote: ({})
+        property int selectedCount: 0
+        onAboutToShow: {
+            selectedCount = root.document?.rollSelectionCount ?? 0;
+            selectedNote = overNote && root.document ? root.document.selectedNotePreview() : ({});
+        }
+        previewTitle: selectedNote.pitch ?? (selectedCount > 1 ? qsTr("Selected notes: %1").arg(selectedCount)
+                                                         : root.effectsTrackName)
+        previewDetail: selectedNote.pitch ? [selectedNote.length, qsTr("Velocity %1").arg(selectedNote.velocity)].join(" · ") : ""
+        previewIcon: Icons.notesByClick
         property var targetLane: null
-        property bool onNote: false
+        property bool overNote: false
         property bool fretted: false
         property bool canAddHere: false
 
         AppMenuItem {
             command: "roll.delete"
+            previewTitle: notesContextMenu.previewTitle
+            previewDetail: text
+            previewIcon: Icons.trash
             text: qsTr("Delete note")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             onTriggered: {
                 if (root.document)
                     root.document.removeRollSelection();
@@ -2541,7 +2715,7 @@ Rectangle {
         AppMenuItem {
             command: "roll.stringUp"
             text: qsTr("Move to string above")
-            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            shown: notesContextMenu.overNote && notesContextMenu.fretted
             enabled: notesContextMenu.fretted
             onTriggered: {
                 if (root.document)
@@ -2551,7 +2725,7 @@ Rectangle {
         AppMenuItem {
             command: "roll.stringDown"
             text: qsTr("Move to string below")
-            shown: notesContextMenu.onNote && notesContextMenu.fretted
+            shown: notesContextMenu.overNote && notesContextMenu.fretted
             enabled: notesContextMenu.fretted
             onTriggered: {
                 if (root.document)
@@ -2561,7 +2735,7 @@ Rectangle {
         AppMenuItem {
             command: "edit.copy"
             text: qsTr("Copy")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             onTriggered: {
                 if (root.document)
                     root.document.copy();
@@ -2569,8 +2743,10 @@ Rectangle {
         }
         AppMenuItem {
             command: "roll.transposeUp"
+            previewTitle: notesContextMenu.selectedNote.pitchUp ?? text
+            previewDetail: notesContextMenu.previewTitle
             text: qsTr("Transpose up")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             onTriggered: {
                 if (root.document)
                     root.document.transposeSelection(1);
@@ -2578,8 +2754,10 @@ Rectangle {
         }
         AppMenuItem {
             command: "roll.transposeDown"
+            previewTitle: notesContextMenu.selectedNote.pitchDown ?? text
+            previewDetail: notesContextMenu.previewTitle
             text: qsTr("Transpose down")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             onTriggered: {
                 if (root.document)
                     root.document.transposeSelection(-1);
@@ -2588,7 +2766,7 @@ Rectangle {
         AppMenuItem {
             command: "edit.chooseFrets"
             text: qsTr("Choose strings and frets")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             enabled: notesContextMenu.fretted
             onTriggered: {
                 if (root.document)
@@ -2597,8 +2775,12 @@ Rectangle {
         }
         AppMenuItem {
             command: "roll.quantize"
+            previewIcon: Icons.quantize
+            previewTitle: qsTr("1/%1 · %2 %").arg(root.lanes?.quantizeGridDen ?? 16)
+                                             .arg(Math.round((root.lanes?.quantizeStrength ?? 1) * 100))
+            previewDetail: qsTr("Swing %1 %").arg(Math.round((root.lanes?.quantizeSwing ?? 0) * 100))
             text: qsTr("Quantize played starts")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             onTriggered: {
                 if (root.document) {
                     const den = root.lanes ? root.lanes.quantizeGridDen : 16;
@@ -2610,8 +2792,11 @@ Rectangle {
         }
         AppMenuItem {
             command: "roll.humanize"
+            previewIcon: Icons.humanize
+            previewTitle: qsTr("%1 %").arg(Math.round((root.lanes?.humanizeAmount ?? 0.35) * 100))
+            previewDetail: notesContextMenu.previewTitle
             text: qsTr("Humanize notes")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             onTriggered: {
                 if (root.document) {
                     root.document.humanizeSelectedNotes(
@@ -2622,7 +2807,7 @@ Rectangle {
         AppMenuItem {
             command: "roll.resetTiming"
             text: qsTr("Reset played timing to notation")
-            shown: notesContextMenu.onNote
+            shown: notesContextMenu.overNote
             enabled: root.document ? root.document.hasCustomSelectedTiming : false
             onTriggered: {
                 if (root.document)
@@ -2631,7 +2816,7 @@ Rectangle {
         }
         AppMenuItem {
             text: qsTr("Add note here")
-            shown: !notesContextMenu.onNote
+            shown: !notesContextMenu.overNote
             enabled: notesContextMenu.canAddHere
             onTriggered: {
                 if (notesContextMenu.targetLane)
@@ -2641,7 +2826,7 @@ Rectangle {
         AppMenuItem {
             command: "edit.paste"
             text: qsTr("Paste")
-            shown: !notesContextMenu.onNote
+            shown: !notesContextMenu.overNote
             enabled: root.document ? root.document.canPaste : false
             onTriggered: {
                 if (notesContextMenu.targetLane)
@@ -2651,6 +2836,8 @@ Rectangle {
         AppMenuSeparator {}
         AppMenuItem {
             command: "roll.togglePlayedMode"
+            previewTitle: chosen ? qsTr("Off") : text
+            previewIcon: Icons.pianoRoll
             text: qsTr("Edit played timing")
             chosen: root.lanes ? root.lanes.playedMode : false
             onTriggered: {
@@ -2663,12 +2850,18 @@ Rectangle {
     AppMenu {
         id: mixContextMenu
 
+        previewTitle: root.effectsTrackName
+        previewDetail: onPoint && gradual ? qsTr("Gradual") : ""
+        previewIcon: Icons.tuning
+
         property var targetLane: null
         property bool onPoint: false
         property bool gradual: false
 
         AppMenuItem {
             text: qsTr("Gradual")
+            previewTitle: chosen ? qsTr("Off") : text
+            previewDetail: root.effectsTrackName
             shown: mixContextMenu.onPoint && (mixContextMenu.targetLane?.canGlide ?? true)
             chosen: mixContextMenu.gradual
             onTriggered: {
@@ -2678,6 +2871,9 @@ Rectangle {
         }
         AppMenuItem {
             text: qsTr("Remove point")
+            previewTitle: root.effectsTrackName
+            previewDetail: text
+            previewIcon: Icons.trash
             shown: mixContextMenu.onPoint
             onTriggered: {
                 if (mixContextMenu.targetLane)
@@ -2697,6 +2893,17 @@ Rectangle {
     AppMenu {
         id: dynamicsContextMenu
 
+        property var note: ({})
+        onAboutToShow: note = root.document ? root.document.selectedNotePreview() : ({})
+        readonly property var marks: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+        previewTitle: hasTarget ? marks[currentDynamic] ?? "" : root.effectsTrackName
+        previewDetail: note.pitch ? note.pitch + " · " + velocityLabel(note.velocity) : ""
+        previewIcon: Icons.sound
+
+        function velocityLabel(amount: real): string {
+            return qsTr("Velocity %1").arg(Math.max(1, Math.min(127, Math.round(amount))));
+        }
+
         property var targetLane: null
         property bool hasTarget: false
         property int currentDynamic: 4
@@ -2712,18 +2919,22 @@ Rectangle {
 
         AppMenu {
             id: dynamicSubmenu
+            previewChoices: true
+            previewIcon: Icons.sound
 
             title: qsTr("Dynamic")
             enabled: dynamicsContextMenu.hasTarget
 
             Instantiator {
-                model: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+                model: dynamicsContextMenu.marks
 
                 delegate: AppMenuItem {
                     required property int index
                     required property string modelData
 
                     text: modelData
+                    previewTitle: modelData
+                    previewDetail: dynamicsContextMenu.previewTitle
                     chosen: dynamicsContextMenu.hasTarget
                             && dynamicsContextMenu.currentDynamic === index
                     enabled: dynamicsContextMenu.hasTarget
@@ -2739,6 +2950,9 @@ Rectangle {
         AppMenuSeparator {}
         AppMenuItem {
             text: qsTr("Crescendo")
+            previewTitle: dynamicsContextMenu.previewTitle
+            previewDetail: text
+            previewIcon: Icons.crescendo
             chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 1
             enabled: dynamicsContextMenu.hasTarget
             onTriggered: {
@@ -2748,6 +2962,9 @@ Rectangle {
         }
         AppMenuItem {
             text: qsTr("Diminuendo")
+            previewTitle: dynamicsContextMenu.previewTitle
+            previewDetail: text
+            previewIcon: Icons.diminuendo
             chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 2
             enabled: dynamicsContextMenu.hasTarget
             onTriggered: {
@@ -2757,6 +2974,9 @@ Rectangle {
         }
         AppMenuItem {
             text: qsTr("No hairpin")
+            previewTitle: dynamicsContextMenu.previewTitle
+            previewDetail: text
+            previewIcon: Icons.sound
             chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 0
             enabled: dynamicsContextMenu.hasTarget
             onTriggered: {
@@ -2767,6 +2987,8 @@ Rectangle {
         AppMenuSeparator {}
         AppMenu {
             id: scaleVelocitiesSubmenu
+            previewTitle: dynamicsContextMenu.previewDetail || title
+            previewIcon: Icons.sound
 
             title: qsTr("Scale velocities")
             enabled: dynamicsContextMenu.canTransformVelocity
@@ -2778,6 +3000,11 @@ Rectangle {
                     required property int modelData
 
                     text: qsTr("%1%").arg(modelData)
+                    previewTitle: dynamicsContextMenu.note.pitch
+                                  ? dynamicsContextMenu.velocityLabel(dynamicsContextMenu.note.velocity
+                                                                       * modelData / 100)
+                                  : text
+                    previewDetail: dynamicsContextMenu.previewDetail
                     enabled: dynamicsContextMenu.canTransformVelocity
                     onTriggered: {
                         if (root.document)
@@ -2790,6 +3017,8 @@ Rectangle {
         }
         AppMenu {
             id: offsetVelocitiesSubmenu
+            previewTitle: dynamicsContextMenu.previewDetail || title
+            previewIcon: Icons.sound
 
             title: qsTr("Offset velocities")
             enabled: dynamicsContextMenu.canTransformVelocity
@@ -2801,6 +3030,11 @@ Rectangle {
                     required property int modelData
 
                     text: modelData > 0 ? "+" + modelData : String(modelData)
+                    previewTitle: dynamicsContextMenu.note.pitch
+                                  ? dynamicsContextMenu.velocityLabel(dynamicsContextMenu.note.velocity
+                                                                       + modelData)
+                                  : text
+                    previewDetail: dynamicsContextMenu.previewDetail
                     enabled: dynamicsContextMenu.canTransformVelocity
                     onTriggered: {
                         if (root.document)
@@ -2905,9 +3139,7 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     PlainLabel {
-                        text: qsTr("%1 %").arg(Math.round((root.recordingController
-                                                           ? root.recordingController.volume : 0.8)
-                                                          * 100))
+                        text: qsTr("%1 %").arg(Math.round(recordingVolumeSlider.value * 100))
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                     }
@@ -3049,6 +3281,10 @@ Rectangle {
     AppMenu {
         id: recordingContextMenu
 
+        previewTitle: hasRecording ? root.recordingController?.recordingName ?? "" : qsTr("No recording attached")
+        previewDetail: hasRecording ? qsTr("%1 s").arg(recordingSeconds.toFixed(2)) : ""
+        previewIcon: Icons.sound
+
         property var targetLane: null
         property bool hasRecording: false
         property int measure: -1
@@ -3063,6 +3299,9 @@ Rectangle {
         }
         AppMenuItem {
             text: qsTr("Clear recording")
+            previewTitle: qsTr("No recording attached")
+            previewDetail: recordingContextMenu.previewTitle
+            previewIcon: Icons.trash
             shown: recordingContextMenu.hasRecording
             enabled: root.recordingController !== null
             onTriggered: {
@@ -3073,6 +3312,8 @@ Rectangle {
         AppMenuSeparator {}
         AppMenuItem {
             text: qsTr("Set first downbeat here")
+            previewTitle: recordingContextMenu.previewDetail
+            previewDetail: recordingContextMenu.previewTitle
             enabled: recordingContextMenu.hasRecording && root.recordingController !== null
             onTriggered: {
                 if (root.recordingController)
@@ -3119,6 +3360,10 @@ Rectangle {
         }
         AppMenuItem {
             text: qsTr("Muted")
+            previewTitle: recordingContextMenu.previewTitle
+            previewDetail: chosen ? qsTr("%1 %").arg(Math.round((root.recordingController?.volume ?? 0) * 100))
+                                  : text
+            previewIcon: chosen ? Icons.sound : Icons.muteRecording
             chosen: root.recordingController ? root.recordingController.muted : false
             enabled: root.recordingController !== null
             onTriggered: {
@@ -3128,6 +3373,8 @@ Rectangle {
         }
         AppMenu {
             id: referenceTuningSubmenu
+            previewTitle: qsTr("%1 Hz").arg(root.recordingController?.referenceA4Hz ?? 440)
+            previewIcon: Icons.tuning
 
             title: qsTr("Reference tuning (A4)")
             enabled: root.recordingController !== null
@@ -3139,6 +3386,8 @@ Rectangle {
                     required property int modelData
 
                     text: qsTr("%1 Hz").arg(modelData)
+                    previewTitle: text
+                    previewDetail: qsTr("%1 Hz").arg(root.recordingController?.referenceA4Hz ?? 440)
                     chosen: root.recordingController !== null
                             && Math.abs(root.recordingController.referenceA4Hz - modelData) < 0.25
                     enabled: root.recordingController !== null

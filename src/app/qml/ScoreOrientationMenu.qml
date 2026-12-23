@@ -336,7 +336,6 @@ AbstractButton {
         id: choice
 
         required property string title
-        required property string subtitle
         required property string glyphMode
         property bool horizontalGlyph: false
         property bool activeChoice: false
@@ -387,7 +386,7 @@ AbstractButton {
                 implicitHeight: Theme.scaled(26)
                 mode: choice.glyphMode
                 horizontalLayout: choice.horizontalGlyph
-                activeAccent: choice.activeChoice
+                activeAccent: choice.activeChoice || choice.hovered || choice.visualFocus
             }
 
             ColumnLayout {
@@ -402,13 +401,6 @@ AbstractButton {
                     font.weight: choice.activeChoice ? Font.DemiBold : Font.Normal
                     color: choice.activeChoice ? Theme.accentInk : Theme.ink
                     elide: Text.ElideRight
-                }
-                PlainLabel {
-                    Layout.fillWidth: true
-                    text: choice.subtitle
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    wrapMode: Text.WordWrap
                 }
             }
 
@@ -570,7 +562,6 @@ AbstractButton {
                 objectName: "verticalDirectionOption"
                 checkObjectName: "verticalDirectionCheck"
                 title: qsTr("Vertical")
-                subtitle: qsTr("Pages stacked top to bottom")
                 glyphMode: "vertical"
                 activeChoice: !root.isHorizontal
                 Accessible.name: qsTr("Vertical reading direction")
@@ -585,7 +576,6 @@ AbstractButton {
                 objectName: "horizontalDirectionOption"
                 checkObjectName: "horizontalDirectionCheck"
                 title: qsTr("Horizontal")
-                subtitle: qsTr("Pages arranged left to right")
                 glyphMode: "horizontal"
                 activeChoice: root.isHorizontal
                 Accessible.name: qsTr("Horizontal reading direction")
@@ -619,7 +609,6 @@ AbstractButton {
                 objectName: "pageViewOption"
                 checkObjectName: "pageViewCheck"
                 title: qsTr("Page view")
-                subtitle: qsTr("Discrete pages with page breaks")
                 glyphMode: "page"
                 horizontalGlyph: root.isHorizontal
                 activeChoice: !root.continuous
@@ -636,7 +625,6 @@ AbstractButton {
                 objectName: "continuousViewOption"
                 checkObjectName: "continuousViewCheck"
                 title: qsTr("Continuous view")
-                subtitle: qsTr("Unbroken scroll without page breaks")
                 glyphMode: "continuous"
                 horizontalGlyph: root.isHorizontal
                 activeChoice: root.continuous

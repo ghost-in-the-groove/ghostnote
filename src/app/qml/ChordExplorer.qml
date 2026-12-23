@@ -17,6 +17,7 @@ Sheet {
     property var matches: []
     property string notice
     property string originalShape
+    property string pointedShape
     property bool useOriginal: false
     readonly property string symbol: finder.resolved ? finder.query.trim() : ""
     readonly property bool ready: symbol.length > 0 && !delay.running && !positions.searching
@@ -83,6 +84,7 @@ Sheet {
         search.selectAll();
     }
     onClosed: {
+        pointedShape = "";
         sequence.stop();
         delay.stop();
         positions.close();
@@ -209,6 +211,7 @@ Sheet {
                             id: search
                             objectName: "chordQuery"
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(264)
                             Accessible.name: qsTr("Chord name")
                             placeholderText: qsTr("Try Cmaj7, Dm9 or G/B")
                             onTextEdited: root.choose(text)
@@ -228,31 +231,29 @@ Sheet {
                         }
                         Caption { text: qsTr("Root, quality and seventh") }
                         RowLayout {
-                            Picker {
-                                implicitWidth: 76
-                                Layout.fillWidth: true
+                            PopupComboBox {
+                                Layout.preferredWidth: Theme.scaled(56)
                                 Accessible.name: qsTr("Root")
                                 model: ["C", "D", "E", "F", "G", "A", "B"]
                                 currentIndex: finder.rootStep
                                 onActivated: index => finder.setBuilderRoot(index, finder.rootAlter)
                             }
-                            Picker {
-                                implicitWidth: 76
+                            PopupComboBox {
+                                Layout.preferredWidth: Theme.scaled(54)
                                 Accessible.name: qsTr("Accidental")
                                 model: ["♭", "♮", "♯"]
                                 currentIndex: finder.rootAlter + 1
                                 onActivated: index => finder.setBuilderRoot(finder.rootStep, index - 1)
                             }
-                            Picker {
-                                implicitWidth: 76
-                                Layout.fillWidth: true
+                            PopupComboBox {
+                                popupWidthLimit: Theme.scaled(108)
                                 Accessible.name: qsTr("Quality")
                                 model: [qsTr("Major"), qsTr("Minor"), "dim", "aug", "sus2", "sus4", "5"]
                                 currentIndex: finder.quality
                                 onActivated: index => finder.setBuilderQuality(index)
                             }
-                            Picker {
-                                implicitWidth: 76
+                            PopupComboBox {
+                                Layout.preferredWidth: Theme.scaled(76)
                                 Accessible.name: qsTr("Seventh")
                                 model: ["—", "7", "maj7", "dim7"]
                                 currentIndex: finder.seventh
@@ -296,6 +297,7 @@ Sheet {
                             id: shapeEntry
                             objectName: "chordFrets"
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(266)
                             placeholderText: qsTr("Low to high, e.g. x32010")
                             Accessible.name: placeholderText
                             onTextEdited: {
@@ -435,12 +437,23 @@ Sheet {
                                 }
                             }
                         }
+                        StringPreview {
+                            objectName: "chordDiagramPreview"
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(224)
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredHeight: Theme.scaled(76)
+                            visible: root.contextInfo.strings > 0
+                            notes: root.contextInfo.tuning ?? ""
+                            frets: root.visible && (root.pointedShape || root.shape)
+                                   ? input.parse(root.pointedShape || root.shape) : []
+                        }
                         RowLayout {
                             Caption {
                                 Layout.fillWidth: true
                                 text: qsTr("Positions")
                             }
-                            Picker {
+                            PopupComboBox {
                                 visible: root.contextInfo.strings > 0
                                 Accessible.name: qsTr("Difficulty")
                                 model: [qsTr("Beginner"), qsTr("Intermediate"), qsTr("Advanced")]
@@ -480,6 +493,12 @@ Sheet {
                                 visible: root.ready
                                 implicitHeight: 34
                                 text: shapeText + (root.contextInfo.strings ? "     ·     " + soundingNotes.join(" ") : "")
+                                onHoveredChanged: {
+                                    if (hovered)
+                                        root.pointedShape = shapeText;
+                                    else if (root.pointedShape === shapeText)
+                                        root.pointedShape = "";
+                                }
                                 on: !root.useOriginal && positions.selectedIndex === index
                                 onClicked: {
                                     root.useOriginal = false;

@@ -39,6 +39,20 @@ Song songWithoutEffects(const Song& song) {
     return heard;
 }
 
+Song songWithEffectFlipped(const Song& song, const ChainEffectAddress& address) {
+    Song heard = song;
+    if (address.place.track && *address.place.track >= song.trackCount()) {
+        return heard;
+    }
+    std::vector<Effect> effects = song.effects(address.place);
+    const auto found = std::ranges::find(effects, address.effect, &Effect::id);
+    if (found != effects.end()) {
+        found->bypassed = !found->bypassed;
+        heard.setEffects(address.place, std::move(effects));
+    }
+    return heard;
+}
+
 bool movesSends(const Song& song) noexcept {
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         if (std::ranges::any_of(song.track(t).mixChanges(), movesSend)) {

@@ -60,3 +60,24 @@ TEST_CASE("songWithoutEffects: a send that moves goes, a volume that moves stays
     REQUIRE(heard.track(0).mixChanges().size() == 1);
     CHECK(heard.track(0).mixChanges()[0].parameter == core::MixParameter::Volume);
 }
+
+TEST_CASE("songWithEffectFlipped: one effect is heard the other way", "[core][effects]") {
+    const core::Song song = mixed();
+    const auto place = core::ChainPlace::ofTrack(0);
+    const core::EffectId id = song.track(0).effects()[1].id;
+
+    const core::Song off = core::songWithEffectFlipped(song, {place, id});
+    CHECK_FALSE(off.track(0).effects()[0].bypassed);
+    CHECK(off.track(0).effects()[1].bypassed);
+    CHECK_FALSE(song.track(0).effects()[1].bypassed);
+    CHECK(core::songWithEffectFlipped(off, {place, id}).track(0) == song.track(0));
+
+    // The master's too; one that is not there, or a track that went, changes nothing.
+    const auto master = core::ChainPlace::ofBus(core::Bus::Master);
+    CHECK(core::songWithEffectFlipped(song, {master, song.effects(master)[0].id})
+              .effects(master)[0]
+              .bypassed);
+    CHECK(core::songWithEffectFlipped(song, {place, 9999}).track(0) == song.track(0));
+    CHECK(core::songWithEffectFlipped(song, {core::ChainPlace::ofTrack(7), id}).track(0) ==
+          song.track(0));
+}

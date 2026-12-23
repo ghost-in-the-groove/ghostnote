@@ -7,6 +7,7 @@
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/trainer_session.hpp>
+#include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/rig.hpp>
 
 #include "output_device_session.hpp"
@@ -437,6 +438,10 @@ public:
     [[nodiscard]] bool auditionHeard() const { return audition_ && audition_ == auditionLoaded_; }
     [[nodiscard]] bool dry() const { return dry_; }
     void setDry(bool dry);
+    /// Effect `effect` of a channel as the console numbers them (a track from 0,
+    /// -1 and -2 the returns, -3 the master) is heard the other way, on or
+    /// bypassed, while a hand holds its button; 0 ends it. The song stays as it is.
+    Q_INVOKABLE void compare(int channel, int effect);
     /// The track being auditioned, or -1.
     [[nodiscard]] int auditionTrack() const;
     /// What auditionRig() was asked for last and not given up: the track, the
@@ -548,8 +553,9 @@ private:
     void handTimings();
     /// What the player is to play for `song`: `song` itself, or its audition's
     /// song (core::songWithRig()), without its effects while `dry_`
-    /// (core::songWithoutEffects()); both kept for the last two songs asked
-    /// about. Null, ending the audition, when it cannot be had.
+    /// (core::songWithoutEffects()) or with one the other way while `compared_`;
+    /// both kept for the last two songs asked about. Null, ending the audition,
+    /// when it cannot be had.
     [[nodiscard]] std::shared_ptr<const ghostnote::core::Song>
     heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
               const std::shared_ptr<const Audition>& audition);
@@ -682,8 +688,13 @@ private:
     };
     std::array<Auditioned, 2> auditioned_;
     std::size_t auditionedNext_ = 0;
+    /// `song` as `dry_` and `compared_` have it heard.
+    [[nodiscard]] ghostnote::core::Song comparedSong(const ghostnote::core::Song& song) const;
+    /// What is heard of the same song is another: `sends`, its sends too.
+    void hearAgain(bool sends);
     bool dry_ = false;
-    /// The songs without their effects, for the last two songs asked about.
+    std::optional<ghostnote::core::ChainEffectAddress> compared_;
+    /// The songs so compared, for the last two songs asked about.
     struct Dried {
         std::shared_ptr<const ghostnote::core::Song> from;
         std::shared_ptr<const ghostnote::core::Song> song;

@@ -67,6 +67,8 @@ Item {
                 AbstractButton {
                     id: one
                     required property var modelData
+                    required property int index
+                    objectName: "effectsEmptyChain" + index
                     x: -8
                     width: (root.width - (root.columns - 1) * 16) / root.columns
                     height: words.implicitHeight + 10
@@ -103,7 +105,11 @@ Item {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: {
-                        root.editor.chooseChainPreset(modelData.row);
+                        // Its row in the list as it is now: a search may have been its last.
+                        const now = root.editor.chainPresetList("")
+                                        .find(each => each.title === modelData.title && each.mine === modelData.mine);
+                        if (now)
+                            root.editor.chooseChainPreset(now.row);
                         if (root.editor.count > 0)
                             root.desk.showAdded(0);
                     }

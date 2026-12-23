@@ -62,7 +62,14 @@ line and finds one by other words than its name ("echo", "warm").
 
 **Hearing without effects is a way to listen, not an edit.** `songWithoutEffects`
 makes the song playback gets while it is on. The song is not touched, nothing is
-undone, and it ends with the panel.
+undone, and it ends when the panel is out of sight. Holding an effect's power
+button is the same for that effect alone (`songWithEffectFlipped`): it plays the
+other way until the button is let go. A click is the edit.
+
+**Only the columns in sight are made.** The width of the console's list comes from
+the plan, not from what the list has made so far. With that, opening the console on
+24 tracks takes about a fifth more processor time than before this change; without
+it, it took twice as much.
 
 **Quick controls.** A double click on a channel opens its inspector and on an
 effect opens the effect. A double click on a control goes back to its default. The

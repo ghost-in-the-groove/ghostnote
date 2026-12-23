@@ -19,6 +19,7 @@
 #include <QMetaObject>
 #include <QMetaType>
 #include <QMouseEvent>
+#include <QPoint>
 #include <QPointF>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -29,6 +30,7 @@
 #include <QUrl>
 #include <QVariant>
 #include <QVariantList>
+#include <QWheelEvent>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -551,6 +553,63 @@ TEST_CASE("track view: an effect is always chosen, and its bars turn it", "[app]
     desk.key(Qt::Key_Delete);
     CHECK(desk.chain.count() == 1);
     CHECK(settle([&] { return desk.chain.open() == 0; }));
+}
+
+TEST_CASE("track view: what the wheel turned is kept before another effect opens",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    desk.chain.setCurrent(0);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 0);
+    QPointF at;
+    REQUIRE(settle([&] {
+        const auto* threshold = shownItem(desk.console, QStringLiteral("effectBar0"));
+        const QPointF last = at;
+        at = threshold != nullptr && threshold->width() > 60 ? within(threshold, 0.5, 0.5)
+                                                             : QPointF();
+        return !at.isNull() && at == last;
+    }));
+    const auto threshold = [&desk](std::size_t effect) {
+        return desk.score.song()->track(0).effects().at(effect).values.at(0);
+    };
+    const double initial = threshold(0);
+    QWheelEvent wheel(at, at, QPoint(), QPoint(0, 1200), Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&desk.window, &wheel);
+    CHECK(threshold(0) == initial); // heard, and kept after a pause
+    desk.chain.setCurrent(1);
+    desk.chain.setOpenId(desk.chain.currentId());
+    CHECK(threshold(0) > initial);
+    CHECK(threshold(1) == initial);
+}
+
+TEST_CASE("track view: a whole chain offered to an empty one is the one it says",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return shownItem(desk.console, QStringLiteral("effectsEmpty")); }));
+    const QVariantList all = desk.chain.chainPresetList();
+    REQUIRE(all.size() > 1);
+    const QString title = all.at(1).toMap().value(QStringLiteral("title")).toString();
+    auto* offered = shownItem(desk.console, QStringLiteral("effectsEmptyChain1"));
+    REQUIRE(offered != nullptr);
+    // A search in the list of them meanwhile numbers them again.
+    CHECK(desk.chain.chainPresetList(QStringLiteral("no such chain")).isEmpty());
+    REQUIRE(QMetaObject::invokeMethod(offered, "click"));
+    CHECK(desk.chain.count() > 0);
+    ghostnote::app::EffectChainEditor other;
+    SongToEdit second("new");
+    other.setDocument(&second.score);
+    for (const QVariant& each : other.chainPresetList()) {
+        if (each.toMap().value(QStringLiteral("title")).toString() == title) {
+            REQUIRE(other.chooseChainPreset(each.toMap().value(QStringLiteral("row")).toInt()));
+        }
+    }
+    REQUIRE(other.count() == desk.chain.count());
+    CHECK(second.score.song()->track(0).effects().at(0).kind ==
+          desk.score.song()->track(0).effects().at(0).kind);
 }
 
 TEST_CASE("track view: an effect is found by what it does and goes where it was asked for",

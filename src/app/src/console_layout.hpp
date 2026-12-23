@@ -25,8 +25,8 @@ struct ConsoleRoom {
     bool sends = true;
     bool mix = true;
     bool inspecting = false;
-    int inspectorWidth = 0;               ///< as dragged; 0 for the one that suits the room
-    std::vector<ConsoleChannel> channels; ///< tracks, returns and master, as shown
+    int inspectorWidth = 0;                 ///< as dragged; 0 for the one that suits the room
+    std::vector<ConsoleChannel> channels{}; ///< tracks, returns and master, as shown
 };
 
 /// The heights a column stacks its effects with, in pixels.

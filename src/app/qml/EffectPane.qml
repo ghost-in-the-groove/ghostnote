@@ -13,6 +13,8 @@ Item {
     required property EffectEditor editor
     property MeterHub meters: null
     property string chainPoint
+    /// The channel it is of, as the console numbers them.
+    required property int channel
     property color tint: Theme.accent
     property bool wide: false
     property bool small: false
@@ -34,9 +36,6 @@ Item {
 
         ConsoleButton {
             id: power
-            // A click turns it on or off; held down, it is so until it is let go.
-            property bool was: false
-            property bool acted: false
             objectName: "effectPanePower"
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.scaled(root.small ? 26 : 32)
@@ -45,8 +44,8 @@ Item {
             tint: root.tint
             wash: Qt.alpha(root.tint, 0.26)
             rounding: Theme.radiusCard
-            checked: root.on
-            hint: checked ? qsTr("Turn %1 off; hold it to hear the difference").arg(root.editor.openName)
+            checked: root.on !== hold.comparing
+            hint: root.on ? qsTr("Turn %1 off; hold it to hear the difference").arg(root.editor.openName)
                           : qsTr("Turn %1 on; hold it to hear the difference").arg(root.editor.openName)
             background: Rectangle {
                 radius: power.rounding
@@ -54,26 +53,16 @@ Item {
                 border.width: power.visualFocus ? 2 : power.hovered ? 1 : 0
                 border.color: power.visualFocus ? Theme.accentInk : Qt.alpha(root.tint, 0.6)
             }
-            onPressedChanged: {
-                if (pressed) {
-                    acted = true;
-                    was = root.on;
-                    root.editor.setOpenBypassed(was);
-                    hold.restart();
-                } else if (!hold.running) {
-                    root.editor.setOpenBypassed(!was);
-                }
-            }
-            onCanceled: root.editor.setOpenBypassed(!was)
-            // Clicked without a press: a screen reader.
             onClicked: {
-                if (!acted)
+                if (hold.clicked())
                     root.editor.setOpenBypassed(root.on);
-                acted = false;
             }
-            Timer {
+            HoldToCompare {
                 id: hold
-                interval: 380
+                button: power
+                meters: root.meters
+                channel: root.channel
+                effectId: root.editor.openId
             }
         }
         PlainLabel {

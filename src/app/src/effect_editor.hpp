@@ -393,11 +393,14 @@ signals:
     /// Saving or deleting a preset failed, with the reason to show.
     void presetFailed(const QString& message);
     /// An undo or a redo was asked for and is not applied yet
-    /// (ScoreDocument::historyStepping()): what a hand holds of the effects
-    /// shown is let go, or kept, first.
+    /// (ScoreDocument::historyStepping()), or another effect is about to open:
+    /// what a hand holds of the effects shown is let go, or kept, first.
     void historyStepping();
 
 protected:
+    /// Opens `wanted` for a chain that changed already, when nothing held can be
+    /// written any more.
+    void openAs(core::EffectId wanted);
     // What a card shows of an effect.
     struct Row {
         core::EffectId id = 0;

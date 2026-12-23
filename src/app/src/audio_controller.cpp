@@ -608,7 +608,7 @@ std::shared_ptr<const ghostnote::core::Song>
 AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
                            const std::shared_ptr<const Audition>& audition) {
     std::shared_ptr<const ghostnote::core::Song> heard = auditionedSong(song, audition);
-    if (!dry_ || !heard) {
+    if (!heard || (!dry_ && !compared_)) {
         return heard;
     }
     for (const Dried& kept : dried_) {
@@ -616,28 +616,55 @@ AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& s
             return kept.song;
         }
     }
-    auto dried =
-        std::make_shared<const ghostnote::core::Song>(ghostnote::core::songWithoutEffects(*heard));
+    auto dried = std::make_shared<const ghostnote::core::Song>(comparedSong(*heard));
     dried_[driedNext_] = {.from = std::move(heard), .song = dried};
     driedNext_ = (driedNext_ + 1) % dried_.size();
     return dried;
 }
 
-// The bypasses and the sends go over as an edit's do, so that the change is
-// heard at once and without a click. A send that moves with the song is part
-// of what was prepared: that song is prepared again.
+ghostnote::core::Song AudioController::comparedSong(const ghostnote::core::Song& song) const {
+    return dry_ ? ghostnote::core::songWithoutEffects(song)
+                : ghostnote::core::songWithEffectFlipped(song, *compared_);
+}
+
 void AudioController::setDry(bool dry) {
     if (dry_ == dry) {
         return;
     }
     dry_ = dry;
-    dried_ = {};
     emit dryChanged();
-    if (!player_ || !loaded_ || !document_ || !document_->song()) {
+    hearAgain(true);
+}
+
+void AudioController::compare(int channel, int effect) {
+    namespace core = ghostnote::core;
+    std::optional<core::ChainEffectAddress> wanted;
+    if (effect > 0) {
+        const core::Bus bus = channel == -1   ? core::Bus::Reverb
+                              : channel == -2 ? core::Bus::Delay
+                                              : core::Bus::Master;
+        wanted = core::ChainEffectAddress{
+            .place = channel >= 0 ? core::ChainPlace::ofTrack(static_cast<std::size_t>(channel))
+                                  : core::ChainPlace::ofBus(bus),
+            .effect = static_cast<core::EffectId>(effect)};
+    }
+    if (compared_ != wanted) {
+        compared_ = wanted;
+        hearAgain(false);
+    }
+}
+
+// The bypasses and the sends go over as an edit's do, so that the change is
+// heard at once and without a click. A send that moves with the song is part
+// of what was prepared: that song is prepared again, and so is one on its way.
+void AudioController::hearAgain(bool sends) {
+    dried_ = {};
+    if (!player_ || !document_ || !document_->song()) {
         return; // the song is prepared as it is to be heard when it loads
     }
-    const bool moves = ghostnote::core::movesSends(*document_->song());
-    if (preparing_.busy() || moves || !takeEffects(*player_, true)) {
+    dropNextPass(); // the trainer's was made as the song was heard
+    const bool moves = sends && ghostnote::core::movesSends(*document_->song());
+    if (preparing_.busy() || (loaded_ && (moves || !takeEffects(*player_, true)))) {
         loadSequence();
     }
 }
@@ -1656,6 +1683,15 @@ void AudioController::makeTrainerSession() {
     session_.emplace(
         *player_, trainer_,
         [this](ghostnote::audio::TrainerSession::Request request) {
+            // The pass is of the document's song, which followPass() hands back
+            // to it; what is heard of it is made ready as the rest.
+            if (dry_) {
+                request.prepare = [prepare = std::move(request.prepare)](
+                                      const ghostnote::core::Song& song,
+                                      const ghostnote::audio::Sequence& sequence) {
+                    return prepare(ghostnote::core::songWithoutEffects(song), sequence);
+                };
+            }
             nextPassLane_.request(
                 [request = std::move(request)] {
                     return std::make_shared<ghostnote::audio::TrainerSession::MadePass>(
@@ -1684,12 +1720,11 @@ void AudioController::makeTrainerSession() {
 
 // What plays, as the trainer's session needs it.
 ghostnote::audio::TrainerSession::Source AudioController::trainerSource() const {
-    // Not while an audition is played, or the song without its effects: that
-    // song is not the document's, which takes the pass's sequence as its own
-    // (followPass()).
-    const bool own = loaded_ == document_->sequence() && !auditionLoaded_ && !dry_;
+    // Not while an audition is played: its song is not the document's, which
+    // takes the pass's sequence as its own (followPass()).
     return {.loaded = loaded_,
-            .song = own ? document_->sequenceSong() : nullptr,
+            .song = loaded_ == document_->sequence() && !auditionLoaded_ ? document_->sequenceSong()
+                                                                         : nullptr,
             .from = loopFrom_,
             .to = loopTo_};
 }

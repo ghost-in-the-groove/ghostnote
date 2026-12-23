@@ -433,7 +433,7 @@ void RigEditor::sync() {
         // A block's identifier names it within its rig only: another rig opens
         // no block (the rig the window had when it last closed opens its own).
         if (otherRig) {
-            setOpenId(0);
+            openAs(0);
         }
     });
     ready_ = onTrack;

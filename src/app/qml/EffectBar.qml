@@ -56,8 +56,22 @@ Item {
         id: bar
         ConsoleSlider {
             id: slider
+            /// The parameter the wheel turned, until its pause keeps it.
+            property int turned: -1
+            function rest() {
+                if (!settle.running)
+                    return;
+                settle.stop();
+                const at = pending;
+                pending = NaN;
+                if (!isNaN(at))
+                    root.editor.commit(turned, root.editor.valueAt(turned, at));
+            }
             readonly property real shown: pressed || !isNaN(pending) ? root.editor.valueAt(root.place, value) : root.saved
-            readonly property string display: root.editor.formatValue(root.place, shown)
+            // "Q 0.71" beside its name is the number alone.
+            readonly property string named: (root.parameter.name ?? "") + " "
+            readonly property string written: root.editor.formatValue(root.place, shown)
+            readonly property string display: !root.wordless && written.startsWith(named) ? written.slice(named.length) : written
             objectName: "effectBar" + root.place
             filled: true
             tint: root.hue
@@ -85,6 +99,7 @@ Item {
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: event => {
+                    slider.turned = root.place;
                     const by = (event.modifiers & Qt.ShiftModifier ? 0.001 : 0.01) * event.angleDelta.y / 120;
                     slider.value = Math.max(0, Math.min(1, slider.value + by));
                     slider.pending = slider.value;
@@ -96,6 +111,15 @@ Item {
                 id: settle
                 interval: 400
                 onTriggered: slider.keep()
+            }
+            // Another parameter, another effect or an undo: kept before it.
+            Connections {
+                target: root
+                function onPlaceChanged() { slider.rest(); }
+            }
+            Connections {
+                target: root.editor
+                function onHistoryStepping() { slider.rest(); }
             }
             PlainLabel {
                 id: amount

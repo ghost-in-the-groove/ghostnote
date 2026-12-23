@@ -1418,6 +1418,16 @@ TEST_CASE("The song is heard without its effects while the player asks for it", 
     rig.audio.setDry(false);
     REQUIRE(settle(quiet));
     CHECK(rig.audio.playingSong());
+
+    // One effect alone, the other way while its button is held: no edit either.
+    const auto before = rig.score.song();
+    const QString step = rig.score.undoName();
+    rig.audio.compare(0, static_cast<int>(rig.score.song()->track(0).effects().at(0).id));
+    REQUIRE(settle(loud));
+    CHECK(rig.score.song() == before);
+    CHECK(rig.score.undoName() == step);
+    rig.audio.compare(0, 0);
+    REQUIRE(settle(quiet));
 }
 
 TEST_CASE("A track's rig edited during playback is heard without stopping", "[app][rig]") {

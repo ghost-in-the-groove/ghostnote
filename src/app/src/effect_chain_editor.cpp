@@ -192,6 +192,9 @@ void EffectChainEditor::setChain(const QString& chain) {
     if (chain_ == known) {
         return;
     }
+    if (openId() != 0) {
+        emit historyStepping(); // what is held is of the chain that shows
+    }
     chain_ = known;
     emit chainChanged();
     if (openId() != 0) {

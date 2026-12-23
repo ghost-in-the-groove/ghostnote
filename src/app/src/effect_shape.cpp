@@ -398,6 +398,8 @@ void gate(EffectShape& shape, const Values& v, const Canvas& c) {
 struct Changes {
     const Values& v;
     std::vector<core::ParameterValue> out;
+    /// By steps: one too small for the rounding still moves by one of it.
+    bool stepping = false;
 
     /// `value` for parameter `name`, rounded to a `step`th.
     void set(std::string_view name, double value, double step = 10.0) {
@@ -406,8 +408,13 @@ struct Changes {
             return;
         }
         const core::EffectParameter& spec = core::effectParameters(v.kind)[*at];
-        const double kept = std::clamp(std::round(value * step) / step, spec.min, spec.max);
-        if (kept != v.values[*at]) {
+        const double from = v.values[*at];
+        double to = std::round(value * step) / step;
+        if (stepping && value != from && std::abs(to - from) < 0.5 / step) {
+            to = (std::round(from * step) + (value > from ? 1.0 : -1.0)) / step;
+        }
+        const double kept = std::clamp(to, spec.min, spec.max);
+        if (kept != from) {
             out.push_back({.parameter = *at, .value = kept});
         }
     }
@@ -528,7 +535,7 @@ std::vector<core::ParameterValue> nudgeShape(EffectKind kind, std::span<const do
         return {};
     }
     const Values v{.kind = kind, .values = values};
-    Changes changes{.v = v, .out = {}};
+    Changes changes{.v = v, .out = {}, .stepping = true};
     const double scale = fine ? 0.1 : 1.0;
     const double x = stepsX * scale;
     const double y = stepsY * scale;

@@ -291,6 +291,18 @@ void EffectEditor::setOpenId(int id) {
     if (openId_ == wanted) {
         return;
     }
+    // What a hand holds is of the effect that shows: kept or let go before
+    // another does, or playback would go on with it.
+    if (openEffect() != nullptr) {
+        emit historyStepping();
+    }
+    openAs(wanted);
+}
+
+void EffectEditor::openAs(core::EffectId wanted) {
+    if (openId_ == wanted) {
+        return;
+    }
     endPresetPreview();
     openId_ = wanted;
     if (!lit_.isEmpty()) {

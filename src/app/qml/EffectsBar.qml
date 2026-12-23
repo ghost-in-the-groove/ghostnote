@@ -94,7 +94,10 @@ Row {
                 audio.dry = was;
             }
         }
-        onCanceled: root.desk.meters.transport.dry = was
+        onCanceled: {
+            root.desk.meters.transport.dry = was;
+            acted = false;
+        }
         // Clicked without a press: a screen reader.
         onClicked: {
             const audio = root.desk.meters.transport;

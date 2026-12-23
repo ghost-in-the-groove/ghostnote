@@ -38,10 +38,15 @@ FocusScope {
     /// Every effect is passed by, to compare (AudioController.dry).
     readonly property bool dry: meters?.transport?.dry ?? false
     // Comparing ends with the panel: out of sight, nothing would say it is on.
-    Component.onDestruction: {
+    function endDry() {
         if (dry)
             meters.transport.dry = false;
     }
+    onVisibleChanged: {
+        if (!visible)
+            endDry();
+    }
+    Component.onDestruction: endDry()
     property var linked: []
     property var order: []
     property var hidden: []
@@ -51,10 +56,15 @@ FocusScope {
     property var sideEffects: ({})
     readonly property bool sidesVisible: desked && effectsShown && !plan.low
     readonly property bool currentSide: sidesVisible && sideTracks.includes(channel)
+    /// The width of the columns of `channels`, with the effects some have beside.
+    function widthOf(channels: var): real {
+        const open = sidesVisible ? channels.filter(each => sideTracks.includes(each)).length : 0;
+        return channels.length * plan.columnWidth + open * plan.besideWidth;
+    }
     readonly property alias backend: mixer
     readonly property ConsolePlan plan: ConsolePlan {
         document: root.editor.document
-        channels: root.desked ? root.tracks.concat(root.buses) : []
+        channels: root.tracks.concat(root.buses)
         beside: root.sideTracks
         width: root.width
         height: Math.max(0, root.height - lane.height)
@@ -185,16 +195,17 @@ FocusScope {
         next[n] = id;
         sideEffects = next;
     }
-    /// How an effect is called where there is little room.
+    /// How an effect is called where there is little room, by its kind.
+    readonly property var briefs: ({
+        eq: "EQ", compressor: qsTr("Comp"), saturation: qsTr("Sat"),
+        limiter: qsTr("Lim"), "transient-shaper": qsTr("Trans"), multiband: qsTr("Multi"),
+        reverb: qsTr("Reverb"), delay: qsTr("Delay"), utility: qsTr("Util"),
+        overdrive: qsTr("Drive"), distortion: qsTr("Dist"), cabinet: qsTr("Cab"),
+        tremolo: qsTr("Trem"), flanger: qsTr("Flang"), octaver: qsTr("Oct"),
+        volume: qsTr("Vol"), rotary: qsTr("Rotor")
+    })
     function briefOf(kind: string, name: string): string {
-        return ({
-            eq: "EQ", compressor: qsTr("Comp"), saturation: qsTr("Sat"),
-            limiter: qsTr("Lim"), "transient-shaper": qsTr("Trans"), multiband: qsTr("Multi"),
-            reverb: qsTr("Reverb"), delay: qsTr("Delay"), utility: qsTr("Util"),
-            overdrive: qsTr("Drive"), distortion: qsTr("Dist"), cabinet: qsTr("Cab"),
-            tremolo: qsTr("Trem"), flanger: qsTr("Flang"), octaver: qsTr("Oct"),
-            volume: qsTr("Vol"), rotary: qsTr("Rotor")
-        })[kind] ?? name;
+        return briefs[kind] ?? name;
     }
     /// The Track view always has an effect chosen: the one wide in its chain.
     function settle() {
@@ -566,7 +577,8 @@ FocusScope {
             ListView {
                 id: list
                 objectName: "consoleTracks"
-                width: Math.min(contentWidth, parent.width - buses.width)
+                // Known before any is made, so that only those in sight are.
+                width: Math.min(root.widthOf(root.tracks), parent.width - buses.width)
                 height: parent.tall
                 model: root.tracks
                 orientation: ListView.Horizontal
@@ -609,6 +621,7 @@ FocusScope {
             Row {
                 id: buses
                 anchors.right: parent.right
+                width: root.widthOf(root.buses)
                 height: parent.tall
                 Repeater {
                     model: root.buses

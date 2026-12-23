@@ -170,6 +170,15 @@ TEST_CASE("Effect shape: a drag moves its values the right way, within range",
               Approx(effectParameters(kind)[rate].max));
     }
     {
+        // A tenth of a step is less than a slow rate is written in: it moves by
+        // the least there is.
+        const auto kind = EffectKind::Flanger;
+        const std::vector<double> start = with(kind, "rate", 0.3);
+        const std::size_t rate = at(kind, "rate");
+        CHECK(changed(nudgeShape(kind, start, 1.0, 0.0, true), rate) == Approx(0.31));
+        CHECK(changed(nudgeShape(kind, start, -1.0, 0.0, true), rate) == Approx(0.29));
+    }
+    {
         const auto kind = EffectKind::Rotary;
         const std::vector<double> start = with(kind, "speed", 1.0);
         const auto left = dragShape(kind, start, -60.0, 0.0, kWidth, kHeight);

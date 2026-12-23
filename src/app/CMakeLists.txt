@@ -308,6 +308,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ConsoleSlider.qml
     qml/GestureSlider.qml
     qml/HeldDrag.qml
+    qml/HoldToCompare.qml
     qml/ConsolePan.qml
     qml/ConsoleSideRack.qml
     qml/ConsoleFader.qml

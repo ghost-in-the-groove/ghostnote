@@ -135,13 +135,11 @@ Item {
     // ---- Its head: the switch, the name and what it is taken by -------------------------
     component Power: ConsoleButton {
         id: power
-        property bool was: false
-        property bool acted: false
         objectName: "effectPower"
         path: Icons.power
         iconSize: Theme.scaled(root.low && !root.chosen ? 15 : 17)
         rounding: Theme.radiusSmall
-        checked: root.on
+        checked: root.on !== hold.comparing
         tint: Theme.bar
         hint: root.on ? qsTr("Turn %1 off; hold it to hear the difference").arg(root.name)
                       : qsTr("Turn %1 on; hold it to hear the difference").arg(root.name)
@@ -151,26 +149,16 @@ Item {
             border.width: power.visualFocus ? 2 : power.checked ? 0 : 1
             border.color: power.visualFocus ? Theme.accentInk : Theme.faint
         }
-        // A click turns it; held down, it is so until it is let go.
-        onPressedChanged: {
-            if (pressed) {
-                acted = true;
-                was = root.on;
-                root.chain.setBypassed(root.index, was);
-                hold.restart();
-            } else if (!hold.running) {
-                root.chain.setBypassed(root.index, !was);
-            }
-        }
-        onCanceled: root.chain.setBypassed(root.index, !was)
         onClicked: {
-            if (!acted)
+            if (hold.clicked())
                 root.turn();
-            acted = false;
         }
-        Timer {
+        HoldToCompare {
             id: hold
-            interval: 380
+            button: power
+            meters: root.desk.meters
+            channel: root.desk.channel
+            effectId: root.effectId
         }
     }
 

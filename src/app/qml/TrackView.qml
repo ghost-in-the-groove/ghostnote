@@ -20,13 +20,23 @@ Item {
     readonly property color tint: desk.hue(desk.channel)
     readonly property bool bus: desk.channel === -1 || desk.channel === -2
     readonly property string chainPoint: desk.channel >= 0 ? "track:" + desk.channel : editor.chain
-    readonly property var laid: desk.plan.track(width - (door.visible ? door.width + 6 : 0), height, desk.tracks.length, desk.buses.length,
-                                                editor.count, bus, desk.panel.docked && !desk.panel.atBottom, editor.openKind === "eq")
+    /// The layout of all the width, and of what the rig's door leaves. Where
+    /// that would be another kind there is no door: its tab opens the rig too.
+    readonly property var whole: layIn(width, desk.plan.scale)
+    readonly property int doorWidth: rigName.length === 0 || whole.kind === "side" ? 0 : Theme.scaled(whole.kind === "low" ? 30 : 34)
+    readonly property var beside: doorWidth > 0 ? layIn(width - doorWidth - 6, desk.plan.scale) : whole
+    readonly property bool doored: doorWidth > 0 && beside.kind === whole.kind
+    readonly property var laid: doored ? beside : whole
     readonly property bool side: laid.kind === "side"
     readonly property bool low: laid.kind === "low"
     /// Its mixer names the channel: nothing else has to.
     readonly property bool named: laid.mixer > 0 || laid.kind === "line"
 
+    // `scale` is the plan's own, named for a binding to follow it.
+    function layIn(room: real, scale: real): var {
+        return desk.plan.track(room, height, desk.tracks.length, desk.buses.length, editor.count, bus,
+                               desk.panel.docked && !desk.panel.atBottom, editor.openKind === "eq");
+    }
     function step(to: int) {
         const tile = tiles.itemAt(to);
         if (!tile)
@@ -139,10 +149,10 @@ Item {
         AbstractButton {
             id: door
             objectName: "effectsRigDoor"
-            visible: root.rigName.length > 0 && !root.side
+            visible: root.doored
             x: board.margin + root.laid.inputs
             y: board.margin
-            width: Theme.scaled(root.low ? 30 : 34)
+            width: root.doorWidth
             height: parent.height - 2 * y
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus

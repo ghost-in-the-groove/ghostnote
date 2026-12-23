@@ -139,15 +139,15 @@ Item {
                     onItemAdded: choosing.restart()
                     onItemRemoved: choosing.restart()
                     ConsoleButton {
-                        required property int index
                         required property int band
                         required property bool bypassed
                         height: pills.height
                         implicitHeight: height
                         // Less when there are many, never past the buttons after them.
                         width: Math.min(Theme.scaled(26), (pills.width - 3 * height - 8) / Math.max(1, list.count) - 2)
-                        text: String(index + 1)
-                        hint: qsTr("Band %1").arg(index + 1)
+                        // The number its point has in the curve.
+                        text: String(band + 1)
+                        hint: qsTr("Band %1").arg(band + 1)
                         struck: bypassed
                         ink: Theme.inkSoft
                         tint: root.tint

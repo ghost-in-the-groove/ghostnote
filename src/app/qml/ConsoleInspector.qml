@@ -169,6 +169,7 @@ Rectangle {
             objectName: "inspectorEffect"
             editor: root.editor
             meters: root.desk.meters
+            channel: root.desk.channel
             chainPoint: root.editor.chain === "track" ? "track:" + root.editor.track : root.editor.chain
             tint: root.tint
             wide: root.wide

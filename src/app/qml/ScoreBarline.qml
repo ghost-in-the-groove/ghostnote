@@ -18,11 +18,13 @@ MouseArea {
     property int initialSpacing
     property int direction: 0
     property int amount: 100
+    /// The press went far enough to be a drag, one that Escape may have ended.
     property bool moving: false
+    readonly property bool dragging: view.activeDrag === bar
     readonly property bool hasNext: measure + 1 < view.document.measureCount && !view.document.continuous
 
     function locate(px: real, py: real) {
-        if (pressed || options.item?.visible || view.gripDragging)
+        if (pressed || options.item?.visible || view.activeDrag)
             return;
         const at = gestures.measureUnder(pageIndex, px - 0.5 * width / unitSize, py);
         const area = view.document.measureBox(pageIndex, at);
@@ -33,6 +35,11 @@ MouseArea {
         }
         measure = at;
         box = area;
+    }
+
+    function cancel() {
+        view.dragSong?.cancelPreview();
+        view.endDrag(bar);
     }
 
     function hideTarget() {
@@ -86,10 +93,10 @@ MouseArea {
             if (Math.max(Math.abs(dx), Math.abs(dy)) < Qt.styleHints.startDragDistance)
                 return;
             moving = true;
-            view.gripDragging = true;
+            view.beginDrag(bar);
             initialSpacing = view.document.spacingAt(measure);
         }
-        if (!view.gripDragging)
+        if (!dragging)
             return;
         direction = hasNext && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 16
                     ? Math.sign(dy) : 0;
@@ -101,8 +108,8 @@ MouseArea {
         }
     }
     onReleased: {
-        if (moving && view.gripDragging) {
-            view.gripDragging = false;
+        if (dragging) {
+            view.endDrag(bar);
             if (direction)
                 gestures.changeBreak(measure + 1, direction > 0 ? ScoreDocument.System : ScoreDocument.Keep);
             else
@@ -113,8 +120,8 @@ MouseArea {
             hideTarget();
     }
     onCanceled: {
-        if (moving)
-            view.cancelGrip();
+        if (dragging)
+            cancel();
         moving = false;
     }
     onDoubleClicked: mouse => {
@@ -131,9 +138,9 @@ MouseArea {
     }
     // Mark the music that would cross the system boundary before release.
     Rectangle {
-        readonly property rect nextBox: bar.direction && bar.moving
+        readonly property rect nextBox: bar.direction && bar.dragging
             ? bar.view.document.measureBox(bar.pageIndex, bar.measure + 1) : Qt.rect(0, 0, 0, 0)
-        visible: bar.view.gripDragging && nextBox.width > 0
+        visible: nextBox.width > 0
         x: nextBox.x * bar.unitSize - bar.x
         y: nextBox.y * bar.unitSize - bar.y + bar.direction * bar.unitSize
         width: nextBox.width * bar.unitSize
@@ -148,7 +155,7 @@ MouseArea {
             font.pixelSize: 24
         }
     }
-    ToolTip.visible: moving && view.gripDragging
+    ToolTip.visible: dragging
     ToolTip.text: direction > 0 ? qsTr("Start the next system here")
                   : direction < 0 ? qsTr("Keep together if space allows") : amount + "%"
 

@@ -378,6 +378,7 @@ MidiTrack conductorTrack(const Song& song, const PlayedMeasures& played, const T
         warnings.add("", "song info other than the title and copyright dropped");
     }
     detail::reportLayoutDropped(song, warnings);
+    detail::reportOwnDataDropped(song, warnings);
 
     // Returns the microseconds per quarter note written. The tempos go into
     // the track at the end, with what fermatas hold.
@@ -634,6 +635,7 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
                         drop(e.ornament != core::Ornament::None && !played,
                              "mordents and turns dropped");
                         drop(e.accent != core::Accent::None && !played, "accents dropped");
+                        drop(e.sticking != core::Sticking::None, "stickings dropped");
                     };
                     std::ranges::for_each(beat.notes, dropFrom);
                     for (const core::Grace& grace : beat.graces) {

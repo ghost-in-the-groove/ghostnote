@@ -151,9 +151,9 @@ TEST_CASE("Piano roll: addRollNote inserts rests, splits rests, joins chords, an
 
     // Incompatible sounded beat refuses cleanly.
     CHECK(addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 2)}, 62, kHalf)
-              .refused == Refusal::NothingAtCaret);
+              .refused == Refusal::Occupied);
     CHECK(addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(5, 8)}, 62, kEighth)
-              .refused == Refusal::NothingAtCaret);
+              .refused == Refusal::Occupied);
 
     // Cross-barline tie from measure 1 offset 3/4 with Half duration -> m1 [3/4,1) + m2 [0,1/4).
     const Staff& staff = doc.song().track(0).staff(0);

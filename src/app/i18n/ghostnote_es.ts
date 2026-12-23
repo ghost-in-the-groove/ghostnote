@@ -12769,10 +12769,6 @@
         <translation>Voz %1</translation>
     </message>
     <message>
-        <source>Insert %1 measure(s) before %2</source>
-        <translation>Insertar %1 compás(es) antes de %2</translation>
-    </message>
-    <message>
         <source>Music by</source>
         <translation>Música de</translation>
     </message>
@@ -15303,14 +15299,6 @@
 <context>
     <name>ghostnote::app::AssetLoader</name>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1 %2.</source>
-        <translation>%1 %2.</translation>
-    </message>
-    <message>
         <source>The file could not be read.</source>
         <translation>No se pudo leer el archivo.</translation>
     </message>
@@ -15349,6 +15337,10 @@
     <message>
         <source>%1 could not be used: %2.</source>
         <translation>%1 no se pudo usar: %2.</translation>
+    </message>
+    <message>
+        <source>The response could not be used: %1.</source>
+        <translation>No se ha podido usar la respuesta: %1.</translation>
     </message>
     <message>
         <source>%1 could not be used.</source>
@@ -15882,6 +15874,13 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ChannelMix</name>
+    <message>
+        <source>The destination chain is full.</source>
+        <translation>La cadena de destino está llena.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::ChatController</name>
     <message>
         <source>The key will only be available until the application closes.</source>
@@ -15987,6 +15986,11 @@
     <message>
         <source>The unreadable chord library was kept as %1.</source>
         <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <comment>as in: a copy of a chord</comment>
+        <translation>Copia</translation>
     </message>
 </context>
 <context>
@@ -16109,7 +16113,7 @@
     </message>
     <message>
         <source>Feedback</source>
-        <translation>Realimentación</translation>
+        <translation>Feedback</translation>
     </message>
     <message>
         <source>Ceiling</source>
@@ -16129,7 +16133,7 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sostenimiento</translation>
+        <translation>Sustain</translation>
     </message>
     <message>
         <source>Width</source>
@@ -16137,7 +16141,7 @@
     </message>
     <message>
         <source>Lows in mono</source>
-        <translation>Graves en mono</translation>
+        <translation>Graves mono</translation>
     </message>
     <message>
         <source>Depth</source>
@@ -16579,6 +16583,77 @@
     <message>
         <source>off</source>
         <translation>apagada</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::Failures</name>
+    <message>
+        <source>The song has no room for more.</source>
+        <translation>La canción no admite más.</translation>
+    </message>
+    <message>
+        <source>The file could not be read or written.</source>
+        <translation>No se ha podido leer o escribir el archivo.</translation>
+    </message>
+    <message>
+        <source>That could not be done (%1).</source>
+        <translation>No se ha podido hacer (%1).</translation>
+    </message>
+    <message>
+        <source>the file could not be read</source>
+        <translation>no se ha podido leer el archivo</translation>
+    </message>
+    <message>
+        <source>Ghostnote does not open this kind of file</source>
+        <translation>Ghostnote no abre este tipo de archivo</translation>
+    </message>
+    <message>
+        <source>a newer version of Ghostnote made this file</source>
+        <translation>este archivo lo hizo una versión más reciente de Ghostnote</translation>
+    </message>
+    <message>
+        <source>no tablature found: a block of four to eight lines of dashes and frets is needed</source>
+        <translation>no se ha encontrado tablatura: hace falta un bloque de cuatro a ocho líneas de guiones y trastes</translation>
+    </message>
+    <message>
+        <source>the file is damaged or is not what its name says (%1)</source>
+        <translation>el archivo está dañado o no es lo que dice su nombre (%1)</translation>
+    </message>
+    <message>
+        <source>The file could not be read (%1).</source>
+        <translation>No se ha podido leer el archivo (%1).</translation>
+    </message>
+    <message>
+        <source>The file could not be saved (%1).</source>
+        <translation>No se ha podido guardar el archivo (%1).</translation>
+    </message>
+    <message>
+        <source>The file could not be deleted (%1).</source>
+        <translation>No se ha podido borrar el archivo (%1).</translation>
+    </message>
+    <message>
+        <source>The sound input could not be opened (%1).</source>
+        <translation>No se ha podido abrir la entrada de sonido (%1).</translation>
+    </message>
+    <message>
+        <source>A name is needed.</source>
+        <translation>Hace falta un nombre.</translation>
+    </message>
+    <message>
+        <source>The name &quot;%1&quot; is taken.</source>
+        <translation>El nombre «%1» ya está en uso.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is there already. Confirm to replace it.</source>
+        <translation>«%1» ya existe. Confirma para sustituirlo.</translation>
+    </message>
+    <message>
+        <source>What comes with Ghostnote cannot be changed: duplicate it, or choose another name.</source>
+        <translation>Lo que viene con Ghostnote no se puede cambiar: duplícalo o elige otro nombre.</translation>
+    </message>
+    <message>
+        <source>It is not in the library any more.</source>
+        <translation>Ya no está en la biblioteca.</translation>
     </message>
 </context>
 <context>
@@ -18309,7 +18384,7 @@
     </message>
     <message>
         <source>Low drive</source>
-        <translation>Drive grave</translation>
+        <translation>Saturación grave</translation>
     </message>
     <message>
         <source>Low style</source>
@@ -18317,7 +18392,7 @@
     </message>
     <message>
         <source>High drive</source>
-        <translation>Drive agudo</translation>
+        <translation>Saturación aguda</translation>
     </message>
     <message>
         <source>High style</source>
@@ -19604,12 +19679,41 @@
         <translation>Algunas de tus afinaciones personales no se pudieron leer y se dejaron fuera (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
     </message>
     <message>
+        <source>Unknown instrument family &apos;%1&apos;.</source>
+        <translation>Familia de instrumentos desconocida «%1».</translation>
+    </message>
+    <message>
+        <source>Unknown string order &apos;%1&apos;.</source>
+        <translation>Orden de cuerdas desconocido «%1».</translation>
+    </message>
+    <message>
+        <source>Invalid open strings: &apos;%1&apos;.</source>
+        <translation>Cuerdas al aire no válidas: «%1».</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <comment>as in: a copy of a tuning</comment>
+        <translation>Copia</translation>
+    </message>
+    <message>
         <source>The unreadable tunings file was kept as %1.</source>
         <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
     </message>
 </context>
 <context>
     <name>ghostnote::app::RecordingController</name>
+    <message>
+        <source>The Guitar Pro file has no embedded recording</source>
+        <translation>El archivo de Guitar Pro no lleva grabación</translation>
+    </message>
+    <message>
+        <source>Could not create temporary directory for Guitar Pro recording</source>
+        <translation>No se ha podido crear la carpeta temporal de la grabación de Guitar Pro</translation>
+    </message>
+    <message>
+        <source>The embedded recording in the Guitar Pro file has changed</source>
+        <translation>La grabación incluida en el archivo de Guitar Pro ha cambiado</translation>
+    </message>
     <message>
         <source>No Guitar Pro file was specified.</source>
         <translation>No se especificó ningún archivo de Guitar Pro.</translation>
@@ -20499,6 +20603,10 @@
         <translation>Vaciar voz</translation>
     </message>
     <message>
+        <source>Copy notes</source>
+        <translation>Copiar notas</translation>
+    </message>
+    <message>
         <source>Apply preset</source>
         <translation>Aplicar preajuste</translation>
     </message>
@@ -20817,6 +20925,10 @@
     <message>
         <source>Change slide</source>
         <translation>Cambiar deslizamiento</translation>
+    </message>
+    <message>
+        <source>Change note properties</source>
+        <translation>Cambiar propiedades de la nota</translation>
     </message>
     <message>
         <source>Change track icon</source>
@@ -21318,6 +21430,14 @@
         <translation>Un ligado ascendente o descendente une una nota con otra anterior en la misma cuerda. Escribe antes esa nota.</translation>
     </message>
     <message>
+        <source>Another note is there. Move it first or choose another beat.</source>
+        <translation>Hay otra nota ahí. Muévela antes o elige otro tiempo.</translation>
+    </message>
+    <message>
+        <source>The whole note must fit in the song and outside a measure repeat.</source>
+        <translation>La nota entera debe caber en la canción y fuera de una repetición de compás.</translation>
+    </message>
+    <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
     </message>
@@ -21421,12 +21541,12 @@
 <context>
     <name>ghostnote::app::ScoreNotePicker</name>
     <message>
-        <source>This position is occupied.</source>
-        <translation>Esta posición está ocupada.</translation>
+        <source>Drop outside the measures you copy.</source>
+        <translation>Suelta fuera de los compases que copias.</translation>
     </message>
     <message>
-        <source>Drag the first note of the tie.</source>
-        <translation>Arrastra la primera nota de la ligadura.</translation>
+        <source>Insert %1 measure(s) before %2</source>
+        <translation>Insertar %1 compás(es) antes de %2</translation>
     </message>
     <message>
         <source>Choose a lane in the drum kit.</source>
@@ -21435,14 +21555,6 @@
     <message>
         <source> · String %1, fret %2</source>
         <translation> · Cuerda %1, traste %2</translation>
-    </message>
-    <message>
-        <source>Choose a matching tuplet position.</source>
-        <translation>Elige una posición equivalente del grupo irregular.</translation>
-    </message>
-    <message>
-        <source>The whole note must fit before the end or a measure repeat.</source>
-        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
     </message>
     <message>
         <source>Drop on the same staff.</source>
@@ -21468,8 +21580,252 @@
         <translation>Abre primero una canción para guardarla como plantilla.</translation>
     </message>
     <message>
+        <source>Missing optional sound: %1</source>
+        <translation>Falta un sonido opcional: %1</translation>
+    </message>
+    <message>
         <source>Open a song first to replace a personal template.</source>
         <translation>Abre primero una canción para reemplazar una plantilla personal.</translation>
+    </message>
+    <message>
+        <source>Loaded personal templates with %1 issue(s).</source>
+        <translation>Plantillas personales cargadas con %1 problema(s).</translation>
+    </message>
+    <message>
+        <source>Unknown template &apos;%1&apos;.</source>
+        <translation>Plantilla desconocida «%1».</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <comment>as in: a copy of a template</comment>
+        <translation>Copia</translation>
+    </message>
+    <message>
+        <source>Built-in templates cannot be deleted.</source>
+        <translation>Las plantillas incluidas no se pueden borrar.</translation>
+    </message>
+    <message>
+        <source>Personal template not found.</source>
+        <translation>No se ha encontrado la plantilla personal.</translation>
+    </message>
+    <message>
+        <source>Confirm removing personal template &apos;%1&apos;.</source>
+        <translation>Confirma que quieres quitar la plantilla personal «%1».</translation>
+    </message>
+    <message>
+        <source>The template was removed.</source>
+        <translation>Se ha quitado la plantilla.</translation>
+    </message>
+    <message>
+        <source>Saved the template &quot;%1&quot;.</source>
+        <translation>Plantilla «%1» guardada.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::SongTemplates</name>
+    <message>
+        <source>Blank Score</source>
+        <translation>Partitura en blanco</translation>
+    </message>
+    <message>
+        <source>Single blank electric guitar score in 4/4, C major.</source>
+        <translation>Una guitarra eléctrica en blanco, 4/4, do mayor.</translation>
+    </message>
+    <message>
+        <source>Electric Guitar</source>
+        <translation>Guitarra eléctrica</translation>
+    </message>
+    <message>
+        <source>Solo Guitar</source>
+        <translation>Guitarra sola</translation>
+    </message>
+    <message>
+        <source>Acoustic steel-string guitar with Intro, Verse and Chorus.</source>
+        <translation>Guitarra acústica de cuerdas de acero con introducción, estrofa y estribillo.</translation>
+    </message>
+    <message>
+        <source>Classical Guitar</source>
+        <translation>Guitarra clásica</translation>
+    </message>
+    <message>
+        <source>Nylon-string guitar in 3/4 with Exposition and Development.</source>
+        <translation>Guitarra de cuerdas de nailon en 3/4 con exposición y desarrollo.</translation>
+    </message>
+    <message>
+        <source>Guitar and Voice</source>
+        <translation>Guitarra y voz</translation>
+    </message>
+    <message>
+        <source>Lead vocal staff paired with acoustic guitar accompaniment.</source>
+        <translation>Voz principal con acompañamiento de guitarra acústica.</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Acoustic Guitar</source>
+        <translation>Guitarra acústica</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajo</translation>
+    </message>
+    <message>
+        <source>Four-string electric bass in E minor with two groove sections.</source>
+        <translation>Bajo eléctrico de cuatro cuerdas en mi menor con dos secciones de groove.</translation>
+    </message>
+    <message>
+        <source>Piano</source>
+        <translation>Piano</translation>
+    </message>
+    <message>
+        <source>Grand staff piano score with Theme A and Theme B.</source>
+        <translation>Piano en doble pentagrama con tema A y tema B.</translation>
+    </message>
+    <message>
+        <source>Guitar Duo</source>
+        <translation>Dúo de guitarras</translation>
+    </message>
+    <message>
+        <source>Lead electric guitar and rhythm acoustic guitar in D major.</source>
+        <translation>Guitarra eléctrica solista y acústica rítmica en re mayor.</translation>
+    </message>
+    <message>
+        <source>Lead Guitar</source>
+        <translation>Guitarra solista</translation>
+    </message>
+    <message>
+        <source>Rhythm Guitar</source>
+        <translation>Guitarra rítmica</translation>
+    </message>
+    <message>
+        <source>Rock Band</source>
+        <translation>Grupo de rock</translation>
+    </message>
+    <message>
+        <source>Lead and rhythm guitars, bass and drums with verse/chorus/bridge form.</source>
+        <translation>Guitarras solista y rítmica, bajo y batería con estrofa, estribillo y puente.</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Metal Band</source>
+        <translation>Grupo de metal</translation>
+    </message>
+    <message>
+        <source>Drop-D twin guitars, 5-string bass and drums in D minor.</source>
+        <translation>Dos guitarras en drop D, bajo de 5 cuerdas y batería en re menor.</translation>
+    </message>
+    <message>
+        <source>Jazz Trio</source>
+        <translation>Trío de jazz</translation>
+    </message>
+    <message>
+        <source>Piano, upright bass and drums with eighth-note swing feel.</source>
+        <translation>Piano, contrabajo y batería con swing de corcheas.</translation>
+    </message>
+    <message>
+        <source>Upright Bass</source>
+        <translation>Contrabajo</translation>
+    </message>
+    <message>
+        <source>String Quartet</source>
+        <translation>Cuarteto de cuerda</translation>
+    </message>
+    <message>
+        <source>Two violins, viola and cello in G major.</source>
+        <translation>Dos violines, viola y violonchelo en sol mayor.</translation>
+    </message>
+    <message>
+        <source>Violin I</source>
+        <translation>Violín I</translation>
+    </message>
+    <message>
+        <source>Violin II</source>
+        <translation>Violín II</translation>
+    </message>
+    <message>
+        <source>Viola</source>
+        <translation>Viola</translation>
+    </message>
+    <message>
+        <source>Cello</source>
+        <translation>Violonchelo</translation>
+    </message>
+    <message>
+        <source>Intro</source>
+        <translation>Introducción</translation>
+    </message>
+    <message>
+        <source>Verse</source>
+        <translation>Estrofa</translation>
+    </message>
+    <message>
+        <source>Chorus</source>
+        <translation>Estribillo</translation>
+    </message>
+    <message>
+        <source>Outro</source>
+        <translation>Final</translation>
+    </message>
+    <message>
+        <source>Bridge</source>
+        <translation>Puente</translation>
+    </message>
+    <message>
+        <source>Exposition</source>
+        <translation>Exposición</translation>
+    </message>
+    <message>
+        <source>Development</source>
+        <translation>Desarrollo</translation>
+    </message>
+    <message>
+        <source>Recapitulation</source>
+        <translation>Reexposición</translation>
+    </message>
+    <message>
+        <source>Groove A</source>
+        <translation>Groove A</translation>
+    </message>
+    <message>
+        <source>Groove B</source>
+        <translation>Groove B</translation>
+    </message>
+    <message>
+        <source>Theme A</source>
+        <translation>Tema A</translation>
+    </message>
+    <message>
+        <source>Theme B</source>
+        <translation>Tema B</translation>
+    </message>
+    <message>
+        <source>Main Riff</source>
+        <translation>Riff principal</translation>
+    </message>
+    <message>
+        <source>Breakdown</source>
+        <translation>Breakdown</translation>
+    </message>
+    <message>
+        <source>Head A</source>
+        <translation>Tema A</translation>
+    </message>
+    <message>
+        <source>Head A2</source>
+        <translation>Tema A2</translation>
+    </message>
+    <message>
+        <source>Bridge B</source>
+        <translation>Puente B</translation>
+    </message>
+    <message>
+        <source>Head A3</source>
+        <translation>Tema A3</translation>
     </message>
 </context>
 <context>

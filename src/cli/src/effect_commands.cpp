@@ -578,11 +578,10 @@ int runSong(bool json, const std::string& file) {
                                          track.sends().delay);
             }
             forEachSendChange(track, [](std::string_view bus, const core::MixChange& change) {
-                std::cout << std::format("  send change: {} {} at measure {}{}{}\n", bus,
-                                         change.value, change.measure + 1,
-                                         change.offset.isZero() ? ""
-                                                                : " + " + change.offset.toString(),
-                                         change.gradual ? ", gradual" : "");
+                std::cout << std::format(
+                    "  send change: {} {} at measure {}{}{}\n", bus, change.value, change.measure,
+                    change.offset.isZero() ? "" : " + " + change.offset.toString(),
+                    change.gradual ? ", gradual" : "");
             });
             continue;
         }

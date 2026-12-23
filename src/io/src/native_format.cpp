@@ -1608,9 +1608,11 @@ public:
         const std::int64_t formatVersion =
             integer(root, "formatVersion", 1, std::numeric_limits<int>::max());
         if (formatVersion > kNativeFormatVersion) {
-            fail(std::format("made by a newer version of Ghostnote (format {}; this version reads "
-                             "format {})",
-                             formatVersion, kNativeFormatVersion));
+            throw FormatError{
+                std::format("made by a newer version of Ghostnote (format {}; this version reads "
+                            "format {})",
+                            formatVersion, kNativeFormatVersion),
+                FormatProblem::Newer};
         }
     }
 

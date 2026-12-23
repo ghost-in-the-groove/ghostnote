@@ -2079,7 +2079,8 @@ std::expected<ImportResult, FormatError> Reader::read() {
     }
     if (staves == 0 || headers_.empty()) {
         return std::unexpected(
-            FormatError{"no tablature found: no block of four to eight lines of dashes and frets"});
+            FormatError{"no tablature found: no block of four to eight lines of dashes and frets",
+                        FormatProblem::NoTablature});
     }
 
     ImportResult result;

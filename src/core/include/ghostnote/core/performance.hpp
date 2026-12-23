@@ -3,11 +3,13 @@
 #pragma once
 
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/names.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::core {
@@ -42,6 +44,12 @@ struct SoundingNote {
 /// can tell (ADR-0445): what playback applies to a palm mute, a dead note or a
 /// harmonic (audio::Touch), and the bass techniques of the note's beat.
 enum class Technique : std::uint8_t { Plain, PalmMute, Dead, Harmonic, Tap, Slap, Pop };
+template <>
+struct EnumNames<Technique> {
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"plain", "palm-mute", "dead", "harmonic", "tap", "slap", "pop"});
+};
+static_assert(namesEnd(Technique::Pop));
 inline constexpr std::size_t kTechniqueCount = 7;
 
 /// One note as playback plays it, in seconds from the start of the performance

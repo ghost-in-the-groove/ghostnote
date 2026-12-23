@@ -31,23 +31,44 @@ Item {
             restoreMode: Binding.RestoreNone
         }
         property bool moving: false
+        // Held after a double tap centred it, or while the strip came to stand
+        // for another channel: letting go keeps nothing.
+        property bool stale: false
         onMoved: {
+            if (stale)
+                return;
             if (pressed) {
                 moving = true;
-                root.desk.editor.document.previewTrackMix(root.channel, root.strip.mix.volume, value);
+                root.strip.hand.preview("pan", value);
                 root.desk.writeControl(root.channel, "pan", value, false);
             } else {
                 root.strip.change("pan", value);
             }
         }
         onPressedChanged: {
-            if (!pressed && moving) {
+            if (pressed) {
+                stale = false;
+            } else if (moving) {
                 moving = false;
                 root.strip.change("pan", value);
             }
         }
+        Connections {
+            target: root.strip.hand
+            function onRebound() {
+                slider.stale = slider.pressed;
+                slider.moving = false;
+                amount.editing = false;
+            }
+        }
         Keys.onMenuPressed: root.desk.automate(root.channel, "pan")
-        TapHandler { onDoubleTapped: root.strip.change("pan", 0) }
+        TapHandler {
+            onDoubleTapped: {
+                slider.stale = slider.pressed;
+                slider.moving = false;
+                root.strip.change("pan", 0);
+            }
+        }
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: root.desk.automate(root.channel, "pan")
@@ -115,6 +136,7 @@ Item {
             color: Theme.inkSoft
         }
         MixValue {
+            id: amount
             width: legend.width - 26
             height: legend.height
             padding: 0

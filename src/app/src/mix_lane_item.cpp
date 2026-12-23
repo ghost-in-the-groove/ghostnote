@@ -5,6 +5,7 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "mix_changes.hpp"
@@ -592,10 +593,11 @@ void MixLaneView::previewDragValue(const Target& target, int track, double value
         if (*target.mix != core::MixParameter::Volume && *target.mix != core::MixParameter::Pan) {
             return;
         }
-        const core::TrackMix& mix = document_->song()->track(t).mix();
-        const double vol = *target.mix == core::MixParameter::Volume ? value : mix.volume;
-        const double pan = *target.mix == core::MixParameter::Pan ? value : mix.pan;
-        document_->previewTrackMix(track, vol, pan);
+        std::pair<std::size_t, core::TrackMix> change{t, document_->song()->track(t).mix()};
+        (*target.mix == core::MixParameter::Volume ? change.second.volume : change.second.pan) =
+            std::clamp(value, core::mixParameterFacts(*target.mix).low,
+                       core::mixParameterFacts(*target.mix).high);
+        document_->previewTrackMixes({&change, 1});
         dragPreviewed_ = true;
         return;
     }
@@ -616,8 +618,7 @@ void MixLaneView::restoreDragPreview() {
     }
     const auto t = static_cast<std::size_t>(dragTrack_);
     if (dragTarget_->mix) {
-        const core::TrackMix& mix = document_->song()->track(t).mix();
-        document_->previewTrackMix(dragTrack_, mix.volume, mix.pan);
+        document_->previewTrackMixes({});
         return;
     }
     if (dragTarget_->effectParam && dragEffectId_ > 0) {

@@ -5,8 +5,16 @@
 #include <algorithm>
 #include <array>
 #include <bitset>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <map>
+#include <memory>
 #include <optional>
+#include <string>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace ghostnote::audio {
 namespace {
@@ -16,79 +24,41 @@ struct Route {
     core::Instrument instrument;
     std::array<Local, core::kMaxRigs + 1> banks{};
     std::bitset<core::kMaxRigs + 1> selected{};
+    std::string unavailable{}; // what is wrong with the first of them, if it did not open
 };
 
-// Retain the source of each held key. A change only affects new attacks.
-// A kit delegates unmapped hits to the previous bank.
-class Switching final : public TrackSound {
+// The instruments of one part and program. A preset only affects new attacks:
+// a held key stays with the instrument that struck it. A kit leaves the hits
+// it has no recording of to the previous bank.
+class Switching final : public SoundSet {
 public:
-    using Sound = std::unique_ptr<TrackSound>;
-    std::vector<Sound> voices;
-    std::array<std::uint8_t, core::kMaxRigs + 1> presets{};
-    std::array<std::uint8_t, 128> held{};
-    std::vector<std::bitset<128>> mapped;
-    std::uint8_t fallback = 0;
-    bool kit = false;
-    void noteOn(int key, int velocity, Touch touch) noexcept override {
-        noteOnAttack(key, velocity, touch, 0, {});
-    }
-    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
-        noteOnAttack(key, velocity, touch, string, {});
-    }
-    void noteOnAttack(int key, int velocity, Touch touch, int string,
-                      Stroke stroke) noexcept override {
-        if (!core::isMidi(key)) {
+    struct Parts {
+        std::vector<std::unique_ptr<TrackSound>> sounds{};
+        std::array<std::uint8_t, core::kMaxRigs + 1> presets{};
+        std::vector<std::bitset<core::kMidiValues>> mapped{}; // a kit's: the keys each sound has
+        std::uint8_t fallback = 0;
+    };
+    explicit Switching(Parts parts)
+        : SoundSet(std::move(parts.sounds)), presets_(parts.presets),
+          mapped_(std::move(parts.mapped)), fallback_(parts.fallback) {}
+
+    void noteOn(NoteStrike note) noexcept override {
+        if (!core::isMidi(note.key)) {
             return;
         }
-        const auto k = static_cast<std::size_t>(key);
-        const auto index = presets[stroke.preset() < presets.size() ? stroke.preset() : 0];
-        held[k] = kit && !mapped[index][k] ? fallback : index;
-        voices[held[k]]->noteOnAttack(key, velocity, touch, string, stroke);
+        const std::size_t preset = note.attack.preset();
+        const std::uint8_t index = presets_[preset < presets_.size() ? preset : 0];
+        const bool has = mapped_.empty() || mapped_[index][static_cast<std::size_t>(note.key)];
+        strikeOn(has ? index : fallback_, note);
     }
-    void noteOff(int key) noexcept override {
-        if (core::isMidi(key)) {
-            voices[held[static_cast<std::size_t>(key)]]->noteOff(key);
-        }
-    }
-    void glide(int key, double cents, double seconds) noexcept override {
-        if (core::isMidi(key)) {
-            voices[held[static_cast<std::size_t>(key)]]->glide(key, cents, seconds);
-        }
-    }
-    void legato(int key, double cents, int velocity) noexcept override {
-        if (core::isMidi(key)) {
-            voices[held[static_cast<std::size_t>(key)]]->legato(key, cents, velocity);
-        }
-    }
-    void reset() noexcept override {
-        for (auto& part : voices) {
-            part->reset();
-        }
-        held.fill(0);
-    }
-    void releaseAll() noexcept override {
-        for (auto& part : voices) {
-            part->releaseAll();
-        }
-    }
-    void render(std::span<float> out) noexcept override {
-        for (auto& part : voices) {
-            part->render(out);
-        }
-    }
-    bool stereo() const noexcept override { return kit; }
-    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
-        for (auto& part : voices) {
-            part->renderStereo(left, right);
-        }
-    }
-    std::size_t activeVoices() const noexcept override {
-        std::size_t count = 0;
-        for (const auto& part : voices) {
-            count += part->activeVoices();
-        }
-        return count;
-    }
+
+    // Its instruments are those of one program.
+    void changeProgram(int /*program*/) noexcept override {}
+
+private:
+    std::array<std::uint8_t, core::kMaxRigs + 1> presets_;
+    std::vector<std::bitset<core::kMidiValues>> mapped_;
+    std::uint8_t fallback_;
 };
 // Only on the preparation worker and only for a generic bass. A named
 // instrument always wins. Search beats once, stopping on the first slap.
@@ -111,13 +81,13 @@ bool needsSlap(const core::Track& track) {
 class Resolved final : public SoundBank {
 public:
     explicit Resolved(Bank base) : base_(std::move(base)) {}
-    std::vector<Route> sources;
+    std::vector<Route> routes;
     const Route* lookup(const core::Instrument& inst) const noexcept {
         // Two tracks can have equal labels but different tunings or attacks.
         // Copies of a score share the original list. Value equality also
         // covers a reconstructed instrument.
         const Route* match = nullptr;
-        for (const auto& route : sources) {
+        for (const auto& route : routes) {
             if (route.instrument == inst) {
                 if (!inst.gpSounds || &*route.instrument.gpSounds == &*inst.gpSounds) {
                     return &route;
@@ -129,36 +99,62 @@ public:
         }
         return match;
     }
-    const SoundBank& forTrack(const core::Instrument& inst) const noexcept {
-        if (auto* route = lookup(inst); route && route->banks[0]) {
-            return *route->banks[0];
+    SoundChoice choose(const core::Instrument& inst) const override {
+        const auto* route = lookup(inst);
+        if (!route || !plays(*route)) {
+            SoundChoice choice = base_->choose(inst);
+            if (route) {
+                choice.reason = SoundReason::Unavailable;
+                choice.detail = route->unavailable;
+            }
+            return choice;
         }
-        return *base_;
+        SoundChoice choice = bankOf(*route, 0).choose(inst);
+        if (!route->unavailable.empty()) {
+            choice.reason = SoundReason::Unavailable;
+            choice.detail = route->unavailable;
+        }
+        // What each preset plays, in order, then what a kit leaves its hits to.
+        choice.sources.clear();
+        const auto from = [&](const SoundBank& bank) {
+            const auto made = bank.choose(inst).sources;
+            choice.sources.insert(choice.sources.end(), made.begin(), made.end());
+        };
+        for (std::size_t i = 0; i < route->banks.size(); ++i) {
+            if (route->selected[i]) {
+                from(bankOf(*route, i));
+            } else {
+                choice.sources.push_back(nullptr);
+            }
+        }
+        if (inst.kind == core::InstrumentKind::Percussion) {
+            from(*base_);
+        }
+        return choice;
     }
-    std::unique_ptr<TrackSound> make(const core::Instrument& inst, double rate, bool dry) const {
+    std::unique_ptr<TrackSound> make(const core::Instrument& inst, double rate,
+                                     bool driven) const override {
         const auto create = [&](const SoundBank& from) {
-            return dry ? from.undrivenSound(inst, rate) : from.sound(inst, rate);
+            return from.make(inst, rate, driven);
         };
         const auto* route = lookup(inst);
-        if (!route) {
+        if (!route || !plays(*route)) {
             return create(*base_);
         }
         const bool kit = inst.kind == core::InstrumentKind::Percussion;
         if (!kit && route->selected.count() == 1) {
-            return create(route->banks[0] ? static_cast<const SoundBank&>(*route->banks[0])
-                                          : *base_);
+            return create(bankOf(*route, 0));
         }
-        auto sound = std::make_unique<Switching>();
-        sound->kit = kit;
+        Switching::Parts parts;
         std::vector<const SfzBank*> unique;
         const auto add = [&](const SfzBank* bank) {
             const auto found = std::ranges::find(unique, bank);
             const auto n = static_cast<std::uint8_t>(found - unique.begin());
             if (found == unique.end()) {
                 unique.push_back(bank);
-                sound->voices.push_back(bank ? create(*bank) : create(*base_));
+                parts.sounds.push_back(bank ? create(*bank) : create(*base_));
                 if (kit) {
-                    auto& keys = sound->mapped.emplace_back();
+                    auto& keys = parts.mapped.emplace_back();
                     if (bank) {
                         for (const auto& region : bank->program().regions) {
                             if (core::isMidi(region.loKey)) {
@@ -172,43 +168,36 @@ public:
         };
         for (std::size_t i = 0; i < route->banks.size(); ++i) {
             if (route->selected[i]) {
-                sound->presets[i] = add(route->banks[i].get());
+                parts.presets[i] = add(route->banks[i].get());
             }
         }
         if (kit) {
-            sound->fallback = add(nullptr);
+            parts.fallback = add(nullptr);
         }
-        return sound;
-    }
-    std::unique_ptr<TrackSound> sound(const core::Instrument& i, double rate) const override {
-        return make(i, rate, false);
-    }
-    std::unique_ptr<TrackSound> undrivenSound(const core::Instrument& i,
-                                              double rate) const override {
-        return make(i, rate, true);
-    }
-    std::string soundName(const core::Instrument& i) const override {
-        return forTrack(i).soundName(i);
-    }
-    std::string undrivenSoundName(const core::Instrument& i) const override {
-        return forTrack(i).undrivenSoundName(i);
-    }
-    const void* source(const core::Instrument& i) const noexcept override {
-        return forTrack(i).source(i);
+        return std::make_unique<Switching>(std::move(parts));
     }
 
 private:
+    // Whether any instrument of the route opened.
+    static bool plays(const Route& route) noexcept {
+        return std::ranges::any_of(route.banks, [](const Local& bank) { return bank != nullptr; });
+    }
+    // What preset `i` of the route plays through.
+    const SoundBank& bankOf(const Route& route, std::size_t i) const noexcept {
+        return route.banks[i] ? static_cast<const SoundBank&>(*route.banks[i]) : *base_;
+    }
+
     Bank base_;
 };
 } // namespace
-GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Bank fallback) {
+GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Bank fallback,
+                             BankLoader& loader, const StopFlag& stop) {
     const GpCatalog catalog(scan);
     auto resolved = std::make_shared<Resolved>(fallback ? std::move(fallback) : builtinBank());
     GpResolution result{.bank = resolved, .routes = {}};
     using Key = std::tuple<std::string, std::string, Attack, bool, bool>;
-    std::map<Key, Local> loaded;
-    std::map<Key, std::string> unavailable;
-    constexpr std::size_t limit = 768U * 1024U * 1024U;
+    std::map<Key, OpenedBank> opened; // each tried once
+    constexpr std::size_t kMostInstruments = 32;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const auto& track = song.track(t);
         auto inst = track.instrument();
@@ -235,27 +224,25 @@ GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Ba
                 }
                 const auto& voice = choice.voice;
                 Key key{choice.id, voice.pickup, voice.attack, voice.brushes, choice.kit};
-                auto it = loaded.find(key);
-                if (it == loaded.end()) {
-                    if (auto previous = unavailable.find(key); previous != unavailable.end()) {
-                        route.error = previous->second;
-                    } else if (loaded.size() + unavailable.size() >= 32 ||
-                               result.sampleBytes >= limit) {
-                        route.error = "Local instrument budget reached";
-                    } else if (auto instrument = catalog.open(choice); !instrument) {
-                        route.error = instrument.error();
-                    } else if ((*instrument)->sampleBytes() > limit - result.sampleBytes) {
-                        route.error = "Local instrument budget reached";
-                    } else {
+                auto it = opened.find(key);
+                if (it == opened.end()) {
+                    OpenedBank instrument =
+                        opened.size() < kMostInstruments
+                            ? catalog.open(choice, loader, stop)
+                            : OpenedBank(std::unexpected("too many local instruments in one song"));
+                    if (instrument) {
                         result.sampleBytes += (*instrument)->sampleBytes();
-                        it = loaded.emplace(std::move(key), *instrument).first;
                     }
+                    it = opened.emplace(std::move(key), std::move(instrument)).first;
                 }
-                if (it != loaded.end()) {
-                    source.banks[preset] = it->second;
+                if (it->second) {
+                    source.banks[preset] = *it->second;
                 } else {
+                    route.error = it->second.error();
                     route.choice.method = "fallback";
-                    unavailable.try_emplace(std::move(key), route.error);
+                    if (preset == 0) {
+                        source.unavailable = route.error;
+                    }
                 }
             };
             auto choice = catalog.choose(inst);
@@ -310,8 +297,9 @@ GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Ba
                     prepare(catalog.choose(variant), static_cast<std::uint8_t>(n + 1));
                 }
             }
-            if (std::ranges::any_of(source.banks, [](const auto& b) { return b != nullptr; })) {
-                resolved->sources.push_back(std::move(source));
+            if (!source.unavailable.empty() ||
+                std::ranges::any_of(source.banks, [](const auto& b) { return b != nullptr; })) {
+                resolved->routes.push_back(std::move(source));
             }
         }
     }

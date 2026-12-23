@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "channel_mix.hpp"
 #include "effect_chain_editor.hpp"
 #include "mix_console.hpp"
 #include "mix_lane_item.hpp"
 #include "songs_to_edit.hpp"
 #include <catch2/catch_test_macros.hpp>
-
-#include <algorithm>
 
 TEST_CASE("Mix console writes a gesture on the selected track in one step", "[app][effects]") {
     ghostnote::app::testing::SongToEdit song("band.gp");
@@ -90,40 +89,16 @@ TEST_CASE("Mix console edits another channel without moving the caret", "[app][e
     CHECK(editor.track() == 0);
 }
 
-TEST_CASE("Mix console links only selected channels and stores return gain in the song",
-          "[app][effects]") {
-    ghostnote::app::testing::SongToEdit song("band.gp");
-    auto& score = song.score;
-    ghostnote::app::MixConsole desk;
-    desk.setDocument(&score);
-    const auto first = score.song()->track(0).mix();
-    const auto second = score.song()->track(1).mix();
-    desk.mix(0, {0, 1}, QStringLiteral("mute"), first.mute ? 0.0 : 1.0);
-    CHECK(score.song()->track(0).mix().mute != first.mute);
-    CHECK(score.song()->track(1).mix().mute != first.mute);
-    score.undo();
-    CHECK(score.song()->track(0).mix() == first);
-    CHECK(score.song()->track(1).mix() == second);
-    desk.mix(0, {0, 1, 1, -1, 999}, QStringLiteral("volume"), 0.25);
-    CHECK(score.song()->track(0).mix().volume == 0.25);
-    CHECK(score.song()->track(1).mix().volume ==
-          std::clamp(second.volume + (0.25 - first.volume), 0.0, 1.0));
-    score.undo();
-    CHECK(score.song()->track(0).mix() == first);
-    CHECK(score.song()->track(1).mix() == second);
-    const auto old = desk.returnGain(-1);
-    desk.setReturnGain(-1, -9);
-    CHECK(desk.returnGain(-1) == -9);
-    score.undo();
-    CHECK(desk.returnGain(-1) == old);
-}
-
 TEST_CASE("Mix console recalls solos and finds constant and automated sends", "[app][effects]") {
     ghostnote::app::testing::SongToEdit song("band.gp");
     auto& score = song.score;
     ghostnote::app::MixConsole desk;
     desk.setDocument(&score);
-    desk.mix(0, {0, 1}, QStringLiteral("solo"), 1.0);
+    ghostnote::app::ChannelMix hand;
+    hand.setDocument(&score);
+    hand.setChannel(0);
+    hand.setLinked({0, 1});
+    hand.commit(QStringLiteral("solo"), 1.0);
     REQUIRE(desk.toggleSolos());
     CHECK_FALSE(score.song()->track(0).mix().solo);
     CHECK_FALSE(score.song()->track(1).mix().solo);
@@ -133,8 +108,9 @@ TEST_CASE("Mix console recalls solos and finds constant and automated sends", "[
     score.undo();
     CHECK_FALSE(score.song()->track(0).mix().solo);
     CHECK_FALSE(score.song()->track(1).mix().solo);
-    desk.mix(0, {}, QStringLiteral("delay"), 0.4);
-    desk.mix(1, {}, QStringLiteral("delay"), 0.0);
+    hand.commit(QStringLiteral("delay"), 0.4);
+    hand.setChannel(1);
+    hand.commit(QStringLiteral("delay"), 0.0);
     score.setMixPoint(1, QStringLiteral("delay-send"), 0, 0, 1, 0.6, false);
     CHECK(desk.senders(-2).contains(0));
     CHECK(desk.senders(-2).contains(1));

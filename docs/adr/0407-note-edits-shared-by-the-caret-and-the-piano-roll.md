@@ -23,16 +23,17 @@ while the roll kept it.
 
 ## Decision
 
-One private module of `ghostnote_core`, `src/note_edits.hpp`, owns
-"notes -> their tie chains -> one edit over each chain":
+`ghostnote_core` owns "notes -> their tie chains -> one edit over each
+chain", once for both:
 
-1. **Per-note values.** `NoteEdit` is a variant of the per-note values set
-   over whole chains (`NoteVelocity`: every note of the chain; `NoteTiming`:
-   the note struck, its tied notes keeping none). `editChains()` takes notes
-   of one voice, goes to each chain's head, edits each chain once however
-   many of its notes are named, and returns one undo step named after the
-   value, copying only the measures that change. A new per-note value is a
-   new alternative of the variant and its two lines in `note_edits.cpp`.
+1. **Per-note values.** `setRollNoteVelocities()` and `setRollNoteTimings()`
+   (`piano_roll.hpp`) give each of a list of notes its value over its whole
+   chain (`NoteVelocity`: every note of it; `NoteTiming`: the note struck,
+   its tied notes keeping none), in one undo step that copies only the
+   measures that change. A chain named twice takes the last value. (Amended
+   2026-12-23: this was `editChains()`, one value for notes of one voice,
+   which the edits of a selection had to repeat note by note on a copy of the
+   song.)
 2. **String moves.** `moveChainToString()` moves the note on the caret's
    string and its chain some strings up or down, skipping strings that are
    taken or out of reach, and puts the moved note back where the chord keeps
@@ -57,5 +58,4 @@ is not settled here.
 - A string move from the caret now keeps the chord in string order, as the
   roll did.
 - Quantize and humanize (ADR-0372) still make their own passes over several
-  tracks; they resolve chains through `TieChains` but do not use
-  `editChains()`.
+  tracks; they resolve chains through `TieChains`.

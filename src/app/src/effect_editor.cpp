@@ -8,6 +8,7 @@
 #include <ghostnote/core/parameter_text.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include "mix_lane.hpp"
 #include <QStringList>
 #include <QVariantMap>
@@ -962,7 +963,7 @@ bool EffectEditor::savePreset() {
             return false;
         }
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     kept->presetValues = effect->values;
@@ -986,7 +987,7 @@ bool EffectEditor::savePresetAs(const QString& name, const QString& tags) {
         preset = core::effectPresetOf(*effect, title.toStdString(),
                                       core::presetTags(tags.toStdString()));
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     auto saved = store_->save(preset);
@@ -1049,7 +1050,7 @@ bool EffectEditor::saveDefault() {
             return false;
         }
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     presetList_.clear();

@@ -33,12 +33,8 @@ public:
     Q_INVOKABLE void copyEffect(int channel, int id);
     Q_INVOKABLE bool pasteEffect(int channel);
     Q_INVOKABLE void bypass(int channel, bool bypassed);
-    Q_INVOKABLE void mix(int channel, const QVariantList& linked, const QString& field,
-                         double value);
     Q_INVOKABLE QVariantList senders(int channel) const;
     Q_INVOKABLE bool toggleSolos();
-    Q_INVOKABLE double returnGain(int channel) const;
-    Q_INVOKABLE void setReturnGain(int channel, double db);
 signals:
     void changed();
     void clipboardChanged();

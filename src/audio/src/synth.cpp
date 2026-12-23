@@ -519,6 +519,29 @@ Timbre timbreFor(const core::Instrument& instrument) noexcept {
     }
 }
 
+core::Technique techniqueOf(const NoteStrike& note) noexcept {
+    switch (note.touch) {
+    case Touch::PalmMute:
+        return core::Technique::PalmMute;
+    case Touch::Dead:
+        return core::Technique::Dead;
+    case Touch::Harmonic:
+        return core::Technique::Harmonic;
+    case Touch::Normal:
+        break;
+    }
+    switch (note.attack.type()) {
+    case Attack::Tap:
+        return core::Technique::Tap;
+    case Attack::Slap:
+        return core::Technique::Slap;
+    case Attack::Pop:
+        return core::Technique::Pop;
+    default:
+        return core::Technique::Plain;
+    }
+}
+
 std::string_view touchName(Touch touch) noexcept {
     switch (touch) {
     case Touch::Normal:

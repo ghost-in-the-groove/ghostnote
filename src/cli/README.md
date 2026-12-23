@@ -175,7 +175,7 @@ bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
 {"reverb", "delay", "changes": [{"measure", "offset", "send", "value",
 "gradual"}]}}], "buses": {"reverb", "delay", "master"}}` (a track's sends
 that move during the song, ADR-0456, under `"changes"` and in text as
-`send change:` lines), every value
+`send change:` lines; measures count from 0 in both), every value
 by name, a choice by its name, each effect's `"id"` the one it keeps in its
 chain when it moves or another is removed (ADR-0415; the steps still name an
 effect by its place); an eq's bands that are not at their defaults
@@ -1189,7 +1189,12 @@ for stems alone). Events are logged only with `--events`.
 through a SoundFont (SF2 or SF3) with `--soundfont` (ADR-0043): each track
 plays its instrument's General MIDI preset. `render-audio --json` says
 `"soundFont"` (the file, or null) and each track's `"sound"`: the timbre's name,
-or the preset's. `soundfont FILE --json` lists the presets as
+or the preset's. A track that does not sound as it should says why: `"reason"`
+is `"nearest"` when the SoundFont has not its preset, or `"unavailable"`, with
+the `"detail"`, when its own instrument did not open, and `"missingSamples"`
+counts the samples of its instrument that could not be read; the text says the
+same beside the sound. `render-audio` and `play` also name each of those samples
+as a warning. `soundfont FILE --json` lists the presets as
 `{"bank", "program", "name"}`, by bank and program.
 
 With `--sfz` an SFZ instrument plays every track but the percussion ones,
@@ -1215,9 +1220,11 @@ kind, numbers as `N`, with the regions each reaches, most first.
 The text form prints the same counts. With `--no-samples` it reads the text
 only and prints `{"file", "name", "regions", "asWritten", "skippedHeaders"}`,
 fast enough to sweep a folder of libraries. `techniques` gives the library's control
-for `"palm-mute"`, `"dead"` and `"harmonic"` notes and its `"legato"`
-keyswitch, `{"keyswitch"` or `"cc": N, "label"}` or null when the sampler
-imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.
+for `"palm-mute"`, `"dead"`, `"harmonic"`, `"tap"`, `"slap"` and `"pop"`
+notes, the `"plain"` keyswitch that a MIDI export brings plain notes back with
+and the `"legato"` one: `{"keyswitch"` or `"cc": N, "label"}`, or null when the
+library names none (the sampler then imitates a touch and plays the bass
+techniques plain; ADR-0068, ADR-0070, ADR-0445); it fails when no sample can be read.
 `sequence --notes` prints each played note's time, location, sounding MIDI key
 and final velocity; when a note carries a per-note velocity override or offset,
 `--json` adds `"velocityMode"` (`"offset"` or `"value"`) and `"velocityValue"`,

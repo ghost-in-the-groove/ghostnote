@@ -32,6 +32,8 @@ bool ScoreKeys::press(int key, int modifiers, const QString& text) {
     const bool shift = held.testFlag(Qt::ShiftModifier);
     using Action = ScoreKeyAction;
     using Move = ScoreDocument::CaretMove;
+    // A key that edits a note edits the ones selected, as in the piano roll.
+    const bool notes = score.hasRollSelection();
 
     for (const ScoreKeyRule& rule : scoreKeyRules()) {
         if (!rule.matches(key, held, text)) {
@@ -46,7 +48,7 @@ bool ScoreKeys::press(int key, int modifiers, const QString& text) {
             break;
         case Action::Transpose: {
             const int semitones = (key == Qt::Key_Up ? 1 : -1) * (control ? 12 : 1);
-            if (score.hasSelection()) {
+            if (notes || score.hasSelection()) {
                 score.transposeSelection(semitones);
             } else {
                 editor.shiftPitch(semitones);
@@ -60,12 +62,15 @@ bool ScoreKeys::press(int key, int modifiers, const QString& text) {
             score.extendSelection(-1);
             break;
         case Action::ClearSelection:
-            // Without measures selected, Escape is not the score's.
-            if (!score.hasSelection()) {
+            // With nothing to let go of, Escape is not the score's.
+            if (notes || score.hasSelection()) {
+                score.clearSelection();
+            } else if (score.hasHighlights()) {
+                score.clearHighlights();
+            } else {
                 continue;
             }
-            score.clearSelection();
-            break;
+            return true; // the caret stays, in view or not
         case Action::NoteName:
             editor.typeNoteName(
                 static_cast<int>(QStringLiteral("CDEFGAB").indexOf(text, 0, Qt::CaseInsensitive)),
@@ -104,16 +109,16 @@ bool ScoreKeys::press(int key, int modifiers, const QString& text) {
             score.moveCaret(Move::StringDown);
             break;
         case Action::NoteStringUp:
-            editor.moveToString(true);
+            notes ? score.shiftRollString(true) : editor.moveToString(true);
             break;
         case Action::NoteStringDown:
-            editor.moveToString(false);
+            notes ? score.shiftRollString(false) : editor.moveToString(false);
             break;
         case Action::DeleteBeat:
             editor.deleteBeat();
             break;
         case Action::DeleteNote:
-            editor.deleteAtCaret();
+            notes ? score.removeRollSelection() : editor.deleteAtCaret();
             break;
         case Action::InsertRest:
             editor.insertRest();

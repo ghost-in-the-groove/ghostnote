@@ -21,6 +21,7 @@
 #include <ranges>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -330,6 +331,39 @@ CommandGroup::CommandGroup(std::string name, std::vector<std::unique_ptr<Command
             throw std::invalid_argument("CommandGroup: null command");
         }
     }
+}
+
+std::unique_ptr<Command> replaceMeasures(const Song& before, const Song& after,
+                                         std::string_view name) {
+    if (before.trackCount() != after.trackCount() ||
+        before.measureCount() != after.measureCount()) {
+        throw std::invalid_argument("replaceMeasures: the songs have other tracks or measures");
+    }
+    std::vector<std::unique_ptr<Command>> commands;
+    for (std::size_t t = 0; t < before.trackCount(); ++t) {
+        const Track& track = before.track(t);
+        if (track.staffCount() != after.track(t).staffCount()) {
+            throw std::invalid_argument("replaceMeasures: the songs have other staves");
+        }
+        for (std::size_t s = 0; s < track.staffCount(); ++s) {
+            const Staff& from = track.staff(s);
+            const Staff& to = after.track(t).staff(s);
+            for (std::size_t m = 0; m < from.measureCount(); ++m) {
+                const SharedValue<Measure>& content = to.sharedMeasure(m);
+                if (!from.sharedMeasure(m).shares(content) && from.measure(m) != to.measure(m)) {
+                    commands.push_back(
+                        std::make_unique<ReplaceMeasure>(t, s, m, content, std::string(name)));
+                }
+            }
+        }
+    }
+    if (commands.empty()) {
+        return nullptr;
+    }
+    if (commands.size() == 1) {
+        return std::move(commands.front());
+    }
+    return std::make_unique<CommandGroup>(std::string(name), std::move(commands));
 }
 
 // ---- What the history holds (ADR-0121) -------------------------------------------

@@ -74,6 +74,12 @@ FocusScope {
     property real reach: 0
     /// The field a value is typed in, while it is open.
     property Item field: null
+    /// The size a compact knob's name is written in: the one its longest word
+    /// fits in, down to the smallest that reads.
+    readonly property int nameSize: !compact || longestWord.advanceWidth <= width
+                                    ? Theme.fontCaption
+                                    : Math.max(9, Math.floor(Theme.fontCaption * width
+                                                             / longestWord.advanceWidth))
     readonly property string valueText: isRigKnob ? editor.rigKnobText(rigKnob, which, shown)
                                         : isMacro ? editor.macroText(parameter.effectId,
                                                                      parameter.macroPlace, shown)
@@ -301,6 +307,15 @@ FocusScope {
         onTriggered: root.keep()
     }
 
+    TextMetrics {
+        id: longestWord
+
+        font: Theme.figuresCaption
+        text: root.compact ? (root.parameter.name ?? "").split(" ").reduce(
+                                 (longest, word) => word.length > longest.length ? word : longest, "")
+                           : ""
+    }
+
     Text {
         id: label
 
@@ -313,11 +328,12 @@ FocusScope {
                                                                               : (root.parameter.name ?? "")
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font: Theme.figuresCaption
-        // A long name ("Depth" in another language) shrinks a little under a
-        // compact knob before it is cut.
-        fontSizeMode: root.compact ? Text.HorizontalFit : Text.FixedSize
-        minimumPixelSize: 9
+        // Under a compact knob a name takes a second line, and a word too long
+        // even for the smallest size is broken rather than cut.
+        wrapMode: root.compact ? Text.Wrap : Text.NoWrap
+        maximumLineCount: 2
+        lineHeight: root.compact ? 0.85 : 1
+        font: root.compact ? Theme.figures(root.nameSize) : Theme.figuresCaption
         color: root.compact && root.held ? Theme.accentInk : Theme.inkSoft
     }
 

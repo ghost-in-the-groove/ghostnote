@@ -217,7 +217,8 @@ public:
     [[nodiscard]] bool madeOnInterfaceThread() const { return onInterfaceThread_.load(); }
 
     [[nodiscard]] std::unique_ptr<ghostnote::audio::TrackSound>
-    sound(const ghostnote::core::Instrument& instrument, double sampleRate) const override {
+    make(const ghostnote::core::Instrument& instrument, double sampleRate,
+         bool driven) const override {
         if (QThread::currentThread() == QCoreApplication::instance()->thread()) {
             onInterfaceThread_ = true;
         }
@@ -227,11 +228,12 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         ++made_;
-        return ghostnote::audio::builtinBank()->sound(instrument, sampleRate);
+        return ghostnote::audio::builtinBank()->make(instrument, sampleRate, driven);
     }
-    [[nodiscard]] std::string
-    soundName(const ghostnote::core::Instrument& instrument) const override {
-        return ghostnote::audio::builtinBank()->soundName(instrument);
+    [[nodiscard]] ghostnote::audio::SoundChoice
+    choose(const ghostnote::core::Instrument& instrument) const override {
+        return {.name = ghostnote::audio::builtinBank()->choose(instrument).name,
+                .sources = {this}};
     }
 
 private:

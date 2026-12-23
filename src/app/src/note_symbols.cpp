@@ -5,6 +5,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
+#include "failure_text.hpp"
 #include "score_common.hpp"
 #include <QVariantMap>
 
@@ -546,7 +547,7 @@ void NoteSymbols::enter(const Make& make) {
     try {
         document_->enter(make(*song(), caret()));
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        document_->refuse(failureText(error));
     }
 }
 

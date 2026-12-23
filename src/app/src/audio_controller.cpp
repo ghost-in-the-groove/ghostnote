@@ -2,6 +2,7 @@
 #include "audio_controller.hpp"
 
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/bank_loader.hpp>
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/gp_bank.hpp>
 #include <ghostnote/audio/gp_resolver.hpp>
@@ -62,6 +63,7 @@ AudioController::AudioController(QObject* parent)
 
 AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
     : QObject(parent), device_(std::move(makeDevice), this),
+      loader_(std::make_shared<ghostnote::audio::BankLoader>()),
       includedSoundFont_(ghostnote::app::includedSoundFont(QCoreApplication::applicationDirPath())),
       includedGuitarSfz_(ghostnote::app::includedGuitarSfz(QCoreApplication::applicationDirPath())),
       recordingGenerationToken_(std::make_shared<std::atomic<std::uint64_t>>(0)) {
@@ -1732,53 +1734,88 @@ QString AudioController::bassSfzName() const {
     return baseName(basses_.file);
 }
 
-void AudioController::setLoading(int change) {
-    const bool before = loading_ > 0;
-    loading_ += change;
-    if ((loading_ > 0) != before) {
+void AudioController::tellLoading() {
+    const bool loading = soundFont_.opening.busy() || guitars_.opening.busy() ||
+                         basses_.opening.busy() || gpLane_.busy();
+    if (loading_ != loading) {
+        loading_ = loading;
         emit loadingSoundFontChanged();
     }
 }
 
-void AudioController::setSoundFont(const QString& file) {
+namespace {
+
+using SoundBankOpened =
+    std::expected<std::shared_ptr<const ghostnote::audio::SoundBank>, std::string>;
+
+// A SoundFont, or a Guitar Pro bank in its place: an instrument plays the
+// pitched tracks, the drums stay the synthesizer's.
+SoundBankOpened openSoundFontPart(const std::filesystem::path& file,
+                                  ghostnote::audio::BankLoader& loader,
+                                  const ghostnote::audio::StopFlag& stop) {
+    if (!ghostnote::audio::isGpBank(file)) {
+        return ghostnote::audio::SoundFont::open(file);
+    }
+    return ghostnote::audio::openSampleBank(file, loader, stop).transform([](auto bank) {
+        const ghostnote::audio::SfzLayer layer{.bank = std::move(bank)};
+        return ghostnote::audio::stackSoundBanks(nullptr, std::span(&layer, 1));
+    });
+}
+
+} // namespace
+
+// `part` plays through `file` once it is open. Reading the presets of a large
+// font, or the samples of an instrument, on every core, takes a moment: away
+// from the interface thread.
+template <typename Bank>
+void AudioController::openSoundPart(SoundPart<Bank>& part, const QString& file) {
     const QString path = localPath(file);
-    const int request = ++soundFont_.request;
-    setLoading(1);
-    // Reading the presets of a large font takes a moment: away from the
-    // interface thread. The first font tried is the one a start restores,
-    // stamped here, where it is ready, not when the interface hears of it.
-    ghostnote::app::whenDone(
-        QtConcurrent::run([path] {
-            const auto local = QFileInfo(path).filesystemFilePath();
-            using Result =
-                std::expected<std::shared_ptr<const ghostnote::audio::SoundBank>, std::string>;
-            auto opened = ghostnote::audio::isGpBank(local)
-                              ? Result(ghostnote::audio::openSampleBank(local))
-                              : Result(ghostnote::audio::SoundFont::open(local));
-            ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored);
-            return opened;
-        }),
-        this,
-        [this, path, request](const auto& opened) {
-            setLoading(-1);
-            if (request != soundFont_.request) {
-                return; // another sound was asked for since
+    const auto failed = [this](const QString& why) {
+        if constexpr (std::is_same_v<Bank, ghostnote::audio::SoundBank>) {
+            setErrorMessage(tr("The sound bank did not open: %1").arg(why));
+        } else {
+            setErrorMessage(tr("The instrument did not open: %1").arg(why));
+        }
+    };
+    part.opening.request(
+        [path, again = path == part.file, loader = loader_](
+            const ghostnote::audio::StopFlag& stop) -> typename SoundPart<Bank>::Opened {
+            const std::filesystem::path local = QFileInfo(path).filesystemFilePath();
+            if (again) {
+                loader->forget(local); // chosen again: its samples may have changed
             }
+            if constexpr (std::is_same_v<Bank, ghostnote::audio::SoundBank>) {
+                auto opened = openSoundFontPart(local, *loader, stop);
+                // The first font tried is the one a start restores, stamped
+                // here, where it is ready, not when the interface hears of it.
+                ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored);
+                return opened;
+            } else {
+                return ghostnote::audio::openSampleBank(local, *loader, stop);
+            }
+        },
+        [this, &part, path, failed](const typename SoundPart<Bank>::Opened& opened) {
             if (!opened) {
-                setErrorMessage(tr("The sound bank did not open: %1")
-                                    .arg(QString::fromStdString(opened.error())));
+                failed(QString::fromStdString(opened.error()));
                 return;
             }
-            setErrorMessage({});
-            useSoundPart(soundFont_, *opened, path);
-        },
-        [this, request](const std::exception_ptr& failure) {
-            setLoading(-1);
-            if (request == soundFont_.request) {
-                setErrorMessage(tr("The sound bank did not open: %1")
-                                    .arg(ghostnote::app::workerError(failure)));
+            QString message;
+            if constexpr (std::is_same_v<Bank, ghostnote::audio::SfzBank>) {
+                if (const std::size_t missing = (*opened)->missingSamples().size(); missing > 0) {
+                    message = tr("%n sample(s) of the SFZ instrument could not be read", "",
+                                 static_cast<int>(missing));
+                }
             }
+            setErrorMessage(message);
+            useSoundPart(part, *opened, path);
+        },
+        [failed](const std::exception_ptr& failure) {
+            failed(ghostnote::app::workerError(failure));
         });
+}
+
+void AudioController::setSoundFont(const QString& file) {
+    openSoundPart(soundFont_, file);
 }
 
 AudioController::SfzPart* AudioController::sfzPart(const QString& tracks) {
@@ -1792,48 +1829,14 @@ AudioController::SfzPart* AudioController::sfzPart(const QString& tracks) {
 }
 
 void AudioController::setSfz(const QString& tracks, const QString& file) {
-    SfzPart* part = sfzPart(tracks);
-    if (part == nullptr) {
-        return;
+    if (SfzPart* part = sfzPart(tracks); part != nullptr) {
+        openSoundPart(*part, file);
     }
-    const QString path = localPath(file);
-    const int request = ++part->request;
-    setLoading(1);
-    // The samples of an instrument are read into memory, on every core.
-    ghostnote::app::whenDone(
-        QtConcurrent::run([path] {
-            return ghostnote::audio::openSampleBank(QFileInfo(path).filesystemFilePath());
-        }),
-        this,
-        [this, part, path, request](const auto& opened) {
-            setLoading(-1);
-            if (request != part->request) {
-                return; // another instrument was asked for since
-            }
-            if (!opened) {
-                setErrorMessage(tr("The instrument did not open: %1")
-                                    .arg(QString::fromStdString(opened.error())));
-                return;
-            }
-            const auto missing = static_cast<int>((*opened)->missingSamples().size());
-            setErrorMessage(
-                missing == 0
-                    ? QString()
-                    : tr("%n sample(s) of the SFZ instrument could not be read", "", missing));
-            useSoundPart(*part, *opened, path);
-        },
-        [this, part, request](const std::exception_ptr& failure) {
-            setLoading(-1);
-            if (request == part->request) {
-                setErrorMessage(tr("The instrument did not open: %1")
-                                    .arg(ghostnote::app::workerError(failure)));
-            }
-        });
 }
 
 void AudioController::clearSfz(const QString& tracks) {
     if (SfzPart* part = sfzPart(tracks); part != nullptr) {
-        ++part->request; // an instrument still opening is no longer wanted
+        part->opening.drop(); // an instrument still opening is no longer wanted
         useSoundPart(*part, nullptr, {});
     }
 }
@@ -1841,7 +1844,7 @@ void AudioController::clearSfz(const QString& tracks) {
 void AudioController::useBuiltinSound() {
     setAutoGp(false);
     const auto clear = [this](auto& part) {
-        ++part.request; // a sound still opening is no longer wanted
+        part.opening.drop(); // a sound still opening is no longer wanted
         setSoundPart(part, nullptr, {});
     };
     clear(soundFont_);
@@ -1851,7 +1854,7 @@ void AudioController::useBuiltinSound() {
 }
 
 void AudioController::setSoundBank(std::shared_ptr<const ghostnote::audio::SoundBank> bank) {
-    ++soundFont_.request; // a SoundFont still opening is no longer wanted
+    soundFont_.opening.drop(); // a SoundFont still opening is no longer wanted
     useSoundPart(soundFont_, std::move(bank), {});
 }
 
@@ -1867,42 +1870,25 @@ void AudioController::setAutoGp(bool enabled) {
     refreshGpSounds();
 }
 
-// Only one bank preparation at a time. Opening another song while decoding
-// replaces the queued request. Do not retain a snapshot for ordinary edits.
+// One song's sounds at a time: another song, or another bank under them, takes
+// the place of the one being read.
 void AudioController::refreshGpSounds() {
     using namespace ghostnote::audio;
-    gpPending_ = gpLoading_;
     const auto song = document_ ? document_->song() : nullptr;
     if (!autoGp_ || !song) {
+        gpLane_.drop();
         gpBank_.reset();
         gpReport_.clear();
         useSoundBank();
         emit autoGpChanged();
         return;
     }
-    if (gpLoading_) {
-        return;
-    }
-    gpLoading_ = true;
-    setLoading(1);
-    const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
-                               {guitars_.bank, SfzTracks::Guitars}};
-    const auto base = stackSoundBanks(soundFont_.bank, layers);
     const auto folders =
         rememberSound_
             ? QSettings().value(QStringLiteral("Sound/libraryFolders")).toStringList().mid(0, 32)
             : QStringList{};
-    const auto finish = [this] {
-        gpLoading_ = false;
-        const bool repeat = std::exchange(gpPending_, false);
-        if (repeat && autoGp_) {
-            refreshGpSounds();
-        }
-        setLoading(-1);
-        return !repeat && autoGp_;
-    };
-    ghostnote::app::whenDone(
-        QtConcurrent::run([song, base, folders] {
+    gpLane_.request(
+        [song, base = chosenBank(), folders, loader = loader_](const StopFlag& stop) {
             auto roots = libraryRoots();
             for (const auto& folder : folders) {
                 if (QFileInfo(folder).isAbsolute() &&
@@ -1910,16 +1896,13 @@ void AudioController::refreshGpSounds() {
                     roots.push_back(QFileInfo(folder).filesystemFilePath());
                 }
             }
-            return resolveGpSounds(*song, scanLibraries(roots), base);
-        }),
-        this,
-        [this, finish](const GpResolution& result) {
-            if (!finish()) {
-                return;
-            }
-            gpBank_ = result.bank;
+            return std::make_shared<const GpResolution>(
+                resolveGpSounds(*song, scanLibraries(roots, stop.get()), base, *loader, stop));
+        },
+        [this](const std::shared_ptr<const GpResolution>& result) {
+            gpBank_ = result->bank;
             QStringList lines;
-            for (const auto& route : result.routes) {
+            for (const auto& route : result->routes) {
                 if (lines.size() >= 12) {
                     lines.append(QStringLiteral("…"));
                     break;
@@ -1934,10 +1917,8 @@ void AudioController::refreshGpSounds() {
             emit autoGpChanged();
             useSoundBank();
         },
-        [this, finish](const std::exception_ptr& failure) {
-            if (finish()) {
-                setErrorMessage(ghostnote::app::workerError(failure));
-            }
+        [this](const std::exception_ptr& failure) {
+            setErrorMessage(ghostnote::app::workerError(failure));
         });
 }
 
@@ -1988,9 +1969,14 @@ QString AudioController::trackSound(int track) const {
     if (!song || track < 0 || static_cast<std::size_t>(track) >= song->trackCount()) {
         return {};
     }
-    const auto bank = bank_ ? bank_ : ghostnote::audio::builtinBank();
+    // Without the bank's drive on a track with a rig, as it is played (ADR-0410).
+    const auto& played = song->track(static_cast<std::size_t>(track));
     return QString::fromStdString(
-        bank->soundName(song->track(static_cast<std::size_t>(track)).instrument()));
+        soundBank()->choose(played.instrument()).title(played.rigs().empty()));
+}
+
+std::shared_ptr<const ghostnote::audio::SoundBank> AudioController::soundBank() const {
+    return bank_ ? bank_ : ghostnote::audio::builtinBank();
 }
 
 void AudioController::exportAudio(const QUrl& file) {
@@ -2118,17 +2104,23 @@ void AudioController::setSoundPart(SoundPart<Bank>& part,
     }
 }
 
+// The SoundFont's bank with the guitars' and the basses' instruments over it;
+// null when none is chosen.
+std::shared_ptr<const ghostnote::audio::SoundBank> AudioController::chosenBank() const {
+    using ghostnote::audio::SfzLayer;
+    using ghostnote::audio::SfzTracks;
+    const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
+                               {guitars_.bank, SfzTracks::Guitars}};
+    return ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
+}
+
 // The tracks play through the SoundFont, or the built-in synthesizer, and
 // the guitars and basses through their SFZ instruments, from now on, playing
 // or not, at the same place: the player makes again, as it loads the
 // sequence, the sounds of the tracks whose part changed. The instruments
 // share their samples with the banks they had.
 void AudioController::useSoundBank() {
-    using ghostnote::audio::SfzLayer;
-    using ghostnote::audio::SfzTracks;
-    const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
-                               {guitars_.bank, SfzTracks::Guitars}};
-    bank_ = gpBank_ ? gpBank_ : ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
+    bank_ = gpBank_ ? gpBank_ : chosenBank();
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {
@@ -2348,90 +2340,55 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     QVariantMap out{
         {QStringLiteral("missing"), false},
         {QStringLiteral("usingBuiltin"), false},
-        {QStringLiteral("loading"), loading_ > 0},
+        {QStringLiteral("loading"), loading_},
         {QStringLiteral("sourceName"), QString()},
         {QStringLiteral("resolvedSound"), expectedName},
         {QStringLiteral("message"), QString()},
         {QStringLiteral("deviceError"), errorMessage_},
     };
 
-    if (loading_ > 0) {
+    if (loading_) {
         out.insert(QStringLiteral("message"),
                    tr("Loading sound bank… You can add the track now; sound will be ready once "
                       "loading finishes."));
         return out;
     }
 
-    for (const auto& sfz : {guitars_.bank, basses_.bank}) {
-        if (sfz && sfz->plays(instrument)) {
-            const QString sfzName = QString::fromStdString(sfz->name());
-            const QString resolved = QString::fromStdString(sfz->soundName(instrument));
-            out.insert(QStringLiteral("sourceName"), sfzName);
-            out.insert(QStringLiteral("resolvedSound"), resolved);
-            const auto missing = static_cast<int>(sfz->missingSamples().size());
-            if (missing > 0) {
-                out.insert(QStringLiteral("missing"), true);
-                out.insert(
-                    QStringLiteral("message"),
-                    tr("%n sample(s) of “%1” could not be read. You can still add the track and "
-                       "write notation.",
-                       "", missing)
-                        .arg(sfzName));
-            }
-            return out;
+    const ghostnote::audio::SoundChoice sound = soundBank()->choose(instrument);
+    const QString resolved = QString::fromStdString(sound.title());
+    const QString library = QString::fromStdString(sound.library);
+    out.insert(QStringLiteral("resolvedSound"), resolved);
+    if (sound.origin != ghostnote::audio::SoundOrigin::Builtin) {
+        out.insert(QStringLiteral("sourceName"), library.isEmpty() ? tr("Sound bank") : library);
+        if (sound.missingSamples > 0) {
+            out.insert(QStringLiteral("missing"), true);
+            out.insert(QStringLiteral("message"),
+                       tr("%n sample(s) of “%1” could not be read. You can still add the track and "
+                          "write notation.",
+                          "", static_cast<int>(sound.missingSamples))
+                           .arg(library));
+        } else if (sound.reason == ghostnote::audio::SoundReason::Nearest) {
+            out.insert(QStringLiteral("missing"), true);
+            out.insert(QStringLiteral("message"),
+                       tr("“%1” is missing from %2; playback will fall back to “%3”. You can still "
+                          "add the track and write notation.")
+                           .arg(expectedName, library, resolved));
         }
-    }
-
-    if (soundFont_.bank) {
-        if (const auto* sf =
-                dynamic_cast<const ghostnote::audio::SoundFont*>(soundFont_.bank.get())) {
-            const QString sfName = soundFontName();
-            const QString resolved = QString::fromStdString(sf->soundName(instrument));
-            out.insert(QStringLiteral("sourceName"), sfName);
-            out.insert(QStringLiteral("resolvedSound"), resolved);
-            const auto& presets = sf->presets();
-            bool exactFound = false;
-            if (percussion) {
-                exactFound = std::ranges::any_of(presets, [program](const auto& p) {
-                    return p.bank == 128 && (p.program == program || p.program == 0);
-                });
-            } else {
-                exactFound = std::ranges::any_of(presets, [program](const auto& p) {
-                    return p.bank != 128 && p.program == program;
-                });
-            }
-            if (!exactFound) {
-                out.insert(QStringLiteral("missing"), true);
-                out.insert(
-                    QStringLiteral("message"),
-                    tr("“%1” is missing from %2; playback will fall back to “%3”. You can still "
-                       "add the track and write notation.")
-                        .arg(expectedName, sfName, resolved));
-            }
-            return out;
-        }
-        const QString resolved = QString::fromStdString(soundFont_.bank->soundName(instrument));
-        out.insert(QStringLiteral("sourceName"),
-                   soundFontName().isEmpty() ? tr("Sound bank") : soundFontName());
-        out.insert(QStringLiteral("resolvedSound"), resolved);
         return out;
     }
 
-    const QString builtinResolved =
-        QString::fromStdString(ghostnote::audio::builtinBank()->soundName(instrument));
     out.insert(QStringLiteral("missing"), true);
     out.insert(QStringLiteral("usingBuiltin"), true);
     out.insert(QStringLiteral("sourceName"), tr("Built-in synthesizer"));
-    out.insert(QStringLiteral("resolvedSound"), builtinResolved);
     out.insert(
         QStringLiteral("message"),
         includedSoundFont_.isEmpty()
             ? tr("No SoundFont is loaded for “%1”; playback uses the built-in %2 synthesizer. "
                  "You can still add the track and write notation.")
-                  .arg(expectedName, builtinResolved)
+                  .arg(expectedName, resolved)
             : tr("No SoundFont is active for “%1”; playback uses the built-in %2 synthesizer. "
                  "You can still add the track and write notation.")
-                  .arg(expectedName, builtinResolved));
+                  .arg(expectedName, resolved));
     return out;
 }
 

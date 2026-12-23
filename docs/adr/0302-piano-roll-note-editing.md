@@ -38,22 +38,36 @@ shortcuts.
      chronologically (skipping `tiedFromPrevious` continuations and repeat
      duplicates) and move vertically within chords before nearest pitch neighbours.
 2. **Piano roll selection, last duration tracking, and batch command bridge (`src/app/src/score_document.{hpp,cpp}`, `src/app/src/caret_editor.{hpp,cpp}`)**:
-   - Maintain sorted, deduplicated `rollSelection_` (`hasRollSelection`,
-     `rollSelectionCount`) cleared on `clearSelection()`, `clearRollSelection()`,
-     song open/new, track switch, non-roll caret moves, paste, undo, and redo.
+   - The notes selected (`hasRollSelection`, `rollSelectionCount`) are the edit
+     session's: `core::EditSession` holds one selection, which is nothing,
+     measures or notes, so that selecting one ends the other. Whatever takes
+     the caret elsewhere or types at it ends it, an edit that moves tracks or
+     measures moves it, a note the song no longer has leaves it, and undo and
+     redo end one of notes. (Amended 2026-12-23: the window kept the notes
+     beside the session's measures, with a flag held around each edit that was
+     to leave them selected and a call to clear them in each that was not. The
+     score's keys are resolved in one place too, `ScoreKeys`: one that edits a
+     note edits every note selected.)
    - Track `rollLastDuration_`, initialised from `session_.input()` and kept
      aligned with `setInputDuration`, `addRollNoteAt()`, `resizeRollNote()`,
      and clicking a note bar (`selectRollNote()`).
    - Provide `Q_INVOKABLE` piano roll edits (`addRollNoteAt`, `moveRollNote`,
-     `resizeRollNote`, `removeRollNote`, `removeRollSelection`,
-     `shiftRollString`, `moveRollSelectionTime`, `resizeRollSelectionBy`, and
-     `navigateRollNote`), committing multi-note batches via `executeSongBatch()`
-     as single undoable `core::ReplaceMeasure` / `core::CommandGroup` steps and
-     emitting core refusals through `editFailed()`.
+     `resizeRollNote`, `removeRollSelection`, `shiftRollString`,
+     `moveRollSelectionTime`, `resizeRollSelectionBy`, and
+     `navigateRollNote`), each one call of core's edits of a group of notes
+     (`moveNotes()`, `copyNotes()`, `resizeNotes()`, `removeNotes()`,
+     `shiftNotesToString()`), taken by `takeNotes()`: one undo step, the notes
+     selected where they are after it, and a refusal in words through
+     `editFailed()`. (Amended 2026-12-23: the window planned a group itself,
+     note by note on a copy of the song, and the score's drag had other rules
+     than the roll. The rule is core's now, the same for the score, the roll
+     and the command line: a note joins a chord as long as it, is refused
+     `occupied` where another is in the way, and `no-room` where it does not
+     fit whole.)
    - Bridge existing score commands (`copy()`, `paste()`, `transposeSelection()`,
      `chooseFrets()`) and `CaretEditor` note-level effect actions
      (`toggleEffect()`, `setBend()`, and setters routed through
-     `changeNoteEffects()`) to act on `rollSelection_` when populated,
+     `changeNoteEffects()`) to act on the notes selected when there are some,
      deduplicating unfretted chord beats so chord toggles never flip twice.
 3. **Toolless gestures, context menu, and shortcuts (`src/app/src/notes_lane_item.{hpp,cpp}`, `src/app/qml/LowerPanel.qml`, `src/app/qml/Main.qml`, `src/app/src/keyboard_guide.cpp`)**:
    - `NotesLaneView` accepts left and right mouse buttons and updates cursor

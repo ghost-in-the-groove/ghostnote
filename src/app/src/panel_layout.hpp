@@ -5,12 +5,14 @@
 
 #include <QObject>
 #include <QRect>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -34,6 +36,15 @@ class PanelPlace : public QObject {
     Q_PROPERTY(QString chosen READ chosen WRITE setChosen NOTIFY chosenChanged)
     /// The panel it shows now: `chosen` while open, "" otherwise.
     Q_PROPERTY(QString shown READ shown NOTIFY shownChanged)
+    /// The panel on screen there: `shown`, unless it shows only with a song and
+    /// none is open.
+    Q_PROPERTY(QString visiblePanel READ visiblePanel NOTIFY visiblePanelChanged)
+    /// The last one that was on screen, which stays while the edge closes.
+    Q_PROPERTY(QString heldPanel READ heldPanel NOTIFY heldPanelChanged)
+    /// At the left or the right, the width of `heldPanel`, in pixels: the one
+    /// chosen for it or its own, both sides squeezed alike where they would
+    /// leave the score no room; 0 at the bottom and while it has held none.
+    Q_PROPERTY(int width READ width NOTIFY widthChanged)
 
 public:
     PanelPlace(PanelLayout& layout, QString name);
@@ -45,12 +56,18 @@ public:
     [[nodiscard]] QString chosen() const { return chosen_; }
     void setChosen(const QString& panel);
     [[nodiscard]] QString shown() const { return open_ ? chosen_ : QString(); }
+    [[nodiscard]] QString visiblePanel() const { return visible_; }
+    [[nodiscard]] QString heldPanel() const { return held_; }
+    [[nodiscard]] int width() const noexcept { return width_; }
 
 signals:
     void panelsChanged();
     void openChanged();
     void chosenChanged();
     void shownChanged();
+    void visiblePanelChanged();
+    void heldPanelChanged();
+    void widthChanged();
 
 private:
     friend class PanelLayout;
@@ -60,6 +77,9 @@ private:
     QStringList panels_;
     bool open_ = false;
     QString chosen_;
+    QString visible_;
+    QString held_;
+    int width_ = 0;
 };
 
 /// One panel: the edge it docks at, whether it shows, and whether it shows in
@@ -83,6 +103,13 @@ class PanelEntry : public QObject {
     /// one.
     Q_PROPERTY(QRect windowGeometry READ windowGeometry WRITE setWindowGeometry NOTIFY
                    windowGeometryChanged)
+    /// The least width it takes at a side.
+    Q_PROPERTY(int minimumWidth READ minimumWidth WRITE setMinimumWidth NOTIFY measuresChanged)
+    /// Its width at a side before one is chosen; 0 for one that follows the
+    /// window's width.
+    Q_PROPERTY(int ownWidth READ ownWidth WRITE setOwnWidth NOTIFY measuresChanged)
+    /// Squeezed narrower than this, it closes down to its minimum; 0 for never.
+    Q_PROPERTY(int narrowestOpen READ narrowestOpen WRITE setNarrowestOpen NOTIFY measuresChanged)
 
 public:
     PanelEntry(PanelLayout& layout, std::size_t index, QString name);
@@ -97,6 +124,12 @@ public:
     void setWidth(int width);
     [[nodiscard]] QRect windowGeometry() const { return windowGeometry_; }
     void setWindowGeometry(const QRect& geometry);
+    [[nodiscard]] int minimumWidth() const;
+    void setMinimumWidth(int width);
+    [[nodiscard]] int ownWidth() const;
+    void setOwnWidth(int width);
+    [[nodiscard]] int narrowestOpen() const;
+    void setNarrowestOpen(int width);
 
 signals:
     void placeChanged();
@@ -105,6 +138,7 @@ signals:
     void dockedChanged();
     void widthChanged();
     void windowGeometryChanged();
+    void measuresChanged();
 
 private:
     friend class PanelLayout;
@@ -127,9 +161,8 @@ private:
 /// sends it back to its edge, hidden. In a window that is not `roomy`, the
 /// left and the right do not both show: opening one closes the other.
 ///
-/// The panels are known here, each with the edge it starts at:
-/// "note-effects" at the left; "song", "track", "tuner" and "chat" at the right; "tracks",
-/// "piano-roll", "instrument", "rig" and "effects" at the bottom.
+/// The panels are known here, each in one row (`kPanels`): the edge it starts
+/// at, its widths at a side and the size of its window.
 ///
 /// `state` holds all of it as text for the window's state: read back, a
 /// panel it does not name docks where it starts, and what it names that is
@@ -155,6 +188,13 @@ class PanelLayout : public QObject {
     Q_PROPERTY(QStringList detached READ detachedPanels NOTIFY detachedPanelsChanged)
     /// Wide enough for a panel at the left and one at the right.
     Q_PROPERTY(bool roomy READ roomy WRITE setRoomy NOTIFY roomyChanged)
+    /// The window's width, which the sides share with the score.
+    Q_PROPERTY(int viewWidth READ viewWidth WRITE setViewWidth NOTIFY viewWidthChanged)
+    /// What the two sides may take together: the rails and the score keep the
+    /// rest. A narrowed window leaves the chosen widths as they are.
+    Q_PROPERTY(int sideBudget READ sideBudget NOTIFY viewWidthChanged)
+    /// A song is open.
+    Q_PROPERTY(bool hasSong READ hasSong WRITE setHasSong NOTIFY hasSongChanged)
     /// All of it as text, for the window's state.
     Q_PROPERTY(QString state READ state WRITE setState NOTIFY stateChanged)
 
@@ -163,28 +203,34 @@ public:
     enum class Place : std::uint8_t { left, right, bottom };
     static constexpr std::array<const char*, 3> kPlaceNames{"left", "right", "bottom"};
 
-    /// A panel and the edge it starts at.
-    struct Home {
-        const char* name;
-        Place place;
-    };
-    static constexpr std::array<Home, 10> kPanels{{
-        {"note-effects", Place::left},
-        {"song", Place::right},
-        {"track", Place::right},
-        {"tuner", Place::right},
-        {"tracks", Place::bottom},
-        {"piano-roll", Place::bottom},
-        {"instrument", Place::bottom},
-        {"rig", Place::bottom},
-        {"effects", Place::bottom},
-        {"chat", Place::right},
-    }};
     /// The least and the most width kept for a panel at the left or the right.
     static constexpr int kNarrowest = 200;
     /// The least of the note effects, which close down to a strip (ADR-0477).
     static constexpr int kStrip = 48;
     static constexpr int kWidest = 1600;
+
+    /// What a panel is.
+    struct Kind {
+        const char* name;
+        Place place;      ///< the edge it starts at
+        int minimumWidth; ///< the least it takes at a side
+        int width;        ///< at a side before one is chosen; 0: it follows the window's
+        int windowWidth;  ///< of its own window at first; 0: its own width and a margin
+        int windowHeight;
+        bool needsSong; ///< it shows only with a song open
+    };
+    static constexpr std::array<Kind, 10> kPanels{{
+        {"note-effects", Place::left, kStrip, 332, 0, 640, true},
+        {"song", Place::right, 280, 320, 0, 680, true},
+        {"track", Place::right, 280, 320, 0, 680, true},
+        {"tuner", Place::right, 280, 0, 440, 600, false},
+        {"tracks", Place::bottom, kNarrowest, 440, 760, 400, true},
+        {"piano-roll", Place::bottom, kNarrowest, 440, 760, 400, true},
+        {"instrument", Place::bottom, kNarrowest, 440, 760, 400, true},
+        {"rig", Place::bottom, kNarrowest, 440, 760, 400, true},
+        {"effects", Place::bottom, kNarrowest, 440, 760, 400, true},
+        {"chat", Place::right, kNarrowest, 440, 420, 660, true},
+    }};
 
     explicit PanelLayout(QObject* parent = nullptr);
 
@@ -205,6 +251,11 @@ public:
     [[nodiscard]] QStringList detachedPanels() const { return detachedPanels_; }
     [[nodiscard]] bool roomy() const noexcept { return roomy_; }
     void setRoomy(bool roomy);
+    [[nodiscard]] int viewWidth() const noexcept { return viewWidth_; }
+    void setViewWidth(int width);
+    [[nodiscard]] int sideBudget() const noexcept;
+    [[nodiscard]] bool hasSong() const noexcept { return hasSong_; }
+    void setHasSong(bool hasSong);
     [[nodiscard]] QString state() const;
     void setState(const QString& state);
 
@@ -235,10 +286,14 @@ public:
     /// screens as the main window is when it opens (WindowState::placed);
     /// `rect` itself when there is no screen.
     Q_INVOKABLE QRect onScreen(const QRect& rect) const;
+    /// The size of panel `name`'s window the first time it has one.
+    Q_INVOKABLE QSize firstSize(const QString& name) const;
 
 signals:
     void detachedPanelsChanged();
     void roomyChanged();
+    void viewWidthChanged();
+    void hasSongChanged();
     void stateChanged();
 
 private:
@@ -258,6 +313,12 @@ private:
         std::optional<std::size_t> chosen;
         bool open = false;
     };
+    // What the window measured of a panel, which no reset takes back.
+    struct Measures {
+        int minimumWidth = 0;
+        int ownWidth = 0;
+        int narrowestOpen = 0;
+    };
 
     [[nodiscard]] std::optional<std::size_t> indexOf(const QString& name) const;
     [[nodiscard]] static std::optional<Place> placeNamed(const QString& name);
@@ -276,17 +337,30 @@ private:
     void setPanelOpen(std::size_t panel, bool open);
     void setWidth(std::size_t panel, int width);
     void setWindowGeometry(std::size_t panel, const QRect& geometry);
+    void setMeasure(std::size_t panel, int Measures::* measure, int value);
     void setDefaults();
+    /// The width of `panel` at a side, with all the room it asks.
+    [[nodiscard]] int sideWidth(std::size_t panel) const;
+    /// The width of `panel` beside `other` on the other side.
+    [[nodiscard]] int fittedWidth(std::optional<std::size_t> panel,
+                                  std::optional<std::size_t> other) const;
+    /// Brings what the edges show and how wide up to date; adds what changed
+    /// to `changes`.
+    void settleSides(std::vector<std::function<void()>>& changes);
+    void publishSides();
     /// Announces what changed since it last did.
     void publish();
 
     std::array<PanelData, kPanels.size()> panels_{};
     std::array<PlaceData, kPlaceNames.size()> data_{};
+    std::array<Measures, kPanels.size()> measures_{};
     std::vector<std::size_t> detachOrder_;
     std::array<PanelPlace*, kPlaceNames.size()> places_{};
     std::array<PanelEntry*, kPanels.size()> entries_{};
     QStringList detachedPanels_;
     bool roomy_ = true;
+    int viewWidth_ = 0;
+    bool hasSong_ = false;
     QString published_; ///< `state` as last announced
 };
 

@@ -29,7 +29,7 @@ The piano roll notes lane ([ADR-0300](0300-the-piano-roll-notes-lane.md)) still 
      - `moveSelectionByGrid(dir)` nudges `startOffset` by `dir * 30` ticks (1/64th note), and `resizeSelectionByGrid(dir)` nudges `playedLength` by `dir * 30` ticks (clamped to `[1, 61440]`).
      - `Escape` and `mouseUngrabEvent()` cancel active drags with zero song mutation.
 4. **Document API, reset command, menus, and shortcuts (`score_document.{hpp,cpp}`, `Main.qml`, `LowerPanel.qml`, `key_map.cpp`, `keyboard_guide.cpp`)**:
-   - Expose `hasCustomSelectedTiming` (`NOTIFY customTimingChanged`), `setRollNoteTiming()`, `applyRollTimings()`, `resetSelectedTiming()`, and `resetNoteTimingAt()` on `ScoreDocument`, mirroring the per-note velocity pattern (`RollSelectionScope`, attack-note resolution across tied chains, and zero-copy no-ops).
+   - Expose `hasCustomSelectedTiming` (`NOTIFY customTimingChanged`), `setRollNoteTiming()`, `applyRollTimings()`, `resetSelectedTiming()`, and `resetNoteTimingAt()` on `ScoreDocument`, mirroring the per-note velocity pattern (attack-note resolution across tied chains, and zero-copy no-ops).
    - Register `roll.togglePlayedMode` (`"Edit played timing"`, default `Ctrl+Shift+E`) and `roll.resetTiming` (`"Reset played timing to notation"`, default `Ctrl+Shift+B`) in `Edit ▸ Piano roll`, the notes context menu, `KeyMap`, `keyboardGuide()`, and `PIANO_ROLL_WINDOW_COMMANDS`.
 
 ## Consequences

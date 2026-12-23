@@ -10,6 +10,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/voice_dynamic.hpp>
 
+#include "failure_text.hpp"
 #include "score_common.hpp"
 #include <QChar>
 #include <QCoreApplication>
@@ -904,12 +905,13 @@ QVariantMap CaretEditor::insertChordSymbol(const QString& name, bool withDiagram
         document_->enter(std::move(result.entry));
         return insertPreviewToMap(result.preview, true);
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        const QString said = failureText(error);
+        document_->refuse(said);
         return {
             {QStringLiteral("valid"), false},
             {QStringLiteral("applied"), false},
             {QStringLiteral("code"), QStringLiteral("edit-failed")},
-            {QStringLiteral("message"), QString::fromUtf8(error.what())},
+            {QStringLiteral("message"), said},
         };
     }
 }
@@ -1101,18 +1103,23 @@ void CaretEditor::changeNoteEffects(
         return;
     }
     document_->endTyping();
-    if (document_->rollSelectionCount() <= 1) {
-        auto guard = document_->preserveRollSelection();
+    const std::vector<core::RollNoteRef>& selected = document_->rollSelection();
+    if (selected.size() <= 1) {
+        const core::Caret at = selected.empty() ? where() : core::caretOn(edited(), selected[0]);
         try {
-            document_->enter(make(edited(), where()));
+            core::Entry entry = make(edited(), at);
+            if (entry.refused) {
+                document_->refuse(ScoreDocument::refusalText(*entry.refused));
+            } else {
+                document_->executeEdit(std::move(entry.command));
+            }
         } catch (const std::exception& error) {
-            document_->refuse(qstring(error.what()));
+            document_->refuse(failureText(error));
         }
         return;
     }
 
     core::Song working = edited();
-    const std::vector<core::RollNoteRef> selected = document_->rollSelection();
     std::vector<core::Caret> seenTargets;
     seenTargets.reserve(selected.size());
     std::optional<core::Refusal> firstRefusal;
@@ -1167,7 +1174,7 @@ void CaretEditor::changeNoteEffects(
         try {
             entry = make(working, callCaret);
         } catch (const std::exception& error) {
-            document_->refuse(qstring(error.what()));
+            document_->refuse(failureText(error));
             return;
         }
         if (entry.refused) {
@@ -1190,8 +1197,7 @@ void CaretEditor::changeNoteEffects(
         }
         return;
     }
-    auto guard = document_->preserveRollSelection();
-    document_->executeSongBatch(working, undoLabel);
+    document_->executeEdit(core::replaceMeasures(edited(), working, undoLabel));
 }
 
 void CaretEditor::setSlideIn(int kind) {
@@ -1525,7 +1531,7 @@ void CaretEditor::setClefFrom(int track, int staff, int measure, int clef) {
         entry.caret = where(); // the edit is elsewhere: the caret stays
         document_->enter(std::move(entry));
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        document_->refuse(failureText(error));
     }
 }
 
@@ -1646,7 +1652,7 @@ void CaretEditor::runEntry(const std::function<core::Entry(const core::Song&)>& 
     try {
         document_->enter(make(edited()));
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        document_->refuse(failureText(error));
     }
 }
 

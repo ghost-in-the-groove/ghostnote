@@ -27,6 +27,8 @@ add_library(ghostnote_app_view STATIC
   src/dynamics_lane.cpp
   src/effect_view.cpp
   src/eq_geometry.cpp
+  src/failure_text.hpp
+  src/failure_words.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_catalogue.cpp
@@ -445,6 +447,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/rig_timings.cpp
     src/asset_loader.hpp
     src/asset_loader.cpp
+    src/failure_text.cpp
     src/rig_files.hpp
     src/rig_files.cpp
     src/rig_costs.hpp
@@ -469,6 +472,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_editor.cpp
     src/effect_preset_store.hpp
     src/effect_preset_store.cpp
+    src/channel_mix.hpp
+    src/channel_mix.cpp
     src/mix_console.hpp
     src/mix_console.cpp
     src/effect_chain_editor.hpp

@@ -60,6 +60,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -784,10 +785,11 @@ public:
     Q_INVOKABLE void setTrackProgram(int track, int program);
     /// Sets a track's mix as one undo step ("Change mix"); playback carries on
     /// with it (ADR-0039).
-    Q_INVOKABLE void setTrackMix(int track, double volume, double pan, bool mute, bool solo);
-    /// Lets playback hear a track's volume and pan while a fader moves, without
-    /// changing the song: setTrackMix() keeps it when the fader is let go.
-    Q_INVOKABLE void previewTrackMix(int track, double volume, double pan);
+    void setTrackMix(int track, double volume, double pan, bool mute, bool solo);
+    /// Lets playback hear tracks' volume and pan while a hand moves them, without
+    /// changing the song: each of `changes`, a track and its mix, over the song's
+    /// mixes. None takes back what was heard. An edit keeps them (ChannelMix).
+    void previewTrackMixes(std::span<const std::pair<std::size_t, core::TrackMix>> changes);
     /// The tuning of a track's first staff: "fretted" (false without strings),
     /// "notes" (its open strings from the lowest), "preset" (the id of the
     /// preset it matches, else empty) and "capo".
@@ -814,7 +816,7 @@ public:
     /// the staff's own tuning, the capo kept. One undo step, "Change tuning";
     /// a tuning that cannot be refused through editFailed().
     Q_INVOKABLE int setCaretTuning(const QString& tuning, bool keepFrets, bool preview = false);
-    /// The mixes previewTrackMix() last made, one per track.
+    /// The mixes previewTrackMixes() last made, one per track.
     [[nodiscard]] std::span<const core::TrackMix> previewMixes() const { return previewMixes_; }
 
     /// One value of one effect, heard while a knob is dragged (ADR-0413).
@@ -825,7 +827,7 @@ public:
         double value = 0.0;
     };
     /// Hands `preview` to playback at once, without an undo step and without
-    /// touching the song, as previewTrackMix() does for a fader: what a knob
+    /// touching the song, as previewTrackMixes() does for a fader: what a knob
     /// being dragged does. effectPreviewed() tells it; effectPreview() holds it.
     void previewEffect(const EffectPreview& preview);
     /// What previewEffect() handed last.
@@ -1167,20 +1169,25 @@ public:
     /// Selects every measure, with the caret on the first.
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
-    /// Piano roll note selection (ADR-0302).
-    [[nodiscard]] bool hasRollSelection() const noexcept { return !rollSelection_.empty(); }
+    /// The notes selected, in the score or the piano roll: those of the edit
+    /// session (core::EditSession::notes(), ADR-0302).
+    [[nodiscard]] bool hasRollSelection() const noexcept { return !rollSelection().empty(); }
     [[nodiscard]] int rollSelectionCount() const noexcept {
-        return static_cast<int>(rollSelection_.size());
+        return static_cast<int>(rollSelection().size());
     }
     [[nodiscard]] bool hasCustomSelectedVelocity() const;
     [[nodiscard]] bool hasCustomSelectedTiming() const;
     [[nodiscard]] const std::vector<core::RollNoteRef>& rollSelection() const noexcept {
-        return rollSelection_;
+        return session_.notes();
     }
     [[nodiscard]] std::optional<core::RollNoteRef> resolveRollFocusRef() const;
     [[nodiscard]] std::vector<int>
     effectivePlayedLengthTicks(std::span<const core::RollNoteRef> refs) const;
-    void setRollSelection(std::vector<core::RollNoteRef> notes);
+    /// Selects `notes`, the caret on `focus` when there is one
+    /// (core::EditSession::selectNotes()).
+    void setRollSelection(std::vector<core::RollNoteRef> notes,
+                          const std::optional<core::RollNoteRef>& focus = std::nullopt,
+                          const std::optional<core::RollNoteRef>& anchor = std::nullopt);
     /// Read once when opening a note menu. Never change selection to obtain a sample.
     Q_INVOKABLE QVariantMap selectedNotePreview() const;
     Q_INVOKABLE void editPickedNote(const QString& property, int value = 0);
@@ -1196,8 +1203,6 @@ public:
                                   int toMidiKey);
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
-    Q_INVOKABLE void removeRollNote(int track, int staff, int measure, int voice, int beat,
-                                    int noteIndex);
     Q_INVOKABLE void removeRollSelection();
     Q_INVOKABLE void setRollNoteVelocity(int track, int staff, int measure, int voice, int beat,
                                          int noteIndex, int velocity);
@@ -1319,9 +1324,15 @@ public:
     /// The note a tuning cannot play, and why, in the interface's language.
     [[nodiscard]] static QString misfitText(const core::NoteMisfit& misfit);
 
-    /// Commits all measures modified between `document_->song()` and `after` as
-    /// one undoable command named `commandName`.
-    bool executeSongBatch(const core::Song& after, const std::string& commandName);
+    /// The notes an edit of the one at `note` reaches, that one first: all those
+    /// selected when it is one of them, else it alone.
+    [[nodiscard]] std::vector<core::RollNoteRef>
+    notesEditedWith(const core::RollNoteRef& note) const;
+    /// Takes an edit of a group of notes, one of core's, as one undo step: they
+    /// stay selected where they are after it, with the caret on the first, and
+    /// one refused is told in words through editFailed(). Returns whether it
+    /// was taken.
+    bool takeNotes(core::NoteGroupEdit edit);
 
     /// Runs `command`, one of core's edits of the song, as one undo step and
     /// shows what it did; an edit that fails is told through editFailed().
@@ -1339,31 +1350,6 @@ public:
     };
     bool executeEdit(std::unique_ptr<core::Command> command, EditRun& run) {
         return execute(std::move(command), &run);
-    }
-
-    class RollSelectionScope {
-    public:
-        explicit RollSelectionScope(ScoreDocument* doc) noexcept
-            : doc_(doc), was_(doc != nullptr ? doc->preservingRollSelection_ : false) {
-            if (doc_ != nullptr) {
-                doc_->preservingRollSelection_ = true;
-            }
-        }
-        ~RollSelectionScope() {
-            if (doc_ != nullptr) {
-                doc_->preservingRollSelection_ = was_;
-            }
-        }
-        RollSelectionScope(const RollSelectionScope&) = delete;
-        RollSelectionScope& operator=(const RollSelectionScope&) = delete;
-
-    private:
-        ScoreDocument* doc_ = nullptr;
-        bool was_ = false;
-    };
-
-    [[nodiscard]] RollSelectionScope preserveRollSelection() noexcept {
-        return RollSelectionScope(this);
     }
 
 signals:
@@ -1424,7 +1410,7 @@ signals:
     void readingChanged();
     /// An edit or a save that failed, with the reason to show.
     void editFailed(const QString& message);
-    /// previewTrackMix() moved a fader: previewMixes() holds the new mixes.
+    /// previewTrackMixes() moved a fader: previewMixes() holds the new mixes.
     void mixPreviewed();
     /// previewEffect() moved a knob: effectPreview() holds what to hear.
     void effectPreviewed();
@@ -1494,24 +1480,34 @@ private:
     /// Another song: the session starts on its track `track`.
     void startSession(std::size_t track);
     /// Tells inputChanged() when the input duration is no longer `before`.
-    bool clearRollSelectionInternal();
-    void moveRollNoteTo(const core::RollNoteRef& anchor, std::size_t toMeasure,
-                        const core::Fraction& toOffset, int toMidiKey);
+    /// takeNotes() of what `build(song, notes)` answers for notesEditedWith(note).
+    template <typename Build>
+    bool editNotesWith(const core::RollNoteRef& note, Build&& build);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
+    void resetRollNoteTimings(std::span<const core::RollNoteRef> refs);
     [[nodiscard]] std::vector<core::RollNoteRef>
     resolveRollTargets(bool* fromCaret = nullptr) const;
-    template <typename BuildEntry>
-    void applyRollEntry(BuildEntry&& buildEntry);
+    /// Makes the edit `build(song)` answers, which moves no note: the selection
+    /// stays. `sayRefusal` tells one refused through editFailed(). Returns
+    /// whether the song changed.
+    template <typename Build>
+    bool applyRollEdit(Build&& build, bool sayRefusal = true);
+    /// applyRollEdit() of `build(song, notes)` for resolveRollTargets().
+    template <typename Build>
+    void applyToRollTargets(Build&& build);
     template <typename Transform>
     void transformSelectedVelocities(const std::string& commandName, Transform&& transform);
-    bool applyRollVelocityTargets(
-        std::span<const std::pair<core::RollNoteRef, core::NoteVelocity>> updates,
-        const std::string& commandName, bool emitRefusal = true);
-    bool
-    applyRollTimingTargets(std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
-                           const std::string& commandName, bool emitRefusal = true);
-    void focusRollNote(const core::RollNoteRef& ref);
+    void setRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
+                           std::string_view name, bool sayRefusal);
+    /// Whether `use(staff, measure's index, measure)` answers true for a
+    /// measure selected of the caret's track; it is asked until it does.
+    template <typename Use>
+    bool inSelectedMeasures(Use&& use) const;
+    /// An edit named `name`: `clear(effects)` for every note of the measures
+    /// selected with one whose effects `is(effects)` holds for.
+    template <typename Is, typename Clear>
+    void resetSelectedMeasures(const std::string& name, const Is& is, const Clear& clear);
     void inputMaybeChanged(core::Duration before);
     /// Shows what an edit of the session did, the edited song or only the
     /// caret, and returns `changed`.
@@ -1576,7 +1572,7 @@ private:
     PlayedMeasures playedMeasures_;                   ///< the measures of sequence_
     QVariantList playedSectionMarks_;                 ///< sectionsAsPlayed() of them
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
-    std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
+    std::vector<core::TrackMix> previewMixes_;        // previewTrackMixes()
     EffectPreview effectPreview_;                     // previewEffect()
     RigPreview rigPreview_;                           // previewRig()
     EffectSolo effectSolo_;                           // soloEffect()
@@ -1635,11 +1631,7 @@ private:
     bool reshaped_ = false;
     int selectionRevision_ = 0;
     std::shared_ptr<const Highlights> highlights_;
-    std::vector<core::RollNoteRef> rollSelection_{};
-    std::optional<core::RollNoteRef> rollAnchor_{};
-    std::optional<core::RollNoteRef> rollFocus_{};
     core::Duration rollLastDuration_{};
-    bool preservingRollSelection_ = false;
     std::uint64_t humanizeSeed_ = 1;
     int track_ = 0;
     int lastSingleTrack_ = 0;

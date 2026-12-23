@@ -5,19 +5,25 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/duration_split.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::core {
 
-/// Written address of a note in a song's voice.
+/// Written address of a note in a song's voice. Ordered as the song is written.
 struct RollNoteRef {
     std::size_t track = 0;
     std::size_t staff = 0;
@@ -26,8 +32,15 @@ struct RollNoteRef {
     std::size_t beat = 0;
     std::size_t note = 0;
 
-    friend bool operator==(const RollNoteRef&, const RollNoteRef&) = default;
+    friend auto operator<=>(const RollNoteRef&, const RollNoteRef&) = default;
 };
+
+/// The note `ref` names; null when the song has none there.
+[[nodiscard]] const Note* noteAt(const Song& song, const RollNoteRef& ref) noexcept;
+
+/// The caret on the note `ref` names, one the song has: on its string or drum
+/// lane.
+[[nodiscard]] Caret caretOn(const Song& song, const RollNoteRef& ref);
 
 /// Written position inside a song's voice: measure and offset in whole notes.
 struct RollPlace {
@@ -53,27 +66,87 @@ struct RollPlace {
                                 Duration duration,
                                 std::optional<int> preferredString = std::nullopt);
 
-/// Copy one attack or its whole chord into free space in the same voice.
-/// Reject continuations and partial chains instead of shortening a copy.
-[[nodiscard]] Entry copyRollNotes(const Song& song, const RollNoteRef& source, std::size_t measure,
-                                  Fraction offset, bool chord);
+/// A note after an edit of several: where it is, and the string or drum lane
+/// it is on, as Caret::string counts them.
+struct PlacedNote {
+    RollNoteRef ref{};
+    int string = 1;
 
-/// Removes the note at `ref` and any tied continuation notes across subsequent
-/// beats and measures ("Delete note"). Turns a beat into a rest of the same
-/// duration when its last note is removed so later beats keep their offsets.
-/// Refuses `Refusal::NothingAtCaret` when `ref` points to no note.
+    /// The caret on it.
+    [[nodiscard]] Caret caret() const {
+        return {.track = ref.track,
+                .staff = ref.staff,
+                .measure = ref.measure,
+                .voice = ref.voice,
+                .beat = ref.beat,
+                .string = string};
+    }
+
+    friend bool operator==(const PlacedNote&, const PlacedNote&) = default;
+};
+
+/// What an edit of a group of notes comes to: one undo step and where the
+/// notes are after it, or why the song cannot take it. A refused edit changes
+/// nothing.
+struct NoteGroupEdit {
+    std::unique_ptr<Command> command{}; ///< nullptr when nothing changes
+    std::vector<PlacedNote> notes{};    ///< each note given, in that order; empty when refused
+    std::optional<Refusal> refused{};
+};
+
+// The edits of a group of notes: one rule for the score, the piano roll and
+// the command line, and for the preview of a drag as for its end. The notes
+// may be of several voices, staves and tracks. A note tied to others is one
+// with them, whichever of them is named, and one named twice is edited once.
+// Refused NothingAtCaret when no note is given or one of them names none.
+
+/// How far the place `toOffset` of measure `toMeasure` is from the start of the
+/// note at `from`, in whole notes; negative when it comes before.
+[[nodiscard]] Fraction writtenDistance(const Song& song, const RollNoteRef& from,
+                                       std::size_t toMeasure, const Fraction& toOffset);
+
+/// Moves the notes `by` whole notes and `semitones`, all at once: none is in
+/// the way of another. A note joins the chord that starts where it lands and
+/// lasts as long, and else lands on rests alone: Refusal::Occupied when it
+/// meets another note, or its own key there. It fits whole before the end of
+/// the song and any measure repeat, or is refused (NoRoom). It keeps its
+/// length, tuplet and effects, and its string while that reaches the pitch
+/// (NoString or OffTheNeck when its finger is chosen and it does not), else
+/// takes the free string nearest the hand (ADR-0196); a natural harmonic is
+/// refused a fret without one (NoNaturalHarmonic). A beat whose every note
+/// moves goes whole, with its effects, text and lyrics.
+[[nodiscard]] NoteGroupEdit moveNotes(const Song& song, std::span<const RollNoteRef> notes,
+                                      const Fraction& by, int semitones,
+                                      std::string_view name = edit_names::kMoveNote);
+
+/// Copies the notes to `by` whole notes from them, by the rules of
+/// moveNotes(); `notes` are the copies. What a beat carries besides its notes
+/// is not copied.
+[[nodiscard]] NoteGroupEdit copyNotes(const Song& song, std::span<const RollNoteRef> notes,
+                                      const Fraction& by);
+
+/// Makes the notes `by` whole notes longer, or shorter down to a 64th. One that
+/// meets another note, or the end of the song, grows as far as there.
+[[nodiscard]] NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
+                                        const Fraction& by);
+
+/// Takes the notes away, each from the one named to the last tied on to it. A
+/// beat left without notes is a rest, so that nothing after it moves. `notes`
+/// comes back empty.
+[[nodiscard]] NoteGroupEdit removeNotes(const Song& song, std::span<const RollNoteRef> notes);
+
+/// Moves the notes `strings` strings down (up when negative), as
+/// shiftNoteString() moves one. Those no string that way can play stay;
+/// refused only when none moves.
+[[nodiscard]] NoteGroupEdit shiftNotesToString(const Song& song, std::span<const RollNoteRef> notes,
+                                               int strings);
+
+/// removeNotes() of one note. Throws std::out_of_range for a measure or voice
+/// the song has not.
 [[nodiscard]] Entry removeRollNote(const Song& song, const RollNoteRef& ref);
 
-/// Moves the note at `ref` (and any tied continuation chain) to
-/// `(toMeasure, toOffset)` at `toMidiKey` in one undo step ("Move note").
-/// Preserves effects (clearing `tiedFromPrevious` on the moved attack) and
-/// single-beat duration/tuplet when untied. On fretted staves, keeps the string
-/// when finger-locked (`Refusal::OffTheNeck` / `Refusal::NoString` if
-/// unreachable or occupied), otherwise keeps the string when reachable, else
-/// chooses the free reachable string nearest the local hand fret position
-/// (ADR-0196), and refuses `Refusal::NoNaturalHarmonic` when a natural harmonic
-/// would land on a fret with no natural harmonic node (updating `fretTenths`
-/// when valid). Returns no-op (`command == nullptr`) when unchanged.
+/// moveNotes() of one note, to `(toMeasure, toOffset)` at `toMidiKey`. Throws
+/// std::out_of_range for a place outside the song or the measure.
 [[nodiscard]] Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasure,
                                  const Fraction& toOffset, int toMidiKey);
 
@@ -95,6 +168,22 @@ struct RollPlace {
 /// strings, `0` for no-op) in one undo step ("Move note to another string").
 /// Updates `caret.string` to the new string.
 [[nodiscard]] Entry shiftNoteString(const Song& song, const Caret& caret, int deltaString);
+
+/// Gives each note its velocity, over the whole tie chain it belongs to
+/// (ADR-0303), in one undo step named `name`. The last value given to a chain
+/// is the one it takes; a note in a measure repeat is the one repeated, and one
+/// that is not there is passed over. No-op when every note has its velocity;
+/// refused NothingAtCaret when there is no note. Throws std::invalid_argument
+/// for a velocity out of range for its mode.
+[[nodiscard]] Entry
+setRollNoteVelocities(const Song& song, std::span<const std::pair<RollNoteRef, NoteVelocity>> notes,
+                      std::string_view name = edit_names::kChangeNoteVelocity);
+
+/// Gives each note its played timing (ADR-0306), on the note struck of its tie
+/// chain, by the rules of setRollNoteVelocities().
+[[nodiscard]] Entry setRollNoteTimings(const Song& song,
+                                       std::span<const std::pair<RollNoteRef, NoteTiming>> notes,
+                                       std::string_view name = edit_names::kChangeNoteTiming);
 
 /// Sets the per-note velocity of the note at `ref` (and any tied chain it
 /// belongs to) to `velocity` in one undo step ("Change note velocity",

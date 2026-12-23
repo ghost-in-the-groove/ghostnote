@@ -572,6 +572,15 @@ private:
     std::vector<std::unique_ptr<Command>> commands_;
 };
 
+/// Puts in the measures of `after` that are not those of `before`, as one undo
+/// step named `name`; null when none differs. What a run of edits comes to when
+/// each is tried on a copy of the song that holds the ones before it: the
+/// measures the songs share (ADR-0051) are passed over by address, and none is
+/// copied. Whatever else differs between the songs is left out. Throws
+/// std::invalid_argument for songs of other tracks, staves or measures.
+[[nodiscard]] std::unique_ptr<Command> replaceMeasures(const Song& before, const Song& after,
+                                                       std::string_view name);
+
 /// Changes the time signature from measure `from` until the next measure whose
 /// time signature differs from the one `from` had: what changing it "here"
 /// means in an editor. One undo step; null when nothing would change. Throws

@@ -8,7 +8,8 @@ run = '--json edit --out {out}/cli-send-changes.ghost "add-track electric-guitar
 json_has = '{"mixChanges":3}'
 makes = 'cli-send-changes.ghost'
 
-# The track's sends, then each change of them in order of place.
+# The track's sends, then each change of them in order of place, its measure
+# counted from 0 in the text as in the JSON.
 [[case]]
 name = 'send_changes_listed'
 run = '--json effects {out}/cli-send-changes.ghost'
@@ -24,9 +25,9 @@ name = 'send_changes_listed_as_text'
 run = 'effects {out}/cli-send-changes.ghost'
 stdout = [
   'sends reverb 0.2, delay 0',
-  'send change: reverb 0.8 at measure 2 \+ 1/4',
-  'send change: delay 0.5 at measure 2',
-  'send change: reverb 0 at measure 3, gradual',
+  'send change: reverb 0.8 at measure 1 \+ 1/4',
+  'send change: delay 0.5 at measure 1[\r\n]',
+  'send change: reverb 0 at measure 2, gradual',
 ]
 
 # They are played as points in seconds, as the volume's are.

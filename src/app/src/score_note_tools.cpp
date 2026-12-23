@@ -5,14 +5,18 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
+#include "failure_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-#include <tuple>
+#include <utility>
+#include <vector>
 
 namespace ghostnote::app {
 namespace {
@@ -92,12 +96,9 @@ QVariantList ScoreNotePicker::boxes(ScoreDocument* document, int page) const {
     if (!document || !document->hasRollSelection()) {
         return result;
     }
-    // The document sorts its selection by written address.
-    const auto address = [](const core::RollNoteRef& r) {
-        return std::tie(r.track, r.staff, r.measure, r.voice, r.beat, r.note);
-    };
+    // The document keeps its selection in the order of the song.
     for (const auto& note : targets(document, page)) {
-        if (std::ranges::binary_search(document->rollSelection(), address(note.ref), {}, address)) {
+        if (std::ranges::binary_search(document->rollSelection(), note.ref)) {
             const double w = note.space * 2;
             const double h = note.space * 1.45;
             result.append(QRectF(note.centre.x - w / 2, note.centre.y - h / 2, w, h));
@@ -127,42 +128,46 @@ QString ScoreNotePicker::description(ScoreDocument* document, int page, QPointF 
         .arg(picked->key);
 }
 
-void ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF from,
-                                  QPointF to) const {
-    if (!document || !document->editedSong() || document->busy()) {
-        return;
-    }
-    const auto list = document->page(page);
+QVariantMap ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF from,
+                                         QPointF to, bool apply) const {
+    const auto list = document ? document->page(page) : nullptr;
     if (!list) {
-        return;
+        return {};
     }
-    const auto measureAt = [&](QPointF point) -> std::optional<std::size_t> {
-        for (const auto& box : list->measures) {
-            if (QRectF(box.x, box.y, box.width, box.height).contains(point)) {
-                return box.index;
-            }
-        }
-        return std::nullopt;
+    const auto measureAt = [&list](QPointF point) {
+        const auto box = std::ranges::find_if(list->measures, [point](const auto& each) {
+            return QRectF(each.x, each.y, each.width, each.height).contains(point);
+        });
+        return box != list->measures.end() ? static_cast<int>(box->index) : -1;
     };
-    const auto source = measureAt(from);
-    const auto destination = measureAt(to);
-    if (!source || !destination || *source == *destination) {
-        return;
-    }
-    copyRange(document, static_cast<int>(*source), static_cast<int>(*destination));
+    return copyRange(document, measureAt(from), measureAt(to), apply);
 }
 
-void ScoreNotePicker::copyRange(ScoreDocument* document, int source, int destination) const {
+QVariantMap ScoreNotePicker::copyRange(ScoreDocument* document, int source, int destination,
+                                       bool apply) const {
     if (!document || !document->editedSong() || document->busy() || source < 0 || destination < 0 ||
-        source >= document->measureCount() || destination >= document->measureCount()) {
-        return;
+        source == destination || source >= document->measureCount() ||
+        destination >= document->measureCount()) {
+        return {};
     }
+    const auto reject = [&](const QString& why) {
+        if (apply) {
+            document->refuse(why);
+        }
+        return QVariantMap{{QStringLiteral("label"), why}, {QStringLiteral("invalid"), true}};
+    };
     const bool selected = document->hasSelection() && source >= document->selectionFirst() &&
                           source <= document->selectionLast();
     const auto first = selected ? document->selectionFirst() : source;
     const auto last = selected ? document->selectionLast() : source;
     if (destination >= first && destination <= last) {
-        return;
+        return reject(tr("Drop outside the measures you copy."));
+    }
+    const QVariantMap plan{
+        {QStringLiteral("label"),
+         tr("Insert %1 measure(s) before %2").arg(last - first + 1).arg(destination + 1)}};
+    if (!apply) {
+        return plan;
     }
     // Inserting before the drop preserves the destination and leaves the
     // shared clipboard untouched.
@@ -181,10 +186,11 @@ void ScoreNotePicker::copyRange(ScoreDocument* document, int source, int destina
             document->caretToMeasure(destination);
         }
     } catch (const std::length_error&) {
-        document->refuse(ScoreDocument::tr("The song cannot hold more measures."));
+        return reject(ScoreDocument::tr("The song cannot hold more measures."));
     } catch (const std::exception& error) {
-        document->refuse(QString::fromUtf8(error.what()));
+        return reject(failureText(error));
     }
+    return plan;
 }
 
 QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF from, QPointF to,
@@ -198,16 +204,12 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     const auto& track = song.track(ref.track);
     const auto& staff = track.staff(ref.staff);
     const auto& beat = staff.measure(ref.measure).voices[ref.voice].beats[ref.beat];
-    const auto& source = beat.notes[ref.note];
     const auto reject = [&](const QString& why) {
         if (apply) {
             document->refuse(why);
         }
         return QVariantMap{{QStringLiteral("label"), why}, {QStringLiteral("invalid"), true}};
     };
-    if (source.effects.tiedFromPrevious) {
-        return reject(tr("Drag the first note of the tie."));
-    }
     auto measure = ref.measure;
     auto offset = note->offset;
     int key = note->key;
@@ -241,74 +243,31 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
         measure = target->measure;
         const auto& voice = staff.measure(measure).voices[ref.voice];
         offset = target->beat < voice.beats.size() ? voice.startOf(target->beat) : voice.length();
-        if (target->beat < voice.beats.size() && !voice.beats[target->beat].isRest() &&
-            (measure != ref.measure || offset != note->offset)) {
-            return reject(tr("This position is occupied."));
-        }
-        if (beat.duration.tuplet() != core::Tuplet{} &&
-            (target->beat >= voice.beats.size() ||
-             voice.beats[target->beat].duration != beat.duration)) {
-            return reject(tr("Choose a matching tuplet position."));
-        }
-    }
-    if (!core::isMidi(key)) {
-        return reject(ScoreDocument::refusalText(core::Refusal::OutOfRange));
     }
     if (measure == ref.measure && offset == note->offset && key == note->key) {
         return {};
     }
-    const core::TieChains ties(song, staff, ref.voice);
-    const auto length = ties.lengthFrom({ref.measure, ref.beat, ref.note});
-    // The beats the move empties, which the note may land on again: those that
-    // hold nothing but this note and what is tied on to it.
-    const auto moved = ties.from({ref.measure, ref.beat, ref.note});
-    const auto emptied = [&](std::size_t at, std::size_t index) {
-        return staff.measure(at).voices[ref.voice].beats[index].notes.size() == 1 &&
-               std::ranges::any_of(moved, [&](const core::TiePlace& place) {
-                   return place.measure == at && place.beat == index;
-               });
-    };
-    auto remaining = length + offset;
-    for (auto at = measure; remaining > core::Fraction{}; ++at) {
-        if (at >= song.measureCount() || staff.measure(at).repeat != core::MeasureRepeat::None) {
-            return reject(tr("The whole note must fit before the end or a measure repeat."));
-        }
-        const auto capacity = song.measureHeader(at).timeSignature.measureLength();
-        if (at == measure && offset >= capacity) {
-            return reject(tr("This position is occupied."));
-        }
-        // A legal starting rest may be shorter than the note. Never merge
-        // a moved pitch into another attack further along the destination.
-        if (!vertical && !copy) {
-            const auto start = at == measure ? offset : core::Fraction{};
-            core::Fraction position;
-            const auto& beats = staff.measure(at).voices[ref.voice].beats;
-            for (std::size_t index = 0; index < beats.size(); ++index) {
-                if (position >= remaining) {
-                    break;
-                }
-                position += beats[index].duration.length();
-                if (position > start && !beats[index].isRest() && !emptied(at, index)) {
-                    return reject(tr("This position is occupied."));
-                }
+    // The whole selection goes with a note of it. A hit goes to another drum
+    // alone, and Shift copies the notes of its beat.
+    std::vector<core::RollNoteRef> notes{ref};
+    if (copy && chord) {
+        for (std::size_t i = 0; i < beat.notes.size(); ++i) {
+            if (i != ref.note) {
+                notes.push_back(ref);
+                notes.back().note = i;
             }
         }
-        remaining = remaining - capacity;
-    }
-    if (vertical && !copy && std::ranges::any_of(beat.notes, [key](const auto& other) {
-            return other.pitch.midiNumber() == key;
-        })) {
-        return reject(tr("This position is occupied."));
+    } else if (!drums || !vertical || copy) {
+        notes = document->notesEditedWith(ref);
     }
     try {
-        auto entry = copy ? core::copyRollNotes(song, ref, measure, offset, chord)
-                          : core::moveRollNote(song, ref, measure, offset, key);
-        if (entry.refused) {
-            return reject(ScoreDocument::refusalText(*entry.refused));
+        const auto by = core::writtenDistance(song, ref, measure, offset);
+        auto edit = copy ? core::copyNotes(song, notes, by)
+                         : core::moveNotes(song, notes, by, key - note->key);
+        if (edit.refused) {
+            return reject(ScoreDocument::refusalText(*edit.refused));
         }
-        if (!entry.command) {
-            return reject(tr("This position is occupied."));
-        }
+        const int string = edit.notes.front().string;
         const int written =
             key + track.instrument().writtenOffset - 12 * core::ottavaOctaves(beat.effects.ottava);
         QString label = QString::fromStdString(
@@ -317,29 +276,26 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             label = QStringLiteral("MIDI %1").arg(key);
         }
         if (staff.isFretted()) {
-            const auto fret =
-                staff.tuningAt(measure)->fretFor(entry.caret.string, key, staff.capo());
-            if (!fret) {
-                return reject(ScoreDocument::refusalText(core::Refusal::NoString));
-            }
-            label += tr(" · String %1, fret %2").arg(entry.caret.string).arg(*fret);
+            const auto fret = staff.tuningAt(measure)->fretFor(string, key, staff.capo());
+            label += tr(" · String %1, fret %2").arg(string).arg(fret.value_or(0));
         }
         if (copy) {
-            label = tr("Copy %1 · ").arg(chord ? beat.notes.size() : 1) + label;
+            label = tr("Copy %1 · ").arg(notes.size()) + label;
         }
         if (!vertical || copy) {
+            const auto length = core::TieChains(song, staff, ref.voice)
+                                    .lengthFrom({ref.measure, ref.beat, ref.note});
             label += tr(" · Measure %1 + %2 · Length %3")
                          .arg(measure + 1)
                          .arg(QString::fromStdString(offset.toString()),
                               QString::fromStdString(length.toString()));
         }
         if (apply) {
-            document->endTyping();
-            document->enter(std::move(entry));
+            document->takeNotes(std::move(edit));
         }
         return {{QStringLiteral("key"), key}, {QStringLiteral("label"), label}};
     } catch (const std::exception& e) {
-        return reject(QString::fromUtf8(e.what()));
+        return reject(failureText(e));
     }
 }
 

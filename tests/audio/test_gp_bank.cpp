@@ -15,6 +15,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
+#include <span>
 #include <string>
 
 namespace {
@@ -52,6 +54,41 @@ const std::string kMap = R"(<SoundBank tuning="40 45"><SamplesTree>
 <Sample midi="40" string="1" dynamic="f"><Wave file="note.ogg" pickup="bridge"/></Sample>
 </Samples></Node></Node></Node></SamplesTree></SoundBank>)";
 
+// A bank whose every sound is mono: a steady level while a key is held.
+class SteadyBank final : public audio::SoundBank {
+public:
+    [[nodiscard]] std::unique_ptr<audio::TrackSound>
+    make(const ghostnote::core::Instrument& /*instrument*/, double /*rate*/,
+         bool /*driven*/) const override {
+        return std::make_unique<Steady>();
+    }
+    [[nodiscard]] audio::SoundChoice
+    choose(const ghostnote::core::Instrument& /*instrument*/) const override {
+        return {.name = "steady", .sources = {this}};
+    }
+
+private:
+    class Steady final : public audio::InstrumentSound {
+    public:
+        void noteOn(audio::NoteStrike /*note*/) noexcept override { ++held_; }
+        void noteOff(int /*key*/) noexcept override { held_ = std::max(held_ - 1, 0); }
+        void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
+        void releaseAll() noexcept override { held_ = 0; }
+        void reset() noexcept override { held_ = 0; }
+        void render(std::span<float> out) noexcept override {
+            for (float& sample : out) {
+                sample += 0.5f * static_cast<float>(held_);
+            }
+        }
+        [[nodiscard]] std::size_t activeVoices() const noexcept override {
+            return static_cast<std::size_t>(held_);
+        }
+
+    private:
+        int held_ = 0;
+    };
+};
+
 void put(const fs::path& path, const std::string& bytes) {
     std::ofstream out(path, std::ios::binary);
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -60,6 +97,7 @@ void put(const fs::path& path, const std::string& bytes) {
 
 TEST_CASE("GP bank: a local instrument plays without extracting or keeping its files open",
           "[audio][gpbank]") {
+    audio::BankLoader loader;
     const auto folder = ghostnote::testing::temporaryPath("gp-local");
     const ghostnote::testing::RemovedAfter cleanup(folder);
     fs::create_directories(folder);
@@ -89,7 +127,7 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
 <Sample midi="-1"><Wave file="note.ogg"/></Sample>
 </Samples></Node></Node></SamplesTree></SoundBank>)",
                           recording));
-        const auto kick = audio::openSampleBank(path);
+        const auto kick = audio::openSampleBank(path, loader);
         REQUIRE(kick);
         const auto& hits = (*kick)->program().regions;
         REQUIRE(hits.size() == 1);
@@ -108,12 +146,12 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
                                                     ghostnote::core::InstrumentKind::Percussion};
         const auto choice = catalog.choose(drums);
         REQUIRE(choice.kit);
-        auto kit = catalog.open(choice);
+        auto kit = catalog.open(choice, loader);
         REQUIRE(kit);
         CHECK((*kit)->sampleCount() == 1);
         CHECK((*kit)->program().regions.size() == 2);
         auto voice = (*kit)->sound(drums, 44100);
-        voice->noteOn(36, 100, audio::Touch::Normal);
+        voice->noteOn({36, 100});
         std::array<float, 256> left{}, right{};
         voice->renderStereo(left, right);
         CHECK(std::ranges::any_of(left, [](float v) { return std::abs(v) > 0.001f; }));
@@ -121,13 +159,41 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
         ghostnote::core::Song song;
         song.addTrack(ghostnote::core::Track(
             "Kit", drums, {ghostnote::core::Staff(ghostnote::core::Clef::Percussion)}));
-        auto assigned = audio::resolveGpSounds(song, scan, {});
+        auto assigned = audio::resolveGpSounds(song, scan, {}, loader);
         REQUIRE(assigned.sampleBytes == (*kit)->sampleBytes());
+        // The kit plays it, with what a hit it has no recording of goes to.
+        const audio::SoundChoice played = assigned.bank->choose(drums);
+        CHECK(played.reason == audio::SoundReason::Own);
+        CHECK(played.name == (*kit)->name());
+        CHECK(played.sources.size() > 1);
+        // One that does not open leaves the track to the bank below, and says so.
+        fs::remove(path);
+        const auto without = audio::resolveGpSounds(song, scan, {}, loader).bank->choose(drums);
+        CHECK(without.reason == audio::SoundReason::Unavailable);
+        CHECK_FALSE(without.detail.empty());
+        CHECK(without.origin == audio::SoundOrigin::Builtin);
+        CHECK(without.name == "drums");
+        put(path, archive(R"(<SoundBank type="kickDrum"><SamplesTree>
+<Node class="pedal"><Node class="hit"><Samples>
+<Sample midi="-1"><Wave file="note.ogg"/></Sample>
+</Samples></Node></Node></SamplesTree></SoundBank>)",
+                          recording));
         auto part = assigned.bank->sound(drums, 44100);
-        part->noteOn(38, 100, audio::Touch::Normal);
+        part->noteOn({38, 100});
         std::array<float, 256> snare{};
         part->render(snare);
         CHECK(std::ranges::any_of(snare, [](float v) { return std::abs(v) > 0.001f; }));
+        // A hit the kit leaves to a mono bank is in the middle, not on the left.
+        const auto over =
+            audio::resolveGpSounds(song, scan, std::make_shared<SteadyBank>(), loader);
+        auto mixed = over.bank->sound(drums, 44100);
+        REQUIRE(mixed->stereo());
+        mixed->noteOn({38, 100});
+        left.fill(0.0f);
+        right.fill(0.0f);
+        mixed->renderStereo(left, right);
+        CHECK(std::ranges::all_of(left, [](float v) { return v == 0.25f; }));
+        CHECK(left == right);
     }
     SECTION("A body tap without a set can occupy any key on its own track") {
         const auto tap = folder / "Golpe-Percu.gp7bank";
@@ -142,7 +208,7 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
         const auto choice =
             catalog.choose({.name = "Golpe", .kind = ghostnote::core::InstrumentKind::Percussion});
         REQUIRE(choice.kit);
-        const auto kit = catalog.open(choice);
+        const auto kit = catalog.open(choice, loader);
         REQUIRE(kit);
         CHECK((*kit)->sampleCount() == 1);
         CHECK((*kit)->program().regions.size() == 128);
@@ -170,7 +236,7 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
 <Node class="harmonic"><Samples><Sample midi="52" string="1"><Wave file="note.ogg" gain="-4"/></Sample></Samples></Node>
 </SamplesTree></SoundBank>)",
                           recording));
-        auto bank = audio::openSampleBank(path);
+        auto bank = audio::openSampleBank(path, loader);
         REQUIRE(bank);
         CHECK((*bank)->sampleCount() == 1);
         CHECK((*bank)->program().regions.size() == 8);
@@ -181,7 +247,7 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
     }
     SECTION("A fretted instrument selects just one attack for each string") {
         put(path, archive(kMap, recording));
-        const auto bank = audio::openSampleBank(path);
+        const auto bank = audio::openSampleBank(path, loader);
         INFO((bank ? std::string{} : bank.error()));
         REQUIRE(bank);
         CHECK((*bank)->sampleCount() == 1);
@@ -192,7 +258,7 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
             {.kind = ghostnote::core::InstrumentKind::Fretted, .midiProgram = 27}, 44100);
         for (const int string : {0, 1, 2, 7}) {
             sound->reset();
-            sound->noteOnString(45, 96, audio::Touch::Normal, string);
+            sound->noteOn({45, 96, audio::Touch::Normal, string});
             std::array<float, 1024> out{};
             sound->render(out);
             CHECK(std::ranges::any_of(out, [](float x) { return std::abs(x) > 0.001f; }));
@@ -213,28 +279,29 @@ TEST_CASE("GP bank: MIDI export keeps the layer without parsing it as SFZ", "[au
     REQUIRE(libraries);
     REQUIRE(libraries->size() == 1);
     CHECK(libraries->front().tracks == audio::SfzTracks::Guitars);
-    CHECK(libraries->front().techniques.plain.keyswitch == -1);
+    CHECK(libraries->front().techniques.of(ghostnote::core::Technique::Plain).keyswitch == -1);
 }
 
 TEST_CASE("GP bank: unsupported or broken archives never read external samples",
           "[audio][gpbank]") {
+    audio::BankLoader loader;
     const auto path = ghostnote::testing::temporaryPath("invalid.gp7bank");
     const ghostnote::testing::RemovedAfter cleanup(path);
     auto invalid = archive(kMap, "OggS");
     invalid[9] = static_cast<char>(2);
     put(path, invalid);
-    CHECK_FALSE(audio::openSampleBank(path));
+    CHECK_FALSE(audio::openSampleBank(path, loader));
     put(path, archive(kMap, "OggS"));
-    CHECK_FALSE(audio::openSampleBank(path));
+    CHECK_FALSE(audio::openSampleBank(path, loader));
     put(path, archive("<SoundBank/>", "OggS"));
-    CHECK_FALSE(audio::openSampleBank(path));
+    CHECK_FALSE(audio::openSampleBank(path, loader));
     invalid = archive(kMap, "OggS");
     invalid[25] = 0;
     put(path, invalid);
-    CHECK_FALSE(audio::openSampleBank(path));
+    CHECK_FALSE(audio::openSampleBank(path, loader));
     put(path, archive(R"(<SoundBank><SamplesTree><Node class="key"><Samples>
 <Sample midi="60"><Wave file="../note.ogg"/></Sample></Samples></Node></SamplesTree></SoundBank>)",
                       "OggS"));
-    CHECK_FALSE(audio::openSampleBank(path));
+    CHECK_FALSE(audio::openSampleBank(path, loader));
 }
 } // namespace

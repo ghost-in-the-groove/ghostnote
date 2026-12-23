@@ -113,9 +113,11 @@ Rectangle {
         color: Theme.line
     }
 
-    // Hanging from the centre of the seam above the status bar, inside the bar so
-    // that it covers nothing of what stands above: the lower panel, opened and
-    // closed (up when closed, down when open).
+    // Hanging from the seam above the status bar, inside the bar so that it
+    // covers nothing of what stands above: the lower panel, opened and closed
+    // (up when closed, down when open). At the centre, or as near to it as the
+    // room kept for it in the bar's row leaves it: it covers nothing there
+    // either.
     AbstractButton {
         id: lowerPanelChevron
 
@@ -128,7 +130,11 @@ Rectangle {
                                         : qsTr("Show the lower panel")
 
         objectName: "lowerPanelChevron"
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: {
+            const first = statusRow.x + chevronRoom.x;
+            const last = first + chevronRoom.width - width;
+            return Math.round(Math.max(first, Math.min((root.width - width) / 2, last)));
+        }
         y: 0
         implicitWidth: Theme.scaled(40)
         implicitHeight: Theme.scaled(16)
@@ -178,7 +184,10 @@ Rectangle {
         }
     }
 
+    // Only where typing goes gives way when the bar is narrow.
     RowLayout {
+        id: statusRow
+
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 8
@@ -215,9 +224,13 @@ Rectangle {
             font.pixelSize: Theme.fontSmall
             font.weight: Font.DemiBold
             color: Theme.accentInk
+            Layout.minimumWidth: implicitWidth
         }
         Item {
+            id: chevronRoom
+
             Layout.fillWidth: true
+            Layout.minimumWidth: lowerPanelChevron.width
         }
 
         // Keep the detail menu out of the window until the score has a notice.
@@ -228,6 +241,7 @@ Rectangle {
 
             active: imports > 0 || root.document.measureIssueCount > 0 || root.document.layoutIssueCount > 0
             visible: active
+            Layout.minimumWidth: implicitWidth
 
             sourceComponent: StatusNotices {
                 document: root.document
@@ -254,6 +268,7 @@ Rectangle {
             color: rigLoad.warning ? Theme.dangerInk : Theme.inkSoft
             Accessible.role: Accessible.StaticText
             Accessible.name: rigLoad.text
+            Layout.minimumWidth: implicitWidth
             ToolTip.visible: loadHover.hovered && visible
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: rigLoad.tip
@@ -272,6 +287,7 @@ Rectangle {
 
             visible: !root.document.showsStrips && !root.document.audioExporting
             text: qsTr("Page %1 of %2").arg(root.view.currentPage).arg(root.document.pageCount)
+            Layout.minimumWidth: implicitWidth
         }
         Dot {
             visible: pageNumber.visible && measureTotal.visible
@@ -281,6 +297,7 @@ Rectangle {
 
             visible: !root.document.audioExporting && (root.width >= 940 || !pageNumber.visible)
             text: qsTr("%n measure(s)", "", root.document.measureCount)
+            Layout.minimumWidth: implicitWidth
         }
 
         // An audio export rendering on the worker (ADR-0250): how far it got,
@@ -288,6 +305,7 @@ Rectangle {
         Loader {
             active: root.document.audioExporting
             visible: active
+            Layout.minimumWidth: implicitWidth
 
             sourceComponent: Row {
                 spacing: 6
@@ -330,6 +348,8 @@ Rectangle {
         ScoreOrientationMenu {
             id: scoreOrientationMenu
 
+            Layout.minimumWidth: implicitWidth
+
             onReadingDirectionChosen: direction => {
                 root.view.readHorizontally(direction === "horizontal");
                 root.readingDirectionChosen(direction);
@@ -343,6 +363,8 @@ Rectangle {
 
         // Zoom: out, the level (a click fits the width), in.
         Group {
+            Layout.minimumWidth: implicitWidth
+
             SmallTool {
                 enabled: root.view.zoom > root.view.minZoom
                 iconPath: Icons.zoomOut

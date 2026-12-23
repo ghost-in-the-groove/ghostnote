@@ -375,6 +375,8 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
     };
     for (const auto& [step, message] : std::initializer_list<Wrong>{
              {"write 0 0 6:0", "write: a duration before the first beat: 6:0"},
+             {"write 0 0 4 r r r r 8", "write: a duration with no beat after it: 8"},
+             {"write 0 0 4 r r r 4 | 4 r", "write: a duration with no beat after it: 4"},
              {"write 0 0 4 9:0", "write: string 9: the staff has 6 strings"},
              {"write 0 0 4 6:0/zz", "write: not a note's mark: zz"},
              {"write 0 0 4 6:0[zz]", "write: not a beat's mark: zz"},

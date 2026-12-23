@@ -281,9 +281,6 @@ public:
     /// The sentence for a refusal of the rig's rules, in the player's language;
     /// a code the table does not know reads as Other.
     [[nodiscard]] static QString refusalText(core::RigRefusal why);
-    /// The same for an exception a rig's edit threw: by its code when it has
-    /// one, else core's sentence as it is.
-    [[nodiscard]] static QString refusalText(const std::exception& refused);
     /// Makes the edit as one undo step; an edit the song refuses is told
     /// through the document. A block inserted becomes the current one.
     /// Returns whether the song changed.

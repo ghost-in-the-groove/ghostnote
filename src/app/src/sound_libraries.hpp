@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "job_lane.hpp"
+#include "stoppable_lane.hpp"
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
-
-#include <atomic>
-#include <memory>
 
 namespace ghostnote::app {
 
@@ -23,7 +20,6 @@ class SoundLibraries : public QObject {
 
 public:
     explicit SoundLibraries(QObject* parent = nullptr);
-    ~SoundLibraries() override;
     const QStringList& folders() const { return folders_; }
     const QVariantList& entries() const { return result_.entries; }
     bool partial() const { return result_.partial; }
@@ -49,8 +45,7 @@ private:
     bool remember_ = false;
     QStringList folders_;
     Result result_;
-    std::shared_ptr<std::atomic<bool>> stop_;
-    JobLane<Result> lane_;
+    StoppableLane<Result> lane_;
 };
 
 } // namespace ghostnote::app

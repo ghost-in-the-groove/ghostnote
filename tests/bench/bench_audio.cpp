@@ -1757,63 +1757,57 @@ struct VoiceCount {
 // A track's sound that counts what the sound it plays through holds. It
 // renders in pieces of 64 frames, as FluidSynth does, whose output does not
 // depend on the calls.
-class CountingSound final : public ghostnote::audio::TrackSound {
+class CountingSound final : public ghostnote::audio::WrappedSound {
 public:
     CountingSound(std::unique_ptr<ghostnote::audio::TrackSound> sound, VoiceCount& count)
-        : sound_(std::move(sound)), count_(count) {}
+        : WrappedSound(std::move(sound)), count_(count) {}
 
-    void noteOn(int key, int velocity, ghostnote::audio::Touch touch) noexcept override {
-        sound_->noteOn(key, velocity, touch);
-        held_.set(static_cast<std::size_t>(std::clamp(key, 0, 127)));
-        count_.peakVoices = std::max(count_.peakVoices, sound_->activeVoices());
+    void noteOn(ghostnote::audio::NoteStrike note) noexcept override {
+        WrappedSound::noteOn(note);
+        held_.set(static_cast<std::size_t>(std::clamp<int>(note.key, 0, 127)));
+        count_.peakVoices = std::max(count_.peakVoices, activeVoices());
         count_.peakHeld = std::max(count_.peakHeld, held_.count());
     }
     void noteOff(int key) noexcept override {
-        sound_->noteOff(key);
+        WrappedSound::noteOff(key);
         held_.reset(static_cast<std::size_t>(std::clamp(key, 0, 127)));
     }
-    void glide(int key, double cents, double seconds) noexcept override {
-        sound_->glide(key, cents, seconds);
-    }
-    void legato(int key, double cents, int velocity) noexcept override {
-        sound_->legato(key, cents, velocity);
-    }
-    void changeProgram(int program) noexcept override { sound_->changeProgram(program); }
     void releaseAll() noexcept override {
-        sound_->releaseAll();
+        WrappedSound::releaseAll();
         held_.reset();
     }
     void reset() noexcept override {
-        sound_->reset();
+        WrappedSound::reset();
         held_.reset();
     }
-    void render(std::span<float> out) noexcept override { renderStereo(out, out); }
-    [[nodiscard]] bool stereo() const noexcept override { return sound_->stereo(); }
-    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
-        constexpr std::size_t kPiece = 64;
-        const bool mono = left.data() == right.data();
-        for (std::size_t done = 0; done < left.size(); done += kPiece) {
-            const std::size_t frames = std::min(kPiece, left.size() - done);
-            if (mono) {
-                sound_->render(left.subspan(done, frames));
-            } else {
-                sound_->renderStereo(left.subspan(done, frames), right.subspan(done, frames));
-            }
-            const std::size_t voices = sound_->activeVoices();
-            const std::size_t held = held_.count();
-            count_.peakVoices = std::max(count_.peakVoices, voices);
-            const auto weight = static_cast<double>(frames);
-            count_.voiceFrames += static_cast<double>(voices) * weight;
-            count_.heldFrames += static_cast<double>(held) * weight;
-            count_.frames += weight;
-        }
+    void render(std::span<float> out) noexcept override {
+        counted(out.size(), [this, out](std::size_t at, std::size_t frames) {
+            inner().render(out.subspan(at, frames));
+        });
     }
-    [[nodiscard]] std::size_t activeVoices() const noexcept override {
-        return sound_->activeVoices();
+    [[nodiscard]] bool stereo() const noexcept override { return inner().stereo(); }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        counted(left.size(), [this, left, right](std::size_t at, std::size_t frames) {
+            inner().renderStereo(left.subspan(at, frames), right.subspan(at, frames));
+        });
     }
 
 private:
-    std::unique_ptr<ghostnote::audio::TrackSound> sound_;
+    template <typename Piece>
+    void counted(std::size_t size, const Piece& piece) noexcept {
+        constexpr std::size_t kPiece = 64;
+        for (std::size_t done = 0; done < size; done += kPiece) {
+            const std::size_t frames = std::min(kPiece, size - done);
+            piece(done, frames);
+            const std::size_t voices = activeVoices();
+            count_.peakVoices = std::max(count_.peakVoices, voices);
+            const auto weight = static_cast<double>(frames);
+            count_.voiceFrames += static_cast<double>(voices) * weight;
+            count_.heldFrames += static_cast<double>(held_.count()) * weight;
+            count_.frames += weight;
+        }
+    }
+
     VoiceCount& count_;
     std::bitset<128> held_;
 };
@@ -1826,15 +1820,16 @@ public:
         : bank_(std::move(bank)) {}
 
     [[nodiscard]] std::unique_ptr<ghostnote::audio::TrackSound>
-    sound(const ghostnote::core::Instrument& instrument, double sampleRate) const override {
+    make(const ghostnote::core::Instrument& instrument, double sampleRate,
+         bool driven) const override {
         const std::scoped_lock hold(mutex_);
         counts_.push_back(std::make_unique<VoiceCount>());
-        return std::make_unique<CountingSound>(bank_->sound(instrument, sampleRate),
+        return std::make_unique<CountingSound>(bank_->make(instrument, sampleRate, driven),
                                                *counts_.back());
     }
-    [[nodiscard]] std::string
-    soundName(const ghostnote::core::Instrument& instrument) const override {
-        return bank_->soundName(instrument);
+    [[nodiscard]] ghostnote::audio::SoundChoice
+    choose(const ghostnote::core::Instrument& instrument) const override {
+        return {.name = bank_->choose(instrument).name, .sources = {this}};
     }
     [[nodiscard]] const std::vector<std::unique_ptr<VoiceCount>>& counts() const noexcept {
         return counts_;
@@ -1888,7 +1883,7 @@ TEST_CASE("SoundFont voices held", "[benchmark][audio][soundfont][voices]") {
         const auto tracks = static_cast<double>(counts.size());
         std::printf("%s, %zu tracks: voices on a track %.2f on average, %zu at most; notes held "
                     "%.2f on average, %zu at most; %.2f voices for each note held\n",
-                    (*font)->soundName(song.track(0).instrument()).c_str(), counts.size(),
+                    (*font)->choose(song.track(0).instrument()).name.c_str(), counts.size(),
                     voices / tracks, peak, held / tracks, peakHeld, voices / held);
     }
     SUCCEED();
@@ -2006,7 +2001,7 @@ TEST_CASE("sampler benchmarks", "[benchmark][audio][sfz]") {
     const auto second = [&](ghostnote::audio::TrackSound& sound, int voices, bool bent) {
         sound.reset();
         for (int v = 0; v < voices; ++v) {
-            sound.noteOn(40 + v, 100, ghostnote::audio::Touch::Normal);
+            sound.noteOn({40 + v, 100});
             if (bent) {
                 sound.glide(40 + v, 200.0, 0.5);
             }

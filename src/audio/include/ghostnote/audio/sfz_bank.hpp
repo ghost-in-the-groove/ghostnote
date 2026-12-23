@@ -4,9 +4,12 @@
 #pragma once
 
 #include <ghostnote/audio/drive.hpp>
+#include <ghostnote/audio/sample_budget.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/core/performance.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -28,7 +31,7 @@ struct MonoRecording {
     double rate = 0.0;
 };
 
-/// The tracks an SFZ instrument plays; another bank plays the rest.
+/// The tracks an SFZ instrument plays in a stack; the banks below play the rest.
 enum class SfzTracks : std::uint8_t {
     Pitched, ///< every track but the percussion ones
     Guitars, ///< tracks of a General MIDI guitar (programs 24-31, from 0)
@@ -44,28 +47,35 @@ enum class SfzTracks : std::uint8_t {
 /// A control of an SFZ library that plays a guitar technique: a keyswitch, or
 /// a controller turned up to 127 (ADR-0068).
 struct SfzTechnique {
-    int keyswitch = -1; ///< the key that switches to its regions, or -1
-    int cc = -1;        ///< the controller that plays it at 127, or -1
-    std::string label;  ///< the library's name for it
+    int keyswitch = -1;  ///< the key that switches to its regions, or -1
+    int cc = -1;         ///< the controller that plays it at 127, or -1
+    std::string label{}; ///< the library's name for it
 
     [[nodiscard]] bool found() const noexcept { return keyswitch >= 0 || cc >= 0; }
 };
 
-/// The library's own ways of playing the touches the sampler would otherwise
-/// imitate, found by the names the library gives its keyswitches
-/// (`sw_label`) and controllers (`label_ccN`).
+/// The library's own ways of playing the techniques of a note, which the sampler
+/// would otherwise imitate (its touches) or play plain, found by the names the
+/// library gives its keyswitches (`sw_label`) and controllers (`label_ccN`):
+///  - PalmMute: a keyswitch named "palm" or "mute", or a controller "mut";
+///  - Dead: "dead" or "ghost"; Harmonic: "harm";
+///  - Tap: "tap"; Slap: "slap"; Pop: "pop";
+///  - Plain: `sw_default`, or a keyswitch named "sustain", "normal", "open" or
+///    "plain": what brings plain notes back after a technique in a MIDI export
+///    (ADR-0445). The sampler needs none, as a technique is for its note alone.
 struct SfzTechniques {
-    SfzTechnique palmMute; ///< a keyswitch named "palm" or "mute", or a controller "mut"
-    SfzTechnique dead;     ///< a keyswitch named "dead" or "ghost"
-    SfzTechnique harmonic; ///< a keyswitch named "harm"
-    SfzTechnique legato;   ///< a keyswitch named "legato", "hammer", "pull" or "slur"
-    // The next four are not played by the sampler: it has no tapping, slap or pop of its
-    // own to imitate. They are what the MIDI export as it sounds writes (ADR-0445).
-    SfzTechnique plain;   ///< the keyswitch of plain notes: `sw_default`, or one named "sustain",
-                          ///< "normal", "open" or "plain"; what brings them back after a technique
-    SfzTechnique tapping; ///< a keyswitch named "tap"
-    SfzTechnique slap;    ///< a keyswitch named "slap"
-    SfzTechnique pop;     ///< a keyswitch named "pop"
+    std::array<SfzTechnique, core::kTechniqueCount> techniques{}; ///< by core::Technique
+    SfzTechnique legato{}; ///< a keyswitch named "legato", "hammer", "pull" or "slur"
+
+    [[nodiscard]] const SfzTechnique& of(core::Technique technique) const noexcept {
+        return techniques[static_cast<std::size_t>(technique)];
+    }
+    [[nodiscard]] SfzTechnique& of(core::Technique technique) noexcept {
+        return techniques[static_cast<std::size_t>(technique)];
+    }
+
+    /// Them without their names, as the MIDI export writes them (ADR-0445).
+    [[nodiscard]] core::TrackTechniques controls() const noexcept;
 };
 
 /// The library's techniques, found in `program`'s regions by the names it gives
@@ -82,14 +92,16 @@ readSfzTechniques(const std::filesystem::path& path);
 /// (the percussion tracks are never played by one).
 [[nodiscard]] bool sfzPlays(SfzTracks tracks, const core::Instrument& instrument) noexcept;
 
-/// An SFZ instrument as a sound bank. Its sampler plays the tracks it is for
-/// (every pitched track, the guitars or the basses), and another bank plays
-/// the rest: the built-in synthesizer, a SoundFont or another SFZ instrument.
+/// An SFZ instrument as a sound bank: it plays every track it is asked for. It
+/// goes over another bank, for the tracks it is meant for, in a stack
+/// (stackSoundBanks()). An overdriven or a distortion guitar's program is heard
+/// through a drive (ADR-0203), unless the instrument's name says it is driven
+/// already.
 ///
 /// Each note plays every region its key, velocity, controllers, keyswitch
 /// and round robin (in turn, or by a random number per note) pick, through the region's envelope,
 /// at the pitch of the key, moved by glides of its own: bends, slides and vibrato touch only the
-/// notes of their key. A palm mute, a dead note or a harmonic plays on the
+/// notes of their key. A palm mute, a dead note, a harmonic, a tap, a slap or a pop plays on the
 /// library's own keyswitch or controller for it, for that note alone, when
 /// the library names one (techniques()); otherwise the sampler darkens,
 /// shortens or softens the note as the built-in synthesizer does. A note
@@ -102,31 +114,21 @@ class SfzBank final : public SoundBank {
 public:
     /// Sample identifiers are opaque keys, never file paths. No disk fallback.
     [[nodiscard]] static std::expected<std::shared_ptr<const SfzBank>, std::string>
-    fromSamples(SfzProgram program, std::map<std::string, MonoRecording> samples, std::string name);
+    fromSamples(SfzProgram program, std::map<std::string, MonoRecording> samples, std::string name,
+                const LoadLimits& limits = {});
 
     /// Reads an .sfz file and the samples it names. Samples that cannot be
     /// read are listed in missingSamples() and their regions left out. Fails
-    /// with a message when the file cannot be read or no region is left.
+    /// with a message when the file cannot be read, no region is left, its
+    /// samples do not fit in `limits` or those say to stop. BankLoader opens it
+    /// for a program that plays several.
     [[nodiscard]] static std::expected<std::shared_ptr<const SfzBank>, std::string>
-    open(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others = builtinBank(),
-         SfzTracks tracks = SfzTracks::Pitched);
+    open(const std::filesystem::path& path, const LoadLimits& limits = {});
 
     /// The same from a program already read, its samples found from `folder`.
     [[nodiscard]] static std::expected<std::shared_ptr<const SfzBank>, std::string>
     load(SfzProgram program, const std::filesystem::path& folder, std::string name,
-         std::shared_ptr<const SoundBank> others = builtinBank(),
-         SfzTracks tracks = SfzTracks::Pitched);
-
-    /// The same instrument, its samples shared, for `tracks`, with the other
-    /// tracks on `others`. Nothing is read again.
-    [[nodiscard]] std::shared_ptr<const SfzBank> with(std::shared_ptr<const SoundBank> others,
-                                                      SfzTracks tracks) const;
-
-    /// The tracks it plays.
-    [[nodiscard]] SfzTracks tracks() const noexcept { return tracks_; }
-
-    /// Whether it plays a track of `instrument`, or leaves it to the other bank.
-    [[nodiscard]] bool plays(const core::Instrument& instrument) const noexcept;
+         const LoadLimits& limits = {});
 
     /// The instrument's name: the file's, without its extension.
     [[nodiscard]] const std::string& name() const noexcept;
@@ -141,39 +143,17 @@ public:
     [[nodiscard]] std::size_t sampleCount() const noexcept;
     [[nodiscard]] std::size_t sampleBytes() const noexcept;
 
-    /// The library's keyswitches and controllers for the touches.
+    /// The library's keyswitches and controllers for the techniques.
     [[nodiscard]] const SfzTechniques& techniques() const noexcept;
 
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const core::Instrument& instrument,
-                                                    double sampleRate) const override;
+    [[nodiscard]] SoundChoice choose(const core::Instrument& instrument) const override;
+    [[nodiscard]] std::unique_ptr<TrackSound> make(const core::Instrument& instrument,
+                                                   double sampleRate, bool driven) const override;
 
-    /// The instrument's name, or the other bank's for the tracks it leaves;
-    /// with its drive's for a track it drives ("Clean Guitar + distortion").
-    [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override;
-
-    /// As sound() and soundName(), without its drive: a track with a rig
-    /// plays the instrument clean (ADR-0410).
-    [[nodiscard]] std::unique_ptr<TrackSound> undrivenSound(const core::Instrument& instrument,
-                                                            double sampleRate) const override;
-    [[nodiscard]] std::string undrivenSoundName(const core::Instrument& instrument) const override;
-
-    /// The drive it plays a track of `instrument` through (ADR-0203): the
-    /// one an overdriven or distortion guitar's program asks for, unless the
-    /// instrument's name says it is driven already; none for a track it leaves.
-    [[nodiscard]] std::optional<DriveKind>
-    drives(const core::Instrument& instrument) const noexcept;
-
-    /// The instrument's samples, shared by every bank with() makes of it, or
-    /// the other bank's source for the tracks it leaves.
-    [[nodiscard]] const void* source(const core::Instrument& instrument) const noexcept override;
-
-    SfzBank(std::shared_ptr<const SfzData> data, std::shared_ptr<const SoundBank> others,
-            SfzTracks tracks);
+    explicit SfzBank(std::shared_ptr<const SfzData> data);
 
 private:
     std::shared_ptr<const SfzData> data_;
-    std::shared_ptr<const SoundBank> others_;
-    SfzTracks tracks_;
 };
 
 } // namespace ghostnote::audio

@@ -279,6 +279,13 @@ FocusScope {
         id: mixer
         document: root.editor.document
     }
+    // The selected channel's mix, for the M and S keys.
+    ChannelMix {
+        id: selectedMix
+        document: root.editor.document
+        channel: root.channel
+        linked: root.linked
+    }
 
     Loader {
         id: preferences
@@ -335,8 +342,7 @@ FocusScope {
         } else if (event.key === Qt.Key_A && mode === 0 && channel >= 0 && count) {
             automating = !automating;
         } else if (mode === 0 && channel >= 0 && (event.key === Qt.Key_M || event.key === Qt.Key_S)) {
-            const field = event.key === Qt.Key_M ? "mute" : "solo";
-            mixer.mix(channel, linked, field, mixer.channelMix(channel)[field] ? 0 : 1);
+            selectedMix.toggle(event.key === Qt.Key_M ? "mute" : "solo");
         } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_3 && (event.key !== Qt.Key_3 || editor.count)) {
             changeMode(event.key - Qt.Key_1);
         } else {

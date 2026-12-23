@@ -6,6 +6,7 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/voice_dynamic.hpp>
@@ -1981,12 +1982,21 @@ std::vector<TiePlace> effectTargetNotes(const Song& song, const Caret& caret) {
     return targets;
 }
 
-// Makes `edit` on the tie chains of the notes the caret is on (ADR-0407).
-Entry editAtCaret(const Song& song, const Caret& at, const detail::NoteEdit& edit) {
-    const Caret caret = clampCaret(song, at);
-    return detail::editChains(song,
-                              {.track = caret.track, .staff = caret.staff, .voice = caret.voice},
-                              effectTargetNotes(song, caret), edit, caret);
+// `value` for each of those notes, for the edits of a group of notes.
+template <typename Value>
+std::vector<std::pair<RollNoteRef, Value>> valuesAtCaret(const Song& song, const Caret& caret,
+                                                         const Value& value) {
+    std::vector<std::pair<RollNoteRef, Value>> values;
+    for (const TiePlace& note : effectTargetNotes(song, caret)) {
+        values.emplace_back(RollNoteRef{.track = caret.track,
+                                        .staff = caret.staff,
+                                        .measure = note.measure,
+                                        .voice = caret.voice,
+                                        .beat = note.beat,
+                                        .note = note.note},
+                            value);
+    }
+    return values;
 }
 
 } // namespace
@@ -1995,14 +2005,20 @@ Entry setNoteVelocity(const Song& song, const Caret& at, NoteVelocity velocity) 
     if (!velocity.isValid()) {
         throw std::invalid_argument("setNoteVelocity: velocity out of range");
     }
-    return editAtCaret(song, at, velocity);
+    const Caret caret = clampCaret(song, at);
+    Entry entry = setRollNoteVelocities(song, valuesAtCaret(song, caret, velocity));
+    entry.caret = caret;
+    return entry;
 }
 
 Entry setNoteTiming(const Song& song, const Caret& at, NoteTiming timing) {
     if (!timing.isValid()) {
         throw std::invalid_argument("setNoteTiming: timing out of range");
     }
-    return editAtCaret(song, at, timing);
+    const Caret caret = clampCaret(song, at);
+    Entry entry = setRollNoteTimings(song, valuesAtCaret(song, caret, timing));
+    entry.caret = caret;
+    return entry;
 }
 
 NoteTiming noteTimingAt(const Song& song, const Caret& at) {

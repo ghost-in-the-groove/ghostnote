@@ -9,7 +9,6 @@
 #include "track_icons.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -205,54 +204,6 @@ void MixConsole::bypass(int channel, bool bypassed) {
         std::string(bypassed ? core::edit_names::kBypassEffect : core::edit_names::kTurnEffectOn)));
 }
 
-void MixConsole::mix(int channel, const QVariantList& linked, const QString& field, double value) {
-    const auto place = channelPlace(document_, channel);
-    if (!place || !place->track || !std::isfinite(value)) {
-        return;
-    }
-    const auto& song = *document_->editedSong();
-    const auto& base = song.track(*place->track).mix();
-    Edits edits;
-    const auto apply = [&](std::size_t index) {
-        auto updated = song.track(index).mix();
-        if (field == QLatin1String("volume")) {
-            updated.volume = std::clamp(updated.volume + (value - base.volume), 0.0, 1.0);
-        } else if (field == QLatin1String("pan")) {
-            updated.pan = std::clamp(updated.pan + (value - base.pan), -1.0, 1.0);
-        } else if (field == QLatin1String("reverb") || field == QLatin1String("delay")) {
-            auto sends = song.track(index).sends();
-            (field == QLatin1String("reverb") ? sends.reverb : sends.delay) =
-                std::clamp(value, 0.0, 1.0);
-            if (auto edit = core::changeTrackSends(song, index, sends)) {
-                edits.push_back(std::move(edit));
-            }
-            return;
-        } else if (field == QLatin1String("mute")) {
-            updated.mute = value != 0;
-        } else if (field == QLatin1String("solo")) {
-            updated.solo = value != 0;
-        }
-        if (auto edit = core::changeTrackMix(song, index, updated)) {
-            edits.push_back(std::move(edit));
-        }
-    };
-    apply(*place->track);
-    if ((field == QLatin1String("volume") || field == QLatin1String("pan") ||
-         field == QLatin1String("mute") || field == QLatin1String("solo")) &&
-        linked.contains(channel)) {
-        for (qsizetype pos = 0; pos < linked.size(); ++pos) {
-            const int other = linked[pos].toInt();
-            if (other < 0 || other == channel || linked.indexOf(linked[pos]) != pos) {
-                continue;
-            }
-            if (static_cast<std::size_t>(other) < song.trackCount()) {
-                apply(static_cast<std::size_t>(other));
-            }
-        }
-    }
-    commit(*document_, std::move(edits), core::edit_names::kChangeMix);
-}
-
 // Inspect a return on demand. A track whose send starts at zero can still
 // feed the return later in the song.
 QVariantList MixConsole::senders(int channel) const {
@@ -304,44 +255,5 @@ bool MixConsole::toggleSolos() {
     recalledSolos_ = std::move(active);
     recalledCount_ = count;
     return true;
-}
-
-// Returns have no separate gain in the song. Use an ordinary final Utility
-// so playback, export and undo all see exactly the same signal path.
-double MixConsole::returnGain(int channel) const {
-    if (const auto place = channelPlace(document_, channel)) {
-        const auto& effects = document_->editedSong()->effects(*place);
-        if (!effects.empty() && effects.back().kind == core::EffectKind::Utility) {
-            return effects.back().values[core::UtilityParameter::kGain];
-        }
-    }
-    return 0.0;
-}
-
-void MixConsole::setReturnGain(int channel, double db) {
-    const auto place = channelPlace(document_, channel);
-    if (!place || (channel != -1 && channel != -2) || !std::isfinite(db)) {
-        return;
-    }
-    db = std::clamp(db, -48.0, 24.0);
-    const auto& song = *document_->editedSong();
-    auto effects = song.effects(*place);
-    if (effects.empty() || effects.back().kind != core::EffectKind::Utility) {
-        if (db == 0.0) {
-            return;
-        }
-        if (effects.size() >= core::kMaxEffects) {
-            document_->refuse(tr("The destination chain is full."));
-            return;
-        }
-        effects.push_back(core::Effect::of(core::EffectKind::Utility));
-    }
-    auto& gain = effects.back().values[core::UtilityParameter::kGain];
-    if (gain == db) {
-        return;
-    }
-    gain = db;
-    document_->executeEdit(std::make_unique<core::SetEffects>(
-        *place, std::move(effects), std::string(core::edit_names::kChangeEffect)));
 }
 } // namespace ghostnote::app

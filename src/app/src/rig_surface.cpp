@@ -6,6 +6,7 @@
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
 
+#include "effect_view.hpp"
 #include "mix_lane.hpp"
 #include "rig_board_layout.hpp"
 #include "rig_editor.hpp"
@@ -130,7 +131,7 @@ QVariantMap RigEditor::surfaceFace(int block) const {
             knob.insert(QStringLiteral("macro"), static_cast<int>(driver.macro->slot));
             knob.insert(QStringLiteral("from"), driver.target->from);
             knob.insert(QStringLiteral("to"), driver.target->to);
-            knob.insert(QStringLiteral("linked"), QString::fromStdString(driver.macro->name));
+            knob.insert(QStringLiteral("linked"), shownRigText(driver.macro->name));
         }
         controls.push_back(knob);
     }

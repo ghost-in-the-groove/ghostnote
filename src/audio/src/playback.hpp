@@ -6,6 +6,7 @@
 
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/synth.hpp>
+#include <ghostnote/core/fader_law.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -26,14 +27,10 @@ namespace ghostnote::audio::detail {
 /// A note event of one track at a sample frame.
 struct FrameEvent {
     std::int64_t frame = 0;
-    EventKind kind = EventKind::NoteOn;
-    Touch touch = Touch::Normal;
-    std::int16_t cents = 0;
     float glide = 0.0f;
-    int key = 60;
-    std::int16_t velocity = 80;
-    std::int8_t string = 0;
-    Stroke attack = Attack::Auto;
+    std::int16_t cents = 0;
+    NoteStrike note{}; ///< as NoteEvent's; a Program event's key is the program
+    EventKind kind = EventKind::NoteOn;
 };
 
 /// The sequence's events split by track, at frame round(t x rate). With
@@ -61,8 +58,8 @@ eventsByTrack(const Sequence& sequence, std::size_t tracks, double rate,
                     return;
                 }
                 result[t].push_back({.frame = at,
-                                     .kind = EventKind::Program,
-                                     .key = static_cast<int>(programs[change].value)});
+                                     .note = {static_cast<int>(programs[change].value), 0},
+                                     .kind = EventKind::Program});
             }
         };
         result[t].reserve(events.size() + programs.size());
@@ -72,14 +69,10 @@ eventsByTrack(const Sequence& sequence, std::size_t tracks, double rate,
                 changesUpTo(frame, event.kind != EventKind::NoteOff);
             }
             result[t].push_back({.frame = frame,
-                                 .kind = event.kind,
-                                 .touch = event.touch,
-                                 .cents = event.cents,
                                  .glide = event.glide,
-                                 .key = event.key,
-                                 .velocity = event.velocity,
-                                 .string = event.string,
-                                 .attack = event.attack});
+                                 .cents = event.cents,
+                                 .note = event.note,
+                                 .kind = event.kind});
         }
         changesUpTo(std::numeric_limits<std::int64_t>::max(), true);
     }
@@ -132,8 +125,8 @@ inline constexpr TrackLevel kMetronomeLevel{.left = 1.25f, .right = 1.25f};
     if (!audible) {
         return {.left = 0.0f, .right = 0.0f};
     }
-    const double fader = mix.volume / core::TrackMix::kDefaultVolume;
-    const double gain = fader * fader * static_cast<double>(headroom) * std::numbers::sqrt2;
+    const double gain =
+        core::faderGain(mix.volume) * static_cast<double>(headroom) * std::numbers::sqrt2;
     // The same expression for both sides, so the centre is exactly even; a
     // quarter turn's cosine is not exactly 0 in floating point.
     const auto side = [](double angle) {
@@ -329,29 +322,24 @@ public:
     /// Follows `event`, dispatched to the track's sound or skipped.
     void follow(const FrameEvent& event) noexcept {
         if (event.kind == EventKind::Program) {
-            setProgram(event.key);
+            setProgram(event.note.key);
             return;
         }
-        if (event.key < 0 || event.key >= static_cast<int>(kKeys)) {
+        if (!core::isMidi(event.note.key)) {
             return;
         }
-        const auto key = static_cast<std::size_t>(event.key);
+        const auto key = static_cast<std::size_t>(event.note.key);
         Note& note = notes_[key];
         switch (event.kind) {
         case EventKind::NoteOn:
             held_.set(key);
-            note = {.velocity = static_cast<std::uint8_t>(core::clampVelocity(event.velocity)),
-                    .program = program_,
-                    .touch = event.touch,
-                    .string = event.string,
-                    .attack = event.attack,
-                    .cents = 0};
+            note = {.strike = event.note, .cents = 0, .program = program_};
             break;
         case EventKind::NoteOff:
             held_.reset(key);
             break;
         case EventKind::Legato:
-            note.velocity = static_cast<std::uint8_t>(core::clampVelocity(event.velocity));
+            note.strike.velocity = event.note.velocity;
             note.cents = event.cents;
             break;
         case EventKind::Pitch:
@@ -375,8 +363,7 @@ public:
             if (programs) {
                 sound.changeProgram(note.program);
             }
-            sound.noteOnAttack(static_cast<int>(key), note.velocity, note.touch, note.string,
-                               note.attack);
+            sound.noteOn(note.strike);
             if (note.cents != 0) {
                 sound.glide(static_cast<int>(key), note.cents, 0.0);
             }
@@ -390,12 +377,9 @@ private:
     static constexpr std::size_t kKeys = core::kMidiValues;
 
     struct Note {
-        std::uint8_t velocity = 80;
+        NoteStrike strike{};
+        std::int16_t cents = 0;   ///< where its pitch was moved to, from its key
         std::uint8_t program = 0; ///< the program in force when it was struck
-        Touch touch = Touch::Normal;
-        std::int8_t string = 0;
-        Stroke attack = Attack::Auto;
-        std::int16_t cents = 0; ///< where its pitch was moved to, from its key
     };
 
     std::bitset<kKeys> held_{};
@@ -437,19 +421,19 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
         }
         switch (event.kind) {
         case EventKind::NoteOn:
-            synth.noteOnAttack(event.key, event.velocity, event.touch, event.string, event.attack);
+            synth.noteOn(event.note);
             break;
         case EventKind::NoteOff:
-            synth.noteOff(event.key);
+            synth.noteOff(event.note.key);
             break;
         case EventKind::Legato:
-            synth.legato(event.key, event.cents, event.velocity);
+            synth.legato(event.note.key, event.cents, event.note.velocity);
             break;
         case EventKind::Pitch:
-            synth.glide(event.key, event.cents, static_cast<double>(event.glide));
+            synth.glide(event.note.key, event.cents, static_cast<double>(event.glide));
             break;
         case EventKind::Program:
-            synth.changeProgram(event.key);
+            synth.changeProgram(event.note.key);
             break;
         }
         dispatched(event);

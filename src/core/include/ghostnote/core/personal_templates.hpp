@@ -110,10 +110,12 @@ public:
     replaceTemplate(std::string_view id, SongTemplate tmpl, bool confirmReplace = false);
 
     /// Creates an editable personal copy of a built-in or personal template.
-    /// When `newName` is empty, picks "<name> (Copy)" or "<name> (Copy N)".
+    /// When `newName` is empty, picks "<name> (Copy)" or "<name> (Copy N)",
+    /// with `copyWord` for "Copy".
     [[nodiscard]] PersonalTemplateOperationResult duplicate(std::string_view sourceId,
-                                                            std::string_view newName = {}) {
-        return library_.duplicate(sourceId, newName);
+                                                            std::string_view newName = {},
+                                                            std::string_view copyWord = "Copy") {
+        return library_.duplicate(sourceId, newName, copyWord);
     }
 
     /// Renames a personal template; rejects built-in templates, empty names,

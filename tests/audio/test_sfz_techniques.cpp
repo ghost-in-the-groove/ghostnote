@@ -57,13 +57,13 @@ TEST_CASE(
                      "<group> sw_last=28 sw_label=Tapping\n<region> sample=*sine\n"
                      "<group> sw_last=29 sw_label=Slap\n<region> sample=*sine\n"
                      "<group> sw_last=30 sw_label=Pop\n<region> sample=*sine\n");
-    CHECK(found.plain.keyswitch == 24);
-    CHECK(found.palmMute.keyswitch == 25);
-    CHECK(found.dead.keyswitch == 26);
-    CHECK(found.harmonic.keyswitch == 27);
-    CHECK(found.tapping.keyswitch == 28);
-    CHECK(found.slap.keyswitch == 29);
-    CHECK(found.pop.keyswitch == 30);
+    CHECK(found.of(Technique::Plain).keyswitch == 24);
+    CHECK(found.of(Technique::PalmMute).keyswitch == 25);
+    CHECK(found.of(Technique::Dead).keyswitch == 26);
+    CHECK(found.of(Technique::Harmonic).keyswitch == 27);
+    CHECK(found.of(Technique::Tap).keyswitch == 28);
+    CHECK(found.of(Technique::Slap).keyswitch == 29);
+    CHECK(found.of(Technique::Pop).keyswitch == 30);
 }
 
 TEST_CASE(
@@ -74,23 +74,23 @@ TEST_CASE(
         techniquesOf("<global> sw_default=26\n"
                      "<group> sw_last=26 sw_label=Strummed\n<region> sample=*sine\n"
                      "<group> sw_last=27 sw_label=Palm Mute\n<region> sample=*sine\n");
-    CHECK(byDefault.plain.keyswitch == 26);
+    CHECK(byDefault.of(Technique::Plain).keyswitch == 26);
     // Without a default, a name does it.
     const SfzTechniques byName =
         techniquesOf("<group> sw_last=24 sw_label=Open\n<region> sample=*sine\n"
                      "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n");
-    CHECK(byName.plain.keyswitch == 24);
-    CHECK(byName.palmMute.keyswitch == 25);
+    CHECK(byName.of(Technique::Plain).keyswitch == 24);
+    CHECK(byName.of(Technique::PalmMute).keyswitch == 25);
     // A technique's own name is not a way back: no plain keyswitch to find.
     const SfzTechniques none =
         techniquesOf("<group> sw_last=25 sw_label=Open Palm Mute\n<region> sample=*sine\n");
-    CHECK_FALSE(none.plain.found());
-    CHECK(none.palmMute.keyswitch == 25);
+    CHECK_FALSE(none.of(Technique::Plain).found());
+    CHECK(none.of(Technique::PalmMute).keyswitch == 25);
     // A library with no keyswitches has no techniques.
     const SfzTechniques plainLibrary = techniquesOf("<region> sample=*sine\n");
-    CHECK_FALSE(plainLibrary.plain.found());
-    CHECK_FALSE(plainLibrary.palmMute.found());
-    CHECK_FALSE(plainLibrary.slap.found());
+    CHECK_FALSE(plainLibrary.of(Technique::Plain).found());
+    CHECK_FALSE(plainLibrary.of(Technique::PalmMute).found());
+    CHECK_FALSE(plainLibrary.of(Technique::Slap).found());
 }
 
 TEST_CASE("SFZ techniques: a file's techniques are read without its samples, each path once",
@@ -107,8 +107,8 @@ TEST_CASE("SFZ techniques: a file's techniques are read without its samples, eac
     }
     const auto found = ghostnote::audio::readSfzTechniques(folder / "lib.sfz");
     REQUIRE(found.has_value());
-    CHECK(found->palmMute.keyswitch == 25);
-    CHECK(found->plain.keyswitch == 24);
+    CHECK(found->of(Technique::PalmMute).keyswitch == 25);
+    CHECK(found->of(Technique::Plain).keyswitch == 24);
     const std::vector<ghostnote::audio::SfzLayerSpec> specs{
         {.path = folder / "lib.sfz", .tracks = SfzTracks::Guitars},
         {.path = folder / "lib.sfz", .tracks = SfzTracks::Basses}};
@@ -117,7 +117,7 @@ TEST_CASE("SFZ techniques: a file's techniques are read without its samples, eac
     REQUIRE(libraries->size() == 2);
     CHECK((*libraries)[0].tracks == SfzTracks::Guitars);
     CHECK((*libraries)[1].tracks == SfzTracks::Basses);
-    CHECK((*libraries)[1].techniques.palmMute.keyswitch == 25);
+    CHECK((*libraries)[1].techniques.of(Technique::PalmMute).keyswitch == 25);
     const auto missing = ghostnote::audio::readSfzTechniques(folder / "absent.sfz");
     CHECK_FALSE(missing.has_value());
     std::error_code ignored;

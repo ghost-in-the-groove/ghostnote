@@ -3,9 +3,13 @@
 // by the app: every code has a sentence of its own, and every sentence has a
 // finished Spanish translation (the English text of a refusal is never shown
 // to a player who reads Spanish).
+#include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/io/result.hpp>
 
+#include "failure_text.hpp"
 #include "rig_editor.hpp"
+#include "score_document.hpp"
 #include <QFile>
 #include <QHash>
 #include <QString>
@@ -21,6 +25,7 @@ namespace {
 
 namespace app = ghostnote::app;
 namespace core = ghostnote::core;
+namespace io = ghostnote::io;
 
 // The finished translations of the Spanish file, by source text.
 QHash<QString, QString> spanish() {
@@ -74,11 +79,18 @@ TEST_CASE("app.rig_refusals: every refusal of the rig has a sentence and a Spani
     }
 }
 
-TEST_CASE("app.rig_refusals: an exception reads by its code, else as core's sentence",
+TEST_CASE("app.rig_refusals: an exception reads by its type, never as core's sentence",
           "[app][rig][board]") {
     const core::RigRefused coded(core::RigRefusal::Loop, "a cable would be a loop");
-    CHECK(app::RigEditor::refusalText(coded) ==
-          app::RigEditor::refusalText(core::RigRefusal::Loop));
-    const std::invalid_argument plain("the rig is odd");
-    CHECK(app::RigEditor::refusalText(plain) == QStringLiteral("The rig is odd"));
+    CHECK(app::failureText(coded) == app::RigEditor::refusalText(core::RigRefusal::Loop));
+    const core::Refused refused(core::Refusal::OutOfRange, "measure 1: G9 would leave the range");
+    CHECK(app::failureText(refused) == app::ScoreDocument::refusalText(core::Refusal::OutOfRange));
+    for (const QString& said : {app::failureText(std::invalid_argument("the rig is odd")),
+                                app::failureText(std::length_error("Song: too many measures")),
+                                app::failureText(std::runtime_error("cannot write x")),
+                                app::failureText(io::FormatError{
+                                    "unsupported file type", io::FormatProblem::UnknownType})}) {
+        CHECK_FALSE(said.isEmpty());
+        CHECK_FALSE(said.contains(QStringLiteral("odd")));
+    }
 }

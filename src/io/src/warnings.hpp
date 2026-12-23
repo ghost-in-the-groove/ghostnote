@@ -2,6 +2,7 @@
 // Internal: the warnings readers and writers give for what a format cannot hold.
 #pragma once
 
+#include <ghostnote/core/colour.hpp>
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/mix_changes.hpp>
@@ -229,6 +230,29 @@ inline void reportLayoutDropped(const core::Song& song, Warnings& warnings) {
 inline void reportLoopsDropped(const core::Song& song, Warnings& warnings) {
     if (!song.loops().empty()) {
         warnings.add({}, "named loops dropped");
+    }
+}
+
+/// Adds what only Ghostnote's own file holds of `song` beside its music: each
+/// track's short name (ADR-0460), its chosen icon (ADR-0474) and a colour a
+/// reader would not give it back (ADR-0419), and the attached recording.
+inline void reportOwnDataDropped(const core::Song& song, Warnings& warnings) {
+    // A reader adds the tracks one by one, each taking the next of these.
+    const std::span<const core::Colour> colours = core::trackColours();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& track = song.track(t);
+        if (!track.shortName().empty()) {
+            warnings.add(track.name(), "short name dropped");
+        }
+        if (!track.icon().empty()) {
+            warnings.add(track.name(), "icon dropped");
+        }
+        if (track.colour() != colours[t % colours.size()]) {
+            warnings.add(track.name(), "colour dropped");
+        }
+    }
+    if (song.recording()) {
+        warnings.add({}, "attached recording dropped");
     }
 }
 

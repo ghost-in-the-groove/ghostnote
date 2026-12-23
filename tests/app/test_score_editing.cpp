@@ -3,6 +3,7 @@
 // (ADR-0021, ADR-0027, ADR-0032): where the caret goes, what the input
 // duration follows, what a selection covers and what copy, paste and undo do
 // to them.
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -1424,7 +1425,8 @@ TEST_CASE(
     const auto tracks = static_cast<std::size_t>(score.tracks().size());
 
     // The mixer (ADR-0039): a fader moved is previewed, not an edit.
-    score.previewTrackMix(0, 0.25, 0.5);
+    const std::pair<std::size_t, ghostnote::core::TrackMix> moved{0, {.volume = 0.25, .pan = 0.5}};
+    score.previewTrackMixes({&moved, 1});
     REQUIRE(score.previewMixes().size() == tracks);
     CHECK(score.previewMixes().front().volume == 0.25);
     CHECK_FALSE(score.modified());
@@ -1818,7 +1820,8 @@ TEST_CASE("editing: per-note velocity set, multi-note shift, custom check, and r
             .graces[0]
             .notes[0]
             .effects.velocity = NoteVelocity{.mode = VelocityMode::Offset, .value = -12};
-        REQUIRE(score.executeSongBatch(working, "Change note velocity"));
+        REQUIRE(score.executeEdit(
+            ghostnote::core::replaceMeasures(*score.song(), working, "Change note velocity")));
     }
     score.caretToNote(0, 0, 0, 0, 2, editing.beats(0)[2].notes[0].position->string);
     CHECK_FALSE(score.hasCustomSelectedVelocity()); // beat 2 is plain dynamic
@@ -2105,7 +2108,8 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
         ghostnote::core::Song working = *score.song();
         working.track(0).staff(0).measure(0).voices[0].beats[1].graces[0].notes[0].effects.timing =
             NoteTiming{.startOffset = -40, .playedLength = 120};
-        REQUIRE(score.executeSongBatch(working, "Change note timing"));
+        REQUIRE(score.executeEdit(
+            ghostnote::core::replaceMeasures(*score.song(), working, "Change note timing")));
     }
     score.caretToNote(0, 0, 0, 0, 2, editing.beats(0)[2].notes[0].position->string);
     CHECK_FALSE(score.hasCustomSelectedTiming());

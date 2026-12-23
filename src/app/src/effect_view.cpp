@@ -420,6 +420,11 @@ std::optional<QString> formatBuiltinRigText(std::string_view name) {
     return std::nullopt;
 }
 
+QString shownRigText(std::string_view name) {
+    return formatBuiltinRigText(name).value_or(
+        QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
+}
+
 std::vector<EffectSection> effectSections(core::EffectKind kind) {
     const std::span<const core::EffectParameter> parameters = core::effectParameters(kind);
     std::vector<bool> placed(parameters.size(), false);

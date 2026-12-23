@@ -94,9 +94,9 @@ TEST_CASE("Note edits: a velocity reaches every note of each chain named, as one
     const Song before = doc.song();
     const NoteVelocity loud{.mode = VelocityMode::Value, .value = 110};
     // A tied note of each chain: the edit goes back to the note struck.
-    const std::array notes{TiePlace{.measure = 0, .beat = 1, .note = 0},
-                           TiePlace{.measure = 1, .beat = 0, .note = 0}};
-    Entry entry = editChains(doc.song(), NoteVoice{}, notes, loud, Caret{});
+    const std::array notes{std::pair{RollNoteRef{.measure = 0, .beat = 1}, loud},
+                           std::pair{RollNoteRef{.measure = 1, .beat = 0}, loud}};
+    Entry entry = setRollNoteVelocities(doc.song(), notes);
     REQUIRE(entry.command != nullptr);
     CHECK(entry.command->name() == "Change note velocity");
     run(doc, std::move(entry));
@@ -117,8 +117,8 @@ TEST_CASE("Note edits: a played timing goes to the note struck, the notes tied o
     beatsOf(song, 1)[0].notes[0].effects.timing = NoteTiming{.startOffset = 12};
     Document doc(std::move(song));
     const NoteTiming late{.startOffset = 30, .playedLength = 400};
-    const std::array notes{TiePlace{.measure = 1, .beat = 0, .note = 0}};
-    Entry entry = editChains(doc.song(), NoteVoice{}, notes, late, Caret{});
+    const std::array notes{std::pair{RollNoteRef{.measure = 1, .beat = 0}, late}};
+    Entry entry = setRollNoteTimings(doc.song(), notes);
     REQUIRE(entry.command != nullptr);
     CHECK(entry.command->name() == "Change note timing");
     run(doc, std::move(entry));
@@ -129,28 +129,29 @@ TEST_CASE("Note edits: a played timing goes to the note struck, the notes tied o
     CHECK(noteOf(doc.song(), 0, 0, 0).effects.timing == NoteTiming{});
 }
 
-TEST_CASE("Note edits: a chain named twice is edited once, and nothing to change is no step",
+TEST_CASE("Note edits: a chain named twice takes the last value, and nothing to change is no step",
           "[core][note-edits]") {
     Document doc(tiedPiano());
     const NoteTiming early{.startOffset = -20};
     // The tied note first, then its head: one chain, one measure, one command.
-    const std::array both{TiePlace{.measure = 0, .beat = 1, .note = 0},
-                          TiePlace{.measure = 0, .beat = 0, .note = 0}};
-    const Caret caret{.measure = 0, .beat = 1, .string = 1};
-    Entry entry = editChains(doc.song(), NoteVoice{}, both, early, caret);
+    // A note that is not there is passed over.
+    const std::array both{
+        std::pair{RollNoteRef{.measure = 0, .beat = 1}, NoteTiming{.startOffset = 9}},
+        std::pair{RollNoteRef{.measure = 0, .beat = 7}, early},
+        std::pair{RollNoteRef{.measure = 0, .beat = 0}, early}};
+    Entry entry = setRollNoteTimings(doc.song(), both);
     REQUIRE(entry.command != nullptr);
     CHECK(dynamic_cast<const ReplaceMeasure*>(entry.command.get()) != nullptr);
-    CHECK(entry.caret == caret);
+    CHECK(entry.caret == Caret{});
     run(doc, std::move(entry));
     CHECK(noteOf(doc.song(), 0, 0, 0).effects.timing == early);
     CHECK(noteOf(doc.song(), 0, 1, 0).effects.timing == NoteTiming{});
 
-    const Entry again = editChains(doc.song(), NoteVoice{}, both, early, caret);
+    const Entry again = setRollNoteTimings(doc.song(), both);
     CHECK(again.command == nullptr);
     CHECK_FALSE(again.refused.has_value());
-    CHECK(again.caret == caret);
 
-    const Entry none = editChains(doc.song(), NoteVoice{}, {}, early, caret);
+    const Entry none = setRollNoteTimings(doc.song(), {});
     CHECK(none.command == nullptr);
     CHECK(none.refused == Refusal::NothingAtCaret);
 }

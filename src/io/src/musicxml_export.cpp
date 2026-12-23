@@ -2587,6 +2587,7 @@ Document writeDocument(const Song& original, const MusicXmlExportOptions& option
     detail::reportLayoutDropped(original, scoreWarnings);
     detail::reportEffectsDropped(original, scoreWarnings);
     detail::reportLoopsDropped(original, scoreWarnings);
+    detail::reportOwnDataDropped(original, scoreWarnings);
     const std::optional<Song> written = writtenOut(original, scoreWarnings);
     const Song& song = written ? *written : original;
     const SongScan songScan = scan(song);

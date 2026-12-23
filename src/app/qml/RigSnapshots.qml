@@ -169,7 +169,8 @@ Item {
         width: Math.min(root.parent.width - 16, noticeRow.implicitWidth + 16)
         height: noticeRow.implicitHeight + 8
         radius: Theme.radiusSmall
-        color: Theme.accentWash
+        // Opaque: it stands on the stage, which is dark in every theme.
+        color: Qt.tint(Theme.surface, Theme.accentWash)
         Accessible.role: Accessible.StaticText
         Accessible.name: root.editor.heardInstead
 

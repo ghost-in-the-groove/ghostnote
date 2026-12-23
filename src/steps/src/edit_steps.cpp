@@ -457,7 +457,7 @@ std::unique_ptr<Command> trackIconStep(const Song& song, const Step& step) {
 std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const std::optional<Colour> colour = Colour::parse(step.word(2));
-    if (!colour || step.has(3)) {
+    if (!colour) {
         throw StepSyntaxError("track-colour: a track and a colour as #rrggbb, e.g. #e07b24");
     }
     return changeTrackColour(song, track, *colour);
@@ -630,7 +630,7 @@ std::unique_ptr<Command> effectAddStep(const Song& song, const Step& step) {
     const EffectKind kind = effectKindOf(step, 2);
     std::optional<std::size_t> at;
     if (step.has(3)) {
-        if (step.word(3) != "at" || !step.has(4) || step.has(5)) {
+        if (step.word(3) != "at" || !step.has(4)) {
             throw StepSyntaxError(std::format("effect-add: not at <n>: {}", step.rest(3)),
                                   wordsOf({"at"}));
         }
@@ -1902,7 +1902,7 @@ std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
     const int bpm = step.number<int>(1);
     std::optional<Duration> unit;
     if (step.has(2)) {
-        if (step.word(2) != "beat" || !step.has(3) || step.has(4)) {
+        if (step.word(2) != "beat" || !step.has(3)) {
             throw StepSyntaxError(std::format("tempo: not beat <d>: {}", step.rest(2)),
                                   wordsOf({"beat"}));
         }
@@ -1959,7 +1959,7 @@ std::unique_ptr<Command> tempoGradualStep(const Song& song, const Step& step) {
 std::unique_ptr<Command> feelStep(const Song& song, const Step& step) {
     const std::size_t measure = step.index(1);
     const std::optional<TripletFeel> feel = parseName<TripletFeel>(step.word(2));
-    if (!feel || step.has(3)) {
+    if (!feel) {
         throw StepSyntaxError(std::format("not a triplet feel: {}", step.word(2)),
                               namesOf<TripletFeel>());
     }
@@ -2062,7 +2062,7 @@ std::unique_ptr<Command> barlineStep(const Song& song, const Step& step) {
     const std::size_t measure = step.index(1);
     (void)song.measureHeader(measure);
     const std::string_view kind = step.word(2);
-    if ((kind != "double" && kind != "single") || step.has(3)) {
+    if (kind != "double" && kind != "single") {
         throw StepSyntaxError(std::format("barline: expected double or single, not {}", kind),
                               wordsOf({"double", "single"}));
     }
@@ -2893,9 +2893,8 @@ Entry stringStep(const Song& song, const EditSession& session, const Step& step)
 // shift-string <up|down>
 Entry shiftStringStep(const Song& song, const EditSession& session, const Step& step) {
     const std::string_view side = step.word(1);
-    if ((side != "up" && side != "down") || step.has(2)) {
-        throw StepSyntaxError(std::format("shift-string: expected up or down, got {}",
-                                          step.has(2) ? step.rest(1) : side),
+    if (side != "up" && side != "down") {
+        throw StepSyntaxError(std::format("shift-string: expected up or down, got {}", side),
                               wordsOf({"up", "down"}));
     }
     return shiftNoteString(song, session.caret(), side == "up" ? -1 : 1);
@@ -3225,13 +3224,14 @@ Entry graceStep(const Song& song, const EditSession& session, const Step& step) 
                              Duration(NoteValue::Eighth), false);
     }
     Duration duration(NoteValue::Eighth);
-    bool onBeat = false;
-    for (std::size_t i = 2; step.has(i); ++i) {
-        if (step.word(i) == "on") {
-            onBeat = true;
-        } else {
-            duration = step.duration(i);
-        }
+    std::size_t next = 2;
+    if (step.has(next) && step.word(next) != "on") {
+        duration = step.duration(next++);
+    }
+    const bool onBeat = step.has(next);
+    if (onBeat && step.word(next) != "on") {
+        throw StepSyntaxError(std::format("grace: expected on, not {}", step.word(next)),
+                              wordsOf({"on"}));
     }
     return addGraceNote(song, session.caret(), step.number<int>(1), duration, onBeat);
 }

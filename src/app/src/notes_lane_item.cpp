@@ -986,11 +986,7 @@ void NotesLaneView::openContextAt(const QPointF& pos) {
                                       static_cast<int>(bar.voice), static_cast<int>(bar.beat),
                                       static_cast<int>(bar.noteIndex), false, false);
         } else {
-            const core::Song& song = *document_->song();
-            auto guard = document_->preserveRollSelection();
-            document_->caretToNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
-                                   static_cast<int>(bar.sourceMeasure), static_cast<int>(bar.voice),
-                                   static_cast<int>(bar.beat), resolvedCaretString(song, bar));
+            document_->setRollSelection(sel, ref, document_->session().anchorNote());
         }
         contextPlace_.reset();
         const core::Song& song = *document_->song();

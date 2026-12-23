@@ -78,8 +78,10 @@ std::size_t appendRepeatBars(std::vector<ArcVertex>& out,
                              bool right);
 
 /// A tick across each bar of `repeats` at its level at the highs (`highs`) or
-/// the lows (as the cuts leave them), a DrawLines node: two vertices each, none
-/// for a repeat whose tick would stand where its bar's top does, or is silent.
+/// the lows (as the cuts leave them), a DrawTriangles node: a band of two
+/// units, six vertices each, none for a repeat whose tick would stand where its
+/// bar's top does, or is silent. Triangles, as not every graphics API draws a
+/// line wider than one.
 std::size_t appendRepeatTicks(std::vector<ArcVertex>& out,
                               std::span<const core::DelayRepeat> repeats, const RepeatAxes& axes,
                               bool highs);

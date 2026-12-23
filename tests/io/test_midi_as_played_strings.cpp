@@ -220,21 +220,22 @@ std::vector<Voice> voicesOf(const Sequence& sequence, std::size_t track) {
     for (const ghostnote::audio::NoteEvent& event : sequence.trackEvents(track)) {
         switch (event.kind) {
         case EventKind::NoteOn:
-            if (const auto found = open.find(event.key); found != open.end()) {
+            if (const auto found = open.find(event.note.key); found != open.end()) {
                 voices[found->second].off = event.time;
             }
-            open[event.key] = voices.size();
-            voices.push_back({.key = event.key, .on = event.time, .off = event.time, .moves = {}});
+            open[event.note.key] = voices.size();
+            voices.push_back(
+                {.key = event.note.key, .on = event.time, .off = event.time, .moves = {}});
             break;
         case EventKind::NoteOff:
-            if (const auto found = open.find(event.key); found != open.end()) {
+            if (const auto found = open.find(event.note.key); found != open.end()) {
                 voices[found->second].off = event.time;
                 open.erase(found);
             }
             break;
         case EventKind::Pitch:
         case EventKind::Legato:
-            if (const auto found = open.find(event.key); found != open.end()) {
+            if (const auto found = open.find(event.note.key); found != open.end()) {
                 voices[found->second].moves.push_back(
                     {event.time,
                      event.kind == EventKind::Pitch ? static_cast<double>(event.glide) : 0.0,

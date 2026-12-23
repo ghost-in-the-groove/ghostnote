@@ -46,7 +46,7 @@ Item {
     readonly property int cardRoom: height - 10 - 12 - sendRow
     /// The card with its macros: four knobs along it and a row under them.
     readonly property int faceWidth: 232
-    readonly property int faceHeight: 128
+    readonly property int faceHeight: 132
     /// The cards grow into their faces (ADR-0413) while the strip is tall
     /// enough and every card, with the one that adds, fits along it; with
     /// many effects they stay small. Not while a full view is open, which
@@ -156,8 +156,19 @@ Item {
             elide: Text.ElideRight
             Accessible.ignored: true
         }
+        // The send is the track's mix (ChannelMix); held while the caret
+        // moves to another track, letting go keeps nothing.
+        ChannelMix {
+            id: busSend
+
+            document: root.editor.document
+            channel: reader.track
+            onRebound: sendFader.stale = sendFader.pressed
+        }
         Fader {
             id: sendFader
+
+            property bool stale: false
 
             objectName: "effectsSendFader"
             anchors.verticalCenter: parent.verticalCenter
@@ -169,7 +180,11 @@ Item {
             tip: (root.editor.chain === "reverb" ? qsTr("Reverb send of %1: %2 %")
                                                  : qsTr("Delay send of %1: %2 %"))
                  .arg(root.trackName).arg(Math.round(value * 100))
-            onReleased: reader.setSend(root.editor.chain, value)
+            onReleased: {
+                if (!stale)
+                    busSend.commit(root.editor.chain, value);
+                stale = false;
+            }
         }
         PlainLabel {
             id: sendValue

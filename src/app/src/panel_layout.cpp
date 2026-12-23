@@ -10,8 +10,7 @@
 #include <QScreen>
 
 #include <algorithm>
-#include <functional>
-#include <string_view>
+#include <cmath>
 #include <utility>
 
 namespace ghostnote::app {
@@ -43,11 +42,13 @@ QRect arrayRect(const QJsonValue& value) {
     return rect.width() > 0 && rect.height() > 0 ? rect : QRect();
 }
 
+// The margin of a panel's first window round the panel's own width.
+constexpr int kWindowMargin = 20;
+
 int keptWidth(std::size_t panel, int width) {
-    const bool strip = std::string_view(PanelLayout::kPanels[panel].name) == "note-effects";
-    return width <= 0 ? 0
-                      : std::clamp(width, strip ? PanelLayout::kStrip : PanelLayout::kNarrowest,
-                                   PanelLayout::kWidest);
+    const int narrowest =
+        std::min(PanelLayout::kPanels[panel].minimumWidth, PanelLayout::kNarrowest);
+    return width <= 0 ? 0 : std::clamp(width, narrowest, PanelLayout::kWidest);
 }
 
 } // namespace
@@ -84,12 +85,37 @@ void PanelEntry::setWindowGeometry(const QRect& geometry) {
     layout_.setWindowGeometry(index_, geometry);
 }
 
+int PanelEntry::minimumWidth() const {
+    return layout_.measures_[index_].minimumWidth;
+}
+
+void PanelEntry::setMinimumWidth(int width) {
+    layout_.setMeasure(index_, &PanelLayout::Measures::minimumWidth, width);
+}
+
+int PanelEntry::ownWidth() const {
+    return layout_.measures_[index_].ownWidth;
+}
+
+void PanelEntry::setOwnWidth(int width) {
+    layout_.setMeasure(index_, &PanelLayout::Measures::ownWidth, width);
+}
+
+int PanelEntry::narrowestOpen() const {
+    return layout_.measures_[index_].narrowestOpen;
+}
+
+void PanelEntry::setNarrowestOpen(int width) {
+    layout_.setMeasure(index_, &PanelLayout::Measures::narrowestOpen, width);
+}
+
 PanelLayout::PanelLayout(QObject* parent) : QObject(parent) {
     for (std::size_t at = 0; at < kPlaceNames.size(); ++at) {
         places_[at] = new PanelPlace(*this, QString::fromLatin1(kPlaceNames[at]));
     }
     for (std::size_t at = 0; at < kPanels.size(); ++at) {
         entries_[at] = new PanelEntry(*this, at, QString::fromLatin1(kPanels[at].name));
+        measures_[at] = {.minimumWidth = kPanels[at].minimumWidth, .ownWidth = kPanels[at].width};
     }
     setDefaults();
     publish();
@@ -98,8 +124,8 @@ PanelLayout::PanelLayout(QObject* parent) : QObject(parent) {
 QStringList PanelLayout::names() const {
     QStringList names;
     names.reserve(static_cast<qsizetype>(kPanels.size()));
-    for (const Home& home : kPanels) {
-        names.append(QString::fromLatin1(home.name));
+    for (const Kind& kind : kPanels) {
+        names.append(QString::fromLatin1(kind.name));
     }
     return names;
 }
@@ -388,6 +414,126 @@ void PanelLayout::setRoomy(bool roomy) {
     publish();
 }
 
+void PanelLayout::setMeasure(std::size_t panel, int Measures::* measure, int value) {
+    int& kept = measures_[panel].*measure;
+    if (kept == value) {
+        return;
+    }
+    kept = value;
+    emit entries_[panel]->measuresChanged();
+    publishSides();
+}
+
+void PanelLayout::setViewWidth(int width) {
+    if (width == viewWidth_) {
+        return;
+    }
+    viewWidth_ = width;
+    emit viewWidthChanged();
+    publishSides();
+}
+
+void PanelLayout::setHasSong(bool hasSong) {
+    if (hasSong == hasSong_) {
+        return;
+    }
+    hasSong_ = hasSong;
+    emit hasSongChanged();
+    publishSides();
+}
+
+int PanelLayout::sideBudget() const noexcept {
+    constexpr int kForTheRest = 400;
+    constexpr int kLeast = 320;
+    return std::max(kLeast, viewWidth_ - kForTheRest);
+}
+
+int PanelLayout::sideWidth(std::size_t panel) const {
+    const Measures& measures = measures_[panel];
+    const int chosen = panels_[panel].width;
+    if (chosen > 0) {
+        return std::max(measures.minimumWidth, chosen);
+    }
+    if (measures.ownWidth > 0) {
+        return measures.ownWidth;
+    }
+    // The tuner is read from a metre, so it is wider in a wide window
+    // (ADR-0290): 320 up to a window 1280 wide, 440 from 1600, and in
+    // proportion between.
+    const double between = 320.0 + ((viewWidth_ - 1280) * (440.0 - 320.0) / (1600.0 - 1280.0));
+    return static_cast<int>(std::lround(std::clamp(between, 320.0, 440.0)));
+}
+
+int PanelLayout::fittedWidth(std::optional<std::size_t> panel,
+                             std::optional<std::size_t> other) const {
+    if (!panel.has_value()) {
+        return 0;
+    }
+    const int preferred = sideWidth(*panel);
+    const int least = measures_[*panel].minimumWidth;
+    const int otherLeast = other.has_value() ? measures_[*other].minimumWidth : 0;
+    const int spare = sideBudget() - least - otherLeast;
+    const int extra = preferred - least;
+    const int total = extra + (other.has_value() ? sideWidth(*other) - otherLeast : 0);
+    if (total <= spare || total <= 0) {
+        return preferred;
+    }
+    const int fitted = least + (extra * std::max(0, spare) / total);
+    return fitted < measures_[*panel].narrowestOpen ? least : fitted;
+}
+
+QSize PanelLayout::firstSize(const QString& name) const {
+    const auto panel = indexOf(name);
+    if (!panel.has_value()) {
+        return {};
+    }
+    const Kind& kind = kPanels[*panel];
+    return {kind.windowWidth > 0 ? kind.windowWidth : measures_[*panel].ownWidth + kWindowMargin,
+            kind.windowHeight};
+}
+
+void PanelLayout::settleSides(std::vector<std::function<void()>>& changes) {
+    std::array<std::optional<std::size_t>, kPlaceNames.size()> visible{};
+    for (std::size_t at = 0; at < data_.size(); ++at) {
+        const PlaceData& data = data_[at];
+        if (data.open && data.chosen.has_value() &&
+            (hasSong_ || !kPanels[*data.chosen].needsSong)) {
+            visible[at] = data.chosen;
+        }
+    }
+    for (std::size_t at = 0; at < data_.size(); ++at) {
+        PanelPlace& place = *places_[at];
+        const QString now =
+            visible[at].has_value() ? QString::fromLatin1(kPanels[*visible[at]].name) : QString();
+        if (now != place.visible_) {
+            place.visible_ = now;
+            changes.emplace_back([&place] { emit place.visiblePanelChanged(); });
+        }
+        if (!now.isEmpty() && now != place.held_) {
+            place.held_ = now;
+            changes.emplace_back([&place] { emit place.heldPanelChanged(); });
+        }
+        const auto side = static_cast<Place>(at);
+        const int width = side == Place::bottom
+                              ? 0
+                              : fittedWidth(indexOf(place.held_),
+                                            visible[static_cast<std::size_t>(
+                                                side == Place::left ? Place::right : Place::left)]);
+        if (width != place.width_) {
+            place.width_ = width;
+            changes.emplace_back([&place] { emit place.widthChanged(); });
+        }
+    }
+}
+
+void PanelLayout::publishSides() {
+    std::vector<std::function<void()>> changes;
+    settleSides(changes);
+    for (const auto& change : changes) {
+        change();
+    }
+}
+
 QString PanelLayout::state() const {
     QJsonObject places;
     for (std::size_t at = 0; at < data_.size(); ++at) {
@@ -569,6 +715,7 @@ void PanelLayout::publish() {
         detachedPanels_ = detached;
         changes.emplace_back([this] { emit detachedPanelsChanged(); });
     }
+    settleSides(changes);
     const QString now = state();
     if (now != published_) {
         published_ = now;

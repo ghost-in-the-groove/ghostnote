@@ -3,6 +3,7 @@
 // tone, tune, listen.
 #include <ghostnote/audio/audio_export.hpp>
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/bank_loader.hpp>
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/gp_bank.hpp>
@@ -32,6 +33,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
 #include <ghostnote/files/file_name.hpp>
@@ -59,6 +61,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -753,10 +756,10 @@ void writeEvent(JsonWriter& json, const Event& event) {
     if (event.kind == audio::EventKind::Pitch) {
         json.field("cents", event.cents).field("glide", event.glide);
     } else if (event.kind == audio::EventKind::Legato) {
-        json.field("cents", event.cents).field("velocity", event.velocity);
+        json.field("cents", event.cents).field("velocity", event.note.velocity);
     } else {
-        json.field("velocity", event.velocity);
-        writeTouch(json, event.touch);
+        json.field("velocity", event.note.velocity);
+        writeTouch(json, event.note.touch);
     }
 }
 
@@ -766,9 +769,9 @@ std::string eventText(const Event& event) {
         return std::format("cents {:5} glide {:.3f}", event.cents, event.glide);
     }
     if (event.kind == audio::EventKind::Legato) {
-        return std::format("cents {:5} velocity {:3}", event.cents, event.velocity);
+        return std::format("cents {:5} velocity {:3}", event.cents, event.note.velocity);
     }
-    return std::format("velocity {:3}{}", event.velocity, touchText(event.touch));
+    return std::format("velocity {:3}{}", event.note.velocity, touchText(event.note.touch));
 }
 
 std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions& options) {
@@ -828,7 +831,7 @@ std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions&
                 .field("time", event.time)
                 .field("kind", kindName(event.kind))
                 .field("track", event.track)
-                .field("key", event.key);
+                .field("key", event.note.key);
             writeEvent(json, event);
             json.endObject();
         }
@@ -927,7 +930,7 @@ int runSequence(bool json, const SequenceOptions& options) {
     if (options.events) {
         for (const audio::NoteEvent& event : sequence.events()) {
             std::cout << std::format("{:9.3f} {:3}  track {}  key {:3} {}\n", event.time,
-                                     kindName(event.kind), event.track, event.key,
+                                     kindName(event.kind), event.track, event.note.key,
                                      eventText(event));
         }
     }
@@ -976,9 +979,11 @@ void writeSfz(JsonWriter& json, const std::vector<SfzChoice>& choices) {
 
 // The sound bank of --soundfont and --sfz: the built-in synthesizer when both
 // are empty, then any SoundFont, then each SFZ instrument stacked through one
-// chain rule (with duplicate SFZ paths read once).
+// chain rule, opened by `loader`. The samples an instrument lacks are told as
+// warnings.
 std::expected<std::shared_ptr<const audio::SoundBank>, std::string>
-soundBankFrom(const std::string& soundFont, const std::vector<SfzChoice>& sfz = {}) {
+soundBankFrom(audio::BankLoader& loader, const std::string& soundFont,
+              const std::vector<SfzChoice>& sfz = {}) {
     std::shared_ptr<const audio::SoundBank> bank = audio::builtinBank();
     if (!soundFont.empty()) {
         auto opened = audio::SoundFont::open(soundFont);
@@ -992,7 +997,33 @@ soundBankFrom(const std::string& soundFont, const std::vector<SfzChoice>& sfz = 
     for (const SfzChoice& choice : sfz) {
         layers.push_back({.path = files::pathFromUtf8(choice.file), .tracks = choice.tracks});
     }
-    return audio::openSoundBankChain(std::move(bank), layers, audio::openSampleBank);
+    std::set<const audio::SfzBank*> told;
+    return audio::openSoundBankChain(
+        std::move(bank), layers, [&](const std::filesystem::path& path) {
+            auto opened = audio::openSampleBank(path, loader);
+            if (opened && told.insert(opened->get()).second) {
+                for (const std::string& missing : (*opened)->missingSamples()) {
+                    std::cerr << std::format("warning: {}: sample not read: {}\n",
+                                             files::utf8(path), missing);
+                }
+            }
+            return opened;
+        });
+}
+
+// Why a track does not sound as its bank would have it, for a person: that
+// another sound than its own plays it, or that samples of it are missing.
+std::string soundNote(const audio::SoundChoice& sound) {
+    std::string note;
+    if (sound.reason == audio::SoundReason::Nearest) {
+        note = std::format(" (the nearest in {})", sound.library);
+    } else if (sound.reason == audio::SoundReason::Unavailable) {
+        note = std::format(" (its instrument did not open: {})", sound.detail);
+    }
+    if (sound.missingSamples > 0) {
+        note += std::format(" (samples not read: {})", sound.missingSamples);
+    }
+    return note;
 }
 
 // A path as a JSON string, or null when it is empty.
@@ -1142,13 +1173,15 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!sfz) {
         return usageError(sfz.error());
     }
-    auto bank = soundBankFrom(options.soundFont, *sfz);
+    audio::BankLoader loader;
+    auto bank = soundBankFrom(loader, options.soundFont, *sfz);
     if (!bank) {
         return fail(bank.error());
     }
     audio::GpResolution gp;
     if (options.autoGp) {
-        gp = audio::resolveGpSounds(*song, audio::scanLibraries(audio::libraryRoots()), *bank);
+        gp = audio::resolveGpSounds(*song, audio::scanLibraries(audio::libraryRoots()), *bank,
+                                    loader);
         *bank = gp.bank;
     }
     auto resolvedRecording =
@@ -1385,6 +1418,17 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                 .field("name", song->track(t).name())
                 .field("timbre", audio::timbreName(timbres[t]))
                 .field("sound", sounds[t]);
+            // Only what is not as it should be.
+            const audio::SoundChoice sound = (*bank)->choose(song->track(t).instrument());
+            if (sound.reason != audio::SoundReason::Own) {
+                out.field("reason", audio::soundReasonName(sound.reason));
+            }
+            if (!sound.detail.empty()) {
+                out.field("detail", sound.detail);
+            }
+            if (sound.missingSamples > 0) {
+                out.field("missingSamples", sound.missingSamples);
+            }
             if (const auto found = clips.find(t); found != clips.end()) {
                 out.key("rigClips")
                     .beginObject()
@@ -1403,7 +1447,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                     .field("frame", event.frame)
                     .field("kind", kindName(event.kind))
                     .field("track", event.track)
-                    .field("key", event.key);
+                    .field("key", event.note.key);
                 writeEvent(out, event);
                 out.endObject();
             }
@@ -1421,7 +1465,8 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                              "rms {:.4f}, {} events\n",
                              seconds, frames, options.sampleRate, peak, rms, eventCount);
     for (std::size_t t = 0; t < sounds.size(); ++t) {
-        std::cout << std::format("  track {} {}: {}\n", t + 1, song->track(t).name(), sounds[t]);
+        std::cout << std::format("  track {} {}: {}{}\n", t + 1, song->track(t).name(), sounds[t],
+                                 soundNote((*bank)->choose(song->track(t).instrument())));
         if (const auto found = clips.find(t); found != clips.end()) {
             std::cout << std::format("    rig clips: {} at its input, {} before its captures\n",
                                      found->second.input, found->second.captures);
@@ -1470,7 +1515,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.events) {
         for (const audio::LoggedEvent& event : log) {
             std::cout << std::format("{:10} {:3}  track {}  key {:3} {}\n", event.frame,
-                                     kindName(event.kind), event.track, event.key,
+                                     kindName(event.kind), event.track, event.note.key,
                                      eventText(event));
         }
     }
@@ -1527,7 +1572,8 @@ int runPlay(bool json, const PlayOptions& options) {
     if (!sfz) {
         return usageError(sfz.error());
     }
-    auto bank = soundBankFrom(options.soundFont, *sfz);
+    audio::BankLoader loader;
+    auto bank = soundBankFrom(loader, options.soundFont, *sfz);
     if (!bank) {
         return fail(bank.error());
     }
@@ -1538,8 +1584,9 @@ int runPlay(bool json, const PlayOptions& options) {
     }
     const bool looping = loop->has_value();
     if (options.autoGp) {
-        *bank =
-            audio::resolveGpSounds(*song, audio::scanLibraries(audio::libraryRoots()), *bank).bank;
+        *bank = audio::resolveGpSounds(*song, audio::scanLibraries(audio::libraryRoots()), *bank,
+                                       loader)
+                    .bank;
     }
     auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
     if (!resolvedRecording) {
@@ -2007,22 +2054,25 @@ void printCounts(std::string_view label, const std::vector<audio::SfzOpcodeCount
     std::cout << '\n';
 }
 
-// The touches an SFZ library can play itself, and its legato, with its
+// The techniques an SFZ library can play itself, and its legato, with its
 // control for each.
-std::array<std::pair<std::string_view, const audio::SfzTechnique*>, 4>
+std::vector<std::pair<std::string_view, const audio::SfzTechnique*>>
 techniquesOf(const audio::SfzBank& bank) {
     const audio::SfzTechniques& techniques = bank.techniques();
-    return {{{audio::touchName(audio::Touch::PalmMute), &techniques.palmMute},
-             {audio::touchName(audio::Touch::Dead), &techniques.dead},
-             {audio::touchName(audio::Touch::Harmonic), &techniques.harmonic},
-             {"legato", &techniques.legato}}};
+    std::vector<std::pair<std::string_view, const audio::SfzTechnique*>> named;
+    for (std::size_t i = 0; i < core::kTechniqueCount; ++i) {
+        const auto technique = static_cast<core::Technique>(i);
+        named.emplace_back(core::nameOf(technique), &techniques.of(technique));
+    }
+    named.emplace_back("legato", &techniques.legato);
+    return named;
 }
 
-// {"palm-mute": {"keyswitch" or "cc": N, "label": ...} or null, ...}
+// {"plain": {"keyswitch" or "cc": N, "label": ...} or null, ...}
 void writeTechniques(JsonWriter& json, const audio::SfzBank& bank) {
     json.beginObject();
-    for (const auto& [touch, technique] : techniquesOf(bank)) {
-        json.key(touch);
+    for (const auto& [name, technique] : techniquesOf(bank)) {
+        json.key(name);
         if (!technique->found()) {
             json.null();
         } else if (technique->keyswitch >= 0) {
@@ -2074,8 +2124,9 @@ int runSfz(bool json, const SfzOptions& options) {
     if (options.noSamples) {
         return runSfzText(json, options);
     }
+    audio::BankLoader loader;
     const auto started = std::chrono::steady_clock::now();
-    const auto bank = audio::openSampleBank(files::pathFromUtf8(options.file));
+    const auto bank = audio::openSampleBank(files::pathFromUtf8(options.file), loader);
     if (!bank) {
         return fail(bank.error());
     }
@@ -2141,12 +2192,12 @@ int runSfz(bool json, const SfzOptions& options) {
         }
         std::cout << '\n';
     }
-    for (const auto& [touch, technique] : techniquesOf(**bank)) {
+    for (const auto& [name, technique] : techniquesOf(**bank)) {
         if (technique->keyswitch >= 0) {
-            std::cout << std::format("  {}: keyswitch {} \"{}\"\n", touch, technique->keyswitch,
+            std::cout << std::format("  {}: keyswitch {} \"{}\"\n", name, technique->keyswitch,
                                      technique->label);
         } else if (technique->cc >= 0) {
-            std::cout << std::format("  {}: controller {} \"{}\"\n", touch, technique->cc,
+            std::cout << std::format("  {}: controller {} \"{}\"\n", name, technique->cc,
                                      technique->label);
         }
     }

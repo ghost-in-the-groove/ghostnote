@@ -37,6 +37,10 @@ struct SfzSample {
 /// Everything a bank's sounds share: the regions, their samples, and which
 /// regions each key can strike. Never changes once made.
 struct SfzData {
+    SfzData(std::size_t limit, std::shared_ptr<SampleBudget> together) noexcept
+        : memory(limit, std::move(together)) {}
+
+    SampleShare memory; ///< what its samples take
     std::string name;
     SfzProgram program;
     std::vector<SfzSample> samples;
@@ -50,7 +54,6 @@ struct SfzData {
     int stringController = -1;
     SfzTechniques techniques;
     std::vector<std::string> missing;
-    std::size_t bytes = 0;
 };
 
 namespace {
@@ -184,7 +187,7 @@ struct Voice {
     float filtered = 0.0f;
 };
 
-class SfzSound final : public TrackSound {
+class SfzSound final : public InstrumentSound {
 public:
     SfzSound(std::shared_ptr<const SfzData> data, double sampleRate, bool fretted)
         : data_(std::move(data)), rate_(clampSampleRate(sampleRate)), fretted_(fretted),
@@ -206,7 +209,7 @@ public:
     bool stereo() const noexcept override { return drums_ != nullptr; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
         if (!drums_) {
-            render(left);
+            InstrumentSound::renderStereo(left, right);
             return;
         }
         for (Voice& voice : voices_) {
@@ -219,16 +222,11 @@ public:
         }
         frame_ += static_cast<std::int64_t>(left.size());
     }
-    void noteOn(int key, int velocity, Touch touch) noexcept override {
-        noteOnString(key, velocity, touch, 0);
-    }
-
-    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
-        noteOnAttack(key, velocity, touch, string, Attack::Auto);
-    }
-    void noteOnAttack(int key, int velocity, Touch touch, int string,
-                      Stroke stroke) noexcept override {
-        auto attack = stroke.type();
+    void noteOn(NoteStrike note) noexcept override {
+        const int key = note.key;
+        const Touch touch = note.touch;
+        int velocity = note.velocity;
+        Attack attack = note.attack.type();
         if (!core::isMidi(key)) {
             return;
         }
@@ -237,10 +235,11 @@ public:
             switch_ = key;
         }
         const bool othersHeld = heldCount_ > 0;
-        Played played = playing(touch);
-        if (fretted_ && data_->stringController >= 0 && string > 0 && core::isMidi(string)) {
+        const SfzTechnique* const technique = libraryTechnique(note);
+        Played played = playing(touch, technique);
+        if (fretted_ && data_->stringController >= 0 && note.string > 0) {
             played.stringController = static_cast<std::int8_t>(data_->stringController);
-            played.string = static_cast<std::int8_t>(string);
+            played.string = note.string;
         }
         const auto ordinary = data_->program.defaultAttack;
         if (ordinary != Attack::Auto) {
@@ -296,8 +295,9 @@ public:
             }
             struck = tryStrike();
         }
-        if (!struck && played.touch != touch) {
-            // The library's technique has nothing for this key: imitate it.
+        if (!struck && technique != nullptr) {
+            // The library's technique has nothing for this key: imitate a
+            // touch, play the rest plain.
             played = {.touch = touch, .keyswitch = switch_, .cc = -1, .chance = played.chance};
             strike(key, velocity, played, othersHeld);
         }
@@ -471,13 +471,19 @@ private:
         }
     };
 
-    [[nodiscard]] Played playing(Touch touch) const noexcept {
-        const SfzTechniques& techniques = data_->techniques;
-        const SfzTechnique* technique = touch == Touch::PalmMute   ? &techniques.palmMute
-                                        : touch == Touch::Dead     ? &techniques.dead
-                                        : touch == Touch::Harmonic ? &techniques.harmonic
-                                                                   : nullptr;
-        if (technique == nullptr || !technique->found()) {
+    // The library's control for the technique of `note`; null when it has none,
+    // or the note is plain.
+    [[nodiscard]] const SfzTechnique* libraryTechnique(const NoteStrike& note) const noexcept {
+        const core::Technique technique = techniqueOf(note);
+        if (technique == core::Technique::Plain) {
+            return nullptr;
+        }
+        const SfzTechnique& found = data_->techniques.of(technique);
+        return found.found() ? &found : nullptr;
+    }
+
+    [[nodiscard]] Played playing(Touch touch, const SfzTechnique* technique) const noexcept {
+        if (technique == nullptr) {
             return {.touch = touch, .keyswitch = switch_, .cc = -1, .chance = 0.0};
         }
         return {.touch = Touch::Normal,
@@ -1019,47 +1025,64 @@ struct ReadSample {
     double rate = 0.0;
 };
 
+std::string togetherMessage(const SampleBudget& memory) {
+    return std::format("the sampled instruments open together exceed {} MiB of memory",
+                       memory.limit() >> 20U);
+}
+
 // The samples a program names, read on every core (the program's worker
 // pool). Each task averages its file's channels as soon as it is decoded,
 // so the decoded channels of a file are let go before the task reads
 // another: loading holds the final samples and only the files in flight.
-// Enforces `maxBytes` across the decoded mono sample buffers as they complete.
+// Each file takes its bytes of `share` once decoded, and none is read after
+// one that does not fit or once `limits` say to stop.
 struct ReadSamplesResult {
     std::vector<ReadSample> samples;
-    bool budgetExceeded = false;
+    std::string error; // empty when all were read or are missing
 };
 
 ReadSamplesResult readSamples(const std::vector<std::filesystem::path>& paths,
-                              std::size_t maxBytes) {
+                              const LoadLimits& limits, SampleShare& share, std::size_t maxBytes) {
+    enum class Ended : std::uint8_t { Read, Stopped, OverOwn, OverTogether };
     ReadSamplesResult result;
     result.samples.resize(paths.size());
-    std::atomic<std::size_t> totalBytes{0};
-    std::atomic<bool> exceeded{false};
-    core::forEachIndex(0, paths.size(), core::threadsFor(0, paths.size(), 2, paths.size()),
-                       [&](std::size_t i) {
-                           if (exceeded.load(std::memory_order_relaxed)) {
-                               return;
-                           }
-                           if (auto wav = readAudioFile(paths[i]); wav && wav->frames() > 0) {
-                               const double rate = wav->format.sampleRate;
-                               std::vector<float> mono = std::move(*wav).intoMono();
-                               const std::size_t bytes = mono.size() * sizeof(float);
-                               std::size_t current = totalBytes.load(std::memory_order_relaxed);
-                               while (true) {
-                                   if (bytes > maxBytes || current > maxBytes - bytes) {
-                                       exceeded.store(true, std::memory_order_relaxed);
-                                       return;
-                                   }
-                                   if (totalBytes.compare_exchange_weak(
-                                           current, current + bytes, std::memory_order_relaxed)) {
-                                       break;
-                                   }
-                               }
-                               result.samples[i].rate = rate;
-                               result.samples[i].frames = std::move(mono);
-                           }
-                       });
-    result.budgetExceeded = exceeded.load(std::memory_order_relaxed);
+    std::atomic<Ended> ended{Ended::Read};
+    core::forEachIndex(
+        0, paths.size(), core::threadsFor(0, paths.size(), 2, paths.size()), [&](std::size_t i) {
+            if (ended.load(std::memory_order_relaxed) != Ended::Read) {
+                return;
+            }
+            if (limits.stop()) {
+                ended.store(Ended::Stopped, std::memory_order_relaxed);
+                return;
+            }
+            if (auto wav = readAudioFile(paths[i]); wav && wav->frames() > 0) {
+                const double rate = wav->format.sampleRate;
+                std::vector<float> mono = std::move(*wav).intoMono();
+                const auto taken = share.take(mono.size() * sizeof(float));
+                if (taken != SampleShare::Taken::Yes) {
+                    ended.store(taken == SampleShare::Taken::OverOwn ? Ended::OverOwn
+                                                                     : Ended::OverTogether,
+                                std::memory_order_relaxed);
+                    return;
+                }
+                result.samples[i].rate = rate;
+                result.samples[i].frames = std::move(mono);
+            }
+        });
+    switch (ended.load(std::memory_order_relaxed)) {
+    case Ended::Read:
+        break;
+    case Ended::Stopped:
+        result.error = "no longer wanted";
+        break;
+    case Ended::OverOwn:
+        result.error = std::format("SFZ bank exceeds the {} byte sample limit", maxBytes);
+        break;
+    case Ended::OverTogether:
+        result.error = togetherMessage(*limits.memory);
+        break;
+    }
     return result;
 }
 
@@ -1084,7 +1107,7 @@ bool listensTo(const SfzProgram& program, int cc) {
     });
 }
 
-// The library's keyswitches and controllers for the touches, by their names:
+// The library's keyswitches and controllers for the techniques, by their names:
 // the first keyswitch named for each, and for a palm mute without one, a
 // controller named for muting that some region listens to.
 SfzTechniques findTechniques(const SfzProgram& program) {
@@ -1103,32 +1126,33 @@ SfzTechniques findTechniques(const SfzProgram& program) {
         }
         SfzTechnique* technique = nullptr;
         if (names(region.swLabel, {"harm"})) {
-            technique = &found.harmonic;
+            technique = &found.of(core::Technique::Harmonic);
         } else if (names(region.swLabel, {"dead", "ghost"})) {
-            technique = &found.dead;
+            technique = &found.of(core::Technique::Dead);
         } else if (names(region.swLabel, {"palm", "mute"})) {
-            technique = &found.palmMute;
+            technique = &found.of(core::Technique::PalmMute);
         } else if (names(region.swLabel, {"legato", "hammer", "pull", "slur"})) {
             technique = &found.legato;
         } else if (names(region.swLabel, {"slap"})) {
-            technique = &found.slap;
+            technique = &found.of(core::Technique::Slap);
         } else if (names(region.swLabel, {"pop"})) {
-            technique = &found.pop;
+            technique = &found.of(core::Technique::Pop);
         } else if (names(region.swLabel, {"tap"})) {
-            technique = &found.tapping;
+            technique = &found.of(core::Technique::Tap);
         } else if (region.swLast == started ||
                    names(region.swLabel, {"sustain", "normal", "open", "plain"})) {
             // The keyswitch of plain notes, which brings them back (ADR-0445).
-            technique = &found.plain;
+            technique = &found.of(core::Technique::Plain);
         }
         if (technique != nullptr && !technique->found()) {
             *technique = {.keyswitch = region.swLast, .cc = -1, .label = region.swLabel};
         }
     }
-    for (int cc = 0; cc <= core::kMidiMax && !found.palmMute.found(); ++cc) {
+    SfzTechnique& palmMute = found.of(core::Technique::PalmMute);
+    for (int cc = 0; cc <= core::kMidiMax && !palmMute.found(); ++cc) {
         const std::string& label = program.ccLabels[static_cast<std::size_t>(cc)];
         if (names(label, {"palm", "mut"}) && listensTo(program, cc)) {
-            found.palmMute = {.keyswitch = -1, .cc = cc, .label = label};
+            palmMute = {.keyswitch = -1, .cc = cc, .label = label};
         }
     }
     return found;
@@ -1152,19 +1176,17 @@ std::vector<float> generator(std::string_view name) {
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 finishBank(std::shared_ptr<SfzData> data, SfzProgram program,
-           std::span<const std::uint32_t> sampleOfRegion, std::shared_ptr<const SoundBank> others,
-           SfzTracks tracks);
+           std::span<const std::uint32_t> sampleOfRegion);
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
                 const std::filesystem::path& folder, std::string name,
-                std::shared_ptr<const SoundBank> others, SfzTracks tracks,
-                const detail::SfzBudget& budget) {
+                const detail::SfzBudget& budget, const LoadLimits& limits) {
     if (program.regions.size() > budget.maxRegions) {
         return std::unexpected(
             std::format("SFZ bank exceeds the {} region limit", budget.maxRegions));
     }
-    auto data = std::make_shared<SfzData>();
+    auto data = std::make_shared<SfzData>(budget.maxBytes, limits.memory);
     data->name = std::move(name);
 
     // Deduplicate sample names after lexically_normal() (and generator names verbatim).
@@ -1214,10 +1236,9 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
             std::format("SFZ bank exceeds the {} sample file limit", budget.maxSamples));
     }
 
-    auto read = readSamples(files, budget.maxBytes);
-    if (read.budgetExceeded) {
-        return std::unexpected(
-            std::format("SFZ bank exceeds the {} byte sample limit", budget.maxBytes));
+    auto read = readSamples(files, limits, data->memory, budget.maxBytes);
+    if (!read.error.empty()) {
+        return std::unexpected(std::move(read.error));
     }
 
     std::vector<std::uint32_t> sampleOfFile(files.size(), UINT32_MAX);
@@ -1242,7 +1263,6 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
                 SfzSample sample;
                 sample.frames = std::move(read.samples[fileIdx].frames);
                 sample.rate = clampSampleRate(read.samples[fileIdx].rate);
-                data->bytes += sample.frames.size() * sizeof(float);
                 data->samples.push_back(std::move(sample));
                 sampleOfFile[fileIdx] = sampleIdx;
                 sampleOfKey[i] = sampleIdx;
@@ -1254,13 +1274,12 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
     for (auto& index : regionKey) {
         index = usableKey[index] ? sampleOfKey[index] : UINT32_MAX;
     }
-    return finishBank(std::move(data), std::move(program), regionKey, std::move(others), tracks);
+    return finishBank(std::move(data), std::move(program), regionKey);
 }
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
-           std::span<const std::uint32_t> sampleOfRegion, std::shared_ptr<const SoundBank> others,
-           SfzTracks tracks) {
+           std::span<const std::uint32_t> sampleOfRegion) {
     // The regions whose sample was read, and the keys that strike them.
     auto regions = std::move(kept.regions);
     kept.regions.clear();
@@ -1313,7 +1332,7 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
     for (std::size_t i = 0; i < data->samples.size(); ++i) {
         if (!usedSample[i] && !data->samples[i].frames.empty()) {
             if (!data->samples[i].generator) {
-                data->bytes -= data->samples[i].frames.size() * sizeof(float);
+                data->memory.give(data->samples[i].frames.size() * sizeof(float));
             }
             data->samples[i] = SfzSample{};
         }
@@ -1324,29 +1343,35 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
         data->stringController = static_cast<int>(it - labels.begin());
     }
     data->program = std::move(kept);
-    return std::make_shared<const SfzBank>(std::move(data), std::move(others), tracks);
+    return std::make_shared<const SfzBank>(std::move(data));
 }
 
 } // namespace
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 SfzBank::fromSamples(SfzProgram program, std::map<std::string, MonoRecording> samples,
-                     std::string name) {
+                     std::string name, const LoadLimits& limits) {
     const detail::SfzBudget budget;
     if (program.regions.size() > budget.maxRegions || samples.size() > budget.maxSamples) {
         return std::unexpected("instrument exceeds sampler limits");
     }
-    auto data = std::make_shared<SfzData>();
+    auto data = std::make_shared<SfzData>(budget.maxBytes, limits.memory);
     data->name = std::move(name);
     std::map<std::string, std::uint32_t> ids;
     data->samples.reserve(samples.size());
     for (auto& [key, recording] : samples) {
-        if (recording.frames.empty() || !std::isfinite(recording.rate) || recording.rate <= 0 ||
-            recording.frames.size() > (budget.maxBytes - data->bytes) / sizeof(float)) {
-            return std::unexpected("invalid recording or sampler memory limit reached");
+        if (recording.frames.empty() || !std::isfinite(recording.rate) || recording.rate <= 0) {
+            return std::unexpected("invalid recording");
+        }
+        switch (data->memory.take(recording.frames.size() * sizeof(float))) {
+        case SampleShare::Taken::Yes:
+            break;
+        case SampleShare::Taken::OverOwn:
+            return std::unexpected("sampler memory limit reached");
+        case SampleShare::Taken::OverTogether:
+            return std::unexpected(togetherMessage(*limits.memory));
         }
         ids.emplace(key, static_cast<std::uint32_t>(data->samples.size()));
-        data->bytes += recording.frames.size() * sizeof(float);
         data->samples.push_back(
             {.frames = std::move(recording.frames), .rate = clampSampleRate(recording.rate)});
     }
@@ -1359,35 +1384,31 @@ SfzBank::fromSamples(SfzProgram program, std::map<std::string, MonoRecording> sa
         }
         indices.push_back(found->second);
     }
-    return finishBank(std::move(data), std::move(program), indices, builtinBank(),
-                      SfzTracks::Pitched);
+    return finishBank(std::move(data), std::move(program), indices);
 }
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
-SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,
-              SfzTracks tracks) {
-    return detail::openSfzBankBounded(path, std::move(others), tracks, {});
+SfzBank::open(const std::filesystem::path& path, const LoadLimits& limits) {
+    return detail::openSfzBankBounded(path, {}, limits);
 }
 
 namespace detail {
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std::string name,
-                   std::shared_ptr<const SoundBank> others, SfzTracks tracks,
-                   const SfzBudget& budget) {
-    return loadSfzBankImpl(std::move(program), nullptr, folder, std::move(name), std::move(others),
-                           tracks, budget);
+                   const SfzBudget& budget, const LoadLimits& limits) {
+    return loadSfzBankImpl(std::move(program), nullptr, folder, std::move(name), budget, limits);
 }
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
-openSfzBankBounded(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,
-                   SfzTracks tracks, const SfzBudget& budget) {
+openSfzBankBounded(const std::filesystem::path& path, const SfzBudget& budget,
+                   const LoadLimits& limits) {
     auto read = readSfzWithRoot(path, budget);
     if (!read) {
         return std::unexpected(std::move(read.error()));
     }
     auto bank = loadSfzBankImpl(std::move(read->program), &read->root, {}, files::utf8(path.stem()),
-                                std::move(others), tracks, budget);
+                                budget, limits);
     if (!bank) {
         return std::unexpected(std::format("{}: {}", files::genericUtf8(path), bank.error()));
     }
@@ -1398,26 +1419,19 @@ openSfzBankBounded(const std::filesystem::path& path, std::shared_ptr<const Soun
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::string name,
-              std::shared_ptr<const SoundBank> others, SfzTracks tracks) {
-    return detail::loadSfzBankBounded(std::move(program), folder, std::move(name),
-                                      std::move(others), tracks, {});
+              const LoadLimits& limits) {
+    return detail::loadSfzBankBounded(std::move(program), folder, std::move(name), {}, limits);
 }
 
-SfzBank::SfzBank(std::shared_ptr<const SfzData> data, std::shared_ptr<const SoundBank> others,
-                 SfzTracks tracks)
-    : data_(std::move(data)), others_(others ? std::move(others) : builtinBank()), tracks_(tracks) {
-}
+SfzBank::SfzBank(std::shared_ptr<const SfzData> data) : data_(std::move(data)) {}
 
-std::shared_ptr<const SfzBank> SfzBank::with(std::shared_ptr<const SoundBank> others,
-                                             SfzTracks tracks) const {
-    return std::make_shared<const SfzBank>(data_, std::move(others), tracks);
-}
-
-bool SfzBank::plays(const core::Instrument& instrument) const noexcept {
-    if (data_->program.percussion) {
-        return instrument.kind == core::InstrumentKind::Percussion;
+core::TrackTechniques SfzTechniques::controls() const noexcept {
+    core::TrackTechniques written;
+    for (std::size_t i = 0; i < techniques.size(); ++i) {
+        written.controls[i] = {.keyswitch = static_cast<std::int16_t>(techniques[i].keyswitch),
+                               .cc = static_cast<std::int16_t>(techniques[i].cc)};
     }
-    return sfzPlays(tracks_, instrument);
+    return written;
 }
 
 SfzTechniques sfzTechniques(const SfzProgram& program) {
@@ -1486,68 +1500,33 @@ std::size_t SfzBank::sampleCount() const noexcept {
 }
 
 std::size_t SfzBank::sampleBytes() const noexcept {
-    return data_->bytes;
+    return data_->memory.bytes();
 }
 
 const SfzTechniques& SfzBank::techniques() const noexcept {
     return data_->techniques;
 }
 
-std::unique_ptr<TrackSound> SfzBank::sound(const core::Instrument& instrument,
-                                           double sampleRate) const {
-    if (!plays(instrument)) {
-        return others_->sound(instrument, sampleRate);
-    }
+SoundChoice SfzBank::choose(const core::Instrument& instrument) const {
+    return {.name = data_->name,
+            .origin = SoundOrigin::Library,
+            .library = data_->name,
+            .drive = namesADrive(data_->name) ? std::nullopt : driveFor(instrument),
+            .techniques = data_->techniques.controls(),
+            .missingSamples = data_->missing.size(),
+            .sources = {data_.get()}};
+}
+
+std::unique_ptr<TrackSound> SfzBank::make(const core::Instrument& instrument, double sampleRate,
+                                          bool driven) const {
     const double safeRate = clampSampleRate(sampleRate);
     auto sound = std::make_unique<SfzSound>(data_, safeRate,
                                             instrument.kind == core::InstrumentKind::Fretted);
     sound->configureDrums(instrument);
-    if (const auto drive = drives(instrument)) {
+    if (const auto drive = driveFor(instrument); driven && drive && !namesADrive(data_->name)) {
         return drivenSound(std::move(sound), *drive, safeRate);
     }
     return sound;
-}
-
-std::unique_ptr<TrackSound> SfzBank::undrivenSound(const core::Instrument& instrument,
-                                                   double sampleRate) const {
-    if (!plays(instrument)) {
-        return others_->undrivenSound(instrument, sampleRate);
-    }
-    auto sound = std::make_unique<SfzSound>(data_, clampSampleRate(sampleRate),
-                                            instrument.kind == core::InstrumentKind::Fretted);
-    sound->configureDrums(instrument);
-    return sound;
-}
-
-std::string SfzBank::undrivenSoundName(const core::Instrument& instrument) const {
-    if (!plays(instrument)) {
-        return others_->undrivenSoundName(instrument);
-    }
-    return data_->name;
-}
-
-std::string SfzBank::soundName(const core::Instrument& instrument) const {
-    if (!plays(instrument)) {
-        return others_->soundName(instrument);
-    }
-    if (const auto drive = drives(instrument)) {
-        return std::format("{} + {}", data_->name, driveName(*drive));
-    }
-    return data_->name;
-}
-
-std::optional<DriveKind> SfzBank::drives(const core::Instrument& instrument) const noexcept {
-    if (!plays(instrument) || namesADrive(data_->name)) {
-        return std::nullopt;
-    }
-    return driveFor(instrument);
-}
-
-const void* SfzBank::source(const core::Instrument& instrument) const noexcept {
-    if (!plays(instrument)) {
-        return others_->source(instrument);
-    }
-    return data_.get();
 }
 
 } // namespace ghostnote::audio

@@ -27,6 +27,7 @@
 #include <QModelIndex>
 #include <QObject>
 #include <QString>
+#include <QTranslator>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -1094,4 +1095,21 @@ TEST_CASE("rig editor: a held macro is let go in each exit", "[app][rig]") {
         CHECK(score.rigPreview().value.has_value());
     }
     CHECK_FALSE(score.rigPreview().value.has_value());
+}
+
+TEST_CASE("app.rig editor: a built-in rig's words show in the window's language", "[app][rig]") {
+    QTranslator spanish;
+    REQUIRE(spanish.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+    SongToEdit song("new");
+    RigEditor editor;
+    editor.setDocument(&song.score);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("lead")));
+
+    const QVariantList macros = editor.macros();
+    REQUIRE_FALSE(macros.isEmpty());
+    CHECK(macros.first().toMap().value(QStringLiteral("name")).toString() ==
+          QStringLiteral("Ganancia"));
+    // The song keeps its own words.
+    CHECK(rigOfTrack(song.score).macros.front().name == "Gain");
 }

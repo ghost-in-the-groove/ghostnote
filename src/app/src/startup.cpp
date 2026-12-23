@@ -14,6 +14,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "channel_mix.hpp"
 #include "chat_controller.hpp"
 #include "compressor_editor.hpp"
 #include "delay_editor.hpp"
@@ -1440,6 +1441,24 @@ void Startup::queueTabOrder() {
         tabOrder_ = QStringLiteral("tab order: %1 controls round the window (%2)")
                         .arg(stops.size())
                         .arg(parts.join(QStringLiteral(", ")));
+        return false;
+    });
+    // The keyboard that nothing has goes to the score: a dialog that closes may
+    // give it back to an item of a menu gone by then.
+    steps_.emplace_back([this] {
+        if (auto* score = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"))) {
+            score->setFocus(false);
+        }
+        return false;
+    });
+    const auto lostAt = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, lostAt] {
+        const auto* score = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
+        const bool back = score != nullptr && score->hasActiveFocus();
+        if (!back && !settle(*lostAt, 1000)) {
+            return false;
+        }
+        check(back, QStringLiteral("the keyboard nothing had did not go to the score"));
         return false;
     });
 }
@@ -4267,7 +4286,10 @@ void Startup::queueLowerPanel() {
                   !findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend"))
                        ->isVisible(),
               "the track's card shows a send the track has none of");
-        reader->setSend(QStringLiteral("reverb"), 0.4);
+        ghostnote::app::ChannelMix send;
+        send.setDocument(score_);
+        send.setChannel(reader->track());
+        send.commit(QStringLiteral("reverb"), 0.4);
         // Each door opens its effect in the Effects tab.
         const int equaliser = reader->equaliserId();
         const int dynamics = reader->dynamicsId();

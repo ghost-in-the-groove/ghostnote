@@ -29,6 +29,8 @@ constexpr std::array kEditNames{
     Translation{
         "Reset played timing to notation",
         QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset played timing to notation")},
+    Translation{"Change note properties",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change note properties")},
     Translation{"Attach recording",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Attach recording")},
     Translation{"Remove recording",
@@ -201,6 +203,8 @@ constexpr std::array kEditNames{
     Translation{names::kDeleteNote,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Delete note")},
     Translation{names::kMoveNote, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move note")},
+    Translation{names::kCopyNotes,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Copy notes")},
     Translation{names::kMoveNoteToAnotherString,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move note to another string")},
     Translation{names::kQuantizePlayedStarts,

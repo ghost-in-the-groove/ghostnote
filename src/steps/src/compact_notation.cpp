@@ -1470,9 +1470,17 @@ Measure parseMeasureText(const Song& song, const StaffMeasure& at, std::string_v
     std::size_t voice = 0;
     std::optional<Duration> duration;
     Dynamic dynamic = Dynamic::MF;
+    // A duration no beat has taken yet: one written last says nothing.
+    std::string_view unused;
+    const auto requireBeat = [&unused] {
+        if (!unused.empty()) {
+            wrong(std::format("a duration with no beat after it: {}", unused));
+        }
+    };
     for (; i < tokens.size(); ++i) {
         const std::string_view token = tokens[i];
         if (token == "|") {
+            requireBeat();
             if (++voice >= Measure::kMaxVoices) {
                 wrong(std::format("at most {} voices", Measure::kMaxVoices));
             }
@@ -1480,6 +1488,7 @@ Measure parseMeasureText(const Song& song, const StaffMeasure& at, std::string_v
             dynamic = Dynamic::MF;
         } else if (const auto value = Duration::parse(token)) {
             duration = *value;
+            unused = token;
         } else if (const auto loudness = parseName<Dynamic>(token)) {
             dynamic = *loudness;
         } else if (!duration) {
@@ -1487,8 +1496,10 @@ Measure parseMeasureText(const Song& song, const StaffMeasure& at, std::string_v
         } else {
             measure.voices[voice].beats.push_back(
                 BeatReader(context, token, dynamic).read(*duration));
+            unused = {};
         }
     }
+    requireBeat();
     return measure;
 }
 

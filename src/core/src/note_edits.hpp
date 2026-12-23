@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The note edits the caret (entry.cpp) and the piano roll (piano_roll.cpp)
-// share (ADR-0407): each resolves what it points at to notes, and this module
-// takes them to their tie chains (ADR-0394) and makes the edit once over each
-// chain. Also the readings both take a new note's values from. Private to
-// ghostnote_core.
+// What the caret (entry.cpp) and the piano roll (piano_roll.cpp) share of
+// their note edits (ADR-0407): moving a note to another string with those tied
+// to it (ADR-0394), and the readings both take a new note's values from.
+// Private to ghostnote_core.
 #pragma once
 
 #include <ghostnote/core/effects.hpp>
@@ -17,7 +16,6 @@
 #include <optional>
 #include <span>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 namespace ghostnote::core {
@@ -26,31 +24,6 @@ class Song;
 class Staff;
 
 namespace detail {
-
-/// The voice of a staff whose notes an edit reaches.
-struct NoteVoice {
-    std::size_t track = 0;
-    std::size_t staff = 0;
-    std::size_t voice = 0;
-};
-
-/// A per-note value set over whole tie chains: the velocity every note of a
-/// chain plays with (ADR-0303), or the played timing of the note struck, its
-/// tied notes keeping none (ADR-0306). A new per-note value is a new
-/// alternative here and nowhere else.
-using NoteEdit = std::variant<NoteVelocity, NoteTiming>;
-
-/// The undo step `edit` is named: "Change note velocity", "Change note timing".
-[[nodiscard]] std::string_view undoName(const NoteEdit& edit) noexcept;
-
-/// Makes `edit` on the tie chain of each note of `notes`, notes of voice
-/// `where`, each chain once however many of its notes are named, as one undo
-/// step named undoName(): one ReplaceMeasure per measure that changes, grouped
-/// when there are more. Unchanged (no command) when every note already has
-/// the value; refused NothingAtCaret when `notes` is empty. `caret` is the
-/// caret the entry returns. Copies only the measures that change.
-[[nodiscard]] Entry editChains(const Song& song, NoteVoice where, std::span<const TiePlace> notes,
-                               const NoteEdit& edit, const Caret& caret);
 
 /// Moves the note on `caret`'s string, and the notes tied with it, to the
 /// `strings`-th string (`< 0` higher, `> 0` lower) that plays its pitch and

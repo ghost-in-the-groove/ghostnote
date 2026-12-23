@@ -44,7 +44,8 @@ Item {
         Repeater {
             model: root.editor.macros
 
-            onItemAdded: (index, item) => root.knobHeight = item.implicitHeight
+            // The rows take the tallest, a name of two lines.
+            onItemAdded: (index, item) => root.knobHeight = Math.max(root.knobHeight, item.implicitHeight)
 
             delegate: Knob {
                 id: knob

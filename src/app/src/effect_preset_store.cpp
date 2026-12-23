@@ -6,6 +6,7 @@
 #include <ghostnote/io/preset_library.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include <QDir>
 #include <QStandardPaths>
 
@@ -81,7 +82,7 @@ void EffectPresetStore::ensureListed() {
     problem_.clear();
     auto read = io::listPresetFolder(folder_);
     if (!read) {
-        problem_ = textOf(read.error());
+        problem_ = failureText(Attempt::ReadFile, read.error());
         return;
     }
     player_.reserve(read->size());
@@ -93,7 +94,9 @@ void EffectPresetStore::ensureListed() {
                     .kind = file.preset.kind(),
                     .table = 0,
                     .preset = {},
-                    .problem = textOf(file.problem)};
+                    .problem = file.unreadable
+                                   ? failureText(io::FormatError{file.problem, file.kind})
+                                   : textOf(file.problem)};
         if (!file.unreadable) {
             entry.preset = std::make_shared<const core::PresetFile>(std::move(file.preset));
         }
@@ -210,7 +213,7 @@ std::expected<QString, QString> EffectPresetStore::save(const core::PresetFile& 
     const std::string replacing = replace.toStdString();
     auto saved = io::savePresetInFolder(folder_, preset, replace.isEmpty() ? nullptr : &replacing);
     if (!saved) {
-        return std::unexpected(textOf(saved.error()));
+        return std::unexpected(failureText(Attempt::SaveFile, saved.error()));
     }
     const QString file = textOf(*saved);
     if (listed_) {
@@ -231,7 +234,7 @@ std::expected<QString, QString> EffectPresetStore::save(const core::PresetFile& 
 std::expected<void, QString> EffectPresetStore::remove(const QString& file) {
     auto removed = io::removePresetFromFolder(folder_, file.toStdString());
     if (!removed) {
-        return std::unexpected(textOf(removed.error()));
+        return std::unexpected(failureText(Attempt::DeleteFile, removed.error()));
     }
     std::erase_if(player_, [&file](const Entry& entry) { return entry.file == file; });
     return {};

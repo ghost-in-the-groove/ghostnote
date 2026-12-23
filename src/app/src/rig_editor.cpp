@@ -16,6 +16,7 @@
 #include <ghostnote/io/native_format.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include "mix_lane.hpp"
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
@@ -447,7 +448,7 @@ namespace {
 // The words that name snapshot `slot` of `rig`; the rig's own for none.
 QString snapshotLabel(const core::Rig& rig, std::optional<std::uint8_t> slot) {
     const core::RigSnapshot* snapshot = slot ? rig.snapshot(*slot) : nullptr;
-    return QString::fromStdString(snapshot != nullptr ? snapshot->name : rig.name);
+    return snapshot != nullptr ? shownRigText(snapshot->name) : QString::fromStdString(rig.name);
 }
 
 } // namespace
@@ -484,7 +485,7 @@ void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig
         for (const core::RigSnapshot& each : rig->snapshots) {
             list.push_back(QVariantMap{
                 {QStringLiteral("slot"), static_cast<int>(each.slot)},
-                {QStringLiteral("name"), QString::fromStdString(each.name)},
+                {QStringLiteral("name"), shownRigText(each.name)},
                 {QStringLiteral("shown"), slot == each.slot},
                 {QStringLiteral("playing"), forced == each.slot},
             });
@@ -525,8 +526,8 @@ void RigEditor::syncMacros(const core::Rig* rig) {
             const bool held = shown != nullptr &&
                               std::ranges::find(shown->macros, macro.slot,
                                                 &core::SnapshotMacro::macro) != shown->macros.end();
-            const QString name = macro.name.empty() ? tr("Macro %1").arg(macro.slot + 1)
-                                                    : QString::fromStdString(macro.name);
+            const QString name =
+                macro.name.empty() ? tr("Macro %1").arg(macro.slot + 1) : shownRigText(macro.name);
             macros.push_back(QVariantMap{
                 {QStringLiteral("name"), name},
                 {QStringLiteral("rigKnob"), QStringLiteral("macro")},
@@ -598,7 +599,7 @@ void RigEditor::syncMarks() {
                 mark[QStringLiteral("macro")] = static_cast<int>(driver.macro->slot) + 1;
                 const QString name = driver.macro->name.empty()
                                          ? tr("Macro %1").arg(driver.macro->slot + 1)
-                                         : QString::fromStdString(driver.macro->name);
+                                         : shownRigText(driver.macro->name);
                 mark[QStringLiteral("macroName")] = name;
                 mark[QStringLiteral("from")] = effectShare(parameters[p], driver.target->from);
                 mark[QStringLiteral("to")] = effectShare(parameters[p], driver.target->to);
@@ -815,7 +816,7 @@ bool RigEditor::useFromHere() {
         command = core::changeRig(*song, shown_->track, measure, core::Fraction(0), shown_->rig,
                                   pick_->slot);
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     // The change names what was heard: the audition has nothing left to say.
@@ -849,6 +850,13 @@ bool RigEditor::storeSnapshot() {
 void RigEditor::renameSnapshot(int slot, const QString& name) {
     const QString kept = name.trimmed();
     if (slot < 0 || kept.isEmpty()) {
+        return;
+    }
+    // The name as the window shows it, entered unchanged, keeps the song's own.
+    const core::Rig* rig = rigNow();
+    const core::RigSnapshot* held =
+        rig != nullptr ? rig->snapshot(static_cast<std::uint8_t>(slot)) : nullptr;
+    if (held != nullptr && kept == shownRigText(held->name)) {
         return;
     }
     edit([&](const core::Song& song, std::size_t at, core::RigId of) {
@@ -1107,7 +1115,7 @@ bool RigEditor::edit(Make make) {
     try {
         command = make(*song, shown_->track, shown_->rig);
     } catch (const std::exception& refused) {
-        document_->refuse(refusalText(refused));
+        document_->refuse(failureText(refused));
         return false;
     }
     return command && document_->executeEdit(std::move(command));
@@ -1323,7 +1331,7 @@ RigEditor::BoardVerdict RigEditor::checkBoardEdit(const BoardEdit& wanted) const
         return {.changes = boardCommand(*song, shown_->track, shown_->rig, wanted) != nullptr,
                 .why = {}};
     } catch (const std::exception& refused) {
-        return {.changes = false, .why = refusalText(refused)};
+        return {.changes = false, .why = failureText(refused)};
     }
 }
 
@@ -1367,17 +1375,6 @@ QString RigEditor::refusalText(core::RigRefusal why) {
         break;
     }
     return tr("The rig would not hold together");
-}
-
-QString RigEditor::refusalText(const std::exception& refused) {
-    if (const auto* coded = dynamic_cast<const core::RigRefused*>(&refused)) {
-        return refusalText(coded->why());
-    }
-    QString words = QString::fromUtf8(refused.what());
-    if (!words.isEmpty()) {
-        words[0] = words[0].toUpper();
-    }
-    return words;
 }
 
 bool RigEditor::applyBoardEdit(const BoardEdit& wanted) {
@@ -1581,7 +1578,7 @@ bool RigEditor::addRig(core::Rig rig) {
     try {
         command = core::loadRig(*song, track, std::move(rig));
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     if (!command || !document_->executeEdit(std::move(command))) {
@@ -1627,7 +1624,7 @@ std::optional<std::size_t> RigEditor::chooseRig(core::Rig rig) {
         lost = core::lanesLostByReplacing(*song, place.track, place.rig, rig);
         command = core::replaceRig(*song, place.track, place.rig, std::move(rig));
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return std::nullopt;
     }
     if (!command) {
@@ -2001,7 +1998,7 @@ bool RigEditor::editBand(const BandEdit& wanted) {
             break;
         }
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     std::vector<core::ParameterValue> changed;

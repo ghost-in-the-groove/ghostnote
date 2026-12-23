@@ -2,7 +2,6 @@
 #include "note_edits.hpp"
 
 #include <ghostnote/core/commands.hpp>
-#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/song.hpp>
@@ -15,41 +14,11 @@
 #include <iterator>
 #include <memory>
 #include <string>
-#include <tuple>
 #include <utility>
 
 namespace ghostnote::core::detail {
 
 namespace {
-
-template <typename... Ts>
-struct Overloaded : Ts... {
-    using Ts::operator()...;
-};
-
-/// What `edit` makes of a note of a chain: `head` for the note struck.
-bool takes(const Note& note, bool head, const NoteEdit& edit) {
-    return std::visit(
-        Overloaded{[&](const NoteVelocity& velocity) { return note.effects.velocity == velocity; },
-                   [&](const NoteTiming& timing) {
-                       return note.effects.timing == (head ? timing : NoteTiming{});
-                   }},
-        edit);
-}
-
-void apply(Note& note, bool head, const NoteEdit& edit) {
-    std::visit(Overloaded{[&](const NoteVelocity& velocity) { note.effects.velocity = velocity; },
-                          [&](const NoteTiming& timing) {
-                              note.effects.timing = head ? timing : NoteTiming{};
-                          }},
-               edit);
-}
-
-/// A note of a chain to edit, and whether it is the note struck.
-struct ChainNote {
-    TiePlace place;
-    bool head = false;
-};
 
 /// The entry of `commands`, the measures an edit named `name` changed.
 Entry entryOf(std::vector<std::unique_ptr<Command>> commands, std::string_view name,
@@ -80,61 +49,6 @@ void keepStringOrder(std::vector<Note>& notes, std::size_t index) {
 }
 
 } // namespace
-
-std::string_view undoName(const NoteEdit& edit) noexcept {
-    return std::holds_alternative<NoteVelocity>(edit) ? edit_names::kChangeNoteVelocity
-                                                      : edit_names::kChangeNoteTiming;
-}
-
-Entry editChains(const Song& song, NoteVoice where, std::span<const TiePlace> notes,
-                 const NoteEdit& edit, const Caret& caret) {
-    if (notes.empty()) {
-        return refuse(caret, Refusal::NothingAtCaret);
-    }
-    const Staff& staff = song.track(where.track).staff(where.staff);
-    const TieChains chains(song, staff, where.voice);
-    std::vector<ChainNote> chain;
-    for (const TiePlace& note : notes) {
-        const TiePlace head = chains.head(note);
-        if (chains.noteAt(head) == nullptr) {
-            continue;
-        }
-        bool struck = true;
-        for (std::optional<TiePlace> at = head; at; at = chains.next(*at)) {
-            chain.push_back({.place = *at, .head = struck});
-            struck = false;
-        }
-    }
-    // In the order of the song, each note once: two notes of one chain name it twice.
-    std::ranges::sort(chain, [](const ChainNote& a, const ChainNote& b) {
-        return std::tie(a.place, b.head) < std::tie(b.place, a.head);
-    });
-    const auto twice = std::ranges::unique(chain, {}, &ChainNote::place);
-    chain.erase(twice.begin(), twice.end());
-
-    const std::string_view name = undoName(edit);
-    std::vector<std::unique_ptr<Command>> commands;
-    for (auto first = chain.begin(); first != chain.end();) {
-        const std::size_t m = first->place.measure;
-        const auto last = std::ranges::find_if(
-            first, chain.end(), [m](const ChainNote& item) { return item.place.measure != m; });
-        const bool changes = std::any_of(first, last, [&](const ChainNote& item) {
-            return !takes(*chains.noteAt(item.place), item.head, edit);
-        });
-        if (changes) {
-            Measure content = staff.measure(m);
-            for (auto item = first; item != last; ++item) {
-                apply(content.voices[where.voice].beats[item->place.beat].notes[item->place.note],
-                      item->head, edit);
-            }
-            commands.push_back(std::make_unique<ReplaceMeasure>(
-                where.track, where.staff, m, std::move(content), std::string(name),
-                ReplaceMeasure::SoundChange::Changed, ReplaceMeasure::LayoutChange::Unchanged));
-        }
-        first = last;
-    }
-    return entryOf(std::move(commands), name, caret);
-}
 
 Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::string_view name) {
     if (strings == 0) {

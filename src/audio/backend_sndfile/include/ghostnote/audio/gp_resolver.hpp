@@ -15,8 +15,8 @@ class GpCatalog {
 public:
     explicit GpCatalog(const LibraryScan& scan);
     [[nodiscard]] GpChoice choose(const core::Instrument& instrument) const;
-    [[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
-    open(const GpChoice& choice) const;
+    [[nodiscard]] OpenedBank open(const GpChoice& choice, BankLoader& loader,
+                                  const StopFlag& stop = {}) const;
 
 private:
     struct Set {
@@ -39,7 +39,9 @@ struct GpResolution {
     std::size_t sampleBytes = 0;
 };
 /// Prepare immutable routes on the loading worker. A missing resource keeps
-/// the caller's ordinary bank for just the affected part.
+/// the caller's ordinary bank for just the affected part, and so does every
+/// one not open yet once `stop` is raised.
 [[nodiscard]] GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan,
-                                           std::shared_ptr<const SoundBank> fallback);
+                                           std::shared_ptr<const SoundBank> fallback,
+                                           BankLoader& loader, const StopFlag& stop = {});
 } // namespace ghostnote::audio

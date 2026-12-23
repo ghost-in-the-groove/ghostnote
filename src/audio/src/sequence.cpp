@@ -47,8 +47,8 @@ constexpr std::size_t kParallelNotes = 20'000; // notes from which work goes on 
 constexpr std::size_t kNotesPerBlock = 8192;   // written notes timed together on one thread
 constexpr int kDynamicStep = 16;               // velocity between two dynamics (mf 80, f 96)
 constexpr double kClick = 0.05;                // seconds a metronome click is held at most
-constexpr std::int16_t kAccentClick = 100;     // velocity of the first click of a measure
-constexpr std::int16_t kClickVelocity = 80;
+constexpr int kAccentClick = 100;              // velocity of the first click of a measure
+constexpr int kClickVelocity = 80;
 
 bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.time != b.time) {
@@ -57,7 +57,27 @@ bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.kind != b.kind) {
         return a.kind < b.kind;
     }
-    return a.track != b.track ? a.track < b.track : a.key < b.key;
+    return a.track != b.track ? a.track < b.track : a.note.key < b.note.key;
+}
+
+// How a note is struck, as the sounds are told.
+NoteStrike strikeOf(const PlayedNote& note) noexcept {
+    Stroke attack = note.pick;
+    switch (note.bass) {
+    case core::BassTechnique::None:
+        break;
+    case core::BassTechnique::Tap:
+    case core::BassTechnique::LeftTap:
+        attack = Attack::Tap;
+        break;
+    case core::BassTechnique::Slap:
+        attack = Attack::Slap;
+        break;
+    case core::BassTechnique::Pop:
+        attack = Attack::Pop;
+        break;
+    }
+    return {note.strikeKey(), note.velocity, note.touch, note.string, attack};
 }
 
 // The note-on and note-off events of one track from its notes (`mine`,
@@ -91,10 +111,9 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
         int& count = sounding[static_cast<std::size_t>(edge.key)];
         if (count > 0 && --count == 0) {
             events.push_back({.time = edge.time,
-                              .kind = EventKind::NoteOff,
                               .track = track,
-                              .key = edge.key,
-                              .velocity = 0});
+                              .note = {edge.key, 0},
+                              .kind = EventKind::NoteOff});
         }
     };
     std::size_t next = 0;
@@ -114,22 +133,14 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
         }
         if (count > 0) {
             events.push_back({.time = note.start,
-                              .kind = EventKind::NoteOff,
                               .track = track,
-                              .key = note.strikeKey(),
-                              .velocity = 0});
+                              .note = {note.strikeKey(), 0},
+                              .kind = EventKind::NoteOff});
         }
         events.push_back({.time = note.start,
-                          .kind = EventKind::NoteOn,
-                          .touch = note.touch,
                           .track = track,
-                          .key = note.strikeKey(),
-                          .velocity = static_cast<std::int16_t>(note.velocity),
-                          .string = note.string,
-                          .attack = note.bass == core::BassTechnique::Slap  ? Attack::Slap
-                                    : note.bass == core::BassTechnique::Pop ? Attack::Pop
-                                    : note.bass == core::BassTechnique::Tap ? Attack::Tap
-                                                                            : note.pick});
+                          .note = strikeOf(note),
+                          .kind = EventKind::NoteOn});
         struck[key] = note.start;
         ++count;
     }
@@ -220,7 +231,7 @@ std::vector<MixPoint> notesLane(std::span<const NoteEvent> events) {
         for (; i < events.size() && events[i].time == time; ++i) {
             if (events[i].kind == EventKind::NoteOn) {
                 ++sounding;
-                value = std::max<int>(events[i].velocity, 1) / 127.0;
+                value = std::max<int>(events[i].note.velocity, 1) / 127.0;
             } else if (events[i].kind == EventKind::NoteOff) {
                 sounding = std::max(sounding - 1, 0);
             }
@@ -497,34 +508,31 @@ std::vector<NoteEvent> metronomeEvents(const core::Song& song,
         const int key = clicks[i].accent ? kMetronomeAccentKey : kMetronomeKey;
         const double next = i + 1 < clicks.size() ? clicks[i + 1].time : clicks[i].time + kClick;
         events.push_back({.time = clicks[i].time,
-                          .kind = EventKind::NoteOn,
                           .track = track,
-                          .key = key,
-                          .velocity = clicks[i].accent ? kAccentClick : kClickVelocity});
+                          .note = {key, clicks[i].accent ? kAccentClick : kClickVelocity},
+                          .kind = EventKind::NoteOn});
         events.push_back({.time = std::min(clicks[i].time + kClick, next),
-                          .kind = EventKind::NoteOff,
                           .track = track,
-                          .key = key,
-                          .velocity = 0});
+                          .note = {key, 0},
+                          .kind = EventKind::NoteOff});
     }
     return events;
 }
 
 NoteEvent pitchEvent(double time, std::size_t track, int key, double cents, double glide) {
     return {.time = time,
-            .kind = EventKind::Pitch,
-            .cents = static_cast<std::int16_t>(std::clamp(std::lround(cents), -32767L, 32767L)),
-            .glide = static_cast<float>(glide),
             .track = track,
-            .key = key,
-            .velocity = 0};
+            .glide = static_cast<float>(glide),
+            .cents = static_cast<std::int16_t>(std::clamp(std::lround(cents), -32767L, 32767L)),
+            .note = {key, 0},
+            .kind = EventKind::Pitch};
 }
 
 // A note joined to the voice struck as `key` (ADR-0070).
 NoteEvent legatoEvent(double time, std::size_t track, int key, double cents, int velocity) {
     NoteEvent event = pitchEvent(time, track, key, cents, 0.0);
     event.kind = EventKind::Legato;
-    event.velocity = static_cast<std::int16_t>(velocity);
+    event.note.velocity = static_cast<std::int16_t>(velocity);
     return event;
 }
 
@@ -1758,7 +1766,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             }
             static_assert(core::kMaxRigs < 16);
             if (next) {
-                event.attack.setPreset(choices[next - 1].second);
+                event.note.attack.setPreset(choices[next - 1].second);
             }
         }
     }
@@ -1876,37 +1884,6 @@ std::vector<NoteEvent> Sequence::events() const {
     return all;
 }
 
-namespace {
-
-// How a note is touched, for the MIDI export (ADR-0445): what playback applies
-// first, then the bass technique of its beat.
-core::Technique techniqueOf(const PlayedNote& note) noexcept {
-    switch (note.touch) {
-    case Touch::PalmMute:
-        return core::Technique::PalmMute;
-    case Touch::Dead:
-        return core::Technique::Dead;
-    case Touch::Harmonic:
-        return core::Technique::Harmonic;
-    case Touch::Normal:
-        break;
-    }
-    switch (note.bass) {
-    case core::BassTechnique::Tap:
-    case core::BassTechnique::LeftTap:
-        return core::Technique::Tap;
-    case core::BassTechnique::Slap:
-        return core::Technique::Slap;
-    case core::BassTechnique::Pop:
-        return core::Technique::Pop;
-    case core::BassTechnique::None:
-        break;
-    }
-    return core::Technique::Plain;
-}
-
-} // namespace
-
 std::vector<core::PerformedNote> Sequence::performance() const {
     std::vector<core::PerformedNote> performed;
     performed.reserve(notes_.size());
@@ -1914,13 +1891,14 @@ std::vector<core::PerformedNote> Sequence::performance() const {
         if (note.key < 0 || note.key >= kKeys) {
             continue;
         }
-        performed.push_back({.start = note.start,
-                             .end = note.end,
-                             .track = note.track,
-                             .key = static_cast<std::uint8_t>(note.key),
-                             .velocity = static_cast<std::uint8_t>(note.velocity),
-                             .string = note.string,
-                             .how = core::PerformedNote::howOf(note.struck, techniqueOf(note))});
+        performed.push_back(
+            {.start = note.start,
+             .end = note.end,
+             .track = note.track,
+             .key = static_cast<std::uint8_t>(note.key),
+             .velocity = static_cast<std::uint8_t>(note.velocity),
+             .string = note.string,
+             .how = core::PerformedNote::howOf(note.struck, techniqueOf(strikeOf(note)))});
     }
     return performed;
 }

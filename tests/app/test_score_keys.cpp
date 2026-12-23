@@ -185,13 +185,62 @@ TEST_CASE("score keys: some rules show in the caret, not only in the song", "[ap
     CHECK_FALSE(p.song.score.hasSelection());
 }
 
-TEST_CASE("score keys: Escape is the score's only with measures selected", "[app][keys]") {
+TEST_CASE("score keys: Escape is the score's only with something selected", "[app][keys]") {
     Pressed p("new");
     CHECK_FALSE(p.press(Qt::Key_Escape, kNone));
     CHECK(p.press(Qt::Key_Right, kShift));
     REQUIRE(p.song.score.hasSelection());
     CHECK(p.press(Qt::Key_Escape, kNone));
     CHECK_FALSE(p.song.score.hasSelection());
+}
+
+TEST_CASE("score keys: a key that edits a note edits every note selected", "[app][keys]") {
+    struct Case {
+        const char* name;
+        int key;
+        Qt::KeyboardModifiers modifiers;
+        std::function<void(ScoreDocument&)> does;
+    };
+    const std::vector<Case> cases{
+        {"Delete", Qt::Key_Delete, kNone, [](ScoreDocument& s) { s.removeRollSelection(); }},
+        {"Backspace", Qt::Key_Backspace, kNone, [](ScoreDocument& s) { s.removeRollSelection(); }},
+        {"Alt+Up", Qt::Key_Up, kAlt, [](ScoreDocument& s) { s.transposeSelection(1); }},
+        {"Ctrl+Alt+Up", Qt::Key_Up, kCtrl | kAlt,
+         [](ScoreDocument& s) { s.transposeSelection(12); }},
+        {"Ctrl+Down", Qt::Key_Down, kCtrl, [](ScoreDocument& s) { s.shiftRollString(false); }},
+    };
+    // Two notes in the first measure, both selected.
+    const auto chosen = [](Pressed& p) {
+        ScoreDocument& score = p.song.score;
+        score.addRollNoteAt(0, 0, 0, 0, 1, 2, 60);
+        REQUIRE(p.song.laidOut());
+        score.selectRollNote(0, 0, 0, 0, 0, 0);
+        score.navigateRollNote(static_cast<int>(ScoreDocument::RollDirection::Right), true);
+        REQUIRE(score.rollSelectionCount() == 2);
+    };
+    for (const Case& one : cases) {
+        INFO(one.name);
+        Pressed pressed("new");
+        Pressed twin("new");
+        chosen(pressed);
+        chosen(twin);
+        const auto before = *pressed.song.score.song();
+        CHECK(pressed.press(one.key, one.modifiers));
+        one.does(twin.song.score);
+        REQUIRE(twin.song.laidOut());
+        CHECK_FALSE(*pressed.song.score.song() == before);
+        CHECK(*pressed.song.score.song() == *twin.song.score.song());
+        CHECK(pressed.song.score.rollSelection() == twin.song.score.rollSelection());
+    }
+
+    // Escape lets the notes go, and changes nothing else.
+    Pressed p("new");
+    chosen(p);
+    const auto before = *p.song.score.song();
+    CHECK(p.press(Qt::Key_Escape, kNone));
+    CHECK_FALSE(p.song.score.hasRollSelection());
+    CHECK(*p.song.score.song() == before);
+    CHECK_FALSE(p.press(Qt::Key_Escape, kNone));
 }
 
 TEST_CASE("score keys: the page keys turn the page and nothing else", "[app][keys]") {

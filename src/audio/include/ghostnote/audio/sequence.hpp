@@ -96,15 +96,13 @@ enum class EventKind : std::uint8_t { NoteOff, NoteOn, Legato, Pitch, Program };
 /// before the attacks; a sequence's events hold none.
 struct NoteEvent {
     double time = 0.0; ///< seconds from the start of the performance
-    EventKind kind = EventKind::NoteOn;
-    Touch touch = Touch::Normal; ///< how a NoteOn strikes its key
-    std::int16_t cents = 0;      ///< Pitch: the offset to reach
-    float glide = 0.0f;          ///< Pitch: seconds to reach it; 0 at once
     std::size_t track = 0;
-    int key = 60;
-    std::int16_t velocity = 80;
-    std::int8_t string = 0;
-    Stroke attack = Attack::Auto;
+    float glide = 0.0f;     ///< Pitch: seconds to reach `cents`; 0 at once
+    std::int16_t cents = 0; ///< Pitch: the offset to reach
+    /// The key every kind speaks of; for a NoteOn, all of how it is struck,
+    /// and for a Legato, the velocity of the note joined.
+    NoteStrike note{};
+    EventKind kind = EventKind::NoteOn;
     friend bool operator==(const NoteEvent&, const NoteEvent&) = default;
 };
 

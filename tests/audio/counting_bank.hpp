@@ -23,15 +23,15 @@ public:
     explicit CountingBank(std::shared_ptr<const SoundBank> bank = builtinBank())
         : bank_(std::move(bank)) {}
 
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const core::Instrument& instrument,
-                                                    double sampleRate) const override {
+    [[nodiscard]] std::unique_ptr<TrackSound> make(const core::Instrument& instrument,
+                                                   double sampleRate, bool driven) const override {
         ++made_;
-        return std::make_unique<Counted>(bank_->sound(instrument, sampleRate),
+        return std::make_unique<Counted>(bank_->make(instrument, sampleRate, driven),
                                          frames_[program(instrument)], onReset);
     }
 
-    [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override {
-        return bank_->soundName(instrument);
+    [[nodiscard]] SoundChoice choose(const core::Instrument& instrument) const override {
+        return {.name = bank_->choose(instrument).name, .sources = {this}};
     }
 
     /// How many sounds the bank has made.
@@ -45,45 +45,29 @@ public:
     std::function<void()> onReset;
 
 private:
-    class Counted final : public TrackSound {
+    class Counted final : public WrappedSound {
     public:
         Counted(std::unique_ptr<TrackSound> sound, std::atomic<std::size_t>& frames,
                 const std::function<void()>& reset) noexcept
-            : sound_(std::move(sound)), frames_(frames), onReset_(reset) {}
+            : WrappedSound(std::move(sound)), frames_(frames), onReset_(reset) {}
 
-        void noteOn(int key, int velocity, Touch touch) noexcept override {
-            sound_->noteOn(key, velocity, touch);
-        }
-        void noteOff(int key) noexcept override { sound_->noteOff(key); }
-        void glide(int key, double cents, double seconds) noexcept override {
-            sound_->glide(key, cents, seconds);
-        }
-        void legato(int key, double cents, int velocity) noexcept override {
-            sound_->legato(key, cents, velocity);
-        }
-        void changeProgram(int program) noexcept override { sound_->changeProgram(program); }
-        void releaseAll() noexcept override { sound_->releaseAll(); }
         void reset() noexcept override {
             if (onReset_) {
                 onReset_();
             }
-            sound_->reset();
+            WrappedSound::reset();
         }
         void render(std::span<float> out) noexcept override {
             frames_ += out.size();
-            sound_->render(out);
+            inner().render(out);
         }
-        [[nodiscard]] bool stereo() const noexcept override { return sound_->stereo(); }
+        [[nodiscard]] bool stereo() const noexcept override { return inner().stereo(); }
         void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
             frames_ += left.size();
-            sound_->renderStereo(left, right);
-        }
-        [[nodiscard]] std::size_t activeVoices() const noexcept override {
-            return sound_->activeVoices();
+            inner().renderStereo(left, right);
         }
 
     private:
-        std::unique_ptr<TrackSound> sound_;
         std::atomic<std::size_t>& frames_;
         const std::function<void()>& onReset_;
     };

@@ -130,7 +130,7 @@ ApplicationWindow {
         function widthAfter(event: var): int {
             const other = grows > 0 ? rightDock : leftDock;
             return keyed && event.modifiers === Qt.NoModifier
-                    ? window.noteEffectsWidthAfter(event.key, window.sideBudget() - other.width) : 0;
+                    ? window.noteEffectsWidthAfter(event.key, panelLayout.sideBudget - other.width) : 0;
         }
         // Home, which stops the player elsewhere, is the edge's here.
         Keys.onShortcutOverride: event => event.accepted = widthAfter(event) > 0
@@ -152,10 +152,10 @@ ApplicationWindow {
             if (entry) {
                 const delta = grows * (mapToItem(null, mouse.x, mouse.y).x - pressedAt);
                 const other = grows > 0 ? rightDock : leftDock;
-                const most = window.sideBudget() - other.width;
+                const most = panelLayout.sideBudget - other.width;
                 entry.width = dock.held === "note-effects"
                         ? window.noteEffectsWidth(widthAtPress + delta, most)
-                        : Math.max(window.minimumSideWidth(dock.held),
+                        : Math.max(entry.minimumWidth,
                                    Math.min(most, Math.round(widthAtPress + delta)));
             }
         }
@@ -318,37 +318,6 @@ ApplicationWindow {
             panelLayout.show("piano-roll");
     }
 
-    /// `name` if its panel can show now: with a song, or the tuner; "" otherwise.
-    function dockable(name: string): string {
-        return name.length > 0 && (hasScore || name === "tuner") ? name : "";
-    }
-
-    // Reserve room for the rails and score even after restoring a wide layout
-    // on a smaller display. Shrinking the window leaves saved widths intact.
-    function sideBudget(): int {
-        return Math.max(320, width - 400);
-    }
-
-    function minimumSideWidth(name: string): int {
-        if (!name)
-            return 0;
-        if (name === "note-effects")
-            return palette.stripWidth;
-        return name === "song" || name === "track" || name === "tuner" ? 280 : 200;
-    }
-
-    function fittedSideWidth(name: string, other: string): int {
-        const preferred = sideWidth(name);
-        const spare = sideBudget() - minimumSideWidth(name) - minimumSideWidth(other);
-        const extra = preferred - minimumSideWidth(name);
-        const total = extra + sideWidth(other) - minimumSideWidth(other);
-        if (total <= spare || total <= 0)
-            return preferred;
-        const fitted = minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
-        // Between its strip and its first stop there is no palette.
-        return name === "note-effects" && fitted < palette.stops[0] ? palette.stripWidth : fitted;
-    }
-
     // What the note effects answer, asked for here: within an item,
     // `palette` is the item's own.
     function noteEffectsWidth(wanted: real, most: real): int {
@@ -361,56 +330,14 @@ ApplicationWindow {
         palette.find();
     }
 
-    function sideWidth(name: string): real {
-        const entry = name ? panelLayout.panel(name) : null;
-        if (entry && entry.width > 0)
-            return Math.max(minimumSideWidth(name), entry.width);
-        switch (name) {
-        case "":
-            return 0;
-        case "note-effects":
-            return palette.fullWidth;
-        case "song":
-        case "track":
-            return rightDock.songWidth;
-        case "tuner":
-            // Read from a metre, it is wider in a wide window (ADR-0290):
-            // 320 up to a window 1280 wide, 440 from 1600, and in proportion
-            // between.
-            return Math.round(Math.max(320, Math.min(440, 320 + (window.width - 1280)
-                                                     * (440 - 320) / (1600 - 1280))));
-        }
-        return 440;
-    }
-
-    /// The size of panel `name`'s window the first time it has one.
-    function panelWindowSize(name: string): size {
-        if (PanelNames.isLower(name))
-            return Qt.size(760, 400);
-        if (name === "chat")
-            return Qt.size(420, 660);
-        if (name === "tuner")
-            return Qt.size(440, 600);
-        if (name === "song" || name === "track")
-            return Qt.size(rightDock.songWidth + 20, 680);
-        return Qt.size(Math.round(palette.fullWidth) + 20, 640);
-    }
-
     /// Where the item of panel `name` goes (the note effects, the song panel
     /// and the tuner are made once and move): its window's slot, or its
     /// edge's.
     function slotFor(name: string): Item {
         const entry = panelLayout.panel(name);
-        if (entry.detached) {
-            const host = name === "note-effects" ? panelHosts.noteEffects
-                                                 : name === "song" ? panelHosts.song
-                                                 : name === "track" ? panelHosts.track
-                                                                   : name === "chat" ? panelHosts.chat : panelHosts.tuner;
-            if (host)
-                return host;
-        }
-        return entry.place === "left" ? leftSlot : entry.place === "right" ? rightSlot
-                                                                           : bottomSlot;
+        const host = entry.detached ? panelHosts.slots[name] : null;
+        return host ?? (entry.place === "left" ? leftSlot : entry.place === "right" ? rightSlot
+                                                                                    : bottomSlot);
     }
 
     /// Whether the item of panel `name` shows where it is: in its window, or
@@ -438,7 +365,8 @@ ApplicationWindow {
             return;
         if (centre) {
             const kept = entry.windowGeometry;
-            const size = kept.width > 0 ? Qt.size(kept.width, kept.height) : panelWindowSize(name);
+            const size = kept.width > 0 ? Qt.size(kept.width, kept.height)
+                                        : panelLayout.firstSize(name);
             entry.windowGeometry = Qt.rect(Math.round(centre.x - size.width / 2),
                                            Math.round(centre.y - 16), size.width, size.height);
         }
@@ -476,12 +404,23 @@ ApplicationWindow {
     /// song panel, or the lower panel of `lower`, the loader of the edge or
     /// the window that shows it.
     function makePanel(name: string, lower: PanelLoader) {
-        if (name === "song")
-            made(songPaneLoader);
-        else if (name === "track")
-            made(trackPaneLoader);
-        else if (PanelNames.isLower(name) && lower)
-            made(lower);
+        const loaders = {"song": songPaneLoader, "track": trackPaneLoader};
+        const loader = PanelNames.isLower(name) ? lower : loaders[name];
+        if (loader)
+            made(loader);
+    }
+
+    /// Shows the piano roll with the lane of `parameter` of track `track`, at
+    /// measure `measure` unless it is -1.
+    function showMixLane(track: int, parameter: string, measure: int) {
+        score.setCaretTrack(track);
+        lowerLanes.show(parameter, true);
+        panelLayout.show("piano-roll");
+        if (measure >= 0 && panelHosts.rollShown) {
+            const panel = window.lowerPanel();
+            if (panel)
+                Qt.callLater(() => panel.axis.showMeasure(measure));
+        }
     }
 
     function trackPane(): SongPane {
@@ -659,6 +598,18 @@ ApplicationWindow {
             }
         }
     }
+
+    /// Gives the score the keyboard that nothing has. A dialog opened from a
+    /// submenu gives it back, as it closes, to an item of a menu gone by then,
+    /// and so to nothing; a page made only while it is open, like the browser
+    /// of rigs, leaves it in its empty Loader.
+    function keepKeyboard() {
+        const item = window.activeFocusItem;
+        const nothing = item !== null && (item.parent === null || item instanceof Loader && !item.active);
+        if (nothing && scoreView.visible && scoreView.enabled)
+            scoreView.forceActiveFocus(Qt.OtherFocusReason);
+    }
+    onActiveFocusItemChanged: Qt.callLater(window.keepKeyboard)
 
     /// The items of the menu bar's menus and of their submenus that name a
     /// command, in the menus' order.
@@ -1019,6 +970,13 @@ ApplicationWindow {
 
         objectName: "panelLayout"
         roomy: window.roomy
+        viewWidth: window.width
+        hasSong: window.hasScore
+        // The note effects measure themselves by their cards: between their
+        // strip and their first stop there is no palette.
+        noteEffects.minimumWidth: palette.stripWidth
+        noteEffects.ownWidth: palette.fullWidth
+        noteEffects.narrowestOpen: palette.stops[0]
     }
 
     // The song panel and the tuner follow the layout (`showSongPane`,
@@ -1051,11 +1009,8 @@ ApplicationWindow {
     QtObject {
         id: panelHosts
 
-        property Item noteEffects: null
-        property Item song: null
-        property Item track: null
-        property Item tuner: null
-        property Item chat: null
+        /// The slot of each panel in a window of its own, by its name.
+        property var slots: ({})
         property LowerPanel rollInWindow: null
         /// The lower panel showing the piano roll, wherever it is; null while
         /// none has been made there.
@@ -1070,21 +1025,11 @@ ApplicationWindow {
 
         /// Where panel `name` goes in a window of its own: `slot`, or nothing.
         function take(name: string, slot: Item) {
-            if (name === "note-effects") {
-                noteEffects = slot;
-            } else if (name === "song") {
-                song = slot;
-                if (slot)
-                    window.makePanel(name, null);
-            } else if (name === "track") {
-                track = slot;
-                if (slot)
-                    window.makePanel(name, null);
-            } else if (name === "tuner") {
-                tuner = slot;
-            } else if (name === "chat") {
-                chat = slot;
-            }
+            const next = Object.assign({}, slots);
+            next[name] = slot;
+            slots = next;
+            if (slot)
+                window.makePanel(name, null);
         }
     }
 
@@ -1164,6 +1109,14 @@ ApplicationWindow {
             current = open;
             show();
             inspectorRequested();
+        }
+        /// Shows the chain of `track`, the score going to its part.
+        function showTrack(track: int) {
+            pinnedTrack = -1;
+            score.focusTrack(track);
+            openId = 0;
+            chain = "track";
+            show();
         }
         /// Shows the chain of the bus `bus` ("reverb" or "delay"), where the
         /// track's send to it is set, closing any full view.
@@ -4435,19 +4388,15 @@ ApplicationWindow {
 
             objectName: "leftDock"
             /// The panel it shows, or "".
-            readonly property string panel: window.dockable(panelLayout.left.shown)
+            readonly property string panel: panelLayout.left.visiblePanel
             /// The one it showed last, which stays in it while it closes.
-            property string held
-            readonly property real fullWidth: window.fittedSideWidth(held, rightDock.panel)
+            readonly property string held: panelLayout.left.heldPanel
+            readonly property real fullWidth: panelLayout.left.width
             /// How far it has slid in, from 0 to 1.
             property real slid: panel.length > 0 ? 1 : 0
 
-            onPanelChanged: {
-                if (panel.length > 0)
-                    held = panel;
-            }
             onHeldChanged: window.makePanel(held, leftLowerLoader)
-            Component.onCompleted: held = panel
+            Component.onCompleted: window.makePanel(held, leftLowerLoader)
 
             z: 1
             anchors.top: parent.top
@@ -4650,23 +4599,17 @@ ApplicationWindow {
 
             objectName: "rightDock"
             /// The panel it shows, or "".
-            readonly property string panel: window.dockable(panelLayout.right.shown)
+            readonly property string panel: panelLayout.right.visiblePanel
             /// The one it showed last, which stays in it while it closes.
-            property string held
-            /// Default width before the first drag.
-            readonly property real songWidth: 320
-            readonly property real fullWidth: window.fittedSideWidth(held, leftDock.panel)
+            readonly property string held: panelLayout.right.heldPanel
+            readonly property real fullWidth: panelLayout.right.width
             /// How far it has slid in, from 0 to 1. Only opening and closing
             /// slide: a change of the window's width changes the tuner's at
             /// once, so that it follows the window's edge.
             property real slid: panel.length > 0 ? 1 : 0
 
-            onPanelChanged: {
-                if (panel.length > 0)
-                    held = panel;
-            }
             onHeldChanged: window.makePanel(held, rightLowerLoader)
-            Component.onCompleted: held = panel
+            Component.onCompleted: window.makePanel(held, rightLowerLoader)
 
             z: 1
             anchors.top: parent.top
@@ -4723,23 +4666,11 @@ ApplicationWindow {
                         tab: 1
                         onCloseRequested: panelLayout.hide("track")
                         meters: meterHub
-                        onEffectsRequested: {
-                            effectChain.openId = 0;
-                            effectChain.chain = "track";
-                            effectChain.show();
-                        }
+                        onEffectsRequested: track => effectChain.showTrack(track)
                         onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
                         onSendRequested: (track, bus) => effectChain.showSend(track, bus)
-                        onMixLaneRequested: (track, parameter, measure) => {
-                            score.setCaretTrack(track);
-                            lowerLanes.show(parameter, true);
-                            panelLayout.show("piano-roll");
-                            if (measure >= 0 && panelHosts.rollShown) {
-                                const panel = window.lowerPanel();
-                                if (panel)
-                                    Qt.callLater(() => panel.axis.showMeasure(measure));
-                            }
-                        }
+                        onMixLaneRequested: (track, parameter, measure) =>
+                                                window.showMixLane(track, parameter, measure)
                     }
                 }
 
@@ -4890,6 +4821,8 @@ ApplicationWindow {
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong
                 onTabRequested: tab => panelLayout.show(tab)
+                onMixLaneRequested: (track, parameter) => window.showMixLane(track, parameter, -1)
+                onEffectsRequested: track => effectChain.showTrack(track)
                 onTuningRequested: track => {
                     const pane = window.trackPane();
                     if (pane)
@@ -4927,7 +4860,7 @@ ApplicationWindow {
                     layout: panelLayout
                     transientParent: window
                     lowerComponent: lowerPanelComponent
-                    firstSize: window.panelWindowSize(windowMaker.modelData)
+                    firstSize: panelLayout.firstSize(windowMaker.modelData)
                     firstCentre: content.mapToGlobal(content.width / 2, content.height / 2)
                     onLowerMade: panel => {
                         if (windowMaker.modelData === "piano-roll")

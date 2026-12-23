@@ -133,6 +133,7 @@ std::expected<std::vector<FolderPreset>, std::string> listPresetFolder(const fs:
         auto read = openPresetFile(entry.path());
         if (!read) {
             preset.problem = read.error().message;
+            preset.kind = read.error().problem;
             preset.unreadable = true;
         } else {
             preset.preset = std::move(read->preset);

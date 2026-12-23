@@ -27,6 +27,11 @@
 
 namespace ghostnote::core {
 
+/// The members of Song, Track and Staff listed one by one. Only the writers'
+/// conformance suite defines it, so that a member added does not compile until
+/// each writer has decided what to do with it (ADR-0397).
+struct Members;
+
 /// One staff of a track: its measures and, for fretted instruments, the tuning
 /// and capo. Tablature is a view of a fretted staff (ADR-0004). The number of
 /// measures is controlled by the Song.
@@ -94,6 +99,7 @@ public:
 
 private:
     friend class Song;
+    friend struct Members;
 
     Clef clef_;
     std::optional<Tuning> tuning_;
@@ -257,6 +263,7 @@ public:
 
 private:
     friend class Song;
+    friend struct Members;
 
     std::string name_;
     std::string shortName_;
@@ -851,6 +858,7 @@ private:
     friend class SetRigs;
     friend class SetRigChanges;
     friend class SetRecording;
+    friend struct Members;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);

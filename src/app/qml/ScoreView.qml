@@ -89,7 +89,6 @@ Item {
     /// written there at the beat under it, with Shift adding it to the beat's
     /// chord, and the note shows under the pointer before it is put. Off, a
     /// click places the caret.
-    property Item activeNoteDrag: null
     property bool hearDrag: false
     property bool notesByClick: false
     signal leaveWrite()
@@ -121,15 +120,23 @@ Item {
                 root.reveal();
         }
     }
-    /// A grip of the caret's measure is being dragged (ADR-0152): the pages
-    /// show a preview until it is let go, and Escape lays out the song as it
-    /// is.
-    property bool gripDragging: false
+    /// The drag under way over the score, one at a time: the item that carries
+    /// it, from beginDrag() to endDrag(). Its cancel() lets go of it without
+    /// changing the song, whatever the pointer does until it is pressed again:
+    /// Escape, another song and another drag that starts all end it there.
+    property Item activeDrag: null
+    /// The song it drags, still that one while another takes its place.
+    property ScoreDocument dragSong: null
 
-    /// Lets go of a grip's drag without changing the song.
-    function cancelGrip() {
-        gripDragging = false;
-        document.cancelPreview();
+    function beginDrag(item: Item) {
+        if (activeDrag !== item)
+            activeDrag?.cancel();
+        dragSong = document;
+        activeDrag = item;
+    }
+    function endDrag(item: Item) {
+        if (activeDrag === item)
+            activeDrag = null;
     }
     /// What `loader` makes, made now if it has not been yet: the popups over
     /// the score are made the first time they open (START-1).
@@ -475,8 +482,7 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     function cancelScoreEdits() {
-        rangeDrag?.stop();
-        activeNoteDrag?.cancel();
+        activeDrag?.cancel();
         clearWritePreview();
         for (const popup of [sectionLoader, batchLoader, fillPreview, creditEditor]) {
             if (popup)
@@ -807,20 +813,16 @@ Item {
     }
 
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
-    // a grip with Escape, and brings the caret into view after what they did.
+    // a drag with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape && !(activeNoteDrag?.dragging ?? false))
+        if (activeDrag && event.key === Qt.Key_Escape) {
+            activeDrag.cancel();
+            event.accepted = true;
+            return;
+        }
+        if (event.key === Qt.Key_Escape)
             noteHandles.release();
-        if (rangeDrag.tracking && event.key === Qt.Key_Escape) {
-            rangeDrag.stop();
-            event.accepted = true;
-        } else if (activeNoteDrag?.dragging && event.key === Qt.Key_Escape) {
-            activeNoteDrag.cancel();
-            event.accepted = true;
-        } else if (gripDragging && event.key === Qt.Key_Escape) {
-            cancelGrip();
-            event.accepted = true;
-        } else if (root.notesByClick && event.key === Qt.Key_Escape) {
+        if (root.notesByClick && event.key === Qt.Key_Escape) {
             if (root.previewSheet)
                 root.clearWritePreview();
             else if (root.atEnd && !root.dismissedEnd)
@@ -828,25 +830,11 @@ Item {
             else
                 root.leaveWrite();
             event.accepted = true;
-        } else if (root.document.hasRollSelection && event.key === Qt.Key_Escape) {
-            root.document.clearRollSelection();
-            event.accepted = true;
-        } else if (root.document.hasRollSelection && event.key === Qt.Key_Delete) {
-            root.document.removeRollSelection();
-            event.accepted = true;
-        } else if (root.document.hasRollSelection && (event.modifiers & Qt.AltModifier)
-                   && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
-            const step = (event.modifiers & Qt.ControlModifier) ? 12 : 1;
-            root.document.transposeSelection(event.key === Qt.Key_Up ? step : -step);
-            event.accepted = true;
         } else if (event.key === Qt.Key_Menu
                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             // The keys of a menu open what a right click there would.
             if (!root.openSymbolMenuAtCaret())
                 root.openMeasurePopupAtCaret();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
-            root.document.clearHighlights();
             event.accepted = true;
         } else if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
                    && root.atEnd && !root.dismissedEnd && root.extendOnWriteAdvance) {
@@ -1134,7 +1122,8 @@ Item {
         z: 8
         preventStealing: true
         acceptedButtons: Qt.LeftButton
-        enabled: !root.notesByClick && !root.playing && !root.layoutMarks && !root.gripDragging
+        enabled: !root.notesByClick && !root.playing && !root.layoutMarks
+                 && (!root.activeDrag || root.activeDrag === rangeDrag)
         Accessible.ignored: true
         property bool tracking: false
         property int first: -1
@@ -1180,8 +1169,9 @@ Item {
                 scoreGestures.selectMeasure(m, true);
             }
         }
-        function stop() {
+        function cancel() {
             tracking = false;
+            root.endDrag(rangeDrag);
         }
         onPressed: mouse => {
             at = Qt.point(mouse.x, mouse.y);
@@ -1194,6 +1184,7 @@ Item {
             root.scrolledByHand();
             previous = first;
             tracking = true;
+            root.beginDrag(rangeDrag);
             extend = !!(mouse.modifiers & Qt.ShiftModifier);
             copying = !!(mouse.modifiers & (Qt.ControlModifier | Qt.AltModifier));
             if (!copying)
@@ -1207,18 +1198,17 @@ Item {
             enabled: rangeDrag.tracking && rangeDrag.copying
             cursorShape: Qt.DragCopyCursor
         }
-        readonly property int copyCount: root.document.hasSelection && first >= root.document.selectionFirst
-                                        && first <= root.document.selectionLast
-                                        ? root.document.selectionLast - root.document.selectionFirst + 1 : 1
-        ToolTip.visible: tracking && copying && previous >= 0 && previous !== first
-        ToolTip.text: qsTr("Insert %1 measure(s) before %2").arg(copyCount).arg(previous + 1)
+        readonly property string copyLabel: tracking && copying
+            ? ScoreNotePicker.copyRange(root.document, first, previous, false).label ?? "" : ""
+        ToolTip.visible: copyLabel !== ""
+        ToolTip.text: copyLabel
         onReleased: {
-            if (tracking && copying && previous >= 0)
-                ScoreNotePicker.copyRange(root.document, first, previous);
-            stop();
+            if (tracking && copying)
+                ScoreNotePicker.copyRange(root.document, first, previous, true);
+            cancel();
         }
-        onCanceled: stop()
-        onEnabledChanged: if (!enabled) stop()
+        onCanceled: cancel()
+        onEnabledChanged: if (!enabled) cancel()
         Timer {
             readonly property int dx: rangeDrag.at.x < 30 ? -12 : rangeDrag.at.x > root.width - 30 ? 12 : 0
             readonly property int dy: rangeDrag.at.y < 30 ? -12 : rangeDrag.at.y > root.height - 30 ? 12 : 0
@@ -1726,9 +1716,9 @@ Item {
                                     Keys.onEscapePressed: root.forceActiveFocus()
                                     z: 6
                                     x: (area.x + (first ? 0 : area.width)) * factor - width / 2
-                                       + (handle.pressed ? handle.delta.x : 0)
+                                       + (handle.dragging ? handle.delta.x : 0)
                                     y: (area.y + area.height / 2) * factor - height / 2
-                                       + (handle.pressed ? handle.delta.y : 0)
+                                       + (handle.dragging ? handle.delta.y : 0)
                                     width: 18
                                     height: 18
                                     radius: 9
@@ -1742,20 +1732,34 @@ Item {
                                     }
                                     MouseArea {
                                         id: handle
+                                        readonly property bool dragging: root.activeDrag === handle
                                         property point delta
                                         property point start
+                                        function cancel() {
+                                            root.endDrag(handle);
+                                        }
                                         anchors.fill: parent
                                         preventStealing: true
-                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                        cursorShape: dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                         onPressed: mouse => {
+                                            root.forceActiveFocus(); // Escape's
                                             delta = Qt.point(0, 0);
                                             start = mapToItem(paper, mouse.x, mouse.y);
+                                            root.beginDrag(handle);
                                         }
+                                        onCanceled: cancel()
                                         onPositionChanged: mouse => {
                                             const at = mapToItem(paper, mouse.x, mouse.y);
                                             delta = Qt.point(at.x - start.x, at.y - start.y);
                                         }
                                         onReleased: {
+                                            // A press that goes nowhere moves no end: the
+                                            // handle stands over the measure beside too.
+                                            const moved = dragging && Math.hypot(delta.x, delta.y)
+                                                                      >= Qt.styleHints.startDragDistance;
+                                            root.endDrag(handle);
+                                            if (!moved)
+                                                return;
                                             const x = (start.x + delta.x) / endpoint.factor;
                                             const y = (start.y + delta.y) / endpoint.factor;
                                             const target = scoreGestures.measureUnder(sheet.index, x, y);
@@ -2034,10 +2038,15 @@ Item {
                                 document: root.document
                                 pageIndex: sheet.index
                                 unit: root.unit * root.shownZoom
-                                selecting: !root.notesByClick && !root.gripDragging && !root.layoutMarks && !root.playing
-                                onGestureStarted: {
-                                    root.activeNoteDrag = noteTools;
-                                    root.forceActiveFocus();
+                                selecting: !root.notesByClick && !root.layoutMarks && !root.playing
+                                           && (!root.activeDrag || root.activeDrag === noteTools)
+                                onDraggingChanged: {
+                                    if (dragging) {
+                                        root.beginDrag(noteTools);
+                                        root.forceActiveFocus();
+                                    } else {
+                                        root.endDrag(noteTools);
+                                    }
                                 }
                                 onAudition: key => {
                                     if (root.hearDrag && root.chordAudio)
@@ -2094,6 +2103,7 @@ Item {
                                         readonly property var info: grips.list[index] ?? ({})
                                         readonly property bool room: info.kind === "room"
                                         readonly property bool hot: containsMouse || pressed
+                                        readonly property bool dragging: root.activeDrag === handle
                                         // Where the press was in the view, what the
                                         // grip held then, the measure's width for its
                                         // spacing, and the value shown last.
@@ -2101,6 +2111,11 @@ Item {
                                         property int base: 0
                                         property real span: 1
                                         property int shown: 0
+
+                                        function cancel() {
+                                            root.dragSong?.cancelPreview();
+                                            root.endDrag(handle);
+                                        }
 
                                         objectName: "layoutGrip"
                                         width: 24
@@ -2127,10 +2142,10 @@ Item {
                                             shown = base;
                                             span = Math.max(1, ((info.x ?? 0) - (info.left ?? 0))
                                                             * grips.scale);
-                                            root.gripDragging = true;
+                                            root.beginDrag(handle);
                                         }
                                         onPositionChanged: mouse => {
-                                            if (!pressed || !root.gripDragging)
+                                            if (!pressed || !dragging)
                                                 return;
                                             const dx = mapToItem(root, mouse.x, mouse.y).x - pressX;
                                             const value = room
@@ -2147,14 +2162,14 @@ Item {
                                                 root.document.previewSpacing(value);
                                         }
                                         onReleased: {
-                                            if (!root.gripDragging)
+                                            if (!dragging)
                                                 return;
-                                            root.gripDragging = false;
+                                            root.endDrag(handle);
                                             root.document.commitPreview();
                                         }
                                         onCanceled: {
-                                            if (root.gripDragging)
-                                                root.cancelGrip();
+                                            if (dragging)
+                                                cancel();
                                         }
                                         onDoubleClicked: {
                                             const at = mapToItem(root, width / 2, height);
@@ -2901,7 +2916,7 @@ Item {
         parent: list.contentItem
         z: 4
         active: wanted && page >= 0
-        visible: root.activeNoteDrag === item || !(root.activeNoteDrag?.dragging ?? false)
+        visible: !root.activeDrag || root.activeDrag === item
         x: page >= 0 ? list.originX + root.pageX(page) : 0
         y: page >= 0 ? list.originY + root.pageY(page) : 0
         sourceComponent: NoteTechniques {
@@ -2915,7 +2930,7 @@ Item {
                     ? scoreGestures.systemInk(root.document.caretPage, root.document.caretMeasure) : Qt.rect(0, 0, 0, 0)
             shown: Qt.rect(list.contentX - noteTechniquesLoader.x, list.contentY - noteTechniquesLoader.y,
                            list.width, list.height)
-            onDraggingChanged: root.activeNoteDrag = dragging ? this : null
+            onDraggingChanged: dragging ? root.beginDrag(this) : root.endDrag(this)
             onMenuRequested: root.openSymbolMenuAtCaret()
         }
     }

@@ -32,6 +32,8 @@ Rectangle {
     property var mix: ({})
     property var inserts: []
     property real gain: 0
+    /// What the hand does to this channel's mix (ChannelMix).
+    readonly property alias hand: channelMix
 
     objectName: "consoleChannel" + channel
     color: Qt.tint(track ? Theme.bar : Theme.surface, Qt.alpha(hue, selected ? 0.13 : linked ? 0.09 : 0.035))
@@ -46,7 +48,7 @@ Rectangle {
         if (track)
             mix = desk.backend.channelMix(channel);
         else
-            gain = desk.backend.returnGain(channel);
+            gain = channelMix.returnGain(channel);
     }
     function revealInsert(item: Item) {
         Qt.callLater(() => {
@@ -54,9 +56,18 @@ Rectangle {
                 rack.contentY = Math.max(0, Math.min(item.y, rack.contentHeight - rack.height));
         });
     }
+    // Written into the automation while it is armed, kept in the mix otherwise.
     function change(field: string, value: real) {
-        if (!desk.writeControl(channel, field, value, true))
-            desk.backend.mix(channel, desk.linked, field, value);
+        if (desk.writeControl(channel, field, value, true))
+            channelMix.cancel();
+        else
+            channelMix.commit(field, value);
+    }
+    ChannelMix {
+        id: channelMix
+        document: root.desk.editor.document
+        channel: root.channel
+        linked: root.desk.linked
     }
     Component.onCompleted: updateChannel()
     onChannelChanged: {
@@ -264,16 +275,30 @@ Rectangle {
                 ToolTip.delay: Theme.tipDelay
                 ToolTip.text: title
                 onMoved: {
+                    if (stale)
+                        return;
                     if (pressed)
                         root.desk.writeControl(root.channel, modelData, value, false);
                     else
                         root.change(modelData, value);
                 }
                 onPressedChanged: {
-                    if (!pressed)
+                    if (pressed)
+                        return;
+                    if (!stale)
                         root.change(modelData, value);
+                    stale = false;
                 }
                 onMenuRequested: root.desk.automate(root.channel, modelData + "-send")
+                // Held while the strip comes to stand for another channel.
+                property bool stale: false
+                Connections {
+                    target: channelMix
+                    function onRebound() {
+                        send.stale = send.pressed;
+                        amount.editing = false;
+                    }
+                }
                 MixValue {
                     id: amount
                     anchors.right: parent.right

@@ -6,6 +6,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/symbol_colours.hpp>
 
+#include "failure_text.hpp"
 #include "score_common.hpp"
 
 #include <algorithm>
@@ -186,7 +187,7 @@ QVariantMap NoteHandles::drag(int handle, QPointF to, bool apply) {
         try {
             document_->enter(make());
         } catch (const std::exception& error) {
-            document_->refuse(qstring(error.what()));
+            document_->refuse(failureText(error));
         }
     }
     return {{QStringLiteral("label"), label}};

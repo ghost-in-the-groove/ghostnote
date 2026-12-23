@@ -11,6 +11,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include "mix_lane.hpp"
 #include <QStringList>
 #include <QVariantMap>
@@ -180,7 +181,7 @@ bool EffectChainEditor::edit(Make make) {
     try {
         command = make(*document_->editedSong(), *place_);
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     return command && document_->executeEdit(std::move(command));
@@ -346,7 +347,7 @@ bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& ta
             return false;
         }
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     return true;

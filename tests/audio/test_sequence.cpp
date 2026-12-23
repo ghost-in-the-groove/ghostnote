@@ -170,7 +170,7 @@ std::vector<Event> eventsOf(const Sequence& sequence) {
     for (const NoteEvent& event : sequence.events()) {
         result.push_back({.kind = event.kind,
                           .time = event.time,
-                          .key = event.key,
+                          .key = event.note.key,
                           .cents = event.cents,
                           .glide = static_cast<double>(event.glide)});
     }
@@ -528,7 +528,7 @@ TEST_CASE("Sequence: note events for a synthesizer", "[audio][sequence]") {
     REQUIRE(events.size() == 6);
     const auto is = [](const NoteEvent& event, double time, EventKind kind, int key) {
         return event.time > time - kEpsilon && event.time < time + kEpsilon && event.kind == kind &&
-               event.key == key && event.track == 0;
+               event.note.key == key && event.track == 0;
     };
     CHECK(is(events[0], 0.0, EventKind::NoteOn, 60));
     CHECK(is(events[1], 0.5, EventKind::NoteOff, 60)); // struck again
@@ -536,7 +536,7 @@ TEST_CASE("Sequence: note events for a synthesizer", "[audio][sequence]") {
     CHECK(is(events[3], 1.0, EventKind::NoteOn, 64));
     CHECK(is(events[4], 1.5, EventKind::NoteOff, 64));
     CHECK(is(events[5], 2.0, EventKind::NoteOff, 60)); // the whole note ends
-    CHECK(events[0].velocity == sequence.notes()[0].velocity);
+    CHECK(events[0].note.velocity == sequence.notes()[0].velocity);
 
     // One track: its own events are the same, in the same order.
     CHECK(sequence.eventCount() == events.size());
@@ -601,7 +601,7 @@ TEST_CASE("Sequence: accents, marcato and ghost notes play louder or softer by d
     const Sequence sequence(song);
     // mf is 80; one dynamic is 16; the velocity stays within 1..127.
     CHECK(velocities(sequence) == std::vector<int>{96, 112, 48, 127, 64, 1});
-    CHECK(sequence.events().front().velocity == 96);
+    CHECK(sequence.events().front().note.velocity == 96);
 }
 
 TEST_CASE("Sequence: staccato notes sound half their written length",
@@ -886,7 +886,7 @@ TEST_CASE("Sequence: palm mutes, dead notes and harmonics strike the string thei
     std::vector<Touch> struck;
     for (const NoteEvent& event : sequence.events()) {
         if (event.kind == EventKind::NoteOn) {
-            struck.push_back(event.touch);
+            struck.push_back(event.note.touch);
         }
     }
     CHECK(struck == touches(sequence));
@@ -921,19 +921,27 @@ TEST_CASE("Sequence: the performance says how each note is touched, for the MIDI
         bass(BassTechnique::Slap),
     };
     voice(song, 0).push_back(bass(BassTechnique::Pop));
+    voice(song, 0).push_back(bass(BassTechnique::LeftTap));
     const Sequence sequence(song);
     std::vector<Technique> techniques;
     for (const ghostnote::core::PerformedNote& note : sequence.performance()) {
         techniques.push_back(note.touch());
     }
-    CHECK(techniques == std::vector<Technique>{Technique::PalmMute, Technique::Dead,
-                                               Technique::Harmonic, Technique::Dead,
-                                               Technique::Harmonic, Technique::Plain,
-                                               Technique::Tap, Technique::Slap, Technique::Pop});
-    // What playback applies is what the performance says; the bass techniques
-    // are the export's alone.
+    CHECK(techniques ==
+          std::vector<Technique>{Technique::PalmMute, Technique::Dead, Technique::Harmonic,
+                                 Technique::Dead, Technique::Harmonic, Technique::Plain,
+                                 Technique::Tap, Technique::Slap, Technique::Pop, Technique::Tap});
+    // The sounds are told the same as the export: a note tapped with the left
+    // hand is a tap in both.
+    std::vector<Technique> struck;
+    for (const ghostnote::audio::NoteEvent& event : sequence.events()) {
+        if (event.kind == ghostnote::audio::EventKind::NoteOn) {
+            struck.push_back(ghostnote::audio::techniqueOf(event.note));
+        }
+    }
+    CHECK(struck == techniques);
     const auto notes = sequence.notes();
-    REQUIRE(notes.size() == 9);
+    REQUIRE(notes.size() == 10);
     for (std::size_t i = 0; i < 6; ++i) {
         const Touch touch = notes[i].touch;
         CHECK(techniques[i] == (touch == Touch::PalmMute   ? Technique::PalmMute
@@ -941,7 +949,7 @@ TEST_CASE("Sequence: the performance says how each note is touched, for the MIDI
                                 : touch == Touch::Harmonic ? Technique::Harmonic
                                                            : Technique::Plain));
     }
-    for (std::size_t i = 6; i < 9; ++i) {
+    for (std::size_t i = 6; i < notes.size(); ++i) {
         CHECK(notes[i].touch == Touch::Normal);
     }
     STATIC_REQUIRE(sizeof(PlayedNote) == 64);
@@ -1019,7 +1027,7 @@ TEST_CASE("Sequence: hammer-ons and pull-offs sound on the voice of the note bef
         if (event.kind == EventKind::Legato) {
             const auto note = std::ranges::find(sequence.notes(), event.time, &PlayedNote::start);
             REQUIRE(note != sequence.notes().end());
-            CHECK(event.velocity == note->velocity);
+            CHECK(event.note.velocity == note->velocity);
         }
     }
 }
@@ -1116,7 +1124,7 @@ std::vector<Click> clicksOf(const Sequence& sequence) {
     std::vector<Click> result;
     for (const NoteEvent& event : sequence.events()) {
         if (event.track == sequence.metronomeTrack() && event.kind == EventKind::NoteOn) {
-            result.push_back({.time = event.time, .key = event.key});
+            result.push_back({.time = event.time, .key = event.note.key});
         }
     }
     return result;
@@ -1189,7 +1197,7 @@ TEST_CASE("Sequence: the metronome clicks every beat, higher on the first of a m
         if (event.track != clicking.metronomeTrack()) {
             songEvents.push_back(event);
         } else if (event.kind == EventKind::NoteOff) {
-            releases.push_back({.time = event.time, .key = event.key});
+            releases.push_back({.time = event.time, .key = event.note.key});
         }
     }
     CHECK(songEvents == plain.events());
@@ -1572,7 +1580,7 @@ TEST_CASE("Sequence: per-note velocity offset and override apply after dynamics,
     const auto gtrEvents = gtrSeq.events();
     const auto legatoIt = std::ranges::find(gtrEvents, EventKind::Legato, &NoteEvent::kind);
     REQUIRE(legatoIt != gtrEvents.end());
-    CHECK(legatoIt->velocity == 108);
+    CHECK(legatoIt->note.velocity == 108);
 }
 
 TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures and articulations",
@@ -1640,12 +1648,13 @@ TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures 
     // Events reflect shifted starts and ends.
     const auto evs = seq.events();
     const auto onOf = [&](int key) {
-        return std::ranges::find_if(
-            evs, [key](const NoteEvent& e) { return e.kind == EventKind::NoteOn && e.key == key; });
+        return std::ranges::find_if(evs, [key](const NoteEvent& e) {
+            return e.kind == EventKind::NoteOn && e.note.key == key;
+        });
     };
     const auto offOf = [&](int key) {
         return std::ranges::find_if(evs, [key](const NoteEvent& e) {
-            return e.kind == EventKind::NoteOff && e.key == key;
+            return e.kind == EventKind::NoteOff && e.note.key == key;
         });
     };
     REQUIRE(onOf(65) != evs.end());
@@ -1728,9 +1737,9 @@ bool allLetGo(const Sequence& sequence, std::size_t track) {
     std::array<int, 128> sounding{};
     for (const NoteEvent& event : sequence.trackEvents(track)) {
         if (event.kind == EventKind::NoteOn) {
-            ++sounding.at(static_cast<std::size_t>(event.key));
+            ++sounding.at(static_cast<std::size_t>(event.note.key));
         } else if (event.kind == EventKind::NoteOff) {
-            --sounding.at(static_cast<std::size_t>(event.key));
+            --sounding.at(static_cast<std::size_t>(event.note.key));
         }
     }
     return std::ranges::all_of(sounding, [](int count) { return count == 0; });

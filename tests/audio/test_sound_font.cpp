@@ -133,7 +133,7 @@ double pitchAtEnd(const std::vector<float>& out, double seconds) {
 // The pitch of `key` struck with `touch` on a track of `instrument`.
 double pitchOfTouch(const Instrument& instrument, int key, Touch touch) {
     const auto sound = testFont()->sound(instrument, kRate);
-    sound->noteOn(key, 100, touch);
+    sound->noteOn({key, 100, touch});
     return pitchAtEnd(render(*sound, 0.3), 0.2);
 }
 
@@ -170,7 +170,13 @@ TEST_CASE("SoundFont: each instrument plays its General MIDI preset", "[audio][s
     CHECK(font->presetFor(kGuitar).name == "Test Guitar");
     CHECK(font->presetFor(pitched(33)).name == "Test Bass");
     CHECK(font->presetFor(kDrums).name == "Test Kit");
-    CHECK(font->soundName(kGuitar) == "Test Guitar");
+    using ghostnote::audio::SoundReason;
+    CHECK(font->choose(kGuitar).title() == "Test Guitar");
+    CHECK(font->choose(kGuitar).origin == ghostnote::audio::SoundOrigin::SoundFont);
+    CHECK(font->choose(kGuitar).reason == SoundReason::Own);
+    CHECK(font->choose(kDrums).reason == SoundReason::Own);
+    CHECK(font->choose(pitched(27)).title() == "Test Guitar");
+    CHECK(font->choose(pitched(27)).reason == SoundReason::Nearest);
     SECTION("a missing program: the first of its family, else the first program") {
         CHECK(font->presetFor(pitched(27)).name == "Test Guitar"); // guitars are 24-31
         CHECK(font->presetFor(pitched(40)).name == "Test Piano");  // no strings at all
@@ -179,7 +185,7 @@ TEST_CASE("SoundFont: each instrument plays its General MIDI preset", "[audio][s
 
 TEST_CASE("SoundFont: a note sounds at its pitch until released", "[audio][soundfont]") {
     const auto sound = testFont()->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     const std::vector<float> held = render(*sound, 0.3);
     CHECK_THAT(pitchAtEnd(held, 0.2), WithinRel(keyFrequency(57), 0.005));
     CHECK(peakLevel(held) > 0.05f);
@@ -204,7 +210,7 @@ TEST_CASE("SoundFont: touches play the guitar's muted and harmonics presets",
 
 TEST_CASE("SoundFont: glides move the notes of their key", "[audio][soundfont]") {
     const auto sound = testFont()->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     static_cast<void>(render(*sound, 0.05));
     SECTION("at once") {
         sound->glide(57, 200.0, 0.0);
@@ -225,7 +231,7 @@ TEST_CASE("SoundFont: glides move the notes of their key", "[audio][soundfont]")
     SECTION("a new note starts at its key") {
         sound->glide(57, 500.0, 0.0);
         sound->noteOff(57);
-        sound->noteOn(57, 100, Touch::Normal);
+        sound->noteOn({57, 100});
         CHECK_THAT(pitchAtEnd(render(*sound, 0.3), 0.1), WithinRel(keyFrequency(57), 0.005));
     }
 }
@@ -237,7 +243,7 @@ TEST_CASE("SoundFont: the output does not depend on how render() splits it", "[a
     std::vector<float> a(9000, 0.0f);
     std::vector<float> b(9000, 0.0f);
     for (TrackSound* sound : {whole.get(), pieces.get()}) {
-        sound->noteOn(57, 90, Touch::Normal);
+        sound->noteOn({57, 90});
     }
     whole->render(std::span(a).first(3001));
     const std::vector<std::size_t> cuts{0, 1, 38, 102, 2000, 3001};
@@ -246,7 +252,7 @@ TEST_CASE("SoundFont: the output does not depend on how render() splits it", "[a
     }
     for (TrackSound* sound : {whole.get(), pieces.get()}) {
         sound->glide(57, 300.0, 0.05);
-        sound->noteOn(64, 70, Touch::PalmMute);
+        sound->noteOn({64, 70, Touch::PalmMute});
     }
     whole->render(std::span(a).subspan(3001));
     for (std::size_t at = 3001; at < b.size(); at += 777) {
@@ -257,7 +263,7 @@ TEST_CASE("SoundFont: the output does not depend on how render() splits it", "[a
 
 TEST_CASE("SoundFont: drums play the kit and ring on after a note off", "[audio][soundfont]") {
     const auto sound = testFont()->sound(kDrums, kRate);
-    sound->noteOn(38, 100, Touch::Normal);
+    sound->noteOn({38, 100});
     static_cast<void>(render(*sound, 0.05));
     sound->noteOff(38);
     CHECK(peakLevel(render(*sound, 0.3)) > 0.05f);
@@ -293,9 +299,9 @@ TEST_CASE("SoundFont: its sounds play on whatever goes first", "[audio][soundfon
     auto bass = font->sound(pitched(33), kRate);
     auto drums = font->sound(kDrums, 44100.0);
     font.reset();
-    guitar->noteOn(57, 100, Touch::Normal);
-    bass->noteOn(45, 100, Touch::Normal);
-    drums->noteOn(38, 100, Touch::Normal);
+    guitar->noteOn({57, 100});
+    bass->noteOn({45, 100});
+    drums->noteOn({38, 100});
     static_cast<void>(render(*bass, 0.1));
     static_cast<void>(render(*drums, 0.1));
     bass.reset(); // while its note sounds
@@ -308,11 +314,11 @@ TEST_CASE("SoundFont: a sound made after the others went reads its samples again
     const auto font = testFont();
     {
         const auto first = font->sound(kGuitar, kRate);
-        first->noteOn(57, 100, Touch::Normal);
+        first->noteOn({57, 100});
         static_cast<void>(render(*first, 0.05));
     } // the last sound of the samples lets them go
     const auto again = font->sound(pitched(33), kRate);
-    again->noteOn(45, 100, Touch::Normal);
+    again->noteOn({45, 100});
     CHECK_THAT(pitchAtEnd(render(*again, 0.3), 0.2), WithinRel(keyFrequency(45), 0.005));
 }
 
@@ -330,7 +336,7 @@ TEST_CASE("SoundFont: without its file, a sound plays on the built-in synthesize
     const auto sound = font->sound(kGuitar, kRate);
     const auto builtin = builtinBank()->sound(kGuitar, kRate);
     for (TrackSound* each : {sound.get(), builtin.get()}) {
-        each->noteOn(57, 100, Touch::Normal);
+        each->noteOn({57, 100});
     }
     const std::vector<float> played = render(*sound, 0.2);
     CHECK(peakLevel(played) > 0.01f);
@@ -379,8 +385,8 @@ TEST_CASE("SoundFont: a sound gives two channels that add up to its mono frames"
     const auto mono = font->sound(kGuitar, kRate);
     const auto stereo = font->sound(kGuitar, kRate);
     CHECK(stereo->stereo());
-    mono->noteOn(57, 100, Touch::Normal);
-    stereo->noteOn(57, 100, Touch::Normal);
+    mono->noteOn({57, 100});
+    stereo->noteOn({57, 100});
     const std::vector<float> expected = render(*mono, 0.2);
     std::vector<float> left(expected.size(), 0.0f);
     std::vector<float> right(expected.size(), 0.0f);
@@ -409,7 +415,7 @@ TEST_CASE("SoundFont: a preset panned to one side plays there, through the track
     const auto font = *opened;
     {
         const auto sound = font->sound(kGuitar, kRate);
-        sound->noteOn(57, 100, Touch::Normal);
+        sound->noteOn({57, 100});
         std::vector<float> left(frames(0.2), 0.0f);
         std::vector<float> right(left.size(), 0.0f);
         sound->renderStereo(left, right);
@@ -553,7 +559,7 @@ TEST_CASE("SoundFont: SF3 loads Ogg Vorbis samples and refuses other formats",
         REQUIRE(opened.has_value());
         const auto sound = (*opened)->sound(kGuitar, kRate);
         CHECK(sound->stereo());
-        sound->noteOn(57, 100, Touch::Normal);
+        sound->noteOn({57, 100});
         CHECK_THAT(pitchAtEnd(render(*sound, 0.3), 0.2), WithinRel(keyFrequency(57), 0.005));
     }
 
@@ -570,7 +576,7 @@ TEST_CASE("SoundFont: SF3 loads Ogg Vorbis samples and refuses other formats",
         CHECK_FALSE(sound->stereo());
         const auto builtin = builtinBank()->sound(kGuitar, kRate);
         for (TrackSound* each : {sound.get(), builtin.get()}) {
-            each->noteOn(57, 100, Touch::Normal);
+            each->noteOn({57, 100});
         }
         const std::vector<float> played = render(*sound, 0.2);
         CHECK(peakLevel(played) > 0.01f);

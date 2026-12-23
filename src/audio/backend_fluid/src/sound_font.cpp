@@ -141,7 +141,7 @@ struct ChannelRange {
 /// track's presets, from the SoundFont's shared copy. Each note takes a
 /// channel of its own, the one held least recently, so a glide bends only the
 /// notes of its key.
-class FluidSound final : public TrackSound {
+class FluidSound final : public InstrumentSound {
 public:
     FluidSound(std::shared_ptr<detail::LoadedSoundFont> font, OwnedSynth synth, double sampleRate,
                bool drums, std::array<ChannelRange, kGroups> groups) noexcept
@@ -210,7 +210,8 @@ public:
             }
         }
     }
-    void noteOn(int key, int velocity, Touch touch) noexcept override {
+    void noteOn(NoteStrike note) noexcept override {
+        int key = note.key;
         int c = 0;
         if (drums_) {
             const auto hit = core::drumSound(key);
@@ -227,7 +228,7 @@ public:
             }
             key = hit.output;
         } else {
-            c = pick(rangeFor(touch));
+            c = pick(rangeFor(note.touch));
         }
         Channel& channel = channels_[static_cast<std::size_t>(c)];
         if (channel.cents != 0.0) {
@@ -235,7 +236,8 @@ public:
         }
         channel.length = 0;
         // A dead note is the muted preset struck lightly.
-        const int struck = touch == Touch::Dead ? std::max(1, velocity * 2 / 3) : velocity;
+        const int struck =
+            note.touch == Touch::Dead ? std::max(1, note.velocity * 2 / 3) : note.velocity;
         fluid_synth_noteon(synth_.get(), c, core::clampMidi(key), core::clampVelocity(struck));
         channel.key = key;
         channel.struck = ++struck_;
@@ -501,12 +503,21 @@ const SoundFontPreset& SoundFont::presetFor(const core::Instrument& instrument) 
     return first != presets_.end() ? *first : presets_.front();
 }
 
-std::string SoundFont::soundName(const core::Instrument& instrument) const {
-    return presetFor(instrument).name;
+SoundChoice SoundFont::choose(const core::Instrument& instrument) const {
+    const SoundFontPreset& preset = presetFor(instrument);
+    const bool percussion = instrument.kind == core::InstrumentKind::Percussion;
+    const bool own = (preset.bank == kDrumBank) == percussion &&
+                     (preset.program == core::clampMidi(instrument.midiProgram) ||
+                      (percussion && preset.program == 0));
+    return {.name = preset.name,
+            .origin = SoundOrigin::SoundFont,
+            .reason = own ? SoundReason::Own : SoundReason::Nearest,
+            .library = files::utf8(path_.stem()),
+            .sources = {this}};
 }
 
-std::unique_ptr<TrackSound> SoundFont::sound(const core::Instrument& instrument,
-                                             double sampleRate) const {
+std::unique_ptr<TrackSound> SoundFont::make(const core::Instrument& instrument, double sampleRate,
+                                            bool /*driven*/) const {
     const bool drums = instrument.kind == core::InstrumentKind::Percussion;
     const bool guitar =
         !drums && instrument.midiProgram >= kFirstGuitar && instrument.midiProgram <= kLastGuitar;

@@ -261,7 +261,8 @@ Item {
         width: Math.min(parent.width - 20, noticeRow.implicitWidth + 16)
         height: Theme.toolSmall
         radius: Theme.radiusSmall
-        color: Theme.accentWash
+        // Opaque: the free view's stage under it is dark in every theme.
+        color: Qt.tint(Theme.surface, Theme.accentWash)
         Accessible.role: Accessible.StaticText
         Accessible.name: root.editor.notice
 

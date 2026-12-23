@@ -35,7 +35,7 @@ Item {
     readonly property int cardRoom: height - 10 - 12 - labelHeight
     /// The card with its macros: four knobs along it and a row under them.
     readonly property int faceWidth: 232
-    readonly property int faceHeight: 128
+    readonly property int faceHeight: 132
     /// The cards grow into their faces (ADR-0413) while the strip is tall
     /// enough, however many they are: the strip scrolls. Not while a full view
     /// is open, which shows the macros itself.

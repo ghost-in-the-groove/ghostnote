@@ -10,6 +10,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "channel_mix.hpp"
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
@@ -265,15 +266,18 @@ TEST_CASE("Track card: sends show once there are some and are one undo step",
     CHECK(rig.card.reverbSend() == 0.0);
     CHECK_FALSE(rig.card.shows());
     const QString before = rig.score.undoName();
-    rig.card.setSend(QStringLiteral("reverb"), 0.35);
+    ghostnote::app::ChannelMix send;
+    send.setDocument(&rig.score);
+    send.setChannel(0);
+    send.commit(QStringLiteral("reverb"), 0.35);
     CHECK(rig.card.reverbSend() == Approx(0.35));
     CHECK(rig.card.delaySend() == 0.0);
     CHECK(rig.card.shows());
     CHECK(rig.score.undoName() != before);
     CHECK(rig.score.song()->track(0).sends().reverb == Approx(0.35));
-    rig.card.setSend(QStringLiteral("delay"), 2.0); // held to 1
+    send.commit(QStringLiteral("delay"), 2.0); // held to 1
     CHECK(rig.card.delaySend() == Approx(1.0));
-    rig.card.setSend(QStringLiteral("chorus"), 0.5); // no such bus
+    send.commit(QStringLiteral("chorus"), 0.5); // no such bus
     CHECK(rig.score.song()->track(0).sends().reverb == Approx(0.35));
     rig.score.undo();
     CHECK(rig.card.delaySend() == 0.0);

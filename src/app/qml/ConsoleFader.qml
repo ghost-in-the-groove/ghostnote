@@ -11,18 +11,18 @@ Item {
     readonly property int channel: strip.channel
     readonly property bool bus: channel === -1 || channel === -2
     readonly property var audio: desk.meters ? desk.meters.transport : null
-    // The audio engine squares fader positions, with unity at 80% on
-    // tracks and at 100% on master. Utility gain is already in dB.
-    readonly property real unity: channel === -3 ? 1 : 0.8
-    readonly property real level: bus ? (strip.gain + 48) / 72 : channel === -3
-                                  ? audio?.masterVolume ?? 1 : strip.mix.volume ?? unity
-    readonly property real db: bus ? slider.value * 72 - 48 : slider.value > 0 ? 40 * Math.log10(slider.value / unity) : -Infinity
+    readonly property ChannelMix hand: strip.hand
+    /// Where the fader reads 0 dB.
+    readonly property real unity: hand.position(channel, 0)
+    readonly property real level: bus ? hand.position(channel, strip.gain) : channel === -3
+                                  ? audio?.masterVolume ?? unity : strip.mix.volume ?? unity
+    readonly property real db: hand.decibels(channel, slider.value)
     readonly property bool horizontal: strip.tiny || height < 55
     readonly property int inset: strip.tiny && channel >= 0 ? 37 : 0
 
     function commit(v: real) {
         if (bus)
-            desk.backend.setReturnGain(channel, v * 72 - 48);
+            hand.commit("gain", hand.decibels(channel, v));
         else if (channel === -3 && audio)
             audio.masterVolume = v;
         else
@@ -50,21 +50,46 @@ Item {
             restoreMode: Binding.RestoreNone
         }
         property real pending: -1
+        // Held after a double tap set 0 dB, or while the strip came to stand
+        // for another channel: letting go keeps nothing.
+        property bool stale: false
         onMoved: {
+            if (stale)
+                return;
             if (!pressed || root.channel === -3) {
                 root.commit(value);
             } else {
                 pending = value;
                 if (root.channel >= 0) {
-                    root.desk.editor.document.previewTrackMix(root.channel, value, root.strip.mix.pan);
+                    root.hand.preview("volume", value);
                     root.desk.writeControl(root.channel, "volume", value, false);
                 }
             }
         }
         onPressedChanged: {
-            if (!pressed && pending >= 0) {
+            if (pressed) {
+                stale = false;
+            } else if (pending >= 0) {
                 root.commit(pending);
                 pending = -1;
+            }
+        }
+        Connections {
+            target: root.hand
+            function onRebound() {
+                slider.stale = slider.pressed;
+                slider.pending = -1;
+                input.visible = false;
+            }
+        }
+        TapHandler {
+            onDoubleTapped: {
+                slider.stale = slider.pressed;
+                slider.pending = -1;
+                if (root.bus)
+                    root.hand.commit("gain", 0);
+                else
+                    root.commit(root.unity);
             }
         }
         background: Item {
@@ -93,8 +118,7 @@ Item {
                     : root.channel === -3 ? [0, -6, -12, -24, -48] : [3, 0, -6, -12, -24, -48]
                 PlainLabel {
                     required property int modelData
-                    readonly property real level: root.bus ? (modelData + 48) / 72
-                        : root.unity * Math.pow(10, modelData / 40)
+                    readonly property real level: root.hand.position(root.channel, modelData)
                     x: slider.rail + 8
                     width: slider.width - x
                     height: 12
@@ -215,8 +239,12 @@ Item {
                     return;
                 const d = Number(text.replace(",", "."));
                 visible = false;
-                if (text.trim().length && isFinite(d))
-                    root.commit(root.bus ? (d + 48) / 72 : d <= -96 ? 0 : Math.min(1, root.unity * Math.pow(10, d / 40)));
+                if (!text.trim().length || !isFinite(d))
+                    return;
+                if (root.bus)
+                    root.hand.commit("gain", d);
+                else
+                    root.commit(root.hand.position(root.channel, d));
             }
         }
     }

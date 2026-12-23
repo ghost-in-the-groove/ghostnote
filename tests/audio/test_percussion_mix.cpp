@@ -18,9 +18,9 @@ TEST_CASE("Percussion: drum group pan and mute affect the rendered channels",
                                       .kit = core::SharedOptional<core::DrumKit>(kit)};
     auto sound = audio::builtinBank()->sound(instrument, 44100);
     REQUIRE(sound->stereo());
-    sound->noteOn(38, 100, audio::Touch::Normal);
+    sound->noteOn({38, 100});
     CHECK(sound->activeVoices() == 0);
-    sound->noteOn(36, 100, audio::Touch::Normal);
+    sound->noteOn({36, 100});
     std::array<float, 256> left{}, right{};
     sound->renderStereo(left, right);
     CHECK(std::ranges::all_of(left, [](float x) { return x == 0.0f; }));
@@ -43,7 +43,7 @@ TEST_CASE("Percussion: a closed or pedal hi-hat stops the open one on the built-
     const auto ringing = [&](std::initializer_list<int> strokes) {
         auto sound = audio::builtinBank()->sound(instrument, 44100);
         for (const int id : strokes) {
-            sound->noteOn(id, 100, audio::Touch::Normal);
+            sound->noteOn({id, 100});
         }
         std::array<float, 256> left{}, right{};
         for (int block = 0; block < 50; ++block) { // 0.29 s

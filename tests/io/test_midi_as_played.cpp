@@ -162,10 +162,10 @@ std::size_t checkAgainstPlayback(const Song& song, const char* what) {
         for (const auto& event : sequence.trackEvents(t)) {
             if (event.kind == EventKind::NoteOn || event.kind == EventKind::NoteOff) {
                 const bool on = event.kind == EventKind::NoteOn;
-                played[{on, event.key}].push_back({.on = on,
-                                                   .key = event.key,
-                                                   .velocity = on ? event.velocity : 0,
-                                                   .seconds = event.time});
+                played[{on, event.note.key}].push_back({.on = on,
+                                                        .key = event.note.key,
+                                                        .velocity = on ? event.note.velocity : 0,
+                                                        .seconds = event.time});
             }
         }
         const auto earlier = [](const HeardNote& a, const HeardNote& b) {

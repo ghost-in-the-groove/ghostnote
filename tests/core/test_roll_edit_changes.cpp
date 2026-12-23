@@ -134,7 +134,7 @@ TEST_CASE("Roll edit changes: setRollNoteTiming and caret timing/velocity skip n
     CHECK(doc.lastChanges() == Changes{.notation = false, .sound = true});
     CHECK(noteAt(doc.song(), 0, 2).effects.timing == shifted);
 
-    // Caret-based setNoteVelocity / setNoteTiming go through editChains too.
+    // So do the same edits at the caret.
     const Caret caret{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .string = 3};
     Entry caretVel =
         setNoteVelocity(doc.song(), caret, NoteVelocity{.mode = VelocityMode::Value, .value = 95});

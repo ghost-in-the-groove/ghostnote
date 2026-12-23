@@ -43,7 +43,7 @@ that ground and the chat:
   warnings, syllables dropped), and **some steps open a file the step
   names**: a tool that runs steps would open any file an agent names.
 - **Nothing applies many steps to the open song as one edit at the price of
-  typing.** `ScoreDocument::executeSongBatch()` replaces measures of staves
+  typing.** `core::replaceMeasures()` replaces measures of staves
   both songs have, nothing else; `core::ReplaceSong` says that every track
   and measure moved, so the layout starts again. No call joins undo steps
   already made, and a turn of the chat may edit in several calls.

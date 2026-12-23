@@ -8,6 +8,7 @@
 
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/preset_file.hpp>
+#include <ghostnote/io/result.hpp>
 
 #include <cstddef>
 #include <expected>
@@ -54,6 +55,8 @@ struct FolderPreset {
     std::string problem{};
     /// It could not be read at all.
     bool unreadable = false;
+    /// What kind of problem keeps an unreadable one from being read.
+    FormatProblem kind = FormatProblem::Damaged;
 };
 
 /// The preset files in `folder` (names ending in .ghostpreset, ASCII case

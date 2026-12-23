@@ -15,10 +15,16 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 
 namespace ghostnote::app {
+
+/// The names and descriptions of core's built-in templates, their tracks and
+/// their sections, listed for translation: the window shows a built-in and
+/// makes a song from it in its own language.
+[[nodiscard]] std::span<const char* const> builtInTemplateWords();
 
 /// Exposes shipped built-in templates beside editable personal templates with
 /// ensemble, key, time, tempo, section and inclusion-flag previews, atomic

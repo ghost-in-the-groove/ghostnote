@@ -1702,6 +1702,18 @@ exit = 1
 stderr = 'refused: out-of-range'
 
 [[case]]
+name = 'edit_piano_roll_does_not_shorten_a_note_it_moves'
+run = 'edit "add-track piano" "append-measures 1" "roll-add 0 0 1/2 60 2" "roll-move 0 0 1 0 0 3/4 60"'
+exit = 1
+stderr = 'refused: no-room'
+
+[[case]]
+name = 'edit_piano_roll_rejects_another_note_in_the_way'
+run = 'edit "add-track piano" "append-measures 1" "roll-add 0 0 0 60 4" "roll-add 0 0 1/2 62 2" "roll-move 0 0 0 0 0 1/2 60"'
+exit = 1
+stderr = 'refused: occupied'
+
+[[case]]
 name = 'edit_piano_roll_rejects_missing_note'
 run = 'edit "add-track piano" "append-measures 1" "roll-remove 0 0 0 0"'
 exit = 1

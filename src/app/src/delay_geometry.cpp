@@ -107,8 +107,12 @@ std::size_t appendRepeatTicks(std::vector<ArcVertex>& out,
         }
         const double centre = axes.x(repeat.seconds);
         const double y = axes.y(level);
-        put(out, centre - half, y, 1.0f);
-        put(out, centre + half, y, 1.0f);
+        put(out, centre - half, y - 1.0, 1.0f);
+        put(out, centre - half, y + 1.0, 1.0f);
+        put(out, centre + half, y - 1.0, 1.0f);
+        put(out, centre + half, y - 1.0, 1.0f);
+        put(out, centre - half, y + 1.0, 1.0f);
+        put(out, centre + half, y + 1.0, 1.0f);
     }
     return out.size() - start;
 }

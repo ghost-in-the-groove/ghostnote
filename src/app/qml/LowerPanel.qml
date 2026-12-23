@@ -63,6 +63,10 @@ Rectangle {
     signal masterPositionChosen(string position)
     signal tracksRowHeightChosen(int height)
     signal tabRequested(string tab)
+    /// The tracks list asks for a track's lane of `parameter` under the piano roll.
+    signal mixLaneRequested(int track, string parameter)
+    /// The tracks list asks for a track's effects.
+    signal effectsRequested(int track)
     /// The window button asks for the tab in a window of its own.
     signal detachRequested
     /// A tab's menu was asked for (right click): where it docks, its window.
@@ -1632,7 +1636,9 @@ Rectangle {
                 fitWidth();
             }
 
-            Repeater {
+            // Not a Repeater: it stacks a new row after one the menu has
+            // already moved into its list.
+            Instantiator {
                 model: root.lanes
 
                 delegate: AppMenuItem {
@@ -1649,6 +1655,8 @@ Rectangle {
                     marked: !shown && hasPoints
                     onTriggered: root.lanes.show(lane, !shown)
                 }
+                onObjectAdded: (index, object) => lanesMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => lanesMenu.removeItem(object)
             }
             AppMenuSeparator {}
             AppMenu {
@@ -1917,21 +1925,8 @@ Rectangle {
             meters: root.meters
             onSeekRequested: seconds => root.seekRequested(seconds)
             document: root.document
-            onMixLaneRequested: (track, parameter) => {
-                if (root.document)
-                    root.document.setCaretTrack(track);
-                if (root.lanes)
-                    root.lanes.show(parameter, true);
-                root.tabRequested("piano-roll");
-            }
-            onEffectsRequested: track => {
-                root.document.focusTrack(track);
-                if (root.effects) {
-                    root.effects.openId = 0;
-                    root.effects.chain = "track";
-                }
-                root.tabRequested("effects");
-            }
+            onMixLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter)
+            onEffectsRequested: track => root.effectsRequested(track)
             onTuningRequested: track => root.tuningRequested(track)
             onAddTrackRequested: root.addTrackRequested()
         }
@@ -2235,7 +2230,8 @@ Rectangle {
 
                             // A lane with values at its top and bottom, tall
                             // enough to name them beside the drawing: Hide then
-                            // stands under the name, out of their way.
+                            // stands at the top left and the name under it,
+                            // between the two, with the header's width.
                             readonly property bool scaled: (laneRow.kind === "dynamics"
                                                             || ((laneRow.kind === "mix"
                                                                  || laneRow.kind === "effect")
@@ -2245,6 +2241,7 @@ Rectangle {
                             readonly property real scaleRoom: !scaled ? 0
                                 : laneRow.kind === "dynamics" ? fffName.implicitWidth + 12
                                 : Math.max(maxName.implicitWidth, minName.implicitWidth) + 12
+                            readonly property bool twoLines: scaled && height >= Theme.scaled(62)
 
                             width: Theme.laneHeader
                             height: laneRow.kind === "notes" ? 26 : parent.height
@@ -2257,23 +2254,37 @@ Rectangle {
                                                : recordingOptionsButton.visible
                                                  && parent.height < 48
                                                  ? recordingOptionsButton.left : hideButton.left
-                                anchors.rightMargin: laneNames.scaled ? laneNames.scaleRoom
+                                // Only the dynamics' own names reach
+                                // the middle of a lane.
+                                anchors.rightMargin: laneNames.scaled
+                                                     ? (laneRow.kind === "dynamics"
+                                                        ? laneNames.scaleRoom : 8)
                                                      : recordingOptionsButton.visible
                                                        && parent.height < 48 ? 2 : 0
-                                y: laneRow.kind === "notes" ? 5 : 8
+                                y: laneRow.kind === "notes" ? 5 : laneNames.scaled ? 16 : 8
                                 text: laneRow.name
+                                wrapMode: laneNames.twoLines ? Text.WordWrap : Text.NoWrap
+                                maximumLineCount: laneNames.twoLines ? 2 : 1
+                                lineHeight: 0.95
                                 elide: Text.ElideRight
                                 font.pixelSize: Theme.fontSmall
                                 color: Theme.inkSoft
+
+                                HoverHandler {
+                                    id: laneNameHover
+                                }
+                                ToolTip.visible: laneNameHover.hovered && truncated
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: laneRow.name
                             }
                             IconButton {
                                 id: hideButton
 
-                                x: laneNames.scaled ? 10 : parent.width - width - 4
-                                y: laneRow.kind === "notes" ? 1 : laneNames.scaled ? 26 : 4
+                                x: laneNames.scaled ? 8 : parent.width - width - 4
+                                y: laneRow.kind === "notes" ? 1 : laneNames.scaled ? 0 : 4
                                 implicitWidth: Theme.toolSmall
-                                implicitHeight: 24
-                                padding: 4
+                                implicitHeight: laneNames.scaled ? 16 : 24
+                                padding: laneNames.scaled ? 1 : 4
                                 iconPath: laneRow.removable && laneRow.hasPoints
                                           ? Icons.minus : Icons.close
                                 tip: laneRow.removable && !laneRow.hasPoints

@@ -973,10 +973,16 @@ TEST_CASE("Edit steps: a word the step does not take is refused, not ignored", "
 
     CHECK_THROWS_MATCHES(runStep(run.doc, "remove-track 1 2", run.state), StepSyntaxError,
                          Message("remove-track: unexpected 2"));
+    // The word too many is the one named, not one that was right.
+    CHECK_THROWS_MATCHES(runStep(run.doc, "barline 0 double single", run.state), StepSyntaxError,
+                         Message("barline: unexpected single"));
+    CHECK_THROWS_MATCHES(runStep(run.doc, "tempo 120 beat 4 8", run.state), StepSyntaxError,
+                         Message("tempo: unexpected 8"));
     for (const std::string_view step :
          {"append-measures 1 3", "append-measures 1 nan", "time 0 3/4 zzz", "rest 0 0 4 banana",
           "fill 0 0 0", "caret 0 0 0 1 1", "right 2", "delete 1", "harmonic natural 12",
-          "grace flam 8", "undo 2", "save now"}) {
+          "grace flam 8", "grace 2 32 on 1", "grace 2 8 16", "grace 2 on on", "undo 2",
+          "save now"}) {
         CAPTURE(step);
         CHECK(failureOf(run, step) == Failure::Syntax);
     }

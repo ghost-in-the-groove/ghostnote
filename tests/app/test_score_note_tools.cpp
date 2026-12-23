@@ -8,6 +8,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <vector>
 
 namespace {
@@ -104,9 +105,12 @@ TEST_CASE("app.alt dragging empty space inserts a copy before the destination") 
     const int count = document.measureCount();
     const auto source = document.measureBox(0, 0).center();
     const auto destination = document.measureBox(0, 1).center();
-    tools.copyMeasure(&document, 0, source, source);
+    CHECK(tools.copyMeasure(&document, 0, source, source, true).isEmpty());
     REQUIRE(document.measureCount() == count);
-    tools.copyMeasure(&document, 0, source, destination);
+    const auto plan = tools.copyMeasure(&document, 0, source, destination, false);
+    CHECK_FALSE(plan.value(QStringLiteral("label")).toString().isEmpty());
+    REQUIRE(document.measureCount() == count);
+    CHECK(tools.copyMeasure(&document, 0, source, destination, true) == plan);
     REQUIRE(document.measureCount() == count + 1);
     const auto& staff = document.editedSong()->track(0).staff(0);
     REQUIRE(staff.measure(1).voices[0].beats == staff.measure(0).voices[0].beats);
@@ -215,6 +219,51 @@ TEST_CASE("app.score horizontal drag may land on the beats the note leaves") {
     CHECK(beats()[0].notes.front().pitch.midiNumber() == 64);
 }
 
+TEST_CASE("app.dragging a note of the selection takes all of it, as the preview says") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setMeasureCount(2);
+    doc.setView(app::ScoreDocument::View::Standard);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
+    waitForPage(doc);
+    const auto keys = [&](std::size_t measure) {
+        std::vector<int> found;
+        for (const auto& beat :
+             doc.editedSong()->track(0).staff(0).measure(measure).voices[0].beats) {
+            for (const auto& note : beat.notes) {
+                found.push_back(note.pitch.midiNumber());
+            }
+        }
+        return found;
+    };
+    const auto notes = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE(notes.size() == 2);
+    doc.setRollSelection({notes[0].ref, notes[1].ref});
+    const QPointF first(notes[0].centre.x, notes[0].centre.y);
+    const QPointF up = first - QPointF(0, notes[0].space * 2);
+    CHECK(tools.drag(&doc, 0, first, up, true, false).value(QStringLiteral("key")).toInt() == 66);
+    CHECK(keys(0) == std::vector{64, 67});
+    tools.drag(&doc, 0, first, up, true, true);
+    CHECK(keys(0) == std::vector{66, 69});
+    CHECK(doc.rollSelectionCount() == 2);
+    doc.undo();
+    CHECK(keys(0) == std::vector{64, 67});
+
+    // Copied to the next measure, the copies are what is selected.
+    waitForPage(doc);
+    const auto to = doc.measureBox(0, 1).center();
+    doc.setRollSelection({notes[0].ref, notes[1].ref});
+    tools.drag(&doc, 0, first, to, false, true, true);
+    CHECK(keys(0) == std::vector{64, 67});
+    CHECK(keys(1) == std::vector{64, 67});
+    REQUIRE(doc.rollSelectionCount() == 2);
+    CHECK(doc.rollSelection().front().measure == 1);
+    CHECK(doc.undoName() == app::ScoreDocument::tr("Copy notes"));
+}
+
 TEST_CASE("app.score copying a range inserts all its measures in one step") {
     using namespace ghostnote;
     app::ScoreDocument doc;
@@ -228,11 +277,22 @@ TEST_CASE("app.score copying a range inserts all its measures in one step") {
     waitForPage(doc);
     const auto& song = *doc.editedSong();
     const auto before = song.track(0).staff(0).measure(0);
-    const auto copy = core::copyRollNotes(song, {0, 0, 0, 0, 0, 0}, 2, core::Fraction{}, true);
-    REQUIRE(copy.command != nullptr);
     doc.caretToMeasure(0);
     doc.extendSelection(1);
-    tools.copyRange(&doc, 1, 3);
+    // Over the measures it copies it says it cannot, before and as it is dropped.
+    QStringList refused;
+    QObject::connect(&doc, &app::ScoreDocument::editFailed,
+                     [&refused](const QString& why) { refused.append(why); });
+    const auto over = tools.copyRange(&doc, 0, 1, false);
+    CHECK(over.value(QStringLiteral("invalid")).toBool());
+    CHECK(refused.isEmpty());
+    CHECK(tools.copyRange(&doc, 0, 1, true) == over);
+    CHECK(refused == QStringList{over.value(QStringLiteral("label")).toString()});
+    CHECK(doc.measureCount() == 4);
+
+    CHECK_FALSE(tools.copyRange(&doc, 1, 3, false).contains(QStringLiteral("invalid")));
+    CHECK(doc.measureCount() == 4);
+    tools.copyRange(&doc, 1, 3, true);
     CHECK(doc.measureCount() == 6);
     CHECK(doc.editedSong()->track(0).staff(0).measure(3).voices == before.voices);
     doc.undo();

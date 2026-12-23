@@ -6,6 +6,7 @@
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
+#include "failure_text.hpp"
 #include "recording_lane_item.hpp"
 #include "score_common.hpp"
 #include "score_document.hpp"
@@ -215,17 +216,22 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
         const auto info = io::importGpRecordingFile(*source);
         if (!info || !*info || (*info)->embeddedAudioBytes.empty()) {
             result.errorDetail =
-                info ? "The Guitar Pro file has no embedded recording" : info.error().message;
+                (info ? RecordingController::tr("The Guitar Pro file has no embedded recording")
+                      : failureText(info.error()))
+                    .toStdString();
             return result;
         }
         tempDir = std::make_shared<QTemporaryDir>();
         if (!tempDir->isValid()) {
-            result.errorDetail = "Could not create temporary directory for Guitar Pro recording";
+            result.errorDetail =
+                RecordingController::tr(
+                    "Could not create temporary directory for Guitar Pro recording")
+                    .toStdString();
             return result;
         }
         auto written = io::writeGpRecordingAudioFile(**info, pathFromQString(tempDir->path()));
         if (!written) {
-            result.errorDetail = written.error().message;
+            result.errorDetail = failureText(written.error()).toStdString();
             return result;
         }
         embeddedAudioPath = std::move(*written);
@@ -245,7 +251,9 @@ RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
         return result;
     }
     if (archive && hasNonZeroSha(expectedSha256) && *sha != expectedSha256) {
-        result.errorDetail = "The embedded recording in the Guitar Pro file has changed";
+        result.errorDetail =
+            RecordingController::tr("The embedded recording in the Guitar Pro file has changed")
+                .toStdString();
         return result;
     }
     result.sha256 = *sha;
@@ -363,7 +371,7 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
     }
     if (!imported) {
         result.ok = false;
-        result.errorDetail = imported.error().message;
+        result.errorDetail = failureText(imported.error()).toStdString();
         return result;
     }
     if (!*imported || !(*imported)->enabled) {
@@ -385,7 +393,10 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
         auto tempDir = std::make_shared<QTemporaryDir>();
         if (!tempDir->isValid()) {
             result.ok = false;
-            result.errorDetail = "Could not create temporary directory for Guitar Pro recording";
+            result.errorDetail =
+                RecordingController::tr(
+                    "Could not create temporary directory for Guitar Pro recording")
+                    .toStdString();
             return result;
         }
         const std::expected<std::filesystem::path, io::FormatError> written =
@@ -396,7 +407,7 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
         }
         if (!written) {
             result.ok = false;
-            result.errorDetail = written.error().message;
+            result.errorDetail = failureText(written.error()).toStdString();
             return result;
         }
         settings.path = files::utf8(gpPath);

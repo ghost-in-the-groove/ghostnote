@@ -7,6 +7,7 @@
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "failure_text.hpp"
 #include "panel_sample.hpp"
 #include "score_common.hpp"
 #include <QLocale>
@@ -527,7 +528,7 @@ void SymbolPanel::enter(
     try {
         document_->enter(make(*song(), document_->session().caret()));
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        document_->refuse(failureText(error));
     }
 }
 

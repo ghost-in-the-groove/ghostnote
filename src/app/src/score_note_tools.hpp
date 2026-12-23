@@ -16,8 +16,15 @@ public:
     Q_INVOKABLE bool hit(ScoreDocument* document, int page, QPointF point) const;
     Q_INVOKABLE void marquee(ScoreDocument* document, int page, QRectF area, bool extend) const;
     Q_INVOKABLE QVariantList boxes(ScoreDocument* document, int page) const;
-    Q_INVOKABLE void copyRange(ScoreDocument* document, int source, int destination) const;
-    Q_INVOKABLE void copyMeasure(ScoreDocument* document, int page, QPointF from, QPointF to) const;
+    /// Copies measure `source`, or the measures selected when it is one of
+    /// them, before measure `destination`, as one undo step when `apply`. What
+    /// it does or would do, to show as it is dragged: "label", and "invalid"
+    /// when it cannot; nothing for a measure over itself.
+    Q_INVOKABLE QVariantMap copyRange(ScoreDocument* document, int source, int destination,
+                                      bool apply) const;
+    /// copyRange() of the measures under `from` and `to`.
+    Q_INVOKABLE QVariantMap copyMeasure(ScoreDocument* document, int page, QPointF from, QPointF to,
+                                        bool apply) const;
     Q_INVOKABLE QVariantMap drag(ScoreDocument* document, int page, QPointF from, QPointF to,
                                  bool vertical, bool apply, bool copy = false,
                                  bool chord = false) const;

@@ -4,15 +4,36 @@
 
 #include <ghostnote/core/song.hpp>
 
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::io {
+
+/// The kind of problem a file that could not be read has, so that a window can
+/// say it in its own words.
+enum class FormatProblem : std::uint8_t {
+    /// Its content is not what the format asks for.
+    Damaged,
+    /// The file could not be opened or read.
+    Unreadable,
+    /// No reader takes its kind of file.
+    UnknownType,
+    /// A newer Ghostnote wrote it, in a format this one does not read.
+    Newer,
+    /// A text with no block of tablature.
+    NoTablature,
+};
 
 /// Why a file could not be read. The message says where the problem is when
 /// the format allows it (a JSON path, a byte offset).
 struct FormatError {
     std::string message;
+    FormatProblem problem = FormatProblem::Damaged;
+
+    FormatError(std::string words, FormatProblem kind = FormatProblem::Damaged)
+        : message(std::move(words)), problem(kind) {}
 };
 
 /// A song read from a foreign format, with what could not be represented.

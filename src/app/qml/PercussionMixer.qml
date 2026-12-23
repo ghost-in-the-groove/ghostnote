@@ -9,7 +9,9 @@ ListView {
 
     required property PercussionEditor editor
     required property bool playing
-    model: editor.groups
+    // By number, so that a level that changes keeps its row, and the keyboard
+    // on the fader that changed it.
+    model: editor.groups.length
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
@@ -22,12 +24,16 @@ ListView {
 
     delegate: Item {
         id: row
-        required property var modelData
+        required property int index
+        readonly property var group: root.editor.groups[index] ?? {
+            "group": -1, "name": "", "hits": 0, "voices": "", "measures": 0,
+            "volume": 100, "pan": 0, "mute": false, "solo": false
+        }
         width: root.width - 12
         height: controls.implicitHeight + 8
         enabled: !root.playing
         function apply(volume: int, pan: int, mute: bool, solo: bool) {
-            root.editor.mix(modelData.group, volume, pan, mute, solo);
+            root.editor.mix(group.group, volume, pan, mute, solo);
         }
 
         Flow {
@@ -37,7 +43,7 @@ ListView {
             PlainLabel {
                 height: Theme.toolSmall
                 width: 110
-                text: row.modelData.name
+                text: row.group.name
                 verticalAlignment: Text.AlignVCenter
                 font.pixelSize: Theme.fontBody
                 font.weight: Font.DemiBold
@@ -46,17 +52,17 @@ ListView {
             }
             Chip {
                 text: qsTr("M")
-                tip: qsTr("Mute %1").arg(row.modelData.name)
+                tip: qsTr("Mute %1").arg(row.group.name)
                 Accessible.name: tip
-                on: row.modelData.mute
-                onClicked: row.apply(row.modelData.volume, row.modelData.pan, !on, row.modelData.solo)
+                on: row.group.mute
+                onClicked: row.apply(row.group.volume, row.group.pan, !on, row.group.solo)
             }
             Chip {
                 text: qsTr("S")
-                tip: qsTr("Solo %1").arg(row.modelData.name)
+                tip: qsTr("Solo %1").arg(row.group.name)
                 Accessible.name: tip
-                on: row.modelData.solo
-                onClicked: row.apply(row.modelData.volume, row.modelData.pan, row.modelData.mute, !on)
+                on: row.group.solo
+                onClicked: row.apply(row.group.volume, row.group.pan, row.group.mute, !on)
             }
             Row {
                 height: Theme.toolSmall
@@ -67,11 +73,11 @@ ListView {
                     from: 0
                     to: 100
                     stepSize: 1
-                    value: row.modelData.volume
-                    tip: qsTr("Volume of %1").arg(row.modelData.name)
+                    value: row.group.volume
+                    tip: qsTr("Volume of %1").arg(row.group.name)
                     onReleased: {
-                        if (value !== row.modelData.volume)
-                            row.apply(value, row.modelData.pan, row.modelData.mute, row.modelData.solo);
+                        if (value !== row.group.volume)
+                            row.apply(value, row.group.pan, row.group.mute, row.group.solo);
                     }
                 }
                 PlainLabel {
@@ -92,11 +98,11 @@ ListView {
                     to: 100
                     stepSize: 1
                     centred: true
-                    value: row.modelData.pan
-                    tip: qsTr("Pan of %1").arg(row.modelData.name)
+                    value: row.group.pan
+                    tip: qsTr("Pan of %1").arg(row.group.name)
                     onReleased: {
-                        if (value !== row.modelData.pan)
-                            row.apply(row.modelData.volume, value, row.modelData.mute, row.modelData.solo);
+                        if (value !== row.group.pan)
+                            row.apply(row.group.volume, value, row.group.mute, row.group.solo);
                     }
                 }
                 PlainLabel {
@@ -108,11 +114,11 @@ ListView {
                 }
             }
             Chip {
-                enabled: row.modelData.hits > 0
+                enabled: row.group.hits > 0
                 text: qsTr("Extract…")
                 tip: qsTr("Move this group to a separate track")
                 onClicked: {
-                    preview.group = row.modelData;
+                    preview.group = row.group;
                     preview.open();
                 }
             }

@@ -10,6 +10,7 @@
 #include <ghostnote/io/chord_library_io.hpp>
 #include <ghostnote/io/personal_library_store.hpp>
 
+#include "failure_text.hpp"
 #include <QDir>
 #include <QStandardPaths>
 
@@ -34,7 +35,7 @@ std::optional<core::Tuning> resolveTuningText(const QString& text) {
     return core::Tuning::parse(utf8);
 }
 
-QVariantMap mutationToMap(const core::ChordLibraryMutation& mutation) {
+QVariantMap mutationToMap(const core::ChordLibraryMutation& mutation, const QString& name = {}) {
     QVariantMap out;
     out.insert(QStringLiteral("ok"), mutation.ok);
     const std::string_view code = core::nameOf(mutation.error);
@@ -43,7 +44,9 @@ QVariantMap mutationToMap(const core::ChordLibraryMutation& mutation) {
     const std::string& id =
         mutation.entry ? mutation.entry->id : mutation.conflictingId.value_or(std::string());
     out.insert(QStringLiteral("id"), QString::fromStdString(id));
-    out.insert(QStringLiteral("message"), QString::fromStdString(mutation.message));
+    out.insert(QStringLiteral("message"),
+               mutation.ok ? QString::fromStdString(mutation.message)
+                           : failureText(mutation.error, name, mutation.message));
     return out;
 }
 
@@ -233,7 +236,7 @@ void ChordLibraryModel::persistIfRemembering() {
     if (unreadable_) {
         const auto aside = io::keepUnreadableAside(target);
         if (!aside) {
-            setLastError(QString::fromStdString(aside.error()));
+            setLastError(failureText(Attempt::SaveFile, aside.error()));
             return;
         }
         unreadable_ = false;
@@ -243,7 +246,7 @@ void ChordLibraryModel::persistIfRemembering() {
         }
     }
     if (const auto saved = io::saveChordLibrary(library_, target); !saved) {
-        setLastError(QString::fromStdString(saved.error()));
+        setLastError(failureText(Attempt::SaveFile, saved.error()));
     } else {
         setLastError(note);
     }
@@ -364,7 +367,7 @@ QVariantMap ChordLibraryModel::saveItem(const QString& name, const QString& chor
         persistIfRemembering();
         emit itemsChanged();
     }
-    return mutationToMap(res);
+    return mutationToMap(res, name);
 }
 
 QVariantMap ChordLibraryModel::saveFavourite(const QString& name, const QString& chordSymbol,
@@ -386,7 +389,7 @@ QVariantMap ChordLibraryModel::saveFavourite(const QString& name, const QString&
         persistIfRemembering();
         emit itemsChanged();
     }
-    return mutationToMap(res);
+    return mutationToMap(res, name);
 }
 
 QVariantMap ChordLibraryModel::updateItem(const QString& id, const QString& name,
@@ -410,17 +413,18 @@ QVariantMap ChordLibraryModel::updateItem(const QString& id, const QString& name
         persistIfRemembering();
         emit itemsChanged();
     }
-    return mutationToMap(res);
+    return mutationToMap(res, name);
 }
 
 QVariantMap ChordLibraryModel::duplicateItem(const QString& sourceId, const QString& newName) {
     const core::ChordLibraryMutation res =
-        library_.duplicateItem(sourceId.toStdString(), newName.toStdString());
+        library_.duplicateItem(sourceId.toStdString(), newName.toStdString(),
+                               tr("Copy", "as in: a copy of a chord").toStdString());
     if (res.ok) {
         persistIfRemembering();
         emit itemsChanged();
     }
-    return mutationToMap(res);
+    return mutationToMap(res, newName);
 }
 
 bool ChordLibraryModel::toggleFavourite(const QString& id) {

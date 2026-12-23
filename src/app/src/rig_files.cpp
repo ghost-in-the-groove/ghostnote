@@ -9,6 +9,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 
+#include "failure_text.hpp"
 #include "rig_editor.hpp"
 #include "rig_strip.hpp"
 #include <QCoreApplication>
@@ -676,7 +677,7 @@ bool RigFiles::addBlockWith(const Held& held) {
         return run(core::addRigBlock(*now, held.track, held.rig, held.kind,
                                      blockBefore(*rig, held.kind), held.asset));
     } catch (const std::exception& refused) {
-        setNotice(QString::fromUtf8(refused.what()));
+        setNotice(failureText(refused));
         return false;
     }
 }
@@ -759,7 +760,7 @@ void RigFiles::onRead(const FileReading& reading) {
         }
         }
     } catch (const std::exception& refused) {
-        setNotice(QString::fromUtf8(refused.what()));
+        setNotice(failureText(refused));
     }
 }
 
@@ -817,7 +818,7 @@ void RigFiles::useDifferent() {
         static_cast<void>(run(
             core::setRigBlockFile(*now, held.track, held.rig, held.block, held.slot, held.asset)));
     } catch (const std::exception& refused) {
-        setNotice(QString::fromUtf8(refused.what()));
+        setNotice(failureText(refused));
     }
 }
 
@@ -853,7 +854,7 @@ bool RigFiles::describe(int slot, const QString& field, const QString& text) {
         return run(core::describeRigBlockFile(*song(), open->track, open->rig->id, open->block->id,
                                               static_cast<std::size_t>(slot), std::move(about)));
     } catch (const std::exception& refused) {
-        setNotice(QString::fromUtf8(refused.what()));
+        setNotice(failureText(refused));
         return false;
     }
 }
@@ -899,7 +900,7 @@ bool RigFiles::remove(int slot) {
         return run(core::setRigBlockFile(*song(), open->track, open->rig->id, open->block->id,
                                          static_cast<std::size_t>(slot), nullptr));
     } catch (const std::exception& refused) {
-        setNotice(QString::fromUtf8(refused.what()));
+        setNotice(failureText(refused));
         return false;
     }
 }

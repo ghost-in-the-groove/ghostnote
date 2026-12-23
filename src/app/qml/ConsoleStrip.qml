@@ -115,6 +115,7 @@ Rectangle {
         Qt.callLater(() => {
             if (!item)
                 return;
+            stack.forceLayout();
             const top = item.mapToItem(stack, 0, 0).y;
             rack.contentY = Math.max(0, Math.min(rack.contentHeight - rack.height,
                 Math.max(Math.min(rack.contentY, top), top + item.height - rack.height)));

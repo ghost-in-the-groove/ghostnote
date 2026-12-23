@@ -45,6 +45,9 @@ Item {
         tile.tile.forceActiveFocus(Qt.TabFocusReason);
     }
     function reveal() {
+        // Without waiting for the frame that would place the tiles: on a slow
+        // machine it comes later than this.
+        row.forceLayout();
         const at = tiles.itemAt(editor.open);
         const most = side ? strip.contentHeight - strip.height : strip.contentWidth - strip.width;
         const now = side ? strip.contentY : strip.contentX;
@@ -59,7 +62,7 @@ Item {
         slide.start();
     }
     onLaidChanged: revealing.restart()
-    // Once the tiles have their new places.
+    // Once every change of the chain is in.
     Timer {
         id: revealing
         interval: 0

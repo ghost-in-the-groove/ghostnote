@@ -3093,10 +3093,10 @@ void Startup::queueLowerPanel() {
         int dynamicsPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
-        qint64 wheelAt = -1;  // when the wheel turned a control of a card
-        QString lastStep;     // what undo named before that
-        int extraEffects = 0; // effects added to make the chain too long
-        QSize window;         // before it was widened for the inspector
+        qint64 wheelAt = -1;    // when the wheel turned a control of a card
+        QString lastStep;       // what undo named before that
+        int extraEffects = 0;   // effects added to make the chain too long
+        bool fullWidth = false; // of the panel, before the effects' steps
     };
     auto before = std::make_shared<Before>();
     const auto scoreView = [this] {
@@ -3346,7 +3346,7 @@ void Startup::queueLowerPanel() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
         auto* field = findItem(window_->contentItem(), QStringLiteral("trackVolumePercent"));
         check(field != nullptr && field->isVisible(), "the track volume field did not open");
         if (field && score_->song() && score_->song()->trackCount() > 0) {
@@ -3363,6 +3363,10 @@ void Startup::queueLowerPanel() {
         }
         // Two independent side racks, with the score following an explicit track selection.
         score_->addTrack(QStringLiteral("electric-guitar"));
+        // Across the window, so that the console and its inspector fit in the
+        // smallest one: a screen of 1024 x 768 gives no larger.
+        before->fullWidth = lowerPanel("fullWidth").toBool();
+        setLowerPanel("fullWidth", true);
         setLowerPanel("tab", QStringLiteral("effects"));
         return true;
     });
@@ -3419,7 +3423,7 @@ void Startup::queueLowerPanel() {
         score_->undo(); // the extra track
         return true;
     });
-    steps_.emplace_back([this, check, before] {
+    steps_.emplace_back([this, check] {
         auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
         auto* channel = findItem(window_->contentItem(), QStringLiteral("consoleChannel0"));
         if (!console || !channel) {
@@ -3484,17 +3488,18 @@ void Startup::queueLowerPanel() {
         }
         check(findItem(console, QStringLiteral("consoleVolume0")) != nullptr,
               "the console is missing its track fader");
-        // Room for the inspector beside the channels, and then for a track's
-        // meters under its output.
-        before->window = window_->size();
-        window_->resize(1700, 1000);
+        // The height at which the inspector has room.
+        setLowerPanel("height", WindowState::kLowerPanelHeight);
         return false;
     });
     steps_.emplace_back([this, check] {
         auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
         auto* inspector = findItem(findItem(window_->contentItem(), QStringLiteral("effectsTools")),
                                    QStringLiteral("consoleInspectorToggle"));
-        if (console == nullptr || inspector == nullptr || !inspector->isVisible()) {
+        // Its button comes with the width, its room with the height
+        // (kInspectorHeight in console_layout.cpp).
+        if (console == nullptr || inspector == nullptr || !inspector->isVisible() ||
+            console->height() < 226) {
             again_ = true;
             return false;
         }
@@ -3505,7 +3510,7 @@ void Startup::queueLowerPanel() {
               "the inspector did not open the selected compressor");
         return true;
     });
-    steps_.emplace_back([this, check, before] {
+    steps_.emplace_back([this, check] {
         auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
         if (console == nullptr) {
@@ -3522,8 +3527,6 @@ void Startup::queueLowerPanel() {
         if (chain) {
             chain->setOpenId(0);
         }
-        // Tall enough for a track's meters under its output.
-        setLowerPanel("height", 440);
         console->setProperty("mode", 1);
         return true;
     });
@@ -3546,13 +3549,11 @@ void Startup::queueLowerPanel() {
         const auto* rest = findItem(card, QStringLiteral("effectOpen"));
         check(rest != nullptr && rest->isVisible(),
               "its effect's card has no door to its full view");
-        // The meters at the strip's end, the chain's point and the master's,
-        // and the compressor's gain reduction on its card: asked of the
-        // window's hub while they show, read only while the song plays
-        // (ADR-0413).
-        auto* meterStrip = findItem(window_->contentItem(), QStringLiteral("effectMeters"));
-        auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
-        if (meterStrip == nullptr || reduction == nullptr || !meterStrip->isVisible()) {
+        // The compressor's gain reduction on its card and the mixer's levels
+        // beside the chain: asked of the window's hub while they show, read
+        // only while the song plays (ADR-0413).
+        const auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
+        if (reduction == nullptr) {
             again_ = true;
             return false;
         }
@@ -3574,49 +3575,10 @@ void Startup::queueLowerPanel() {
         }
         const auto* meterHub =
             window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
-        check(meterStrip->isVisible() && reduction->isVisible(),
-              "its Effects tab shows no meters, or no gain reduction on its compressor");
-        check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
-              "its meters are not the track's and the master's");
-        // The numbers of the decibel scale stand beside their own ticks, one
-        // above the other without touching: an id named like an Item's own
-        // property once put them all at the top.
-        auto* decibelScale = findItem(meterStrip, QStringLiteral("meterScale"));
-        QList<QQuickItem*> scaleLabels;
-        const auto collectLabels = [&scaleLabels](const auto& self, QQuickItem* each) -> void {
-            if (each->objectName() == QLatin1String("meterScaleLabel")) {
-                scaleLabels.push_back(each);
-            }
-            for (QQuickItem* child : each->childItems()) {
-                self(self, child);
-            }
-        };
-        collectLabels(collectLabels, meterStrip);
-        check(decibelScale != nullptr && scaleLabels.size() >= 2,
-              "the meters' decibel scale has no numbers");
-        if (decibelScale != nullptr) {
-            const QVariantList ticks = decibelScale->property("ticks").toList();
-            QQuickItem* above = nullptr;
-            for (QQuickItem* label : scaleLabels) {
-                double at = -1.0;
-                for (const QVariant& tick : ticks) {
-                    const QVariantMap each = tick.toMap();
-                    if (each.value(QStringLiteral("label")).toString() ==
-                        label->property("text").toString()) {
-                        at = each.value(QStringLiteral("at")).toDouble();
-                    }
-                }
-                const double centre = label->y() + label->height() / 2;
-                check(at >= 0.0 && std::abs(centre - (decibelScale->y() + at)) < 1.0,
-                      "a number of the meters' decibel scale is not beside its tick");
-                check(above == nullptr || label->y() >= above->y() + above->height(),
-                      "two numbers of the meters' decibel scale touch");
-                above = label;
-            }
-        }
+        check(reduction->isVisible(), "its Effects tab shows no gain reduction on its compressor");
         // The mixer beside the chain shows every channel's level.
         check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() >= 2 &&
-                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) >= 2 &&
+                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) >= 1 &&
                   !meterHub->running() && meterHub->meters() == 0,
               "its meters did not ask for their points, or read while the song is paused");
         // Its first control: turned from the keyboard it is one "Change
@@ -3669,8 +3631,6 @@ void Startup::queueLowerPanel() {
             check(false, "its Effects tab lost its strip");
             return true;
         }
-        window_->resize(before->window);
-        setLowerPanel("height", WindowState::kLowerPanelHeight);
         while (!chain->full() && chain->add(QStringLiteral("compressor"))) {
             ++before->extraEffects;
         }
@@ -3709,6 +3669,7 @@ void Startup::queueLowerPanel() {
     auto narrow = std::make_shared<QSize>();
     steps_.emplace_back([this, narrow] {
         *narrow = window_->size();
+        setLowerPanel("fullWidth", false); // beside the other panels
         window_->resize(800, window_->height());
         return false;
     });
@@ -3737,6 +3698,7 @@ void Startup::queueLowerPanel() {
         } else {
             check(false, "its Effects tab has no tools or no window buttons");
         }
+        setLowerPanel("fullWidth", true);
         window_->resize(*narrow);
         return false;
     });
@@ -4244,7 +4206,7 @@ void Startup::queueLowerPanel() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
         auto* display = findInSheet(window_->contentItem(), QStringLiteral("multibandDisplay"));
         auto* low = findInSheet(window_->contentItem(), QStringLiteral("multibandLowCrossover"));
         auto* high = findInSheet(window_->contentItem(), QStringLiteral("multibandHighCrossover"));
@@ -4303,6 +4265,7 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the multiband added was not undone, or its view stayed open");
+        setLowerPanel("fullWidth", before->fullWidth);
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         // The track's card in the song panel (ADR-0413, PR 11) next: an

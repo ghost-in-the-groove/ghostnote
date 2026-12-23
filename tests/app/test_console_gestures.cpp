@@ -2,6 +2,7 @@
 // The mixing console under the hand: a drag, a click and a double click of a
 // fader or a pan are each one edit at most, and a value typed leaves the
 // keyboard on its fader. Mouse and keys are sent to the window.
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -30,9 +31,11 @@
 #include <QUrl>
 #include <QVariant>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QWheelEvent>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -74,6 +77,18 @@ QQuickItem* shownItem(QQuickItem* item, const QString& name) {
         }
     }
     return nullptr;
+}
+
+QList<QQuickItem*> itemsCalled(QQuickItem* item, const QString& name) {
+    QList<QQuickItem*> found;
+    if (item->objectName() == name) {
+        found.push_back(item);
+    }
+    const QList<QQuickItem*> children = item->childItems();
+    for (QQuickItem* child : children) {
+        found += itemsCalled(child, name);
+    }
+    return found;
 }
 
 /// The console of a song, in a window of its own.
@@ -507,6 +522,71 @@ TEST_CASE("track view: a narrow panel keeps a channel's output, with effects or 
 
     desk.chain.setChain(QStringLiteral("reverb"));
     CHECK(shows("consoleInput0"));
+}
+
+TEST_CASE("track view: a tall panel shows the track's meters and the master's under its output",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    QQuickItem* meters = nullptr;
+    REQUIRE(settle([&] {
+        meters = shownItem(desk.console, QStringLiteral("effectMeters"));
+        return meters != nullptr && meters->isVisible();
+    }));
+    CHECK(itemsCalled(meters, QStringLiteral("levelMeter")).size() == 2);
+    // Its own and the mixer's.
+    CHECK(desk.hub.askers(ghostnote::audio::MeterPoint::ofTrack(0)) >= 2);
+
+    // The numbers of the decibel scale stand beside their own ticks, one above
+    // the other without touching: an id named like an Item's own property once
+    // put them all at the top.
+    const QQuickItem* scale = shownItem(meters, QStringLiteral("meterScale"));
+    REQUIRE(scale != nullptr);
+    const QList<QQuickItem*> labels = itemsCalled(meters, QStringLiteral("meterScaleLabel"));
+    REQUIRE(labels.size() >= 2);
+    const QVariantList ticks = scale->property("ticks").toList();
+    const QQuickItem* above = nullptr;
+    for (const QQuickItem* label : labels) {
+        double at = -1.0;
+        for (const QVariant& tick : ticks) {
+            const QVariantMap each = tick.toMap();
+            if (each.value(QStringLiteral("label")).toString() ==
+                label->property("text").toString()) {
+                at = each.value(QStringLiteral("at")).toDouble();
+            }
+        }
+        CHECK(at >= 0.0);
+        CHECK(label->y() + (label->height() / 2) == Approx(scale->y() + at).margin(1.0));
+        CHECK((above == nullptr || label->y() >= above->y() + above->height()));
+        above = label;
+    }
+}
+
+TEST_CASE("track view: the effect chosen comes into sight before a frame is drawn",
+          "[app][effects]") {
+    // The tiles take their places with a frame, which on a slow machine comes
+    // after the list was asked to move.
+    const bool stacked = GENERATE(true, false);
+    const char* const side = stacked ? "contentY" : "contentX";
+    CAPTURE(stacked);
+    Desk desk;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.console->setWidth(stacked ? 500 : 1000);
+    desk.console->setHeight(300);
+    for (int count = 0; count < 12; ++count) {
+        REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    }
+    desk.chain.setCurrent(0);
+    desk.chain.setOpenId(desk.chain.currentId());
+    auto* cards = desk.item("effectCards");
+    REQUIRE(settle([&] { return cards->property(side).toDouble() < 1; }));
+
+    desk.window.hide(); // no frame while it is out of sight
+    desk.chain.setCurrent(11);
+    desk.chain.setOpenId(desk.chain.currentId());
+    CHECK_FALSE(settle([] { return false; }, 200));
+    desk.window.show();
+    CHECK(settle([&] { return cards->property(side).toDouble() > 100; }));
 }
 
 TEST_CASE("track view: an effect is always chosen, and its bars turn it", "[app][effects]") {

@@ -13,11 +13,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -356,8 +358,9 @@ SfzProgram makeProgram(const Strings& strings) {
 
 using Recordings = std::map<std::string, MonoRecording>;
 struct InstrumentBuilder {
-    SfzProgram program;
-    Recordings samples;
+    const LoadLimits& limits;
+    SfzProgram program{};
+    Recordings samples{};
     std::size_t frames = kMaxFrames;
     std::expected<void, std::string> add(const fs::path& path, const GpVoice& voice,
                                          std::span<const GpHit> hits) {
@@ -417,7 +420,7 @@ struct InstrumentBuilder {
                 inserted.push_back(it);
                 const auto member =
                     key >= 0 ? region.sample.substr(region.sample.find(':') + 1) : region.sample;
-                if (!decode(archive.member(member), it->second, frames)) {
+                if (limits.stop() || !decode(archive.member(member), it->second, frames)) {
                     for (auto added : inserted) {
                         samples.erase(added);
                     }
@@ -473,40 +476,61 @@ struct InstrumentBuilder {
                 append(notes.at(attack), attack, -1);
             }
         }
+        if (limits.stop()) { // rather than the instrument without its last layers
+            return std::unexpected("no longer wanted");
+        }
         return {};
     }
 };
 } // namespace
 
-std::expected<std::shared_ptr<const SfzBank>, std::string> openGpInstrument(const fs::path& path,
-                                                                            const GpVoice& voice) {
-    InstrumentBuilder builder;
-    if (auto result = builder.add(path, voice, {}); !result) {
-        return std::unexpected(result.error());
-    }
-    return SfzBank::fromSamples(std::move(builder.program), std::move(builder.samples),
-                                files::utf8(path.stem()));
+OpenedBank openGpInstrument(const fs::path& path, const GpVoice& voice, BankLoader& loader,
+                            const StopFlag& stop) {
+    return loader.open(
+        std::format("{}{}|{}", fileKey(path), voice.pickup, static_cast<int>(voice.attack)),
+        [&](const LoadLimits& limits) -> OpenedBank {
+            InstrumentBuilder builder{.limits = limits};
+            if (auto result = builder.add(path, voice, {}); !result) {
+                return std::unexpected(result.error());
+            }
+            return SfzBank::fromSamples(std::move(builder.program), std::move(builder.samples),
+                                        files::utf8(path.stem()), limits);
+        },
+        stop);
 }
-std::expected<std::shared_ptr<const SfzBank>, std::string>
-openGpKit(const GpPieces& pieces, std::string name, bool brushes) {
-    InstrumentBuilder builder;
-    builder.program.percussion = true;
+
+OpenedBank openGpKit(const GpPieces& pieces, const std::string& name, bool brushes,
+                     BankLoader& loader, const StopFlag& stop) {
     if (pieces.empty() || pieces.size() > 64) {
         return std::unexpected("Guitar Pro: invalid kit");
     }
+    std::string key = std::format("kit {}|{}|", name, brushes);
     for (const auto& [path, hits] : pieces) {
-        if (hits.empty() || hits.size() > 128) {
-            return std::unexpected("Guitar Pro: invalid key map");
-        }
-        auto result = builder.add(path, {.brushes = brushes}, hits);
-        if (!result) {
-            return std::unexpected(result.error());
+        key += fileKey(path);
+        for (const GpHit& hit : hits) {
+            key += std::format("{}:{},", hit.key, hit.articulation);
         }
     }
-    return SfzBank::fromSamples(std::move(builder.program), std::move(builder.samples),
-                                std::move(name));
+    return loader.open(
+        key,
+        [&](const LoadLimits& limits) -> OpenedBank {
+            InstrumentBuilder builder{.limits = limits};
+            builder.program.percussion = true;
+            for (const auto& [path, hits] : pieces) {
+                if (hits.empty() || hits.size() > 128) {
+                    return std::unexpected("Guitar Pro: invalid key map");
+                }
+                if (auto result = builder.add(path, {.brushes = brushes}, hits); !result) {
+                    return std::unexpected(result.error());
+                }
+            }
+            return SfzBank::fromSamples(std::move(builder.program), std::move(builder.samples),
+                                        name, limits);
+        },
+        stop);
 }
-std::expected<std::shared_ptr<const SfzBank>, std::string> openSampleBank(const fs::path& path) {
-    return isGpBank(path) ? openGpInstrument(path, {}) : SfzBank::open(path);
+
+OpenedBank openSampleBank(const fs::path& path, BankLoader& loader, const StopFlag& stop) {
+    return isGpBank(path) ? openGpInstrument(path, {}, loader, stop) : loader.openSfz(path, stop);
 }
 } // namespace ghostnote::audio

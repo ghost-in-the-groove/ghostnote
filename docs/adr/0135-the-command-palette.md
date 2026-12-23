@@ -39,9 +39,10 @@ window, over the score, until a command runs or Escape closes it.
 - **What it offers**: every item of the menus, read from the menu bar each
   time it opens, so that a command added to a menu is in the palette with its
   keys and state without more work; the entry tools (note values, the dot,
-  tuplets, voices, rests, deleting, the pitch); every note effect, line and
-  mark of the effects palette, in the same groups; the first, last, next and
-  previous measures, each section by its name, and each track to show.
+  tuplets, voices, rests, deleting, the pitch); every symbol of the panel
+  beside the score, in the same groups, by its forms and by how far it goes
+  (ADR-0477); the first, last, next and previous measures, each section by its
+  name, and each track to show.
 - **What a row shows**: a check mark when the command is on (the caret's note
   has the effect, the view is chosen), the name with the letters typed in
   bold, its group, and its keys. A command that cannot run now is listed after
@@ -91,9 +92,9 @@ CLI's `edit` steps already make.
 
 - A command is found by a word, in Spanish or in English, and its keys are
   learnt where it is found.
-- New menu items join the palette by themselves; new note effects, entry tools
-  and places need a line in `CommandPalette.qml` beside their tile or tool.
-- The palette builds its list each time it opens, about two hundred plain
+- New menu items and new symbols join the palette by themselves; new entry
+  tools and places need a line in `CommandPalette.qml` beside their tool.
+- The palette builds its list each time it opens, about three hundred plain
   objects; the rows are drawn only as they show.
 - Assigning keys or aliases from the palette, Dorico's `=alias`, and asking
   what a key does are left for later.

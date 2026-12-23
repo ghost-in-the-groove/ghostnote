@@ -29,7 +29,6 @@ using ghostnote::audio::SfzBank;
 using ghostnote::audio::SfzProgram;
 using ghostnote::audio::SfzRegion;
 using ghostnote::audio::SfzTarget;
-using ghostnote::audio::SfzTracks;
 using ghostnote::audio::Touch;
 using ghostnote::audio::detail::loadSfzBankBounded;
 using ghostnote::audio::detail::openSfzBankBounded;
@@ -92,15 +91,13 @@ TEST_CASE("SFZ bounds: loadSfzBankBounded and openSfzBankBounded honor custom ma
 
     SfzBankBudget tight;
     tight.maxRegions = 3;
-    const auto rejected =
-        loadSfzBankBounded(program, {}, "too-many-regions", nullptr, SfzTracks::Pitched, tight);
+    const auto rejected = loadSfzBankBounded(program, {}, "too-many-regions", tight);
     REQUIRE_FALSE(rejected.has_value());
     CHECK(rejected.error().find("3 region limit") != std::string::npos);
 
     SfzBankBudget exact;
     exact.maxRegions = 4;
-    const auto accepted =
-        loadSfzBankBounded(program, {}, "exact-regions", nullptr, SfzTracks::Pitched, exact);
+    const auto accepted = loadSfzBankBounded(program, {}, "exact-regions", exact);
     REQUIRE(accepted.has_value());
     CHECK((*accepted)->program().regions.size() == 4);
 
@@ -113,13 +110,11 @@ TEST_CASE("SFZ bounds: loadSfzBankBounded and openSfzBankBounded honor custom ma
     static_assert(std::is_same_v<SfzParseBudget, SfzBankBudget>);
     static_assert(std::is_same_v<SfzBudget, SfzBankBudget>);
 
-    const auto openRejected =
-        openSfzBankBounded(folder.path / "four.sfz", nullptr, SfzTracks::Pitched, tight);
+    const auto openRejected = openSfzBankBounded(folder.path / "four.sfz", tight);
     REQUIRE_FALSE(openRejected.has_value());
     CHECK(openRejected.error().find("3 region limit") != std::string::npos);
 
-    const auto openAccepted =
-        openSfzBankBounded(folder.path / "four.sfz", nullptr, SfzTracks::Pitched, exact);
+    const auto openAccepted = openSfzBankBounded(folder.path / "four.sfz", exact);
     REQUIRE(openAccepted.has_value());
     CHECK((*openAccepted)->program().regions.size() == 4);
 }
@@ -275,7 +270,7 @@ TEST_CASE("SFZ bounds: parseSfz, clampRegionBounds and SfzBank::load clamp regio
     // Modulated playback remains finite even with saturated modulation depths.
     const Instrument guitar{.name = "Guitar", .kind = InstrumentKind::Fretted, .midiProgram = 25};
     const auto sound = (*bank)->sound(guitar, 48000.0);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     std::vector<float> out(512, 0.0f);
     sound->render(out);
     CHECK(std::ranges::all_of(out, [](float sample) { return std::isfinite(sample); }));

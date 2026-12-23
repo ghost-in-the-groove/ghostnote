@@ -279,26 +279,4 @@ QString TrackCard::curveWords() const {
     return parts.isEmpty() ? tr("Equaliser: flat") : tr("Equaliser: %1").arg(parts.join(tr(", ")));
 }
 
-void TrackCard::setSend(const QString& bus, double value) {
-    if (!document_ || track_ < 0 || !std::isfinite(value)) {
-        return;
-    }
-    const core::Song* song = document_->editedSong();
-    if (song == nullptr || static_cast<std::size_t>(track_) >= song->trackCount()) {
-        return;
-    }
-    core::TrackSends sends = song->track(static_cast<std::size_t>(track_)).sends();
-    const double kept = std::clamp(std::round(value * 1000.0) / 1000.0, 0.0, 1.0);
-    if (bus == QLatin1String("reverb")) {
-        sends.reverb = kept;
-    } else if (bus == QLatin1String("delay")) {
-        sends.delay = kept;
-    } else {
-        return;
-    }
-    if (auto change = core::changeTrackSends(*song, static_cast<std::size_t>(track_), sends)) {
-        document_->executeEdit(std::move(change));
-    }
-}
-
 } // namespace ghostnote::app

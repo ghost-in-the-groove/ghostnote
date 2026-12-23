@@ -8,6 +8,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/audio/synth.hpp>
+#include <ghostnote/core/fader_law.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -41,11 +42,11 @@ struct Player::KeptSound {
     /// alive, so that no other bank's source can take its address.
     std::shared_ptr<const SoundBank> bank;
     /// The programs it plays, the instrument's first (ADR-0208), and what
-    /// makes the sound of each (bank->source()).
+    /// makes the sound of each (SoundChoice::sources).
     std::vector<int> programs;
     std::vector<const void*> sources;
-    /// Whether it plays without the bank's drive, through a rig (ADR-0410).
-    bool undriven = false;
+    /// Whether it plays through the bank's drive: not through a rig (ADR-0410).
+    bool driven = true;
     /// The layers its rigs make at their source (ADR-0410, section 7), and
     /// the sound that plays them, if they are not plain.
     detail::TrackLayers layers{};
@@ -56,20 +57,20 @@ struct Player::KeptSound {
     InputLevel level{};
 
     /// Whether a track of `other` that plays `played`, whose sounds come from
-    /// `from`, `undriven` or not, sounds as this one: the same kind and
+    /// `from`, `driven` or not, sounds as this one: the same kind and
     /// programs, whatever its name, from the same sources. A track with
     /// nothing to play keeps no sound, which fits none.
     [[nodiscard]] bool fits(const core::Instrument& other, const std::vector<int>& played,
-                            const std::vector<const void*>& from, bool undrivenToo,
+                            const std::vector<const void*>& from, bool drivenToo,
                             const detail::TrackLayers& made) const noexcept {
-        return sameSound(other, played, from, undrivenToo) && made.sameShape(layers);
+        return sameSound(other, played, from, drivenToo) && made.sameShape(layers);
     }
     /// Whether it is that sound but for its layers.
     [[nodiscard]] bool sameSound(const core::Instrument& other, const std::vector<int>& played,
                                  const std::vector<const void*>& from,
-                                 bool undrivenToo) const noexcept {
+                                 bool drivenToo) const noexcept {
         return sound && other.kind == instrument.kind && other.kit == instrument.kit &&
-               played == programs && from == sources && undrivenToo == undriven;
+               played == programs && from == sources && drivenToo == driven;
     }
 };
 
@@ -614,12 +615,12 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
             const core::Rig* rig = detail::playedRig(song.track(t));
-            const bool undriven = rig != nullptr;
+            const bool driven = rig == nullptr;
             detail::TrackLayers layers = detail::trackLayersOf(song.track(t), &sequence, t);
             lends[t] = t < keptBefore.size() &&
-                       keptBefore[t].sameSound(instrument, programs, sources, undriven);
+                       keptBefore[t].sameSound(instrument, programs, sources, driven);
             if (t < keptBefore.size() &&
-                keptBefore[t].fits(instrument, programs, sources, undriven, layers)) {
+                keptBefore[t].fits(instrument, programs, sources, driven, layers)) {
                 kept[t] = keptBefore[t];
                 kept[t].bank = bank; // lets the bank before go
                 if (kept[t].layered != nullptr) {
@@ -630,14 +631,14 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 keptSound[t] = true;
             } else {
                 std::unique_ptr<TrackSound> sound = detail::layeredSoundFor(
-                    *bank, instrument, programs, sampleRate, undriven, layers);
+                    *bank, instrument, programs, sampleRate, driven, layers);
                 auto* layered = dynamic_cast<detail::LayeredSound*>(sound.get());
                 kept[t] = {.instrument = instrument,
                            .sound = std::move(sound),
                            .bank = bank,
                            .programs = programs,
                            .sources = std::move(sources),
-                           .undriven = undriven,
+                           .driven = driven,
                            .layers = std::move(layers),
                            .layered = layered};
             }
@@ -1359,14 +1360,18 @@ void Player::setLoop(double from, double to) noexcept {
 }
 
 void Player::seek(double seconds) noexcept {
-    const double clamped = std::clamp(seconds, 0.0, duration_);
-    seekTo_.store(std::llround(clamped * sampleRate_), std::memory_order_release);
+    askedFor_ = std::clamp(seconds, 0.0, duration_);
+    seekTo_.store(frameAt(askedFor_), std::memory_order_release);
+}
+
+std::int64_t Player::frameAt(double seconds) const noexcept {
+    return std::llround(seconds * sampleRate_);
 }
 
 void Player::takeOver(const Player& other) noexcept {
     const double volume = other.masterVolume();
     masterVolume_.store(volume, std::memory_order_relaxed);
-    masterGainNow_ = static_cast<float>(volume * volume);
+    masterGainNow_ = static_cast<float>(core::faderGain(volume, core::kMasterUnity));
     seek(other.position());
     // The loop in seconds, from the frames at the other player's rate.
     const std::uint64_t loop = other.loop_.load(std::memory_order_acquire);
@@ -1396,6 +1401,12 @@ bool Player::isPlaying() const noexcept {
 double Player::position() const noexcept {
     const std::int64_t asked = seekTo_.load(std::memory_order_acquire);
     const std::int64_t frame = asked >= 0 ? asked : position_.load(std::memory_order_acquire);
+    // A moment is up to half a frame away from the frame it rounds to.
+    for (const double moment : {duration_, askedFor_}) {
+        if (frame == frameAt(moment)) {
+            return moment;
+        }
+    }
     return static_cast<double>(frame) / sampleRate_;
 }
 
@@ -1512,7 +1523,7 @@ bool Player::renderPhrase(std::span<float> left, std::span<float> right, bool pl
         phraseEnded_.store(phraseNow_, std::memory_order_release);
         return false;
     }
-    const float gain = static_cast<float>(std::pow(std::clamp(masterVolume(), 0.0, 1.0), 2.0));
+    const float gain = static_cast<float>(core::faderGain(masterVolume(), core::kMasterUnity));
     for (std::size_t i = 0; i < left.size(); ++i) {
         if (phraseFrame_ < length) {
             phraseLast_ = {(*phrase)[2 * phraseFrame_] * gain,
@@ -1644,7 +1655,7 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             instrumentPreviewActive_.store(false, std::memory_order_release);
         } else if (currentInstrumentPreview_->sound) {
             const float gain =
-                static_cast<float>(std::pow(std::clamp(masterVolume(), 0.0, 1.0), 2.0));
+                static_cast<float>(core::faderGain(masterVolume(), core::kMasterUnity));
             for (std::size_t done = 0; done < frames;) {
                 const std::size_t n = std::min(frames - done, maxBlockFrames_);
                 const std::int64_t blockEnd =
@@ -1656,7 +1667,7 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
                     if (ev.frame >= blockEnd) {
                         break;
                     }
-                    currentInstrumentPreview_->sound->noteOn(ev.key, ev.velocity, Touch::Normal);
+                    currentInstrumentPreview_->sound->noteOn({ev.key, ev.velocity});
                     currentInstrumentPreview_->noteOffFrame[static_cast<std::size_t>(ev.key)] =
                         ev.offFrame;
                     ++currentInstrumentPreview_->nextEvent;
@@ -2008,7 +2019,8 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
     const double masterVol = std::clamp(masterVolume_.load(std::memory_order_relaxed), 0.0, 1.0);
-    const float masterGainTarget = static_cast<float>(masterVol * masterVol);
+    const float masterGainTarget =
+        static_cast<float>(core::faderGain(masterVol, core::kMasterUnity));
     buses.end(
         mixLeft, mixRight, songPieces, true,
         [&](detail::Buses::Frames past) {

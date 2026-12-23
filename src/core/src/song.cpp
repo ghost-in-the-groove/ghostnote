@@ -1481,6 +1481,7 @@ std::vector<FermataHold> Song::fermataHolds(std::size_t measure) const {
     const auto isHeld = [](const Beat& beat) {
         return beat.effects.fermata != Fermata::None;
     };
+    const Fraction end = headers_[measure].timeSignature.measureLength();
     std::vector<FermataHold> held;
     for (const Track& track : tracks_) {
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
@@ -1490,11 +1491,11 @@ std::vector<FermataHold> Song::fermataHolds(std::size_t measure) const {
                 const auto lastHeld =
                     std::find_if(voice.beats.rbegin(), voice.beats.rend(), isHeld);
                 Fraction at;
-                for (auto beat = voice.beats.begin(); beat != lastHeld.base(); ++beat) {
+                for (auto beat = voice.beats.begin(); beat != lastHeld.base() && at < end; ++beat) {
                     const Fraction length = beat->duration.length();
                     if (isHeld(*beat)) {
                         held.push_back({.start = at,
-                                        .end = at + length,
+                                        .end = std::min(at + length, end),
                                         .stretch = fermataStretch(beat->effects.fermata)});
                     }
                     at += length;

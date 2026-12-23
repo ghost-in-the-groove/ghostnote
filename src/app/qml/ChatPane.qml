@@ -8,6 +8,9 @@ import Ghostnote.App
 Rectangle {
     id: pane
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard):
+    /// the message, while one can be written.
+    readonly property Item keyboardRest: input.enabled ? input : pane
     readonly property alias chatSession: controller
     property list<string> initialAskTools: []
     signal rulesChangedByPlayer(var tools)
@@ -25,6 +28,8 @@ Rectangle {
     readonly property bool canStop: controller.busy
     readonly property bool canUndo: shown.canUndo
     signal closeRequested
+    /// Escape in the message: the keyboard goes to the score.
+    signal scoreRequested
     signal fileRequested(string action, string format)
 
     color: Theme.surface
@@ -121,7 +126,7 @@ Rectangle {
             }
         }
     }
-    Popup {
+    Sheet {
         id: history
         anchors.centerIn: parent
         width: pane.width
@@ -145,7 +150,7 @@ Rectangle {
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 clip: true
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: Scroll {}
                 Label {
                     anchors.centerIn: parent
                     visible: !previous.count
@@ -159,7 +164,7 @@ Rectangle {
                     ItemDelegate {
                         Layout.fillWidth: true
                         text: parent.modelData
-                        contentItem: Label { text: parent.text; textFormat: Text.PlainText; elide: Text.ElideRight }
+                        contentItem: PlainLabel { text: parent.text; elide: Text.ElideRight }
                         onClicked: {
                             pane.showOutside = false;
                             controller.openHistory(parent.index);
@@ -275,7 +280,7 @@ Rectangle {
                     clip: true
                     contentHeight: welcome.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: Scroll {}
                     ChatWelcome {
                         id: welcome
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -393,6 +398,7 @@ Rectangle {
                             PlainLabel {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
+                                tells: false
                                 text: context.text
                                 elide: Text.ElideMiddle
                                 font.pixelSize: Theme.fontBody
@@ -478,6 +484,7 @@ Rectangle {
                         }
                         Keys.onReturnPressed: event => submit(event)
                         Keys.onEnterPressed: event => submit(event)
+                        Keys.onEscapePressed: pane.scoreRequested()
                     }
                 }
                 PopupComboBox {
@@ -488,6 +495,7 @@ Rectangle {
                         return match ? match[1] : "";
                     }
                     visible: count > 0
+                    keepsChoice: false
                     model: prefix.length > 0 && controller.contextScope > 0 ? controller.contextSuggestions(prefix) : []
                     Accessible.name: qsTr("Insert a track, section or measure")
                     onActivated: index => {
@@ -532,6 +540,7 @@ Rectangle {
                             PlainLabel {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
+                                tells: false
                                 text: service.text
                                 color: service.configured ? Theme.ink : Theme.accentInk
                                 font.weight: Font.DemiBold

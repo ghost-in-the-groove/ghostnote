@@ -397,7 +397,7 @@ LayeredSound::LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds,
         made.awake = awakeAt(made, frame_);
         members_.push_back(std::move(made));
     }
-    stereo_ = std::ranges::all_of(members_, [](const Member& m) { return m.sound->stereo(); });
+    stereo_ = std::ranges::any_of(members_, [](const Member& m) { return m.sound->stereo(); });
     if (stereo_) {
         scratchRight_.assign(static_cast<std::size_t>(kGrid), 0.0f);
     }
@@ -548,8 +548,9 @@ void LayeredSound::strike(Member& m, int key) noexcept {
         return;
     }
     const auto k = static_cast<std::size_t>(key);
-    m.sound->noteOnAttack(struck, strikes_[k].velocity, strikes_[k].touch, strikes_[k].string,
-                          strikes_[k].attack);
+    NoteStrike note = strikes_[k];
+    note.key = static_cast<std::int16_t>(struck);
+    m.sound->noteOn(note);
     if (const double cents = bendAt(key, frame_) + rest(m, false); cents != 0.0) {
         m.sound->glide(struck, cents, 0.0);
     }
@@ -564,24 +565,14 @@ void LayeredSound::strike(Member& m, int key) noexcept {
     }
 }
 
-void LayeredSound::noteOn(int key, int velocity, Touch touch) noexcept {
-    noteOnString(key, velocity, touch, 0);
-}
-
-void LayeredSound::noteOnString(int key, int velocity, Touch touch, int string) noexcept {
-    noteOnAttack(key, velocity, touch, string, Attack::Auto);
-}
-void LayeredSound::noteOnAttack(int key, int velocity, Touch touch, int string,
-                                Stroke attack) noexcept {
+void LayeredSound::noteOn(NoteStrike note) noexcept {
+    const int key = note.key;
     if (!validKey(key)) {
         return;
     }
     const auto k = static_cast<std::size_t>(key);
     held_[k] = 1;
-    strikes_[k] = {.velocity = static_cast<std::uint8_t>(core::clampMidi(velocity)),
-                   .touch = touch,
-                   .string = static_cast<std::int8_t>(core::clampMidi(string)),
-                   .attack = attack};
+    strikes_[k] = note;
     bends_[k] = {.start = frame_};
     for (Member& m : members_) {
         if (m.awake) {
@@ -633,7 +624,7 @@ void LayeredSound::legato(int key, double cents, int velocity) noexcept {
     }
     const auto k = static_cast<std::size_t>(key);
     held_[k] = 1;
-    strikes_[k].velocity = static_cast<std::uint8_t>(core::clampMidi(velocity));
+    strikes_[k].velocity = static_cast<std::int16_t>(velocity);
     bends_[k] = {.from = cents, .to = cents, .start = frame_};
     const double toStep = static_cast<double>(stepEnd_ - frame_) / rate_;
     for (const Member& m : members_) {
@@ -887,7 +878,7 @@ void LayeredSound::render(std::span<float> out) noexcept {
 
 void LayeredSound::renderStereo(std::span<float> left, std::span<float> right) noexcept {
     if (!stereo_) {
-        play(left, {});
+        renderInMiddle(*this, left, right);
         return;
     }
     play(left, right);
@@ -929,21 +920,21 @@ std::unique_ptr<EffectProcessor> makeSourceBlock(const core::Effect& effect) {
 std::unique_ptr<TrackSound> layeredSoundFor(const SoundBank& bank,
                                             const core::Instrument& instrument,
                                             std::span<const int> programs, double sampleRate,
-                                            bool undriven, const SourceLayers& layers) {
-    return layeredSoundFor(bank, instrument, programs, sampleRate, undriven, trackLayersOf(layers));
+                                            bool driven, const SourceLayers& layers) {
+    return layeredSoundFor(bank, instrument, programs, sampleRate, driven, trackLayersOf(layers));
 }
 
 std::unique_ptr<TrackSound> layeredSoundFor(const SoundBank& bank,
                                             const core::Instrument& instrument,
                                             std::span<const int> programs, double sampleRate,
-                                            bool undriven, const TrackLayers& layers) {
+                                            bool driven, const TrackLayers& layers) {
     if (layers.plain()) {
-        return soundFor(bank, instrument, programs, sampleRate, undriven);
+        return soundFor(bank, instrument, programs, sampleRate, driven);
     }
     std::vector<std::unique_ptr<TrackSound>> sounds;
     sounds.reserve(layers.members.size());
     for (std::size_t i = 0; i < layers.members.size(); ++i) {
-        sounds.push_back(soundFor(bank, instrument, programs, sampleRate, undriven));
+        sounds.push_back(soundFor(bank, instrument, programs, sampleRate, driven));
     }
     return std::make_unique<LayeredSound>(std::move(sounds), layers, sampleRate);
 }

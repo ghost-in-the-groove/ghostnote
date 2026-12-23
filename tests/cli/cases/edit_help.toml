@@ -55,7 +55,7 @@ json = '{"error":{"message":"not a section of the steps: chords","hint":"ghostno
 [[case]]
 name = 'edit_changes_json'
 run = '--json edit --changes "add-track electric-guitar" "append-measures 2" "note 0 1 6 3 4"'
-json = '{"changed":{"measures":[[0,1]],"measureCount":[0,2],"tracks":[0],"trackCount":[0,1],"song":[]},"issues":{"raised":[{"kind":"voice-incomplete","measure":1,"gap":"3/4"}],"cleared":[]},"undo":{"count":3,"next":"Edit measure"},"modified":true}'
+json = '{"changed":{"measures":[[0,1]],"measureCount":[0,2],"tracks":[{"track":0,"parts":["new"]}],"trackCount":[0,1],"song":[]},"issues":{"raised":[{"kind":"voice-incomplete","measure":1,"gap":"3/4"}],"cleared":[]},"undo":{"count":3,"next":"Edit measure"},"modified":true}'
 absent = ['"title"', '"measures":\[\{']
 
 [[case]]

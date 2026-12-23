@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <utility>
 
 namespace ghostnote::app {
@@ -55,9 +56,12 @@ void RigStripModel::rowsChanged(int first, int last) {
     if (first < 0 || last < first) {
         return;
     }
+    // An entry naming a place the editor no longer has waits for take().
+    const auto rows = static_cast<std::size_t>(editor_->rowCount());
     for (std::size_t at = 0; at < entries_.size(); ++at) {
         if (touches(entries_[at], static_cast<std::size_t>(first),
-                    static_cast<std::size_t>(last))) {
+                    static_cast<std::size_t>(last)) &&
+            !touches(entries_[at], rows, std::numeric_limits<std::size_t>::max())) {
             const QModelIndex changed = index(static_cast<int>(at));
             emit dataChanged(changed, changed);
         }

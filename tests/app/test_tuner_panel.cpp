@@ -34,6 +34,31 @@ void click(QQuickWindow& window, QQuickItem* item, Qt::MouseButton button) {
     QCoreApplication::processEvents();
 }
 
+QQuickItem* named(QQuickItem* item, const QString& name) {
+    if (item->objectName() == name) {
+        return item;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (auto* found = named(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+// How far the middle between the outermost pegs is from the head's.
+double pegsOffCentre(QQuickItem* head, int strings) {
+    double left = 1e9;
+    double right = -1e9;
+    for (int string = 0; string < strings; ++string) {
+        auto* peg = named(head, QStringLiteral("tunerPeg%1").arg(string));
+        REQUIRE(peg);
+        left = std::min(left, centre(peg).x());
+        right = std::max(right, centre(peg).x());
+    }
+    return std::abs((left + right) / 2 - centre(head).x());
+}
+
 // Enough samples to establish the pitch, then no more device traffic.
 class PluckedString final : public ghostnote::audio::MicrophoneSource {
 public:
@@ -150,6 +175,7 @@ TEST_CASE("tuner panel tracks input harmonics and applies visual preferences", "
     CHECK(settings->property("speed").toInt() == 30);
     window.show();
     QCoreApplication::processEvents();
+    CHECK(pegsOffCentre(head, 6) < 1.0);
     auto* reference = pane->findChild<QQuickItem*>(QStringLiteral("tunerReference"));
     REQUIRE(reference);
     QWheelEvent wheel(centre(reference), centre(reference), QPoint(), QPoint(0, 120), Qt::NoButton,
@@ -181,6 +207,8 @@ TEST_CASE("tuner panel tracks input harmonics and applies visual preferences", "
     CHECK_FALSE(scope->isVisible());
     tuner->showTuning(QStringLiteral("G4 C4 E4 A4"), QStringLiteral("Uke"));
     CHECK(head->property("design").toInt() == 0);
+    QCoreApplication::processEvents();
+    CHECK(pegsOffCentre(head, 4) < 1.0);
     tuner->setTuning(1);
     CHECK(head->property("design").toInt() == 3);
     REQUIRE(pane->setProperty("opened", false));

@@ -93,10 +93,6 @@ public:
         return hasCurve() || hasDynamics() || reverb_ > 0.0 || delay_ > 0.0;
     }
 
-    /// Gives the track the send to `bus` ("reverb" or "delay") of `value`, 0 to
-    /// 1, as one undo step: "Change sends".
-    Q_INVOKABLE void setSend(const QString& bus, double value);
-
     /// The curve: the equalisers that are on added up, in dB, at
     /// frequencies(); empty without one.
     [[nodiscard]] std::span<const float> curve() const noexcept { return sum_; }

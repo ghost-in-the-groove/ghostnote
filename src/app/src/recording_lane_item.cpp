@@ -76,7 +76,7 @@ QFont compactLabelFont(QFont base) {
 
 } // namespace
 
-RecordingLaneView::RecordingLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+RecordingLaneView::RecordingLaneView(QQuickItem* parent) : LaneItem(parent) {
     setAntialiasing(true);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
@@ -479,14 +479,14 @@ void RecordingLaneView::cancelDrag() {
 }
 
 void RecordingLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    LaneItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         invalidateGeometry();
     }
 }
 
 void RecordingLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    LaneItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged) {
         if (!value.boolValue) {
             hovering_ = false;
@@ -506,13 +506,13 @@ void RecordingLaneView::itemChange(ItemChange change, const ItemChangeData& valu
 }
 
 void RecordingLaneView::focusInEvent(QFocusEvent* event) {
-    QQuickPaintedItem::focusInEvent(event);
+    LaneItem::focusInEvent(event);
     scheduleUpdateIfChanged();
 }
 
 void RecordingLaneView::focusOutEvent(QFocusEvent* event) {
     cancelDrag();
-    QQuickPaintedItem::focusOutEvent(event);
+    LaneItem::focusOutEvent(event);
     scheduleUpdateIfChanged();
 }
 
@@ -544,7 +544,7 @@ void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
         double recordingSeconds = 0.0;
 
         if (recording) {
-            forceActiveFocus(Qt::MouseFocusReason);
+            takeByHand();
             if (hasSongAndSequence()) {
                 ensureGeometry();
                 if (const std::optional<std::size_t> hit =
@@ -586,14 +586,14 @@ void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
     if (!hasRecording()) {
         event->ignore();
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     if (!hasSongAndSequence()) {
         event->accept();
         return;
@@ -648,7 +648,7 @@ void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
 
 void RecordingLaneView::mouseMoveEvent(QMouseEvent* event) {
     if (!dragging_) {
-        QQuickPaintedItem::mouseMoveEvent(event);
+        LaneItem::mouseMoveEvent(event);
         return;
     }
     if (!hasRecording() || !hasSongAndSequence()) {
@@ -685,7 +685,7 @@ void RecordingLaneView::mouseMoveEvent(QMouseEvent* event) {
 
 void RecordingLaneView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || !dragging_) {
-        QQuickPaintedItem::mouseReleaseEvent(event);
+        LaneItem::mouseReleaseEvent(event);
         return;
     }
     setKeepMouseGrab(false);
@@ -718,10 +718,10 @@ void RecordingLaneView::mouseReleaseEvent(QMouseEvent* event) {
 
 void RecordingLaneView::mouseDoubleClickEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || !hasRecording() || !hasSongAndSequence()) {
-        QQuickPaintedItem::mouseDoubleClickEvent(event);
+        LaneItem::mouseDoubleClickEvent(event);
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     ensureGeometry();
     const QPointF pos = event->position();
     if (const std::optional<std::size_t> hit =
@@ -773,7 +773,7 @@ void RecordingLaneView::mouseUngrabEvent() {
     if (dragging_) {
         cancelDrag();
     }
-    QQuickPaintedItem::mouseUngrabEvent();
+    LaneItem::mouseUngrabEvent();
 }
 
 void RecordingLaneView::keyPressEvent(QKeyEvent* event) {
@@ -791,11 +791,11 @@ void RecordingLaneView::keyPressEvent(QKeyEvent* event) {
         }
     }
     if (dragging_) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     if (!hasRecording()) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
 
@@ -851,7 +851,7 @@ void RecordingLaneView::keyPressEvent(QKeyEvent* event) {
             }
         }
     }
-    QQuickPaintedItem::keyPressEvent(event);
+    LaneItem::keyPressEvent(event);
 }
 
 void RecordingLaneView::paint(QPainter* painter) {

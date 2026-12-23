@@ -5,6 +5,8 @@
 // "Apply preset"; the player's saved, written over and deleted; a whole chain
 // heard before it is chosen when it fits and chosen as one step; A/B kept by
 // the editor and forgotten with the song.
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/preset_file.hpp>
@@ -16,9 +18,11 @@
 #include "effect_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QCoreApplication>
 #include <QObject>
 #include <QString>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -27,7 +31,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -80,6 +86,44 @@ TEST_CASE("effect presets: every preset file of Ghostnote's has its name in the 
         CAPTURE(builtin.preset.name);
         CHECK(ghostnote::app::knownPresetFileName(builtin.preset.name));
     }
+}
+
+TEST_CASE("effect presets: every tag of Ghostnote's has its word in the window",
+          "[app][effects][presets]") {
+    for (const ghostnote::io::BuiltinPreset& builtin : ghostnote::io::builtinPresets()) {
+        for (const std::string& tag : builtin.preset.tags) {
+            CAPTURE(builtin.preset.name, tag);
+            CHECK(ghostnote::app::knownPresetTag(tag));
+        }
+    }
+    CHECK(ghostnote::app::knownPresetTag(EffectPresetStore::kDefaultTag));
+}
+
+TEST_CASE("effect presets: a tag is shown in the window's language and found in both",
+          "[app][effects][presets]") {
+    // A window whose word for "drums" is "batería".
+    class Spanish : public QTranslator {
+        [[nodiscard]] QString translate(const char* context, const char* source,
+                                        const char* /*disambiguation*/, int /*n*/) const override {
+            return std::string_view(context) == "ghostnote::app::PresetTag" &&
+                           std::string_view(source) == "drums"
+                       ? QString::fromUtf8("batería")
+                       : QString();
+        }
+        [[nodiscard]] bool isEmpty() const override { return false; }
+    };
+    Spanish spanish;
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+
+    const QTemporaryDir folder;
+    EffectPresetStore store{std::filesystem::path(folder.path().toStdString())};
+    for (const char* words : {"drums", "batería"}) {
+        CAPTURE(words);
+        const auto listed = store.effectPresets(EffectKind::Compressor, QString::fromUtf8(words));
+        REQUIRE(listed.size() == 1);
+        CHECK(listed.front().tags.contains(QString::fromUtf8("batería")));
+    }
+    QCoreApplication::removeTranslator(&spanish);
 }
 
 TEST_CASE("effect presets: the list of the open effect's kind, Ghostnote's then the player's",
@@ -246,6 +290,71 @@ TEST_CASE("effect presets: A/B swaps two settings as one step, kept until anothe
     CHECK(f.chain.openPreset().isEmpty());
 }
 
+TEST_CASE("effect presets: the side of A/B goes with the values through undo and redo",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    const auto threshold = [&] {
+        return trackChain(score)[0].values[Comp::kThreshold];
+    };
+    f.chain.switchAB();
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -1.5); // B
+    f.chain.switchAB();                                       // A
+    f.chain.switchAB();                                       // B
+    score.undo();                                             // past the last switch
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    CHECK(threshold() == -18.0);
+    score.redo();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    CHECK(threshold() == -1.5);
+    score.undo();
+    f.chain.switchAB();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    CHECK(threshold() == -1.5);
+    f.chain.switchAB();
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    CHECK(threshold() == -18.0);
+}
+
+TEST_CASE("effect presets: A and B stay with their song while another is shown",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    f.chain.switchAB();
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -40.0); // B
+    f.chain.switchAB();                                        // A
+
+    // Another song in the window, as its tabs change the editor's document.
+    SongToEdit other{"new"};
+    f.chain.setDocument(&other.score);
+    f.chain.setDocument(&score);
+    f.chain.setOpenId(static_cast<int>(trackChain(score)[0].id));
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    f.chain.switchAB();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    CHECK(trackChain(score)[0].values[Comp::kThreshold] == -40.0);
+}
+
+TEST_CASE("effect presets: saving under a name the player has writes over it",
+          "[app][effects][presets]") {
+    Fixture f;
+    CHECK_FALSE(f.chain.hasPreset(QStringLiteral("Mio")));
+    REQUIRE(f.chain.savePresetAs(QStringLiteral("Mio"), {}));
+    CHECK(f.chain.hasPreset(QStringLiteral(" mio ")));
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -33.0);
+    REQUIRE(f.chain.savePresetAs(QStringLiteral("Mio"), {}));
+    const auto listed = f.store.effectPresets(EffectKind::Compressor, QStringLiteral("Mio"));
+    REQUIRE(listed.size() == 1);
+    REQUIRE(listed.front().preset);
+    CHECK(listed.front().preset->effects[0].values[Comp::kThreshold] == -33.0);
+
+    CHECK_FALSE(f.chain.hasChainPreset(QStringLiteral("Mio")));
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("Mio"), {}));
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("Mio"), {}));
+    CHECK(f.chain.hasChainPreset(QStringLiteral("Mio")));
+    CHECK(f.store.chainPresets(QStringLiteral("Mio")).size() == 1);
+}
+
 TEST_CASE("effect presets: a chain preset heard when it fits, chosen as one step",
           "[app][effects][presets]") {
     Fixture f;
@@ -294,4 +403,69 @@ TEST_CASE("effect presets: a chain preset heard when it fits, chosen as one step
     f.chain.remove(0);
     CHECK_FALSE(f.chain.saveChainPresetAs(QStringLiteral("Nothing"), {}));
     CHECK_FALSE(failure.isEmpty());
+}
+
+TEST_CASE("effect presets: a chain preset leaves a return's fader where it is",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    const ChainPlace reverb = ChainPlace::ofBus(ghostnote::core::Bus::Reverb);
+    Effect fader = Effect::of(EffectKind::Utility);
+    fader.id = ghostnote::core::kReturnFaderId;
+    fader.values[ghostnote::core::UtilityParameter::kGain] = -18.5;
+    f.chain.setChain(QStringLiteral("reverb"));
+    REQUIRE(score.executeEdit(std::make_unique<ghostnote::core::SetEffects>(
+        reverb, std::vector<Effect>{fader},
+        std::string(ghostnote::core::edit_names::kChangeEffect))));
+    // The level alone is no chain to keep.
+    CHECK_FALSE(f.chain.saveChainPresetAs(QStringLiteral("Level"), {}));
+
+    const int finish = rowTitled(f.chain.chainPresetList(), QStringLiteral("Master finish"));
+    REQUIRE(finish >= 0);
+    REQUIRE(f.chain.chooseChainPreset(finish));
+    const std::vector<Effect>& chain = score.song()->effects(reverb);
+    REQUIRE(chain.size() == 3);
+    CHECK(chain.back() == fader);
+
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("My return"), {}));
+    const auto kept = f.store.chainPresets(QStringLiteral("My return"));
+    REQUIRE(kept.size() == 1);
+    REQUIRE(kept.front().preset);
+    CHECK(kept.front().preset->effects.size() == 2);
+}
+
+TEST_CASE("effect presets: A/B stays with its track as tracks come and go",
+          "[app][effects][presets]") {
+    SongToEdit song{"band.gp"};
+    ScoreDocument& score = song.score;
+    REQUIRE(score.song()->trackCount() >= 2);
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    chain.setPinnedTrack(0);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const int first = chain.currentId();
+    chain.setOpenId(first);
+    chain.switchAB();
+    REQUIRE(chain.abSide() == QStringLiteral("B"));
+    chain.setPinnedTrack(1);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const int second = chain.currentId();
+    chain.setOpenId(second);
+    REQUIRE(chain.abSide() == QStringLiteral("A"));
+
+    score.removeTrack(0);
+    CHECK(chain.pinnedTrack() == 0);
+    chain.setOpenId(second);
+    CHECK(chain.abSide() == QStringLiteral("A"));
+    // The track back, its setting is there again; and gone once more, the
+    // other's is still its own.
+    score.undo();
+    CHECK(chain.pinnedTrack() == 1);
+    chain.setPinnedTrack(0);
+    chain.setOpenId(first);
+    CHECK(chain.abSide() == QStringLiteral("B"));
+    score.redo();
+    chain.setPinnedTrack(0);
+    chain.setOpenId(second);
+    CHECK(chain.abSide() == QStringLiteral("A"));
 }

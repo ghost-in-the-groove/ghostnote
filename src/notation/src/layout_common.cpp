@@ -31,6 +31,7 @@ constexpr double kHairpinOpening = 1.0;   // between the lines at the open end o
 constexpr double kHairpinContinued = 0.5; // where a wedge is cut by the end of a line
 constexpr double kHairpinEndGap = 0.4;    // before the column or barline a wedge ends at
 constexpr double kHairpinMinLength = 1.0;
+constexpr double kHairpinOwnMark = 1.0; // a mark centred this near its first column is its own
 
 // Chord symbols, in staff spaces (ADR-0080).
 constexpr double kChordNameSize = 2.0;       // font size of a name
@@ -400,15 +401,33 @@ void DynamicMarks::hairpins(const core::Measure& measure, std::size_t m,
     }
 }
 
+bool DynamicMarks::standsBefore(const Wedge& wedge, std::size_t i) const {
+    return wedge.right < marks_[i].centre && wedge.left + kHairpinOwnMark < marks_[i].centre &&
+           (i == 0 || marks_[i - 1].centre <= wedge.left + kHairpinOwnMark);
+}
+
 void DynamicMarks::placeWedges(DisplayList& list, double middle, double end) {
     const double thickness = font_.defaults().hairpinThickness;
     for (Wedge& wedge : wedges_) {
-        // Clear of the marks: a mark in the first half pushes the start right,
-        // one in the second half pulls the end left.
+        // Between the mark of its first notes, or the one before, and the one
+        // after it. Of the marks along it, one in the first half pushes the
+        // start right, one in the second half pulls the end left.
+        double from = -std::numeric_limits<double>::infinity();
+        double to = end - kHairpinEndGap;
+        const double own = wedge.left + kHairpinOwnMark;
+        const double after = std::max(own, wedge.right);
         for (std::size_t i = 0; i < marks_.size(); ++i) {
             const BoundingBox& box = font_.metrics(marks_[i].glyph).box;
             const double markLeft = origins_[i] + box.southWest.x;
             const double markRight = origins_[i] + box.northEast.x;
+            if (marks_[i].centre <= own) {
+                from = markRight + kDynamicGap;
+                continue;
+            }
+            if (marks_[i].centre > after) {
+                to = std::min(to, markLeft - kDynamicGap);
+                break;
+            }
             if (markRight + kDynamicGap <= wedge.left || markLeft - kDynamicGap >= wedge.right) {
                 continue;
             }
@@ -418,9 +437,15 @@ void DynamicMarks::placeWedges(DisplayList& list, double middle, double end) {
                 wedge.right = markLeft - kDynamicGap;
             }
         }
-        wedge.right = std::min(wedge.right, end - kHairpinEndGap);
+        wedge.left = std::max(wedge.left, from);
+        wedge.right = std::min(wedge.right, to);
         if (wedge.right - wedge.left < kHairpinMinLength) {
-            wedge.right = wedge.left + kHairpinMinLength;
+            // place() left it room there, when the line has any.
+            wedge.right = std::max(wedge.right, std::min(wedge.left + kHairpinMinLength, to));
+            wedge.left = std::min(wedge.left, std::max(wedge.right - kHairpinMinLength, from));
+            if (wedge.right - wedge.left < kEpsilon) {
+                wedge.right = wedge.left + kHairpinMinLength;
+            }
         }
         const bool continues = wedge.toBarline && staff_ != nullptr &&
                                wedge.last + 1 < staff_->measureCount() &&
@@ -457,16 +482,24 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     }
     const double baseline =
         std::max(staffHeight + kDynamicBaseline, bottom + kDynamicInkGap + ascent);
-    // Centred by eye under their notes, moved right off the mark before...
+    // Centred by eye under their notes, moved right off the mark before and
+    // the shortest a wedge between the two can be...
     origins_.clear();
     double right = -std::numeric_limits<double>::infinity();
-    for (const Mark& mark : marks_) {
+    for (std::size_t i = 0; i < marks_.size(); ++i) {
+        const Mark& mark = marks_[i];
         const BoundingBox& box = font_.metrics(mark.glyph).box;
         const double middle = font_.metrics(mark.glyph)
                                   .anchor(Anchor::OpticalCenter)
                                   .value_or(Point{.x = (box.southWest.x + box.northEast.x) / 2})
                                   .x;
-        const double x = std::max(mark.centre - middle, right + kDynamicGap - box.southWest.x);
+        double free = right + kDynamicGap;
+        for (const Wedge& wedge : wedges_) {
+            if (standsBefore(wedge, i)) {
+                free = std::max(free, wedge.left) + kHairpinMinLength + kDynamicGap;
+            }
+        }
+        const double x = std::max(mark.centre - middle, free - box.southWest.x);
         origins_.push_back(x);
         right = x + box.northEast.x;
     }
@@ -477,6 +510,11 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
         const BoundingBox& box = font_.metrics(marks_[i].glyph).box;
         origins_[i] = std::max(std::min(origins_[i], limit - box.northEast.x), -box.southWest.x);
         limit = origins_[i] + box.southWest.x - kDynamicGap;
+        for (const Wedge& wedge : wedges_) {
+            if (standsBefore(wedge, i)) {
+                limit -= kHairpinMinLength + kDynamicGap;
+            }
+        }
     }
     for (std::size_t i = 0; i < marks_.size(); ++i) {
         list.glyphs.push_back(GlyphItem{.origin = {origins_[i], baseline},
@@ -503,66 +541,99 @@ Glyph tremoloGlyph(int strokes) noexcept {
     return strokes >= 3 ? Glyph::Tremolo3 : strokes == 2 ? Glyph::Tremolo2 : Glyph::Tremolo1;
 }
 
-void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
-    if (beat.notes.empty()) { // the pedal's mark and the bow's, a rest's too
-        if (marks.wah == core::Wah::None) {
+void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t voice) {
+    MarkVoices& voices = marks.voices;
+    // `owner` of a mark this voice has too; `had`: another beat had it before.
+    const auto own = [voice](std::uint8_t& owner, bool had) {
+        owner = !had || owner == voice ? voice : std::uint8_t{0};
+    };
+    if (beat.effects.wah != core::Wah::None) { // a rest's too, as the bow's
+        own(voices.wah, marks.wah != core::Wah::None);
+        if (!beat.notes.empty() || marks.wah == core::Wah::None) {
             marks.wah = beat.effects.wah;
         }
-        if (marks.pizzicato == core::Pizzicato::None) {
+    }
+    if (beat.effects.pizzicato != core::Pizzicato::None) {
+        own(voices.pizzicato, marks.pizzicato != core::Pizzicato::None);
+        if (!beat.notes.empty() || marks.pizzicato == core::Pizzicato::None) {
             marks.pizzicato = beat.effects.pizzicato;
         }
+    }
+    // The top of the guitar is tapped as well where no string sounds.
+    if (beat.effects.golpe) {
+        own(voices.golpe, marks.golpe);
+        marks.golpe = true;
+    }
+    if (beat.notes.empty()) {
         return;
     }
-    if (marks.whammy.isEmpty()) {
-        marks.whammy = beat.effects.whammyBar;
+    if (!beat.effects.whammyBar.isEmpty()) {
+        own(voices.whammy, !marks.whammy.isEmpty());
+        if (marks.whammy.isEmpty()) {
+            marks.whammy = beat.effects.whammyBar;
+        }
     }
     if (beat.effects.bassTechnique != core::BassTechnique::None) {
+        own(voices.bass, marks.bass != core::BassTechnique::None);
         marks.bass = beat.effects.bassTechnique;
     }
     if (beat.effects.pickStroke != core::PickStroke::None) {
+        own(voices.pickStroke, marks.pickStroke != core::PickStroke::None);
         marks.pickStroke = beat.effects.pickStroke;
     }
     if (beat.effects.strum != core::Strum::None) {
+        own(voices.strum, marks.strum != core::Strum::None);
         marks.strum = beat.effects.strum;
         marks.strumStyle = beat.effects.strumStyle;
     }
-    if (beat.effects.wah != core::Wah::None) {
-        marks.wah = beat.effects.wah;
-    }
-    if (beat.effects.tremoloPicking) {
+    if (beat.effects.tremoloPicking || beat.effects.buzzRoll) {
+        own(voices.tremolo, marks.tremoloStrokes > 0);
         marks.tremoloStrokes =
-            std::max(marks.tremoloStrokes, tremoloStrokes(*beat.effects.tremoloPicking));
-    }
-    if (beat.effects.buzzRoll) {
-        marks.tremoloStrokes = kBuzzRoll;
+            beat.effects.buzzRoll
+                ? kBuzzRoll
+                : std::max(marks.tremoloStrokes, tremoloStrokes(*beat.effects.tremoloPicking));
     }
     if (beat.effects.fade != core::Fade::None) {
+        own(voices.fade, marks.fade != core::Fade::None);
         marks.fade = beat.effects.fade;
     }
     if (beat.effects.pickScrape != core::PickScrape::None) {
+        own(voices.pickScrape, marks.pickScrape != core::PickScrape::None);
         marks.pickScrape = beat.effects.pickScrape;
     }
-    if (beat.effects.pizzicato != core::Pizzicato::None) {
-        marks.pizzicato = beat.effects.pizzicato;
+    if (beat.effects.barVibrato != core::Vibrato::None) {
+        own(voices.barVibrato, marks.barVibrato != core::Vibrato::None);
+        marks.barVibrato = std::max(marks.barVibrato, beat.effects.barVibrato);
     }
-    marks.barVibrato = std::max(marks.barVibrato, beat.effects.barVibrato);
-    marks.golpe = marks.golpe || beat.effects.golpe;
     for (const core::Note& note : beat.notes) {
         const core::NoteEffects& effects = note.effects;
-        marks.palmMute = marks.palmMute || effects.palmMute;
-        marks.letRing = marks.letRing || effects.letRing;
-        marks.vibrato = std::max(marks.vibrato, effects.vibrato);
-        if (marks.harmonic == core::HarmonicKind::None) {
-            marks.harmonic = effects.harmonic.kind;
+        if (effects.palmMute) {
+            own(voices.palmMute, marks.palmMute);
+            marks.palmMute = true;
+        }
+        if (effects.letRing) {
+            own(voices.letRing, marks.letRing);
+            marks.letRing = true;
+        }
+        if (effects.vibrato != core::Vibrato::None) {
+            own(voices.vibrato, marks.vibrato != core::Vibrato::None);
+            marks.vibrato = std::max(marks.vibrato, effects.vibrato);
+        }
+        if (effects.harmonic.kind != core::HarmonicKind::None) {
+            own(voices.harmonic, marks.harmonic != core::HarmonicKind::None);
+            if (marks.harmonic == core::HarmonicKind::None) {
+                marks.harmonic = effects.harmonic.kind;
+            }
         }
     }
 }
 
 ColumnTechniques openingTechniques(const core::Measure& measure) {
     ColumnTechniques marks;
-    for (const core::Voice& voice : measure.voices) {
-        if (!voice.beats.empty()) {
-            addTechniques(marks, voice.beats.front());
+    for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+        const std::vector<core::Beat>& beats = measure.voices[v].beats;
+        if (!beats.empty()) {
+            addTechniques(marks, beats.front(), static_cast<std::uint8_t>(v + 1));
         }
     }
     return marks;
@@ -1546,6 +1617,10 @@ void StaffWriter::drawTupletNumber(const TupletNumber& number, double x, double 
 void StaffWriter::tupletBracket(const TupletNumber& number, double left, double right, double y,
                                 bool above) {
     const double middle = (left + right) / 2;
+    const double half =
+        std::max((right - left) / 2, number.width / 2 + kTupletNumberGap + kTupletHook);
+    left = middle - half;
+    right = middle + half;
     const double hook = y + (above ? kTupletHook : -kTupletHook);
     const double thickness = defaults_.tupletBracketThickness;
     line({left, hook}, {left, y}, thickness, Role::Tuplet);
@@ -1555,36 +1630,118 @@ void StaffWriter::tupletBracket(const TupletNumber& number, double left, double 
     drawTupletNumber(number, middle, y + (number.top + number.bottom) / 2);
 }
 
-std::vector<std::vector<std::size_t>> beamGroups(std::span<const RhythmItem> items,
-                                                 const core::TimeSignature& time) {
-    const bool compound = time.isCompound() && time.denominator() >= 8;
-    const core::Fraction window(compound ? 3 : 1, time.denominator());
-    std::vector<std::vector<std::size_t>> groups;
-    std::vector<std::size_t> group;
-    std::int64_t groupWindow = -1;
-    const auto flush = [&] {
-        if (group.size() >= 2) {
-            groups.push_back(group);
+namespace {
+
+// How the notes of a measure go into beams: beats of `length`, except one of
+// three of `unit`, the note value the meter counts, after `before` beats when
+// that is not negative.
+struct BeamBeats {
+    core::Fraction unit;
+    core::Fraction length;
+    std::int64_t before = -1;
+
+    struct Beat {
+        std::int64_t index = 0;
+        core::Fraction end;
+    };
+
+    // The beat `when` is in.
+    [[nodiscard]] Beat beatAt(const core::Fraction& when) const {
+        const auto beatOf = [this](const core::Fraction& time) {
+            const core::Fraction beats = time / length;
+            return beats.numerator() / beats.denominator();
+        };
+        const std::int64_t index = beatOf(when);
+        if (before < 0 || index < before) {
+            return {.index = index, .end = length * core::Fraction(index + 1)};
         }
-        group.clear();
+        const core::Fraction three = length * core::Fraction(before) + unit * core::Fraction(3);
+        if (when < three) {
+            return {.index = before, .end = three};
+        }
+        const std::int64_t later = beatOf(when - three);
+        return {.index = before + 1 + later, .end = three + length * core::Fraction(later + 1)};
+    }
+};
+
+// Calls `run(first, count)` for each run of notes with flags inside one of
+// `beats`, those of a single note too.
+void beamRuns(std::span<const RhythmItem> items, const BeamBeats& beats, const auto& run) {
+    std::size_t first = 0;
+    std::size_t count = 0;
+    std::int64_t index = -1;
+    const auto flush = [&] {
+        if (count > 0) {
+            run(first, count);
+        }
+        count = 0;
     };
     for (std::size_t i = 0; i < items.size(); ++i) {
         const RhythmItem& item = items[i];
-        const core::Fraction position = item.start / window;
-        const std::int64_t index = position.numerator() / position.denominator();
-        const bool fits = item.start + item.duration.length() <= window * core::Fraction(index + 1);
-        if (item.rest || beamCount(item.duration.value()) == 0 || !fits) {
+        if (item.rest || beamCount(item.duration.value()) == 0) {
             flush();
             continue;
         }
-        if (index != groupWindow) {
+        const BeamBeats::Beat beat = beats.beatAt(item.start);
+        if (beat.end < item.start + item.duration.length()) {
             flush();
-            groupWindow = index;
+            continue;
         }
-        group.push_back(i);
+        if (beat.index != index) {
+            flush();
+            index = beat.index;
+        }
+        if (count == 0) {
+            first = i;
+        }
+        ++count;
     }
     flush();
-    return groups;
+}
+
+// The beats of `time` that beams keep to, for the notes of `items`.
+BeamBeats beamBeats(std::span<const RhythmItem> items, const core::TimeSignature& time) {
+    const core::Fraction unit = time.beatLength();
+    const int count = time.numerator();
+    const auto of = [&unit](int units) {
+        return BeamBeats{.unit = unit, .length = unit * core::Fraction(units)};
+    };
+    if (time.denominator() < 8 || count == 1) {
+        return of(1);
+    }
+    if (count % 3 == 0) {
+        return of(3);
+    }
+    if (count % 2 == 0) { // 4/16 and 8/16 in quarters, as 4/4 has its sixteenths
+        return of(count % 4 == 0 && time.denominator() > 8 ? 4 : 2);
+    }
+    BeamBeats best = of(2);
+    best.before = 0;
+    std::size_t most = 0;
+    for (std::int64_t before = 0; before <= (count - 3) / 2; ++before) {
+        BeamBeats tried = of(2);
+        tried.before = before;
+        std::size_t joined = 0;
+        beamRuns(items, tried, [&joined](std::size_t /*first*/, std::size_t notes) {
+            joined += notes > 1 ? notes : 0;
+        });
+        if (joined > most) {
+            most = joined;
+            best = tried;
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+void beamGroups(std::span<const RhythmItem> items, const core::TimeSignature& time,
+                std::vector<BeamGroup>& groups) {
+    beamRuns(items, beamBeats(items, time), [&groups](std::size_t first, std::size_t count) {
+        if (count > 1) {
+            groups.push_back({.first = first, .last = first + count - 1});
+        }
+    });
 }
 
 std::vector<TupletSpan> tupletSpans(std::span<const RhythmItem> items) {

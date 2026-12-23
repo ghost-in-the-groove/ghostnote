@@ -15,11 +15,16 @@ Item {
     /// The window's meters; none, no meter shows.
     property MeterHub meters: null
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: rest
+
     /// The player asks for the track's chain of effects.
     signal effectsRequested()
 
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Rig")
+
+    Item { id: rest }
 
     // Whoever shows the tab takes the browser away with it: the rig heard in
     // place of the song's goes with the browser (RigBrowser).
@@ -71,8 +76,13 @@ Item {
     }
 
     // The three views share a rig, its snapshots and its listening state.
-    property var canvas: null
     property var portraits: ({})
+    // The faces chosen for its blocks stay with the editor, as the free view's
+    // layout does.
+    function recallPortraits() {
+        root.portraits = root.editor.keptLook(root.editor.lookKey(), "portraits");
+    }
+    Component.onCompleted: recallPortraits()
     RigLibrary {
         id: library
         editor: root.editor
@@ -80,13 +90,13 @@ Item {
             const updated = Object.assign({}, root.portraits)
             updated[block] = skin
             root.portraits = updated
+            root.editor.keepLook(root.editor.lookKey(), "portraits", updated)
         }
     }
     Connections {
         target: root.editor
         function onPlaceChanged() {
-            root.canvas = null
-            root.portraits = ({})
+            root.recallPortraits()
             library.close()
         }
     }
@@ -116,8 +126,6 @@ Item {
             editor: root.editor
             meters: root.meters
             onEffectsRequested: root.effectsRequested()
-            Component.onCompleted: Qt.callLater(resume, root.canvas)
-            Component.onDestruction: root.canvas = snapshot()
         }
     }
     Loader {
@@ -261,7 +269,8 @@ Item {
         width: Math.min(parent.width - 20, noticeRow.implicitWidth + 16)
         height: Theme.toolSmall
         radius: Theme.radiusSmall
-        color: Theme.accentWash
+        // Opaque: the free view's stage under it is dark in every theme.
+        color: Qt.tint(Theme.surface, Theme.accentWash)
         Accessible.role: Accessible.StaticText
         Accessible.name: root.editor.notice
 

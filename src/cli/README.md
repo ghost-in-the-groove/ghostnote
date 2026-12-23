@@ -19,7 +19,7 @@ ghostnote-cli [--json] update-check --releases FILE [--main FILE] [--main-link L
                                  [--build-version V] [--build-commit SHA] [--build-time T]
                                  # what a check for a newer Ghostnote finds in GitHub's
                                  # answers saved in files (ADR-0192); no network
-ghostnote-cli [--json] render-tone --out tone.wav [--frequency 440] [--seconds 1] [--sample-rate 48000]
+ghostnote-cli [--json] render-tone --out tone.wav [--frequency 440] [--seconds 1] [--sample-rate 48000] [--force]
 ghostnote-cli [--json] devices                         # outputs and inputs
 ghostnote-cli [--json] midi-inputs                     # the MIDI inputs connected
 ghostnote-cli [--json] pedal [--map ACTION=TRIGGER]... [--macro SLOT=SOURCE]... (--messages "B0 40 7F"... | --listen SECONDS [--input ID])
@@ -38,9 +38,9 @@ ghostnote-cli [--json] rigs --library FOLDER [--search WORDS] [--style S] [--gai
                  [--add RIGFILE] [--rename FILE NAME] [--tags FILE STYLE GAIN] [--favourite FILE]
                  [--unfavourite FILE] [--use FILE] [--remove FILE]  # the player's own rig files, their index, filters and edits (ADR-0441)
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
-ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
+ghostnote-cli [--json] rig-save FILE TRACK RIG OUT [--force]  # one rig and its files as a rig file
 ghostnote-cli [--json] presets [--kind K] [--chains] [--search WORDS] [--folder DIR] [--remove FILE]  # Ghostnote's presets and the player's (ADR-0457)
-ghostnote-cli [--json] preset-save FILE CHAIN [EFFECT] --name N [--tags T] (--folder DIR [--replace FILE] | --out PATH)  # an effect or a chain as a preset
+ghostnote-cli [--json] preset-save FILE CHAIN [EFFECT] --name N [--tags T] (--folder DIR [--replace FILE] | --out PATH [--force])  # an effect or a chain as a preset
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]|<track>:rig:<rig>:in|out|before:<block>|after:<block>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
@@ -52,7 +52,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
-ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--flats] [--song FILE [--track N] [--staff N] [--measure N] [--beat N] [--voice N]] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --library FILE | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, a chord library file, instrument resolution, identification, or reverse shape lookup
+ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--song FILE [--track N] [--staff N] [--measure N] [--beat N] [--voice N]] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --library FILE | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, a chord library file, instrument resolution, identification, or reverse shape lookup
 ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|custom] [--strings N]
                                    [--capo N] [--max-physical-fret N] [--min-fret N] [--max-fret N]
                                    [--max-span N] [--max-fingers N] [--barres allow|require|forbid]
@@ -65,6 +65,7 @@ ghostnote-cli [--json] fingering <SHAPE> [--tuning guitar] [--capo 0] [--chord N
                                [--forbid-barre] [--reserve-string N]... [--flats]
 ghostnote-cli [--json] new <FILE> [--title T] [--template ID [--library FOLDER_OR_FILE]] [--track PRESET]... [--measures 4] [--time 4/4]
                        [--key "C major"] [--tempo 120] [--force]
+                       # a template sets its own music: none of --track, --measures, --time, --key, --tempo with --template
 ghostnote-cli [--json] templates [--library FOLDER_OR_FILE]  # list built-in song templates and structures, or a folder's personal ones
 ghostnote-cli [--json] dump <FILE>                    # with --json: the whole model
 ghostnote-cli [--json] read <FILE> [--measures FIRST LAST] [--tracks T...]  # measures as edit steps
@@ -76,8 +77,8 @@ ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
                        [--as-it-sounds]     # MIDI: the notes as playback plays them (ADR-0440)
                        [--sfz [TRACKS=]FILE]...  # with --as-it-sounds: the library's keyswitches (ADR-0445)
-ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--changes [--max-bytes N]]
-                       <STEP>...   # undoable edits
+ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--presets DIR]
+                       [--changes [--max-bytes N]] <STEP>...   # undoable edits
 ghostnote-cli [--json] edit --help [SECTION]       # the steps by section, or one section's forms
 ghostnote-cli [--json] app-commands               # the app's commands and the steps that do each
 ghostnote-cli [--json] fretting <FILE> [--measures FIRST LAST] [--track T]...
@@ -101,6 +102,7 @@ ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--s
                                  [--audition TRACK builtin:NAME|FILE.ghostrig [--audition-snapshot SLOT]]
                                  [--recording FILE | --no-recording] [--recording-volume V]
                                  [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...
+                                 [--force]
 ghostnote-cli [--json] play <FILE> [--from 0] [--seconds S] [--speed 100] [--metronome]
                          [--count-in] [--loop FROM TO | --loop-named NAME] [--soundfont FILE.sf2] [--sfz [TRACKS=]FILE.sfz]...
                          [--recording FILE | --no-recording] [--recording-volume V]
@@ -119,7 +121,7 @@ ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] 
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
-                           [--svg OUT] [--pdf OUT] [--metadata FILE]
+                           [--svg OUT] [--pdf OUT] [--force] [--metadata FILE]
                            [--score-style NAME] [--staff-stroke auto|straight|fine|heavy]
                            [--cursor-at SECONDS] [--time-at PAGE X Y]
                            [--symbol-at PAGE X Y] [--note-at PAGE X Y]
@@ -175,7 +177,7 @@ bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
 {"reverb", "delay", "changes": [{"measure", "offset", "send", "value",
 "gradual"}]}}], "buses": {"reverb", "delay", "master"}}` (a track's sends
 that move during the song, ADR-0456, under `"changes"` and in text as
-`send change:` lines), every value
+`send change:` lines; measures count from 0 in both), every value
 by name, a choice by its name, each effect's `"id"` the one it keeps in its
 chain when it moves or another is removed (ADR-0415; the steps still name an
 effect by its place); an eq's bands that are not at their defaults
@@ -386,8 +388,11 @@ match, those of the page in the arrays. Asking for
 nothing, or a technique or section not in the song, fails with the names
 there are.
 
-`new` creates a `.ghost` song (ADR-0006) and refuses to replace a file without
-`--force`. `dump --json` prints `{"file", "warnings", "song", "durationSeconds",
+`new` creates a `.ghost` song (ADR-0006). No command that writes a file (`new`,
+`import`, `export`, `render`, `render-audio`, `render-tone`, `rig-save`,
+`preset-save --out`) replaces one without `--force`, and none writes over the
+file it reads, with `--force` or without; `edit` and `mcp` save where `--out`
+says, the song they read included. `dump --json` prints `{"file", "warnings", "song", "durationSeconds",
 "issues"}` where `song` is the file's complete `song.json`: the model snapshot
 later tests compare against; `warnings` says when a newer Ghostnote saved the file,
 whose additions saving here leaves out (ADR-0139), which `edit --in` also says
@@ -522,8 +527,8 @@ beat `caretAt()` picks, with the centre of its notehead as `[x, y]`;
 `written` is `null` on tablature, on a drum staff and away from the music.
 `--issues` adds `"issues": [{"kind", "page", "measure", "roles", "box"}]`: what
 the layout could not keep (ADR-0150). An `overlap` names the two roles whose
-ink goes into each other (noteheads, accidentals, fret numbers, syllables,
-chord names, dynamics) from the left, and the box they share; a
+ink goes into each other (notes, the marks round them, rests, dots, signatures,
+repeats, tempos, names, numbers) from the left, and the box they share; a
 `measureTooWide` (only on pages) has no roles and the part of its system past
 the right margin as its box; a `keepBroken` (only on pages) is a system that
 starts at a measure kept with the one before (ADR-0152), its box the system's
@@ -684,7 +689,7 @@ count, and a step's verb shows its section (`edit --help tempo-from`). With
 
 `app-commands` lists every command of the app (ADR-0233): the menus' ids,
 the menu items without one (`menu: Sound > Saved loops > a loop`) and the
-command palette's own (`effect.*` for a family), each with the steps that do
+command palette's own (`symbol.slide.*` for a family), each with the steps that do
 it (`edit.pasteAsNew  paste <m> [track <t>] insert`) or the reason it needs
 the window (`playing`, `view`, `files`, `settings`, `help`), and the
 `ghostnote-cli` command that does the same outside the window, if any. With
@@ -698,9 +703,12 @@ QML and fails when a command there is not in the table.
 the input duration, the history and the reports below, as the whole reply
 ends. `measures` are spans of the song after whose header or staves differ;
 `measureCount` and `trackCount`, `[before, after]`, are there when they
-changed; `tracks` are those whose name, instrument, mix, mix changes, staves,
-clefs, tunings or capos changed, or that are new; `song` names the `credits`,
-`tempo`, `loops` and `layout` when they changed; the issues are validation's,
+changed; `tracks` are `{"track", "parts"}` for those that changed, `parts`
+of `name`, `instrument`, `icon`, `staves` (clefs, tunings, capos), `colour`, `mix`,
+`mix-changes`, `sends`, `effects`, `rigs`, `rig-changes`, or `new`; `song`
+names the `credits`, `tempo`, `loops`, `layout`, `recording`, `reverb-bus`,
+`delay-bus` and `master-bus` when they changed (`other`: a difference none of
+these names); the issues are validation's,
 raised in the song after and cleared from the one before. They are listed
 while the reply keeps under 4096 bytes (`--max-bytes`, up to 32768), then
 counted: `more: 467 raised, 0 cleared, not listed (find --issues lists the
@@ -744,9 +752,12 @@ lists each kind's presets, ADR-0430; a preset file of Ghostnote's by its id, or 
 `.ghostpreset` file by its path, sets every value, the ones it does not name back
 to their defaults, ADR-0457), `chain-preset <track|reverb|delay|master> <preset>`
 (the chain replaced by a chain preset's effects, Ghostnote's by its id or a
-`.ghostpreset` file, one undo step; `presets --chains` lists them), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
+`.ghostpreset` file, one undo step; `presets --chains` lists them), `effect-reset <track|reverb|delay|master> <n> [parameter...] [factory]`
 (every value of effect `<n>` back to its default, or those of the parameters
-named, one undo step; at its defaults it changes nothing), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
+named, one undo step; at its defaults it changes nothing; with `--presets DIR`
+the default is the player's own for the kind, their preset of it tagged
+`default`, when there is one, and a step that ends with `factory` goes to the
+kind's own values, ADR-0457), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
 (a macro of effect `<n>`'s card moved to a position from 0 to 1 or `0%` to `100%`,
 every parameter it moves set at once, one undo step; `effects` lists each kind's
 macros and what they move, and `effects FILE --json` says where each stands,
@@ -790,9 +801,9 @@ down and up, or stops following, ADR-0427, ADR-0429, ADR-0410 section 7),
 `block-macro <track> <rig> <block> <macro> <position 0..1|0%..100%>` (a macro of the block's
 card, its main knobs as `effects <kind>` lists them, which now covers the kinds that only sit in
 a rig, moved: every parameter it moves set at once, ADR-0441),
-`block-preset <track> <rig> <block> <preset>`, `block-reset <track> <rig> <block> [parameter...]`
-(every value, or those named, back to their defaults; its switch, place, cables, followed lanes
-and changes stay) and `block-kind <track> <rig> <block> <kind>` (the block becomes a block of
+`block-preset <track> <rig> <block> <preset>`, `block-reset <track> <rig> <block> [parameter...] [factory]`
+(every value, or those named, back to their defaults, by the same rule as `effect-reset`; its
+switch, place, cables, followed lanes and changes stay) and `block-kind <track> <rig> <block> <kind>` (the block becomes a block of
 that kind in the same place, at its defaults, what named the old kind's parameters going; refused,
 naming the reason, when the rig would not hold),
 `block-bypass <track> <rig> <block> on|off`,
@@ -986,7 +997,7 @@ Keyboard entry steps work at a caret, as the editor's keys do (ADR-0021):
 `caret <track> <m> <beat> [string]` places it in the first voice, `voice <1-4>`
 takes it to that voice of its measure (typing then goes there),
 `swap-voices <1-4> <1-4>` exchanges two voices in the caret's measure,
-`move-voice <1-4> <1-4>` moves one voice's beats into another and clears the source,
+`move-voice <1-4> <1-4>` moves one voice's beats into another without notes and clears the source,
 `clear-voice` empties the caret's current voice in its measure, `right`, `left`, `up`, `down`,
 `next-measure` and `previous-measure` move it, `fret <n>` types a fret on its
 string (adding a beat of the input duration on the free slot after the last
@@ -1183,7 +1194,12 @@ for stems alone). Events are logged only with `--events`.
 through a SoundFont (SF2 or SF3) with `--soundfont` (ADR-0043): each track
 plays its instrument's General MIDI preset. `render-audio --json` says
 `"soundFont"` (the file, or null) and each track's `"sound"`: the timbre's name,
-or the preset's. `soundfont FILE --json` lists the presets as
+or the preset's. A track that does not sound as it should says why: `"reason"`
+is `"nearest"` when the SoundFont has not its preset, or `"unavailable"`, with
+the `"detail"`, when its own instrument did not open, and `"missingSamples"`
+counts the samples of its instrument that could not be read; the text says the
+same beside the sound. `render-audio` and `play` also name each of those samples
+as a warning. `soundfont FILE --json` lists the presets as
 `{"bank", "program", "name"}`, by bank and program.
 
 With `--sfz` an SFZ instrument plays every track but the percussion ones,
@@ -1209,9 +1225,11 @@ kind, numbers as `N`, with the regions each reaches, most first.
 The text form prints the same counts. With `--no-samples` it reads the text
 only and prints `{"file", "name", "regions", "asWritten", "skippedHeaders"}`,
 fast enough to sweep a folder of libraries. `techniques` gives the library's control
-for `"palm-mute"`, `"dead"` and `"harmonic"` notes and its `"legato"`
-keyswitch, `{"keyswitch"` or `"cc": N, "label"}` or null when the sampler
-imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.
+for `"palm-mute"`, `"dead"`, `"harmonic"`, `"tap"`, `"slap"` and `"pop"`
+notes, the `"plain"` keyswitch that a MIDI export brings plain notes back with
+and the `"legato"` one: `{"keyswitch"` or `"cc": N, "label"}`, or null when the
+library names none (the sampler then imitates a touch and plays the bass
+techniques plain; ADR-0068, ADR-0070, ADR-0445); it fails when no sample can be read.
 `sequence --notes` prints each played note's time, location, sounding MIDI key
 and final velocity; when a note carries a per-note velocity override or offset,
 `--json` adds `"velocityMode"` (`"offset"` or `"value"`) and `"velocityValue"`,

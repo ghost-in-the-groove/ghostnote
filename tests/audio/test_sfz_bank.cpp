@@ -4,6 +4,7 @@
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -28,6 +29,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #if !defined(_WIN32)
@@ -35,6 +37,7 @@
 #endif
 
 using Catch::Matchers::WithinRel;
+using ghostnote::audio::Attack;
 using ghostnote::audio::parseSfz;
 using ghostnote::audio::SfzBank;
 using ghostnote::audio::SfzProgram;
@@ -113,10 +116,10 @@ void writeText(const std::filesystem::path& path, std::string_view text) {
 TEST_CASE("SFZ sampler: a region sounds at the pitch of the key", "[audio][sfz]") {
     const auto bank = bankOf("<region> sample=*sine pitch_keycenter=69\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(69, 100, Touch::Normal);
+    sound->noteOn({69, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(440.0, 0.003));
     sound->reset();
-    sound->noteOn(76, 100, Touch::Normal);
+    sound->noteOn({76, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(76), 0.003));
 }
 
@@ -124,7 +127,7 @@ TEST_CASE("SFZ sampler: tune, transpose and key tracking move the pitch", "[audi
     const auto bank = bankOf(
         "<region> sample=*sine pitch_keycenter=69 transpose=12 tune=-100 pitch_keytrack=50\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(71, 100, Touch::Normal); // two keys up at half a semitone each
+    sound->noteOn({71, 100}); // two keys up at half a semitone each
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(69 + 11 + 1), 0.003));
 }
 
@@ -132,8 +135,8 @@ TEST_CASE("SFZ sampler: a glide bends only the notes of its key", "[audio][sfz]"
     const auto bank = bankOf("<region> sample=*sine pitch_keycenter=60 hivel=64\n"
                              "<region> sample=*silence pitch_keycenter=60 lovel=65\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(69, 64, Touch::Normal);
-    sound->noteOn(64, 127, Touch::Normal); // silent: the glide must leave 69 alone
+    sound->noteOn({69, 64});
+    sound->noteOn({64, 127}); // silent: the glide must leave 69 alone
     sound->glide(69, 200.0, 0.0);
     sound->glide(64, -500.0, 0.0);
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(71), 0.003));
@@ -148,13 +151,13 @@ TEST_CASE("SFZ sampler: velocity picks the layer and sets the level", "[audio][s
     const auto bank = bankOf("<region> sample=*silence hivel=40\n"
                              "<region> sample=*sine lovel=41\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(60, 30, Touch::Normal);
+    sound->noteOn({60, 30});
     CHECK(rms(render(*sound, 0.1)) == 0.0);
     sound->reset();
-    sound->noteOn(60, 64, Touch::Normal);
+    sound->noteOn({60, 64});
     const double soft = rms(render(*sound, 0.1));
     sound->reset();
-    sound->noteOn(60, 127, Touch::Normal);
+    sound->noteOn({60, 127});
     const double loud = rms(render(*sound, 0.1));
     // The default curve: gain as the square of the velocity.
     CHECK_THAT(soft / loud, WithinRel((64.0 * 64.0) / (127.0 * 127.0), 0.01));
@@ -167,7 +170,7 @@ TEST_CASE("SFZ sampler: volume, amplitude and amp_veltrack scale the level", "[a
                              "<region> sample=*sine lovel=81 amplitude=25\n");
     const auto level = [&](int velocity) {
         const auto sound = bank->sound(kGuitar, kRate);
-        sound->noteOn(60, velocity, Touch::Normal);
+        sound->noteOn({60, velocity});
         return rms(render(*sound, 0.1));
     };
     const double full = level(10);
@@ -183,7 +186,7 @@ TEST_CASE("SFZ sampler: round robin takes the regions of a key in turn", "[audio
     const auto sound = bank->sound(kGuitar, kRate);
     std::vector<bool> sounded;
     for (int i = 0; i < 4; ++i) {
-        sound->noteOn(60, 100, Touch::Normal);
+        sound->noteOn({60, 100});
         sounded.push_back(rms(render(*sound, 0.05)) > 0.0);
         sound->reset();
     }
@@ -200,7 +203,7 @@ TEST_CASE("SFZ sampler: a random round robin plays one take of a key per note", 
     const auto sound = bank->sound(kGuitar, kRate);
     std::vector<int> takes(4, 0);
     for (int i = 0; i < 64; ++i) {
-        sound->noteOn(60, 127, Touch::Normal);
+        sound->noteOn({60, 127});
         CHECK(sound->activeVoices() == 1);
         const double level = rms(render(*sound, 0.02));
         sound->reset();
@@ -218,8 +221,8 @@ TEST_CASE("SFZ sampler: a random round robin plays one take of a key per note", 
     const auto again = bank->sound(kGuitar, kRate);
     const auto other = bank->sound(kGuitar, kRate);
     for (int i = 0; i < 8; ++i) {
-        again->noteOn(60, 127, Touch::Normal);
-        other->noteOn(60, 127, Touch::Normal);
+        again->noteOn({60, 127});
+        other->noteOn({60, 127});
         CHECK(rms(render(*again, 0.02)) == rms(render(*other, 0.02)));
         again->reset();
         other->reset();
@@ -230,7 +233,7 @@ TEST_CASE("SFZ sampler: a key let go releases its note through the envelope", "[
     const auto bank = bankOf("<region> sample=*sine ampeg_release=0.1\n"
                              "<region> sample=*silence trigger=release ampeg_release=0.01\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     (void)render(*sound, 0.05);
     CHECK(sound->activeVoices() == 1);
     sound->noteOff(60);
@@ -246,7 +249,7 @@ TEST_CASE("SFZ sampler: the envelope attacks, holds and decays to the sustain", 
     const auto bank = bankOf("<region> sample=*sine ampeg_attack=0.1 ampeg_hold=0.1 "
                              "ampeg_decay=0.1 ampeg_sustain=25 amp_veltrack=0\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     const auto out = render(*sound, 0.5);
     const auto window = [&](double at) {
         return rms(std::span(out).subspan(static_cast<std::size_t>(at * kRate), 960));
@@ -262,12 +265,12 @@ TEST_CASE("SFZ sampler: a keyswitch picks which regions play", "[audio][sfz]") {
                              "<region> sample=*sine sw_last=24 lokey=40 hikey=80\n"
                              "<region> sample=*silence sw_last=25 lokey=40 hikey=80\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     CHECK(rms(render(*sound, 0.05)) > 0.0);
     sound->reset();
-    sound->noteOn(25, 100, Touch::Normal); // switches, sounds nothing
+    sound->noteOn({25, 100}); // switches, sounds nothing
     sound->noteOff(25);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     CHECK(rms(render(*sound, 0.05)) == 0.0);
 }
 
@@ -276,7 +279,7 @@ TEST_CASE("SFZ sampler: a controller range keeps a region quiet", "[audio][sfz]"
                              "<region> sample=*silence hicc64=63\n"
                              "<region> sample=*sine locc64=64\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     CHECK(rms(render(*sound, 0.05)) > 0.0);
     CHECK(sound->activeVoices() == 1);
 }
@@ -285,9 +288,9 @@ TEST_CASE("SFZ sampler: a group silences the notes it is off by", "[audio][sfz]"
     const auto bank = bankOf("<region> sample=*sine key=46 group=1 off_by=2\n"
                              "<region> sample=*sine key=42 group=2\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(46, 100, Touch::Normal);
+    sound->noteOn({46, 100});
     (void)render(*sound, 0.05);
-    sound->noteOn(42, 100, Touch::Normal);
+    sound->noteOn({42, 100});
     (void)render(*sound, 0.05);
     CHECK(sound->activeVoices() == 1);
 }
@@ -296,7 +299,7 @@ TEST_CASE("SFZ sampler: a palm mute or a dead note dies away sooner", "[audio][s
     const auto bank = bankOf("<region> sample=*sine\n");
     const auto tail = [&](Touch touch) {
         const auto sound = bank->sound(kGuitar, kRate);
-        sound->noteOn(52, 100, touch);
+        sound->noteOn({52, 100, touch});
         const auto out = render(*sound, 0.6);
         return rms(std::span(out).last(4800));
     };
@@ -310,7 +313,7 @@ TEST_CASE("SFZ sampler: output does not depend on how render splits it", "[audio
     const auto play = [&](std::size_t block) {
         const auto sound = bank->sound(kGuitar, kRate);
         std::vector<float> out(4800, 0.0f);
-        sound->noteOn(57, 90, Touch::Normal);
+        sound->noteOn({57, 90});
         sound->glide(57, 150.0, 0.05);
         for (std::size_t at = 0; at < out.size(); at += block) {
             if (at >= 2400 && at < 2400 + block) {
@@ -328,16 +331,18 @@ TEST_CASE("SFZ sampler: notes beyond its voices take the oldest", "[audio][sfz]"
     const auto bank = bankOf("<region> sample=*sine\n");
     const auto sound = bank->sound(kGuitar, kRate);
     for (int i = 0; i < 200; ++i) {
-        sound->noteOn(30 + (i % 60), 100, Touch::Normal);
+        sound->noteOn({30 + (i % 60), 100});
     }
     CHECK(sound->activeVoices() <= 64);
     CHECK(sound->activeVoices() > 0);
 }
 
-TEST_CASE("SFZ sampler: percussion tracks play on the other bank", "[audio][sfz]") {
-    const auto bank = bankOf("<region> sample=*sine\n");
-    CHECK(bank->soundName(kGuitar) == "test");
-    CHECK(bank->soundName(kDrums) == ghostnote::audio::builtinBank()->soundName(kDrums));
+// `bank` for its tracks over `base`, or over the built-in synthesizer.
+std::shared_ptr<const ghostnote::audio::SoundBank>
+over(std::shared_ptr<const SfzBank> bank, ghostnote::audio::SfzTracks tracks,
+     std::shared_ptr<const ghostnote::audio::SoundBank> base = nullptr) {
+    const ghostnote::audio::SfzLayer layer{.bank = std::move(bank), .tracks = tracks};
+    return ghostnote::audio::stackSoundBanks(std::move(base), std::span(&layer, 1));
 }
 
 TEST_CASE("SFZ sampler: WAV samples play at their key's pitch, whatever their rate",
@@ -359,18 +364,18 @@ TEST_CASE("SFZ sampler: WAV samples play at their key's pitch, whatever their ra
     CHECK((*bank)->sampleBytes() == static_cast<std::size_t>(0.3 * 44100) * sizeof(float));
 
     const auto sound = (*bank)->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(220.0, 0.003));
     sound->reset();
-    sound->noteOn(69, 100, Touch::Normal);
+    sound->noteOn({69, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(440.0, 0.003));
 
     // Without a loop the note ends with its sample; with one it goes on.
     sound->reset();
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     (void)render(*sound, 0.4);
     CHECK(sound->activeVoices() == 0);
-    sound->noteOn(40, 100, Touch::Normal);
+    sound->noteOn({40, 100});
     (void)render(*sound, 0.6);
     CHECK(sound->activeVoices() == 1);
 }
@@ -395,10 +400,10 @@ TEST_CASE("SFZ sampler: a stereo sample plays its channels averaged, held as one
     CHECK((*bank)->sampleBytes() == 2 * static_cast<std::size_t>(0.3 * rate) * sizeof(float));
 
     const auto sound = (*bank)->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     const double mono = rms(render(*sound, 0.2));
     sound->reset();
-    sound->noteOn(59, 100, Touch::Normal);
+    sound->noteOn({59, 100});
     CHECK_THAT(rms(render(*sound, 0.2)) / mono, WithinRel(0.5, 0.01));
 }
 
@@ -415,7 +420,7 @@ TEST_CASE("SFZ sampler: controllers at their set values move a region", "[audio]
     const auto level = [](std::string_view text) {
         const auto bank = bankOf(text);
         const auto sound = bank->sound(kGuitar, kRate);
-        sound->noteOn(60, 127, Touch::Normal);
+        sound->noteOn({60, 127});
         const double value = rms(render(*sound, 0.1));
         CHECK(sound->activeVoices() == (value > 0.0 ? 1U : 0U));
         return value;
@@ -433,7 +438,7 @@ TEST_CASE("SFZ sampler: controllers at their set values move a region", "[audio]
     const auto bank = bankOf("<control> set_cc1=127\n<region> sample=*sine pitch_keycenter=60 "
                              "tune_oncc1=1200\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(60, 100, Touch::Normal);
+    sound->noteOn({60, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(72), 0.003));
 }
 
@@ -444,22 +449,23 @@ TEST_CASE("SFZ sampler: an instrument for guitars or basses leaves the other tra
     const Instrument piano{.name = "Piano", .kind = InstrumentKind::Keyboard, .midiProgram = 0};
     const auto builtin = ghostnote::audio::builtinBank();
     const auto pitched = bankOf("<region> sample=*sine\n");
-    CHECK(pitched->tracks() == SfzTracks::Pitched);
-    CHECK(pitched->soundName(piano) == "test");
+    const auto all = over(pitched, SfzTracks::Pitched);
+    CHECK(all->choose(kGuitar).title() == "test");
+    CHECK(all->choose(piano).title() == "test");
+    CHECK(all->choose(kDrums).title() == builtin->choose(kDrums).title());
 
-    const auto guitars = pitched->with(builtin, SfzTracks::Guitars);
-    CHECK(guitars->tracks() == SfzTracks::Guitars);
-    CHECK(guitars->soundName(kGuitar) == "test");
-    CHECK(guitars->soundName(bass) == builtin->soundName(bass));
-    CHECK(guitars->soundName(piano) == builtin->soundName(piano));
-    CHECK(guitars->program().regions.size() == 1); // the same samples, shared
+    const auto guitars = over(pitched, SfzTracks::Guitars);
+    CHECK(guitars->choose(kGuitar).title() == "test");
+    CHECK(guitars->choose(bass).title() == builtin->choose(bass).title());
+    CHECK(guitars->choose(piano).title() == builtin->choose(piano).title());
+    CHECK(guitars->choose(kGuitar).sources == pitched->choose(kGuitar).sources); // shared
 
     // A bass instrument under the guitar one: each plays its own tracks.
-    const auto both = guitars->with(pitched->with(builtin, SfzTracks::Basses), SfzTracks::Guitars);
-    CHECK(both->soundName(kGuitar) == "test");
-    CHECK(both->soundName(bass) == "test");
-    CHECK(both->soundName(piano) == builtin->soundName(piano));
-    CHECK(both->soundName(kDrums) == builtin->soundName(kDrums));
+    const auto both = over(pitched, SfzTracks::Guitars, over(pitched, SfzTracks::Basses));
+    CHECK(both->choose(kGuitar).title() == "test");
+    CHECK(both->choose(bass).title() == "test");
+    CHECK(both->choose(piano).title() == builtin->choose(piano).title());
+    CHECK(both->choose(kDrums).title() == builtin->choose(kDrums).title());
 
     CHECK(ghostnote::audio::sfzTracksName(SfzTracks::Basses) == "basses");
     CHECK(ghostnote::audio::sfzTracksFromName("guitars") == SfzTracks::Guitars);
@@ -472,7 +478,7 @@ namespace {
 // sampler imitates has damped it.
 double tailOf(TrackSound& sound, int key, Touch touch) {
     sound.reset();
-    sound.noteOn(key, 100, touch);
+    sound.noteOn({key, 100, touch});
     const auto out = render(sound, 0.6);
     sound.noteOff(key);
     return rms(std::span(out).last(4800));
@@ -488,11 +494,11 @@ TEST_CASE("SFZ sampler: a palm mute plays the library's palm-mute keyswitch, for
                              "<group> sw_last=25 sw_label=Palm Mute\n"
                              "<region> sample=*sine\n");
     const auto& techniques = bank->techniques();
-    CHECK(techniques.palmMute.keyswitch == 25);
-    CHECK(techniques.palmMute.cc == -1);
-    CHECK(techniques.palmMute.label == "Palm Mute");
-    CHECK_FALSE(techniques.dead.found());
-    CHECK_FALSE(techniques.harmonic.found());
+    CHECK(techniques.of(ghostnote::core::Technique::PalmMute).keyswitch == 25);
+    CHECK(techniques.of(ghostnote::core::Technique::PalmMute).cc == -1);
+    CHECK(techniques.of(ghostnote::core::Technique::PalmMute).label == "Palm Mute");
+    CHECK_FALSE(techniques.of(ghostnote::core::Technique::Dead).found());
+    CHECK_FALSE(techniques.of(ghostnote::core::Technique::Harmonic).found());
 
     const auto reference = bankOf("<region> sample=*sine\n")->sound(kGuitar, kRate);
     const double open = tailOf(*reference, 52, Touch::Normal);
@@ -507,9 +513,9 @@ TEST_CASE("SFZ sampler: a palm mute turns up the library's muting controller", "
     const auto bank = bankOf("<control> label_cc70=Muting\n"
                              "<region> sample=*silence hicc70=63\n"
                              "<region> sample=*sine locc70=64\n");
-    CHECK(bank->techniques().palmMute.cc == 70);
-    CHECK(bank->techniques().palmMute.keyswitch == -1);
-    CHECK(bank->techniques().palmMute.label == "Muting");
+    CHECK(bank->techniques().of(ghostnote::core::Technique::PalmMute).cc == 70);
+    CHECK(bank->techniques().of(ghostnote::core::Technique::PalmMute).keyswitch == -1);
+    CHECK(bank->techniques().of(ghostnote::core::Technique::PalmMute).label == "Muting");
     const auto sound = bank->sound(kGuitar, kRate);
     CHECK(tailOf(*sound, 52, Touch::Normal) == 0.0);
     CHECK(tailOf(*sound, 52, Touch::PalmMute) > 0.1);
@@ -517,7 +523,7 @@ TEST_CASE("SFZ sampler: a palm mute turns up the library's muting controller", "
 
     // A name on a controller no region listens to is not a technique.
     const auto unused = bankOf("<control> label_cc70=Muting\n<region> sample=*sine\n");
-    CHECK_FALSE(unused->techniques().palmMute.found());
+    CHECK_FALSE(unused->techniques().of(ghostnote::core::Technique::PalmMute).found());
     const auto damped = unused->sound(kGuitar, kRate);
     CHECK(tailOf(*damped, 52, Touch::PalmMute) < 0.1 * tailOf(*damped, 52, Touch::Normal));
 }
@@ -532,10 +538,10 @@ TEST_CASE("SFZ sampler: dead notes and harmonics take the keyswitches named for 
                              "<group> sw_last=27 sw_label=Harmonics\n"
                              "<region> sample=*sine amplitude=50\n");
     const auto& techniques = bank->techniques();
-    CHECK_FALSE(techniques.palmMute.found());
-    CHECK(techniques.dead.keyswitch == 26);
-    CHECK(techniques.dead.label == "Dead notes");
-    CHECK(techniques.harmonic.keyswitch == 27);
+    CHECK_FALSE(techniques.of(ghostnote::core::Technique::PalmMute).found());
+    CHECK(techniques.of(ghostnote::core::Technique::Dead).keyswitch == 26);
+    CHECK(techniques.of(ghostnote::core::Technique::Dead).label == "Dead notes");
+    CHECK(techniques.of(ghostnote::core::Technique::Harmonic).keyswitch == 27);
     const auto sound = bank->sound(kGuitar, kRate);
     const double dead = tailOf(*sound, 52, Touch::Dead);
     const double harmonic = tailOf(*sound, 52, Touch::Harmonic);
@@ -558,13 +564,38 @@ TEST_CASE("SFZ sampler: a technique with no region for the key is imitated inste
     CHECK(tailOf(*sound, 60, Touch::PalmMute) < 0.1 * open); // none up there: damped
 }
 
+TEST_CASE("SFZ sampler: taps, slaps and pops play the library's keyswitches, or plain without one",
+          "[audio][sfz]") {
+    const auto bank = bankOf("<global> sw_lokey=24 sw_hikey=27 sw_default=24\n"
+                             "<group> sw_last=24 sw_label=Sustain\n"
+                             "<region> sample=*sine lokey=28 hikey=80\n"
+                             "<group> sw_last=25 sw_label=Slap\n"
+                             "<region> sample=*sine lokey=28 hikey=50 transpose=12\n"
+                             "<group> sw_last=26 sw_label=Pop\n"
+                             "<region> sample=*sine lokey=28 hikey=80 transpose=24\n");
+    const auto sound = bank->sound(kGuitar, kRate);
+    const auto pitch = [&](int key, Attack attack) {
+        sound->reset();
+        sound->noteOn({key, 100, Touch::Normal, 0, attack});
+        const double hertz = pitchOf(render(*sound, 0.2), kRate);
+        sound->noteOff(key);
+        return hertz;
+    };
+    CHECK_THAT(pitch(45, Attack::Slap), WithinRel(keyFrequency(45 + 12), 0.003));
+    CHECK_THAT(pitch(45, Attack::Pop), WithinRel(keyFrequency(45 + 24), 0.003));
+    CHECK_THAT(pitch(45, Attack::Auto), WithinRel(keyFrequency(45), 0.003)); // that note alone
+    // No keyswitch for taps, and no slap recorded up there: never silent.
+    CHECK_THAT(pitch(45, Attack::Tap), WithinRel(keyFrequency(45), 0.003));
+    CHECK_THAT(pitch(60, Attack::Slap), WithinRel(keyFrequency(60), 0.003));
+}
+
 TEST_CASE("SFZ sampler: a hammer-on plays the library's legato regions", "[audio][sfz]") {
     // The legato samples sound an octave above the key, so they are told
     // apart from the plain note gliding.
     const auto bank = bankOf("<region> sample=*sine trigger=first\n"
                              "<region> sample=*sine trigger=legato transpose=12\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(57), 0.003));
     sound->legato(57, 200.0, 90);
     (void)render(*sound, 0.05); // the picked note fades out at once
@@ -583,7 +614,7 @@ TEST_CASE("SFZ sampler: a hammer-on plays the library's legato regions", "[audio
 TEST_CASE("SFZ sampler: with no legato samples a joined note is a glide", "[audio][sfz]") {
     const auto bank = bankOf("<region> sample=*sine\n");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     (void)render(*sound, 0.1);
     sound->legato(57, -200.0, 90);
     CHECK(sound->activeVoices() == 1);
@@ -601,7 +632,7 @@ TEST_CASE("SFZ sampler: a hammer-on plays the keyswitch named for legato, for th
     CHECK(techniques.legato.keyswitch == 25);
     CHECK(techniques.legato.label == "Hammer-ons");
     const auto sound = bank->sound(kGuitar, kRate);
-    sound->noteOn(57, 100, Touch::Normal);
+    sound->noteOn({57, 100});
     (void)render(*sound, 0.1);
     sound->legato(57, 200.0, 90);
     (void)render(*sound, 0.05);
@@ -609,7 +640,7 @@ TEST_CASE("SFZ sampler: a hammer-on plays the keyswitch named for legato, for th
     // The track stays on its keyswitch: the next picked note sustains.
     sound->noteOff(57);
     (void)render(*sound, 0.1);
-    sound->noteOn(64, 100, Touch::Normal);
+    sound->noteOn({64, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(64), 0.003));
 }
 
@@ -618,37 +649,36 @@ TEST_CASE("SFZ sampler: a picked note on a fretted track is never legato", "[aud
     const auto bank = bankOf("<region> sample=*silence trigger=first\n"
                              "<region> sample=*sine trigger=legato\n");
     const auto guitar = bank->sound(kGuitar, kRate);
-    guitar->noteOn(52, 100, Touch::Normal);
-    guitar->noteOn(64, 100, Touch::Normal);
+    guitar->noteOn({52, 100});
+    guitar->noteOn({64, 100});
     CHECK(rms(render(*guitar, 0.1)) == 0.0);
 
     // On a keyboard, a key going down while another is held is legato.
     const Instrument lead{.name = "Lead", .kind = InstrumentKind::Pitched, .midiProgram = 80};
     const auto keyboard = bank->sound(lead, kRate);
-    keyboard->noteOn(52, 100, Touch::Normal);
-    keyboard->noteOn(64, 100, Touch::Normal);
+    keyboard->noteOn({52, 100});
+    keyboard->noteOn({64, 100});
     CHECK(rms(render(*keyboard, 0.1)) > 0.1);
 }
 
 TEST_CASE("SFZ sampler: overdriven and distortion guitars play through a drive",
           "[audio][sfz][drive]") {
     using ghostnote::audio::DriveKind;
-    using ghostnote::audio::SfzTracks;
     const Instrument overdriven{.name = "Lead", .kind = InstrumentKind::Fretted, .midiProgram = 29};
     const Instrument distortion{
         .name = "Rhythm", .kind = InstrumentKind::Fretted, .midiProgram = 30};
     const auto bank = bankOf("<region> sample=*sine ampeg_release=0.01\n");
-    CHECK_FALSE(bank->drives(kGuitar).has_value());
-    CHECK(bank->drives(overdriven) == DriveKind::Overdrive);
-    CHECK(bank->drives(distortion) == DriveKind::Distortion);
-    CHECK(bank->soundName(kGuitar) == "test");
-    CHECK(bank->soundName(overdriven) == "test + overdrive");
-    CHECK(bank->soundName(distortion) == "test + distortion");
+    CHECK_FALSE(bank->choose(kGuitar).drive.has_value());
+    CHECK(bank->choose(overdriven).drive == DriveKind::Overdrive);
+    CHECK(bank->choose(distortion).drive == DriveKind::Distortion);
+    CHECK(bank->choose(kGuitar).title() == "test");
+    CHECK(bank->choose(overdriven).title() == "test + overdrive");
+    CHECK(bank->choose(distortion).title() == "test + distortion");
 
     const auto play = [&](const SfzBank& from, const Instrument& instrument, std::size_t block) {
         const auto sound = from.sound(instrument, kRate);
         std::vector<float> out(9600, 0.0f);
-        sound->noteOn(45, 100, Touch::Normal);
+        sound->noteOn({45, 100});
         for (std::size_t at = 0; at < out.size(); at += block) {
             if (at >= 4800 && at < 4800 + block) {
                 sound->noteOff(45);
@@ -677,14 +707,9 @@ TEST_CASE("SFZ sampler: overdriven and distortion guitars play through a drive",
     REQUIRE(program.has_value());
     const auto crunch = SfzBank::load(*std::move(program), {}, "Crunch Guitar");
     REQUIRE(crunch.has_value());
-    CHECK_FALSE((*crunch)->drives(distortion).has_value());
-    CHECK((*crunch)->soundName(distortion) == "Crunch Guitar");
+    CHECK_FALSE((*crunch)->choose(distortion).drive.has_value());
+    CHECK((*crunch)->choose(distortion).title() == "Crunch Guitar");
     CHECK(play(**crunch, distortion, 4800) == clean);
-
-    // A track the library leaves keeps the other bank's sound.
-    const auto basses = bank->with(ghostnote::audio::builtinBank(), SfzTracks::Basses);
-    CHECK_FALSE(basses->drives(distortion).has_value());
-    CHECK(basses->soundName(distortion) == ghostnote::audio::builtinBank()->soundName(distortion));
 }
 
 TEST_CASE("SFZ sampler: samples resolve inside the bank folder and its parent, never outside",
@@ -706,7 +731,7 @@ TEST_CASE("SFZ sampler: samples resolve inside the bank folder and its parent, n
     REQUIRE(parentOk.has_value());
     CHECK((*parentOk)->sampleCount() == 1);
     const auto parentSound = (*parentOk)->sound(kGuitar, kRate);
-    parentSound->noteOn(69, 100, Touch::Normal);
+    parentSound->noteOn({69, 100});
     CHECK_THAT(pitchOf(render(*parentSound, 0.2), kRate), WithinRel(440.0, 0.003));
 
     writeText(bankDir / "backslash_parent_ok.sfz",
@@ -914,7 +939,7 @@ TEST_CASE("SFZ sampler: extreme pitch, loop settings and non-finite opcodes rend
     for (const auto& bank : {*parsedBank, *directBank}) {
         for (const double rate : {kRate, 0.0, -48000.0, qnan, pinf, 1e9}) {
             const auto sound = bank->sound(kGuitar, rate);
-            sound->noteOn(127, 127, Touch::Normal);
+            sound->noteOn({127, 127});
             sound->glide(127, qnan, 0.1);
             sound->glide(127, pinf, qnan);
             sound->glide(127, 1e6, 0.0);
@@ -971,7 +996,7 @@ TEST_CASE("SFZ sampler: deduplicates equivalent sample paths after lexically_nor
     const auto sound = (*dedupBank)->sound(kGuitar, kRate);
     for (const int key : {60, 61, 62, 63}) {
         sound->reset();
-        sound->noteOn(key, 100, Touch::Normal);
+        sound->noteOn({key, 100});
         CHECK(rms(render(*sound, 0.05)) > 0.0);
     }
 
@@ -987,21 +1012,16 @@ TEST_CASE("SFZ sampler: deduplicates equivalent sample paths after lexically_nor
     SfzBankBudget exactBytes;
     exactBytes.maxBytes = 2 * oneSampleBytes;
     exactBytes.maxSamples = 2;
-    const auto fits = loadSfzBankBounded(*program, folder.path, "fits", nullptr,
-                                         ghostnote::audio::SfzTracks::Pitched, exactBytes);
+    const auto fits = loadSfzBankBounded(*program, folder.path, "fits", exactBytes);
     REQUIRE(fits.has_value());
     CHECK((*fits)->sampleCount() == 2);
     CHECK((*fits)->sampleBytes() == 2 * oneSampleBytes);
 
     SfzBankBudget tooFewBytes = exactBytes;
     tooFewBytes.maxBytes = (2 * oneSampleBytes) - 1;
-    CHECK_FALSE(loadSfzBankBounded(*program, folder.path, "over-bytes", nullptr,
-                                   ghostnote::audio::SfzTracks::Pitched, tooFewBytes)
-                    .has_value());
+    CHECK_FALSE(loadSfzBankBounded(*program, folder.path, "over-bytes", tooFewBytes).has_value());
 
     SfzBankBudget tooManyFiles = exactBytes;
     tooManyFiles.maxSamples = 1;
-    CHECK_FALSE(loadSfzBankBounded(*program, folder.path, "over-files", nullptr,
-                                   ghostnote::audio::SfzTracks::Pitched, tooManyFiles)
-                    .has_value());
+    CHECK_FALSE(loadSfzBankBounded(*program, folder.path, "over-files", tooManyFiles).has_value());
 }

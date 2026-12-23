@@ -122,7 +122,7 @@ TEST_CASE("Guitar Pro: a guitar keeps its tuning, capo, fret positions and techn
           "[io][guitarpro]") {
     const ImportResult result = load("guitar-techniques.gp");
     const core::Song& song = result.song;
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "Lead Guitar: chords missing from the diagram collection dropped (measure 2)"});
     // |: 1 |1.2. 2 :|3. 3 |, played three times
@@ -236,7 +236,7 @@ TEST_CASE("Guitar Pro: chords come from the staff's diagram collection", "[io][g
 TEST_CASE("Guitar Pro: a band keeps its instruments, staves, voices and drums", "[io][guitarpro]") {
     const ImportResult result = load("band.gp");
     const core::Song& song = result.song;
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Clarinet: short voices filled with rests (measure 2)"});
     CHECK(core::validate(song).empty());
     CHECK(song.info().words == "Ghost in the Groove");
@@ -452,7 +452,8 @@ TEST_CASE("Guitar Pro: a bar whose clef differs from the bar before changes it",
     CHECK(staff.measure(2).clef == std::nullopt);
     CHECK(staff.measure(3).clef == core::Clef::Treble8vb);
     CHECK(staff.measure(4).clef == std::nullopt);
-    CHECK(imported->warnings == std::vector<std::string>{"Gtr: clef changes dropped (measure 5)"});
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
+          std::vector<std::string>{"Gtr: clef changes dropped (measure 5)"});
 }
 
 TEST_CASE("Guitar Pro: a master bar's TripletFeel is its triplet feel", "[io][guitarpro][feel]") {
@@ -489,7 +490,8 @@ TEST_CASE("Guitar Pro: a master bar's TripletFeel is its triplet feel", "[io][gu
         CAPTURE(m);
         CHECK(imported->song.measureHeader(m).tripletFeel == expected[m]);
     }
-    CHECK(imported->warnings == std::vector<std::string>{"triplet feel dropped (measure 9)"});
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
+          std::vector<std::string>{"triplet feel dropped (measure 9)"});
 }
 
 TEST_CASE("Guitar Pro: a master bar's fermatas hold the beats at their offsets",
@@ -498,7 +500,8 @@ TEST_CASE("Guitar Pro: a master bar's fermatas hold the beats at their offsets",
     // notes, on the beats that start there, or on those holding it when none
     // does; Medium is a normal fermata, and two on one beat keep the longer.
     const ImportResult result = load("fermatas.gp");
-    CHECK(result.warnings == std::vector<std::string>{"fermatas on no beat dropped (measure 2)"});
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
+          std::vector<std::string>{"fermatas on no beat dropped (measure 2)"});
     CHECK(core::validate(result.song).empty());
     using core::Fermata;
     const auto held = [&](std::size_t track, std::size_t m) {
@@ -536,7 +539,7 @@ TEST_CASE("Guitar Pro: a harmonic's kind is read in whatever case", "[io][guitar
     // Other programs write HType in lower case; a feedback harmonic and a kind
     // no program writes are dropped, each with its own warning.
     const ImportResult result = load("harmonic-case.gp");
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Guitar: feedback harmonics dropped (measure 2)",
                                    "Guitar: unknown harmonics dropped (measure 2)"});
     const core::Staff& staff = result.song.track(0).staff(0);
@@ -685,7 +688,8 @@ TEST_CASE("Guitar Pro: a simile mark makes a measure repeat", "[io][guitarpro][s
         CHECK(core::repeatSource(imported->song, staff, m) == 0);
     }
     CHECK_FALSE(staff.measure(5).isEmpty()); // the unknown mark keeps the bar's beats
-    CHECK(imported->warnings == std::vector<std::string>{"Gtr: simile marks dropped (measure 6)"});
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
+          std::vector<std::string>{"Gtr: simile marks dropped (measure 6)"});
 }
 
 TEST_CASE("Guitar Pro: a tenuto note is held, with a staccato portato", "[io][guitarpro]") {
@@ -809,9 +813,10 @@ TEST_CASE("Guitar Pro: a note's Ornament is its mordent or turn", "[io][guitarpr
     CHECK(read[2].notes.at(0).effects.ornament == core::Ornament::Turn);
     CHECK(read[3].notes.at(0).effects.ornament == core::Ornament::InvertedTurn);
     CHECK(read[4].notes.at(0).effects.ornament == core::Ornament::None);
-    CHECK(std::ranges::count_if(imported->warnings, [](const std::string& warning) {
-              return warning.find("ornaments dropped") != std::string::npos;
-          }) == 1);
+    CHECK(std::ranges::count_if(ghostnote::core::toStrings(imported->warnings),
+                                [](const std::string& warning) {
+                                    return warning.find("ornaments dropped") != std::string::npos;
+                                }) == 1);
 }
 
 TEST_CASE("Guitar Pro: beats keep their free text", "[io][guitarpro]") {
@@ -872,7 +877,7 @@ TEST_CASE("Guitar Pro: lyrics not yet dispatched go on the beats with notes", "[
     score.replace(score.find("<InstrumentSet>"), 15, lyrics);
     const auto imported = importGpif(score);
     REQUIRE(imported.has_value());
-    CHECK(imported->warnings ==
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
           std::vector<std::string>{"Gtr: lyrics after the last note dropped"});
     const auto& read = imported->song.track(0).staff(0).measure(0).voices[0].beats;
     REQUIRE(read.size() == 4);
@@ -951,7 +956,7 @@ TEST_CASE("Guitar Pro: a tempo out of range is clamped, as every format does", "
     const auto imported = importGpif(guitarScore(0, "0", beat, whole, tempos));
     REQUIRE(imported.has_value());
     CHECK(
-        imported->warnings ==
+        ghostnote::core::toStrings(imported->warnings) ==
         std::vector<std::string>{"tempos outside 10-999 bpm clamped (2 times, first in measure 1)",
                                  "tempos without a speed dropped (measure 1)"});
     CHECK(imported->song.startTempo() == core::Tempo(core::Tempo::kMinBpm));
@@ -1066,7 +1071,7 @@ TEST_CASE("Guitar Pro: volume and pan automations are the track's mix changes",
             R"(<Bar id="1"><Clef>G2</Clef><Voices>-1 -1 -1 -1</Voices></Bar>)");
         const auto imported = importGuitarPro(zipOf({{"Content/score.gpif", score}}));
         REQUIRE(imported.has_value());
-        for (const std::string& warning : imported->warnings) {
+        for (const std::string& warning : ghostnote::core::toStrings(imported->warnings)) {
             CHECK(warning.find("volume") == std::string::npos);
         }
         return imported->song;

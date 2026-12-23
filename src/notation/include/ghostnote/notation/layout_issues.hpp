@@ -47,7 +47,9 @@ inline constexpr double kOverlapTolerance = 0.15;
 /// fret numbers and syllables of lyrics, among themselves; noteheads with
 /// accidentals; and the marks written round the notes (techniques,
 /// articulations, dynamics, ornaments, fingerings, chord names, texts and the
-/// like) with each other, with noteheads and with fret numbers (ADR-0478).
+/// like) with each other, with noteheads and with fret numbers (ADR-0478); and
+/// what else is written on the staff and over it (clefs, signatures, rests,
+/// dots, repeats, endings, tempos, sections, names, numbers) with all of them.
 [[nodiscard]] bool mustNotTouch(Role a, Role b) noexcept;
 
 /// The overlaps of `pages`: items of roles that must never touch whose ink goes

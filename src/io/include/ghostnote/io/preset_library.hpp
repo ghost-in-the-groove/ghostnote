@@ -8,6 +8,7 @@
 
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/preset_file.hpp>
+#include <ghostnote/io/result.hpp>
 
 #include <cstddef>
 #include <expected>
@@ -52,8 +53,12 @@ struct FolderPreset {
     /// Why it could not be read, or what was left out of it; empty when
     /// nothing was.
     std::string problem{};
+    /// What was left out of a readable one, as facts.
+    std::vector<Loss> warnings{};
     /// It could not be read at all.
     bool unreadable = false;
+    /// What kind of problem keeps an unreadable one from being read.
+    FormatProblem kind = FormatProblem::Damaged;
 };
 
 /// The preset files in `folder` (names ending in .ghostpreset, ASCII case
@@ -63,6 +68,13 @@ struct FolderPreset {
 /// error is a folder that cannot be listed.
 [[nodiscard]] std::expected<std::vector<FolderPreset>, std::string>
 listPresetFolder(const std::filesystem::path& folder);
+
+/// The player's own default for `kind` among `presets`: every value, in order,
+/// of the first preset of theirs that opens, holds one effect of that kind and
+/// is tagged core::kDefaultPresetTag. Empty for no such file (or one of
+/// another number of values than the kind has).
+[[nodiscard]] std::vector<double> ownDefaultOf(std::span<const FolderPreset> presets,
+                                               core::EffectKind kind);
 
 /// Writes `preset` into `folder` (made when it is missing) as a new file
 /// named after it (core::presetFileNameFor(), a number added to keep it from

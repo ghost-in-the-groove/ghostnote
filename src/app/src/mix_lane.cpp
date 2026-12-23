@@ -92,11 +92,12 @@ void effectChangesInMeasure(std::span<const core::EffectChange> effectChanges, s
         canGlide, drag, out);
 }
 
-double changeX(const PlayedTime& time, const audio::PlayedMeasure& played,
-               const core::Fraction& offset, const core::Fraction& measureLength) {
+// Where a change `offset` whole notes into the `pass`th measure played stands.
+double changeX(const PlayedTime& time, std::size_t pass, const core::Fraction& offset,
+               const core::Fraction& measureLength) {
     const double share =
         measureLength > core::Fraction{} ? (offset / measureLength).toDouble() : 0.0;
-    return time.x(played.start + (played.end - played.start) * share);
+    return time.x(time.sequence().secondsIn(pass, share));
 }
 
 double interpolate(double x0, double v0, double x1, double v1, double x) noexcept {
@@ -144,7 +145,7 @@ MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, d
             collectInMeasure(pm.measure, drag, scratch);
             bool found = false;
             for (auto it = scratch.rbegin(); it != scratch.rend(); ++it) {
-                const double x = changeX(time, pm, it->offset, measureLength);
+                const double x = changeX(time, idx, it->offset, measureLength);
                 if (idx == firstIdx && x >= leftX) {
                     continue;
                 }
@@ -167,7 +168,7 @@ MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, d
             song.measureHeader(pm.measure).timeSignature.measureLength();
         collectInMeasure(pm.measure, drag, scratch);
         for (const ResolvedChange& change : scratch) {
-            const double x = changeX(time, pm, change.offset, measureLength);
+            const double x = changeX(time, pass, change.offset, measureLength);
             if (x < leftX) {
                 continue;
             }
@@ -201,7 +202,7 @@ MixLaneGeometry buildAutomationGeometry(const PlayedTime& time, double height, d
                 const core::Fraction measureLength =
                     song.measureHeader(pm.measure).timeSignature.measureLength();
                 const ResolvedChange& change = scratch.front();
-                outgoing = {.x = changeX(time, pm, change.offset, measureLength),
+                outgoing = {.x = changeX(time, pass, change.offset, measureLength),
                             .value = change.value,
                             .gradual = change.gradual};
                 break;
@@ -399,6 +400,69 @@ constexpr std::array kEffectParamNames = {
     Translation{"crossover", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Crossover")},
     Translation{"quality", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Quality")},
     Translation{"input", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Input")},
+    Translation{"swap", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Swap")},
+    Translation{"mono-below", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mono below")},
+    Translation{"warmth", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Warmth")},
+    Translation{"colour", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Colour")},
+    Translation{"colour-drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Colour drive")},
+    Translation{"colour-place", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Colour place")},
+    Translation{"colour-link", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Colour link")},
+    Translation{"listen", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Listen")},
+    Translation{"drive", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Drive")},
+    Translation{"style", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Style")},
+    Translation{"clean", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Clean")},
+    Translation{"tone", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Tone")},
+    Translation{"match", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Match level")},
+    Translation{"oversampling", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Oversampling")},
+    Translation{"type", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Type")},
+    Translation{"space", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Space")},
+    Translation{"decay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Decay")},
+    Translation{"pre-delay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pre-delay")},
+    Translation{"pre-delay-note", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pre-delay note")},
+    Translation{"brightness", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Brightness")},
+    Translation{"distance", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Distance")},
+    Translation{"low-decay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low decay")},
+    Translation{"high-decay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High decay")},
+    Translation{"low-crossover", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low crossover")},
+    Translation{"high-crossover", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High crossover")},
+    Translation{"modulation", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Modulation")},
+    Translation{"time", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Time")},
+    Translation{"time-note", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Time note")},
+    Translation{"wow", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Wow")},
+    Translation{"glide", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Glide")},
+    Translation{"duck", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Ducking")},
+    Translation{"sustain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Sustain")},
+    Translation{"clip", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Clip")},
+    Translation{"lows", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lows")},
+    Translation{"ceiling", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Ceiling")},
+    Translation{"true-peak", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "True peak")},
+    Translation{"low-threshold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low threshold")},
+    Translation{"low-ratio", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low ratio")},
+    Translation{"low-gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low gain")},
+    Translation{"mid-threshold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid threshold")},
+    Translation{"mid-ratio", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid ratio")},
+    Translation{"mid-gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Mid gain")},
+    Translation{"high-threshold", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High threshold")},
+    Translation{"high-ratio", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High ratio")},
+    Translation{"high-gain", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High gain")},
+    Translation{"starve", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Starve")},
+    Translation{"bass", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Bass")},
+    Translation{"middle", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Middle")},
+    Translation{"treble", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Treble")},
+    Translation{"presence", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Presence")},
+    Translation{"master", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Master")},
+    Translation{"voicing", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Voicing")},
+    Translation{"level-1", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level 1")},
+    Translation{"pan-1", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pan 1")},
+    Translation{"level-2", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level 2")},
+    Translation{"pan-2", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pan 2")},
+    Translation{"level-3", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level 3")},
+    Translation{"pan-3", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pan 3")},
+    Translation{"level-4", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level 4")},
+    Translation{"pan-4", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Pan 4")},
+    Translation{"delay", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Delay")},
+    Translation{"low", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Low frequency")},
+    Translation{"high", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "High frequency")},
 };
 
 constexpr std::array kChoiceNames = {
@@ -449,6 +513,16 @@ constexpr std::array kChoiceNames = {
     Translation{"full", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Full")},
     Translation{"notes", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Notes")},
     Translation{"level", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Level")},
+    Translation{"off", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Off")},
+    Translation{"after", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "After")},
+    Translation{"before", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Before")},
+    Translation{"lows", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Lows")},
+    Translation{"highs", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Highs")},
+    Translation{"room", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Room")},
+    Translation{"hall", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Hall")},
+    Translation{"plate", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Plate")},
+    Translation{"stereo", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Stereo")},
+    Translation{"ping-pong", QT_TRANSLATE_NOOP("ghostnote::app::MixLane", "Ping-pong")},
 };
 
 QString translateChoice(std::string_view key) {
@@ -524,8 +598,7 @@ std::optional<MixLanePlace> mixLanePlaceAt(const PlayedTime& time, double x) {
         return MixLanePlace{.measure = measure.measure, .offset = {}};
     }
     const double length = measure.end - measure.start;
-    const double share =
-        length > 0.0 ? std::clamp((seqSeconds - measure.start) / length, 0.0, 1.0) : 0.0;
+    const double share = sequence.shareAt(idx, seqSeconds);
     const MeasureSnap snapped =
         snapOffsetInMeasure(song, measure.measure, length, time.pixelsPerSecond(), share, true);
     return MixLanePlace{.measure = measure.measure, .offset = snapped.offset};
@@ -720,6 +793,10 @@ std::string_view paramField(core::EffectKind kind, std::size_t paramIndex) noexc
 bool effectNamed(core::EffectKind kind) noexcept {
     return std::ranges::find(kEffectKindNames, core::nameOf(kind), &Translation::key) !=
            kEffectKindNames.end();
+}
+
+bool effectChoiceNamed(std::string_view choice) noexcept {
+    return std::ranges::find(kChoiceNames, choice, &Translation::key) != kChoiceNames.end();
 }
 
 bool effectParamNamed(core::EffectKind kind, std::size_t paramIndex) noexcept {

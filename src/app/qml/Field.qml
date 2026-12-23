@@ -9,6 +9,17 @@ T.TextField {
     id: root
 
     property color focusTint: Theme.accentInk
+    /// Whether leaving it writes what it says, so that Undo is then the song's
+    /// (WindowKeyboard).
+    property bool writesOnLeaving: false
+
+    /// Takes the keyboard with the whole line selected, for a field opened by
+    /// a click: the second click of a double click leaves it selected.
+    function selectWhole() {
+        forceActiveFocus();
+        selectAll();
+        opening.restart();
+    }
 
     implicitWidth: 160
     implicitHeight: Theme.control
@@ -48,6 +59,16 @@ T.TextField {
                 cursor.opacity = 1;
             }
         }
+    }
+
+    Timer {
+        id: opening
+        interval: Qt.styleHints.mouseDoubleClickInterval
+    }
+    MouseArea {
+        anchors.fill: parent
+        enabled: opening.running
+        cursorShape: Qt.IBeamCursor
     }
 
     Text {

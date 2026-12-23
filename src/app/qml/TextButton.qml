@@ -14,20 +14,35 @@ AbstractButton {
     /// A line icon before the words.
     property string iconPath
 
+    /// The words are cut for want of room.
+    readonly property alias cut: label.truncated
+    /// Off where the button's own tip says cut words whole.
+    property alias tells: label.tells
+
     readonly property bool main: kind === "main"
     readonly property color ink: main ? Theme.accentText : kind === "danger" ? Theme.dangerInk : Theme.ink
 
     implicitHeight: Theme.control
-    implicitWidth: Math.ceil(row.implicitWidth) + 28
+    implicitWidth: Math.ceil(label.implicitWidth + row.iconRoom) + 28
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
     opacity: enabled ? 1.0 : 0.38
     Accessible.role: Accessible.Button
     Accessible.name: text
 
+    // A click leaves the keyboard where it is, but for a number being typed:
+    // taking it from the field keeps the number, so that the button (a
+    // dialog's OK) acts on what is shown.
+    onPressed: {
+        if (Window.activeFocusItem?.holdsNumber === true)
+            root.forceActiveFocus(Qt.MouseFocusReason);
+    }
+
     contentItem: Item {
         Row {
             id: row
+
+            readonly property real iconRoom: root.iconPath.length > 0 ? 16 + spacing : 0
 
             anchors.centerIn: parent
             spacing: 7
@@ -41,7 +56,12 @@ AbstractButton {
                 color: root.ink
             }
             PlainLabel {
+                id: label
+
                 anchors.verticalCenter: parent.verticalCenter
+                // A button held narrower than its words cuts them.
+                width: Math.min(implicitWidth, Math.max(0, root.width - 8 - row.iconRoom))
+                elide: Text.ElideRight
                 text: root.text
                 font.pixelSize: Theme.fontBody
                 font.weight: root.main ? Font.DemiBold : Font.Normal

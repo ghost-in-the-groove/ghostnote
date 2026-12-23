@@ -34,19 +34,25 @@ Item {
     Accessible.ignored: example
     activeFocusOnTab: !example && !master
     Accessible.role: master ? Accessible.Indicator : Accessible.Button
-    function openMenu() {
-        if (!master && !example)
-            menu.createObject(root, { dial: false }).popup();
+    /// Under it for the keyboard (`under`), at the pointer for the mouse.
+    function openMenu(under = false) {
+        if (master || example)
+            return;
+        const opened = menu.createObject(root, { dial: false });
+        if (under)
+            opened.popup(root, 0, root.height);
+        else
+            opened.popup();
     }
-    Keys.onSpacePressed: openMenu()
-    Keys.onReturnPressed: openMenu()
+    Keys.onSpacePressed: openMenu(true)
+    Keys.onReturnPressed: openMenu(true)
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Menu) {
-            openMenu();
+            openMenu(true);
             event.accepted = true;
         }
     }
-    Accessible.onPressAction: openMenu()
+    Accessible.onPressAction: openMenu(true)
     Rectangle {
         anchors.fill: parent
         visible: root.activeFocus

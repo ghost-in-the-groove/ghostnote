@@ -37,7 +37,7 @@ Spanish translations.
      a shared `resolveRollTargets()` helper.
    - Refuse cleanly with `Refusal::NothingAtCaret` when no target notes exist,
      preserve zero-copy no-ops when `command == nullptr`, execute returned
-     entries inside `RollSelectionScope` as single undo steps (`"Quantize played
+     entries, the notes staying selected, as single undo steps (`"Quantize played
      starts"`, `"Humanize notes"`), and advance an internal monotonic
      `humanizeSeed_` when `seed == 0` while honouring explicit non-zero seeds.
    - Existing `resetSelectedTiming()` and `resetSelectedVelocities()` restore

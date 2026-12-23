@@ -50,6 +50,8 @@ void HandleEditorBase::setEditor(EffectEditor* editor) {
             connect(editor_, &EffectEditor::openChanged, this, &HandleEditorBase::onOpen));
         connections_.push_back(
             connect(editor_, &EffectEditor::openValuesChanged, this, &HandleEditorBase::sync));
+        connections_.push_back(connect(editor_, &EffectEditor::historyStepping, this,
+                                       &HandleEditorBase::onHistoryStepping));
     }
     emit editorChanged();
     onOpen();
@@ -90,6 +92,15 @@ void HandleEditorBase::onOpen() {
     stopGesture(true);
     effectOpened();
     sync();
+}
+
+// What has not rested is kept first, so that it is what an undo takes back.
+void HandleEditorBase::onHistoryStepping() {
+    if (gesture_ && gesture_->settling) {
+        commit();
+    } else {
+        cancelHeld();
+    }
 }
 
 void HandleEditorBase::sync() {
@@ -136,7 +147,13 @@ void HandleEditorBase::grabHandle(int handle, bool replaceHeld) {
         return;
     }
     if (gesture_) {
-        if (gesture_->handle == handle || !replaceHeld) {
+        if (gesture_->handle == handle) {
+            // Held now: it no longer rests into a step under the hand.
+            gesture_->settling = false;
+            settle_.stop();
+            return;
+        }
+        if (!replaceHeld) {
             return;
         }
         commit(); // another handle: the first is let go

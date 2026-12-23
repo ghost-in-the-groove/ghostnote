@@ -54,8 +54,8 @@
 <polygon class="beam" stroke="none" points="32.742,45.006 34.983,45.006 34.983,45.506 32.742,45.506"/>
 <polygon class="beam" stroke="none" points="35.925,51.006 38.166,51.006 38.166,51.506 35.925,51.506"/>
 <text class="clef" x="15.345" y="28.684" stroke="none">&#xE052;</text>
-<text class="timeSignature" x="18.929" y="26.684" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="18.929" y="28.684" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.001" y="26.684" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.001" y="28.684" stroke="none">&#xE084;</text>
 <text class="notehead" x="22.512" y="28.684" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="26.754" y="28.184" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="31.682" y="27.684" stroke="none">&#xE0A4;</text>

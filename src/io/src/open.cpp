@@ -95,7 +95,7 @@ std::expected<ImportResult, FormatError> openFile(const std::filesystem::path& p
                                                   const OpenOptions& options) {
     const std::optional<SongFormatInfo> found = songFormatFor(path);
     if (!found) {
-        return std::unexpected(FormatError{.message = "unsupported file type"});
+        return std::unexpected(FormatError{"unsupported file type", FormatProblem::UnknownType});
     }
     switch (found->format) {
     case SongFormat::Native:
@@ -109,7 +109,7 @@ std::expected<ImportResult, FormatError> openFile(const std::filesystem::path& p
     case SongFormat::TextTab:
         return importTextTabFile(path, options.textTab);
     }
-    return std::unexpected(FormatError{.message = "unsupported file type"});
+    return std::unexpected(FormatError{"unsupported file type", FormatProblem::UnknownType});
 }
 
 std::span<const std::string_view> openExtensions() noexcept {

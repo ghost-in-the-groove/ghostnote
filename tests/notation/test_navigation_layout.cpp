@@ -2,6 +2,7 @@
 // Signs and jumps above the first staff (ADR-0049).
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <iterator>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -408,6 +410,27 @@ TEST_CASE("Section marks: a song without sections draws none", "[notation][layou
                                [](const auto& line) { return line.role == Role::Section; }));
 }
 
+TEST_CASE("Section marks: a name wider than a short system is whole while the page holds it",
+          "[notation][layout][navigation]") {
+    Song song = quarters(1);
+    const std::string name = "Last chorus with the guitar solo and the whole choir";
+    song.measureHeader(0).section = name;
+    const auto options = ghostnote::notation::pageOptions(ghostnote::notation::kA4, 1.75, 15.0);
+    const ghostnote::notation::StaffSelection staff{};
+    const auto pages =
+        ghostnote::notation::layoutPages(song, std::span(&staff, 1), bravura(), options);
+    REQUIRE(pages.size() == 1);
+    const DisplayList& page = pages.front();
+    REQUIRE(page.systems.size() == 1);
+    const auto names = texts(page, Role::Section);
+    REQUIRE(names.size() == 1);
+    CHECK(names[0].text == name);
+    const Box box = sectionBox(page, 0);
+    CHECK(box.right > page.systems[0].x + page.systems[0].width);
+    CHECK(box.right <= options.width - options.margin + 0.2);
+    CHECK(box.left >= options.margin - kEpsilon);
+}
+
 TEST_CASE("Section marks: a name that would run past the end of the system ends with it",
           "[notation][layout][navigation]") {
     // In the last measure the name is wider than what is left of the system:
@@ -428,19 +451,47 @@ TEST_CASE("Section marks: a name that would run past the end of the system ends 
     CHECK(box.left < names[0].origin.x);
     CHECK(box.right > names[0].origin.x + textWidth(names[0]));
 
+    // One wider than the system is cut, between two characters.
+    std::string endless;
+    for (int i = 0; i < 40; ++i) {
+        endless += "canci\xC3\xB3n ";
+    }
+    song.measureHeader(1).section = endless;
+    const DisplayList cut = layout(song);
+    const Box whole = sectionBox(cut, 1);
+    CHECK(whole.left >= 0.0);
+    CHECK(whole.right <= cut.width + 0.2);
+    const auto sections = texts(cut, Role::Section);
+    const auto named = std::ranges::find(sections, 1U, &TextItem::measure);
+    REQUIRE(named != sections.end());
+    const std::string shown = named->text;
+    CHECK(shown.ends_with("\xE2\x80\xA6"));
+    CHECK(endless.starts_with(shown.substr(0, shown.size() - 3)));
+    song.measureHeader(1).section.clear();
+
     // One that fits stays where its measure starts.
     song.measureHeader(2).section = "Coda";
     const DisplayList fitting = layout(song);
     const Box coda = sectionBox(fitting, 2);
     CHECK(coda.left >= measureBox(fitting, 2).x - kEpsilon);
     CHECK(coda.right < fitting.width);
+}
 
-    // One wider than the whole system starts with it.
-    Song narrow = quarters(1);
-    narrow.measureHeader(0).section =
-        "A section whose name is far too long for a system of one measure of four quarter notes";
-    const DisplayList wide = layout(narrow);
-    REQUIRE(sectionBox(wide, 0).right > wide.width);
-    CHECK(sectionBox(wide, 0).left >= -0.2);
-    CHECK(sectionBox(wide, 0).left < 0.2);
+TEST_CASE("notation.navigation: the two signs of a double segno are at one height wherever it is",
+          "[notation][layout][navigation]") {
+    constexpr std::size_t kMeasures = 200;
+    Song song = quarters(kMeasures);
+    for (std::size_t m = 0; m < kMeasures; ++m) {
+        auto& beats = song.track(0).staff(0).measure(m).voices[0].beats;
+        const Beat beat = beats.front();
+        beats.resize(4 + m % 5, beat); // a different width for each
+        song.measureHeader(m).segnoSegno = true;
+    }
+    const auto signs = glyphs(layout(song), Role::Navigation);
+    REQUIRE(signs.size() == 2 * kMeasures);
+    for (std::size_t i = 0; i < signs.size(); i += 2) {
+        CAPTURE(signs[i].measure);
+        CHECK(signs[i].measure == signs[i + 1].measure);
+        CHECK(signs[i].origin.y == signs[i + 1].origin.y);
+    }
 }

@@ -44,6 +44,22 @@ TEST_CASE("editor controls: preview counts changed notes without applying a retu
     CHECK(score.trackTuning(0) == original);
 }
 
+TEST_CASE("editor controls: a refused retuning says why in the window's own words") {
+    ScoreDocument score;
+    score.newSong(QStringLiteral("electric-guitar"));
+    for (int string = 1; string < 6; ++string) {
+        score.moveCaret(ScoreDocument::CaretMove::StringDown);
+    }
+    score.typeDigit(0);
+    QString said;
+    QObject::connect(&score, &ScoreDocument::editFailed,
+                     [&said](const QString& why) { said = why; });
+    // Nothing plays the open low E over a capo.
+    CHECK(score.setTrackTuning(0, QStringLiteral("guitar"), 1, false) == -1);
+    CHECK(said.contains(QStringLiteral(". Measure 1: no free string can play E2. Tuning")));
+    CHECK_FALSE(said.contains(QStringLiteral(" - ")));
+}
+
 TEST_CASE("editor controls: six-string bass only offers guitar presets on demand") {
     QQmlEngine engine;
     QQmlComponent component(&engine);

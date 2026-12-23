@@ -26,7 +26,10 @@ function(ghostnote_add_unit_tests module)
   ghostnote_target_warnings(${target})
   set(discovery)
   if(ARG_DL_PATHS)
-    set(discovery DL_PATHS ${ARG_DL_PATHS})
+    list(APPEND discovery DL_PATHS ${ARG_DL_PATHS})
+  endif()
+  if(NOT module STREQUAL "app")
+    list(APPEND discovery PROPERTIES LABELS "unit_${module}")
   endif()
   catch_discover_tests(${target}
     TEST_PREFIX "${module}."

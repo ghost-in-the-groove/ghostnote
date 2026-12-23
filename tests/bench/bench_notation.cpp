@@ -239,6 +239,34 @@ TEST_CASE("Notation benchmarks", "[benchmark][notation]") {
         BENCHMARK("find the layout issues of all 20 staves on A4 pages") {
             return ghostnote::notation::layoutIssues(all, font, pages);
         };
+        // The same pages full of strokes, which are looked at point by point:
+        // every beat palm muted or left to ring, slurred, slid or shaken.
+        ghostnote::core::Song stroked = song;
+        for (std::size_t t = 0; t < stroked.trackCount(); ++t) {
+            for (std::size_t m = 0; m < stroked.measureCount(); ++m) {
+                auto& beats = stroked.track(t).staff(0).measure(m).voices[0].beats;
+                for (std::size_t b = 0; b < beats.size(); ++b) {
+                    beats[b].effects.slur = b % 4 != 3;
+                    for (auto& note : beats[b].notes) {
+                        note.effects.palmMute = b < 4;
+                        note.effects.letRing = b >= 4;
+                        note.effects.legatoFromPrevious = b % 4 == 1;
+                        if (b % 4 == 2) {
+                            note.effects.slideOut = ghostnote::core::SlideOut::Shift;
+                        } else if (b % 4 == 3) {
+                            note.effects.vibrato = ghostnote::core::Vibrato::Wide;
+                        }
+                    }
+                }
+            }
+        }
+        const auto strokes = layoutPages(stroked, score, font, pages);
+        std::printf("the same with strokes on every beat: %zu pages, %zu issues\n", strokes.size(),
+                    ghostnote::notation::layoutIssues(strokes, font, pages).size());
+        BENCHMARK("find the layout issues of all 20 staves with strokes on every beat") {
+            return ghostnote::notation::layoutIssues(strokes, font, pages);
+        };
+
         // What the app pays to keep the issues of the pages an edit left as
         // they were: each page compared with itself laid out again, equal to
         // the last item.

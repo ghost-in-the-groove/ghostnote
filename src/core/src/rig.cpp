@@ -2160,9 +2160,10 @@ std::unique_ptr<Command> setRigBlockPreset(const Song& song, std::size_t track, 
 }
 
 std::unique_ptr<Command> resetRigBlock(const Song& song, std::size_t track, RigId rig,
-                                       RigBlockId block, std::span<const std::size_t> parameters) {
+                                       RigBlockId block, std::span<const std::size_t> parameters,
+                                       std::span<const double> to) {
     return resetEffect(song, RigBlockAddress{.track = track, .rig = rig, .block = block},
-                       parameters);
+                       parameters, to);
 }
 
 std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track, RigId rig,

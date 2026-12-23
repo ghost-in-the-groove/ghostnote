@@ -58,6 +58,11 @@ tie over a measure rest.
    references only and allocates only in `from()`; the passes over a whole
    song (`soundingNotes()`, fretting, MusicXML import) stream with the two
    predicates and the same barline arithmetic instead of walking per note.
+   (Amended 2026-12-23: what ends the note, a slide out and the breath after its
+   beat, is written on the last note of the chain, where an edit over a barline
+   puts it (ADR-0407). `endMarksOf()` reads it there for playback, the MIDI
+   export and the notes lane; a chain that has it on another note, the head
+   included, sounds the same. Only a note with others tied on is walked.)
 
 The edit that adds a tie keeps its own choice of what to tie to (the note on
 the string, or a single note of the beat before, whose pitch it takes); it

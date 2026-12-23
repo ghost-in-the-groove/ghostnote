@@ -57,13 +57,12 @@ AppDialog {
                     root.accept();
             }
         }
-        Label {
+        PlainLabel {
             visible: Boolean(root.passage.inside)
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             maximumLineCount: 6
             elide: Text.ElideRight
-            textFormat: Text.PlainText
             color: Theme.ink
             text: qsTr("These sections in the selection keep their boundaries: %1")
                   .arg(root.passage.inside ?? "")

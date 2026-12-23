@@ -26,6 +26,7 @@
 #include "notes_lane_item.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QImage>
@@ -58,7 +59,9 @@ using ghostnote::app::PlayedTime;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::takeSymbol;
 using ghostnote::audio::RecordingSettings;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Beat;
@@ -114,7 +117,6 @@ TEST_CASE("Piano roll done for the player: string and fret chosen and manual cho
           "[app][lower][piano_roll]") {
     SongToEdit loaded("new");
     ScoreDocument& doc = loaded.score;
-    ghostnote::app::CaretEditor& editor = loaded.editor;
 
     // 1. Capo-aware automatic string/fret placement in ScoreDocument + NotesLaneView.
     REQUIRE(doc.setTrackTuning(0, QStringLiteral("E2 A2 D3 G3 B3 E4"), 2, false) >= 0);
@@ -220,7 +222,7 @@ TEST_CASE("Piano roll done for the player: string and fret chosen and manual cho
     }
 
     //    (d) finger-locked choice stays put across chooseFrets() and refuses impossible moves.
-    editor.setFingering(static_cast<int>(Finger::Index));
+    putSymbol(doc, "fingering", "1");
     REQUIRE(loaded.laidOut());
     doc.chooseFrets();
     REQUIRE(loaded.laidOut());
@@ -240,7 +242,7 @@ TEST_CASE("Piano roll done for the player: string and fret chosen and manual cho
     CHECK(*doc.song() == beforeRefusedMove);
 
     // Unlocking finger and moving to G3 (55) automatically picks a reachable lower string.
-    editor.setFingering(static_cast<int>(Finger::None));
+    takeSymbol(doc, "fingering");
     REQUIRE(loaded.laidOut());
     doc.moveRollNote(0, 0, 0, 0, 1, 0, 0, 1, 4, 55);
     REQUIRE(loaded.laidOut());

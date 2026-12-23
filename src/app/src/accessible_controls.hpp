@@ -108,6 +108,10 @@ private:
 /// Whether `item` lies in a popup.
 [[nodiscard]] bool inPopup(const QQuickItem* item);
 
+/// The first view (a `Flickable`) around `item` that does not show it whole,
+/// or is not filled by it where it is longer than the view; null when all do.
+[[nodiscard]] const QQuickItem* viewHiding(const QQuickItem* item);
+
 /// What and where a control is, as the problems name it: its type, its id,
 /// its words, the nearest item above it with an id, and its file.
 [[nodiscard]] QString describeControl(const QQuickItem* item);

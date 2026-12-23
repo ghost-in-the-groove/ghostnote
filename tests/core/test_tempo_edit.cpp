@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -39,6 +40,17 @@ Song makeSong(std::size_t measures = 6) {
     song.addTrack(Track("Guitar", Instrument{.name = "Guitar"}, {Staff{}}));
     song.appendMeasures(measures);
     return song;
+}
+
+// The tempo map's own recipe, replacing the point that is there.
+std::unique_ptr<ghostnote::core::Command> change(const Song& song, const TempoPointSpec& spec) {
+    TempoEditResult result = ghostnote::core::planAddTempoPoint(song, spec, true);
+    REQUIRE(result.status == TempoEditStatus::Ok);
+    return std::move(result.command);
+}
+
+TempoEditStatus status(const Song& song, const TempoPointSpec& spec) {
+    return ghostnote::core::planAddTempoPoint(song, spec, true).status;
 }
 
 } // namespace
@@ -232,4 +244,83 @@ TEST_CASE("Tempo edit: rejects invalid measures, offsets, BPMs and beat units un
           TempoEditStatus::PointNotFound);
 
     CHECK(TempoMap(song).measureStarts(song) == beforeMap.measureStarts(song));
+}
+
+TEST_CASE("Tempo edit: the first point can be gradual, and its ramp plays", "[core][tempo]") {
+    // ADR-0082: the model holds it, playback times it, every caller sets it.
+    Document doc(makeSong(3));
+    doc.execute(change(doc.song(), {.bpm = 60.0}));
+    doc.execute(change(doc.song(), {.at = {.measure = 2}, .bpm = 120.0}));
+    doc.execute(change(doc.song(), {.gradual = true}));
+    CHECK(doc.song().measureHeader(0).tempoChanges ==
+          std::vector<TempoChange>{{.offset = {}, .tempo = Tempo(60.0), .gradual = true}});
+    CHECK(doc.undoName() == "Change tempo");
+    // Two 4/4 measures from 60 to 120 last 8 ln 2 seconds.
+    const TempoMap map(doc.song());
+    CHECK_THAT(map.measureStarts(doc.song())[2], WithinAbs(8.0 * std::log(2.0), 1e-9));
+
+    // Another tempo keeps the ramp; it can be sudden again.
+    doc.execute(change(doc.song(), {.bpm = 90.0}));
+    CHECK(doc.song().startTempo() == Tempo(90.0));
+    CHECK(doc.song().measureHeader(0).tempoChanges.front().gradual);
+    doc.execute(change(doc.song(), {.gradual = false}));
+    CHECK(doc.song().measureHeader(0).tempoChanges.empty());
+    CHECK(status(doc.song(), {.gradual = false}) == TempoEditStatus::NoChange);
+}
+
+TEST_CASE("Tempo edit: what a change leaves out is kept", "[core][tempo]") {
+    const Duration dottedQuarter(NoteValue::Quarter, 1);
+    Song song = makeSong(4);
+    song.measureHeader(1).tempoChanges = {
+        {.offset = Fraction(1, 2), .tempo = Tempo(70.0, dottedQuarter), .gradual = true}};
+    Document doc(song);
+    const TempoPointKey inside{.measure = 1, .offset = Fraction(1, 2)};
+
+    doc.execute(change(doc.song(), {.at = inside, .bpm = 92.5}));
+    CHECK(
+        doc.song().measureHeader(1).tempoChanges.front() ==
+        TempoChange{.offset = inside.offset, .tempo = Tempo(92.5, dottedQuarter), .gradual = true});
+    CHECK(status(doc.song(), {.at = inside, .bpm = 92.5}) == TempoEditStatus::NoChange);
+
+    // A new point takes the tempo in force there.
+    doc.execute(change(doc.song(), {.at = {.measure = 3}, .gradual = true}));
+    CHECK(doc.song().measureHeader(3).tempoChanges.front() ==
+          TempoChange{.offset = {}, .tempo = Tempo(92.5, dottedQuarter), .gradual = true});
+    CHECK(status(doc.song(), {.at = {.measure = 2}, .gradual = false}) ==
+          TempoEditStatus::NoChange);
+
+    // Moving a point takes its values along.
+    TempoEditResult moved = ghostnote::core::planEditTempoPoint(
+        doc.song(), inside, TempoPointSpec{.at = {.measure = 2}});
+    REQUIRE(moved.status == TempoEditStatus::Ok);
+    doc.execute(std::move(moved.command));
+    CHECK(doc.song().measureHeader(1).tempoChanges.empty());
+    CHECK(doc.song().measureHeader(2).tempoChanges.front() ==
+          TempoChange{.offset = {}, .tempo = Tempo(92.5, dottedQuarter), .gradual = true});
+}
+
+TEST_CASE("Tempo edit: a change written over the song's tempo", "[core][tempo]") {
+    Song song = makeSong(2);
+    song.measureHeader(0).tempoChanges = {{.offset = {}, .tempo = Tempo(90.0)}};
+    Document doc(song);
+
+    // What plays is 90: asking for it again is no edit.
+    CHECK(status(doc.song(), {.bpm = 90.0}) == TempoEditStatus::NoChange);
+
+    // Taking it away leaves the song's own tempo, which stays.
+    TempoEditResult removed = ghostnote::core::planRemoveTempoPoint(doc.song(), {});
+    REQUIRE(removed.status == TempoEditStatus::Ok);
+    doc.execute(std::move(removed.command));
+    CHECK(doc.song().tempoAt(0) == Tempo(120.0));
+    CHECK(ghostnote::core::planRemoveTempoPoint(doc.song(), {}).status ==
+          TempoEditStatus::CannotRemoveInitial);
+}
+
+TEST_CASE("Tempo edit: a song with no measures has its first point", "[core][tempo]") {
+    Document doc{Song{}};
+    doc.execute(change(doc.song(), {.bpm = 90.0}));
+    CHECK(doc.song().startTempo() == Tempo(90.0));
+    CHECK(status(doc.song(), {.gradual = true}) == TempoEditStatus::InvalidMeasure);
+    CHECK(status(doc.song(), {.at = {.measure = 1}, .bpm = 90.0}) ==
+          TempoEditStatus::InvalidMeasure);
 }

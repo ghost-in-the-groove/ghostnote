@@ -118,8 +118,10 @@ insert by effect ID. Only a visible, expanded rack creates its own pinned
 parameter editor. Closing the console discards this temporary state.
 The automation lane maps the playback cursor to written beats through
 `TimeAxis`. A write gesture updates one parameter in one document command.
-A return fader edits the final Utility gain or adds that effect on demand,
-so the song, undo history and offline renderer use the same path.
+A return fader edits the gain of a Utility of its own, marked by its
+identifier (`core::isReturnFader()`), and adds that effect on demand, so the
+song, undo history and offline renderer use the same path. The fader reads
+the gain of every Utility the return is heard through.
 
 ### Sound libraries
 

@@ -58,7 +58,9 @@ Popup {
     topPadding: 4
     popupType: Popup.Item
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // While a drawing is dragged, Escape is the drag's, not the popup's to close.
+    closePolicy: (forms.item as PaletteForms)?.held ? Popup.CloseOnPressOutside
+                                                    : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     background: Rectangle {
         radius: Theme.radiusSheet

@@ -16,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -245,29 +246,32 @@ public:
           song_(song), staff_(staff), alone_(alone), showRhythm_(rhythm), drawings_(drawings),
           rows_(font, drawings), dynamics_(font), aboveRow_(font, true, track), lyrics_(staff) {}
 
-    double header(std::size_t first) override {
+    double header(std::size_t first, HeaderPart part, double x) override {
         measure_ = first;
-        dynamics_.start(staff_, first);
-        if (alone_) {
-            lyrics_.start(first);
+        if (part == HeaderPart::Clef) {
+            dynamics_.start(staff_, first);
+            if (alone_) {
+                lyrics_.start(first);
+            }
+            const Glyph clef = lineCount() >= 5 ? Glyph::TabClef6 : Glyph::TabClef4;
+            const BoundingBox& box = metrics(clef).box;
+            return glyphFrom(clef, x + kClefX,
+                             height() / 2 + (box.southWest.y + box.northEast.y) / 2, Role::Clef);
         }
-        const Glyph clef = lineCount() >= 5 ? Glyph::TabClef6 : Glyph::TabClef4;
-        const BoundingBox& box = metrics(clef).box;
-        double x = glyphFrom(clef, kClefX, height() / 2 + (box.southWest.y + box.northEast.y) / 2,
-                             Role::Clef);
         // Under a standard staff the time signature is that staff's: the
         // tablature shows it only when it stands alone (ADR-0113).
-        if (alone_ && (first == 0 || song_.measureHeader(first - 1).timeSignature !=
-                                         song_.measureHeader(first).timeSignature)) {
+        if (part == HeaderPart::Time && alone_ &&
+            (first == 0 || song_.measureHeader(first - 1).timeSignature !=
+                               song_.measureHeader(first).timeSignature)) {
             x = timeSignature(song_.measureHeader(first).timeSignature, x + kHeaderGap,
                               height() / 2);
         }
         return x;
     }
 
-    double changes(std::size_t m, double x) override {
+    double changes(std::size_t m, HeaderPart part, double x) override {
         measure_ = m;
-        if (alone_ &&
+        if (part == HeaderPart::Time && alone_ &&
             song_.measureHeader(m).timeSignature != song_.measureHeader(m - 1).timeSignature) {
             x = timeSignature(song_.measureHeader(m).timeSignature, x + kHeaderGap, height() / 2);
         }
@@ -278,7 +282,7 @@ public:
         measure_ = m;
         measureIndex_ = m;
         repeat_ = context_.at(m).repeat;
-        columns_.clear();
+        clearColumns();
         bool notes = false;
         const core::Measure& measure = staff_.measure(m);
         for (std::size_t v = 0; v < measure.voices.size(); ++v) {
@@ -463,7 +467,7 @@ public:
             ColumnTechniques marks;
             std::optional<core::Dynamic> loudest;
             for (const core::Beat* beat : column.beats) {
-                addTechniques(marks, *beat);
+                addTechniques(marks, *beat, voiceOf(*beat));
                 addStruck(loudest, *beat);
             }
             const double end = nextColumnX(positions, column.start, barline) - kRunEndGap;
@@ -522,6 +526,19 @@ public:
     }
 
 private:
+    // The voice, from 1, of a beat of the measure drawn.
+    [[nodiscard]] std::uint8_t voiceOf(const core::Beat& beat) const {
+        const auto& voices = staff_.measure(measureIndex_).voices;
+        const std::less<const core::Beat*> before{};
+        for (std::size_t v = 0; v < voices.size(); ++v) {
+            const std::vector<core::Beat>& beats = voices[v].beats;
+            if (!beats.empty() && !before(&beat, &beats.front()) && !before(&beats.back(), &beat)) {
+                return static_cast<std::uint8_t>(v + 1);
+            }
+        }
+        return 0;
+    }
+
     // The beat of a column whose chord is spread over its strings with a line
     // beside its numbers: a brush or an arpeggio of two notes or more. A single
     // note's keeps its arrow over the staff, as a pattern of strums does.
@@ -723,7 +740,8 @@ private:
         }
         core::Harmonic node = note->note->effects.harmonic;
         node.fretTenths = static_cast<std::int16_t>(node.fretTenths + note->fret * 10);
-        rows_.harmonic(marks.harmonic, harmonicFret(node, note->fret), place);
+        rows_.harmonic(marks.harmonic, harmonicFret(node, note->fret),
+                       place.of(marks.voices.harmonic));
         marks.harmonic = core::HarmonicKind::None;
     }
 
@@ -928,11 +946,15 @@ private:
                                                 : Glyph::ArticAccentAbove);
         }
         core::Fermata held = core::Fermata::None;
+        std::uint8_t holds = 0; // the voice held, 0 for several
         for (const core::Beat* beat : column.beats) {
-            held = std::max(held, beat->effects.fermata);
+            if (beat->effects.fermata != core::Fermata::None) {
+                holds = held == core::Fermata::None ? voiceOf(*beat) : 0;
+                held = std::max(held, beat->effects.fermata);
+            }
         }
         if (held != core::Fermata::None) {
-            place.voice = 0;
+            place.voice = holds;
             rows_.sign(Row::Fermata,
                        held == core::Fermata::Short  ? Glyph::FermataShortAbove
                        : held == core::Fermata::Long ? Glyph::FermataLongAbove
@@ -1034,11 +1056,11 @@ private:
                 std::ranges::lower_bound(columns_, item.start, {}, &TabColumn::start);
             rhythmX_.push_back(column->x + centreOf(*column));
         }
-        const std::vector<std::vector<std::size_t>> groups =
-            beamGroups(rhythm_, song_.measureHeader(measureIndex_).timeSignature);
+        std::vector<BeamGroup> groups;
+        beamGroups(rhythm_, song_.measureHeader(measureIndex_).timeSignature, groups);
         std::vector<int> groupOf(rhythm_.size(), -1);
         for (std::size_t g = 0; g < groups.size(); ++g) {
-            for (const std::size_t i : groups[g]) {
+            for (std::size_t i = groups[g].first; i <= groups[g].last; ++i) {
                 groupOf[i] = static_cast<int>(g);
             }
         }
@@ -1062,7 +1084,7 @@ private:
                        kDotSeparation;
             }
         }
-        for (const std::vector<std::size_t>& group : groups) {
+        for (const BeamGroup& group : groups) {
             rhythmBeams(group, end);
         }
         for (const TupletSpan& span : tupletSpans(rhythm_)) {
@@ -1072,55 +1094,55 @@ private:
                 beamed = groupOf[i] == g;
             }
             if (beamed) {
-                beamed = std::ranges::none_of(
-                    groups[static_cast<std::size_t>(g)],
-                    [this](std::size_t i) { return rhythm_[i].duration.tuplet().isNone(); });
+                const BeamGroup& group = groups[static_cast<std::size_t>(g)];
+                for (std::size_t i = group.first; beamed && i <= group.last; ++i) {
+                    beamed = !rhythm_[i].duration.tuplet().isNone();
+                }
             }
             const TupletNumber number = tupletNumber(span.tuplet.actual());
-            const double middle = (rhythmX_[span.first] + rhythmX_[span.last]) / 2;
+            const double from = rhythmX_[span.first];
+            const double to = rhythmX_[span.last];
             if (beamed) {
-                drawTupletNumber(number, middle, end + kTupletGap + number.top);
+                drawTupletNumber(number, (from + to) / 2, end + kTupletGap + number.top);
                 continue;
             }
-            const double half = std::max((rhythmX_[span.last] - rhythmX_[span.first]) / 2,
-                                         number.width / 2 + kTupletNumberGap + kTupletHook);
-            tupletBracket(number, middle - half, middle + half, end + bracketReach(number), false);
+            tupletBracket(number, from, to, end + bracketReach(number), false);
         }
     }
 
     // The beams of one group, the primary one at the end of the stems and the
     // others above it; a lone shorter note gets a short beam towards its group.
-    void rhythmBeams(const std::vector<std::size_t>& group, double end) {
+    void rhythmBeams(const BeamGroup& group, double end) {
         const double thickness = defaults_.beamThickness;
         const double stemWidth = defaults_.stemThickness;
         const double step = thickness + defaults_.beamSpacing;
         int levels = 1;
-        for (const std::size_t i : group) {
-            levels = std::max(levels, beamCount(rhythm_[i].duration.value()));
-        }
-        const auto count = [&](std::size_t k) {
-            return beamCount(rhythm_[group[k]].duration.value());
+        const auto count = [&](std::size_t i) {
+            return beamCount(rhythm_[i].duration.value());
         };
+        for (std::size_t i = group.first; i <= group.last; ++i) {
+            levels = std::max(levels, count(i));
+        }
         for (int level = 1; level <= levels; ++level) {
             const double y = end - thickness / 2 - (level - 1) * step;
             const auto add = [&](double left, double right) {
                 StaffWriter::beam({left, y}, {right, y}, thickness);
             };
-            std::size_t k = 0;
-            while (k < group.size()) {
+            std::size_t k = group.first;
+            while (k <= group.last) {
                 if (count(k) < level) {
                     ++k;
                     continue;
                 }
                 std::size_t j = k;
-                while (j + 1 < group.size() && count(j + 1) >= level) {
+                while (j < group.last && count(j + 1) >= level) {
                     ++j;
                 }
-                const double leftStem = rhythmX_[group[k]];
-                const double rightStem = rhythmX_[group[j]];
+                const double leftStem = rhythmX_[k];
+                const double rightStem = rhythmX_[j];
                 if (j > k) {
                     add(leftStem - stemWidth / 2, rightStem + stemWidth / 2);
-                } else if (k == 0) {
+                } else if (k == group.first) {
                     add(leftStem - stemWidth / 2, leftStem - stemWidth / 2 + kBeamletLength);
                 } else {
                     add(rightStem + stemWidth / 2 - kBeamletLength, rightStem + stemWidth / 2);
@@ -1169,12 +1191,27 @@ private:
         return {pre, release};
     }
 
+    // Drops the last measure's columns and keeps the room of their lists.
+    void clearColumns() {
+        for (TabColumn& column : columns_) {
+            column.notes.clear();
+            column.beats.clear();
+            spares_.push_back(std::move(column));
+        }
+        columns_.clear();
+    }
+
     TabColumn& columnAt(const Fraction& start) {
         const auto it = std::ranges::lower_bound(columns_, start, {}, &TabColumn::start);
         if (it != columns_.end() && it->start == start) {
             return *it;
         }
         TabColumn column;
+        if (!spares_.empty()) {
+            column.notes = std::move(spares_.back().notes);
+            column.beats = std::move(spares_.back().beats);
+            spares_.pop_back();
+        }
         column.start = start;
         return *columns_.insert(it, std::move(column));
     }
@@ -1594,6 +1631,7 @@ private:
     std::size_t measureIndex_ = 0;
     core::MeasureRepeat repeat_ = core::MeasureRepeat::None; // the sign of the measure read
     std::vector<TabColumn> columns_;
+    std::vector<TabColumn> spares_; // of measures before, for the room of their lists
     std::array<std::optional<LastNote>, core::Tuning::kMaxStrings + 1> last_{};
     std::array<StringJoint, core::Tuning::kMaxStrings + 2> joints_{}; // one past each end
     double start_ = 0.0; // of the measure drawn, after its barline and changes

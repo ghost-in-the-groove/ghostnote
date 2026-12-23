@@ -35,9 +35,9 @@ instrument through a drive stage of Ghostnote's own, after the sampler.**
   renders at an RMS of 0.098 driven against 0.101 clean.
 - `driveFor()` picks the drive from the track's instrument: program 29 is
   overdrive, 30 distortion, nothing for any other program or for percussion.
-  `SfzBank::sound()` wraps the sampler's sound in `drivenSound()` for those
-  tracks; `SfzBank::drives()` says which drive a track gets, and the sound's
-  name says it too ("FreePats Clean Guitar + distortion"), in `render-audio`
+  `SfzBank::make()` wraps the sampler's sound in `drivenSound()` for those
+  tracks; `SoundChoice::drive` says which drive a track gets, and the sound's
+  title says it too ("FreePats Clean Guitar + distortion"), in `render-audio`
   and the app.
 - A library whose name says it is driven already ("Crunch", "Hi-Gain",
   "Distortion", "Overdrive", "Fuzz", "Dirty") is not driven again

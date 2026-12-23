@@ -223,3 +223,34 @@ TEST_CASE("core.chordSearchPlaceAt reads the strings other voices hold and the k
     CHECK_THROWS_AS(ghostnote::core::chordSearchPlaceAt(song, Caret{.measure = 9}),
                     std::out_of_range);
 }
+
+TEST_CASE("Chord browser: positions name their notes by the chord's degrees", "[core][chord]") {
+    const Song song = makeGuitarSong();
+    const ResolvedInstrument guitar = ghostnote::core::resolveChordInstrument(song, 0, 0);
+
+    // The names, octave left out, of every position of `name` under a key
+    // signature that spells with `spelling`.
+    const auto namesOf = [](const ResolvedInstrument& instrument, const char* name,
+                            SpellingPreference spelling) {
+        const auto chord = ghostnote::core::describeChordName(name);
+        REQUIRE(chord.has_value());
+        const ChordBrowsePage page = ghostnote::core::browseChordPositions(
+            instrument, *chord, {}, {}, {}, spelling, ChordSearchBounds{.pageSize = 12}, 0);
+        std::set<std::string> names;
+        for (const ChordPositionCard& card : page.cards) {
+            for (const std::string& note : card.soundingNoteNames) {
+                names.insert(note.substr(0, note.find_first_of("-0123456789")));
+            }
+        }
+        return names;
+    };
+    const Song pianoSong = makePianoSong();
+    const ResolvedInstrument piano = ghostnote::core::resolveChordInstrument(pianoSong, 0, 0);
+
+    for (const ResolvedInstrument& instrument : {guitar, piano}) {
+        CHECK(namesOf(instrument, "Cm", SpellingPreference::Sharps) ==
+              std::set<std::string>{"C", "Eb", "G"});
+        CHECK(namesOf(instrument, "E", SpellingPreference::Flats) ==
+              std::set<std::string>{"B", "E", "G#"});
+    }
+}

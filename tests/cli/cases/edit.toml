@@ -393,6 +393,12 @@ stderr = 'pitch: not a note name \(C to B\): H'
 # Drum entry (ADR-0035): a bass drum, a closed hi-hat and a snare on the first
 # beat, the hi-hat toggled off from its lane, then a snare on the second beat.
 [[case]]
+name = 'edit_refuses_a_voice_taken'
+run = 'edit "add-track electric-guitar" "append-measures 1" "write 0 0 4 3:5 3:5 3:5 3:5 | 2 1:5 1:7" "move-voice 2 1"'
+exit = 1
+stderr = 'refused: voice-taken'
+
+[[case]]
 name = 'edit_types_drums'
 run = '--json edit --out {out}/cli-drums.ghost "add-track drum-kit" "append-measures 1" "caret 0 0 0" "drum 36" "drum 42" "drum 38" "caret 0 0 0 2" drum right "drum 38"'
 json_has = '{"caret":{"track":0,"staff":0,"measure":0,"voice":0,"beat":1,"string":8,"freeSlot":false}}'
@@ -1162,6 +1168,17 @@ run = '--json edit --out {out}/cli-tempo.ghost "add-track electric-guitar" "appe
 stdout = '"measures":\[{"time":"4/4","key":"C major"},{[^}]*"tempo":60},{[^}]*"tempo":240}\],.*"undo":{"count":4,"next":"Change tempo"}'
 makes = 'cli-tempo.ghost'
 
+# With the decimals of a file that has them, in and out.
+[[case]]
+name = 'edit_tempo_decimal'
+run = 'edit --out {out}/cli-tempo-decimal.ghost "add-track electric-guitar" "append-measures 2" "tempo 97.5" "tempo-from 1 60.25"'
+makes = 'cli-tempo-decimal.ghost'
+
+[[case]]
+name = 'read_tempo_decimal'
+run = 'read {out}/cli-tempo-decimal.ghost'
+stdout = 'tempo 97\.5\n(.*\n)*tempo-from 1 60\.25\n'
+
 [[case]]
 name = 'sequence_tempo'
 run = 'sequence {out}/cli-tempo.ghost'
@@ -1222,14 +1239,44 @@ json_has = [
   '{"undo":{"count":3,"next":"Change tempo"}}',
 ]
 
-# A change at the very start of the first measure, as Guitar Pro files have and
-# as removing measure 0 leaves measure 1's, replaces the song's own tempo:
-# "tempo" changes that one, and reports it. The same tempo again is no edit.
+# The first point can be gradual, as the tempo map and imported files have it
+# (ADR-0082): both steps make it so, and the ramp plays.
+[[case]]
+name = 'edit_tempo_gradual_first_measure'
+run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo 60" "tempo-gradual 0 on" "tempo-from 2 120"'
+json_has = ['{"tempo":60,"gradual":true}']
+
+[[case]]
+name = 'edit_tempo_from_first_measure_gradual'
+run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 0 60 gradual" "tempo-from 2 120"'
+json_has = ['{"tempo":60,"gradual":true}']
+
+# Another tempo keeps a change's beat unit and its ramp, wherever it is.
+[[case]]
+name = 'edit_tempo_inside_keeps_beat_and_ramp'
+run = 'edit --out {out}/tempo-keeps.ghost "add-track electric-guitar" "append-measures 2" "tempo-from 1 80 at 1/2 beat 4. gradual" "tempo-from 1 90 at 1/2"'
+makes = 'tempo-keeps.ghost'
+
+[[case]]
+name = 'read_tempo_inside_keeps_beat_and_ramp'
+run = 'read {out}/tempo-keeps.ghost'
+stdout = 'tempo-from 1 90 at 1/2 beat 4\. gradual'
+
+[[case]]
+name = 'edit_rejects_tempo_gradual_missing_measure'
+run = 'edit "add-track electric-guitar" "append-measures 2" "tempo-gradual 9 on"'
+exit = 1
+stderr = 'tempo-gradual: no measure 9'
+
+# A change at the very start of the first measure, as some files have and as
+# removing measure 0 leaves measure 1's, replaces the song's own tempo: "tempo"
+# makes the new one the song's, with no change written over it. The same tempo
+# again is no edit.
 [[case]]
 name = 'edit_tempo_changes_what_the_first_measure_plays'
 run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 1 90" "remove-measures 0" "tempo 120" "tempo 120"'
 json_has = [
-  '{"tempo":120,"measures":[{"tempo":120},{"time":"4/4"}]}',
+  '{"tempo":120,"measures":[{"time":"4/4","key":"C major"},{"time":"4/4"}]}',
   '{"undo":{"count":5,"next":"Change tempo"}}',
 ]
 
@@ -1237,7 +1284,7 @@ json_has = [
 name = 'edit_tempo_beat_overrides_first_measure_change'
 run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 1 90" "remove-measures 0" "tempo 120 beat 4." "tempo 120 beat 4."'
 json_has = [
-  '{"tempo":120,"measures":[{"tempo":120},{"time":"4/4"}]}',
+  '{"tempo":120,"measures":[{"time":"4/4","key":"C major"},{"time":"4/4"}]}',
   '{"undo":{"count":5,"next":"Change tempo"}}',
 ]
 
@@ -1672,10 +1719,45 @@ exit = 1
 stderr = 'refused: out-of-range'
 
 [[case]]
+name = 'edit_piano_roll_does_not_shorten_a_note_it_moves'
+run = 'edit "add-track piano" "append-measures 1" "roll-add 0 0 1/2 60 2" "roll-move 0 0 1 0 0 3/4 60"'
+exit = 1
+stderr = 'refused: no-room'
+
+[[case]]
+name = 'edit_piano_roll_rejects_another_note_in_the_way'
+run = 'edit "add-track piano" "append-measures 1" "roll-add 0 0 0 60 4" "roll-add 0 0 1/2 62 2" "roll-move 0 0 0 0 0 1/2 60"'
+exit = 1
+stderr = 'refused: occupied'
+
+[[case]]
 name = 'edit_piano_roll_rejects_missing_note'
 run = 'edit "add-track piano" "append-measures 1" "roll-remove 0 0 0 0"'
 exit = 1
 stderr = 'refused: nothing-at-caret'
+
+# What ends a note is on the last of its tied parts, what strikes it on the
+# first (ADR-0407): lengthened and moved over a barline.
+[[case]]
+name = 'edit_lengthened_over_a_barline_moves_the_end'
+run = 'edit --out {out}/cli-roll-end.ghost "add-track electric-guitar" "append-measures 2" "write 0 0 4 r r r 3:5/ss[breath=comma]" "roll-length 0 0 3 0 2"'
+makes = 'cli-roll-end.ghost'
+
+[[case]]
+name = 'read_lengthened_over_a_barline'
+run = 'read {out}/cli-roll-end.ghost'
+stdout = '3:5/(t/ss|ss/t)\[breath=comma\]'
+absent = '3:5(/ss)?\[breath=comma\]'
+
+[[case]]
+name = 'edit_moved_over_a_barline_moves_the_end'
+run = 'edit --out {out}/cli-roll-move-end.ghost "add-track electric-guitar" "append-measures 2" "write 0 0 2 r 3:5/ss[breath=comma,strum=down]" "roll-move 0 0 1 0 0 3/4 60"'
+makes = 'cli-roll-move-end.ghost'
+
+[[case]]
+name = 'read_moved_over_a_barline'
+run = 'read {out}/cli-roll-move-end.ghost'
+stdout = ['3:5\[strum=down\]', '3:5/(t/ss|ss/t)\[breath=comma\]']
 
 [[case]]
 name = 'edit_shift_string_refuses_no_string'
@@ -1756,3 +1838,16 @@ name = 'edit_timing_rejects_out_of_range'
 run = 'edit "add-track piano" "append-measures 1" "caret 0 0 0" "pitch C4" "timing length 61441"'
 exit = 2
 stderr = 'timing length: must be 1 to 61440, not 61441'
+
+# A clef written on a staff with an octave clef is its octave form, as the
+# clef step and the importers write it.
+
+[[case]]
+name = "edit_write_clef_keeps_the_octave"
+run = '--json edit --out {out}/cli-write-clef.ghost "add-track electric-guitar" "append-measures 2" "write 0 1 clef=bass 1 C3"'
+makes = ["cli-write-clef.ghost"]
+
+[[case]]
+name = "read_write_clef_keeps_the_octave"
+run = 'read {out}/cli-write-clef.ghost'
+stdout = 'clef=bass-8vb'

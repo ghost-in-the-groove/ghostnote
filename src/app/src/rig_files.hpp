@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::audio {
 class CostStore;
@@ -148,7 +149,9 @@ public:
     Q_INVOKABLE void dismissOffer();
     Q_INVOKABLE void dismissNotice();
     /// Says what file `slot` is called, who made it or its licence (`field`
-    /// "name", "author" or "licence"), one undo step each.
+    /// "name", "author" or "licence"), one undo step each. Said while another
+    /// block or song takes the place of the one shown (leaving()), it is of the
+    /// one shown until then, and kept once the change is over.
     Q_INVOKABLE bool describe(int slot, const QString& field, const QString& text);
     /// Takes file `slot` away from the open block.
     Q_INVOKABLE bool remove(int slot);
@@ -164,6 +167,9 @@ public:
     [[nodiscard]] std::int64_t lastLoadMicros() const noexcept { return lastLoadMicros_; }
 
 signals:
+    /// Another block or song, or none, is about to take the place of the one
+    /// shown: what was typed of its files is to be kept now (describe()).
+    void leaving();
     void editorChanged();
     void filesChanged();
     void loadingChanged();
@@ -203,6 +209,23 @@ private:
         const core::RigBlock* block = nullptr;
     };
     [[nodiscard]] std::optional<Open> openBlock() const;
+    // The block the view shows, whatever the editor has gone to.
+    struct Shown {
+        QPointer<ScoreDocument> document;
+        std::size_t track = 0;
+        core::RigId rig = 0;
+        core::RigBlockId block = 0;
+        std::vector<core::AssetRef> files;
+
+        [[nodiscard]] bool sameBlock(const Shown& other) const {
+            return document == other.document && track == other.track && rig == other.rig &&
+                   block == other.block;
+        }
+    };
+    [[nodiscard]] std::optional<Shown> blockNow() const;
+    /// Follows the editor to the block it has open, after leaving().
+    void followOpen();
+    bool describeFile(const Shown& shown, int slot, const QString& field, const QString& text);
     [[nodiscard]] bool ask(Ask ask, const QUrl& url, std::optional<core::AssetKind> kind);
     [[nodiscard]] static Ask askFor(Aim aim, std::size_t track, core::RigId rig,
                                     core::RigBlockId block, std::size_t slot, core::EffectKind kind,
@@ -237,6 +260,8 @@ private:
     QPointer<AudioController> audio_;
     std::unique_ptr<AssetLoader> loader_;
     bool active_ = false;
+    std::optional<Shown> shown_;
+    bool leaving_ = false; ///< leaving() is being told
     QVariantList files_;
     QVariantMap capture_;
     QVariantMap cabinet_;

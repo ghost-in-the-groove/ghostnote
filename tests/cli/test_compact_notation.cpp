@@ -275,6 +275,16 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     }
 }
 
+TEST_CASE("Compact notation: d5 is the note D5 off the drum kit", "[cli][read]") {
+    const Song song = songOf({"add-track violin", "append-measures 1"});
+    const Measure measure =
+        parseMeasureText(song, {.track = 0, .staff = 0, .measure = 0}, "4 c5 d5 d4 r");
+    const std::vector<Beat>& beats = measure.voices[0].beats;
+    REQUIRE(beats.size() == 4);
+    CHECK(beats[1].notes.at(0).pitch == Pitch::parse("D5"));
+    CHECK(beats[2].notes.at(0).pitch == Pitch::parse("D4"));
+}
+
 TEST_CASE("Compact notation: the write step puts the measure in as one undo step", "[cli][read]") {
     Document doc;
     StepState state;
@@ -365,6 +375,8 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
     };
     for (const auto& [step, message] : std::initializer_list<Wrong>{
              {"write 0 0 6:0", "write: a duration before the first beat: 6:0"},
+             {"write 0 0 4 r r r r 8", "write: a duration with no beat after it: 8"},
+             {"write 0 0 4 r r r 4 | 4 r", "write: a duration with no beat after it: 4"},
              {"write 0 0 4 9:0", "write: string 9: the staff has 6 strings"},
              {"write 0 0 4 6:0/zz", "write: not a note's mark: zz"},
              {"write 0 0 4 6:0[zz]", "write: not a beat's mark: zz"},

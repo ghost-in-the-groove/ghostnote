@@ -66,7 +66,6 @@ struct ChordOptions {
     std::size_t pageSize = 24;
     std::size_t maxNodes = 250'000;
     std::size_t maxCandidates = 2'048;
-    bool flats = false;
     std::string rankPreference;
     std::string prevShape;
     std::string nextShape;
@@ -863,7 +862,6 @@ int runChord(bool json, const ChordOptions& options) {
             .pageSize = options.pageSize,
             .maxNodes = options.maxNodes,
             .maxCandidates = options.maxCandidates,
-            .flats = options.flats,
             .rankPreference = options.rankPreference,
             .prevShape = options.prevShape,
             .nextShape = options.nextShape,
@@ -990,9 +988,6 @@ void registerChordCommands(CLI::App& app, Context& context) {
                                  "Maximum search nodes to visit for --search");
         chordCommand->add_option("--max-candidates", options->maxCandidates,
                                  "Maximum candidates to retain for --search");
-        chordCommand->add_flag(
-            "--flats", options->flats,
-            "Spell sounded pitches using flats (--search with --song follows the key signature)");
         chordCommand->add_option("--rank", options->rankPreference,
                                  "Rank search results (easy, minimal-movement, balanced)");
         chordCommand->add_option("--prev-shape", options->prevShape,

@@ -17,15 +17,6 @@ Item {
     function trim() {
         level.open();
     }
-    function snapshot() {
-        return surface.remember();
-    }
-    function resume(state) {
-        if (state) {
-            surface.sync()
-            surface.recall(state)
-        }
-    }
 
     Item {
         id: workspace
@@ -141,6 +132,9 @@ Item {
             height: Math.min(570, (parent?.height ?? 570) - 36)
             modal: true
             focus: true
+            Overlay.modal: Rectangle {
+                color: Theme.scrim
+            }
             background: Rectangle {
                 radius: Theme.radiusSheet
                 color: Theme.surface

@@ -80,13 +80,11 @@ struct OfflineRenderer::TrackPlayer {
         ++played;
         if (log) {
             dispatched.push_back({.frame = event.frame,
-                                  .kind = event.kind,
-                                  .touch = event.touch,
-                                  .cents = event.cents,
-                                  .glide = event.glide,
                                   .track = engine.index,
-                                  .key = event.key,
-                                  .velocity = event.velocity});
+                                  .glide = event.glide,
+                                  .cents = event.cents,
+                                  .note = event.note,
+                                  .kind = event.kind});
         }
     }
 
@@ -143,10 +141,9 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
     for (std::size_t t = 0; t < tracks; ++t) {
         const core::Instrument& instrument = song.track(t).instrument();
         timbres_.push_back(timbreFor(instrument));
-        // A track with a rig plays its sound undriven (ADR-0410).
-        sounds_.push_back(detail::playedRig(song.track(t)) != nullptr
-                              ? bank->undrivenSoundName(instrument)
-                              : bank->soundName(instrument));
+        // A track with a rig plays its sound without the bank's drive (ADR-0410).
+        const bool driven = detail::playedRig(song.track(t)) == nullptr;
+        sounds_.push_back(bank->choose(instrument).title(driven));
     }
     // A stem's events alone (ADR-0253): the other tracks have nothing to
     // play, so no sound is made for them (a SoundFont's synthesizer each),
@@ -172,7 +169,7 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
         [&](std::size_t t, const core::Instrument& instrument,
             const std::vector<int>& programs) -> std::shared_ptr<TrackSound> {
             return detail::layeredSoundFor(*bank, instrument, programs, rate,
-                                           detail::playedRig(song.track(t)) != nullptr,
+                                           detail::playedRig(song.track(t)) == nullptr,
                                            detail::trackLayersOf(song.track(t), &sequence, t));
         });
     buses_ = std::make_unique<detail::Buses>(song, sequence, rate, 0);

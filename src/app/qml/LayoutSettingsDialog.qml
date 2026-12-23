@@ -63,7 +63,7 @@ AppDialog {
     }
     onAccepted: document.setLayoutSettings(draft)
 
-    component SettingLabel: Label {
+    component SettingLabel: PlainLabel {
         Layout.fillWidth: true
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -85,7 +85,6 @@ AppDialog {
         readonly property real unit: Math.pow(10, decimals)
 
         Layout.alignment: Qt.AlignRight
-        onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
         from: Math.round(least * unit)
         to: Math.round(most * unit)
         stepSize: Math.max(1, Math.round(step * unit))
@@ -93,7 +92,9 @@ AppDialog {
         textFromValue: (value, locale) => Number(value / unit).toLocaleString(locale, "f", decimals)
         valueFromText: (text, locale) => {
             try {
-                return Math.round(Number.fromLocaleString(locale, text) * unit);
+                // Nothing typed leaves it as it is.
+                const number = Number.fromLocaleString(locale, text);
+                return isNaN(number) ? value : Math.round(number * unit);
             } catch (error) {
                 return value;
             }
@@ -121,13 +122,6 @@ AppDialog {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Scroll {}
-
-        function reveal(top: real, itemHeight: real) {
-            if (top < contentY)
-                contentY = top;
-            else if (top + itemHeight > contentY + height)
-                contentY = top + itemHeight - height;
-        }
 
         GridLayout {
             id: form
@@ -232,7 +226,7 @@ AppDialog {
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                     }
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: qsTr("%1 × %2 mm").arg((layoutPreview.paperWidth - 2 * layoutPreview.margin)
                                                         .toLocaleString(locale, "f", 1))
@@ -292,7 +286,6 @@ AppDialog {
             }
             PopupComboBox {
                 id: paperChoice
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 objectName: "layoutPaperPicker"
                 Layout.alignment: Qt.AlignRight
                 popupWidthLimit: Theme.scaled(196)
@@ -314,7 +307,6 @@ AppDialog {
             }
             PopupComboBox {
                 id: orientation
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 objectName: "layoutOrientationPicker"
                 Layout.alignment: Qt.AlignRight
                 popupWidthLimit: Theme.scaled(196)
@@ -369,8 +361,6 @@ AppDialog {
 
             Chip {
                 id: spacingToggle
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
-
                 objectName: "layoutSpacingToggle"
                 Layout.columnSpan: 2
                 Layout.topMargin: 4

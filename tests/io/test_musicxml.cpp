@@ -28,6 +28,7 @@
 #include <vector>
 
 namespace core = ghostnote::core;
+using ghostnote::io::exportMusicXml;
 using ghostnote::io::importMusicXml;
 using ghostnote::io::importMusicXmlBytes;
 using ghostnote::io::importMusicXmlFile;
@@ -104,10 +105,11 @@ const core::Note& noteOf(const core::Song& song, std::size_t measure, std::size_
 }
 
 bool hasWarning(const ImportResult& result, std::string_view feature, std::string_view where) {
-    return std::ranges::any_of(result.warnings, [&](const std::string& warning) {
-        return warning.find(feature) != std::string::npos &&
-               warning.find(where) != std::string::npos;
-    });
+    return std::ranges::any_of(ghostnote::core::toStrings(result.warnings),
+                               [&](const std::string& warning) {
+                                   return warning.find(feature) != std::string::npos &&
+                                          warning.find(where) != std::string::npos;
+                               });
 }
 
 // A one-part score with the given measures (after a 4/4, divisions 4 header).
@@ -435,7 +437,7 @@ TEST_CASE("MusicXML: mordents and turns are the notes' ornaments", "[musicxml]")
     CHECK(ornamentOf(2) == core::Ornament::Turn);
     CHECK(ornamentOf(3) == core::Ornament::InvertedTurn);
     REQUIRE(result.warnings.size() == 1);
-    CHECK(result.warnings[0].find("ornaments dropped") != std::string::npos);
+    CHECK(toString(result.warnings[0]).find("ornaments dropped") != std::string::npos);
 }
 
 TEST_CASE("MusicXML: fingerings by the kind of instrument, and plucking fingers", "[musicxml]") {
@@ -460,7 +462,8 @@ TEST_CASE("MusicXML: fingerings by the kind of instrument, and plucking fingers"
     CHECK(fingerOf(keys, 2) == core::Finger::Middle);
     CHECK(fingerOf(keys, 3) == core::Finger::None);
     REQUIRE(piano.warnings.size() == 1);
-    CHECK(piano.warnings[0].find("fingerings other than one finger dropped") != std::string::npos);
+    CHECK(toString(piano.warnings[0]).find("fingerings other than one finger dropped") !=
+          std::string::npos);
 
     // A guitar part: its staff has a tuning.
     std::string tuning = "<staff-details><staff-lines>6</staff-lines>";
@@ -493,9 +496,11 @@ TEST_CASE("MusicXML: fingerings by the kind of instrument, and plucking fingers"
     CHECK(fingerOf(strings, 3) == core::Finger::None); // a fretting hand has four fingers
     CHECK(pluckOf(3) == core::Finger::None);
     REQUIRE(guitar.warnings.size() == 2);
-    CHECK(guitar.warnings[0].find("fingerings other than one finger dropped") != std::string::npos);
-    CHECK(guitar.warnings[1].find("plucking fingers other than p, i, m, a and c dropped") !=
+    CHECK(toString(guitar.warnings[0]).find("fingerings other than one finger dropped") !=
           std::string::npos);
+    CHECK(
+        toString(guitar.warnings[1]).find("plucking fingers other than p, i, m, a and c dropped") !=
+        std::string::npos);
 }
 
 TEST_CASE("MusicXML: trill marks trill to the next step of the key", "[musicxml]") {
@@ -527,7 +532,7 @@ TEST_CASE("MusicXML: trill marks trill to the next step of the key", "[musicxml]
     CHECK(trillOf(2).semitones == 2); // to D#
     CHECK(!trillOf(3).isTrill());
     REQUIRE(result.warnings.size() == 1);
-    CHECK(result.warnings[0].find("ornaments dropped") != std::string::npos);
+    CHECK(toString(result.warnings[0]).find("ornaments dropped") != std::string::npos);
 }
 
 TEST_CASE("MusicXML: octave shifts become the octave lines of the beats under them", "[musicxml]") {
@@ -600,7 +605,7 @@ TEST_CASE("MusicXML: pedal marks put the beats under them under the sustain peda
     CHECK(pedals(0, 1) == std::vector{None, Down});
     CHECK(pedals(1, 0) == std::vector{Down, Change, Down, None});
     REQUIRE(result.warnings.size() == 1);
-    CHECK(result.warnings[0].find("sostenuto pedal marks dropped") != std::string::npos);
+    CHECK(toString(result.warnings[0]).find("sostenuto pedal marks dropped") != std::string::npos);
 }
 
 TEST_CASE("MusicXML: marks the model has no place for are reported", "[musicxml]") {
@@ -608,7 +613,7 @@ TEST_CASE("MusicXML: marks the model has no place for are reported", "[musicxml]
     // levels, the accents on one note (ADR-0478), the words a dashed line
     // extends and the bow stay, and comments among the marks are not marks.
     const ImportResult result = load("unread-marks.musicxml");
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "Violin: technical marks other than fingers, string and fret, hammer-ons, "
               "pull-offs, bends, harmonics, taps, golpes, wah marks and pick strokes dropped "
@@ -664,7 +669,7 @@ TEST_CASE("MusicXML: lyrics without a number, on chords, hidden or on grace note
         quarterNote("G", R"(<lyric number="1"><text>end-</text></lyric>)")));
     CHECK(lyricsOf(voiceOf(result.song, 0, 0, 0)) ==
           std::vector<std::vector<std::string>>{{"one"}, {"two", "deux-"}, {}, {"end-"}});
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Test: verses after the 16th dropped (measure 1)",
                                    "Test: lyrics on grace notes dropped (measure 1)"});
 
@@ -749,7 +754,7 @@ TEST_CASE("MusicXML: a tempo out of range is clamped, as every format does", "[m
                 R"(<voice>1</voice><type>half</type></note><sound tempo="5"/>)"
                 R"(<note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration>)"
                 R"(<voice>1</voice><type>half</type></note>)"));
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "tempos outside 10-999 bpm clamped (2 times, first in measure 1)"});
     CHECK(result.song.startTempo() == core::Tempo(core::Tempo::kMaxBpm));
@@ -791,7 +796,7 @@ TEST_CASE("MusicXML: chord symbols are named by root, kind, degrees and bass", "
     CHECK_FALSE(beats[3].chord);
     REQUIRE(beats[4].chord);
     CHECK(beats[4].chord->name == "Gsus4");
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Test: chord symbols written as functions dropped (measure 1)"});
 }
 
@@ -899,7 +904,7 @@ TEST_CASE("MusicXML: grace notes lead into the next note of their voice", "[musi
     CHECK(on.onBeat);
     REQUIRE(on.notes.size() == 2);
     CHECK(on.notes[1].pitch.toString() == "G5");
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "Flute: grace notes after the last note of a voice dropped (measure 1)"});
 }
@@ -1058,7 +1063,7 @@ TEST_CASE("MusicXML: a later MIDI program in a part is a sound change of its tra
         R"(</measure><measure number="2">)" + sound("P2", 41) + drum + drum +
         R"(</measure></part></score-partwise>)";
     const ImportResult result = parse(xml);
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Drums: instrument changes dropped (measure 2)"});
     const core::Song& song = result.song;
     REQUIRE(song.trackCount() == 2);
@@ -1091,6 +1096,27 @@ TEST_CASE("MusicXML: drum notes use the General MIDI keys of their instruments",
     CHECK(keys(1) == std::vector<int>{38}); // snare
     CHECK(keys(2) == std::vector<int>{36, 38});
     CHECK(keys(3) == std::vector<int>{38});
+}
+
+TEST_CASE("MusicXML: a part with a piano's sound is a keyboard on one staff too", "[musicxml]") {
+    const auto kindOf = [](std::string_view program) {
+        const std::string text = std::format(
+            R"(<?xml version="1.0"?><score-partwise version="4.0"><part-list>)"
+            R"(<score-part id="P1"><part-name>Melody</part-name>)"
+            R"(<midi-instrument id="P1-I1">{}</midi-instrument></score-part></part-list>)"
+            R"(<part id="P1"><measure number="1"><note><rest/><duration>4</duration>)"
+            R"(<type>whole</type></note></measure></part></score-partwise>)",
+            program);
+        const core::Song read = parse(text).song;
+        // Written and read again, it is the same.
+        CHECK(parse(exportMusicXml(read).data).song.track(0).instrument() ==
+              read.track(0).instrument());
+        return read.track(0).instrument().kind;
+    };
+    CHECK(kindOf("<midi-program>1</midi-program>") == core::InstrumentKind::Keyboard);
+    CHECK(kindOf("<midi-program>74</midi-program>") == core::InstrumentKind::Pitched);
+    // Nothing says what plays it.
+    CHECK(kindOf("") == core::InstrumentKind::Pitched);
 }
 
 TEST_CASE("MusicXML: transposing parts keep sounding pitch, concert key and written offset",
@@ -1138,7 +1164,7 @@ TEST_CASE("MusicXML: notes after a transposition change sound by it", "[musicxml
     CHECK(summary(voiceOf(song, 0, 0, 1)) == "4=C5 4=D5 4=Eb5 4=F5");
     CHECK(summary(voiceOf(song, 0, 0, 2)) == "1=Bb4");
     CHECK(summary(voiceOf(song, 0, 0, 3)) == "1=Bb4");
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Clarinet: notes after a transposition change written in the "
                                    "first transposition (2 times, first in measure 2)"});
 }
@@ -1569,6 +1595,26 @@ TEST_CASE("MusicXML: clef changes keep the staff's octave and its percussion", "
     result = part(octaveTreble, "<clef><sign>F</sign><line>4</line></clef>");
     CHECK(result.song.track(0).staff(0).measure(1).clef == core::Clef::Bass8vb);
     CHECK(hasWarning(result, "clef octave changes dropped", "measure 2"));
+
+    // The same of a C clef, which a tenor clef with an 8 under it is not.
+    result = part(octaveTreble, "<clef><sign>C</sign><line>4</line></clef>");
+    CHECK(result.song.track(0).staff(0).measure(1).clef == core::Clef::Tenor);
+    CHECK(hasWarning(result, "clef octave changes dropped", "measure 2"));
+    result = part("<clef><sign>C</sign><line>4</line>"
+                  "<clef-octave-change>-1</clef-octave-change></clef>",
+                  octaveBass);
+    CHECK(result.warnings.empty());
+    CHECK(result.song.track(0).instrument().writtenOffset == 12);
+    CHECK(result.song.track(0).staff(0).clef() == core::Clef::Tenor);
+    CHECK(result.song.track(0).staff(0).measure(1).clef == core::Clef::Bass);
+
+    // Both staves of a part are written in one octave, the first one's.
+    result = part("<staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef>"
+                  "<clef number=\"2\"><sign>F</sign><line>4</line>"
+                  "<clef-octave-change>-1</clef-octave-change></clef>",
+                  "");
+    CHECK(result.song.track(0).staff(1).clef() == core::Clef::Bass);
+    CHECK(hasWarning(result, "clef octave changes dropped", ""));
 
     // Percussion clefs do not change.
     result =
@@ -2095,4 +2141,16 @@ TEST_CASE("MusicXML: a gap of 11/16 is a half rest and a dotted eighth rest", "[
     CHECK(beats[0].isRest());
     CHECK(beats[1].isRest());
     CHECK_FALSE(beats[2].isRest());
+}
+
+TEST_CASE("MusicXML: a quarter tone is rounded to a semitone and said so", "[musicxml]") {
+    const ImportResult result =
+        parse(onePart(R"(<note><pitch><step>C</step><alter>0.5</alter><octave>4</octave></pitch>)"
+                      R"(<duration>4</duration><type>quarter</type></note>)"));
+    CHECK(noteOf(result.song, 0, 0).pitch.toString() == "C#4");
+    CHECK(hasWarning(result, "quarter tones rounded", "measure 1"));
+    const ImportResult plain =
+        parse(onePart(R"(<note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>)"
+                      R"(<duration>4</duration><type>quarter</type></note>)"));
+    CHECK_FALSE(hasWarning(plain, "quarter tones", "measure 1"));
 }

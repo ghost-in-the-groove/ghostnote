@@ -291,7 +291,8 @@ FingeringValidation validateChordFingering(const Tuning& tuning, std::span<const
                     anyOutOfRange = true;
                 } else {
                     entry.midi = midi;
-                    entry.pitch = Pitch::fromMidi(midi, spelling);
+                    entry.pitch = chord != nullptr ? spellInChord(midi, *chord, spelling)
+                                                   : Pitch::fromMidi(midi, spelling);
                     soundingPitchClasses[static_cast<std::size_t>(midi % kSemitonesPerOctave)] =
                         true;
                     if (!lowestMidi || midi < *lowestMidi) {

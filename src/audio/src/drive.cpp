@@ -35,57 +35,41 @@ detail::SaturationSettings voicing(DriveKind kind) noexcept {
 }
 
 // The sound of a track through a drive: the sound renders into a block of
-// its own, which is driven and added.
-class DrivenSound final : public TrackSound {
+// its own, which is driven and added. An amplifier has one input: a stereo
+// sound goes into it mixed, and comes out in the middle.
+class DrivenSound final : public WrappedSound {
 public:
     DrivenSound(std::unique_ptr<TrackSound> sound, DriveKind kind, double sampleRate)
-        : sound_(std::move(sound)), drive_(kind, sampleRate) {}
+        : WrappedSound(std::move(sound)), drive_(kind, sampleRate) {}
 
-    void noteOn(int key, int velocity, Touch touch) noexcept override {
-        sound_->noteOn(key, velocity, touch);
-    }
-    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
-        noteOnAttack(key, velocity, touch, string, Attack::Auto);
-    }
-    void noteOnAttack(int key, int velocity, Touch touch, int string,
-                      Stroke attack) noexcept override {
-        sound_->noteOnAttack(key, velocity, touch, string, attack);
-    }
-    void noteOff(int key) noexcept override { sound_->noteOff(key); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        sound_->glide(key, cents, seconds);
-    }
-    void legato(int key, double cents, int velocity) noexcept override {
-        sound_->legato(key, cents, velocity);
-    }
-    void releaseAll() noexcept override { sound_->releaseAll(); }
     void reset() noexcept override {
-        sound_->reset();
+        WrappedSound::reset();
         drive_.reset();
     }
 
+    // The drive's own tail lasts a few milliseconds after the sound's, too
+    // quiet to keep a paused player running (activeVoices()).
     void render(std::span<float> out) noexcept override {
         while (!out.empty()) {
-            const std::size_t n = std::min(out.size(), block_.size());
-            const std::span<float> block(block_.data(), n);
+            const std::span<float> block =
+                std::span(block_).first(std::min(out.size(), block_.size()));
             std::ranges::fill(block, 0.0f);
-            sound_->render(block);
+            inner().render(block);
             drive_.process(block);
-            for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t i = 0; i < block.size(); ++i) {
                 out[i] += block[i];
             }
-            out = out.subspan(n);
+            out = out.subspan(block.size());
         }
     }
 
-    // The drive's own tail lasts a few milliseconds after the sound's, too
-    // quiet to keep a paused player running.
-    [[nodiscard]] std::size_t activeVoices() const noexcept override {
-        return sound_->activeVoices();
+    [[nodiscard]] bool stereo() const noexcept override { return false; }
+
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        renderInMiddle(*this, left, right);
     }
 
 private:
-    std::unique_ptr<TrackSound> sound_;
     Drive drive_;
     std::array<float, 256> block_{};
 };

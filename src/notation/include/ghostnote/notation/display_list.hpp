@@ -88,7 +88,8 @@ inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::Whammy)
 /// Which symbol of its role and measure an item is part of, when layout draws
 /// several there that are edited one by one (ADR-0130): the items of one
 /// chord symbol, or of one beat's text, share a number from 1 up, in the order
-/// of their beats. 0 for the roles drawn once per measure and staff. It sits
+/// of their beats; the lines of a credit have the number of its core::Credit
+/// plus one. 0 for the roles drawn once per measure and staff. It sits
 /// in the items' padding, so it costs no memory.
 using SymbolNumber = std::uint16_t;
 

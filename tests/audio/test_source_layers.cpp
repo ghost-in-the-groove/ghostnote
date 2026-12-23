@@ -161,11 +161,11 @@ struct Call {
     double seconds = 0.0;
 };
 
-class Recording final : public TrackSound {
+class Recording final : public ghostnote::audio::InstrumentSound {
 public:
     explicit Recording(std::vector<Call>& calls) : calls_(&calls) {}
-    void noteOn(int key, int /*velocity*/, ghostnote::audio::Touch /*touch*/) noexcept override {
-        calls_->push_back({.what = 'n', .key = key});
+    void noteOn(ghostnote::audio::NoteStrike note) noexcept override {
+        calls_->push_back({.what = 'n', .key = note.key});
         ++voices_;
     }
     void noteOff(int key) noexcept override { calls_->push_back({.what = 'f', .key = key}); }
@@ -307,7 +307,7 @@ TEST_CASE("source layers: each layer's notes are struck its interval away, and m
     REQUIRE(layers.layers.size() == 3);
     std::vector<std::vector<Call>> calls(3);
     LayeredSound sound(recordings(calls), layers, kRate);
-    sound.noteOn(60, 100, {});
+    sound.noteOn({60, 100});
     sound.glide(60, 200.0, 0.1);
     sound.noteOff(60);
     for (std::size_t m = 0; m < 3; ++m) {
@@ -323,7 +323,7 @@ TEST_CASE("source layers: each layer's notes are struck its interval away, and m
         CHECK(calls[m][2].key == key);
     }
     // A key the interval takes off the keyboard is not struck on that layer.
-    sound.noteOn(20, 100, {});
+    sound.noteOn({20, 100});
     CHECK(calls[0].back().key == 20);
     CHECK(calls[1].back().key == 8);
     CHECK(calls[2].back().what == 'f'); // nothing new
@@ -341,7 +341,7 @@ TEST_CASE("source layers: a whammy by hand is struck the nearest key, the rest g
     LayeredSound sound(recordings(calls), layers, kRate);
     std::vector<float> out(64);
     sound.render(out);
-    sound.noteOn(60, 100, {});
+    sound.noteOn({60, 100});
     REQUIRE(calls[0].size() == 2);
     CHECK(calls[0][0].key == 64);
     CHECK(calls[0][1].what == 'g');
@@ -399,23 +399,23 @@ TEST_CASE("source layers: a layer adds the voices of its notes", "[audio][rig][p
     const Rig rig = rigOf({octaver(100.0, -12.0, 100.0, -24.0, 100.0)});
     const SourceLayers layers = sourceLayersOf(&rig, std::nullopt);
     const std::unique_ptr<TrackSound> plain = ghostnote::audio::detail::layeredSoundFor(
-        *bank, guitar, programs, kRate, true, SourceLayers{});
+        *bank, guitar, programs, kRate, false, SourceLayers{});
     const std::unique_ptr<TrackSound> layered =
-        ghostnote::audio::detail::layeredSoundFor(*bank, guitar, programs, kRate, true, layers);
+        ghostnote::audio::detail::layeredSoundFor(*bank, guitar, programs, kRate, false, layers);
     REQUIRE(dynamic_cast<LayeredSound*>(plain.get()) == nullptr);
     REQUIRE(dynamic_cast<LayeredSound*>(layered.get()) != nullptr);
     CHECK(dynamic_cast<LayeredSound&>(*layered).layerCount() == 3);
     std::vector<float> out(256);
     for (const int key : {48, 52, 55}) {
-        plain->noteOn(key, 100, {});
-        layered->noteOn(key, 100, {});
+        plain->noteOn({key, 100});
+        layered->noteOn({key, 100});
     }
     plain->render(out);
     layered->render(out);
     REQUIRE(plain->activeVoices() > 0);
     CHECK(layered->activeVoices() == 3 * plain->activeVoices());
     // Every layer plays the bank's one copy of the samples.
-    CHECK(bank->source(guitar) != nullptr);
+    CHECK(bank->choose(guitar).sources.size() == 1);
 }
 
 TEST_CASE("source layers: the whammy bar is a lane, 0.5 at rest, along each beat's curve",
@@ -474,7 +474,7 @@ TEST_CASE("source layers: the whammy's layer bends along the bar's curve, struck
     sound.position(0);
     std::vector<float> out(300);
     sound.render(std::span(out).first(10));
-    sound.noteOn(57, 100, {});
+    sound.noteOn({57, 100});
     for (int i = 0; i < 200; ++i) {
         sound.render(out);
     }
@@ -599,7 +599,7 @@ TEST_CASE("source layers: a later rig's octaver layers the notes from the change
     std::vector<std::vector<Call>> calls(2);
     LayeredSound sound(recordings(calls), layers, kRate);
     sound.position(0);
-    sound.noteOn(69, 100, ghostnote::audio::Touch::Normal);
+    sound.noteOn({69, 100});
     run(sound, 47000);
     CHECK(sound.awakeLayers() == 1);
     CHECK(count(calls[1], 'n') == 0);
@@ -633,7 +633,7 @@ TEST_CASE("source layers: a change between octavers moves the layers with the ri
     std::vector<std::vector<Call>> calls(3);
     LayeredSound sound(recordings(calls), layers, kRate);
     sound.position(0);
-    sound.noteOn(69, 100, ghostnote::audio::Touch::Normal);
+    sound.noteOn({69, 100});
     run(sound, 47000);
     CHECK(sound.activeVoices() == 2);
     run(sound, 2000);
@@ -779,7 +779,7 @@ TEST_CASE("whammy automation: a lane of its own moves the pedal, the note struck
     sound.position(0);
     std::vector<float> out(300);
     sound.render(std::span(out).first(10));
-    sound.noteOn(57, 100, {});
+    sound.noteOn({57, 100});
     run(sound, 72000);
     CHECK(count(calls[0], 'n') == 1);
     double last = -1e9;

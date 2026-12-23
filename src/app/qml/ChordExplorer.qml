@@ -172,8 +172,8 @@ Sheet {
             clip: true
             contentWidth: Math.max(width, 720)
             contentHeight: Math.max(height, 388)
-            ScrollBar.vertical: ScrollBar {}
-            ScrollBar.horizontal: ScrollBar {}
+            ScrollBar.vertical: Scroll {}
+            ScrollBar.horizontal: Scroll {}
 
             RowLayout {
                 width: pane.contentWidth
@@ -370,12 +370,15 @@ Sheet {
                         }
                     }
                     ListView {
+                        id: saved
+
                         visible: root.mode === 3
                         Layout.fillHeight: true
                         Layout.fillWidth: true
                         clip: true
                         spacing: 6
                         model: library.favourites
+                        ScrollBar.vertical: Scroll {}
                         Caption {
                             visible: !library.favourites.length
                             text: qsTr("Save a position to find it here.")
@@ -542,8 +545,8 @@ Sheet {
                 enabled: root.symbol.length > 0 && (root.shape.length > 0 || !root.contextInfo.strings)
                 onClicked: {
                     const name = root.symbol + (root.shape ? " · " + root.shape : "");
-                    const saved = library.saveItem(name, root.symbol, root.shape, [], root.contextInfo.tuning,
-                                                   root.contextInfo.capo, true, false);
+                    const saved = library.saveFavourite(name, root.symbol, root.shape,
+                                                        root.contextInfo.tuning, root.contextInfo.capo);
                     root.notice = saved.ok ? qsTr("Saved to favourites.") : qsTr("Could not save this favourite.");
                 }
             }

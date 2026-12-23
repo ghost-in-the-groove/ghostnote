@@ -393,7 +393,7 @@ TEST_CASE("rig library: saving, naming and the marks", "[io][rig][library]") {
         writeText(folder / *file, "damaged");
         const auto renamed = io::renameRigInLibrary(folder, index, *file, "Other");
         REQUIRE_FALSE(renamed.has_value());
-        CHECK(renamed.error().find("cannot open") == 0);
+        CHECK(renamed.error().message.find("cannot open") == 0);
         CHECK(index.entries[0].name == "Fine");
     }
     SECTION("favourites and recents are kept beside the files, newest recent highest") {
@@ -491,6 +491,6 @@ TEST_CASE("rig library: a rig that misses a file is edited, one that lost someth
         writeText(path, std::string(bytes.begin(), bytes.end()));
         const auto refused = io::renameRigInLibrary(folder, index, *file, "Renamed");
         REQUIRE_FALSE(refused.has_value());
-        CHECK(refused.error().find("would lose") != std::string::npos);
+        CHECK(refused.error().message.find("would lose") != std::string::npos);
     }
 }

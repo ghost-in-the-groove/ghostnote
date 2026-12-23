@@ -2,9 +2,9 @@
 """Holds `ghostnote-cli app-commands` to the app's commands (ADR-0233): every
 command the window has (a menu item's `command:` id, a menu item without one,
 an id the command palette gives its own commands, or a family of them such as
-"effect." + a name) is in the table, by its steps or as needing the window,
-and the table has no command the window has not. Each ghostnote-cli command
-the table names is one there is.
+"entry.value." + a value or the forms of a symbol) is in the table, by its
+steps or as needing the window, and the table has no command the window has
+not. Each ghostnote-cli command the table names is one there is.
 
     app_commands.py BUILD QML_DIR
 
@@ -50,14 +50,26 @@ def menu_items(main: str) -> tuple[set[str], int]:
 
 
 def palette_ids(palette: str) -> set[str]:
-    """The ids the palette gives its own commands: "effect.*" for those it
-    builds from a prefix and a name."""
+    """The ids the palette gives its own commands: "entry.value.*" for those
+    it builds from a prefix and a name."""
     ids: set[str] = set()
-    for match in re.finditer(r'\b(?:atCaret|choice|entry)\("([^"]+)"( \+ )?', palette):
+    for match in re.finditer(r'\b(?:atCaret|entry)\("([^"]+)"( \+ )?', palette):
         if match.group(1).startswith("menu:"):
             continue  # how the palette names a menu's items, listed by their menu
         ids.add(match.group(1) + "*" if match.group(2) else match.group(1))
     return ids
+
+
+# The symbols that open a dialog, which the menus have: not in the palette
+# (SymbolPanel::commands()).
+DIALOG_SYMBOLS = {"text", "lyrics", "chord", "measure", "section"}
+
+
+def symbol_ids(catalogue: str) -> set[str]:
+    """The palette's families of a symbol of the catalogue each (ADR-0477):
+    "symbol.slide.*" for its forms and amounts."""
+    ids = set(re.findall(r'\.id = "([^"]+)"', catalogue))
+    return {f"symbol.{symbol}.*" for symbol in ids - DIALOG_SYMBOLS}
 
 
 # Piano roll menu commands handled directly inside the window; their CLI step
@@ -95,6 +107,10 @@ def main() -> int:
     cli = cli_path(build)
     menus, unnamed = menu_items((qml / "Main.qml").read_text(encoding="utf-8"))
     palette = palette_ids((qml / "CommandPalette.qml").read_text(encoding="utf-8"))
+    # What the palette lists as symbols is what the catalogue has.
+    if "symbol.*" in palette:
+        catalogue = (qml.parent / "src" / "symbol_table.hpp").read_text(encoding="utf-8")
+        palette = (palette - {"symbol.*"}) | symbol_ids(catalogue)
     table = json.loads(run(cli, "--json", "app-commands"))["commands"]
     ids = [command["id"] for command in table]
     listed_unnamed = [i for i in ids if i.startswith("menu: ")]

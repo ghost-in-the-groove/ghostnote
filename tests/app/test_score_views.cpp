@@ -226,3 +226,23 @@ TEST_CASE("views: where playback leaves the order of the page") {
     CHECK(jumpIn(5) == -1); // the last
     CHECK(song.score.jumpAt(played.back().end + 1.0) == -1);
 }
+
+TEST_CASE("views: another track's caret is told once its pages are asked for") {
+    ghostnote::app::testing::SongToEdit song("band.gp");
+    ScoreDocument& score = song.score;
+    score.setTrack(0);
+    REQUIRE(song.laidOut());
+    // The view takes the caret of a track whose pages are to come for one to
+    // show when they do, and scrolls to it at once otherwise (ADR-0171).
+    int told = 0;
+    int early = 0;
+    QObject::connect(&score, &ScoreDocument::caretChanged, &score, [&] {
+        ++told;
+        early += told == 1 && !score.busy() ? 1 : 0;
+    });
+    score.setTrack(1);
+    CHECK(told == 1);
+    CHECK(early == 0);
+    REQUIRE(song.laidOut());
+    CHECK(told > 1);
+}

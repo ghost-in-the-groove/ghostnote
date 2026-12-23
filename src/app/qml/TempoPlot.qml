@@ -61,7 +61,7 @@ ColumnLayout {
         edited(graph.addPointAtPosition(x, y));
     }
 
-    Label {
+    PlainLabel {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight

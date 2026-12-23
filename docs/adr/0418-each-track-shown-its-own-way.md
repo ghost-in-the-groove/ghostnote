@@ -24,11 +24,12 @@ keeps it while the song is open, and the song file does not hold it.
 - Each track has a view of its own: notation, tablature or both. A track
   without a tuning shows notation whatever its view, as before.
 - The views are view state, like the hidden tracks: `ScoreDocument` keeps one
-  per track, by index, while the song is open. They follow their tracks when
-  tracks are added, removed or moved, and through undo and redo, as the hidden
-  tracks do. The song file does not hold them. A song opens with notation and
-  tablature for each track with a tuning and notation for the others, and a
-  track added shows the same way.
+  per track, by the track's number, while the song is open. They follow their
+  tracks when tracks are added, removed or moved, and through undo and redo, as
+  the hidden tracks and the tablature rhythm choices do: a track removed and
+  brought back shows as it did. The song file does not hold them. A song opens
+  with notation and tablature for each track with a tuning and notation for the
+  others, and a track added shows the same way.
 - `ScoreDocument::setTrackView()` sets one track's view; `trackView()` reads
   it. The `view` property sets every track at once and reads the view the
   tracks with tablature share. `mixedViews` says when they differ.

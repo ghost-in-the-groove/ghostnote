@@ -7,13 +7,13 @@
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "lane_item.hpp"
 #include "lower_panel.hpp"
 #include "mix_lane.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointF>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QString>
 #include <QtQmlIntegration>
 
@@ -33,7 +33,7 @@ class ScoreDocument;
 /// Painted interactive volume or pan lane in the lower panel. Reads
 /// `document->song()` for immediate feedback on edits, `axis->sequence()` for
 /// played-measure timing, and `document->caretTrack()` for the track shown.
-class MixLaneView : public QQuickPaintedItem {
+class MixLaneView : public LaneItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(MixLaneView)
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
@@ -48,6 +48,9 @@ class MixLaneView : public QQuickPaintedItem {
     Q_PROPERTY(bool canGlide READ canGlide NOTIFY parameterChanged)
     Q_PROPERTY(QString minLabel READ minLabel NOTIFY parameterChanged)
     Q_PROPERTY(QString maxLabel READ maxLabel NOTIFY parameterChanged)
+    /// How far from the lane's top and bottom edges maxLabel's and minLabel's
+    /// values are drawn.
+    Q_PROPERTY(double scalePad READ scalePad CONSTANT)
     Q_PROPERTY(QColor hue READ hue WRITE setHue NOTIFY coloursChanged)
     Q_PROPERTY(QColor surface READ surface WRITE setSurface NOTIFY coloursChanged)
     Q_PROPERTY(QColor lineColour READ lineColour WRITE setLineColour NOTIFY coloursChanged)
@@ -72,6 +75,7 @@ public:
     [[nodiscard]] bool canGlide() const;
     [[nodiscard]] QString minLabel() const;
     [[nodiscard]] QString maxLabel() const;
+    [[nodiscard]] double scalePad() const noexcept { return kMixLanePad; }
     [[nodiscard]] QColor hue() const { return hue_; }
     void setHue(const QColor& colour);
     [[nodiscard]] QColor surface() const { return surface_; }

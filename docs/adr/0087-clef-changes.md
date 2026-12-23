@@ -52,7 +52,9 @@ that change it and the clef they change to. MusicXML reads and writes
 `<clef>` in the measure's `<attributes>` (the change mid-measure moved, as
 above), Guitar Pro 6-8 bars whose clef differs from the bar before become
 changes, keeping the staff's octave (a guitar's treble clef sounds an octave
-lower, and so does its change to the bass clef).
+lower, and so does its change to the bass clef). MusicXML writes that octave in
+the C clefs too (`<clef-octave-change>`), so that a guitar in the tenor clef is
+read as written; the staves of a part share the octave of the first one's clef.
 
 **Edited** at the caret: `setClef(song, caret, clef)` changes the clef from the
 caret's measure, as one undo step ("Change clef"); choosing the clef in force

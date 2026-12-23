@@ -5,6 +5,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/tuning.hpp>
 
@@ -91,9 +92,9 @@ bool transposeMeasure(Measure& content, const Tuning* tuning, int capo, Interval
                 for (Note& note : notes) {
                     const std::optional<Pitch> moved = transposed(note.pitch, interval);
                     if (!moved) {
-                        throw std::invalid_argument(
-                            std::format("measure {}: {} would leave the MIDI range", measure + 1,
-                                        note.pitch.toString()));
+                        throw Refused(Refusal::OutOfRange,
+                                      std::format("measure {}: {} would leave the MIDI range",
+                                                  measure + 1, note.pitch.toString()));
                     }
                     if (note.pitch != *moved) {
                         pitchMoved = true;

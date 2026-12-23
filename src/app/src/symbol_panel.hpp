@@ -2,6 +2,8 @@
 // The side panel of symbols, as its views read it (ADR-0477).
 #pragma once
 
+#include <ghostnote/core/edit_places.hpp>
+
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
 #include "score_document.hpp"
@@ -15,8 +17,10 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
@@ -101,8 +105,10 @@ public:
     /// Calls it as `player` does.
     void describe(SymbolPlayer player);
     /// Reads it at `caret`, or nowhere for null. `amount` is how far it would
-    /// go.
-    void read(const CaretSymbols* caret, int amount);
+    /// go, and `refused` why a form of it cannot go where an edit would, ""
+    /// when it can.
+    void read(const CaretSymbols* caret, int amount,
+              const std::function<QString(std::string_view)>& refused);
 
 signals:
     void described();
@@ -219,18 +225,21 @@ public:
     Q_INVOKABLE [[nodiscard]] ghostnote::app::PanelSymbolState* symbol(const QString& id) const;
     /// Whether whoever plays the track has `id`, in a group or by looking for it.
     Q_INVOKABLE [[nodiscard]] bool offers(const QString& id) const;
-    /// Why `form` of `id` cannot go on the note, "" when it can or is there.
+    /// Why `form` of `id` cannot go on the note, or on any of those chosen, ""
+    /// when it can or is there.
     Q_INVOKABLE [[nodiscard]] QString refusal(const QString& id, const QString& form) const;
     /// The name of what `form` of `id` would take the place of, "" for nothing.
     Q_INVOKABLE [[nodiscard]] QString replaced(const QString& id, const QString& form) const;
 
     /// Puts `form` of `id` on the note, `amount` cents far (0: as far as the
-    /// last), or takes it off when it is there already unless `keep`. Refused
+    /// last), or takes it off when it is there already unless `keep`. With an
+    /// `amount` and no `form`, the one there goes that far, or the usual. Refused
     /// with its reason, as the document refuses an edit. An action is asked for
-    /// through requested(), or done.
+    /// through requested(), or done. With several notes chosen it goes on each of
+    /// them or of their beats (core::EffectScope), and off when all have it.
     Q_INVOKABLE void apply(const QString& id, const QString& form, int amount = 0,
                            bool keep = false);
-    /// Takes `id` off the note.
+    /// Takes `id` off the note, or the notes chosen.
     Q_INVOKABLE void remove(const QString& id);
     /// Moves the note `semitones` up or down.
     Q_INVOKABLE void shift(int semitones);
@@ -242,6 +251,15 @@ public:
     /// What `text` looks for and this player does not have: maps with `name`,
     /// `sign` and `says`, who has it.
     Q_INVOKABLE [[nodiscard]] QVariantList foreign(const QString& text) const;
+
+    /// Every symbol as the command palette lists it (ADR-0135), the note read
+    /// once: a map for each form, less those drawn by hand, and for each amount,
+    /// with an `id`, its `name`, the `group` it is in, more `words` that find it,
+    /// its `keys`, whether it is `on` every note chosen, the `refusal` that keeps
+    /// it off the note, and the `symbol`, `form` and `amount` apply() takes. One
+    /// this player does not have is there once, refused with who has it. What
+    /// opens a dialog is left out: the menus have it.
+    Q_INVOKABLE [[nodiscard]] QVariantList commands() const;
 
     Q_INVOKABLE void togglePinned(const QString& id);
 
@@ -309,12 +327,30 @@ private:
     };
     static constexpr std::size_t kMostRecent = 6;
 
+    /// What the places of the notes chosen have, by core::EffectScope, each
+    /// read when first asked for.
+    using ChosenSymbols = std::array<std::optional<std::vector<CaretSymbols>>, 4>;
     /// The song when the caret has a place in it, else null.
     [[nodiscard]] const core::Song* song() const;
+    /// Where the panel is: the caret, or with notes chosen elsewhere the first
+    /// of them, since those are what an edit changes.
+    [[nodiscard]] core::Caret notePlace() const;
     [[nodiscard]] std::optional<CaretSymbols> caretSymbols() const;
+    /// Where `form` of `symbol` goes: the notes chosen or their beats, the caret,
+    /// or the measure of notePlace().
+    [[nodiscard]] std::vector<core::Caret> places(Symbol symbol, std::string_view form) const;
     [[nodiscard]] PanelSymbolState& state(Symbol symbol) const {
         return *states_[static_cast<std::size_t>(symbol)];
     }
+    /// What every place an edit of `symbol` goes to has of it, from what
+    /// notePlace() has: nothing when they differ, no amount when only that does.
+    [[nodiscard]] CaretSymbols::Mark sharedMark(Symbol symbol, const CaretSymbols& here) const;
+    /// Why `form` of `symbol` can go on none of the places an edit of it goes
+    /// to, "" when it can on one; `here` reads notePlace(). The others are only
+    /// looked at when that one cannot have it, and only a few of them; `read`
+    /// keeps them for the next form asked about while nothing changes.
+    [[nodiscard]] QString refusalFor(Symbol symbol, std::string_view form, const CaretSymbols& here,
+                                     ChosenSymbols& read) const;
     [[nodiscard]] int amountFor(Symbol symbol) const;
     void refresh();
     void describePlayer(SymbolPlayer player);
@@ -323,7 +359,11 @@ private:
     /// What puts `form` of `id` on the note, null when nothing of it would show.
     [[nodiscard]] std::unique_ptr<core::Command> tried(const QString& id, const QString& form,
                                                        int amount) const;
-    void enter(const std::function<core::Entry(const core::Song&, const core::Caret&)>& make);
+    /// core::togglePlaces() at places(), leaving out those the catalogue
+    /// refuses; says why when nothing changes. Whether it put the symbol on,
+    /// nothing for no change.
+    std::optional<bool> change(Symbol symbol, std::string_view form, const core::PlaceTest& has,
+                               const core::PlaceEdit& put, const core::PlaceEdit& take);
     void used(Symbol symbol);
     void save(const QString& key, const QVariant& value) const;
 

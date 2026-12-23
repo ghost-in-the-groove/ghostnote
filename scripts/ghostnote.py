@@ -505,6 +505,11 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     report(bool(which("clang-tidy")), "clang-tidy (optional)", "comes with LLVM", required=False)
 
     if IS_WINDOWS:
+        linker = fast_linker(env)
+        report(bool(linker) or bool(env.get("CMAKE_LINKER")),
+               f"fast linker for new build trees: {linker or env.get('CMAKE_LINKER', 'none (link.exe)')}",
+               "install LLVM (winget install LLVM.LLVM) so Windows links use lld-link",
+               required=False)
         clang_cl = find_clang_cl()
         report(clang_cl is not None,
                f"clang-cl {clang_cl[1] if clang_cl else 'not found'} (reads changed files with GCC's and Clang's warnings)",
@@ -540,24 +545,52 @@ def _tree_launcher(build: Path) -> str | None:
     return found.group(1).strip() if found else None
 
 
+def fast_linker(env: Mapping[str, str]) -> str | None:
+    """The faster Windows linker a new build tree gets: lld-link when it is
+    found, no linker is chosen already and GHOSTNOTE_LINKER is not msvc."""
+    if not IS_WINDOWS or env.get("GHOSTNOTE_LINKER", "").strip().lower() == "msvc" or env.get("CMAKE_LINKER"):
+        return None
+    return shutil.which("lld-link", path=env.get("PATH"))
+
+
+def _tree_linker(build: Path) -> str | None:
+    """The lld-link path a configured tree holds, as CMake caches it."""
+    cache = build / "CMakeCache.txt"
+    found = re.search(r"^CMAKE_LINKER:\w+=(.+)$",
+                      cache.read_text(encoding="utf-8", errors="replace"), re.MULTILINE) if cache.exists() else None
+    if not found:
+        return None
+    linker = found.group(1).strip()
+    return linker if Path(linker).stem.lower() == "lld-link" else None
+
+
 def configure(preset: str, fresh: bool = False) -> int:
-    """Configures a build tree. A new one gets the compiler cache when there
-    is one; a fresh configure keeps the launcher the tree had."""
+    """Configures a build tree. A new one gets the compiler cache and fast
+    Windows linker when there are any; a fresh configure keeps what it had."""
     cmd = ["cmake", "--preset", preset]
     build = build_dir(preset)
     launcher = None
+    linker = None
     if not (build / "CMakeCache.txt").exists():
-        chosen = compiler_cache_launcher(build_env())
+        env = build_env()
+        chosen = compiler_cache_launcher(env)
         # Forward slashes: CMake's compiler checks break on backslashes in a launcher.
         launcher = ";".join(arg.replace("\\", "/") for arg in chosen) if chosen else None
         if launcher:
             log(f"compiler cache: {chosen[-1]} (GHOSTNOTE_COMPILER_CACHE=0 for none)")
+        chosen_linker = fast_linker(env)
+        if chosen_linker:
+            linker = chosen_linker.replace("\\", "/")
+            log(f"linker: {chosen_linker} (GHOSTNOTE_LINKER=msvc for link.exe)")
     elif fresh:
         launcher = _tree_launcher(build)
+        linker = _tree_linker(build)
     if fresh:
         cmd.append("--fresh")
     if launcher:
         cmd += [f"-DCMAKE_C_COMPILER_LAUNCHER={launcher}", f"-DCMAKE_CXX_COMPILER_LAUNCHER={launcher}"]
+    if linker:
+        cmd.append(f"-DCMAKE_LINKER={linker}")
     return run(cmd)
 
 
@@ -599,6 +632,83 @@ def test_parallel_level(env: Mapping[str, str] | None = None) -> int:
     return os.cpu_count() or 1
 
 
+_SHARDED_UNIT_MODULES: dict[str, tuple[str, int]] = {
+    "audio": ("ghostnote_audio_tests", 16),
+    "notation": ("ghostnote_notation_tests", 8),
+    "io": ("ghostnote_io_tests", 8),
+    "core": ("ghostnote_core_tests", 8),
+    "cli": ("ghostnote_cli_tests", 4),
+    "update": ("ghostnote_update_tests", 1),
+    "chat": ("ghostnote_chat_tests", 1),
+    "files": ("ghostnote_files_tests", 1),
+}
+_MODULE_REGEX = re.compile(r"^\^\(([a-z_]+(?:\|[a-z_]+)*)\)\\\.$")
+
+
+def sharded_unit_modules(regex: str | None) -> list[str] | None:
+    """Pure Catch2 unit-test modules that `cmd_test` may run in shards instead
+    of spawning one CTest process per test case; None for narrow filters."""
+    if regex is None:
+        return list(_SHARDED_UNIT_MODULES)
+    match = _MODULE_REGEX.match(regex)
+    if not match:
+        return None
+    wanted = set(match.group(1).split("|"))
+    return [name for name in _SHARDED_UNIT_MODULES if name in wanted]
+
+
+def _run_sharded_units(preset: str, modules: Sequence[str], parallel: int) -> tuple[int, list[str]]:
+    """Runs the selected Catch2 unit-test executables in parallel shards.
+    Returns (exit_code, modules_that_ran)."""
+    bin_dir = build_dir(preset) / "bin"
+    tests_dir = build_dir(preset) / "tests"
+    cwd = tests_dir if tests_dir.is_dir() else bin_dir
+    ran_modules: list[str] = []
+    tasks: list[tuple[str, int, int, list[str]]] = []
+    for name in modules:
+        stem, max_shards = _SHARDED_UNIT_MODULES[name]
+        exe = bin_dir / f"{stem}{EXE}"
+        if not exe.exists():
+            continue
+        ran_modules.append(name)
+        shards = max_shards if parallel > 1 else 1
+        if shards == 1:
+            tasks.append((name, 0, 1, [str(exe)]))
+        else:
+            for index in range(shards):
+                tasks.append((name, index, shards, [
+                    str(exe), "--shard-count", str(shards), "--shard-index", str(index),
+                    "--order", "rand", "--rng-seed", "1",
+                ]))
+    if not tasks:
+        return 0, []
+    env = build_env()
+    started = time.monotonic()
+
+    def execute(item: tuple[str, int, int, list[str]]) -> tuple[str, int, int, subprocess.CompletedProcess[str]]:
+        mod, idx, total, cmd = item
+        done = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", check=False)
+        return mod, idx, total, done
+
+    failures: list[tuple[str, int, int, subprocess.CompletedProcess[str]]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
+        for result in pool.map(execute, tasks):
+            if result[3].returncode != 0:
+                failures.append(result)
+    elapsed = time.monotonic() - started
+    if failures:
+        for mod, idx, total, done in failures:
+            log(f"unit shard failed: {mod} ({idx + 1}/{total}, exit {done.returncode})")
+            if done.stdout:
+                sys.stdout.write(done.stdout)
+            if done.stderr:
+                sys.stderr.write(done.stderr)
+        return 1, ran_modules
+    log(f"unit shards: {', '.join(ran_modules)} ({len(tasks)} shard(s)) passed in {elapsed:.1f} s")
+    return 0, ran_modules
+
+
 def cmd_test(args: argparse.Namespace) -> int:
     # Build first so a test run never exercises stale binaries.
     if not getattr(args, "no_build", False) and (code := cmd_build(args)) != 0:
@@ -606,13 +716,23 @@ def cmd_test(args: argparse.Namespace) -> int:
     # Every test is a process of its own and writes only its own files, so
     # they run side by side, one per core unless CTEST_PARALLEL_LEVEL asks
     # for another count (CONTRIBUTING.md).
-    cmd = ["ctest", "--preset", args.preset, "--parallel", str(test_parallel_level())]
-    if getattr(args, "regex", None):
-        cmd += ["-R", args.regex]
+    parallel = test_parallel_level()
+    regex = getattr(args, "regex", None)
+    cmd = ["ctest", "--preset", args.preset, "--parallel", str(parallel)]
+    if regex:
+        cmd += ["-R", regex]
     # A whole suite, or a gate's, waits for the machine's one slot; a run the
     # caller narrowed with -R does not.
-    whole = not getattr(args, "regex", None) or getattr(args, "suite", False)
+    whole = not regex or getattr(args, "suite", False)
     with suite_slot() if whole else contextlib.nullcontext():
+        if args.preset in ("dev", "release") and os.environ.get("GHOSTNOTE_SHARD_TESTS") != "0":
+            modules = sharded_unit_modules(regex)
+            if modules:
+                code, ran = _run_sharded_units(args.preset, modules, parallel)
+                if code != 0:
+                    return code
+                if ran:
+                    cmd += ["-LE", "^(" + "|".join(f"unit_{name}" for name in ran) + ")$", "--no-tests=ignore"]
         return run(cmd)
 
 

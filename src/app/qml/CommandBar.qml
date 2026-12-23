@@ -13,6 +13,9 @@ Rectangle {
     required property AudioController playback
     /// Whether a score is open.
     property bool hasScore: false
+    /// Whether something typed in a field is not in the song yet.
+    property bool typed: false
+    readonly property bool unsaved: document.modified || typed
     property bool remember: false
     property real timelineHeight: Theme.fontCaption + 17
     /// The menus: an AppMenuBar, in the upper row.
@@ -50,6 +53,7 @@ Rectangle {
     /// The measure playback stands in, from 1; the caret's before the song
     /// has a sequence to play.
     readonly property int playingMeasure: {
+        const revision = sequenceRevision;
         const played = hasScore ? document.measureAt(playback.position) : -1;
         return played >= 0 ? played + 1 : Math.max(1, document.caretMeasure + 1);
     }
@@ -217,13 +221,13 @@ Rectangle {
                                               : commandsButton.hovered ? Theme.pearl
                                                                        : Theme.pearlSoft
                 }
-                Label {
+                PlainLabel {
                     x: searchIcon.x + searchIcon.width + 8
                     width: Math.max(0, (keyCap.visible ? keyCap.x - 12 : parent.width - 6) - x)
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.showSearchLabel
+                    tells: false
                     text: qsTr("Find a command")
-                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: Theme.fontSmall
                     color: commandsButton.hovered || root.commandsShown ? Theme.pearl
@@ -293,12 +297,12 @@ Rectangle {
                 }
                 PlainLabel {
                     width: parent.width
-                    text: root.document.modified ? qsTr("Unsaved changes")
-                                                 : root.document.savesInPlace ? qsTr("Saved")
-                                                                              : qsTr("Not saved")
+                    text: root.unsaved ? qsTr("Unsaved changes")
+                                       : root.document.savesInPlace ? qsTr("Saved")
+                                                                    : qsTr("Not saved")
                     elide: Text.ElideRight
                     font.pixelSize: Theme.fontCaption
-                    color: root.document.modified ? Theme.lilac : Theme.pearlSoft
+                    color: root.unsaved ? Theme.lilac : Theme.pearlSoft
                 }
             }
 
@@ -328,7 +332,7 @@ Rectangle {
                     }
                     BarTool {
                         visible: root.hasScore
-                        enabled: root.document.modified || !root.document.savesInPlace
+                        enabled: root.unsaved || !root.document.savesInPlace
                         iconPath: Icons.save
                         tip: qsTr("Save")
                         keys: KeyMap.labels["file.save"] ?? ""

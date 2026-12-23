@@ -27,6 +27,14 @@
 using namespace ghostnote::app;
 using ghostnote::app::testing::SongToEdit;
 
+// What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers modifiers, const QString& text,
+                                    bool autorepeat, ushort count);
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k,
+                                               Qt::KeyboardModifiers mods, const QString& text,
+                                               bool autorep, ushort count);
+
 namespace {
 
 constexpr int kFaded = 500; // ms, by when a popup that closes is gone
@@ -157,6 +165,21 @@ Item {
         QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
         QCoreApplication::sendEvent(&window, &press);
         QCoreApplication::sendEvent(&window, &release);
+        settle();
+    }
+    // Escape as a person types it, the window's shortcuts first: what gives a
+    // drag up is one of them.
+    void escape() {
+        window.requestActivate();
+        settle();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        if (!qt_sendShortcutOverrideEvent(&window, 0, Qt::Key_Escape, Qt::NoModifier, {}, false,
+                                          1)) {
+            qt_handleKeyEvent(&window, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, {}, false,
+                              1);
+        }
+        qt_handleKeyEvent(&window, QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier, {}, false,
+                          1);
         settle();
     }
     // The points of the bend: "at:cents at:cents".
@@ -336,6 +359,18 @@ TEST_CASE("symbol palette: the forms open beside a sign, and a press elsewhere c
     test.settle();
     test.click("all-bend-bend");
     CHECK(test.has("removeSymbol"));
+    // Under a drag Escape is the drag's: the box stays, and the curve too.
+    test.settle(kFaded);
+    const std::string drawn = test.curve();
+    QQuickItem* point = test.at("curvePoint-1");
+    const QPointF from = point->mapToScene({point->width() / 2, point->height() / 2});
+    test.mouse(QEvent::MouseButtonPress, from);
+    test.mouse(QEvent::MouseMove, from + QPointF(24, 34));
+    test.escape();
+    test.mouse(QEvent::MouseButtonRelease, from + QPointF(24, 34));
+    test.settle();
+    CHECK(test.has("removeSymbol"));
+    CHECK(test.curve() == drawn);
     test.key(Qt::Key_Escape);
     test.settle(kFaded);
     CHECK_FALSE(test.has("removeSymbol"));
@@ -378,6 +413,13 @@ TEST_CASE("symbol palette: a chord's strum is dragged to last and to end on the 
     const QPointF from = graph->mapToScene({(150 - 60 * tick) * unit, 22 * unit});
     REQUIRE(from.y() > test.at("symbolList")->mapToScene({}).y());
     REQUIRE(from.y() < test.at("symbolInfo")->mapToScene({}).y());
+    // Escape gives a drag up: nothing is written when it is let go.
+    test.mouse(QEvent::MouseButtonPress, from);
+    test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));
+    test.escape();
+    test.mouse(QEvent::MouseButtonRelease, from + QPointF(120 * tick * unit, 0));
+    test.settle();
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 100);
     test.mouse(QEvent::MouseButtonPress, from);
     test.mouse(QEvent::MouseMove, from + QPointF(20 * unit, 0));
     test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));

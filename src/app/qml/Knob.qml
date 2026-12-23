@@ -20,8 +20,8 @@
 // cannot hold it. Each is also in its accessible description.
 //
 // Views hold many of them, so it is kept light: its dial is one item that
-// draws itself and takes the pointer (KnobDial), its words are plain Text,
-// and the field to type in is made only when a value is typed.
+// draws itself and takes the pointer (KnobDial), its words are plain Text
+// but for the name (PlainLabel), and the field to type in is made only when a value is typed.
 import QtQuick
 import Ghostnote.App
 
@@ -74,6 +74,12 @@ FocusScope {
     property real reach: 0
     /// The field a value is typed in, while it is open.
     property Item field: null
+    /// The size a compact knob's name is written in: the one its longest word
+    /// fits in, down to the smallest that reads.
+    readonly property int nameSize: !compact || longestWord.advanceWidth <= width
+                                    ? Theme.fontCaption
+                                    : Math.max(9, Math.floor(Theme.fontCaption * width
+                                                             / longestWord.advanceWidth))
     readonly property string valueText: isRigKnob ? editor.rigKnobText(rigKnob, which, shown)
                                         : isMacro ? editor.macroText(parameter.effectId,
                                                                      parameter.macroPlace, shown)
@@ -193,7 +199,9 @@ FocusScope {
             root.forceActiveFocus();
     }
 
-    implicitWidth: compact ? 52 : 76
+    // A full knob is as wide as its name takes; a compact one keeps to the
+    // row of four a card has room for.
+    implicitWidth: compact ? 52 : Math.max(76, Math.ceil(label.implicitWidth))
     /// A line under the readout when what is turned is the whole rig's.
     readonly property int wholeHeight: mark.whole === true && !compact ? whole.implicitHeight : 0
     implicitHeight: compact ? dial.height + label.height + 2
@@ -281,13 +289,18 @@ FocusScope {
     Accessible.onIncreaseAction: turn(1, false)
     Accessible.onDecreaseAction: turn(-1, false)
 
-    // Escape lets a gesture go without keeping it; there is a shortcut only
-    // while one is going on.
-    Loader {
-        active: root.held
-        sourceComponent: Shortcut {
-            sequence: "Escape"
-            onActivated: root.cancel()
+    // While a gesture is going on: Escape lets it go without keeping it, and
+    // so does an undo or a redo to a drag; what the wheel or the keys turned
+    // is kept before either, so that it is what an undo takes back.
+    HeldDrag {
+        held: root.held
+        history: root.editor
+        onEscaped: root.cancel()
+        onStepping: {
+            if (dial.dragging)
+                root.cancel();
+            else
+                root.keep();
         }
     }
 
@@ -299,7 +312,17 @@ FocusScope {
         onTriggered: root.keep()
     }
 
-    Text {
+    TextMetrics {
+        id: longestWord
+
+        font: Theme.figuresCaption
+        text: root.compact ? (root.parameter.name ?? "").split(" ").reduce(
+                                 (longest, word) => word.length > longest.length ? word : longest, "")
+                           : ""
+    }
+
+    // Cut, it says its whole name in a tip.
+    PlainLabel {
         id: label
 
         y: root.compact ? dial.height + 2 : 0
@@ -309,9 +332,13 @@ FocusScope {
         // while it is turned, pointed at or focused.
         text: root.compact && (root.held || root.hovered || root.activeFocus) ? root.valueText
                                                                               : (root.parameter.name ?? "")
-        textFormat: Text.PlainText
         elide: Text.ElideRight
-        font: Theme.figuresCaption
+        // In a narrow column a name takes a second line, and a word too long
+        // even for a compact knob's smallest size is broken rather than cut.
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        lineHeight: root.compact ? 0.85 : 1
+        font: root.compact ? Theme.figures(root.nameSize) : Theme.figuresCaption
         color: root.compact && root.held ? Theme.accentInk : Theme.inkSoft
     }
 

@@ -72,6 +72,12 @@ public:
                                                    int capo = 0, bool favourite = false,
                                                    bool replaceExisting = false);
 
+    /// Keeps a voicing as a favourite (ChordLibrary::saveFavourite()).
+    Q_INVOKABLE [[nodiscard]] QVariantMap saveFavourite(const QString& name,
+                                                        const QString& chordSymbol,
+                                                        const QString& shapeText,
+                                                        const QString& tuning, int capo);
+
     Q_INVOKABLE [[nodiscard]] QVariantMap updateItem(const QString& id, const QString& name,
                                                      const QString& chordSymbol,
                                                      const QString& shapeText,

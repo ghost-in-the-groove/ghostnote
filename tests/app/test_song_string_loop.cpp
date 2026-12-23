@@ -2,7 +2,11 @@
 // Interactive A/B loop endpoint handles on SongString (SE-09): whole-measure
 // snapping, crossing prevention, 1-measure narrowing, click-to-seek outside
 // handles, keyboard stepping, and AccessibleControls compliance.
+#include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/song.hpp>
+
 #include "../../src/app/src/accessible_controls.hpp"
+#include "../../src/app/src/played_measures.hpp"
 #include <QCoreApplication>
 #include <QEvent>
 #include <QKeyEvent>
@@ -21,6 +25,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -30,6 +35,23 @@ Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 namespace {
 
 using ghostnote::app::AccessibleControls;
+using ghostnote::app::PlayedMeasures;
+
+// The played measures of a song of `measureCount` measures of 4/4, each
+// `measureSeconds` long.
+PlayedMeasures playedLine(int measureCount, double measureSeconds) {
+    using ghostnote::core::Instrument;
+    using ghostnote::core::InstrumentKind;
+    using ghostnote::core::Staff;
+    using ghostnote::core::Track;
+    ghostnote::core::Song song;
+    song.addTrack(
+        Track("Piano", Instrument{.name = "Piano", .kind = InstrumentKind::Keyboard}, {Staff{}}));
+    song.appendMeasures(static_cast<std::size_t>(measureCount));
+    // At 120 a measure lasts two seconds.
+    const ghostnote::audio::Sequence sequence(song, {.speed = 2.0 / measureSeconds});
+    return PlayedMeasures(sequence.measures());
+}
 
 QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
     if (root == nullptr) {
@@ -94,14 +116,10 @@ public slots:
     void onAdjusted(int firstMeasure, int lastMeasure) {
         adjusted.emplace_back(firstMeasure, lastMeasure);
         if (applyToLoop) {
-            const QVariantList starts = songString_->property("measureStarts").toList();
-            const double duration = songString_->property("duration").toDouble();
-            if (firstMeasure >= 0 && lastMeasure >= firstMeasure && lastMeasure < starts.size()) {
-                const double from = starts[firstMeasure].toDouble();
-                const double to =
-                    lastMeasure + 1 < starts.size() ? starts[lastMeasure + 1].toDouble() : duration;
-                songString_->setProperty("loopFrom", from);
-                songString_->setProperty("loopTo", to);
+            const auto line = songString_->property("playedMeasures").value<PlayedMeasures>();
+            if (firstMeasure >= 0 && lastMeasure >= firstMeasure && lastMeasure < line.count()) {
+                songString_->setProperty("loopFrom", line.startOf(firstMeasure));
+                songString_->setProperty("loopTo", line.endOf(lastMeasure));
             }
         }
     }
@@ -133,18 +151,13 @@ struct Harness {
         INFO(component.errorString().toStdString());
         REQUIRE(component.isReady());
 
-        QVariantList starts;
-        starts.reserve(measureCount);
-        for (int index = 0; index < measureCount; ++index) {
-            starts.append(index * measureSeconds);
-        }
-
         std::unique_ptr<QObject> created(component.createWithInitialProperties(
             {{QStringLiteral("width"), 800.0},
              {QStringLiteral("height"), 24.0},
              {QStringLiteral("enabled"), true},
              {QStringLiteral("duration"), measureCount * measureSeconds},
-             {QStringLiteral("measureStarts"), starts},
+             {QStringLiteral("playedMeasures"),
+              QVariant::fromValue(playedLine(measureCount, measureSeconds))},
              {QStringLiteral("position"), 0.0},
              {QStringLiteral("loopMarked"), false},
              {QStringLiteral("looping"), true},
@@ -256,7 +269,7 @@ TEST_CASE("SongString loop handles: visibility and AccessibleControls walk", "[a
     CHECK_FALSE(start->isVisible());
     CHECK_FALSE(end->isVisible());
 
-    // Empty measureStarts or disabled SongString also hides the handles.
+    // No played measures, or a disabled SongString, also hides the handles.
     h.songString->setProperty("loopMarked", false);
     h.songString->setProperty("looping", true);
     h.songString->setProperty("enabled", false);
@@ -265,7 +278,7 @@ TEST_CASE("SongString loop handles: visibility and AccessibleControls walk", "[a
     CHECK_FALSE(end->isVisible());
 
     h.songString->setProperty("enabled", true);
-    h.songString->setProperty("measureStarts", QVariantList{});
+    REQUIRE(h.songString->setProperty("playedMeasures", QVariant::fromValue(PlayedMeasures{})));
     QCoreApplication::processEvents();
     CHECK_FALSE(start->isVisible());
     CHECK_FALSE(end->isVisible());

@@ -87,13 +87,11 @@ struct RenderOptions {
 /// A note event as the renderer dispatched it: at a sample frame.
 struct LoggedEvent {
     std::int64_t frame = 0;
-    EventKind kind = EventKind::NoteOn;
-    Touch touch = Touch::Normal;
-    std::int16_t cents = 0; ///< Pitch events: the offset to reach
-    float glide = 0.0f;     ///< Pitch events: seconds to reach it
     std::size_t track = 0;
-    int key = 60;
-    int velocity = 80;
+    float glide = 0.0f;     ///< Pitch events: seconds to reach `cents`
+    std::int16_t cents = 0; ///< Pitch events: the offset to reach
+    NoteStrike note{};      ///< as NoteEvent's
+    EventKind kind = EventKind::NoteOn;
     friend bool operator==(const LoggedEvent&, const LoggedEvent&) = default;
 };
 
@@ -143,7 +141,7 @@ public:
     [[nodiscard]] const std::vector<Timbre>& timbres() const noexcept { return timbres_; }
 
     /// The name of the sound each track plays, in track order
-    /// (SoundBank::soundName()).
+    /// (SoundChoice::title()).
     [[nodiscard]] const std::vector<std::string>& sounds() const noexcept { return sounds_; }
 
     /// Renders the next frames as interleaved stereo (left, right) into `out`:

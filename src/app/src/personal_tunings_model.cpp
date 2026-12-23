@@ -4,6 +4,7 @@
 #include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/personal_tuning_io.hpp>
 
+#include "failure_text.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -157,21 +158,21 @@ bool PersonalTuningsModel::saveTuning(const QString& name, const QString& family
     const std::optional<core::InstrumentFamily> family =
         core::parseName<core::InstrumentFamily>(familyId.toUtf8().toStdString());
     if (!family) {
-        setFeedback(QStringLiteral("Unknown instrument family '%1'.").arg(familyId), {});
+        setFeedback(tr("Unknown instrument family '%1'.").arg(familyId), {});
         return false;
     }
 
     const std::optional<core::TuningStringOrder> order =
         core::parseName<core::TuningStringOrder>(stringOrder.toUtf8().toStdString());
     if (!order) {
-        setFeedback(QStringLiteral("Unknown string order '%1'.").arg(stringOrder), {});
+        setFeedback(tr("Unknown string order '%1'.").arg(stringOrder), {});
         return false;
     }
 
     const std::optional<core::Tuning> parsedTuning =
         core::parseTuningInOrder(openStringsText.toUtf8().toStdString(), *order);
     if (!parsedTuning) {
-        setFeedback(QStringLiteral("Invalid open strings: '%1'.").arg(openStringsText), {});
+        setFeedback(tr("Invalid open strings: '%1'.").arg(openStringsText), {});
         return false;
     }
 
@@ -183,7 +184,8 @@ bool PersonalTuningsModel::saveTuning(const QString& name, const QString& family
 
 bool PersonalTuningsModel::duplicatePreset(const QString& sourceId, const QString& newName) {
     const core::TuningPresetOperationResult op =
-        library_.duplicate(sourceId.toUtf8().toStdString(), newName.toUtf8().toStdString());
+        library_.duplicate(sourceId.toUtf8().toStdString(), newName.toUtf8().toStdString(),
+                           tr("Copy", "as in: a copy of a tuning").toStdString());
     applyMutationResult(op);
     return op.ok;
 }
@@ -209,7 +211,7 @@ bool PersonalTuningsModel::persistIfEnabled(QString& note) {
     if (unreadable_) {
         const auto aside = io::keepUnreadableAside(path);
         if (!aside) {
-            setFeedback(QString::fromStdString(aside.error()), {});
+            setFeedback(failureText(Attempt::SaveFile, aside.error()), {});
             return false;
         }
         unreadable_ = false;
@@ -219,7 +221,7 @@ bool PersonalTuningsModel::persistIfEnabled(QString& note) {
         }
     }
     if (const auto saved = io::savePersonalTuningsFile(path, library_); !saved) {
-        setFeedback(QString::fromStdString(saved.error()), {});
+        setFeedback(failureText(Attempt::SaveFile, saved.error()), {});
         return false;
     }
     return true;
@@ -229,7 +231,13 @@ void PersonalTuningsModel::applyMutationResult(const core::TuningPresetOperation
     if (!result.ok) {
         const QString replaceId =
             result.conflictingId ? QString::fromStdString(*result.conflictingId) : QString{};
-        setFeedback(QString::fromStdString(result.message), {}, replaceId);
+        QString taken;
+        for (const core::TuningPresetEntry& entry : library_.personalPresets()) {
+            if (result.conflictingId == entry.id) {
+                taken = QString::fromStdString(entry.name);
+            }
+        }
+        setFeedback(failureText(result.error, taken, result.message), {}, replaceId);
         return;
     }
 

@@ -2,6 +2,8 @@
 // The built-in synthesizer (ADR-0018).
 #pragma once
 
+#include <ghostnote/core/performance.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -58,6 +60,33 @@ enum class Touch : std::uint8_t {
     Dead,     ///< fretting hand muting the string: a short, pitchless click
     Harmonic, ///< only the note's partial sounds: pure and bell-like
 };
+
+/// How a note is struck, as one value from the sequence to the sound that
+/// plays it: what a note says of its attack is a field here, and every event,
+/// held note and sound passes it on whole.
+struct NoteStrike {
+    constexpr NoteStrike() noexcept = default;
+    constexpr NoteStrike(int struckKey, int struckVelocity, Touch how = Touch::Normal,
+                         int onString = 0, Stroke stroke = Attack::Auto) noexcept
+        : key(static_cast<std::int16_t>(struckKey)),
+          velocity(static_cast<std::int16_t>(struckVelocity)), touch(how),
+          string(static_cast<std::int8_t>(onString)), attack(stroke) {}
+
+    std::int16_t key = 60;      ///< the MIDI key, 0-127
+    std::int16_t velocity = 80; ///< 1-127
+    Touch touch = Touch::Normal;
+    /// The string of the tablature, 1 the first; 0 leaves it to the instrument.
+    std::int8_t string = 0;
+    Stroke attack = Attack::Auto;
+
+    friend bool operator==(const NoteStrike&, const NoteStrike&) = default;
+};
+static_assert(sizeof(NoteStrike) == 8); // events and held notes hold one each
+
+/// The technique a library or a General MIDI program may have for a note struck
+/// so (ADR-0445): its touch, or for a note without one its slap, pop or tap.
+/// What the sampler plays and what the MIDI export writes.
+[[nodiscard]] core::Technique techniqueOf(const NoteStrike& note) noexcept;
 
 /// Lower-case name ("palm-mute"), as `ghostnote-cli` prints it.
 [[nodiscard]] std::string_view touchName(Touch touch) noexcept;

@@ -31,6 +31,7 @@ using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
+using ghostnote::core::Tuplet;
 
 namespace {
 
@@ -296,6 +297,36 @@ TEST_CASE("Fretting a voice that starts while another holds a note keeps it off 
     const FretPosition held = positions(doc.song(), 0, 0).at(0);
     for (const FretPosition& note : positions(doc.song(), 0, 1)) {
         CHECK(note.string != held.string);
+    }
+    CHECK(soundsTrue(doc.song(), 0));
+}
+
+TEST_CASE("Fretting never puts two notes of a chord on one string", "[core][fretting]") {
+    // Two voices whose chords overlap, five of the six notes high: with the
+    // first chord where it is, no string is left for each note of the other.
+    Song song = guitar(1);
+    const auto rest = [&song](std::size_t voice, Duration duration) {
+        staffOf(song).measure(0).voices[voice].beats.push_back(Beat{.duration = duration});
+    };
+    const Duration triplet(NoteValue::Eighth, 0, Tuplet(3, 2));
+    rest(0, Duration(NoteValue::Half));
+    rest(0, Duration(NoteValue::Quarter));
+    rest(0, triplet);
+    play(song, 0, {at(2, 12), at(4, 7), at(6, 0)}).duration = triplet;
+    rest(0, triplet);
+    rest(1, Duration(NoteValue::Half));
+    rest(1, Duration(NoteValue::Quarter));
+    rest(1, Duration(NoteValue::Sixteenth));
+    play(song, 0, {at(1, 3), at(2, 12), at(3, 12)}, NoteValue::Eighth, 1);
+    rest(1, Duration(NoteValue::Sixteenth));
+
+    Document doc = fretted(song);
+    for (std::size_t voice = 0; voice < 2; ++voice) {
+        const std::vector<FretPosition> chord = positions(doc.song(), 0, voice);
+        REQUIRE(chord.size() == 3);
+        CHECK(chord[0].string != chord[1].string);
+        CHECK(chord[1].string != chord[2].string);
+        CHECK(chord[0].string != chord[2].string);
     }
     CHECK(soundsTrue(doc.song(), 0));
 }

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/measure_batch.hpp>
+#include <ghostnote/core/well_formed.hpp>
+
+#include "lost_ties.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -39,12 +42,10 @@ MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
     std::vector<std::unique_ptr<Command>> steps;
     steps.reserve(1 + plan.preview.addedMeasures * (1 + song.trackCount() * 2));
 
-    std::unique_ptr<Command> insertCmd =
-        insertMeasures(song, plan.preview.insertAt, plan.preview.addedMeasures);
-    if (!insertCmd) {
-        return plan;
-    }
-    steps.push_back(std::move(insertCmd));
+    // The preview has checked that they fit. Not insertMeasures(), which strikes
+    // the note held past them before the copies that hold it are in.
+    steps.push_back(
+        std::make_unique<InsertMeasures>(plan.preview.insertAt, plan.preview.addedMeasures));
 
     for (std::size_t copyIdx = 0; copyIdx < copyCount; ++copyIdx) {
         for (std::size_t offset = 0; offset < spanLen; ++offset) {
@@ -62,15 +63,26 @@ MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
             for (std::size_t t = 0; t < song.trackCount(); ++t) {
                 const Track& track = song.track(t);
                 for (std::size_t s = 0; s < track.staffCount(); ++s) {
-                    Measure copiedMeasure = track.staff(s).measure(src);
+                    // Shared with the measure it repeats, not copied.
                     steps.push_back(std::make_unique<ReplaceMeasure>(
-                        t, s, dst, std::move(copiedMeasure), std::string("Copy measure")));
+                        t, s, dst, track.staff(s).sharedMeasure(src)));
                 }
             }
         }
     }
 
-    plan.command = std::make_unique<CommandGroup>(std::move(commandName), std::move(steps));
+    // The first notes of each copy, and those after the last one, may be tied to
+    // a note that is not before them any more.
+    std::vector<detail::Seam> seams;
+    for (std::size_t copyIdx = 0; copyIdx < copyCount; ++copyIdx) {
+        seams.push_back({.after = {.measure = plan.preview.insertAt + copyIdx * spanLen},
+                         .before = detail::Seam::Place{.measure = lo}});
+    }
+    seams.push_back({.after = {.measure = plan.preview.insertAt + plan.preview.addedMeasures},
+                     .before = detail::Seam::Place{.measure = plan.preview.insertAt}});
+    plan.command = detail::strikeLostTies(
+        song, std::make_unique<CommandGroup>(std::move(commandName), std::move(steps)),
+        std::move(seams));
     return plan;
 }
 
@@ -94,6 +106,10 @@ MeasureBatchPreview previewInsertMeasuresBatch(const Song& song, std::size_t anc
                                 "Inserting " + std::to_string(count) +
                                     " measure(s) would exceed the " +
                                     std::to_string(maxSongMeasures) + "-measure limit.");
+    }
+    if (!hasRoomForMeasures(song, count)) {
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, false,
+                                "The song cannot hold that many measures over all its staves.");
     }
 
     MeasureBatchPreview preview;
@@ -154,6 +170,10 @@ MeasureBatchPreview previewRepeatSelectionMeasures(const Song& song, std::size_t
     }
 
     const std::size_t added = spanLen * copyCount;
+    if (!hasRoomForMeasures(song, added)) {
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, true,
+                                "The song cannot hold that many measures over all its staves.");
+    }
     MeasureBatchPreview preview;
     preview.status = MeasureBatchStatus::Ready;
     preview.insertAt = hi + 1;

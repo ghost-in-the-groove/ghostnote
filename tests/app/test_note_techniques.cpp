@@ -9,6 +9,7 @@
 #include "notes_in_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QPointF>
 #include <QQuickItem>
 #include <QString>
@@ -19,8 +20,10 @@
 namespace {
 
 using ghostnote::app::NoteHandles;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::takeSymbol;
 using ghostnote::app::testing::ViewWithSettings;
 using ghostnote::app::testing::writeNotes;
 using ghostnote::core::BendForm;
@@ -68,29 +71,50 @@ TEST_CASE("Note techniques: a note is held until the caret leaves it", "[app][sy
     CHECK_FALSE(note.held());
 }
 
+TEST_CASE("Note techniques: a mark of the beat is a symbol of the note too", "[app][symbols]") {
+    SongToEdit song("new");
+    writeNotes(song.score);
+    NoteHandles note;
+    note.setDocument(&song.score);
+    CHECK_FALSE(note.marked());
+    note.hold();
+    REQUIRE(note.held());
+    CHECK_FALSE(note.marked());
+    putSymbol(song.score, "fade", "in");
+    CHECK(song.editor.caretEffects() == 0);
+    CHECK(note.marked());
+    REQUIRE(song.laidOut());
+    CHECK(note.marked());
+    song.score.undo();
+    CHECK_FALSE(note.marked());
+}
+
 TEST_CASE("Note techniques: a drag says what it does and does it in one step", "[app][symbols]") {
     SongToEdit song("new");
     writeNotes(song.score);
     NoteHandles note;
     note.setDocument(&song.score);
 
-    song.editor.setBend(static_cast<int>(BendForm::BendRelease), 200);
+    putSymbol(song.score, "bend", "release", 200);
+    const auto bend = [&song] {
+        return ghostnote::core::bendAtCaret(*song.score.editedSong(), song.score.caret());
+    };
     REQUIRE(song.laidOut());
     note.hold();
     REQUIRE(note.handles().size() == 1);
     CHECK(kindOf(note, 0) == QStringLiteral("bend"));
     const QPointF top = placeOf(note, 0);
     CHECK(labelOf(note.drag(0, top - QPointF(0, 0.8), false)) == QStringLiteral("Bend 1½"));
-    CHECK(song.editor.caretBendCents() == 200); // only said so far
+    CHECK(bend().maxCents() == 200); // only said so far
     note.drag(0, top + QPointF(0, 0.8), true);
-    CHECK(song.editor.caretBendCents() == 100);
-    CHECK(song.editor.caretBendForm() == static_cast<int>(BendForm::BendRelease));
+    CHECK(bend().maxCents() == 100);
+    CHECK(ghostnote::core::bendForm(bend()) == BendForm::BendRelease);
     song.score.undo();
-    CHECK(song.editor.caretBendCents() == 200);
+    CHECK(bend().maxCents() == 200);
     CHECK(note.drag(4, top, false).isEmpty());
 
     // A vibrato, wider and then none.
-    song.editor.setBend(0, 0);
+    takeSymbol(song.score, "bend");
     song.editor.setVibrato(1);
     REQUIRE(song.laidOut());
     note.hold();
@@ -170,6 +194,28 @@ TEST_CASE("Note techniques: a click on a note shows them beside it", "[app][symb
     CHECK(shown("noteTechniques") == nullptr); // out of the way meanwhile
     CHECK(editor.caretVibrato() == 1);
     fx.mouse(QEvent::MouseButtonRelease, from - QPointF(0, 1.4 * space), Qt::LeftButton);
+    CHECK(editor.caretVibrato() == 2);
+
+    // A click on it that drags nothing is for the note it lies over, even when
+    // the hand shakes, and it changes nothing.
+    REQUIRE(settle([&] { return !score.busy(); }));
+    score.caretToNote(0, 0, 0, 0, 3, 3);
+    const QPointF next = fx.inWindow(score.caretRect().center());
+    score.caretToNote(0, 0, 0, 0, 2, 3);
+    fx.stamp += 2000; // no double click with the one before
+    fx.click(score.caretRect().center(), Qt::LeftButton);
+    REQUIRE(settle([&] { return shown("noteHandle-vibrato") != nullptr; }));
+    handle = shown("noteHandle-vibrato");
+    REQUIRE(score.caret().beat == 2);
+    // The handle over the next note, as on a measure with little room.
+    handle->setX(handle->parentItem()->mapFromScene(next).x() - handle->width() / 2);
+    handle->setY(handle->parentItem()->mapFromScene(next).y() - handle->height() / 2);
+    fx.mouse(QEvent::MouseButtonPress, next, Qt::LeftButton);
+    fx.mouse(QEvent::MouseMove, next + QPointF(1, 1), Qt::LeftButton);
+    fx.mouse(QEvent::MouseButtonRelease, next + QPointF(1, 1), Qt::LeftButton);
+    CHECK(settle([&] { return score.caret().beat == 3; }));
+    fx.stamp += 2000;
+    score.caretToNote(0, 0, 0, 0, 2, 3);
     CHECK(editor.caretVibrato() == 2);
 
     // Escape puts them away, and so does turning them off.

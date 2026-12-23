@@ -13,6 +13,7 @@
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QObject>
@@ -20,12 +21,14 @@
 #include <QRectF>
 #include <QString>
 #include <QStringList>
+#include <QTranslator>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -34,7 +37,9 @@ namespace {
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::kSongsToEdit;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::takeSymbol;
 using Move = ScoreDocument::CaretMove;
 
 // How many times the editor said that what is at the caret changed.
@@ -90,7 +95,7 @@ TEST_CASE("caret editor: without a document it reads an empty beat and edits not
     CHECK_FALSE(editor.fretAtCaret());
     CHECK(editor.pitchesAtCaret().empty());
     CHECK(editor.caretEffects() == 0);
-    CHECK(editor.caretStrum() == 0);
+    CHECK(editor.caretVibrato() == 0);
     CHECK(editor.caretChord().isEmpty());
     CHECK(editor.caretVerseCount() == 0);
     CHECK(editor.songChords().isEmpty());
@@ -99,10 +104,8 @@ TEST_CASE("caret editor: without a document it reads an empty beat and edits not
     editor.insertRest();
     editor.typeNoteName(0, false);
     editor.toggleEffect(0);
-    editor.setBend(1, 100);
-    editor.setStrum(1);
     editor.setVibrato(1);
-    editor.setDynamic(2);
+    editor.setNoteDynamic(2);
     editor.setChordSymbol(QStringLiteral("Am"));
     CHECK(editor.setVerse(0, 0, QStringLiteral("la la")) == 0);
     // What does not depend on a song still answers.
@@ -137,13 +140,11 @@ TEST_CASE("caret editor: it edits the document's song at the document's caret") 
     CHECK(editor.fretAtCaret() == 3);
     REQUIRE(editor.pitchesAtCaret().size() == 1);
 
-    // An effect of the note, a beat effect and a chord over the beat: each an
-    // undo step of the document's.
+    // An effect of the note and a chord over its beat: each an undo step of the
+    // document's.
     editor.setVibrato(1);
     CHECK(editor.caretVibrato() == 1);
     CHECK(score.undoName() == QStringLiteral("Change vibrato"));
-    editor.setStrum(1);
-    CHECK(editor.caretStrum() == 1);
     editor.setChordSymbol(QStringLiteral("Am"));
     CHECK(editor.caretChord() == QStringLiteral("Am"));
     CHECK(editor.songChords() == QStringList{QStringLiteral("Am")});
@@ -152,26 +153,9 @@ TEST_CASE("caret editor: it edits the document's song at the document's caret") 
     CHECK(editor.caretChord().isEmpty());
     CHECK(failures.isEmpty());
 
-    // The fingering buttons step through the fingers, the thumb last on a
-    // fretted staff, and show the one a press gives while there is none.
-    CHECK(editor.caretFingeringLabel() == QStringLiteral("1"));
-    QStringList fingers;
-    for (int i = 0; i < 6; ++i) {
-        editor.nextFingering();
-        fingers.append(editor.caretFingering() == 0 ? QStringLiteral("-")
-                                                    : editor.caretFingeringLabel());
-    }
-    CHECK(fingers.join(QString()) == QStringLiteral("1234T-"));
-    CHECK(score.undoName() == QStringLiteral("Change fingering"));
-    CHECK(editor.caretPluckLabel() == QStringLiteral("p"));
-    editor.nextPluck();
-    editor.nextPluck();
-    CHECK(editor.caretPluckLabel() == QStringLiteral("i"));
-    CHECK(failures.isEmpty());
-
     // What the song refuses is told by the document, as its own edits are.
-    score.moveCaret(Move::NextBeat); // the free slot: no note to bend
-    editor.setBend(1, 100);
+    score.moveCaret(Move::NextBeat); // the free slot: no note to shake
+    editor.setVibrato(1);
     REQUIRE(failures.size() == 1);
     CHECK(failures.front() == ScoreDocument::refusalText(ghostnote::core::Refusal::NothingAtCaret));
 
@@ -205,16 +189,14 @@ TEST_CASE("caret editor: an edit the song refuses says why, and changes nothing"
     // Fret 6 is near no node of the string.
     editor.toggleEffect(static_cast<int>(NoteEffect::Harmonic));
     CHECK(refused(Refusal::NoNaturalHarmonic));
-    editor.setHarmonic(static_cast<int>(ghostnote::core::HarmonicKind::Natural));
-    CHECK(refused(Refusal::NoNaturalHarmonic));
     // A drum hit on a guitar.
     editor.toggleDrum();
     CHECK(refused(Refusal::NeedsDrums));
     // A grace note two frets below fret 1 leaves the neck: it comes from above.
     score.typeDigit(1);
-    editor.toggleGraceNote();
+    putSymbol(score, "grace", "before");
     CHECK(failures.isEmpty());
-    CHECK(editor.caretGraceNotes() == 1);
+    CHECK(ghostnote::core::graceNotesAt(*score.editedSong(), score.caret()) == 1);
     score.undo();
     score.undo();
     CHECK(score.undoName() == typed);
@@ -223,9 +205,7 @@ TEST_CASE("caret editor: an edit the song refuses says why, and changes nothing"
     score.moveCaret(ScoreDocument::CaretMove::NextBeat);
     editor.toggleEffect(static_cast<int>(NoteEffect::Vibrato));
     CHECK(refused(Refusal::NothingAtCaret));
-    editor.setDynamic(0);
-    CHECK(refused(Refusal::NothingAtCaret));
-    editor.setStrum(1);
+    editor.setNoteDynamic(0);
     CHECK(refused(Refusal::NothingAtCaret));
     CHECK(score.undoName() == typed);
 
@@ -237,8 +217,6 @@ TEST_CASE("caret editor: an edit the song refuses says why, and changes nothing"
     editor.toggleDrum();
     REQUIRE(failures.isEmpty());
     editor.toggleEffect(static_cast<int>(NoteEffect::PalmMute));
-    CHECK(refused(Refusal::NeedsStrings));
-    editor.setPluck(static_cast<int>(ghostnote::core::Finger::Index));
     CHECK(refused(Refusal::NeedsStrings));
 }
 
@@ -533,6 +511,195 @@ TEST_CASE("caret editor: on a new drum kit track the caret goes down the lanes, 
     CHECK(song.unchanged());
 }
 
+TEST_CASE("caret editor: every lane of the kit has its name in Spanish") {
+    QTranslator spanish;
+    REQUIRE(spanish.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+    for (const ghostnote::core::DrumPiece& piece : ghostnote::core::drumPieces()) {
+        CAPTURE(piece.name);
+        CHECK_FALSE(
+            spanish.translate("ghostnote::app::PercussionEditor", piece.name.data()).isEmpty());
+    }
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+    CHECK(CaretEditor::laneName(laneOf(36)) == QStringLiteral("Bombo"));
+}
+
+TEST_CASE("caret editor: with several notes chosen each edit is one step for all of them") {
+    using ghostnote::core::Beat;
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    CaretEditor& editor = song.editor;
+    for (const int fret : {5, 7, 8}) {
+        score.typeDigit(fret);
+        score.moveCaret(Move::NextBeat);
+    }
+    score.caretToMeasure(0);
+    REQUIRE(song.laidOut());
+    const auto marks = [&score](const auto& has) {
+        QString all;
+        for (const Beat& beat : score.editedSong()->track(0).staff(0).measure(0).voices[0].beats) {
+            all += has(beat) ? u'x' : u'-';
+        }
+        return all;
+    };
+    const auto shaken = [](const Beat& beat) {
+        return beat.notes.front().effects.vibrato != ghostnote::core::Vibrato::None;
+    };
+
+    // The caret stays on the first, whose vibrato is then not that of them all.
+    editor.setVibrato(1);
+    const Changes changes(editor);
+    score.setRollSelection({{.beat = 0}, {.beat = 1}, {.beat = 2}});
+    CHECK(changes.count > 0);
+    CHECK(editor.caretVibrato() == 0);
+    editor.toggleEffect(static_cast<int>(ghostnote::core::NoteEffect::Vibrato));
+    CHECK(marks(shaken) == QStringLiteral("xxx"));
+    CHECK(editor.caretVibrato() == 1);
+    editor.toggleEffect(static_cast<int>(ghostnote::core::NoteEffect::Vibrato));
+    CHECK(marks(shaken) == QStringLiteral("---"));
+    score.undo();
+    score.undo();
+    CHECK(marks(shaken) == QStringLiteral("x--"));
+    score.setRollSelection({{.beat = 0}, {.beat = 1}, {.beat = 2}});
+
+    CHECK(score.rollSelectionCount() == 3);
+
+    editor.deleteAtCaret();
+    CHECK(marks([](const Beat& beat) { return !beat.isRest(); }).count(u'x') == 0);
+}
+
+TEST_CASE("caret editor: a duration goes to every beat of the notes chosen") {
+    using ghostnote::core::Beat;
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    CaretEditor& editor = song.editor;
+    // Three notes in the first measure, the first beat a chord, and one in the
+    // second, where the caret stays.
+    for (int fret = 5; fret < 8; ++fret) {
+        score.typeDigit(fret);
+        score.moveCaret(Move::NextBeat);
+    }
+    score.caretToMeasure(0);
+    score.moveCaret(Move::StringDown);
+    score.typeDigit(5);
+    score.caretToMeasure(1);
+    score.typeDigit(3);
+    REQUIRE(song.laidOut());
+    const auto beats = [&score](std::size_t measure) -> const std::vector<Beat>& {
+        return score.editedSong()->track(0).staff(0).measure(measure).voices[0].beats;
+    };
+    REQUIRE(beats(0).size() == 3);
+    REQUIRE(beats(0)[0].notes.size() == 2);
+    REQUIRE(beats(1).size() == 1);
+    const Beat other = beats(1)[0];
+    const std::vector<ghostnote::core::RollNoteRef> chosen{
+        {.beat = 0, .note = 0}, {.beat = 0, .note = 1}, {.beat = 1}, {.beat = 2}};
+    const auto choose = [&] {
+        score.caretToMeasure(1);
+        score.setRollSelection(chosen);
+        REQUIRE(score.caretMeasure() == 1);
+    };
+    const auto written = [&] {
+        QString all;
+        for (const Beat& beat : beats(0)) {
+            all +=
+                QString::number(beat.duration.value() == ghostnote::core::NoteValue::Half ? 2 : 4);
+            all += QString(beat.duration.dots(), u'.');
+            all += beat.duration.tuplet().isNone() ? QString() : QStringLiteral("t");
+            all += u' ';
+        }
+        return all;
+    };
+
+    choose();
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("4. 4. 4. "));
+    CHECK(beats(1)[0] == other);
+    // The notes stay chosen, and the caret is on the first.
+    CHECK(score.rollSelectionCount() == 4);
+    CHECK(score.caretMeasure() == 0);
+    CHECK(score.inputDotted());
+    score.undo();
+    CHECK(written() == QStringLiteral("4 4 4 ")); // one step
+
+    // One of them has it already: the others get it, and then all lose it.
+    score.caretToMeasure(0);
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("4. 4 4 "));
+    choose();
+    score.setInputValue(2);
+    CHECK(written() == QStringLiteral("2. 2 2 "));
+    choose();
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("2. 2. 2. "));
+    choose();
+    score.toggleDot();
+    CHECK(written() == QStringLiteral("2 2 2 "));
+    choose();
+    score.setInputTuplet(3);
+    CHECK(written() == QStringLiteral("2t 2t 2t "));
+    choose();
+    score.setInputTuplet(3);
+    CHECK(written() == QStringLiteral("2 2 2 "));
+
+    // One note chosen away from the caret takes it as well.
+    score.caretToMeasure(1);
+    score.setRollSelection({{.beat = 1}});
+    score.shorterDuration();
+    CHECK(written() == QStringLiteral("2 4 2 "));
+    CHECK(beats(1)[0] == other);
+
+    // Two notes of one beat take it away once, with the beat after it.
+    score.caretToMeasure(1);
+    score.setRollSelection({{.beat = 0, .note = 0}, {.beat = 0, .note = 1}, {.beat = 1}});
+    editor.deleteBeat();
+    REQUIRE(beats(0).size() == 1);
+    CHECK(beats(0)[0].notes.front().position->fret == 7);
+    CHECK(beats(1).size() == 1);
+    CHECK_FALSE(score.hasRollSelection());
+    CHECK(score.caretMeasure() == 0);
+    score.undo();
+    CHECK(beats(0).size() == 3);
+}
+
+TEST_CASE("caret editor: no drum changes by semitones, chosen or at the caret") {
+    using ghostnote::core::Beat;
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    CaretEditor& editor = song.editor;
+    score.typeDigit(5);
+    score.addTrack(QStringLiteral("drum-kit"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    REQUIRE(song.laidOut());
+    score.caretToNote(1, 0, 0, 0, 0, 1);
+    REQUIRE(editor.caretOnDrums());
+    editor.toggleDrum();
+    REQUIRE(song.laidOut());
+    const auto beats = [&score](std::size_t track) -> const std::vector<Beat>& {
+        return score.editedSong()->track(track).staff(0).measure(0).voices[0].beats;
+    };
+    REQUIRE(beats(1).size() == 1);
+    const Beat hit = beats(1)[0];
+    int told = 0;
+    QObject::connect(&score, &ScoreDocument::editFailed, [&told] { ++told; });
+
+    editor.shiftPitch(1);
+    CHECK(beats(1)[0] == hit);
+    CHECK(told == 1);
+    score.setRollSelection({{.track = 1}});
+    editor.shiftPitch(-12);
+    CHECK(beats(1)[0] == hit);
+    CHECK(told == 2);
+    CHECK(score.rollSelectionCount() == 1);
+
+    // Beside a note of the guitar, only that one moves; both stay chosen.
+    score.setRollSelection({{.track = 0}, {.track = 1}});
+    editor.shiftPitch(2);
+    CHECK(beats(0)[0].notes.front().position->fret == 7);
+    CHECK(beats(1)[0] == hit);
+    CHECK(told == 2);
+    CHECK(score.rollSelectionCount() == 2);
+}
+
 // ---- Effects on a note typed at the caret of each song the window opens -----
 
 namespace {
@@ -551,7 +718,7 @@ void typeNote(SongToEdit& song) {
 
 } // namespace
 
-TEST_CASE("caret editor: the keys map to the note effects, and string techniques are told apart") {
+TEST_CASE("caret editor: the keys map to the note effects") {
     using ghostnote::core::NoteEffect;
     const CaretEditor editor;
     CHECK(editor.effectForKey(QStringLiteral(">")) == static_cast<int>(NoteEffect::Accent));
@@ -560,11 +727,6 @@ TEST_CASE("caret editor: the keys map to the note effects, and string techniques
     CHECK(editor.effectForKey(QStringLiteral("\"")) == static_cast<int>(NoteEffect::Staccatissimo));
     CHECK(editor.effectForKey(QStringLiteral("p")) == static_cast<int>(NoteEffect::PalmMute));
     CHECK(editor.effectForKey(QStringLiteral("a")) < 0);
-    // The palette shows the techniques of strings on fretted staves only.
-    CHECK(editor.effectNeedsStrings(static_cast<int>(NoteEffect::PalmMute)));
-    CHECK(editor.effectNeedsStrings(static_cast<int>(NoteEffect::Harmonic)));
-    CHECK_FALSE(editor.effectNeedsStrings(static_cast<int>(NoteEffect::Accent)));
-    CHECK_FALSE(editor.effectNeedsStrings(-1));
 }
 
 TEST_CASE(
@@ -593,261 +755,64 @@ TEST_CASE(
     CHECK(song.unchanged());
 }
 
-TEST_CASE("caret editor: a bend of any form goes on the caret's note, replaced or taken away") {
-    constexpr int kRelease = static_cast<int>(ghostnote::core::BendForm::BendRelease);
-    constexpr int kPreBend = static_cast<int>(ghostnote::core::BendForm::PreBend);
-    const char* source = GENERATE(from_range(kSongsToEdit));
-    INFO(source);
-    SongToEdit song(source);
-    CaretEditor& editor = song.editor;
-    typeNote(song);
-
-    // ADR-0055.
-    editor.setBend(kRelease, 100);
-    CHECK(editor.caretBendForm() == kRelease);
-    CHECK(editor.caretBendCents() == 100);
-    CHECK(song.score.undoName() == ScoreDocument::tr("Change bend"));
-    CHECK(editor.caretStatus().contains(editor.bendName(kRelease, 100)));
-    CHECK(editor.bendName(kRelease, 100).endsWith(QStringLiteral("1/2")));
-    editor.setBend(kPreBend, 300);
-    CHECK(editor.caretBendForm() == kPreBend);
-    CHECK(editor.caretBendCents() == 300);
-    CHECK(editor.bendAmount(300) == QStringLiteral("1 1/2"));
-    REQUIRE(song.laidOut());
-    editor.setBend(0, 0);
-    CHECK(editor.caretBendForm() == 0);
-    CHECK(editor.caretBendCents() == 0);
-    REQUIRE(song.undoAll());
-    CHECK(song.unchanged());
-}
-
-TEST_CASE("caret editor: the bend and dive chosen from either palette use the amount chosen last") {
-    const char* source = GENERATE(from_range(kSongsToEdit));
-    INFO(source);
-    SongToEdit song(source);
-    CaretEditor& editor = song.editor;
-    typeNote(song);
-
-    // A bend on a bare note goes up a full step until another amount is chosen.
-    editor.chooseBendForm(1);
-    CHECK(editor.caretBendForm() == 1);
-    CHECK(editor.caretBendCents() == 200);
-    editor.chooseBendForm(1); // again takes it off
-    CHECK(editor.caretBendForm() == 0);
-    // An amount chosen with no bend makes a bend up, and is the next one's.
-    editor.chooseBendAmount(300);
-    CHECK(editor.caretBendForm() == 1);
-    CHECK(editor.caretBendCents() == 300);
-    editor.setBend(0, 0);
-    editor.chooseBendForm(2);
-    CHECK(editor.caretBendForm() == 2);
-    CHECK(editor.caretBendCents() == 300);
-    // With a bend, a form keeps its amount and an amount keeps its form.
-    editor.chooseBendAmount(100);
-    CHECK(editor.caretBendForm() == 2);
-    CHECK(editor.caretBendCents() == 100);
-    editor.chooseBendForm(3);
-    CHECK(editor.caretBendForm() == 3);
-    CHECK(editor.caretBendCents() == 100);
-
-    // The same for the whammy bar.
-    editor.chooseWhammyForm(1);
-    CHECK(editor.caretWhammyForm() == 1);
-    CHECK(editor.caretWhammyCents() == -200);
-    editor.chooseWhammyAmount(-400);
-    CHECK(editor.caretWhammyForm() == 1);
-    CHECK(editor.caretWhammyCents() == -400);
-    editor.chooseWhammyForm(1);
-    CHECK(editor.caretWhammyForm() == 0);
-    editor.chooseWhammyForm(2);
-    CHECK(editor.caretWhammyForm() == 2);
-    CHECK(editor.caretWhammyCents() == -400);
-}
-
-TEST_CASE("caret editor: every effect has words that find it in any language") {
-    const CaretEditor editor;
-    for (int effect = 0; effect < editor.effectCount(); ++effect) {
-        INFO(effect);
-        CHECK_FALSE(editor.effectWords(effect).isEmpty());
-    }
-    CHECK(editor.effectWords(-1).isEmpty());
-    CHECK(editor.effectWords(editor.effectCount()).isEmpty());
-}
-
-TEST_CASE("caret editor: the beat's own effects join each other, and each goes on its own") {
-    using namespace ghostnote::core;
-    constexpr int kDip = static_cast<int>(BendForm::BendRelease);
-    const char* source = GENERATE(from_range(kSongsToEdit));
-    INFO(source);
-    SongToEdit song(source);
-    CaretEditor& editor = song.editor;
-    typeNote(song);
-    const auto status = [&editor](const QString& name) {
-        return editor.caretStatus().contains(name);
-    };
-
-    // A strum, tremolo picking and a pick stroke (ADR-0056).
-    editor.setStrum(1);
-    CHECK(editor.caretStrum() == 1);
-    CHECK(song.score.undoName() == ScoreDocument::tr("Change beat effects"));
-    CHECK(status(CaretEditor::tr("Strum down")));
-    editor.setTremolo(16);
-    editor.setPickStroke(2);
-    CHECK(editor.caretTremolo() == 16);
-    CHECK(editor.caretPickStroke() == 2);
-    CHECK(editor.caretStrum() == 1);
-    editor.setStrum(0);
-    CHECK(editor.caretStrum() == 0);
-    CHECK(editor.caretTremolo() == 16);
-    REQUIRE(song.laidOut());
-
-    // The whammy bar and the bass techniques (ADR-0060).
-    editor.setWhammy(kDip, -300);
-    editor.setBassTechnique(static_cast<int>(BassTechnique::Slap));
-    CHECK(editor.caretWhammyForm() == kDip);
-    CHECK(editor.caretWhammyCents() == -300);
-    CHECK(editor.whammyAmount(-300) == QStringLiteral("-1 1/2"));
-    CHECK(editor.caretBassTechnique() == static_cast<int>(BassTechnique::Slap));
-    CHECK(editor.caretTremolo() == 16);
-    CHECK(status(editor.whammyName(kDip, -300)));
-    CHECK(status(CaretEditor::tr("Slap")));
-    editor.setWhammy(0, 0);
-    CHECK(editor.caretWhammyForm() == 0);
-    CHECK(editor.caretBassTechnique() != 0);
-
-    // A hairpin (ADR-0078), a fermata (ADR-0085), an octave line (ADR-0089),
-    // the sustain pedal (ADR-0092), a caesura (ADR-0095) and a slur
-    // (ADR-0086): each joins the slap, the status names it, and it goes.
-    editor.setHairpin(static_cast<int>(Hairpin::Diminuendo));
-    CHECK(editor.caretHairpin() == static_cast<int>(Hairpin::Diminuendo));
-    CHECK(status(CaretEditor::tr("Diminuendo")));
-    editor.setHairpin(0);
-    CHECK(editor.caretHairpin() == 0);
-    editor.setFermata(static_cast<int>(Fermata::Long));
-    CHECK(editor.caretFermata() == static_cast<int>(Fermata::Long));
-    CHECK(status(CaretEditor::tr("Long fermata")));
-    editor.setFermata(0);
-    CHECK(editor.caretFermata() == 0);
-    editor.setOttava(static_cast<int>(Ottava::QuindicesimaAlta));
-    CHECK(editor.caretOttava() == static_cast<int>(Ottava::QuindicesimaAlta));
-    CHECK(status(CaretEditor::tr("Octave line %1").arg(QStringLiteral("15ma"))));
-    editor.setOttava(0);
-    CHECK(editor.caretOttava() == 0);
-    editor.setPedal(static_cast<int>(Pedal::Change));
-    CHECK(editor.caretPedal() == static_cast<int>(Pedal::Change));
-    CHECK(status(CaretEditor::tr("Pedal change")));
-    editor.setPedal(0);
-    CHECK(editor.caretPedal() == 0);
-    editor.setBreath(static_cast<int>(Breath::Caesura));
-    CHECK(editor.caretBreath() == static_cast<int>(Breath::Caesura));
-    CHECK(status(CaretEditor::tr("Caesura")));
-    editor.setBreath(0);
-    CHECK(editor.caretBreath() == 0);
-    editor.setWah(static_cast<int>(Wah::Open));
-    CHECK(editor.caretWah() == static_cast<int>(Wah::Open));
-    CHECK(status(CaretEditor::tr("Wah open")));
-    editor.setWah(static_cast<int>(Wah::Closed));
-    CHECK(status(CaretEditor::tr("Wah closed")));
-    editor.setWah(0);
-    CHECK(editor.caretWah() == 0);
-    editor.setSlur(true);
-    CHECK(editor.caretSlur());
-    CHECK(status(CaretEditor::tr("Slur")));
-    editor.setSlur(false);
-    CHECK_FALSE(editor.caretSlur());
-    CHECK(editor.caretBassTechnique() != 0);
-    REQUIRE(song.laidOut());
-    REQUIRE(song.undoAll());
-    CHECK(song.unchanged());
-}
-
-TEST_CASE("caret editor: kinds of note effects go on the caret's note, and the status names them") {
-    using namespace ghostnote::core;
-    const char* source = GENERATE(from_range(kSongsToEdit));
-    INFO(source);
-    SongToEdit song(source);
+TEST_CASE("caret editor: the status names each mark of the caret's note while it has it") {
+    SongToEdit song("new");
     ScoreDocument& score = song.score;
-    CaretEditor& editor = song.editor;
-    typeNote(song);
+    // The middle one of three, a chord, so that it can have any of them.
+    score.typeDigit(5);
+    score.moveCaret(Move::NextBeat);
+    score.typeDigit(7);
+    score.moveCaret(Move::StringDown);
+    score.typeDigit(7);
+    score.moveCaret(Move::StringUp);
+    score.moveCaret(Move::NextBeat);
+    score.typeDigit(8);
+    score.moveCaret(Move::PreviousBeat);
+    const QString bare = song.editor.caretStatus();
 
-    // The vibrato's width, the accent's strength and the slides (ADR-0058).
-    editor.setVibrato(static_cast<int>(Vibrato::Wide));
-    editor.setAccent(static_cast<int>(Accent::Marcato));
-    CHECK(score.undoName() == ScoreDocument::tr("Change accent"));
-    editor.setSlideIn(static_cast<int>(SlideIn::FromBelow));
-    editor.setSlideOut(static_cast<int>(SlideOut::Downwards));
-    CHECK(editor.caretVibrato() == static_cast<int>(Vibrato::Wide));
-    CHECK(editor.caretAccent() == static_cast<int>(Accent::Marcato));
-    CHECK(editor.caretSlideIn() == static_cast<int>(SlideIn::FromBelow));
-    CHECK(editor.caretSlideOut() == static_cast<int>(SlideOut::Downwards));
-    CHECK(score.undoName() == ScoreDocument::tr("Change slide"));
-
-    // A trill to the next step of the key (ADR-0090), a turn (ADR-0091).
-    editor.toggleTrill();
-    CHECK(editor.caretTrill() > 0);
-    CHECK(score.undoName() == ScoreDocument::tr("Change trill"));
-    CHECK(editor.caretStatus().contains(CaretEditor::tr("Trill")));
-    editor.toggleTrill();
-    CHECK(editor.caretTrill() == 0);
-    editor.setOrnament(static_cast<int>(Ornament::Turn));
-    CHECK(editor.caretOrnament() == static_cast<int>(Ornament::Turn));
-    CHECK(score.undoName() == ScoreDocument::tr("Change ornament"));
-    CHECK(editor.caretStatus().contains(CaretEditor::tr("Turn")));
-    editor.setOrnament(0);
-    CHECK(editor.caretOrnament() == 0);
-
-    // A finger and a plucking finger (ADR-0093): the ring finger is 3 on a
-    // fretted staff, where the thumb is T, and 4 on others.
-    editor.setFingering(static_cast<int>(Finger::Ring));
-    CHECK(editor.caretFingering() == static_cast<int>(Finger::Ring));
-    CHECK(score.undoName() == ScoreDocument::tr("Change fingering"));
-    CHECK(editor.caretStatus().contains(
-        CaretEditor::tr("Finger %1")
-            .arg(editor.caretFretted() ? QStringLiteral("3") : QStringLiteral("4"))));
-    editor.setFingering(0);
-    CHECK(editor.caretFingering() == 0);
-    if (editor.caretFretted()) {
-        editor.setPluck(static_cast<int>(Finger::Index));
-        CHECK(editor.caretPluck() == static_cast<int>(Finger::Index));
-        CHECK(score.undoName() == ScoreDocument::tr("Change plucking finger"));
-        CHECK(editor.caretStatus().contains(
-            CaretEditor::tr("Plucked with %1").arg(QStringLiteral("i"))));
-        editor.setPluck(0);
-        CHECK(editor.caretPluck() == 0);
+    struct Named {
+        const char* symbol;
+        const char* form;
+        const char* status;
+        int amount = 0;
+    };
+    constexpr std::array kNamed{
+        Named{"bend", "release", "Bend and release 1/2", 100},
+        Named{"bend", "prebend", "Pre-bend 1 1/2", 300},
+        Named{"bend", "bend", "Bend full", 200},
+        Named{"whammy", "dip", "Dip -1 1/2", 300},
+        Named{"vibrato", "wide", "Wide vibrato"},
+        Named{"slide", "legato", "Legato slide"},
+        Named{"slide-in", "below", "Slide in from below"},
+        Named{"slide-out", "down", "Slide out downwards"},
+        Named{"harmonic", "artificial", "Artificial harmonic"},
+        Named{"marcato", "on", "Marcato"},
+        Named{"trill", "on", "Trill"},
+        Named{"turn", "on", "Turn"},
+        Named{"fingering", "3", "Finger 3"},
+        Named{"pluck", "i", "Plucked with i"},
+        Named{"strum", "down", "Strum down"},
+        Named{"pick-stroke", "up", "Up stroke"},
+        Named{"tremolo", "16", "Tremolo picking 1/16"},
+        Named{"slap", "on", "Slap"},
+        Named{"diminuendo", "on", "Diminuendo"},
+        Named{"fermata", "long", "Long fermata"},
+        Named{"ottava", "15ma", "Octave line 15ma"},
+        Named{"pedal", "change", "Pedal change"},
+        Named{"caesura", "on", "Caesura"},
+        Named{"wah", "closed", "Wah closed"},
+        Named{"slur", "on", "Slur"},
+        Named{"grace", "before", "Grace notes"},
+    };
+    for (const Named& named : kNamed) {
+        INFO(named.symbol);
+        putSymbol(score, named.symbol, named.form, named.amount);
+        CHECK(song.editor.caretStatus()
+                  .split(QStringLiteral(" · "))
+                  .contains(QString::fromUtf8(named.status)));
+        takeSymbol(score, named.symbol);
+        CHECK(song.editor.caretStatus() == bare);
     }
-    const QString status = editor.caretStatus();
-    CHECK(status.contains(CaretEditor::tr("Wide vibrato")));
-    CHECK(status.contains(CaretEditor::tr("Marcato")));
-    CHECK(status.contains(editor.slideInName(1)));
-    CHECK(status.contains(editor.slideOutName(3)));
-    REQUIRE(song.laidOut());
-    REQUIRE(song.undoAll());
-    CHECK(song.unchanged());
-}
-
-TEST_CASE("caret editor: a grace note leads into the caret's beat, and goes again") {
-    const char* source = GENERATE(from_range(kSongsToEdit));
-    INFO(source);
-    SongToEdit song(source);
-    CaretEditor& editor = song.editor;
-    typeNote(song);
-
-    // ADR-0079: the beat may already lead in with some, which the toggle
-    // takes away first.
-    if (editor.caretGraceNotes() > 0) {
-        editor.toggleGraceNote();
-        CHECK(editor.caretGraceNotes() == 0);
-        CHECK(song.score.undoName() == ScoreDocument::tr("Remove grace notes"));
-    }
-    editor.toggleGraceNote();
-    CHECK(editor.caretGraceNotes() == 1);
-    CHECK(song.score.undoName() == ScoreDocument::tr("Add grace note"));
-    CHECK(editor.caretStatus().contains(CaretEditor::tr("Grace notes")));
-    REQUIRE(song.laidOut());
-    editor.toggleGraceNote();
-    CHECK(editor.caretGraceNotes() == 0);
-    REQUIRE(song.undoAll());
-    CHECK(song.unchanged());
 }
 
 TEST_CASE("caret editor: a chord symbol and a text over the caret's beat are offered again") {
@@ -882,7 +847,7 @@ TEST_CASE("caret editor: a chord symbol and a text over the caret's beat are off
     CHECK(song.unchanged());
 }
 
-TEST_CASE("caret editor: a clef, a verse, a dynamic and a harmonic go on from the caret") {
+TEST_CASE("caret editor: a clef and a verse go on from the caret") {
     const char* source = GENERATE(from_range(kSongsToEdit));
     INFO(source);
     SongToEdit song(source);
@@ -915,18 +880,6 @@ TEST_CASE("caret editor: a clef, a verse, a dynamic and a harmonic go on from th
         CHECK(score.undoName() == ScoreDocument::tr("Remove lyrics"));
     }
 
-    // A dynamic from the caret's notes on (ADR-0047).
-    constexpr int kLoud = static_cast<int>(ghostnote::core::Dynamic::FF);
-    const int dynamic = editor.caretDynamic() == kLoud ? kLoud - 1 : kLoud;
-    editor.setDynamic(dynamic);
-    CHECK(editor.caretDynamic() == dynamic);
-    CHECK(score.undoName() == ScoreDocument::tr("Change dynamic"));
-    if (editor.caretFretted()) {
-        constexpr int kArtificial = static_cast<int>(ghostnote::core::HarmonicKind::Artificial);
-        editor.setHarmonic(kArtificial);
-        CHECK(editor.caretHarmonic() == kArtificial);
-        CHECK(editor.caretStatus().contains(editor.harmonicName(kArtificial)));
-    }
     REQUIRE(song.laidOut());
     REQUIRE(song.undoAll());
     CHECK(song.unchanged());

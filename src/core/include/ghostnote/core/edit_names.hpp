@@ -93,6 +93,7 @@ inline constexpr std::string_view kResizeNote = "Resize note";
 inline constexpr std::string_view kAddNote = "Add note";
 inline constexpr std::string_view kDeleteNote = "Delete note";
 inline constexpr std::string_view kMoveNote = "Move note";
+inline constexpr std::string_view kCopyNotes = "Copy notes";
 inline constexpr std::string_view kMoveNoteToAnotherString = "Move note to another string";
 inline constexpr std::string_view kQuantizePlayedStarts = "Quantize played starts";
 inline constexpr std::string_view kHumanizeNotes = "Humanize notes";
@@ -237,6 +238,7 @@ inline constexpr std::array kCoreEditNames{
     kAddNote,
     kDeleteNote,
     kMoveNote,
+    kCopyNotes,
     kMoveNoteToAnotherString,
     kQuantizePlayedStarts,
     kHumanizeNotes,

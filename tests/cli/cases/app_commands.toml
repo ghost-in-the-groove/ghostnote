@@ -13,6 +13,6 @@ stdout = [
   '\nchat\.ask +needs the window: view\n',
   '\nchat\.stop +needs the window: view\n',
   '\nsound\.play +needs the window: playing \(ghostnote-cli play\)\n',
-  '\neffect\.\* +effect <name>\n',
+  '\nsymbol\.palm-mute\.\* +effect palm-mute\n',
   '\n\d+ commands: \d+ by steps, \d+ need the window\n$',
 ]

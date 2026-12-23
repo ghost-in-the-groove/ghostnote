@@ -21,9 +21,8 @@ AppDialog {
     /// their part's title, the note effects after the palette's line. Read
     /// again when the player gives a command other keys.
     readonly property var rows: {
-        KeyMap.labels;
         const found = [];
-        if (!visible)
+        if (!visible || !KeyMap.labels)
             return found;
         for (const section of KeyMap.guide()) {
             for (const line of section.lines)
@@ -52,6 +51,20 @@ AppDialog {
     ColumnLayout {
         width: root.availableWidth
         spacing: 10
+        // What the field and the button leave: the lines are read from here.
+        Keys.onPressed: event => {
+            const page = list.height - 40;
+            const by = { [Qt.Key_Up]: -56, [Qt.Key_Down]: 56, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page,
+                         [Qt.Key_Home]: -list.contentHeight, [Qt.Key_End]: list.contentHeight }[event.key];
+            if (by === undefined || event.modifiers & ~Qt.KeypadModifier)
+                return;
+            event.accepted = true;
+            if (event.key === Qt.Key_Home || (by < 0 && list.contentY + by <= list.originY))
+                list.positionViewAtBeginning();
+            else
+                list.contentY = Math.max(list.originY, Math.min(list.contentY + by, list.originY
+                                                                + Math.max(0, list.contentHeight - list.height)));
+        }
 
         RowLayout {
             Layout.fillWidth: true

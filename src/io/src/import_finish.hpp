@@ -26,7 +26,7 @@ enum class Utf8Policy : std::uint8_t {
 
 /// Replaces invalid UTF-8 bytes in `song` with U+FFFD across every text field
 /// checked by core::malformation(), appending one warning if any byte changed.
-void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings);
+void repairInvalidUtf8(core::Song& song, std::vector<Loss>& warnings);
 
 /// Throws the FormatError "<format>: invalid song invariant: <what>" when
 /// `song` is not well formed (core::malformation()): a song that passes saves

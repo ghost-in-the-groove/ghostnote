@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/microphone_input.hpp>
 
+#include "failure_text.hpp"
 #include "tuner_controller.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -118,7 +119,8 @@ TEST_CASE("tuner: an input that does not open says why, and is asked again on re
     REQUIRE(waitFor([&] { return !tuner.opening(); }));
     CHECK(input.asked == 1);
     CHECK_FALSE(tuner.listening());
-    CHECK(tuner.errorMessage() == QStringLiteral("no input device"));
+    CHECK(tuner.errorMessage() ==
+          ghostnote::app::failureText(ghostnote::app::Attempt::OpenInput, "no input device"));
 
     // Retried, it asks again and says the new reason.
     input.reason = "access denied";
@@ -126,7 +128,8 @@ TEST_CASE("tuner: an input that does not open says why, and is asked again on re
     REQUIRE(waitFor([&] { return !tuner.opening(); }));
     CHECK(input.asked == 2);
     CHECK_FALSE(tuner.listening());
-    CHECK(tuner.errorMessage() == QStringLiteral("access denied"));
+    CHECK(tuner.errorMessage() ==
+          ghostnote::app::failureText(ghostnote::app::Attempt::OpenInput, "access denied"));
 
     tuner.setActive(false);
     tuner.retry();

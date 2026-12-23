@@ -30,6 +30,6 @@ json_has = '{"recording":{"volume":0.6,"muted":false,"syncPoints":2}}'
 
 [[case]]
 name = 'recording_stems_skip_native_attachment'
-run = '--json render-audio {out}/rec-saved.ghost --tail 0 --stems --out {out}/rec-native-stem.wav'
+run = '--json render-audio {out}/rec-saved.ghost --tail 0 --stems --out {out}/rec-native-stem.wav --force'
 json_has = '{"peak":0}'
 absent = '"recording"'

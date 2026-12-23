@@ -15,6 +15,7 @@ Item {
     required property int index
     required property string heading
     required property string marked
+    required property string name
     required property string group
     required property string keys
     required property bool runs
@@ -35,6 +36,18 @@ Item {
 
     width: ListView.view ? ListView.view.width : 0
     height: isHeading ? Theme.toolSmall : Theme.tool
+
+    // The field steps through the rows with the arrows and runs one with
+    // Enter: the click is the pointer's way (ADR-0235).
+    MouseArea {
+        id: area
+
+        anchors.fill: parent
+        enabled: !root.isHeading
+        hoverEnabled: true
+        Accessible.ignored: true
+        onClicked: root.activated(root.index)
+    }
 
     // A heading: "Used last", "All commands".
     Label {
@@ -85,7 +98,15 @@ Item {
         }
     }
 
+    // A name that is cut is said whole under the pointer. Not on the row that
+    // Enter runs: an open tip would take the Escape that closes the palette.
+    ToolTip.visible: root.visible && !root.isHeading && nameLabel.truncated && area.containsMouse
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: root.name
+
     Label {
+        id: nameLabel
+
         x: 40
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(0, Math.min(implicitWidth, groupLabel.x - x - 12))
@@ -99,7 +120,7 @@ Item {
     }
 
     // Where it belongs, its right edge on the column of the keys.
-    Label {
+    PlainLabel {
         id: groupLabel
 
         x: Math.max(40, root.keysLeft - 12 - width)
@@ -107,7 +128,6 @@ Item {
         width: Math.min(implicitWidth, 200)
         visible: !root.isHeading && root.group.length > 0
         text: root.group
-        textFormat: Text.PlainText
         elide: Text.ElideMiddle
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -121,17 +141,5 @@ Item {
         visible: !root.isHeading && root.keys.length > 0
         keys: root.keys
         opacity: root.dim
-    }
-
-    // The field steps through the rows with the arrows and runs one with
-    // Enter: the click is the pointer's way (ADR-0235).
-    MouseArea {
-        id: area
-
-        anchors.fill: parent
-        enabled: !root.isHeading
-        hoverEnabled: true
-        Accessible.ignored: true
-        onClicked: root.activated(root.index)
     }
 }

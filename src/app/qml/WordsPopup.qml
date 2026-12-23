@@ -40,11 +40,11 @@ Sheet {
         root.close();
     }
 
-    width: 320
+    width: widthInside(320)
     // ScoreView keeps an eight-pixel margin above and below the card.
     height: parent ? Math.min(implicitHeight, Math.max(0, parent.height - 16)) : implicitHeight
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     onAboutToShow: {
         pointed = -1;
@@ -201,7 +201,7 @@ Sheet {
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: width
             contentHeight: choices.implicitHeight
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll {}
 
             Flow {
                 id: choices
@@ -233,10 +233,6 @@ Sheet {
                                 return;
                             }
                             root.focused = index;
-                            if (y < suggestions.contentY)
-                                suggestions.contentY = y;
-                            else if (y + height > suggestions.contentY + suggestions.height)
-                                suggestions.contentY = y + height - suggestions.height;
                         }
                     }
                 }

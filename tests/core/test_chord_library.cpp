@@ -96,6 +96,32 @@ TEST_CASE("Chord library protects built-ins, supports personal copies, favourite
     CHECK(lib.filter(ChordLibraryFilter{.stringCount = 4}).size() == 1);
 }
 
+TEST_CASE("Chord library saves a removed favourite again", "[core][chord][library]") {
+    ChordLibrary lib(true);
+    ChordLibraryItem am7;
+    am7.name = "Am7 - x02010";
+    am7.chordSymbol = "Am7";
+    am7.relativeFrets = parseFretShape("x02010", 6);
+    am7.tuning = "guitar";
+
+    const ChordLibraryMutation first = lib.saveFavourite(am7);
+    REQUIRE(first.ok);
+    // Already a favourite, or unmarked: the same chord is marked, not doubled.
+    CHECK(lib.saveFavourite(am7).ok);
+    REQUIRE(lib.toggleFavourite(first.entry->id).ok);
+    CHECK(lib.favourites().empty());
+    REQUIRE(lib.saveFavourite(am7).ok);
+    CHECK(lib.favourites().size() == 1);
+    CHECK(lib.personalItems().size() == 1);
+
+    // The same shape under a capo is another voicing with a name of its own.
+    am7.capo = 2;
+    const ChordLibraryMutation capoed = lib.saveFavourite(am7);
+    REQUIRE(capoed.ok);
+    CHECK(capoed.entry->name == "Am7 - x02010 (2)");
+    CHECK(lib.favourites().size() == 2);
+}
+
 TEST_CASE("Chord library recall distinguishes physical shape preservation from sounding harmony",
           "[core][chord][library]") {
     ChordLibrary lib(true);

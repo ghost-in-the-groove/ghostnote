@@ -7,6 +7,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/tempo_map.hpp>
 
 #include <array>
 #include <cstddef>
@@ -95,15 +96,13 @@ enum class EventKind : std::uint8_t { NoteOff, NoteOn, Legato, Pitch, Program };
 /// before the attacks; a sequence's events hold none.
 struct NoteEvent {
     double time = 0.0; ///< seconds from the start of the performance
-    EventKind kind = EventKind::NoteOn;
-    Touch touch = Touch::Normal; ///< how a NoteOn strikes its key
-    std::int16_t cents = 0;      ///< Pitch: the offset to reach
-    float glide = 0.0f;          ///< Pitch: seconds to reach it; 0 at once
     std::size_t track = 0;
-    int key = 60;
-    std::int16_t velocity = 80;
-    std::int8_t string = 0;
-    Stroke attack = Attack::Auto;
+    float glide = 0.0f;     ///< Pitch: seconds to reach `cents`; 0 at once
+    std::int16_t cents = 0; ///< Pitch: the offset to reach
+    /// The key every kind speaks of; for a NoteOn, all of how it is struck,
+    /// and for a Legato, the velocity of the note joined.
+    NoteStrike note{};
+    EventKind kind = EventKind::NoteOn;
     friend bool operator==(const NoteEvent&, const NoteEvent&) = default;
 };
 
@@ -208,7 +207,9 @@ struct CountIn {
 /// core::Song::playOrder()), its notes and the note events for a
 /// synthesizer, all in seconds. Every measure plays at the tempo written in
 /// it, and a note lasts its length in whole notes over the measures played
-/// after its attack.
+/// after its attack. What a measure holds past its end sounds as far into the
+/// measures played after it, over their own notes; past the last one, the song
+/// goes on until it has sounded.
 ///
 /// Built once, away from the audio thread; afterwards it is only read, so the
 /// audio thread can read it without locks.
@@ -245,7 +246,8 @@ public:
     /// time, pointing at the notes of performance(); empty unless the sequence
     /// was made with SequenceOptions::keepPitch (ADR-0443).
     [[nodiscard]] std::vector<core::PerformedPitch> performedPitch() const;
-    /// Seconds from the start to the end of the last played measure.
+    /// Seconds from the start to the end of the last played measure, or of
+    /// what is written or played past it.
     [[nodiscard]] double duration() const noexcept { return duration_; }
 
     /// How `parameter` of `track` changes as the song is played (ADR-0191):
@@ -317,9 +319,19 @@ public:
     /// written after it follows, or it is the last.
     [[nodiscard]] std::optional<std::size_t> jumpAfter(std::size_t played) const noexcept;
 
-    /// The time `fraction` of the way through written measure `measure` (0 at
-    /// its start, 1 at its end, clamped) the first time it is played; nothing
-    /// when it never is.
+    /// When the place `share` of the way through the `played`th of measures(),
+    /// as it is written (0 at its start, 1 at its end, clamped), is played: its
+    /// fermatas held, its tempo changes and triplet feel followed, so that a
+    /// note's place in the measure gives the time it starts. The end of the
+    /// song for a `played` past the last.
+    [[nodiscard]] double secondsIn(std::size_t played, double share) const noexcept;
+
+    /// The inverse of secondsIn(): how far through the `played`th of
+    /// measures(), as it is written, playback is at `seconds`, from 0 to 1.
+    [[nodiscard]] double shareAt(std::size_t played, double seconds) const noexcept;
+
+    /// secondsIn() of written measure `measure` the first time it is played;
+    /// nothing when it never is.
     [[nodiscard]] std::optional<double> secondsAt(std::size_t measure,
                                                   double fraction) const noexcept;
 
@@ -341,6 +353,14 @@ private:
         double length = 0.0;
         int count = 0;
         friend bool operator==(const Pulse&, const Pulse&) = default;
+    };
+
+    // How time runs through a written measure beside its tempo: its length in
+    // whole notes, and where its triplet feel plays what is written.
+    struct Written {
+        double length = 0.0;
+        std::vector<core::PlayedPlace> places{};
+        friend bool operator==(const Written&, const Written&) = default;
     };
 
     std::vector<PlayedMeasure> measures_;
@@ -376,17 +396,19 @@ private:
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;
+    core::TempoMap tempo_;         // of the song at speed_
+    std::vector<Written> written_; // by written measure
     bool metronome_ = false;
     std::size_t metronomeTrack_ = 0;
     std::vector<TempoPoint> tempi_; // ordered by time
     std::vector<Pulse> pulses_;     // one per played measure
 };
 
-/// Where playback at `seconds` of `from` goes on in `to`: the same share of
-/// the same played measure when both play the same measures in the same order
-/// (another speed, a tempo edit), including the same share of any time
-/// past the last measure; the same time otherwise. Always inside `to`, at
-/// its end from the end of `from`.
+/// Where playback at `seconds` of `from` goes on in `to`: the same place in
+/// the same played measure, as it is written, when both play the same measures
+/// in the same order (another speed, a tempo edit), including the same share of
+/// any time past the last measure; the same time otherwise. Always inside `to`,
+/// at its end from the end of `from`.
 [[nodiscard]] double carriedPosition(const Sequence& from, double seconds,
                                      const Sequence& to) noexcept;
 

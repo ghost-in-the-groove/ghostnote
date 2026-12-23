@@ -64,12 +64,16 @@ public:
         double speed = 0.0;   ///< whole notes a second at `offset`
         double slope = 0.0;   ///< change of speed per whole note
         double stretch = 1.0; ///< of the fermatas holding it: the written speed is speed * stretch
+        friend bool operator==(const Segment&, const Segment&) = default;
     };
 
     /// The tempo segments of measure `m`, in order.
     [[nodiscard]] std::span<const Segment> segments(std::size_t m) const noexcept {
         return std::span(segments_).subspan(first_[m], first_[m + 1] - first_[m]);
     }
+
+    /// Equal when every measure takes the same seconds in the same way.
+    friend bool operator==(const TempoMap&, const TempoMap&) = default;
 
 private:
     [[nodiscard]] double speedOf(const Tempo& tempo) const {

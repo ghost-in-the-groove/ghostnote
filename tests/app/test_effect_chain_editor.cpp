@@ -14,6 +14,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
+#include <QList>
 #include <QModelIndex>
 #include <QObject>
 #include <QString>
@@ -68,7 +69,11 @@ struct Told {
         QObject::connect(&chain, &EffectChainEditor::rowsInserted, [this] { ++inserted; });
         QObject::connect(&chain, &EffectChainEditor::rowsRemoved, [this] { ++removed; });
         QObject::connect(&chain, &EffectChainEditor::modelReset, [this] { ++reset; });
-        QObject::connect(&chain, &EffectChainEditor::dataChanged, [this] { ++changed; });
+        // Rows that only stand at another place (RowRole) are not counted.
+        QObject::connect(&chain, &EffectChainEditor::dataChanged,
+                         [this](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+                             changed += roles.isEmpty() ? 1 : 0;
+                         });
     }
 };
 
@@ -291,6 +296,63 @@ TEST_CASE("effects chain: the card chosen stays on its effect", "[app][effects]"
     CHECK(chain.currentName() == QStringLiteral("Reverb"));
     chain.setCurrent(-1);
     CHECK(chain.currentName().isEmpty());
+}
+
+TEST_CASE("effects chain: a card's number follows it when others are added, moved or removed",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("delay")));
+    REQUIRE(chain.add(QStringLiteral("reverb")));
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+
+    // What a card holds of its row, kept as a view keeps it: read when the
+    // card is made and again only when the list says it changed.
+    std::vector<int> cards;
+    const auto rowAt = [&chain](int row) {
+        return chain.data(chain.index(row), EffectChainEditor::RowRole).toInt();
+    };
+    const auto readAll = [&] {
+        cards.clear();
+        for (int row = 0; row < chain.count(); ++row) {
+            cards.push_back(rowAt(row));
+        }
+    };
+    readAll();
+    QObject::connect(&chain, &EffectChainEditor::modelReset, readAll);
+    QObject::connect(&chain, &EffectChainEditor::rowsInserted,
+                     [&](const QModelIndex&, int first, int) {
+                         cards.insert(cards.begin() + first, rowAt(first));
+                     });
+    QObject::connect(
+        &chain, &EffectChainEditor::rowsRemoved,
+        [&](const QModelIndex&, int first, int) { cards.erase(cards.begin() + first); });
+    QObject::connect(&chain, &EffectChainEditor::rowsMoved,
+                     [&](const QModelIndex&, int from, int, const QModelIndex&, int to) {
+                         const int card = cards[static_cast<std::size_t>(from)];
+                         cards.erase(cards.begin() + from);
+                         cards.insert(cards.begin() + (to > from ? to - 1 : to), card);
+                     });
+    QObject::connect(&chain, &EffectChainEditor::dataChanged,
+                     [&](const QModelIndex& first, const QModelIndex& last) {
+                         for (int row = first.row(); row <= last.row(); ++row) {
+                             cards[static_cast<std::size_t>(row)] = rowAt(row);
+                         }
+                     });
+
+    chain.remove(0);
+    CHECK(cards == std::vector{0, 1});
+    chain.move(0, 1);
+    CHECK(cards == std::vector{0, 1});
+    REQUIRE(chain.add(QStringLiteral("eq"), 0));
+    CHECK(cards == std::vector{0, 1, 2});
+    score.undo();
+    CHECK(cards == std::vector{0, 1});
+    score.undo();
+    score.undo();
+    CHECK(cards == std::vector{0, 1, 2});
 }
 
 TEST_CASE("effects chain: the current card follows its effect through undo and redo",

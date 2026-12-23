@@ -151,9 +151,9 @@ TEST_CASE("Piano roll: addRollNote inserts rests, splits rests, joins chords, an
 
     // Incompatible sounded beat refuses cleanly.
     CHECK(addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(1, 2)}, 62, kHalf)
-              .refused == Refusal::NothingAtCaret);
+              .refused == Refusal::Occupied);
     CHECK(addRollNote(doc.song(), RollPlace{.measure = 0, .offset = Fraction(5, 8)}, 62, kEighth)
-              .refused == Refusal::NothingAtCaret);
+              .refused == Refusal::Occupied);
 
     // Cross-barline tie from measure 1 offset 3/4 with Half duration -> m1 [3/4,1) + m2 [0,1/4).
     const Staff& staff = doc.song().track(0).staff(0);
@@ -1352,4 +1352,39 @@ TEST_CASE("Piano roll: moving a beat whole keeps strum, whammy bar, text, lyrics
     CHECK(badResize.command == nullptr);
     CHECK(badResize.refused == Refusal::NoNaturalHarmonic);
     CHECK(tuningHarmDoc.song() == beforeBadResize);
+}
+
+TEST_CASE("Piano roll: a text where a moved beat lands stays before the one it brings",
+          "[core][piano-roll][nothing-lost]") {
+    Document doc(makeSong("electric-guitar", 1));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(0)}, 64, kQuarter, 1));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(1, 2)}, 59, kQuarter, 2));
+    const RollNoteRef first{.measure = 0, .beat = 0, .note = 0};
+    {
+        Song edited = doc.song();
+        std::vector<Beat>& beats = edited.track(0).staff(0).measure(0).voices[0].beats;
+        REQUIRE(beats.size() >= 3);
+        REQUIRE(beats[1].isRest());
+        beats[0].text = SharedOptional(std::string("Solo"));
+        beats[1].text = SharedOptional(std::string("Softly"));
+        beats[2].text = SharedOptional(std::string("Ring"));
+        doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, edited.track(0).staff(0).measure(0),
+                                                     "Set texts"));
+    }
+    const Song written = doc.song();
+
+    SECTION("on a rest") {
+        applyEntry(doc, moveRollNote(doc.song(), first, 0, Fraction(1, 4), 64), "Move note");
+        const Beat& landed = doc.song().track(0).staff(0).measure(0).voices[0].beats[1];
+        REQUIRE(landed.text);
+        CHECK(*landed.text == "Softly Solo");
+    }
+    SECTION("on a chord") {
+        applyEntry(doc, moveRollNote(doc.song(), first, 0, Fraction(1, 2), 64), "Move note");
+        const Beat& landed = doc.song().track(0).staff(0).measure(0).voices[0].beats[2];
+        REQUIRE(landed.text);
+        CHECK(*landed.text == "Ring Solo");
+    }
+    doc.undo();
+    CHECK(doc.song() == written);
 }

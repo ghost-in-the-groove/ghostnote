@@ -30,7 +30,7 @@ namespace {
 ImportResult aSong() {
     ImportResult result;
     result.song.appendMeasures(1);
-    result.warnings = {"a feature dropped"};
+    result.warnings = {ghostnote::core::Loss{.what = "a feature dropped"}};
     return result;
 }
 
@@ -112,7 +112,8 @@ TEST_CASE("Import finish: a song read whole keeps its warnings", "[io][finish]")
     const auto read = finishImport("Some format", [] { return aSong(); });
     REQUIRE(read.has_value());
     CHECK(read->song.measureCount() == 1);
-    CHECK(read->warnings == std::vector<std::string>{"a feature dropped"});
+    CHECK(ghostnote::core::toStrings(read->warnings) ==
+          std::vector<std::string>{"a feature dropped"});
 }
 
 TEST_CASE("Import finish: a song that breaks an invariant is an error of its format",
@@ -149,4 +150,21 @@ TEST_CASE("Import finish: every reader says the same of a file it cannot open", 
         REQUIRE_FALSE(opened.has_value());
         CHECK(opened.error().message == "cannot open the file");
     }
+}
+
+TEST_CASE("Loss: the English sentence has the value, the count and the place", "[io][loss]") {
+    using ghostnote::core::Loss;
+    using ghostnote::core::LossPlace;
+
+    CHECK(toString(Loss{.what = "effect {} dropped", .args = {"A01"}}) == "effect A01 dropped");
+    CHECK(toString(Loss{.who = "Lead",
+                        .what = "bends dropped",
+                        .first = LossPlace::atMeasure(1),
+                        .count = 3}) == "Lead: bends dropped (3 times, first in measure 2)");
+    CHECK(
+        toString(Loss{.what = "track has no end-of-track event", .first = LossPlace::atTrack(0)}) ==
+        "track has no end-of-track event (track 1)");
+    CHECK(toString(Loss{.what = "tuning not understood", .first = LossPlace::atLine(4)}) ==
+          "tuning not understood (line 5)");
+    CHECK(toString(Loss{.what = "rig dropped", .count = 2}) == "rig dropped (2 times)");
 }

@@ -6,6 +6,7 @@
 #include <ghostnote/io/preset_library.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include <QDir>
 #include <QStandardPaths>
 
@@ -32,7 +33,7 @@ QStringList tagsOf(std::span<const std::string> tags) {
     QStringList list;
     list.reserve(static_cast<qsizetype>(tags.size()));
     for (const std::string& tag : tags) {
-        list.push_back(textOf(tag));
+        list.push_back(formatPresetTag(tag));
     }
     return list;
 }
@@ -43,11 +44,16 @@ bool titleBefore(const EffectPresetStore::Entry& a, const EffectPresetStore::Ent
 }
 
 // Whether `search` finds a preset by its title (as the window writes it), its
-// own name or its tags.
+// own name or its tags, each as its file holds it or as the window writes it.
 bool found(const EffectPresetStore::Entry& entry, std::string_view name,
            std::span<const std::string> tags, const std::string& search) {
-    return core::presetFound(name, tags, search) ||
-           core::presetFound(entry.title.toStdString(), tags, search);
+    std::vector<std::string> either(tags.begin(), tags.end());
+    either.reserve(tags.size() * 2);
+    for (const std::string& tag : tags) {
+        either.push_back(formatPresetTag(tag).toLower().toStdString());
+    }
+    return core::presetFound(name, either, search) ||
+           core::presetFound(entry.title.toStdString(), either, search);
 }
 
 } // namespace
@@ -81,7 +87,7 @@ void EffectPresetStore::ensureListed() {
     problem_.clear();
     auto read = io::listPresetFolder(folder_);
     if (!read) {
-        problem_ = textOf(read.error());
+        problem_ = failureText(Attempt::ReadFile, read.error());
         return;
     }
     player_.reserve(read->size());
@@ -93,7 +99,9 @@ void EffectPresetStore::ensureListed() {
                     .kind = file.preset.kind(),
                     .table = 0,
                     .preset = {},
-                    .problem = textOf(file.problem)};
+                    .problem = file.unreadable
+                                   ? failureText(io::FormatError{file.problem, file.kind})
+                                   : lossTexts(file.warnings).join(QStringLiteral("; "))};
         if (!file.unreadable) {
             entry.preset = std::make_shared<const core::PresetFile>(std::move(file.preset));
         }
@@ -177,6 +185,20 @@ std::optional<EffectPresetStore::Entry> EffectPresetStore::defaultOf(core::Effec
     return std::nullopt;
 }
 
+std::optional<EffectPresetStore::Entry>
+EffectPresetStore::playersNamed(std::optional<core::EffectKind> kind, const QString& name) {
+    ensureListed();
+    const auto found = std::ranges::find_if(player_, [&](const Entry& entry) {
+        return entry.kind == kind && entry.title.compare(name, Qt::CaseInsensitive) == 0;
+    });
+    return found != player_.end() ? std::optional<Entry>(*found) : std::nullopt;
+}
+
+bool EffectPresetStore::holds(const QString& file) {
+    ensureListed();
+    return std::ranges::find(player_, file, &Entry::file) != player_.end();
+}
+
 std::vector<EffectPresetStore::Entry> EffectPresetStore::chainPresets(const QString& search) {
     return listed(std::nullopt, search);
 }
@@ -210,7 +232,7 @@ std::expected<QString, QString> EffectPresetStore::save(const core::PresetFile& 
     const std::string replacing = replace.toStdString();
     auto saved = io::savePresetInFolder(folder_, preset, replace.isEmpty() ? nullptr : &replacing);
     if (!saved) {
-        return std::unexpected(textOf(saved.error()));
+        return std::unexpected(failureText(Attempt::SaveFile, saved.error()));
     }
     const QString file = textOf(*saved);
     if (listed_) {
@@ -231,7 +253,7 @@ std::expected<QString, QString> EffectPresetStore::save(const core::PresetFile& 
 std::expected<void, QString> EffectPresetStore::remove(const QString& file) {
     auto removed = io::removePresetFromFolder(folder_, file.toStdString());
     if (!removed) {
-        return std::unexpected(textOf(removed.error()));
+        return std::unexpected(failureText(Attempt::DeleteFile, removed.error()));
     }
     std::erase_if(player_, [&file](const Entry& entry) { return entry.file == file; });
     return {};

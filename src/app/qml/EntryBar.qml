@@ -484,7 +484,9 @@ Rectangle {
                          .arg(KeyNames.native("Ctrl+3")).arg(KeyNames.native("Ctrl+2"))
                          .arg(KeyNames.native("Ctrl+9"))
                     lit: on
-                    onClicked: root.document.setInputTuplet(on ? 0 : 3)
+                    // With notes chosen it goes to their beats, whatever the caret's has.
+                    onClicked: root.document.setInputTuplet(
+                                   on && root.document.rollSelectionCount < 2 ? 0 : 3)
                     onPressAndHold: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
 
                     contentItem: Item {
@@ -619,7 +621,7 @@ Rectangle {
                             background: Rectangle {
                                 radius: Theme.radiusSmall
                                 color: parent.pressed ? Theme.nightPressed
-                                       : active ? Qt.alpha(hue, 0.22)
+                                       : active ? Qt.alpha(hue, 0.14)
                                        : parent.hovered ? Theme.nightHover : "transparent"
                                 border.width: parent.visualFocus ? 2 : active ? 1 : 0
                                 border.color: parent.visualFocus ? Theme.lilac : Qt.alpha(hue, 0.65)
@@ -868,7 +870,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
 
             Chip {
+                anchors.verticalCenter: parent.verticalCenter
                 visible: root.editor.caretOnDrums
+                onNight: true
                 text: qsTr("Kit")
                 tip: qsTr("Percussion and shortcuts (0)")
                 onClicked: root.document.typeDigit(0)

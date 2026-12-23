@@ -21,6 +21,7 @@
 #include "panel_layout.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include "window_state.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -70,7 +71,9 @@ using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::WindowState;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::takeSymbol;
 
 QQuickItem* findItem(QQuickItem* item, const QString& name) {
     if (item == nullptr || item->objectName() == name) {
@@ -370,7 +373,7 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
     // Track 0 (guitar): beat 0 has string 6 fret 3 with Thumb ("T"), beat 1 has rest.
     doc.typeDigit(3);
     REQUIRE(loaded.laidOut());
-    editor.setFingering(static_cast<int>(Finger::Thumb));
+    putSymbol(doc, "fingering", "T");
     REQUIRE(loaded.laidOut());
 
     // Track 1 (second guitar): beat 0 has string 1 fret 5 (A4 = 69).
@@ -390,12 +393,12 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
     REQUIRE(loaded.laidOut());
     editor.toggleInstrumentNote(0, -1, 60);
     REQUIRE(loaded.laidOut());
-    editor.setFingering(static_cast<int>(Finger::Index));
+    putSymbol(doc, "fingering", "2");
     REQUIRE(loaded.laidOut());
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     editor.toggleInstrumentNote(0, -1, 64);
     REQUIRE(loaded.laidOut());
-    editor.setFingering(static_cast<int>(Finger::Little));
+    putSymbol(doc, "fingering", "5");
     REQUIRE(loaded.laidOut());
     doc.moveCaret(ScoreDocument::CaretMove::PreviousBeat);
 
@@ -438,7 +441,7 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
 
     // Removing finger changes rendered fretboard badge.
     view.setOptionsState(QString{});
-    editor.setFingering(static_cast<int>(Finger::None));
+    takeSymbol(doc, "fingering");
     REQUIRE(loaded.laidOut());
     CHECK(renderView(view) != fretWithFinger);
 
@@ -468,7 +471,7 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
     // Removing finger on beat 0 changes rendered keyboard key badge.
     view.setPlaying(false);
     axis.setPosition(-1.0);
-    editor.setFingering(static_cast<int>(Finger::None));
+    takeSymbol(doc, "fingering");
     REQUIRE(loaded.laidOut());
     CHECK(renderView(view) != keyStoppedWithFinger);
 }

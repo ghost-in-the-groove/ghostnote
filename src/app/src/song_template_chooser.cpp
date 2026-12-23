@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "song_template_chooser.hpp"
 
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/personal_library_store.hpp>
+#include <ghostnote/io/result.hpp>
 
+#include "failure_text.hpp"
+#include "score_common.hpp"
+#include <QCoreApplication>
 #include <QDir>
 #include <QStandardPaths>
 #include <QStringList>
@@ -18,6 +23,107 @@
 namespace ghostnote::app {
 
 namespace {
+
+// The words of the templates that come with core (song_templates.cpp): their
+// names and descriptions and those of their tracks and sections.
+constexpr const char* kTemplateWords[] = {
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Blank Score"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Single blank electric guitar score in 4/4, C major."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Electric Guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Solo Guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Acoustic steel-string guitar with Intro, Verse and Chorus."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Classical Guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Nylon-string guitar in 3/4 with Exposition and Development."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Guitar and Voice"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Lead vocal staff paired with acoustic guitar accompaniment."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Voice"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Acoustic Guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Bass"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Four-string electric bass in E minor with two groove sections."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Piano"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Grand staff piano score with Theme A and Theme B."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Guitar Duo"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Lead electric guitar and rhythm acoustic guitar in D major."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Lead Guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Rhythm Guitar"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Rock Band"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Lead and rhythm guitars, bass and drums with verse/chorus/bridge form."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Drums"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Metal Band"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Drop-D twin guitars, 5-string bass and drums in D minor."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Jazz Trio"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates",
+                      "Piano, upright bass and drums with eighth-note swing feel."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Upright Bass"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "String Quartet"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Two violins, viola and cello in G major."),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Violin I"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Violin II"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Viola"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Cello"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Intro"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Verse"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Chorus"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Outro"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Bridge"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Exposition"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Development"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Recapitulation"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Groove A"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Groove B"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Theme A"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Theme B"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Main Riff"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Breakdown"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Head A"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Head A2"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Bridge B"),
+    QT_TRANSLATE_NOOP("ghostnote::app::SongTemplates", "Head A3"),
+};
+
+// A built-in template of core's in the interface's language, as the window
+// shows it and as a song is made from it; none for another id.
+std::optional<core::SongTemplate> builtInTemplate(std::string_view id) {
+    std::optional<core::SongTemplate> tmpl = core::builtInSongTemplate(id);
+    if (!tmpl) {
+        return tmpl;
+    }
+    const auto translated = [](const std::string& text) {
+        return text.empty()
+                   ? text
+                   : QCoreApplication::translate("ghostnote::app::SongTemplates", text.c_str())
+                         .toStdString();
+    };
+    tmpl->name = translated(tmpl->name);
+    tmpl->description = translated(tmpl->description);
+    for (std::size_t t = 0; t < tmpl->song.trackCount(); ++t) {
+        core::Track& track = tmpl->song.track(t);
+        track.setName(translated(track.name()));
+    }
+    for (std::size_t m = 0; m < tmpl->song.measureCount(); ++m) {
+        std::string& section = tmpl->song.measureHeader(m).section;
+        section = translated(section);
+    }
+    return tmpl;
+}
+
+// Whether the window shows a built-in template by this name: core reserves
+// their names in English, and the list has them in the interface's language.
+bool namesBuiltIn(const QString& name) {
+    const std::string wanted = name.trimmed().toStdString();
+    return std::ranges::any_of(core::builtInSongTemplateIds(), [&wanted](std::string_view id) {
+        return core::equalsIgnoringAsciiCase(builtInTemplate(id)->name, wanted);
+    });
+}
 
 QString toQString(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
@@ -56,8 +162,19 @@ QVariantMap viewHintsToMap(const core::TemplateViewHints& hints) {
     return map;
 }
 
+// Each sound `missing` said once, among the lines core may already have for it.
+void addMissingSounds(QStringList& warnings, const std::vector<std::string>& missing) {
+    for (const std::string& sound : missing) {
+        const QString line =
+            lossText(core::Loss{.what = core::kMissingSoundPhrase, .args = {sound}});
+        if (!warnings.contains(line)) {
+            warnings.append(line);
+        }
+    }
+}
+
 QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
-                         const std::vector<std::string>& warnings = {}) {
+                         const std::vector<core::Loss>& warnings = {}) {
     QStringList tracks = toQStringList(summary.trackNames);
 
     QVariantList sections;
@@ -71,13 +188,8 @@ QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
     }
 
     QStringList missingSounds = toQStringList(summary.missingSounds);
-    QStringList warningList = toQStringList(warnings);
-    for (const QString& missing : missingSounds) {
-        const QString msg = QStringLiteral("Missing optional sound: %1").arg(missing);
-        if (!warningList.contains(msg)) {
-            warningList.append(msg);
-        }
-    }
+    QStringList warningList = lossTexts(warnings);
+    addMissingSounds(warningList, summary.missingSounds);
 
     QVariantMap map;
     map.insert(QStringLiteral("id"), QString::fromStdString(summary.id));
@@ -87,7 +199,7 @@ QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
     map.insert(QStringLiteral("trackCount"), static_cast<int>(summary.trackCount));
     map.insert(QStringLiteral("measureCount"), static_cast<int>(summary.measureCount));
     map.insert(QStringLiteral("timeSignature"), QString::fromStdString(summary.timeSignature));
-    map.insert(QStringLiteral("keySignature"), QString::fromStdString(summary.keySignature));
+    map.insert(QStringLiteral("keySignature"), keyName(summary.keySignature));
     map.insert(QStringLiteral("tempoBpm"), summary.tempoBpm);
     map.insert(QStringLiteral("sections"), sections);
     map.insert(QStringLiteral("builtIn"), summary.builtIn);
@@ -97,6 +209,19 @@ QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
     map.insert(QStringLiteral("warnings"), warningList);
     map.insert(QStringLiteral("hasWarnings"), !warningList.isEmpty());
     return map;
+}
+
+io::FormatProblem problemOf(io::TemplateFileProblemKind kind) {
+    switch (kind) {
+    case io::TemplateFileProblemKind::UnsupportedVersion:
+        return io::FormatProblem::Newer;
+    case io::TemplateFileProblemKind::IoError:
+        return io::FormatProblem::Unreadable;
+    case io::TemplateFileProblemKind::DamagedData:
+    case io::TemplateFileProblemKind::None:
+        break;
+    }
+    return io::FormatProblem::Damaged;
 }
 
 QString issueKindName(io::TemplateFileProblemKind kind) {
@@ -127,6 +252,10 @@ core::SongTemplateOptions makeTemplateOptions(bool includeEnsemble, bool include
 
 } // namespace
 
+std::span<const char* const> builtInTemplateWords() {
+    return kTemplateWords;
+}
+
 SongTemplateChooser::SongTemplateChooser(QObject* parent) : QObject(parent) {}
 
 void SongTemplateChooser::setRemember(bool remember) {
@@ -152,27 +281,17 @@ void SongTemplateChooser::setStorageDirectory(const QString& directory) {
 }
 
 QVariantList SongTemplateChooser::templates() const {
-    const auto builtIns = core::builtInSongTemplateSummaries();
-    const auto personal = library_.personalTemplates();
-    QVariantList list;
-    list.reserve(static_cast<qsizetype>(builtIns.size() + personal.size()));
-    for (const auto& summary : builtIns) {
-        list.append(summaryToMap(summary));
-    }
-    for (const auto& entry : personal) {
-        auto summary = core::summarizeSongTemplate(entry.tmpl);
-        summary.builtIn = false;
-        list.append(summaryToMap(summary, entry.warnings));
-    }
+    QVariantList list = builtInTemplates();
+    list.append(personalTemplates());
     return list;
 }
 
 QVariantList SongTemplateChooser::builtInTemplates() const {
-    const auto summaries = core::builtInSongTemplateSummaries();
+    const std::span<const std::string_view> ids = core::builtInSongTemplateIds();
     QVariantList list;
-    list.reserve(static_cast<qsizetype>(summaries.size()));
-    for (const auto& summary : summaries) {
-        list.append(summaryToMap(summary));
+    list.reserve(static_cast<qsizetype>(ids.size()));
+    for (const std::string_view id : ids) {
+        list.append(summaryToMap(core::summarizeSongTemplate(*builtInTemplate(id))));
     }
     return list;
 }
@@ -197,7 +316,8 @@ QVariantList SongTemplateChooser::templateIssues() const {
         map.insert(QStringLiteral("fileName"), QString::fromStdString(issue.fileName));
         map.insert(QStringLiteral("path"), toQString(files::utf8(issue.path)));
         map.insert(QStringLiteral("kind"), issueKindName(issue.kind));
-        map.insert(QStringLiteral("message"), QString::fromStdString(issue.message));
+        map.insert(QStringLiteral("message"),
+                   failureText(io::FormatError{issue.message, problemOf(issue.kind)}));
         list.append(map);
     }
     return list;
@@ -216,8 +336,7 @@ QVariantMap SongTemplateChooser::selectedSummary() const {
 }
 
 core::Song SongTemplateChooser::createBlankSong() const {
-    if (const std::optional<core::Song> blank =
-            core::createSongFromBuiltInTemplate("blank-score")) {
+    if (const std::optional<core::Song> blank = createSong(QStringLiteral("blank-score"))) {
         return *blank;
     }
     core::Song fallback;
@@ -226,7 +345,11 @@ core::Song SongTemplateChooser::createBlankSong() const {
 }
 
 std::optional<core::Song> SongTemplateChooser::createSong(const QString& templateId) const {
-    return library_.instantiate(templateId.toUtf8().toStdString());
+    const std::string id = templateId.toUtf8().toStdString();
+    if (const std::optional<core::SongTemplate> builtIn = builtInTemplate(id)) {
+        return core::instantiateSongTemplate(*builtIn);
+    }
+    return library_.instantiate(id);
 }
 
 QVariantMap SongTemplateChooser::previewFromSong(const core::Song& source,
@@ -245,6 +368,9 @@ QVariantMap SongTemplateChooser::previewFromSong(const core::Song& source,
 bool SongTemplateChooser::savePersonalTemplateFromSong(
     const core::Song& source, const QString& name, const core::SongTemplateOptions& options,
     const core::TemplateViewHints& viewHints, const QString& description, bool confirmReplace) {
+    if (refusesName(name)) {
+        return false;
+    }
     core::PersonalTemplateLibrary candidate = library_;
     const core::PersonalTemplateOperationResult op =
         candidate.saveFromSong(source, name.toUtf8().toStdString(), options, viewHints,
@@ -341,7 +467,7 @@ bool SongTemplateChooser::reload() {
 
     const io::PersonalTemplateDirectoryLoad loaded = io::loadPersonalTemplatesDirectory(dir);
     if (!loaded.ok) {
-        setFeedback(QString::fromStdString(loaded.error), {});
+        setFeedback(failureText(Attempt::ReadFile, loaded.error), {});
         return false;
     }
 
@@ -372,7 +498,7 @@ bool SongTemplateChooser::reload() {
     }
 
     if (!issues_.empty()) {
-        setFeedback({}, QStringLiteral("Loaded personal templates with %1 issue(s).")
+        setFeedback({}, tr("Loaded personal templates with %1 issue(s).")
                             .arg(static_cast<int>(issues_.size())));
     } else {
         setFeedback({}, {});
@@ -390,7 +516,7 @@ QVariantMap SongTemplateChooser::previewTemplate(const QString& templateId) cons
         summary.builtIn = false;
         return summaryToMap(summary, personal->warnings);
     }
-    if (const std::optional<core::SongTemplate> builtIn = core::builtInSongTemplate(utf8Id)) {
+    if (const std::optional<core::SongTemplate> builtIn = builtInTemplate(utf8Id)) {
         return summaryToMap(core::summarizeSongTemplate(*builtIn));
     }
     return {};
@@ -400,7 +526,7 @@ QVariantMap SongTemplateChooser::instantiateSummary(const QString& templateId) {
     const std::string utf8Id = templateId.toUtf8().toStdString();
     const std::optional<core::Song> created = createSong(templateId);
     if (!created) {
-        setFeedback(QStringLiteral("Unknown template '%1'.").arg(templateId), {});
+        setFeedback(tr("Unknown template '%1'.").arg(templateId), {});
         QVariantMap failed;
         failed.insert(QStringLiteral("ok"), false);
         return failed;
@@ -409,14 +535,8 @@ QVariantMap SongTemplateChooser::instantiateSummary(const QString& templateId) {
     QStringList warnings;
     if (const std::optional<core::PersonalTemplateEntry> personal =
             library_.findPersonalById(utf8Id)) {
-        warnings = toQStringList(personal->warnings);
-        for (const std::string& missing : personal->tmpl.missingSounds) {
-            const QString msg =
-                QStringLiteral("Missing optional sound: %1").arg(QString::fromStdString(missing));
-            if (!warnings.contains(msg)) {
-                warnings.append(msg);
-            }
-        }
+        warnings = lossTexts(personal->warnings);
+        addMissingSounds(warnings, personal->tmpl.missingSounds);
     }
 
     setFeedback({}, {}, warnings);
@@ -458,14 +578,46 @@ QVariantMap SongTemplateChooser::instantiateSummary(const QString& templateId) {
     return out;
 }
 
+bool SongTemplateChooser::refusesName(const QString& name) {
+    if (!namesBuiltIn(name)) {
+        return false;
+    }
+    setFeedback(failureText(core::PersonalLibraryError::BuiltInReadOnly, {}, {}), {});
+    return true;
+}
+
 bool SongTemplateChooser::duplicateTemplate(const QString& sourceId, const QString& newName) {
+    if (refusesName(newName)) {
+        return false;
+    }
     core::PersonalTemplateLibrary candidate = library_;
-    const core::PersonalTemplateOperationResult op =
-        candidate.duplicate(sourceId.toUtf8().toStdString(), newName.toUtf8().toStdString());
+    const std::string id = sourceId.toUtf8().toStdString();
+    std::string name = newName.toUtf8().toStdString();
+    const std::string copy = tr("Copy", "as in: a copy of a template").toStdString();
+    // A copy of a built-in keeps the words the window showed it with.
+    std::optional<core::SongTemplate> shown = builtInTemplate(id);
+    if (shown && name.empty()) {
+        name = core::personalCopyName(
+            shown->name,
+            [&candidate](std::string_view taken) {
+                return candidate.findPersonalByName(taken).has_value();
+            },
+            copy);
+    }
+    core::PersonalTemplateOperationResult op = candidate.duplicate(id, name, copy);
+    if (shown && op.ok && op.entry) {
+        const std::string copyId = op.entry->tmpl.id;
+        shown->id = copyId;
+        shown->name = op.entry->tmpl.name;
+        op = candidate.replaceTemplate(copyId, std::move(*shown), true);
+    }
     return commitSave(std::move(candidate), op);
 }
 
 bool SongTemplateChooser::renameTemplate(const QString& id, const QString& newName) {
+    if (refusesName(newName)) {
+        return false;
+    }
     core::PersonalTemplateLibrary candidate = library_;
     const core::PersonalTemplateOperationResult op =
         candidate.rename(id.toUtf8().toStdString(), newName.toUtf8().toStdString());
@@ -476,15 +628,15 @@ bool SongTemplateChooser::removeTemplate(const QString& id, bool confirm) {
     const std::string utf8Id = id.toUtf8().toStdString();
     if (!confirm) {
         if (core::isBuiltInSongTemplateId(utf8Id)) {
-            setFeedback(QStringLiteral("Built-in templates cannot be deleted."), {});
+            setFeedback(tr("Built-in templates cannot be deleted."), {});
             return false;
         }
         const auto existing = library_.findPersonalById(utf8Id);
         if (!existing) {
-            setFeedback(QStringLiteral("Personal template not found."), {});
+            setFeedback(tr("Personal template not found."), {});
             return false;
         }
-        setFeedback(QStringLiteral("Confirm removing personal template '%1'.")
+        setFeedback(tr("Confirm removing personal template '%1'.")
                         .arg(QString::fromStdString(existing->tmpl.name)),
                     {}, {}, id);
         return false;
@@ -493,7 +645,7 @@ bool SongTemplateChooser::removeTemplate(const QString& id, bool confirm) {
     core::PersonalTemplateLibrary candidate = library_;
     const core::PersonalTemplateOperationResult op = candidate.remove(utf8Id);
     if (!op.ok) {
-        setFeedback(QString::fromStdString(op.message), {});
+        setFeedback(failureText(op.error, {}, op.message), {});
         return false;
     }
 
@@ -502,7 +654,7 @@ bool SongTemplateChooser::removeTemplate(const QString& id, bool confirm) {
         if (!target.empty()) {
             const auto removed = io::removePersonalTemplateFile(target);
             if (!removed) {
-                setFeedback(QString::fromStdString(removed.error()), {});
+                setFeedback(failureText(Attempt::DeleteFile, removed.error()), {});
                 return false;
             }
         }
@@ -513,7 +665,7 @@ bool SongTemplateChooser::removeTemplate(const QString& id, bool confirm) {
     if (selectedTemplateId_.toUtf8().toStdString() == utf8Id) {
         selectedTemplateId_ = QStringLiteral("blank-score");
     }
-    setFeedback({}, QString::fromStdString(op.message));
+    setFeedback({}, tr("The template was removed."));
     emit templatesChanged();
     emit selectionChanged();
     return true;
@@ -555,12 +707,18 @@ bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
     if (!result.ok || !result.entry) {
         const QString replaceId =
             result.conflictingId ? QString::fromStdString(*result.conflictingId) : QString{};
-        setFeedback(QString::fromStdString(result.message), {}, {}, replaceId);
+        QString taken;
+        for (const core::PersonalTemplateEntry& entry : library_.personalTemplates()) {
+            if (result.conflictingId == entry.tmpl.id) {
+                taken = QString::fromStdString(entry.tmpl.name);
+            }
+        }
+        setFeedback(failureText(result.error, taken, result.message), {}, {}, replaceId);
         return false;
     }
 
     const core::SongTemplate& tmpl = result.entry->tmpl;
-    QString message = QString::fromStdString(result.message);
+    QString message = tr("Saved the template \"%1\".").arg(QString::fromStdString(tmpl.name));
     std::filesystem::path savedPath;
     if (persistenceEnabled()) {
         savedPath = targetPathForId(tmpl.id);
@@ -569,7 +727,7 @@ bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
         if (issue != issues_.end()) {
             const auto aside = io::keepUnreadableAside(savedPath);
             if (!aside) {
-                setFeedback(QString::fromStdString(aside.error()), {});
+                setFeedback(failureText(Attempt::SaveFile, aside.error()), {});
                 return false;
             }
             issues_.erase(issue);
@@ -584,7 +742,7 @@ bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
                           : io::savePersonalTemplateFile(savedPath, tmpl);
         if (!saved.ok) {
             // Preserve both the previous file on disk and the previous in-memory library.
-            setFeedback(QString::fromStdString(saved.error), {});
+            setFeedback(failureText(Attempt::SaveFile, saved.error), {});
             return false;
         }
         filePaths_[tmpl.id] = savedPath;
@@ -592,7 +750,7 @@ bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
 
     library_ = std::move(candidate);
     const QString savedId = QString::fromStdString(tmpl.id);
-    setFeedback({}, message, toQStringList(result.entry->warnings), {}, savedId);
+    setFeedback({}, message, lossTexts(result.entry->warnings), {}, savedId);
     emit templatesChanged();
     emit selectionChanged();
     return true;

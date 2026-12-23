@@ -419,3 +419,30 @@ TEST_CASE(
     CHECK(midCollision.entry.command == nullptr);
     CHECK(song == snapshot);
 }
+
+TEST_CASE("Chord write spells a shape's notes as its chord does", "[core][chord][write]") {
+    const InstrumentPreset* guitar = findInstrumentPreset("acoustic-guitar");
+    REQUIRE(guitar != nullptr);
+    Song song;
+    song.addTrack(Track::fromPreset(*guitar));
+    song.appendMeasures(1);
+
+    // C minor at the third fret: its third is Eb, under no key signature at all.
+    const ChordWriteResult written =
+        writeChordNotes(song, Caret{},
+                        ChordWriteRequest{
+                            .outputMode = ChordWriteOutputMode::NotesWithSymbol,
+                            .placement = ChordWritePlacement::Replace,
+                            .duration = Duration(NoteValue::Quarter),
+                            .chordSymbol = "Cm",
+                            .relativeFrets = parseFretShape("x35543", 6),
+                        });
+    REQUIRE(written.preview.valid);
+    std::vector<Pitch> thirds;
+    for (const Note& note : written.preview.notes) {
+        if (note.pitch.midiNumber() % kSemitonesPerOctave == 3) {
+            thirds.push_back(note.pitch);
+        }
+    }
+    CHECK(thirds == std::vector<Pitch>{Pitch(Step::E, -1, 4)});
+}

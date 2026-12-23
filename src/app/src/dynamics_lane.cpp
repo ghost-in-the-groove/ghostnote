@@ -4,7 +4,6 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/midi.hpp>
-#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/signature.hpp>
 
 #include <algorithm>
@@ -65,21 +64,16 @@ ResolvedWrittenEffects resolveWrittenEffects(const core::Song& song,
             .effects = &beatObj.graces[graceIdx].notes[played.note].effects};
 }
 
-double playedSeqTime(const core::Song& song, const audio::PlayedMeasure& pm,
+// When `offset` whole notes into the `pass`th measure of `sequence` plays.
+double playedSeqTime(const audio::Sequence& sequence, const core::Song& song, std::size_t pass,
                      const core::Fraction& offset) {
-    if (pm.measure >= song.measureCount()) {
-        return pm.start;
+    const std::size_t measure = sequence.measures()[pass].measure;
+    if (measure >= song.measureCount()) {
+        return sequence.measures()[pass].start;
     }
-    const core::Fraction measureLength =
-        song.measureHeader(pm.measure).timeSignature.measureLength();
-    if (!(measureLength > core::Fraction{})) {
-        return pm.start;
-    }
-    const core::Fraction swung = (offset >= core::Fraction{} && offset <= measureLength)
-                                     ? core::playedOffset(song, pm.measure, offset)
-                                     : offset;
-    const double share = (swung / measureLength).toDouble();
-    return pm.start + (pm.end - pm.start) * share;
+    const core::Fraction measureLength = song.measureHeader(measure).timeSignature.measureLength();
+    return sequence.secondsIn(
+        pass, measureLength > core::Fraction{} ? (offset / measureLength).toDouble() : 0.0);
 }
 
 std::optional<core::Dynamic> struckDynamicOfBeat(const core::Beat& beat) noexcept {
@@ -203,6 +197,26 @@ core::Dynamic nearestDynamic(int velocity) noexcept {
         }
     }
     return best;
+}
+
+double dynamicsStalkTop(double height) noexcept {
+    const double body = std::max(0.0, height - kDynamicsMarkBand);
+    return kDynamicsMarkBand + std::min(6.0, std::max(1.5, body * 0.14));
+}
+
+double dynamicsStalkBottom(double height) noexcept {
+    const double body = std::max(0.0, height - kDynamicsMarkBand);
+    const double pad = std::min(5.0, std::max(1.5, body * 0.12));
+    return std::max(dynamicsStalkTop(height) + 1.0, height - pad);
+}
+
+std::array<double, 3> dynamicsScaleYs(double height) noexcept {
+    const double top = dynamicsStalkTop(height);
+    const double bottom = dynamicsStalkBottom(height);
+    const auto at = [top, bottom](core::Dynamic dynamic) {
+        return dynamicsVelocityY(core::dynamicVelocity(dynamic), top, bottom);
+    };
+    return {at(core::Dynamic::FFF), at(core::Dynamic::MF), at(core::Dynamic::PPP)};
 }
 
 double dynamicsVelocityY(int velocity, double top, double bottom) noexcept {
@@ -350,7 +364,7 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                 if (!shouldEmit) {
                     continue;
                 }
-                const double seqT = playedSeqTime(song, pm, col.offset);
+                const double seqT = playedSeqTime(sequence, song, pass, col.offset);
                 if (seqT >= fromSeq && seqT < toSeq) {
                     geometry.marks.push_back({
                         .x = static_cast<float>(time.x(seqT)),
@@ -407,8 +421,8 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                         offset = nextOffset;
                         continue;
                     }
-                    const double bStartSeq = playedSeqTime(song, pm, offset);
-                    const double bEndSeq = playedSeqTime(song, pm, nextOffset);
+                    const double bStartSeq = playedSeqTime(sequence, song, pass, offset);
+                    const double bEndSeq = playedSeqTime(sequence, song, pass, nextOffset);
                     const bool fillsMeasure =
                         (b + 1 == beats.size()) &&
                         (nextOffset >= measureLength || bEndSeq + kBarlineMeetTolerance >= pm.end);
@@ -490,7 +504,7 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                     front.startPass = prevPass;
                     front.firstMeasure = static_cast<std::uint32_t>(prevSrc);
                     front.firstBeat = static_cast<std::uint32_t>(firstMatching);
-                    front.startSeq = playedSeqTime(song, prevPm, beatOffset);
+                    front.startSeq = playedSeqTime(sequence, song, prevPass, beatOffset);
                     if (firstMatching > 0 || !beatOffset.isZero()) {
                         break;
                     }
@@ -530,7 +544,7 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                     back.endPass = p;
                     back.lastMeasure = static_cast<std::uint32_t>(nextSrc);
                     back.lastBeat = static_cast<std::uint32_t>(lastMatching);
-                    back.endSeq = playedSeqTime(song, nextPm, endOffset);
+                    back.endSeq = playedSeqTime(sequence, song, p, endOffset);
                     const core::Fraction measureLength =
                         song.measureHeader(nextPm.measure).timeSignature.measureLength();
                     const bool fillsNext = (lastMatching + 1 == nextBeats.size()) &&

@@ -23,7 +23,7 @@ the memory a stereo library takes.
 - A `TrackSound` says whether it has two channels of its own (`stereo()`).
   Such a sound renders them with `renderStereo(left, right)`; the two add up
   to the frames `render()` gives, so what sounds in the middle is half in
-  each. FluidSynth's sounds are stereo; the built-in synthesizer, the SFZ
+  each, and so is all of a mono sound asked for two channels. FluidSynth's sounds are stereo; the built-in synthesizer, the SFZ
   sampler and the drive stay mono.
 - The player and the offline renderer give a stereo sound a buffer for its
   right channel, made with the song on the control thread, never on the

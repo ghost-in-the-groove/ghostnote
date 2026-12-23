@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -11,20 +10,19 @@ ColumnLayout {
     required property PercussionEditor editor
     required property bool playing
     signal strike(int code)
-    readonly property var families: [qsTr("All groups")].concat(editor.groups.map(row => row.name))
+    readonly property var families: [qsTr("All groups"), ...editor.families]
     spacing: 5
 
     Flow {
         Layout.fillWidth: true
         Layout.preferredHeight: childrenRect.height
         spacing: 5
-        Basic.TextField {
+        Field {
             id: search
             width: Math.min(196, root.width)
             height: Theme.toolSmall
             placeholderText: qsTr("Stroke or number")
             Accessible.name: placeholderText
-            selectByMouse: true
             onAccepted: {
                 if (/^\d{1,3}$/.test(text) && Number(text) < 128) {
                     root.strike(Number(text));
@@ -32,18 +30,19 @@ ColumnLayout {
                 }
             }
         }
-        Basic.ComboBox {
+        PopupComboBox {
             id: filter
             height: Theme.toolSmall
-            width: Math.min(root.width, 152)
+            popupWidthLimit: root.width
             model: [qsTr("All sounds"), qsTr("In use"), qsTr("Source kit"), qsTr("General MIDI")]
             Accessible.name: qsTr("Filter percussion")
         }
-        Basic.ComboBox {
+        PopupComboBox {
             id: family
             visible: root.families.length > 2
             model: root.families
-            width: Math.min(root.width, 138)
+            keepsChoice: false
+            popupWidthLimit: root.width
             height: Theme.toolSmall
             Accessible.name: qsTr("All groups")
         }
@@ -139,7 +138,7 @@ ColumnLayout {
         clip: true
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll {}
         model: {
             const query = search.text.trim().toLowerCase();
             return root.editor.strokes.filter(row => {

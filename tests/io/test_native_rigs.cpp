@@ -129,8 +129,9 @@ TEST_CASE("native rigs: a block this Ghostnote does not know is left out, its ca
     // Its identifier stays taken.
     CHECK(rigs[0].nextBlock == 4);
     REQUIRE(read->warnings.size() == 2);
-    CHECK(read->warnings[0] == "a block this Ghostnote does not know left out: wobble");
-    CHECK(read->warnings[1] == "a eq parameter this Ghostnote does not know left out: asset");
+    CHECK(toString(read->warnings[0]) == "a block this Ghostnote does not know left out: wobble");
+    CHECK(toString(read->warnings[1]) ==
+          "a eq parameter this Ghostnote does not know left out: asset");
 }
 
 TEST_CASE("native rigs: rigs that do not hold fail where they are", "[io][native][rig]") {

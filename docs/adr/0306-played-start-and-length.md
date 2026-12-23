@@ -25,9 +25,8 @@ length apart from the written ones").
      (`staccato`, `staccatissimo`, `tenuto`, `breath`, `letRing`); `playedLength`
      in `1..61440` ticks (`32` whole notes) gives an explicit played duration
      that overrides those written articulations.
-   - `validation.cpp` (`continuationOf()`) and `piano_roll.cpp`
-     (`continuationNoteEffects()`) keep `timing` default `{}` on tied
-     continuations so only the attack note carries played timing.
+   - A tied continuation keeps `timing` default `{}` (`beat_parts.hpp`,
+     ADR-0407), so only the attack note carries played timing.
    - `song_invariants.cpp` checks `fx.timing.isValid()` on both beat notes and
      grace notes with zero branch overhead when default.
 2. **Checked core editing (`entry.{hpp,cpp}`, `piano_roll.{hpp,cpp}`)**:

@@ -63,10 +63,10 @@ std::int64_t frame(double seconds) {
 // A test sound: each note held adds 0.5 to a mono frame, or 0.25 to the left
 // and 0.75 to the right of a stereo one; it lists the programs it is asked
 // for and counts its releases.
-class FakeSound final : public TrackSound {
+class FakeSound final : public ghostnote::audio::InstrumentSound {
 public:
     explicit FakeSound(bool stereo) : stereo_(stereo) {}
-    void noteOn(int /*key*/, int /*velocity*/, Touch /*touch*/) noexcept override { ++held_; }
+    void noteOn(ghostnote::audio::NoteStrike /*note*/) noexcept override { ++held_; }
     void noteOff(int /*key*/) noexcept override { held_ = std::max(held_ - 1, 0); }
     void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void changeProgram(int program) noexcept override { programs.push_back(program); }

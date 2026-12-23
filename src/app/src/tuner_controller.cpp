@@ -7,6 +7,7 @@
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "failure_text.hpp"
 #include "score_common.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
@@ -312,7 +313,9 @@ void TunerController::openInput() {
         input_.get(); // outlives the job: see ~TunerController()
     job_ = QtConcurrent::run([input] {
         auto result = input->open();
-        return result ? QString() : QString::fromStdString(result.error());
+        return result ? QString()
+                      : ghostnote::app::failureText(ghostnote::app::Attempt::OpenInput,
+                                                    result.error());
     });
     ghostnote::app::whenDone(
         job_, this, [this](const QString& error) { opened(error); },

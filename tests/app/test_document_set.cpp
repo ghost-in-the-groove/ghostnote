@@ -148,6 +148,19 @@ TEST_CASE("songs: a file that does not open closes again and says why") {
     REQUIRE(failures.size() == 1);
     CHECK(failures.front().startsWith(QStringLiteral("missing.gp: ")));
 
+    // What went wrong is one sentence of the message, with one full stop.
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString empty = dir.filePath(QStringLiteral("empty.musicxml"));
+    {
+        QFile file(empty);
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        file.write("<score-partwise version=\"4.0\"></score-partwise>");
+    }
+    songs.open({QUrl::fromLocalFile(empty)});
+    REQUIRE(settle([&] { return failures.size() == 2; }));
+    CHECK_FALSE(failures.back().contains(QStringLiteral("..")));
+
     // The only song open: an empty one stays in its place.
     DocumentSet alone;
     alone.open({corpus("missing.gp")});
@@ -823,4 +836,74 @@ TEST_CASE(
     CHECK(recovered->source().isEmpty());
     // The run's own copy holds the song now: the one left is offered no more.
     CHECK(recovered->recoverable().isEmpty());
+}
+
+TEST_CASE("songs: a new song from a template, and the song shown offered as one") {
+    ghostnote::app::SongTemplateChooser chooser; // keeps nothing: the built-in ones
+    DocumentSet songs;
+    QStringList failures;
+    QObject::connect(&songs, &DocumentSet::failed,
+                     [&](const QString& message) { failures.append(message); });
+    songs.offerAsTemplate(&chooser);
+    CHECK_FALSE(chooser.hasSourceSong());
+
+    songs.newSongFromTemplate(&chooser, QStringLiteral("rock-band"));
+    REQUIRE(songs.count() == 1);
+    ScoreDocument* band = songs.current();
+    REQUIRE(band->song() != nullptr);
+    CHECK(band->song()->trackCount() > 1);
+    CHECK(band->source().isEmpty());
+    CHECK_FALSE(band->modified());
+    songs.offerAsTemplate(&chooser);
+    CHECK(chooser.hasSourceSong());
+
+    // The next one goes beside it; one that is not there opens nothing.
+    songs.newSongFromTemplate(&chooser, QStringLiteral("blank-score"));
+    CHECK(songs.count() == 2);
+    CHECK(songs.currentIndex() == 1);
+    songs.newSongFromTemplate(&chooser, QStringLiteral("no-such-template"));
+    CHECK(songs.count() == 2);
+    CHECK(failures.size() == 1);
+    REQUIRE(settle([&] { return allReady(songs); }));
+}
+
+TEST_CASE("songs: one audio export at a time, whichever song is shown") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    songs.newSong(QStringLiteral("piano"));
+    REQUIRE(songs.count() == 2);
+    ScoreDocument* const first = songs.at(0);
+    ScoreDocument* const second = songs.at(1);
+    CHECK(songs.audioExporter() == nullptr);
+
+    int finished = 0;
+    QStringList refused;
+    for (ScoreDocument* song : {first, second}) {
+        QObject::connect(song, &ScoreDocument::exportFinished, [&finished] { ++finished; });
+    }
+    QObject::connect(second, &ScoreDocument::editFailed,
+                     [&refused](const QString& message) { refused.append(message); });
+
+    first->exportAudio(QUrl::fromLocalFile(folder.filePath(QStringLiteral("first.wav"))));
+    songs.setCurrentIndex(1);
+    CHECK(songs.audioExporter() == first);
+    // The other song's export is refused, naming the file being written.
+    second->exportAudio(QUrl::fromLocalFile(folder.filePath(QStringLiteral("second.wav"))));
+    CHECK_FALSE(second->audioExporting());
+    CHECK(songs.audioExporter() == first);
+
+    REQUIRE(settle([&] { return finished == 2; }));
+    REQUIRE(refused.size() == 1);
+    CHECK(refused.front().contains(QStringLiteral("first.wav")));
+    CHECK(songs.audioExporter() == nullptr);
+    CHECK(QFile::exists(folder.filePath(QStringLiteral("first.wav"))));
+    CHECK_FALSE(QFile::exists(folder.filePath(QStringLiteral("second.wav"))));
+
+    // Once it is written, the other can, and closing its song leaves none.
+    second->exportAudio(QUrl::fromLocalFile(folder.filePath(QStringLiteral("second.wav"))));
+    CHECK(songs.audioExporter() == second);
+    songs.close(1);
+    CHECK(songs.audioExporter() == nullptr);
 }

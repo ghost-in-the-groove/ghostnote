@@ -139,11 +139,12 @@ Item {
             board.step(1);
     }
 
-    // Escape gives a drag up, the rig as it was, wherever the keyboard is.
-    Shortcut {
-        sequence: "Escape"
-        enabled: drag.active
-        onActivated: drag.cancel()
+    // Escape, an undo and a redo give a drag up, the rig as it was.
+    HeldDrag {
+        held: drag.active
+        history: root.editor
+        onEscaped: drag.cancel()
+        onStepping: drag.cancel()
     }
 
     // Near an edge a drag scrolls the board, 30 times a second; it runs only
@@ -275,13 +276,6 @@ Item {
             text: root.editor.costs.levelWhy
             font.pixelSize: Theme.fontCaption
             color: Theme.dangerInk
-
-            HoverHandler {
-                id: boardWhyHover
-            }
-            ToolTip.visible: boardWhyHover.hovered && boardWhyLabel.truncated
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: boardWhyLabel.text
         }
     }
 
@@ -299,8 +293,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.horizontal: Scroll {}
-        ScrollBar.vertical: Scroll {}
+        ScrollBar.horizontal: Scroll { follows: false }
+        ScrollBar.vertical: Scroll { follows: false }
 
         // What the pointer does on the board lies here, under the cards.
         Item {

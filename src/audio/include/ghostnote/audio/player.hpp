@@ -356,6 +356,9 @@ public:
 
     /// Seconds from the start, as far as the audio thread has rendered (or the
     /// position asked for by seek(), until the audio thread has taken it).
+    /// While it stands where seek() put it, or at the end, it is exactly those
+    /// seconds and not its frame's, which may fall just short of them: what
+    /// starts there, a measure above all, has started. Control thread.
     [[nodiscard]] double position() const noexcept;
 
     /// Seconds of the song last loaded.
@@ -405,6 +408,9 @@ private:
     std::size_t renderBlock(std::span<float> left, std::span<float> right, std::uint64_t transport,
                             bool& active) noexcept;
     void start(int clicks, std::int64_t interval) noexcept;
+    /// The frame `seconds` round to: where playback stands when it is asked to
+    /// be there, and the song's end for duration().
+    [[nodiscard]] std::int64_t frameAt(double seconds) const noexcept;
     /// The song handed over with publishAtLoop(), dropped when `drop` and the
     /// audio thread has not taken it; when it has, the control thread's song
     /// is that one from now on.
@@ -424,6 +430,7 @@ private:
     // Adds the phrase to `left` and `right`; returns whether it sounded.
     bool renderPhrase(std::span<float> left, std::span<float> right, bool playing) noexcept;
     double duration_ = 0.0;                           // control thread
+    double askedFor_ = 0.0;                           // control thread: the last seek()'s seconds
     std::shared_ptr<const SoundBank> bank_;           // control thread
     std::shared_ptr<const CaptureSource> captures_{}; // control thread
     std::shared_ptr<const CostStore> costs_{};        // control thread

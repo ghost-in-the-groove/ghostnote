@@ -29,6 +29,7 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -345,9 +346,10 @@ TEST_CASE("SongTemplateDialog lists built-in and personal templates, shows issue
     CHECK(hasVisibleLabelContaining(
         fx.dialogContent, QStringLiteral("Some personal template files could not be loaded:")));
     CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("future.ghosttemplate")));
-    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("unsupported-version")));
+    CHECK(hasVisibleLabelContaining(fx.dialogContent,
+                                    QStringLiteral("a newer version of Ghostnote")));
     CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("broken.ghosttemplate")));
-    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("damaged-data")));
+    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("the file is damaged")));
 
     // Built-in (11) + personal (1) templates are all listed.
     REQUIRE(fx.chooser.templates().size() == 12);
@@ -409,6 +411,17 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
     REQUIRE(duplicateBtn != nullptr);
     REQUIRE(QMetaObject::invokeMethod(duplicateBtn, "clicked"));
     REQUIRE(settle([&] { return fx.chooser.personalTemplates().size() == 1; }));
+    // The keys stay on the template copied, and do not go back to the first.
+    const auto rowOfChosen = [&] {
+        const QVariantList templates = fx.chooser.templates();
+        const auto chosen = std::ranges::find_if(templates, [&](const QVariant& item) {
+            return item.toMap().value(QStringLiteral("id")).toString() ==
+                   fx.chooser.selectedTemplateId();
+        });
+        return static_cast<int>(chosen - templates.begin());
+    };
+    CHECK(rowOfChosen() > 0);
+    CHECK(fx.listView->property("currentIndex").toInt() == rowOfChosen());
 
     const QString copyId =
         fx.chooser.personalTemplates().front().toMap().value(QStringLiteral("id")).toString();
@@ -481,6 +494,33 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
         QStringLiteral("Remove personal template \"Studio Band\"? Existing songs created from it "
                        "will not change.")));
     checkAccessibleClean(fx.window);
+    // What it asks is brought into view, and stays there once its words have
+    // wrapped and its buttons have moved down.
+    auto* details = fx.dialog->findChild<QQuickItem*>(QStringLiteral("songTemplateDetails"));
+    auto* asked = fx.dialog->findChild<QQuickItem*>(QStringLiteral("templateRemoveConfirmation"));
+    REQUIRE(details != nullptr);
+    REQUIRE(asked != nullptr);
+    const auto inView = [&] {
+        const QRectF at = asked->mapRectToItem(details, QRectF({}, asked->size()));
+        return at.height() > 0 && at.top() >= -0.5 && at.bottom() <= details->height() + 0.5;
+    };
+    CHECK(settle(inView));
+    settle([] { return false; }, 200);
+    CHECK(inView());
+    const double before = asked->height();
+    auto* chosen = findButton(fx.dialogContent, QStringLiteral("Confirm remove"));
+    REQUIRE(chosen != nullptr);
+    REQUIRE(fx.chooser.renameTemplate(
+        fx.chooser.selectedTemplateId(),
+        QStringLiteral("Studio Band with the long name that a template of three "
+                       "guitars, two basses and a kit of drums ends up with")));
+    REQUIRE(settle([&] { return asked->height() > before; }));
+    CHECK(settle([&] {
+        const QRectF at = chosen->mapRectToItem(details, QRectF({}, chosen->size()));
+        return inView() && at.bottom() <= details->height() + 0.5;
+    }));
+    REQUIRE(
+        fx.chooser.renameTemplate(fx.chooser.selectedTemplateId(), QStringLiteral("Studio Band")));
 
     QQuickItem* cancelDeleteBtn = findButton(fx.dialogContent, QStringLiteral("Cancel"));
     REQUIRE(cancelDeleteBtn != nullptr);
@@ -665,10 +705,13 @@ TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, 
         findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField"));
     QQuickItem* descField =
         findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateDescriptionField"));
-    QQuickItem* saveBtn = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateButton"));
+    // The button that saves is in the dialog's foot, where it shows in any
+    // window.
+    QQuickItem* saveBtn = findByObjectName(fx.dialogFooter, QStringLiteral("saveTemplateButton"));
     REQUIRE(nameField != nullptr);
     REQUIRE(descField != nullptr);
     REQUIRE(saveBtn != nullptr);
+    CHECK(saveBtn->property("text").toString() == QStringLiteral("Save template"));
     nameField->setProperty("text", QStringLiteral("Live Studio Rig"));
     descField->setProperty("text", QStringLiteral("Saved from dialog"));
     REQUIRE(QMetaObject::invokeMethod(saveBtn, "clicked"));
@@ -693,7 +736,7 @@ TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, 
         settle([&] { return fx.dialog->property("mode").toString() == QStringLiteral("save"); }));
     nameField = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField"));
     descField = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateDescriptionField"));
-    saveBtn = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateButton"));
+    saveBtn = findByObjectName(fx.dialogFooter, QStringLiteral("saveTemplateButton"));
     REQUIRE(nameField != nullptr);
     REQUIRE(descField != nullptr);
     REQUIRE(saveBtn != nullptr);

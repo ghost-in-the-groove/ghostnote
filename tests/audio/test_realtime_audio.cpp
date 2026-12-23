@@ -403,8 +403,9 @@ TEST_CASE("Player realtime: FluidSynth renders without allocations or locks",
     writeTestSoundFont(sf2Path, defaultTestPresets());
     const auto opened = SoundFont::open(sf2Path);
     REQUIRE(opened.has_value());
-    REQUIRE((*opened)->soundName(Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 25}) ==
-            "Test Guitar");
+    REQUIRE(
+        (*opened)->choose(Instrument{.kind = InstrumentKind::Fretted, .midiProgram = 25}).title() ==
+        "Test Guitar");
 
     const Song song = soundFontSong();
     const Sequence sequence(song, {.metronome = true});

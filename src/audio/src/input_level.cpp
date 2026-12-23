@@ -38,7 +38,7 @@ std::array<int, 4> keysOf(core::InstrumentKind kind) noexcept {
 InputLevel probeInputLevel(const SoundBank& bank, const core::Instrument& instrument,
                            std::span<const int> programs) {
     const std::unique_ptr<TrackSound> sound =
-        detail::soundFor(bank, instrument, programs, kProbeRate, true);
+        detail::soundFor(bank, instrument, programs, kProbeRate, false);
     const bool stereo = sound->stereo();
     std::vector<float> left(kBlockFrames);
     std::vector<float> right(stereo ? kBlockFrames : 0);
@@ -46,7 +46,7 @@ InputLevel probeInputLevel(const SoundBank& bank, const core::Instrument& instru
     std::size_t samples = 0;
     for (const int key : keysOf(instrument.kind)) {
         sound->reset();
-        sound->noteOn(key, kVelocity, Touch::Normal);
+        sound->noteOn({key, kVelocity});
         for (std::size_t at = 0; at < kNoteFrames; at += kBlockFrames) {
             const std::size_t n = std::min(kBlockFrames, kNoteFrames - at);
             std::fill(left.begin(), left.end(), 0.0f);

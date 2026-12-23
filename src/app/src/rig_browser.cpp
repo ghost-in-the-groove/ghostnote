@@ -30,7 +30,7 @@ RigBrowser::RigBrowser(QObject* parent) : QObject(parent) {
     connect(&list_, &RigBrowserList::countChanged, this, &RigBrowser::rowsChanged);
     connect(&library_, &RigLibrary::problemChanged, this, [this] {
         if (!library_.problem().isEmpty()) {
-            say(translated(library_.problem()));
+            say(translated(library_.problemKind()));
         }
     });
     // The listing and the timings start on the event loop's next turn, once a
@@ -135,6 +135,7 @@ void RigBrowser::setEditor(RigEditor* editor) {
     }
     takeTimings();
     emit editorChanged();
+    emit listenChanged(); // canSave and the rest are the new editor's
 }
 
 bool RigBrowser::listening() const {
@@ -218,7 +219,7 @@ void RigBrowser::ask(int row) {
     QStringList warnings;
     std::optional<core::Rig> rig = list_.rigAt(row, &warnings);
     if (!rig) {
-        say(translated(library_.lastError()));
+        say(lastFailure());
         return;
     }
     say(warnings.isEmpty()
@@ -229,6 +230,7 @@ void RigBrowser::ask(int row) {
     audio->auditionRig(editor_->track(), *rig);
     asked_ = true;
     heard_ = list_.data(list_.index(row), RigBrowserList::NameRole).toString();
+    heardFile_ = list_.fileAt(row);
     emit heardChanged();
     emit listenChanged();
 }
@@ -326,8 +328,7 @@ bool RigBrowser::pick(int row, bool replace) {
     QStringList warnings;
     std::optional<core::Rig> rig = list_.rigAt(row, &warnings);
     if (!rig) {
-        say(list_.usableAt(row) ? translated(library_.lastError())
-                                : tr("This file cannot be read as a rig."));
+        say(list_.usableAt(row) ? lastFailure() : tr("This file cannot be read as a rig."));
         return false;
     }
     const QString file = list_.fileAt(row);
@@ -371,7 +372,7 @@ bool RigBrowser::toggleFavourite(int row) {
     }
     const bool now = list_.data(list_.index(row), RigBrowserList::FavouriteRole).toBool();
     const bool ok = library_.setFavourite(file, !now);
-    say(ok ? QString() : translated(library_.lastError()));
+    say(ok ? QString() : lastFailure());
     return ok;
 }
 
@@ -381,7 +382,11 @@ bool RigBrowser::rename(int row, const QString& name) {
         return false;
     }
     const bool ok = library_.rename(file, name);
-    say(ok ? QString() : translated(library_.lastError()));
+    say(ok ? QString() : lastFailure());
+    if (ok && !heard_.isEmpty() && heardFile_ == file) {
+        heard_ = name;
+        emit heardChanged();
+    }
     return ok;
 }
 
@@ -391,7 +396,7 @@ bool RigBrowser::setTags(int row, const QString& style, const QString& gain) {
         return false;
     }
     const bool ok = library_.setTags(file, style, gain);
-    say(ok ? QString() : translated(library_.lastError()));
+    say(ok ? QString() : lastFailure());
     return ok;
 }
 
@@ -401,7 +406,7 @@ bool RigBrowser::removeRow(int row) {
         return false;
     }
     const bool ok = library_.remove(file);
-    say(ok ? QString() : translated(library_.lastError()));
+    say(ok ? QString() : lastFailure());
     return ok;
 }
 
@@ -420,7 +425,7 @@ QString RigBrowser::saveShown(const QString& name, const QString& style, const Q
     const core::RigTags tags{.style = core::parseName<core::RigStyle>(style.toStdString()),
                              .gain = core::parseName<core::RigGain>(gain.toStdString())};
     const QString file = library_.saveRig(*rig, tags);
-    say(file.isEmpty() ? translated(library_.lastError()) : QString());
+    say(file.isEmpty() ? lastFailure() : QString());
     return file;
 }
 
@@ -439,45 +444,42 @@ bool RigBrowser::openFile(const QString& path) {
     return true;
 }
 
-QString RigBrowser::translated(const QString& english) {
-    struct Case {
-        const char* start;
-        const char* text;
-    };
-    // The messages of the io module's library, by their beginnings; what follows
-    // in them (a path, the system's own words) is left out, not translated.
-    static const Case cases[] = {
-        {"cannot read the size", QT_TR_NOOP("Could not read the size or date of a rig file.")},
-        {"cannot read the date", QT_TR_NOOP("Could not read the size or date of a rig file.")},
-        {"cannot make the rig library", QT_TR_NOOP("Could not make the folder of your rigs.")},
-        {"cannot write the rig library", QT_TR_NOOP("Could not write the list of your rigs.")},
-        {"no rig file", QT_TR_NOOP("That rig is no longer in your library.")},
-        {"cannot open", QT_TR_NOOP("Could not open the rig's file.")},
-        {"cannot write", QT_TR_NOOP("Could not write the rig's file.")},
-        {"cannot list", QT_TR_NOOP("Could not list your rigs.")},
-        {"cannot save", QT_TR_NOOP("Could not save the rig.")},
-        {"cannot delete", QT_TR_NOOP("Could not delete the rig's file.")},
-        {"a rig needs a name", QT_TR_NOOP("A rig needs a name.")},
-        {"not a style or a gain", QT_TR_NOOP("That is not a style or a gain of rigs.")},
-        {"the index", QT_TR_NOOP("The list of your rigs was damaged and has been made again; "
-                                 "your favourites and recent rigs were lost.")},
-        {"an entry of the index", QT_TR_NOOP("The list of your rigs was damaged and has been "
-                                             "made again; your favourites and recent rigs were "
-                                             "lost.")},
-        {"not a rig library index", QT_TR_NOOP("The list of your rigs was damaged and has been "
-                                               "made again; your favourites and recent rigs were "
-                                               "lost.")},
-    };
-    if (english.isEmpty()) {
-        return {};
+QString RigBrowser::translated(io::RigLibraryProblem problem) {
+    using Kind = io::RigLibraryProblem;
+    switch (problem) {
+    case Kind::ReadFile:
+        return tr("Could not read the size or date of a rig file.");
+    case Kind::MakeFolder:
+        return tr("Could not make the folder of your rigs.");
+    case Kind::WriteIndex:
+        return tr("Could not write the list of your rigs.");
+    case Kind::NoSuchFile:
+        return tr("That rig is no longer in your library.");
+    case Kind::Open:
+        return tr("Could not open the rig's file.");
+    case Kind::Write:
+        return tr("Could not write the rig's file.");
+    case Kind::List:
+        return tr("Could not list your rigs.");
+    case Kind::Save:
+        return tr("Could not save the rig.");
+    case Kind::Delete:
+        return tr("Could not delete the rig's file.");
+    case Kind::NoName:
+        return tr("A rig needs a name.");
+    case Kind::BadTag:
+        return tr("That is not a style or a gain of rigs.");
+    case Kind::DamagedIndex:
+        return tr("The list of your rigs was damaged and has been made again; your favourites "
+                  "and recent rigs were lost.");
+    case Kind::Other:
+        break;
     }
-    for (const Case& each : cases) {
-        if (english.startsWith(QLatin1String(each.start))) {
-            return QCoreApplication::translate("ghostnote::app::RigBrowser", each.text);
-        }
-    }
-    return QCoreApplication::translate("ghostnote::app::RigBrowser",
-                                       "Something went wrong with your rigs.");
+    return tr("Something went wrong with your rigs.");
+}
+
+QString RigBrowser::lastFailure() const {
+    return library_.lastError().isEmpty() ? QString() : translated(library_.lastErrorKind());
 }
 
 } // namespace ghostnote::app

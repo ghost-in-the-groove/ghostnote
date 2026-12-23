@@ -941,7 +941,7 @@ TEST_CASE("exporting: without a song, an export says so once the call has return
     CHECK(QDir(folder.path()).entryList(QDir::NoDotAndDotDot | QDir::AllEntries).isEmpty());
 }
 
-TEST_CASE("exporting: each export suggests the song's file with its own extension") {
+TEST_CASE("exporting: each export and Save as suggest the song's file with their extension") {
     const char* source = GENERATE(from_range(kSongsToEdit));
     INFO(source);
     SongToEdit song(source);
@@ -960,8 +960,8 @@ TEST_CASE("exporting: each export suggests the song's file with its own extensio
         name = QStringLiteral("Riff- take 2");
     }
 
-    for (const QString& extension :
-         {QStringLiteral("pdf"), QStringLiteral("musicxml"), QStringLiteral("mid")}) {
+    for (const QString& extension : {QStringLiteral("ghost"), QStringLiteral("pdf"),
+                                     QStringLiteral("musicxml"), QStringLiteral("mid")}) {
         INFO(extension.toStdString());
         const QFileInfo suggested(score.exportFile(extension).toLocalFile());
         CHECK(suggested.dir().path().toStdString() == folder.path().toStdString());

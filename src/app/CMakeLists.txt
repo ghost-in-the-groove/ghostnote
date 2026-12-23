@@ -27,6 +27,8 @@ add_library(ghostnote_app_view STATIC
   src/dynamics_lane.cpp
   src/effect_view.cpp
   src/eq_geometry.cpp
+  src/failure_text.hpp
+  src/failure_words.cpp
   src/general_midi.cpp
   src/included_sound.cpp
   src/instrument_catalogue.cpp
@@ -182,8 +184,12 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AppMenuSeparator.qml
     qml/Picker.qml
     qml/Scroll.qml
+    qml/SidewaysWheel.qml
     qml/Field.qml
     qml/Stepper.qml
+    qml/FocusFollower.qml
+    qml/FocusRing.qml
+    qml/TempoStepper.qml
     qml/Fader.qml
     qml/Chip.qml
     qml/TextButton.qml
@@ -296,6 +302,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ConsoleButton.qml
     qml/ConsoleStrip.qml
     qml/ConsoleSlider.qml
+    qml/GestureSlider.qml
+    qml/HeldDrag.qml
     qml/ConsolePan.qml
     qml/ConsoleSideRack.qml
     qml/ConsoleFader.qml
@@ -332,7 +340,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MeterStrip.qml
     qml/EffectView.qml
     qml/CompressorView.qml
+    qml/AxisMarks.qml
     qml/CrossoverHandle.qml
+    qml/PlotLegend.qml
     qml/SaturationView.qml
     qml/ReverbView.qml
     qml/DelayView.qml
@@ -359,6 +369,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml
+    qml/CutTip.qml
     qml/SongTabs.qml
     qml/SongTemplateDialog.qml
     qml/ProgramMenu.qml
@@ -450,6 +461,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/rig_timings.cpp
     src/asset_loader.hpp
     src/asset_loader.cpp
+    src/failure_text.cpp
     src/rig_files.hpp
     src/rig_files.cpp
     src/rig_costs.hpp
@@ -474,8 +486,14 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_editor.cpp
     src/effect_preset_store.hpp
     src/effect_preset_store.cpp
+    src/channel_mix.hpp
+    src/channel_mix.cpp
     src/mix_console.hpp
     src/mix_console.cpp
+    src/song_memory.hpp
+    src/song_memory.cpp
+    src/track_numbers.hpp
+    src/track_numbers.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp
@@ -555,6 +573,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_common.hpp
     src/score_note_tools.hpp
     src/score_note_tools.cpp
+    src/played_measures.hpp
+    src/played_measures.cpp
     src/score_document.hpp
     src/score_document.cpp
     src/score_gestures.hpp
@@ -579,6 +599,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/symbol_sample_item.cpp
     src/instrument_view_item.hpp
     src/instrument_view_item.cpp
+    src/lane_item.hpp
     src/mix_lane_item.hpp
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp
@@ -612,7 +633,12 @@ qt_add_qml_module(ghostnote_app_qml
     src/song_profile.hpp
     src/song_profile.cpp
     src/tempo_map_view.hpp
-    src/tempo_map_view.cpp)
+    src/tempo_map_view.cpp
+    src/picker_choice.hpp
+    src/picker_choice.cpp
+    src/window_keyboard.hpp
+    src/window_keyboard.cpp
+    src/tab_order.hpp)
 
 # The generated QML type registration includes each QML_ELEMENT header by its
 # bare file name, so the directory holding those headers must be on the path.

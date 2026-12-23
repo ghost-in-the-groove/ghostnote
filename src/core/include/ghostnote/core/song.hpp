@@ -27,6 +27,11 @@
 
 namespace ghostnote::core {
 
+/// The members of Song, Track and Staff listed one by one. Only the writers'
+/// conformance suite defines it, so that a member added does not compile until
+/// each writer has decided what to do with it (ADR-0397).
+struct Members;
+
 /// One staff of a track: its measures and, for fretted instruments, the tuning
 /// and capo. Tablature is a view of a fretted staff (ADR-0004). The number of
 /// measures is controlled by the Song.
@@ -94,6 +99,7 @@ public:
 
 private:
     friend class Song;
+    friend struct Members;
 
     Clef clef_;
     std::optional<Tuning> tuning_;
@@ -207,6 +213,12 @@ public:
     /// std::invalid_argument outside 0 to 127, and on a drum track, which
     /// plays the kit whatever its program.
     void setMidiProgram(int program);
+    /// Changes only what the instrument and its kit's sounds are called, not
+    /// what they play: `kit` is the track's own with other names.
+    void setInstrumentText(std::string name, SharedOptional<DrumKit> kit) {
+        instrument_.name = std::move(name);
+        instrument_.kit = std::move(kit);
+    }
 
     [[nodiscard]] const TrackMix& mix() const noexcept { return mix_; }
     /// Throws std::invalid_argument when the volume is outside [0, 1] or the pan
@@ -251,6 +263,7 @@ public:
 
 private:
     friend class Song;
+    friend struct Members;
 
     std::string name_;
     std::string shortName_;
@@ -809,7 +822,9 @@ public:
 
     /// What the fermatas of measure m hold (ADR-0085): the beats of every staff
     /// and voice under one, the longest stretch where they overlap, in order and
-    /// apart. Throws std::out_of_range for m >= measureCount().
+    /// apart. What a voice holds past the end of its measure is not held: that
+    /// time is the next measure's. Throws std::out_of_range for
+    /// m >= measureCount().
     [[nodiscard]] std::vector<FermataHold> fermataHolds(std::size_t measure) const;
 
     /// Where measure m of a track is under its sustain pedal (ADR-0092): the
@@ -843,6 +858,7 @@ private:
     friend class SetRigs;
     friend class SetRigChanges;
     friend class SetRecording;
+    friend struct Members;
 
     // Share validation with the setter; the edit gets the old list by swap.
     void swapMixChanges(std::size_t index, std::vector<MixChange>& changes);

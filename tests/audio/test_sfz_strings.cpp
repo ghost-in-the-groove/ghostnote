@@ -41,10 +41,10 @@ TEST_CASE("SFZ: played and rendered events keep the tab string of identical pitc
     const audio::Sequence sequence(song);
     const auto frames = audio::detail::eventsByTrack(sequence, 1, 48000);
     REQUIRE(frames[0].size() == 4);
-    CHECK(frames[0][0].key == 64);
-    CHECK(frames[0][0].key == frames[0][2].key);
-    CHECK(frames[0][0].string == 1);
-    CHECK(frames[0][2].string == 2);
+    CHECK(frames[0][0].note.key == 64);
+    CHECK(frames[0][0].note.key == frames[0][2].note.key);
+    CHECK(frames[0][0].note.string == 1);
+    CHECK(frames[0][2].note.string == 2);
 }
 
 TEST_CASE("SFZ: open E and the same E on the second string can use different takes",
@@ -62,7 +62,7 @@ TEST_CASE("SFZ: open E and the same E on the second string can use different tak
     const auto sound = (*bank)->sound(guitar, 48000);
     auto audible = [&](int string) {
         sound->reset();
-        sound->noteOnString(64, 96, audio::Touch::Normal, string);
+        sound->noteOn({64, 96, audio::Touch::Normal, string});
         std::array<float, 512> frames{};
         sound->render(frames);
         return std::ranges::any_of(frames, [](float sample) { return sample != 0; });
@@ -85,7 +85,7 @@ TEST_CASE("SFZ: open E and the same E on the second string can use different tak
     CHECK(std::ranges::all_of(second, [](float v) { return v > -0.00001f && v < 0.00001f; }));
 
     audio::detail::HeldNotes held;
-    held.follow({.key = 64, .velocity = 96, .string = 2});
+    held.follow({.note = {64, 96, audio::Touch::Normal, 2}});
     sound->reset();
     held.strike(*sound, false);
     std::array<float, 512> frames{};

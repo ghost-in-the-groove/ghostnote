@@ -220,7 +220,8 @@ void populateTwoTrackRhythmSong(ScoreDocument& score) {
                 play(2, 2, NoteValue::Quarter, 0, triplet, b)});
     setBass(2, {rest(NoteValue::Whole)});
 
-    REQUIRE(score.executeSongBatch(song, "Populate SE-21"));
+    REQUIRE(
+        score.executeEdit(ghostnote::core::replaceMeasures(*score.song(), song, "Populate SE-21")));
     REQUIRE(settle([&score] { return !score.busy() && score.pageCount() > 0; }));
 }
 

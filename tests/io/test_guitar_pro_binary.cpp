@@ -370,7 +370,7 @@ TEST_CASE("Guitar Pro 5: a mix table that takes some beats is a gradual change",
     const ImportResult result = load("swell.gp5");
     const core::Song& song = result.song;
     // Only the last table, whose beats run past the end, comes in at once.
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "Guitar: gradual volume and pan changes written as sudden ones (measure 3)"});
     CHECK(core::validate(song).empty());
@@ -433,7 +433,7 @@ TEST_CASE("Guitar Pro 5: a mix table on the first beat is the track's own, as in
                                  {.measure = 2, .parameter = MixParameter::Volume, .value = 0.75}});
     // The kit plays its kit: only a program other than its own is said.
     CHECK(result.song.track(1).mixChanges().empty());
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"Drums: instrument changes dropped (measure 3)"});
 }
 
@@ -441,7 +441,7 @@ TEST_CASE("Guitar Pro 4: a band keeps its instruments, drums and tempo changes",
           "[io][guitarpro]") {
     const ImportResult result = load("quartet.gp4");
     const core::Song& song = result.song;
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "Drums: gradual volume and pan changes written as sudden ones (measure 2)",
               "Drums: instrument changes dropped (measure 2)",
@@ -565,7 +565,7 @@ TEST_CASE("Guitar Pro 4: a tempo out of range is clamped, as every format does",
     // and said, no longer dropped.
     const auto imported = importGuitarPro(twoRestsGp4(5, 1500));
     REQUIRE(imported.has_value());
-    CHECK(imported->warnings ==
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
           std::vector<std::string>{
               "tempos outside 10-999 bpm clamped (2 times, first in measure 1)"});
     CHECK(imported->song.startTempo() == core::Tempo(core::Tempo::kMinBpm));

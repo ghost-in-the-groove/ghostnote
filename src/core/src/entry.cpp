@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/voice_dynamic.hpp>
 
+#include "beat_parts.hpp"
 #include "note_edits.hpp"
 
 #include <algorithm>
@@ -37,6 +40,7 @@ namespace {
 
 using detail::floorDiv;
 using detail::inverse;
+using detail::makeRest;
 using detail::refuse;
 using detail::restEffects;
 using detail::struckDynamic;
@@ -56,18 +60,6 @@ int stringCountOf(const Staff& staff) {
         return staff.tuning()->stringCount();
     }
     return isDrumStaff(staff) ? static_cast<int>(drumPieces().size()) : 1;
-}
-
-/// The General MIDI key of drum lane `lane` (1 is the top).
-int laneKey(int lane) {
-    return drumPieces()[static_cast<std::size_t>(lane - 1)].key;
-}
-
-/// Where a hit sits among the lanes; keys without a lane go after them.
-std::size_t laneOf(const Note& note) {
-    const auto pieces = drumPieces();
-    const auto found = std::ranges::find(pieces, drumLaneKey(note), &DrumPiece::key);
-    return static_cast<std::size_t>(found - pieces.begin());
 }
 
 /// The furthest index a caret can have in its voice: the free slot of a voice
@@ -96,6 +88,166 @@ Entry replace(const Caret& caret, Measure content, std::string name) {
     return Entry{.command = std::make_unique<ReplaceMeasure>(
                      caret.track, caret.staff, caret.measure, std::move(content), std::move(name)),
                  .caret = caret};
+}
+
+/// The measures of the caret's voice an edit changes, each copied from the
+/// song the first time a note or a beat of it is asked for.
+class EditedMeasures {
+public:
+    EditedMeasures(const Song& song, const Caret& caret)
+        : staff_(&song.track(caret.track).staff(caret.staff)), caret_(caret) {}
+
+    [[nodiscard]] std::vector<Beat>& beats(std::size_t measure) {
+        auto found = measures_.find(measure);
+        if (found == measures_.end()) {
+            found = measures_.emplace(measure, staff_->measure(measure)).first;
+        }
+        return found->second.voices.at(caret_.voice).beats;
+    }
+
+    [[nodiscard]] Note& note(const TiePlace& at) {
+        return beats(at.measure).at(at.beat).notes.at(at.note);
+    }
+
+    /// The measures that came out different, put back as one undo step named
+    /// `name`, with the caret at `caret`.
+    [[nodiscard]] Entry entry(const Caret& caret, std::string_view name) && {
+        std::vector<std::unique_ptr<Command>> commands;
+        for (auto& [measure, content] : measures_) {
+            if (content != staff_->measure(measure)) {
+                commands.push_back(std::make_unique<ReplaceMeasure>(
+                    caret_.track, caret_.staff, measure, std::move(content), std::string(name)));
+            }
+        }
+        return detail::entryOf(std::move(commands), name, caret);
+    }
+
+private:
+    const Staff* staff_;
+    Caret caret_;
+    std::map<std::size_t, Measure> measures_;
+};
+
+/// Strikes the note tied on to the one at `place`, which the edit takes away
+/// or changes: it takes up the sound of the note its chain was struck with, as
+/// loud and as the same harmonic. Nothing when the chain ends at `place`.
+void handOnTheAttack(EditedMeasures& edited, const TieChains& chains, const TiePlace& place) {
+    const std::optional<TiePlace> next = chains.next(place);
+    const Note* const head = chains.noteAt(chains.head(place));
+    if (!next || head == nullptr) {
+        return;
+    }
+    NoteEffects& effects = edited.note(*next).effects;
+    effects.tiedFromPrevious = false;
+    effects.dynamic = head->effects.dynamic;
+    effects.velocity = head->effects.velocity;
+    effects.harmonic = head->effects.harmonic;
+}
+
+/// Puts `beat` before the caret's, or in the free slot after the last. What was
+/// held into the caret's beat is struck there, unless `beat` goes on in it.
+Entry insertBeat(const Song& song, const Caret& caret, Beat beat, std::string_view name) {
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    EditedMeasures edited(song, caret);
+    std::vector<Beat>& beats = edited.beats(caret.measure);
+    if (caret.beat < beats.size()) {
+        const std::vector<Note>& held = beats[caret.beat].notes;
+        for (std::size_t n = 0; n < held.size(); ++n) {
+            const auto before =
+                chains.previous({.measure = caret.measure, .beat = caret.beat, .note = n});
+            if (before && !tiedNoteIn(beat, held[n])) {
+                handOnTheAttack(edited, chains, *before);
+            }
+        }
+    }
+    beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat), std::move(beat));
+    return std::move(edited).entry(caret, name);
+}
+
+/// Takes the notes of the caret's beat `goes` names, asked about each as it is
+/// in the song, out of it, a rest being left when none stays. A note tied on
+/// to one of them is struck.
+template <typename Goes>
+Entry takeNotesOut(const Song& song, const Caret& caret, const Goes& goes, std::string_view name) {
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    EditedMeasures edited(song, caret);
+    const std::vector<Note>& notes = voiceAt(song, caret).beats.at(caret.beat).notes;
+    std::vector<Note> kept;
+    for (std::size_t n = 0; n < notes.size(); ++n) {
+        if (goes(notes[n])) {
+            handOnTheAttack(edited, chains,
+                            {.measure = caret.measure, .beat = caret.beat, .note = n});
+        } else {
+            kept.push_back(notes[n]);
+        }
+    }
+    if (kept.size() == notes.size()) {
+        return unchanged(caret);
+    }
+    Beat& beat = edited.beats(caret.measure).at(caret.beat);
+    beat.notes = std::move(kept);
+    if (beat.notes.empty()) {
+        makeRest(beat);
+    }
+    return std::move(edited).entry(caret, name);
+}
+
+/// Every note of the chains the notes of the caret's beat `named` names are in,
+/// in the order played, each once.
+template <typename Named>
+std::vector<TiePlace> heldNotes(const Song& song, const Caret& caret, const Named& named) {
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    const std::vector<Note>& notes = voiceAt(song, caret).beats.at(caret.beat).notes;
+    std::vector<TiePlace> held;
+    for (std::size_t n = 0; n < notes.size(); ++n) {
+        if (named(notes[n])) {
+            const std::vector<TiePlace> chain =
+                chains.from(chains.head({.measure = caret.measure, .beat = caret.beat, .note = n}));
+            held.insert(held.end(), chain.begin(), chain.end());
+        }
+    }
+    std::ranges::sort(held);
+    const auto twice = std::ranges::unique(held);
+    held.erase(twice.begin(), twice.end());
+    return held;
+}
+
+/// Moves the notes at `held`, whole tie chains, by `semitones`: one with a
+/// fret along its string, each spelled in the key of its measure and keeping
+/// its effects. A natural harmonic is written and heard at the fret it
+/// touches, so it follows a new fret and goes where that fret has no node.
+Entry shiftHeld(const Song& song, const Caret& caret, const std::vector<TiePlace>& held,
+                int semitones, std::string_view name) {
+    constexpr int kTenths = 10;
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    EditedMeasures edited(song, caret);
+    for (const TiePlace& place : held) {
+        Note& note = edited.note(place);
+        const KeySignature& key = song.measureHeader(place.measure).keySignature;
+        if (!staff.isFretted() || !note.position) {
+            const int midi = note.pitch.midiNumber() + semitones;
+            if (!isMidi(midi)) {
+                return refuse(caret, Refusal::OutOfRange);
+            }
+            note.pitch = key.spell(midi);
+            continue;
+        }
+        const int fret = note.position->fret + semitones;
+        if (fret < 0 || staff.capo() + fret > Tuning::kMaxFret) {
+            return refuse(caret, Refusal::OffTheNeck);
+        }
+        const Note moved = staff.frettedNoteAt(place.measure, note.position->string, fret);
+        note.pitch = key.spell(moved.pitch.midiNumber());
+        note.position = moved.position;
+        if (semitones != 0 && note.effects.harmonic.kind == HarmonicKind::Natural) {
+            if (naturalHarmonicSemitones(fret)) {
+                note.effects.harmonic.fretTenths = static_cast<std::int16_t>(fret * kTenths);
+            } else {
+                note.effects.harmonic = {};
+            }
+        }
+    }
+    return std::move(edited).entry(caret, name);
 }
 
 /// Nothing changed because nothing at the caret takes the edit (ADR-0123).
@@ -307,6 +459,30 @@ void takeOff(NoteEffects& fx, NoteEffect effect) {
     }
 }
 
+/// Whether a note of voice `voice` on `string` leads into beat `beat` of
+/// measure `measure` or comes before it: what a hammer-on or pull-off there
+/// joins.
+bool stringPlayedBefore(const Staff& staff, std::size_t voice, std::size_t measure,
+                        std::size_t beat, int string) {
+    const auto onString = [string](const auto& chord) {
+        return std::ranges::any_of(chord.notes,
+                                   [string](const Note& note) { return isOnString(note, string); });
+    };
+    const std::vector<Beat>& own = staff.measure(measure).voices.at(voice).beats;
+    if (beat < own.size() && std::ranges::any_of(own[beat].graces, onString)) {
+        return true;
+    }
+    for (std::size_t m = measure + 1; m-- > 0;) {
+        const std::vector<Beat>& beats = staff.measure(m).voices.at(voice).beats;
+        for (std::size_t b = m == measure ? std::min(beat, beats.size()) : beats.size(); b-- > 0;) {
+            if (onString(beats[b]) || std::ranges::any_of(beats[b].graces, onString)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// The note of `previous` that a new tie on `note` continues, `note` taking
 /// its pitch: the note on its string, on a fretted staff; elsewhere the one
 /// of the same pitch, or the previous beat's sole note for a single pitched note.
@@ -327,16 +503,6 @@ const Note* tieTarget(const Beat* previous, const Note& note, bool fretted,
         return &notes[*same];
     }
     return allowSingleNoteFallback && notes.size() == 1 ? &notes.front() : nullptr;
-}
-
-// Whether toggleEffect reaches `note` with the caret on `string`: the note on
-// that string on a fretted staff, the lane's hit on a percussion staff, every
-// note elsewhere.
-bool isEffectTarget(const Note& note, const Staff& staff, int string) {
-    if (staff.isFretted()) {
-        return isOnString(note, string);
-    }
-    return !isDrumStaff(staff) || (drumLaneKey(note)) == laneKey(string);
 }
 
 } // namespace
@@ -415,6 +581,18 @@ Entry enterFret(const Song& song, const Caret& at, int fret, Duration duration, 
     if (fret < 0 || staff.capo() + fret > Tuning::kMaxFret) {
         return refuse(caret, Refusal::OffTheNeck);
     }
+    if (typing == TypingMode::Overwrite && !onFreeSlot(song, caret)) {
+        const Note* const same =
+            detail::noteOnString(voiceAt(song, caret).beats.at(caret.beat), caret.string);
+        if (same != nullptr) {
+            // A note held on over ties is one: all of it moves.
+            return shiftHeld(
+                song, caret,
+                heldNotes(song, caret,
+                          [&](const Note& note) { return isOnString(note, caret.string); }),
+                fret - same->position->fret, edit_names::kEnterNote);
+        }
+    }
     Note note = staff.frettedNoteAt(caret.measure, caret.string, fret);
     note.pitch = song.measureHeader(caret.measure).keySignature.spell(note.pitch.midiNumber());
     note.effects.dynamic = dynamicAt(song, caret);
@@ -426,26 +604,15 @@ Entry enterFret(const Song& song, const Caret& at, int fret, Duration duration, 
         return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     if (typing == TypingMode::Insert) {
-        beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                     Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), std::string(edit_names::kInsertNote));
+        return insertBeat(song, caret, Beat{.duration = duration, .notes = {std::move(note)}},
+                          edit_names::kInsertNote);
     }
+    // Chords keep their notes from the highest string down.
     std::vector<Note>& notes = beats[caret.beat].notes;
-    const auto same = std::ranges::find_if(
-        notes, [&](const Note& existing) { return isOnString(existing, caret.string); });
-    if (same != notes.end()) {
-        note.effects = same->effects;
-        if (*same == note) {
-            return unchanged(caret);
-        }
-        *same = std::move(note);
-    } else {
-        // Chords keep their notes from the highest string down.
-        const auto lower = std::ranges::find_if(notes, [&](const Note& existing) {
-            return existing.position && existing.position->string > caret.string;
-        });
-        notes.insert(lower, std::move(note));
-    }
+    const auto lower = std::ranges::find_if(notes, [&](const Note& existing) {
+        return existing.position && existing.position->string > caret.string;
+    });
+    notes.insert(lower, std::move(note));
     return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
 }
 
@@ -467,6 +634,41 @@ bool joinsChord(const Song& song, const Caret& caret, PitchMode mode) {
                                          .beats;
     return mode == PitchMode::AddToChord && caret.beat < beats.size() &&
            !beats[caret.beat].isRest();
+}
+
+/// Puts `note` in the place of the notes of the caret's beat. A sole note held
+/// on over ties is one: all of it moves, while its string has the new pitch.
+/// Otherwise the notes tied on to those replaced are struck, unless `note`
+/// goes on in them.
+Entry replaceNotes(const Song& song, const Caret& caret, Note note) {
+    const std::vector<Note>& before = voiceAt(song, caret).beats.at(caret.beat).notes;
+    if (before.size() == 1) {
+        const Note& sole = before.front();
+        if (sole == note) {
+            return unchanged(caret);
+        }
+        const int semitones = note.pitch.midiNumber() - sole.pitch.midiNumber();
+        const bool sameString =
+            !note.position || (sole.position && sole.position->string == note.position->string);
+        if (semitones != 0 && sameString) {
+            const std::vector<TiePlace> held =
+                heldNotes(song, caret, [](const Note& /*each*/) { return true; });
+            if (held.size() > 1) {
+                return shiftHeld(song, caret, held, semitones, edit_names::kEnterNote);
+            }
+        }
+    }
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    EditedMeasures edited(song, caret);
+    for (std::size_t n = 0; n < before.size(); ++n) {
+        const TiePlace place{.measure = caret.measure, .beat = caret.beat, .note = n};
+        const std::optional<TiePlace> next = chains.next(place);
+        if (next && !continuesTie(note, *chains.noteAt(*next))) {
+            handOnTheAttack(edited, chains, place);
+        }
+    }
+    edited.beats(caret.measure).at(caret.beat).notes = {std::move(note)};
+    return std::move(edited).entry(caret, edit_names::kEnterNote);
 }
 
 /// The note written `index` steps from C0 on the caret's pitched staff, with
@@ -528,17 +730,14 @@ Entry enterStepIndex(const Song& song, Caret caret, int index, int octaves, Dura
         return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     if (!chord && typing == TypingMode::Insert) {
-        beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                     Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), std::string(edit_names::kInsertNote));
+        return insertBeat(song, caret, Beat{.duration = duration, .notes = {std::move(note)}},
+                          edit_names::kInsertNote);
     }
     std::vector<Note>& notes = beats[caret.beat].notes;
     if (!chord) {
-        if (notes.size() == 1 && notes.front() == note) {
-            return unchanged(caret);
-        }
-        notes = {std::move(note)};
-    } else if (note.position) {
+        return replaceNotes(song, caret, std::move(note));
+    }
+    if (note.position) {
         // Chords keep their notes from the highest string down.
         const int string = note.position->string;
         const auto lower = std::ranges::find_if(notes, [&](const Note& existing) {
@@ -608,35 +807,16 @@ Entry shiftPitch(const Song& song, const Caret& at, int semitones) {
         return unchanged(caret);
     }
     const Staff& staff = song.track(caret.track).staff(caret.staff);
-    const KeySignature& key = song.measureHeader(caret.measure).keySignature;
-    Measure content = measureAt(song, caret);
-    std::vector<Note>& notes = content.voices.at(caret.voice).beats[caret.beat].notes;
-    bool changed = false;
-    for (Note& note : notes) {
-        if (staff.isFretted()) {
-            if (!isOnString(note, caret.string)) {
-                continue;
-            }
-            const int fret = note.position->fret + semitones;
-            if (fret < 0 || staff.capo() + fret > Tuning::kMaxFret) {
-                return refuse(caret, Refusal::OffTheNeck);
-            }
-            const Note moved = staff.frettedNoteAt(caret.measure, caret.string, fret);
-            note.pitch = key.spell(moved.pitch.midiNumber());
-            note.position = moved.position;
-        } else {
-            const int midi = note.pitch.midiNumber() + semitones;
-            if (!isMidi(midi)) {
-                return refuse(caret, Refusal::OutOfRange);
-            }
-            note.pitch = key.spell(midi);
-        }
-        changed = true;
+    if (isDrumStaff(staff)) {
+        return unchanged(caret); // its keys are drums, not pitches (ADR-0026)
     }
-    if (!changed) {
-        return unchanged(caret);
-    }
-    return replace(caret, std::move(content), std::string(edit_names::kChangePitch));
+    // A note held on over ties is one: all of it moves.
+    return shiftHeld(song, caret,
+                     heldNotes(song, caret,
+                               [&](const Note& note) {
+                                   return !staff.isFretted() || isOnString(note, caret.string);
+                               }),
+                     semitones, edit_names::kChangePitch);
 }
 
 Entry moveToString(const Song& song, const Caret& at, CaretMove side) {
@@ -667,27 +847,26 @@ Entry deleteAtCaret(const Song& song, const Caret& at) {
     if (onFreeSlot(song, caret)) {
         return unchanged(caret);
     }
-    Measure content = measureAt(song, caret);
-    std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
-    const auto beat = beats.begin() + static_cast<std::ptrdiff_t>(caret.beat);
-    if (beat->isRest()) {
-        beats.erase(beat);
+    if (voiceAt(song, caret).beats[caret.beat].isRest()) {
+        Measure content = measureAt(song, caret);
+        std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
+        beats.erase(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat));
         return replace(caret, std::move(content), std::string(edit_names::kDelete));
     }
     const Staff& staff = song.track(caret.track).staff(caret.staff);
-    const bool drums = isDrumStaff(staff);
-    const bool fretted = staff.isFretted();
-    const auto removed = std::ranges::remove_if(beat->notes, [&](const Note& note) {
-        if (drums) {
-            return drumLaneKey(note) == laneKey(caret.string);
-        }
-        return !fretted || isOnString(note, caret.string);
-    });
-    if (removed.empty()) {
-        return unchanged(caret);
+    return takeNotesOut(
+        song, caret, [&](const Note& note) { return caretReaches(staff, caret.string, note); },
+        edit_names::kDelete);
+}
+
+Entry deleteNote(const Song& song, const Caret& at, std::size_t note) {
+    const Caret caret = clampCaret(song, at);
+    if (onFreeSlot(song, caret) || note >= voiceAt(song, caret).beats[caret.beat].notes.size()) {
+        return missed(caret);
     }
-    beat->notes.erase(removed.begin(), removed.end());
-    return replace(caret, std::move(content), std::string(edit_names::kDelete));
+    const Note* const taken = &voiceAt(song, caret).beats[caret.beat].notes[note];
+    return takeNotesOut(
+        song, caret, [taken](const Note& each) { return &each == taken; }, edit_names::kDeleteNote);
 }
 
 Entry deleteBeat(const Song& song, const Caret& at) {
@@ -695,19 +874,25 @@ Entry deleteBeat(const Song& song, const Caret& at) {
     if (onFreeSlot(song, caret)) {
         return unchanged(caret);
     }
-    Measure content = measureAt(song, caret);
-    std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    EditedMeasures edited(song, caret);
+    std::vector<Beat>& beats = edited.beats(caret.measure);
+    for (std::size_t n = 0; n < beats[caret.beat].notes.size(); ++n) {
+        const TiePlace place{.measure = caret.measure, .beat = caret.beat, .note = n};
+        const std::optional<TiePlace> next = chains.next(place);
+        // Within the measure the notes close up, and a tie from before the beat
+        // reaches the note after it; the measure ends short of the next one.
+        if (next && (next->measure != caret.measure || !chains.previous(place))) {
+            handOnTheAttack(edited, chains, place);
+        }
+    }
     beats.erase(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat));
-    return replace(caret, std::move(content), std::string(edit_names::kDeleteBeat));
+    return std::move(edited).entry(caret, edit_names::kDeleteBeat);
 }
 
 Entry insertRest(const Song& song, const Caret& at, Duration duration) {
-    const Caret caret = clampCaret(song, at);
-    Measure content = measureAt(song, caret);
-    std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
-    beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                 Beat{.duration = duration});
-    return replace(caret, std::move(content), std::string(edit_names::kInsertRest));
+    return insertBeat(song, clampCaret(song, at), Beat{.duration = duration},
+                      edit_names::kInsertRest);
 }
 
 Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bool toggle) {
@@ -723,9 +908,31 @@ Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bo
     if (id != sound.output) {
         hit.drumArticulation = static_cast<std::uint8_t>(id);
     }
-    const auto hitLane = laneOf(hit);
-    if (hitLane < drumPieces().size()) {
-        caret.string = static_cast<int>(hitLane) + 1;
+    if (const int lane = drumLane(hit); lane > 0) {
+        caret.string = lane;
+    }
+    if (!onFreeSlot(song, caret)) {
+        const std::vector<Note>& before = voiceAt(song, caret).beats[caret.beat].notes;
+        const auto sounds = [id](const Note& n) {
+            return drumId(n) == id;
+        };
+        if (std::ranges::any_of(before, sounds)) {
+            return toggle ? takeNotesOut(song, caret, sounds, edit_names::kDelete)
+                          : unchanged(caret);
+        }
+        const auto found = std::ranges::find_if(
+            before, [&](const Note& n) { return drumSound(drumId(n)).piece == sound.piece; });
+        if (found != before.end()) {
+            // Another stroke of the piece, on each note the hit is held over.
+            EditedMeasures edited(song, caret);
+            for (const TiePlace& place :
+                 heldNotes(song, caret, [&](const Note& n) { return &n == &*found; })) {
+                Note& struck = edited.note(place);
+                hit.effects = struck.effects;
+                struck = hit;
+            }
+            return std::move(edited).entry(caret, edit_names::kEnterNote);
+        }
     }
     Measure content = measureAt(song, caret);
     auto& beats = content.voices.at(caret.voice).beats;
@@ -733,27 +940,10 @@ Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bo
         beats.push_back(Beat{.duration = duration});
     }
     auto& notes = beats[caret.beat].notes;
-    auto found = std::ranges::find_if(notes, [&](const Note& n) { return drumId(n) == id; });
-    if (found != notes.end()) {
-        if (!toggle) {
-            return unchanged(caret);
-        }
-        notes.erase(found);
-        return replace(caret, std::move(content), std::string(edit_names::kDelete));
-    }
-    found = std::ranges::find_if(
-        notes, [&](const Note& n) { return drumSound(drumId(n)).piece == sound.piece; });
-
-    if (found != notes.end()) {
-        hit.effects = found->effects;
-        *found = std::move(hit);
-    } else {
-        hit.effects.dynamic = dynamicAt(song, caret);
-        const auto lane = laneOf(hit);
-        const auto below =
-            std::ranges::find_if(notes, [lane](const Note& n) { return laneOf(n) > lane; });
-        notes.insert(below, std::move(hit));
-    }
+    hit.effects.dynamic = dynamicAt(song, caret);
+    const auto below = std::ranges::find_if(
+        notes, [lane = drumLaneOrder(hit)](const Note& n) { return drumLaneOrder(n) > lane; });
+    notes.insert(below, std::move(hit));
     return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
 }
 
@@ -762,16 +952,8 @@ Entry toggleDrum(const Song& song, const Caret& at, Duration duration) {
     if (!isDrumStaff(song.track(caret.track).staff(caret.staff))) {
         return refuse(caret, Refusal::NeedsDrums);
     }
-    const int key = laneKey(caret.string);
-    const auto& beats = voiceAt(song, caret).beats;
-    if (caret.beat < beats.size()) {
-        for (const auto& note : beats[caret.beat].notes) {
-            if (drumLaneKey(note) == key) {
-                return enterDrum(song, caret, duration, drumId(note), true);
-            }
-        }
-    }
-    return enterDrum(song, caret, duration, key, true);
+    const Note* hit = noteAtCaret(song, caret);
+    return enterDrum(song, caret, duration, hit ? drumId(*hit) : drumLaneKeyAt(caret.string), true);
 }
 
 Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
@@ -786,7 +968,7 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
     Measure content = measureAt(song, caret);
     std::vector<Note*> targets;
     for (Note& note : content.voices.at(caret.voice).beats[caret.beat].notes) {
-        if (isEffectTarget(note, staff, caret.string)) {
+        if (caretReaches(staff, caret.string, note)) {
             targets.push_back(&note);
         }
     }
@@ -831,6 +1013,10 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
             fx.tiedFromPrevious = on;
             break;
         case NoteEffect::Legato:
+            if (on && !stringPlayedBefore(staff, caret.voice, caret.measure, caret.beat,
+                                          note->position->string)) {
+                return refuse(caret, Refusal::NoNoteBefore);
+            }
             fx.legatoFromPrevious = on;
             break;
         case NoteEffect::Slide:
@@ -900,7 +1086,7 @@ Entry changeEffects(const Song& song, const Caret& at, std::string name, Change 
     bool found = false;
     bool changed = false;
     for (Note& note : content.voices.at(caret.voice).beats[caret.beat].notes) {
-        if (isEffectTarget(note, staff, caret.string)) {
+        if (caretReaches(staff, caret.string, note)) {
             const NoteEffects before = note.effects;
             change(note);
             found = true;
@@ -942,7 +1128,7 @@ Entry changeEffectsAt(const Song& song, const Caret& at, std::string_view name,
         change(none, beat.effects);
     }
     for (Note& note : beat.notes) {
-        if (isEffectTarget(note, staff, caret.string)) {
+        if (caretReaches(staff, caret.string, note)) {
             const NoteEffects before = note.effects;
             change(note.effects, beat.effects);
             found = true;
@@ -1081,17 +1267,8 @@ BendCurve bendAtCaret(const Song& song, const Caret& at) {
 }
 
 NoteEffects noteEffectsAt(const Song& song, const Caret& at) {
-    const Caret caret = clampCaret(song, at);
-    if (onFreeSlot(song, caret)) {
-        return {};
-    }
-    const Staff& staff = song.track(caret.track).staff(caret.staff);
-    for (const Note& note : voiceAt(song, caret).beats[caret.beat].notes) {
-        if (isEffectTarget(note, staff, caret.string)) {
-            return note.effects;
-        }
-    }
-    return {};
+    const Note* note = noteAtCaret(song, at);
+    return note != nullptr ? note->effects : NoteEffects{};
 }
 
 Entry setSlides(const Song& song, const Caret& at, SlideIn in, SlideOut out) {
@@ -1154,7 +1331,7 @@ Entry setFingering(const Song& song, const Caret& at, std::span<const Finger> fi
     Measure content = measureAt(song, caret);
     std::vector<Note*> targets;
     for (Note& note : content.voices.at(caret.voice).beats[caret.beat].notes) {
-        if (isEffectTarget(note, staff, caret.string)) {
+        if (caretReaches(staff, caret.string, note)) {
             targets.push_back(&note);
         }
     }
@@ -1206,7 +1383,7 @@ Entry setHarmonic(const Song& song, const Caret& at, HarmonicKind kind) {
     };
     if (kind == HarmonicKind::Natural && !onFreeSlot(song, caret)) {
         for (const Note& note : voiceAt(song, caret).beats[caret.beat].notes) {
-            if (isEffectTarget(note, staff, caret.string) &&
+            if (caretReaches(staff, caret.string, note) &&
                 !naturalHarmonicSemitones(fretOf(note))) {
                 return refuse(caret, Refusal::NoNaturalHarmonic);
             }
@@ -1236,15 +1413,8 @@ Entry setBeatEffects(const Song& song, const Caret& at, const BeatEffects& effec
     if (rest) {
         // A rest keeps only what restEffects() does, its other effects as they
         // were.
-        const BeatEffects kept = restEffects(effects);
         changed = beat.effects;
-        changed.hairpin = kept.hairpin;
-        changed.fermata = kept.fermata;
-        changed.slur = kept.slur;
-        changed.ottava = kept.ottava;
-        changed.pedal = kept.pedal;
-        changed.wah = kept.wah;
-        changed.pizzicato = kept.pizzicato;
+        detail::take(changed, effects, detail::kOfPlace);
     }
     if (changed.strum == Strum::None) {
         // How a strum goes means nothing without one.
@@ -1291,7 +1461,7 @@ Entry graceNotes(const Song& song, const Caret& at, int semitones, Duration dura
     Measure content = measureAt(song, caret);
     Beat& beat = content.voices.at(caret.voice).beats[caret.beat];
     const auto target = std::ranges::find_if(
-        beat.notes, [&](const Note& note) { return isEffectTarget(note, staff, caret.string); });
+        beat.notes, [&](const Note& note) { return caretReaches(staff, caret.string, note); });
     if (target == beat.notes.end()) {
         return missed(caret);
     }
@@ -1627,14 +1797,7 @@ Entry setClef(const Song& song, const Caret& at, Clef clef) {
     if (isDrumStaff(staff)) {
         return unchanged(caret);
     }
-    // The staff's octave stays (ADR-0008): a guitar reads the treble clef an
-    // octave down whatever its clef.
-    const bool octave = staff.clef() == Clef::Treble8vb || staff.clef() == Clef::Bass8vb;
-    if (clef == Clef::Treble || clef == Clef::Treble8vb) {
-        clef = octave ? Clef::Treble8vb : Clef::Treble;
-    } else if (clef == Clef::Bass || clef == Clef::Bass8vb) {
-        clef = octave ? Clef::Bass8vb : Clef::Bass;
-    }
+    clef = writtenClef(staff.clef(), clef); // the staff's octave stays (ADR-0008)
     const Clef before = caret.measure == 0 ? staff.clef() : staff.clefAt(caret.measure - 1);
     const std::optional<Clef> wanted = clef == before ? std::nullopt : std::optional(clef);
     Measure content = measureAt(song, caret);
@@ -1925,29 +2088,15 @@ Entry setVoiceDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
 
 namespace {
 
-// The notes the caret's per-note edits reach: those toggleEffect reaches
-// (isEffectTarget()), none on the free slot.
-std::vector<TiePlace> effectTargetNotes(const Song& song, const Caret& caret) {
-    if (onFreeSlot(song, caret)) {
-        return {};
+// `value` for each note the caret is on, for the edits of a group of notes.
+template <typename Value>
+std::vector<std::pair<RollNoteRef, Value>> valuesAtCaret(const Song& song, const Caret& caret,
+                                                         const Value& value) {
+    std::vector<std::pair<RollNoteRef, Value>> values;
+    for (const RollNoteRef& note : notesAtCaret(song, caret)) {
+        values.emplace_back(note, value);
     }
-    const Staff& staff = song.track(caret.track).staff(caret.staff);
-    const std::vector<Note>& notes = voiceAt(song, caret).beats[caret.beat].notes;
-    std::vector<TiePlace> targets;
-    for (std::size_t n = 0; n < notes.size(); ++n) {
-        if (isEffectTarget(notes[n], staff, caret.string)) {
-            targets.push_back({.measure = caret.measure, .beat = caret.beat, .note = n});
-        }
-    }
-    return targets;
-}
-
-// Makes `edit` on the tie chains of the notes the caret is on (ADR-0407).
-Entry editAtCaret(const Song& song, const Caret& at, const detail::NoteEdit& edit) {
-    const Caret caret = clampCaret(song, at);
-    return detail::editChains(song,
-                              {.track = caret.track, .staff = caret.staff, .voice = caret.voice},
-                              effectTargetNotes(song, caret), edit, caret);
+    return values;
 }
 
 } // namespace
@@ -1956,24 +2105,33 @@ Entry setNoteVelocity(const Song& song, const Caret& at, NoteVelocity velocity) 
     if (!velocity.isValid()) {
         throw std::invalid_argument("setNoteVelocity: velocity out of range");
     }
-    return editAtCaret(song, at, velocity);
+    const Caret caret = clampCaret(song, at);
+    Entry entry = setRollNoteVelocities(song, valuesAtCaret(song, caret, velocity));
+    entry.caret = caret;
+    return entry;
 }
 
 Entry setNoteTiming(const Song& song, const Caret& at, NoteTiming timing) {
     if (!timing.isValid()) {
         throw std::invalid_argument("setNoteTiming: timing out of range");
     }
-    return editAtCaret(song, at, timing);
+    const Caret caret = clampCaret(song, at);
+    Entry entry = setRollNoteTimings(song, valuesAtCaret(song, caret, timing));
+    entry.caret = caret;
+    return entry;
 }
 
 NoteTiming noteTimingAt(const Song& song, const Caret& at) {
     const Caret caret = clampCaret(song, at);
-    const std::vector<TiePlace> targets = effectTargetNotes(song, caret);
-    if (targets.empty()) {
+    const std::vector<RollNoteRef> notes = notesAtCaret(song, caret);
+    if (notes.empty()) {
         return {};
     }
+    const RollNoteRef& first = notes.front();
     const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
-    return chains.noteAt(chains.head(targets.front()))->effects.timing;
+    return chains
+        .noteAt(chains.head({.measure = first.measure, .beat = first.beat, .note = first.note}))
+        ->effects.timing;
 }
 
 bool hasEffectAtCaret(const Song& song, const Caret& at, NoteEffect effect) {
@@ -1984,7 +2142,7 @@ bool hasEffectAtCaret(const Song& song, const Caret& at, NoteEffect effect) {
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     bool any = false;
     for (const Note& note : voiceAt(song, caret).beats[caret.beat].notes) {
-        if (isEffectTarget(note, staff, caret.string)) {
+        if (caretReaches(staff, caret.string, note)) {
             if (!hasEffect(note.effects, effect)) {
                 return false;
             }
@@ -2025,6 +2183,13 @@ Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice, std::s
     Measure content = measureAt(song, caret);
     if (content.voices[fromVoice].isEmpty()) {
         return unchanged(caret);
+    }
+    // A chord name, a text or a fermata on a rest is written there too.
+    const auto bareRest = [](const Beat& beat) {
+        return beat == Beat{.duration = beat.duration};
+    };
+    if (!std::ranges::all_of(content.voices[toVoice].beats, bareRest)) {
+        return refuse(caret, Refusal::VoiceTaken);
     }
     content.voices[toVoice] = std::move(content.voices[fromVoice]);
     content.voices[fromVoice].beats.clear();

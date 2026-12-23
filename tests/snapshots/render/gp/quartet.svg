@@ -104,9 +104,9 @@
 <text class="repeat" x="44.864" y="53.126" stroke="none">&#xE044;</text>
 <text class="repeat" x="44.864" y="56.126" stroke="none">&#xE044;</text>
 <text class="clef" x="16.508" y="63.876" stroke="none">&#xE050;</text>
-<text class="keySignature" x="20.092" y="62.876" stroke="none">&#xE260;</text>
-<text class="timeSignature" x="21.896" y="61.876" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="21.896" y="63.876" stroke="none">&#xE084;</text>
+<text class="keySignature" x="20.164" y="62.876" stroke="none">&#xE260;</text>
+<text class="timeSignature" x="21.968" y="61.876" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="21.968" y="63.876" stroke="none">&#xE084;</text>
 <text class="repeat" x="25.968" y="62.376" stroke="none">&#xE044;</text>
 <text class="repeat" x="25.968" y="63.376" stroke="none">&#xE044;</text>
 <text class="notehead" x="28.946" y="63.876" stroke="none">&#xE0A3;</text>
@@ -119,8 +119,8 @@
 <text class="articulation" x="47.85" y="61.58" stroke="none">&#xE4A0;</text>
 <text class="dynamic" x="28.28" y="68.784" stroke="none">&#xE522;</text>
 <text class="clef" x="16.508" y="76.392" stroke="none">&#xE069;</text>
-<text class="timeSignature" x="18.936" y="75.392" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="18.936" y="77.392" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="21.968" y="75.392" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="21.968" y="77.392" stroke="none">&#xE084;</text>
 <text class="repeat" x="25.968" y="75.892" stroke="none">&#xE044;</text>
 <text class="repeat" x="25.968" y="76.892" stroke="none">&#xE044;</text>
 <text class="notehead" x="28.946" y="73.892" stroke="none">&#xE0A9;</text>
@@ -136,9 +136,9 @@
 <text class="notehead" x="47.684" y="73.392" stroke="none">&#xE0A7;</text>
 <text class="dynamic" x="28.28" y="81.192" stroke="none">&#xE522;</text>
 <text class="clef" x="16.508" y="93.24" stroke="none">&#xE050;</text>
-<text class="keySignature" x="20.092" y="92.24" stroke="none">&#xE260;</text>
-<text class="timeSignature" x="21.896" y="91.24" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="21.896" y="93.24" stroke="none">&#xE084;</text>
+<text class="keySignature" x="20.164" y="92.24" stroke="none">&#xE260;</text>
+<text class="timeSignature" x="21.968" y="91.24" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="21.968" y="93.24" stroke="none">&#xE084;</text>
 <text class="repeat" x="25.968" y="91.74" stroke="none">&#xE044;</text>
 <text class="repeat" x="25.968" y="92.74" stroke="none">&#xE044;</text>
 <text class="notehead" x="28.946" y="92.74" stroke="none">&#xE0A4;</text>

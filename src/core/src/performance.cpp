@@ -4,12 +4,14 @@
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
+#include <ghostnote/core/tuplet_group.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -35,6 +37,76 @@ struct Strike {
     Fraction start{};
     int velocity = 0;
 };
+
+// From where to where in its measure a group of tuplet beats goes.
+struct TupletSpan {
+    Fraction start{};
+    Fraction end{};
+
+    [[nodiscard]] bool holds(const Fraction& at) const { return start < at && at < end; }
+};
+
+// Gives `each` the tuplet groups of a voice in order (TupletGroupCloser), until
+// it answers false; one left open by another tuplet, a plain beat or the end
+// of the voice ends there.
+template <typename Each>
+void forEachTuplet(const Voice& voice, Each each) {
+    TupletGroupCloser closer;
+    Tuplet open;
+    Fraction start; // of the open group
+    Fraction at;
+    const auto endSpan = [&] {
+        const TupletSpan span{.start = start, .end = at};
+        start = at;
+        return open.isNone() || !(span.start < span.end) || each(span);
+    };
+    for (const Beat& beat : voice.beats) {
+        if (const Tuplet tuplet = beat.duration.tuplet(); tuplet != open) {
+            if (!endSpan()) {
+                return;
+            }
+            closer.reset();
+            open = tuplet;
+        }
+        at += beat.duration.length();
+        if (open.isNone()) {
+            start = at;
+        } else if (closer.add(beat.duration) && !endSpan()) {
+            return;
+        }
+    }
+    (void)endSpan();
+}
+
+// The tuplet groups of a voice in order.
+std::vector<TupletSpan> tupletSpans(const Voice& voice) {
+    std::vector<TupletSpan> spans;
+    forEachTuplet(voice, [&spans](const TupletSpan& span) {
+        spans.push_back(span);
+        return true;
+    });
+    return spans;
+}
+
+// Where `offset` into a measure `length` long is played under `feel`: evenly
+// along the tuplet `held` that holds it, if one does.
+Fraction playedIn(const TupletSpan* held, TripletFeel feel, const Fraction& offset,
+                  const Fraction& length) {
+    if (held == nullptr) {
+        return swung(feel, offset, length);
+    }
+    const Fraction from = swung(feel, held->start, length);
+    const Fraction to = swung(feel, held->end, length);
+    return from + (offset - held->start) / (held->end - held->start) * (to - from);
+}
+
+// The same in a voice whose tuplets are `tuplets`.
+Fraction playedAmong(std::span<const TupletSpan> tuplets, TripletFeel feel, const Fraction& offset,
+                     const Fraction& length) {
+    const auto held = std::ranges::find_if(
+        tuplets, [&offset](const TupletSpan& span) { return span.holds(offset); });
+    return playedIn(held == tuplets.end() ? nullptr : &*held, feel, offset, length);
+}
 
 // A note of the previous beat that a tie can continue.
 struct OpenNote {
@@ -101,13 +173,14 @@ Fraction addGraces(const Beat& beat, const SoundingNote& at, const Fraction& pre
 }
 
 // Appends the notes of one voice of one staff, joining ties, and the spans of
-// its hairpins.
+// its hairpins; in start order, whatever a measure holds past its end.
 void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t t, std::size_t s,
               std::size_t v, std::vector<SoundingNote>& out, std::vector<HairpinSpan>& spans) {
     const Staff& staff = song.track(t).staff(s);
     std::vector<OpenNote> open;
     std::vector<OpenNote> next;
     Fraction position;
+    bool overruns = false; // a measure holds notes past the start of a later one
     for (std::size_t m = 0; m < staff.measureCount(); ++m) {
         // A measure repeat sounds the music of the measure it repeats. A tie
         // reaches back over the barline only after a voice that fills its
@@ -121,6 +194,7 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
         if (!open.empty() && position != starts[m]) {
             open.clear();
         }
+        overruns = overruns || position > starts[m];
         position = starts[m];
         // Of the beat before in the measure, 0 for none: grace notes borrow no
         // time from the measure before, which repeats and jumps do not always
@@ -189,6 +263,9 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
             position += length;
             previousLength = length;
         }
+    }
+    if (overruns) {
+        std::ranges::stable_sort(out, std::less<>{}, &SoundingNote::start);
     }
 }
 
@@ -322,9 +399,119 @@ const Note& noteOf(const Song& song, const SoundingNote& sounding) {
     return notes.at(sounding.note);
 }
 
+EndMarks endMarksOf(const Song& song, const SoundingNote& sounding) {
+    if (sounding.grace != 0) {
+        return {.slideOut = noteOf(song, sounding).effects.slideOut};
+    }
+    const Staff& staff = song.track(sounding.track).staff(sounding.staff);
+    const TieChains chains(song, staff, sounding.voice, TieReading::Sounding);
+    EndMarks marks;
+    for (std::optional<TiePlace> at =
+             TiePlace{.measure = sounding.measure, .beat = sounding.beat, .note = sounding.note};
+         at; at = chains.next(*at)) {
+        const Note* note = chains.noteAt(*at);
+        if (note == nullptr) {
+            break;
+        }
+        if (note->effects.slideOut != SlideOut::None) {
+            marks.slideOut = note->effects.slideOut;
+        }
+        const Measure& measure = staff.measure(repeatSource(song, staff, at->measure));
+        if (const Breath breath = measure.voices[sounding.voice].beats[at->beat].effects.breath;
+            breath != Breath::None) {
+            marks.breath = breath;
+        }
+    }
+    return marks;
+}
+
 Fraction playedOffset(const Song& song, std::size_t measure, const Fraction& offset) {
     const MeasureHeader& header = song.measureHeader(measure);
     return swung(header.tripletFeel, offset, header.timeSignature.measureLength());
+}
+
+Fraction playedOffset(const Song& song, const SoundingNote& note, std::size_t measure,
+                      const Fraction& offset) {
+    const MeasureHeader& header = song.measureHeader(measure);
+    if (header.tripletFeel == TripletFeel::None) {
+        return offset;
+    }
+    const Fraction length = header.timeSignature.measureLength();
+    const Staff& staff = song.track(note.track).staff(note.staff);
+    const Voice& voice = staff.measure(repeatSource(song, staff, measure)).voices.at(note.voice);
+    // Asked twice for every note of a swung song, so nothing is listed: most
+    // voices have no tuplet, and the others are read as far as the place.
+    std::optional<TupletSpan> held;
+    if (std::ranges::any_of(voice.beats,
+                            [](const Beat& beat) { return !beat.duration.tuplet().isNone(); })) {
+        forEachTuplet(voice, [&held, &offset](const TupletSpan& span) {
+            if (span.holds(offset)) {
+                held = span;
+            }
+            return span.end < offset;
+        });
+    }
+    return playedIn(held ? &*held : nullptr, header.tripletFeel, offset, length);
+}
+
+std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure) {
+    const MeasureHeader& header = song.measureHeader(measure);
+    std::vector<PlayedPlace> places;
+    if (header.tripletFeel == TripletFeel::None) {
+        return places;
+    }
+    const Fraction length = header.timeSignature.measureLength();
+    std::vector<TupletSpan> tuplets; // of every voice
+    // One voice of each rhythm: most of a measure's share a few, and those
+    // written alike are played alike.
+    std::vector<const Voice*> rhythms;
+    const auto isNew = [&rhythms](const Voice& voice) {
+        return !voice.beats.empty() && std::ranges::none_of(rhythms, [&voice](const Voice* read) {
+            return std::ranges::equal(voice.beats, read->beats, {}, &Beat::duration,
+                                      &Beat::duration);
+        });
+    };
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const Track& track = song.track(t);
+        for (std::size_t s = 0; s < track.staffCount(); ++s) {
+            const Staff& staff = track.staff(s);
+            for (const Voice& voice : staff.measure(repeatSource(song, staff, measure)).voices) {
+                if (!isNew(voice)) {
+                    continue;
+                }
+                rhythms.push_back(&voice);
+                const std::vector<TupletSpan> own = tupletSpans(voice);
+                Fraction at;
+                for (const Beat& beat : voice.beats) {
+                    if (at >= length) {
+                        break;
+                    }
+                    places.push_back(
+                        {.written = at.toDouble(),
+                         .played = playedAmong(own, header.tripletFeel, at, length).toDouble()});
+                    at += beat.duration.length();
+                }
+                tuplets.insert(tuplets.end(), own.begin(), own.end());
+            }
+        }
+    }
+    // The feels' pairs turn at multiples of a sixteenth; inside a tuplet only
+    // what a voice writes there counts.
+    constexpr Fraction kTurn(1, 16);
+    for (Fraction at; at < length; at += kTurn) {
+        if (std::ranges::none_of(tuplets,
+                                 [&at](const TupletSpan& span) { return span.holds(at); })) {
+            places.push_back({.written = at.toDouble(),
+                              .played = swung(header.tripletFeel, at, length).toDouble()});
+        }
+    }
+    places.push_back({.written = length.toDouble(), .played = length.toDouble()});
+    std::ranges::sort(places, std::less<>{}, &PlayedPlace::written);
+    for (std::size_t i = places.size() - 1; i-- > 0;) {
+        places[i].played = std::min(places[i].played, places[i + 1].played);
+    }
+    places.erase(std::ranges::unique(places, {}, &PlayedPlace::written).begin(), places.end());
+    return places;
 }
 
 void applyTripletFeel(const Song& song, std::span<SoundingNote> notes) {
@@ -339,18 +526,18 @@ void applyTripletFeel(const Song& song, std::span<SoundingNote> notes) {
     if (!swings) {
         return;
     }
-    // Where `at` is played, in its measure from `from` on; an end on a
-    // measure's barline stays there.
-    const auto played = [&](const Fraction& at, std::size_t from) {
-        std::size_t m = std::min(from, count - 1);
+    // Where `at` is played in the voice of `note`, in its measure or after it;
+    // an end on a measure's barline stays there.
+    const auto played = [&](const SoundingNote& note, const Fraction& at) {
+        std::size_t m = std::min(note.measure, count - 1);
         while (m + 1 < count && at > starts[m + 1]) {
             ++m;
         }
-        return starts[m] + playedOffset(song, m, at - starts[m]);
+        return starts[m] + playedOffset(song, note, m, at - starts[m]);
     };
     for (SoundingNote& note : notes) {
-        const Fraction start = played(note.start, note.measure);
-        note.length = played(note.start + note.length, note.measure) - start;
+        const Fraction start = played(note, note.start);
+        note.length = played(note, note.start + note.length) - start;
         note.start = start;
     }
 }

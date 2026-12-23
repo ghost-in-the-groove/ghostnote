@@ -13,6 +13,7 @@
 #include "phrase.hpp"
 #include "rig_timings.hpp"
 #include "score_document.hpp"
+#include "stoppable_lane.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -26,15 +27,20 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace ghostnote::audio {
+class BankLoader;
+struct GpResolution;
 class Player;
 class PreparedSong;
 class RecordingStream;
@@ -47,6 +53,14 @@ class Sequence;
 
 namespace ghostnote::app {
 class RecordingController;
+
+/// What a sound file gives: the bank to play through, and the sampled
+/// instrument in it; none for a SoundFont.
+template <typename Bank>
+struct OpenedSound {
+    std::shared_ptr<const Bank> bank{};
+    std::weak_ptr<const ghostnote::audio::SfzBank> sampled{};
+};
 } // namespace ghostnote::app
 
 /// QML bridge to the system audio device: the transport that plays the open
@@ -200,6 +214,10 @@ public:
     /// the next start when rememberSound is on.
     Q_INVOKABLE void setOutputDevice(const QString& type, const QString& name);
 
+    /// The memory the samples of the instruments take, played or kept for the
+    /// songs open in other tabs.
+    [[nodiscard]] std::size_t sampleBytes() const;
+
     /// Plays the score, or pauses it. The first time, the device opens first,
     /// on a worker, and playback starts once it has. The song's sounds are
     /// made on a worker too, the first time and for another song: playback
@@ -283,7 +301,7 @@ public:
     /// guitars play through once chosen; empty when there is none.
     [[nodiscard]] QString includedGuitarSfz() const { return includedGuitarSfz_; }
     /// True while a SoundFont or an SFZ instrument opens.
-    [[nodiscard]] bool loadingSoundFont() const { return loading_ > 0; }
+    [[nodiscard]] bool loadingSoundFont() const { return loading_; }
     /// Opens the SoundFont at `file` (a path or a file URL) on a worker; once
     /// it has, the tracks play through it. A file that does not open leaves
     /// the sound as it was and says why in errorMessage().
@@ -291,6 +309,10 @@ public:
     [[nodiscard]] QString gpReport() const { return gpReport_; }
     void setAutoGp(bool enabled);
     Q_INVOKABLE void refreshGpSounds();
+    /// Looks for the automatic sounds in `folders` alone, not in the system's
+    /// and the player's, with `memory` bytes for all sampled instruments in
+    /// place of audio::kSampleMemory: for banks a test makes, before any opens.
+    void setGpLibrary(std::vector<std::filesystem::path> folders, std::size_t memory);
     Q_INVOKABLE void setSoundFont(const QString& file);
     /// Opens the SFZ instrument at `file` (a path or a file URL) and its
     /// samples on a worker for the tracks of `tracks`, "guitars" or "basses";
@@ -309,12 +331,18 @@ public:
     /// chosen or the file chosen is gone. The output device chosen last time
     /// is chosen again; it opens on the first play.
     Q_INVOKABLE void restoreSound();
+    /// The bank the tracks play through, never null: which sound plays an
+    /// instrument, and why, is its to answer (SoundBank::choose()).
+    [[nodiscard]] std::shared_ptr<const ghostnote::audio::SoundBank> soundBank() const;
     /// The sound track `track` of the open song plays with: the timbre's
-    /// name, the SoundFont preset's or the SFZ instrument's.
+    /// name, the SoundFont preset's or the SFZ instrument's, with its drive's
+    /// but on a track with a rig.
     Q_INVOKABLE [[nodiscard]] QString trackSound(int track) const;
     /// Exports the open song as audio into `file` through the sound its
     /// tracks play with now (ScoreDocument::exportAudio()): the SoundFont or
-    /// the SFZ instruments chosen, or the built-in synthesizer.
+    /// the SFZ instruments chosen, the automatic sounds, or the built-in
+    /// synthesizer. While the automatic ones are being read, the export waits
+    /// for them, under way already.
     Q_INVOKABLE void exportAudio(const QUrl& file);
     /// The format an audio export in one click writes, as the CLI names it:
     /// wav16, wav24, wav32f, flac16, flac24, mp3 or ogg; the one
@@ -563,19 +591,33 @@ private:
     // instrument, with the file it came from.
     template <typename Bank>
     struct SoundPart {
-        std::shared_ptr<const Bank> bank; // null for none
-        QString file;
-        int request = 0; // the last file asked for wins
+        using Opened = std::expected<ghostnote::app::OpenedSound<Bank>, std::string>;
+
+        std::shared_ptr<const Bank> bank{};                       // null for none
+        std::weak_ptr<const ghostnote::audio::SfzBank> sampled{}; // OpenedSound::sampled
+        QString file{};
+        ghostnote::app::StoppableLane<Opened> opening; // the last file asked for wins
+
+        explicit SoundPart(AudioController* owner)
+            : opening(owner, [owner] { owner->tellLoading(); }) {}
     };
     using SfzPart = SoundPart<ghostnote::audio::SfzBank>;
     SfzPart* sfzPart(const QString& tracks);
-    void setLoading(int change);
+    void tellLoading();
+    template <typename Bank>
+    void openSoundPart(SoundPart<Bank>& part, const QString& file);
     template <typename Bank>
     void useSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     template <typename Bank>
     void setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
+    [[nodiscard]] std::shared_ptr<const ghostnote::audio::SoundBank> chosenBank() const;
+    using GpResolver = std::function<ghostnote::audio::GpResolution(
+        const ghostnote::core::Song&, const std::shared_ptr<const std::atomic<bool>>&)>;
+    [[nodiscard]] GpResolver gpResolver() const;
+    void keepGpSounds(const ghostnote::audio::GpResolution& result);
+    void retryGpSounds();
     void useSoundBank();
     void recordingAttachmentChanged();
     void recordingSyncPointsChanged();
@@ -584,6 +626,7 @@ private:
     void attachRecordingToPlayer(ghostnote::audio::Player* target);
     [[nodiscard]] ghostnote::audio::RecordingSyncMap buildRecordingSyncMap() const;
     void applyRecordingExportChoice(ghostnote::audio::ExportRequest& request) const;
+    void startExport(const QUrl& file, ghostnote::audio::ExportRequest request);
 
     QPointer<ghostnote::app::ScoreDocument> document_;
     QPointer<ghostnote::app::RecordingController> recordingController_;
@@ -683,17 +726,30 @@ private:
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::TrainerSession::MadePass>>
         nextPassLane_{this};
     std::shared_ptr<const ghostnote::audio::SoundBank> bank_; // null for the built-in synthesizer
-    SoundPart<ghostnote::audio::SoundBank> soundFont_;
-    SfzPart guitars_;
-    SfzPart basses_;
+    /// Reads the instruments of the parts and of the Guitar Pro sounds, one
+    /// that several play once (ADR-0481).
+    std::shared_ptr<ghostnote::audio::BankLoader> loader_;
+    SoundPart<ghostnote::audio::SoundBank> soundFont_{this};
+    SfzPart guitars_{this};
+    SfzPart basses_{this};
     QString includedSoundFont_;
     QString includedGuitarSfz_;
-    int loading_ = 0; // SoundFonts and SFZ instruments opening
+    bool loading_ = false; // a sound of the parts, or of Guitar Pro, opening
     bool autoGp_ = false;
-    bool gpLoading_ = false;
-    bool gpPending_ = false;
+    ghostnote::app::StoppableLane<std::shared_ptr<const ghostnote::audio::GpResolution>> gpLane_{
+        this, [this] { tellLoading(); }};
     QString gpReport_;
     std::shared_ptr<const ghostnote::audio::SoundBank> gpBank_;
+    /// What was in memory when one of the song's sounds did not fit beside it
+    /// (GpResolution::crowdedBy): the song before's, still played or being let
+    /// go. They are read again once any of it is gone.
+    std::vector<std::weak_ptr<const void>> gpCrowdedBy_;
+    std::optional<std::vector<std::filesystem::path>> gpFolders_; // setGpLibrary()'s
+    /// The songs open whose Guitar Pro sounds the loader keeps, so that going
+    /// back to one decodes nothing. Theirs go when the song is closed, which
+    /// `gpKeeper_` hears of whichever song plays.
+    std::vector<const QObject*> gpKeptFor_;
+    QObject gpKeeper_;
     bool rememberSound_ = false;
     QString audioFormat_ = QStringLiteral("wav16");
     QString errorMessage_;

@@ -4,10 +4,11 @@
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/validation.hpp>
 
+#include "beat_parts.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <iterator>
 #include <optional>
 #include <vector>
 
@@ -68,57 +69,21 @@ bool splits(const Beat& beat) {
            });
 }
 
-// A later part of `beat`: its notes tied on, with what spans beats.
-Beat continuationOf(const Beat& beat) {
-    const BeatEffects& fx = beat.effects;
-    Beat part;
-    part.effects.tremoloPicking = fx.tremoloPicking;
-    part.effects.hairpin = fx.hairpin;
-    part.effects.slur = fx.slur;
-    part.effects.ottava = fx.ottava;
-    part.effects.pedal = fx.pedal == Pedal::None ? Pedal::None : Pedal::Down;
-    part.notes.reserve(beat.notes.size());
-    for (const Note& note : beat.notes) {
-        const NoteEffects& from = note.effects;
-        NoteEffects tied;
-        tied.harmonic = from.harmonic;
-        tied.trill = from.trill;
-        tied.tiedFromPrevious = true;
-        tied.vibrato = from.vibrato;
-        tied.palmMute = from.palmMute;
-        tied.deadNote = from.deadNote;
-        tied.ghost = from.ghost;
-        tied.letRing = from.letRing;
-        tied.dynamic = from.dynamic;
-        tied.velocity = from.velocity;
-        part.notes.push_back(Note{.pitch = note.pitch, .position = note.position, .effects = tied});
-    }
-    return part;
-}
-
 // Splits beat `index`, `offset` after its start.
 std::optional<BeatSplit> splitBeat(Voice& voice, std::size_t index, const Fraction& offset) {
-    Beat& beat = voice.beats[index];
+    const Beat& beat = voice.beats[index];
     if (!splits(beat)) {
         return std::nullopt;
     }
-    const std::vector<Duration> head = splitIntoPlainDurations(offset);
+    std::vector<Duration> parts = splitIntoPlainDurations(offset);
     const std::vector<Duration> tail = splitIntoPlainDurations(beat.duration.length() - offset);
-    if (head.empty() || tail.empty()) {
+    if (parts.empty() || tail.empty()) {
         return std::nullopt;
     }
-    const Beat continuation = continuationOf(beat);
-    std::vector<Beat> later;
-    later.reserve(head.size() + tail.size() - 1);
-    for (std::size_t p = 1; p < head.size() + tail.size(); ++p) {
-        Beat& part = later.emplace_back(continuation);
-        part.duration = p < head.size() ? head[p] : tail[p - head.size()];
-    }
-    beat.duration = head.front();
-    voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(index) + 1,
-                       std::make_move_iterator(later.begin()),
-                       std::make_move_iterator(later.end()));
-    return BeatSplit{.first = index, .at = index + head.size(), .added = later.size()};
+    const std::size_t at = index + parts.size();
+    parts.insert(parts.end(), tail.begin(), tail.end());
+    detail::cutBeat(voice, index, parts);
+    return BeatSplit{.first = index, .at = at, .added = parts.size() - 1};
 }
 
 // Dotted values that last a whole number of compound beats (6/8: 2., 4.).

@@ -121,6 +121,23 @@
     </message>
 </context>
 <context>
+    <name>PercussionMixer</name>
+    <message numerus="yes">
+        <source>%n hit(s)</source>
+        <translation>
+            <numerusform>%n hit</numerusform>
+            <numerusform>%n hits</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n measure</numerusform>
+            <numerusform>%n measures</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>PreferencesDialog</name>
     <message numerus="yes">
         <source>%1 · %n update(s) on main</source>
@@ -173,6 +190,23 @@
 </context>
 <context>
     <name>SongPane</name>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n measure</numerusform>
+            <numerusform>%n measures</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>SongTemplateDialog</name>
+    <message numerus="yes">
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n track</numerusform>
+            <numerusform>%n tracks</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%n measure(s)</source>
         <translation>
@@ -236,6 +270,13 @@
         <translation>
             <numerusform>%n point</numerusform>
             <numerusform>%n points</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Go to measure %1 · Played %n time(s)</source>
+        <translation>
+            <numerusform>Go to measure %1 · Played %n time</numerusform>
+            <numerusform>Go to measure %1 · Played %n times</numerusform>
         </translation>
     </message>
 </context>
@@ -331,6 +372,13 @@
         <translation>
             <numerusform>This instrument has %n string, not %1.</numerusform>
             <numerusform>This instrument has %n strings, not %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A song holds at most %n track(s).</source>
+        <translation>
+            <numerusform>A song holds at most %n track.</numerusform>
+            <numerusform>A song holds at most %n tracks.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

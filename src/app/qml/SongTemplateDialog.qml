@@ -9,6 +9,8 @@ AppDialog {
     id: root
 
     property SongTemplateChooser chooser: defaultChooser
+    /// Whether personal templates are read from and kept in the user's folder.
+    property bool remember: true
     property string mode: "choose"
     property bool renaming: false
     property bool confirmingDelete: false
@@ -110,11 +112,24 @@ AppDialog {
             if (savedId && savedId.length > 0)
                 root.chooser.selectedTemplateId = savedId;
             root.mode = "choose";
+            // Shown in the list, once the list is laid out again.
+            const row = root.chooser.templates.findIndex(item => item.id === savedId);
+            if (row >= 0)
+                Qt.callLater(root.selectIndex, row);
             return true;
         }
         if (!confirmOverwrite && root.chooser.pendingReplaceId.length > 0)
             root.confirmingSaveOverwrite = true;
         return false;
+    }
+
+    function nameSaveButton() {
+        const button = root.standardButton(Dialog.Apply);
+        if (!button)
+            return;
+        button.objectName = "saveTemplateButton";
+        button.text = qsTr("Save template");
+        button.enabled = Qt.binding(() => root.chooser.hasSourceSong);
     }
 
     function selectIndex(targetIndex) {
@@ -134,16 +149,21 @@ AppDialog {
 
     objectName: "songTemplateDialog"
     title: root.mode === "save" ? qsTr("Save song as template") : qsTr("Song templates")
-    standardButtons: root.mode === "save" ? Dialog.Cancel : (Dialog.Ok | Dialog.Cancel)
+    // Saving has Apply, which leaves the dialog open: it may have to ask before
+    // it replaces a template.
+    standardButtons: root.mode === "save" ? (Dialog.Apply | Dialog.Cancel) : (Dialog.Ok | Dialog.Cancel)
+    onStandardButtonsChanged: root.nameSaveButton()
+    onApplied: root.attemptSaveFromSong(false)
     width: Math.min(820, parent ? parent.width - 48 : 820)
     height: Math.min(620, parent ? parent.height - 48 : 620)
 
     SongTemplateChooser {
         id: defaultChooser
-        remember: true
+        remember: root.remember
     }
 
     onAboutToShow: {
+        root.nameSaveButton();
         root.renaming = false;
         root.confirmingDelete = false;
         root.confirmingReplace = false;
@@ -156,6 +176,16 @@ AppDialog {
         saveNameField.text = "";
         saveDescriptionField.text = "";
         root.chooser.clearFeedback();
+    }
+
+    // The keys go to what the dialog asks for: the list of templates, where
+    // the arrows choose one, or the name to save the song under.
+    onOpened: {
+        if (root.mode === "save" && root.chooser.hasSourceSong)
+            saveNameField.forceActiveFocus();
+        else
+            root.selectIndex(root.chooser.templates.findIndex(
+                item => item.id === root.chooser.selectedTemplateId));
     }
 
     onAccepted: {
@@ -221,10 +251,7 @@ AppDialog {
                         required property var modelData
 
                         Layout.fillWidth: true
-                        text: qsTr("%1 (%2): %3")
-                                  .arg(modelData.fileName)
-                                  .arg(modelData.kind)
-                                  .arg(modelData.message)
+                        text: qsTr("%1: %2").arg(modelData.fileName).arg(modelData.message)
                         font.pixelSize: Theme.fontCaption
                         color: Theme.ink
                         wrapMode: Text.Wrap
@@ -258,6 +285,14 @@ AppDialog {
                 clip: true
                 spacing: 4
                 model: root.chooser.templates
+                // A list made again, as a template is copied or renamed, starts
+                // over at its first row: the keys stay on the one chosen.
+                onModelChanged: {
+                    const chosen = root.chooser.templates.findIndex(
+                        item => item.id === root.chooser.selectedTemplateId);
+                    if (chosen >= 0)
+                        currentIndex = chosen;
+                }
 
                 ScrollBar.vertical: Scroll {}
 
@@ -357,10 +392,9 @@ AppDialog {
 
                         PlainLabel {
                             Layout.fillWidth: true
-                            text: qsTr("%1 tracks · %2 measures · %3")
-                                      .arg(row.modelData.trackCount)
-                                      .arg(row.modelData.measureCount)
-                                      .arg(row.modelData.timeSignature)
+                            text: [qsTr("%n track(s)", "", row.modelData.trackCount),
+                                   qsTr("%n measure(s)", "", row.modelData.measureCount),
+                                   row.modelData.timeSignature].join(" · ")
                             elide: Text.ElideRight
                             font.pixelSize: Theme.fontCaption
                             color: Theme.inkSoft
@@ -377,11 +411,47 @@ AppDialog {
 
             // Right column: preview and personal template management actions.
             Flickable {
+                id: details
+
+                objectName: "songTemplateDetails"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentWidth: width
                 contentHeight: detailsColumn.implicitHeight
                 clip: true
+
+                // The row that appeared last, kept in view until the player
+                // scrolls: its words wrap, and it grows, after it has shown.
+                property Item appeared: null
+
+                function reveal(row: Item) {
+                    appeared = row;
+                    showAppeared();
+                }
+
+                function showAppeared() {
+                    const row = appeared;
+                    if (!row || !row.visible)
+                        return;
+                    detailsColumn.ensurePolished();
+                    const lowest = Math.max(0, contentHeight - height);
+                    contentY = Math.min(lowest, row.y, Math.max(contentY, row.y + row.height - height));
+                }
+
+                onContentHeightChanged: Qt.callLater(showAppeared)
+                onHeightChanged: Qt.callLater(showAppeared)
+                onMovementStarted: appeared = null
+
+                Connections {
+                    target: details.appeared
+
+                    function onYChanged() {
+                        Qt.callLater(details.showAppeared);
+                    }
+                    function onHeightChanged() {
+                        Qt.callLater(details.showAppeared);
+                    }
+                }
 
                 ScrollBar.vertical: Scroll {}
 
@@ -432,7 +502,7 @@ AppDialog {
                                 Layout.fillWidth: true
                                 text: [root.summary.keySignature, root.summary.timeSignature,
                                        qsTr("%1 BPM").arg(root.summary.tempoBpm),
-                                       qsTr("%1 measures").arg(templatePreview.measures)].join("  ·  ")
+                                       qsTr("%n measure(s)", "", templatePreview.measures)].join("  ·  ")
                                 color: Theme.accentInk
                                 font.pixelSize: Theme.fontBody
                                 font.weight: Font.DemiBold
@@ -589,6 +659,7 @@ AppDialog {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: root.isPersonal && root.renaming
+                        onVisibleChanged: if (visible) Qt.callLater(details.reveal, this)
                         spacing: 8
 
                         Field {
@@ -625,6 +696,7 @@ AppDialog {
                     Rectangle {
                         Layout.fillWidth: true
                         visible: root.isPersonal && root.chooser.hasSourceSong && root.confirmingReplace
+                        onVisibleChanged: if (visible) Qt.callLater(details.reveal, this)
                         implicitHeight: replaceConfirmColumn.implicitHeight + 16
                         radius: Theme.radiusSmall
                         color: Theme.dangerSurface
@@ -744,7 +816,9 @@ AppDialog {
                     // Destructive delete confirmation.
                     Rectangle {
                         Layout.fillWidth: true
+                        objectName: "templateRemoveConfirmation"
                         visible: root.isPersonal && root.confirmingDelete
+                        onVisibleChanged: if (visible) Qt.callLater(details.reveal, this)
                         implicitHeight: deleteConfirmColumn.implicitHeight + 16
                         radius: Theme.radiusSmall
                         color: Theme.dangerSurface
@@ -793,12 +867,23 @@ AppDialog {
 
         // Save-as-template mode: IT-10 choices, name, live preview and overwrite confirmation.
         Flickable {
+            id: saveView
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.mode === "save"
             contentWidth: width
             contentHeight: saveColumn.implicitHeight
             clip: true
+
+            // The question of replacing a template comes below the rest, and
+            // the button that asks it is not in this page: bring it into view.
+            function showQuestion() {
+                if (root.confirmingSaveOverwrite)
+                    contentY = Math.max(0, contentHeight - height);
+            }
+
+            onContentHeightChanged: Qt.callLater(showQuestion)
 
             ScrollBar.vertical: Scroll {}
 
@@ -1016,18 +1101,6 @@ AppDialog {
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        TextButton {
-                            objectName: "saveTemplateButton"
-                            kind: "main"
-                            text: qsTr("Save template")
-                            onClicked: root.attemptSaveFromSong(false)
                         }
                     }
 

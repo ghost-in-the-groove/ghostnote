@@ -162,10 +162,10 @@ std::size_t checkAgainstPlayback(const Song& song, const char* what) {
         for (const auto& event : sequence.trackEvents(t)) {
             if (event.kind == EventKind::NoteOn || event.kind == EventKind::NoteOff) {
                 const bool on = event.kind == EventKind::NoteOn;
-                played[{on, event.key}].push_back({.on = on,
-                                                   .key = event.key,
-                                                   .velocity = on ? event.velocity : 0,
-                                                   .seconds = event.time});
+                played[{on, event.note.key}].push_back({.on = on,
+                                                        .key = event.note.key,
+                                                        .velocity = on ? event.note.velocity : 0,
+                                                        .seconds = event.time});
             }
         }
         const auto earlier = [](const HeardNote& a, const HeardNote& b) {
@@ -422,7 +422,8 @@ TEST_CASE("Export as it sounds: repeats are written as they play, and say so",
     const Sequence sequence(song);
     const auto played = ghostnote::io::exportMidiAsPlayed(song, sequence.performance());
     const auto written = ghostnote::io::exportMidi(song);
-    CHECK(std::ranges::contains(played.warnings, "repeats and jumps written as played"));
+    CHECK(std::ranges::contains(ghostnote::core::toStrings(played.warnings),
+                                "repeats and jumps written as played"));
     // The jumps unrolled make a longer file than the score as written.
     CHECK(parse(played.data).tracks.at(1).end >= parse(written.data).tracks.at(1).end);
 }
@@ -442,9 +443,9 @@ TEST_CASE("Export as it sounds: what it applies is not reported as dropped", "[i
     const auto played = ghostnote::io::exportMidiAsPlayed(song, sequence.performance());
     const auto written = ghostnote::io::exportMidi(song);
     const auto has = [](const ghostnote::io::ExportResult& result, const std::string& text) {
-        return std::ranges::any_of(result.warnings, [&](const std::string& line) {
-            return line.find(text) != std::string::npos;
-        });
+        return std::ranges::any_of(
+            ghostnote::core::toStrings(result.warnings),
+            [&](const std::string& line) { return line.find(text) != std::string::npos; });
     };
     CHECK(has(written, "staccato dropped"));
     CHECK(has(written, "strums dropped"));
@@ -467,7 +468,7 @@ TEST_CASE("Export as it sounds: a channel a string without the pitch events has 
                                 [](const core::PerformedNote& note) { return !note.struck(); }));
     const auto result =
         ghostnote::io::exportMidiAsPlayed(song, performance, {.stringChannels = true});
-    CHECK(std::ranges::contains(result.warnings,
+    CHECK(std::ranges::contains(ghostnote::core::toStrings(result.warnings),
                                 "hammer-ons and pull-offs struck again: no pitch events given"));
     CHECK(result.data != ghostnote::io::exportMidiAsPlayed(song, performance).data);
 }

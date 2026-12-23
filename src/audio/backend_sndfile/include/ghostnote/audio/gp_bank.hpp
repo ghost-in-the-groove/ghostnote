@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <ghostnote/audio/bank_loader.hpp>
 #include <ghostnote/audio/library_scan.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 
@@ -23,13 +24,14 @@ struct GpHit {
     std::string articulation;
 };
 using GpPieces = std::map<std::filesystem::path, std::vector<GpHit>>;
-[[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
-openGpInstrument(const std::filesystem::path& path, const GpVoice& voice);
-[[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
-openGpKit(const GpPieces& pieces, std::string name, bool brushes);
+[[nodiscard]] OpenedBank openGpInstrument(const std::filesystem::path& path, const GpVoice& voice,
+                                          BankLoader& loader, const StopFlag& stop = {});
+[[nodiscard]] OpenedBank openGpKit(const GpPieces& pieces, const std::string& name, bool brushes,
+                                   BankLoader& loader, const StopFlag& stop = {});
 
-/// Local instrument selection only. Run on a worker, never from a song path.
-[[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
-openSampleBank(const std::filesystem::path& path);
+/// An instrument of either kind, an .sfz file or a local Guitar Pro bank, as
+/// chosen by hand. Run on a worker, never from a song path.
+[[nodiscard]] OpenedBank openSampleBank(const std::filesystem::path& path, BankLoader& loader,
+                                        const StopFlag& stop = {});
 
 } // namespace ghostnote::audio

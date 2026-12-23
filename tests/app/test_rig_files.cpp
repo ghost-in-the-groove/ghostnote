@@ -375,6 +375,33 @@ TEST_CASE("rig files: the name, the author and the licence are the player's, one
     CHECK(with.block(id).files.front()->about().name == "room");
 }
 
+TEST_CASE("rig files: what is said of a file as another block or song is shown stays its own",
+          "[app][rig]") {
+    SongToEdit other("new");
+    WithFiles with;
+    const int id = with.addAndOpen("cabinet", StripSection::Cabinet);
+    REQUIRE(with.files.choose(
+        0, urlOf(writeFile(with.dir, QStringLiteral("room.wav"), responseBytes(900.0)))));
+    REQUIRE(with.idle());
+    // What a field does with what was typed in it.
+    QString typed;
+    QObject::connect(&with.files, &RigFiles::leaving, &with.files,
+                     [&] { with.files.describe(0, QStringLiteral("name"), typed); });
+
+    typed = QStringLiteral("Garage");
+    with.editor.setOpenId(static_cast<int>(with.rig().blocks.front().id));
+    CHECK(settle([&] { return with.block(id).files.front()->about().name == "Garage"; }));
+
+    with.editor.setOpenId(id);
+    REQUIRE(with.idle());
+    typed = QStringLiteral("Hall");
+    with.editor.setDocument(&other.score);
+    CHECK(settle([&] { return with.block(id).files.front()->about().name == "Hall"; }));
+    CHECK_FALSE(other.score.canUndo());
+    // Nothing is shown any more, so there is nothing to say it of.
+    CHECK_FALSE(with.files.describe(0, QStringLiteral("name"), QStringLiteral("Attic")));
+}
+
 TEST_CASE("rig files: a missing file is found by its hash, and another is named as different",
           "[app][rig]") {
     WithFiles with;

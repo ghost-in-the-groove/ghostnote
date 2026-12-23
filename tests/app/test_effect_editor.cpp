@@ -101,7 +101,8 @@ protected:
         refresh();
         return true;
     }
-    bool writeReset(EffectId id, std::span<const std::size_t> places) override {
+    bool writeReset(EffectId id, std::span<const std::size_t> places,
+                    std::span<const double> /*to*/) override {
         Effect* effect = find(id);
         if (effect == nullptr) {
             return false;

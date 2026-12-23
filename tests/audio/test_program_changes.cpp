@@ -22,10 +22,13 @@
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
+using ghostnote::audio::InstrumentSound;
+using ghostnote::audio::NoteStrike;
 using ghostnote::audio::OfflineRenderer;
 using ghostnote::audio::Player;
 using ghostnote::audio::Sequence;
 using ghostnote::audio::SoundBank;
+using ghostnote::audio::SoundChoice;
 using ghostnote::audio::Touch;
 using ghostnote::audio::TrackSound;
 using ghostnote::core::Beat;
@@ -52,12 +55,12 @@ float levelOf(int program) {
 
 // A test sound of one program: a constant level for every key held, which
 // logs what it is asked to play as "on <program> <key>" and "off ...".
-class ProgramSound final : public TrackSound {
+class ProgramSound final : public InstrumentSound {
 public:
     ProgramSound(int program, std::vector<std::string>& log) : program_(program), log_(log) {}
-    void noteOn(int key, int /*velocity*/, Touch /*touch*/) noexcept override {
+    void noteOn(NoteStrike note) noexcept override {
         ++held_;
-        log_.push_back(std::format("on {} {}", program_, key));
+        log_.push_back(std::format("on {} {}", program_, note.key));
     }
     void noteOff(int key) noexcept override {
         held_ = std::max(held_ - 1, 0);
@@ -84,13 +87,13 @@ private:
 // Makes a ProgramSound for each instrument's program, and lists the programs.
 class ProgramBank final : public SoundBank {
 public:
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const Instrument& instrument,
-                                                    double /*sampleRate*/) const override {
+    [[nodiscard]] std::unique_ptr<TrackSound>
+    make(const Instrument& instrument, double /*sampleRate*/, bool /*driven*/) const override {
         programs.push_back(instrument.midiProgram);
         return std::make_unique<ProgramSound>(instrument.midiProgram, log);
     }
-    [[nodiscard]] std::string soundName(const Instrument& instrument) const override {
-        return std::format("program {}", instrument.midiProgram);
+    [[nodiscard]] SoundChoice choose(const Instrument& instrument) const override {
+        return {.name = std::format("program {}", instrument.midiProgram), .sources = {this}};
     }
 
     mutable std::vector<int> programs; ///< of the sounds made, in order

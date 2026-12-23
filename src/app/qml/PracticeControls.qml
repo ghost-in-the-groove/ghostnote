@@ -26,7 +26,7 @@ RowLayout {
     spacing: 2
 
     // A setting of the speed trainer: its name, and a number to step or type.
-    component TrainerLabel: Label {
+    component TrainerLabel: PlainLabel {
         Layout.fillWidth: true
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -53,7 +53,8 @@ RowLayout {
         Accessible.description: useSelection ? "" : ActionLabels.loopHelp(root.playback.loopMarked, root.playback.looping)
         ToolTip.visible: hovered || visualFocus
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: useSelection ? text : KeyMap.tip(text, KeyMap.labels["sound.loop"] ?? "") + "\n" + Accessible.description
+        ToolTip.text: useSelection ? text : KeyMap.tip(text + "\n" + Accessible.description,
+                                                       KeyMap.labels["sound.loop"] ?? "")
         onClicked: {
             if (!useSelection) {
                 root.playback.markLoop();
@@ -259,7 +260,10 @@ RowLayout {
             // Under the command bar, its right edge on the button's.
             x: speedButton.width - width
             y: speedButton.height + 12
-            width: Theme.scaled(312)
+            // Wider where a language needs it: its title and labels are never cut.
+            width: Math.max(Theme.scaled(312),
+                            Math.ceil(Math.max(titleRow.implicitWidth, trainerGrid.implicitWidth))
+                            + leftPadding + rightPadding)
             padding: 14
             topPadding: 12
             focus: true
@@ -295,10 +299,12 @@ RowLayout {
                 spacing: 8
 
                 RowLayout {
+                    id: titleRow
+
                     Layout.fillWidth: true
                     spacing: 2
 
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: ActionLabels.playbackSpeed
                         elide: Text.ElideRight
@@ -367,7 +373,7 @@ RowLayout {
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: Theme.scaled(10)
-                        Label {
+                        PlainLabel {
                             Layout.fillWidth: true
                             text: speedPreview.title
                             font.pixelSize: Theme.fontTitle
@@ -519,6 +525,8 @@ RowLayout {
                 }
 
                 GridLayout {
+                    id: trainerGrid
+
                     Layout.fillWidth: true
                     visible: root.playback.trainer
                     columns: 2
@@ -582,9 +590,10 @@ RowLayout {
                     wrapMode: Text.WordWrap
                     font.pixelSize: Theme.fontSmall
                     color: Theme.inkSoft
+                    // A label draws no keycap: the key goes in the sentence.
+                    readonly property string loopKeys: KeyMap.labels["sound.loop"] ?? ""
                     text: root.playback.trainerPass === 0
-                          ? KeyMap.tip(qsTr("Mark an A–B loop to start"),
-                                       KeyMap.labels["sound.loop"] ?? "")
+                          ? qsTr("Mark an A–B loop to start") + (loopKeys ? " (" + loopKeys + ")" : "")
                           : root.playback.trainerPass <= root.playback.trainerPasses
                             ? qsTr("Pass %1 of %2 at %3 %").arg(root.playback.trainerPass)
                                                         .arg(root.playback.trainerPasses)

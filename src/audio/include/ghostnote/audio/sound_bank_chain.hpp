@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <ghostnote/audio/bank_loader.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/performance.hpp>
@@ -8,6 +9,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -27,20 +29,19 @@ struct SfzLayerSpec {
     SfzTracks tracks = SfzTracks::Pitched;
 };
 
-/// Stacks `layers` on top of `base` in order: each non-null layer plays its
-/// `tracks` and falls back to the bank stacked below it, down to `base` (or
-/// `builtinBank()` when `base` is null). Later layers take precedence when two
-/// layers claim the same tracks. When every layer is null, `base` is returned
-/// unchanged.
+/// `layers` stacked on top of `base` (`builtinBank()` when it is null): the last
+/// layer that claims a track plays it, and `base` those that none does. A drum
+/// kit (SfzProgram::percussion) claims the percussion tracks, whatever its
+/// layer's `tracks`. Null layers are left out; without any other, `base` is
+/// returned unchanged.
 [[nodiscard]] std::shared_ptr<const SoundBank>
 stackSoundBanks(std::shared_ptr<const SoundBank> base, std::span<const SfzLayer> layers);
 
 /// Stacks `specs` on top of `base` (or `builtinBank()` when `base` is null)
-/// via `stackSoundBanks()`, reading each distinct file path once.
+/// via `stackSoundBanks()`, each file opened by `open`.
 [[nodiscard]] std::expected<std::shared_ptr<const SoundBank>, std::string>
 openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs,
-                   std::expected<std::shared_ptr<const SfzBank>, std::string> (*openInstrument)(
-                       const std::filesystem::path&) = nullptr);
+                   const std::function<OpenedBank(const std::filesystem::path&)>& open);
 
 /// What an SFZ layer answers to, found without reading its samples.
 struct SfzLibrary {
@@ -59,5 +60,10 @@ readSfzLibraries(std::span<const SfzLayerSpec> specs);
 /// no technique the MIDI export can write, has none of them found.
 [[nodiscard]] std::vector<core::TrackTechniques>
 trackTechniques(const core::Song& song, std::span<const SfzLibrary> libraries);
+
+/// The same from the bank the tracks play through (SoundChoice::techniques),
+/// which has read its libraries already.
+[[nodiscard]] std::vector<core::TrackTechniques> trackTechniques(const core::Song& song,
+                                                                 const SoundBank& bank);
 
 } // namespace ghostnote::audio

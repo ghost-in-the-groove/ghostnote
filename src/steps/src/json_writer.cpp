@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/utf8.hpp>
 #include <ghostnote/steps/json_writer.hpp>
 
 #include <cmath>
@@ -9,7 +10,8 @@ namespace ghostnote::steps {
 std::string jsonEscape(std::string_view text) {
     std::string out;
     out.reserve(text.size() + 2);
-    for (const char c : text) {
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
         switch (c) {
         case '"':
             out += "\\\"";
@@ -29,8 +31,15 @@ std::string jsonEscape(std::string_view text) {
         default:
             if (static_cast<unsigned char>(c) < 0x20) {
                 out += std::format("\\u{:04x}", static_cast<unsigned>(c));
-            } else {
+            } else if (static_cast<unsigned char>(c) < 0x80) {
                 out += c;
+            } else if (const std::size_t length = core::utf8SequenceLength(text, i); length > 0) {
+                out += text.substr(i, length);
+                i += length - 1;
+            } else {
+                // A file name or a message may hold bytes that are no UTF-8,
+                // and JSON may not.
+                out += "\xEF\xBF\xBD";
             }
         }
     }

@@ -9,12 +9,14 @@
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include "mix_lane.hpp"
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
@@ -61,6 +63,17 @@ RigEditor::RigEditor(QObject* parent) : EffectEditor(parent), costs_(new RigCost
     connect(this, &RigEditor::placeChanged, this, &RigEditor::clearNotice);
     // The view of the open block going lets go of what was heard through it.
     connect(this, &EffectEditor::openChanged, this, &RigEditor::letAllGo);
+    connect(this, &EffectEditor::presetChanged, this, [this] {
+        if (openId() <= 0) {
+            return;
+        }
+        const QString block = lookKey() + QLatin1Char('/') + QString::number(openId());
+        if (abSide() == QStringLiteral("B")) {
+            onB_.insert(block);
+        } else {
+            onB_.remove(block);
+        }
+    });
     // Choosing another block on its own gives a range up.
     connect(this, &EffectEditor::currentChanged, this, [this] {
         if (!extending_) {
@@ -158,6 +171,8 @@ void RigEditor::setDocument(ScoreDocument* document) {
     }
     document_ = document;
     forgetPresets();
+    looks_.clear();
+    ++songs_;
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another measure or track. Another song has none of what was picked.
@@ -165,9 +180,12 @@ void RigEditor::setDocument(ScoreDocument* document) {
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
             pick_.reset();
             forgetPresets();
+            looks_.clear();
+            ++songs_;
             sync();
         });
         connect(document_, &ScoreDocument::caretChanged, this, &RigEditor::sync);
+        connect(document_, &ScoreDocument::historyStepping, this, &EffectEditor::historyStepping);
     }
     emit documentChanged();
     sync();
@@ -193,6 +211,27 @@ QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
     return hasRig() && openId() > 0
                ? QStringLiteral("track:%1:rig:%2:out").arg(track()).arg(rigId())
                : QString();
+}
+
+std::uint64_t RigEditor::trackNumber(int track) const {
+    return document_ && track >= 0 ? document_->trackNumbers().of(static_cast<std::size_t>(track))
+                                   : 0;
+}
+
+QString RigEditor::lookKey() const {
+    return QStringLiteral("%1/%2/%3").arg(songs_).arg(trackNumber(track())).arg(rigId());
+}
+
+void RigEditor::keepLook(const QString& key, const QString& name, const QVariantMap& look) {
+    looks_.insert(key + QLatin1Char('/') + name, look);
+}
+
+QVariantMap RigEditor::keptLook(const QString& key, const QString& name) const {
+    return looks_.value(key + QLatin1Char('/') + name);
+}
+
+bool RigEditor::isOnB(int block) const {
+    return onB_.contains(lookKey() + QLatin1Char('/') + QString::number(block));
 }
 
 int RigEditor::rigId() const noexcept {
@@ -446,7 +485,7 @@ namespace {
 // The words that name snapshot `slot` of `rig`; the rig's own for none.
 QString snapshotLabel(const core::Rig& rig, std::optional<std::uint8_t> slot) {
     const core::RigSnapshot* snapshot = slot ? rig.snapshot(*slot) : nullptr;
-    return QString::fromStdString(snapshot != nullptr ? snapshot->name : rig.name);
+    return snapshot != nullptr ? shownRigText(snapshot->name) : QString::fromStdString(rig.name);
 }
 
 } // namespace
@@ -483,7 +522,7 @@ void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig
         for (const core::RigSnapshot& each : rig->snapshots) {
             list.push_back(QVariantMap{
                 {QStringLiteral("slot"), static_cast<int>(each.slot)},
-                {QStringLiteral("name"), QString::fromStdString(each.name)},
+                {QStringLiteral("name"), shownRigText(each.name)},
                 {QStringLiteral("shown"), slot == each.slot},
                 {QStringLiteral("playing"), forced == each.slot},
             });
@@ -524,8 +563,8 @@ void RigEditor::syncMacros(const core::Rig* rig) {
             const bool held = shown != nullptr &&
                               std::ranges::find(shown->macros, macro.slot,
                                                 &core::SnapshotMacro::macro) != shown->macros.end();
-            const QString name = macro.name.empty() ? tr("Macro %1").arg(macro.slot + 1)
-                                                    : QString::fromStdString(macro.name);
+            const QString name =
+                macro.name.empty() ? tr("Macro %1").arg(macro.slot + 1) : shownRigText(macro.name);
             macros.push_back(QVariantMap{
                 {QStringLiteral("name"), name},
                 {QStringLiteral("rigKnob"), QStringLiteral("macro")},
@@ -597,7 +636,7 @@ void RigEditor::syncMarks() {
                 mark[QStringLiteral("macro")] = static_cast<int>(driver.macro->slot) + 1;
                 const QString name = driver.macro->name.empty()
                                          ? tr("Macro %1").arg(driver.macro->slot + 1)
-                                         : QString::fromStdString(driver.macro->name);
+                                         : shownRigText(driver.macro->name);
                 mark[QStringLiteral("macroName")] = name;
                 mark[QStringLiteral("from")] = effectShare(parameters[p], driver.target->from);
                 mark[QStringLiteral("to")] = effectShare(parameters[p], driver.target->to);
@@ -814,7 +853,7 @@ bool RigEditor::useFromHere() {
         command = core::changeRig(*song, shown_->track, measure, core::Fraction(0), shown_->rig,
                                   pick_->slot);
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     // The change names what was heard: the audition has nothing left to say.
@@ -848,6 +887,13 @@ bool RigEditor::storeSnapshot() {
 void RigEditor::renameSnapshot(int slot, const QString& name) {
     const QString kept = name.trimmed();
     if (slot < 0 || kept.isEmpty()) {
+        return;
+    }
+    // The name as the window shows it, entered unchanged, keeps the song's own.
+    const core::Rig* rig = rigNow();
+    const core::RigSnapshot* held =
+        rig != nullptr ? rig->snapshot(static_cast<std::uint8_t>(slot)) : nullptr;
+    if (held != nullptr && kept == shownRigText(held->name)) {
         return;
     }
     edit([&](const core::Song& song, std::size_t at, core::RigId of) {
@@ -1106,7 +1152,7 @@ bool RigEditor::edit(Make make) {
     try {
         command = make(*song, shown_->track, shown_->rig);
     } catch (const std::exception& refused) {
-        document_->refuse(refusalText(refused));
+        document_->refuse(failureText(refused));
         return false;
     }
     return command && document_->executeEdit(std::move(command));
@@ -1151,13 +1197,7 @@ bool RigEditor::add(const QString& kind, int part) {
     const core::RigBlockId fresh = rig->nextBlock;
     // The player's own default for the kind, when they made one: the block
     // starts from it, in the same step.
-    std::vector<double> start;
-    if (const auto own = presetStore().defaultOf(*made); own && own->preset) {
-        const std::span<const double> values = core::presetValues(*own->preset);
-        if (values.size() == core::effectParameters(*made).size()) {
-            start.assign(values.begin(), values.end());
-        }
-    }
+    const std::vector<double> start = ownStart(*made);
     const bool added = edit([&](const core::Song& song, std::size_t at, core::RigId of) {
         return core::addRigBlock(song, at, of, *made, before, nullptr, start);
     });
@@ -1328,7 +1368,7 @@ RigEditor::BoardVerdict RigEditor::checkBoardEdit(const BoardEdit& wanted) const
         return {.changes = boardCommand(*song, shown_->track, shown_->rig, wanted) != nullptr,
                 .why = {}};
     } catch (const std::exception& refused) {
-        return {.changes = false, .why = refusalText(refused)};
+        return {.changes = false, .why = failureText(refused)};
     }
 }
 
@@ -1372,17 +1412,6 @@ QString RigEditor::refusalText(core::RigRefusal why) {
         break;
     }
     return tr("The rig would not hold together");
-}
-
-QString RigEditor::refusalText(const std::exception& refused) {
-    if (const auto* coded = dynamic_cast<const core::RigRefused*>(&refused)) {
-        return refusalText(coded->why());
-    }
-    QString words = QString::fromUtf8(refused.what());
-    if (!words.isEmpty()) {
-        words[0] = words[0].toUpper();
-    }
-    return words;
 }
 
 bool RigEditor::applyBoardEdit(const BoardEdit& wanted) {
@@ -1586,7 +1615,7 @@ bool RigEditor::addRig(core::Rig rig) {
     try {
         command = core::loadRig(*song, track, std::move(rig));
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     if (!command || !document_->executeEdit(std::move(command))) {
@@ -1632,7 +1661,7 @@ std::optional<std::size_t> RigEditor::chooseRig(core::Rig rig) {
         lost = core::lanesLostByReplacing(*song, place.track, place.rig, rig);
         command = core::replaceRig(*song, place.track, place.rig, std::move(rig));
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return std::nullopt;
     }
     if (!command) {
@@ -1661,10 +1690,8 @@ QVariantMap RigEditor::chooseRigFile(const QString& path) {
     }
     QString message;
     if (!opened->warnings.empty()) {
-        message =
-            tr("The file opened with warnings; the first: %1")
-                .arg(QString::fromUtf8(opened->warnings.front().data(),
-                                       static_cast<qsizetype>(opened->warnings.front().size())));
+        message = tr("The file opened with warnings; the first: %1")
+                      .arg(lossText(opened->warnings.front()));
     }
     const std::optional<std::size_t> lost = chooseRig(std::move(opened->rig));
     if (!lost) {
@@ -1787,18 +1814,23 @@ bool RigEditor::writeBypass(core::EffectId id, bool bypassed) {
     });
 }
 
-bool RigEditor::writeReset(core::EffectId id, std::span<const std::size_t> places) {
+bool RigEditor::writeReset(core::EffectId id, std::span<const std::size_t> places,
+                           std::span<const double> to) {
     const core::Rig* rig = rigNow();
     const core::RigBlock* block = rig != nullptr ? rig->find(id) : nullptr;
     if (snapshot_ && block != nullptr) {
-        // Each value the snapshot shows put back to its default in the
-        // snapshot; what a macro drives stays with the macro.
+        // Each value the snapshot shows put back to its default (the player's
+        // own for the kind, when `to` is it) in the snapshot; what a macro
+        // drives stays with the macro.
         const std::span<const core::EffectParameter> parameters =
             core::effectParameters(block->effect.kind);
         std::vector<core::ParameterValue> defaults;
         const auto add = [&](std::size_t p) {
             if (p < parameters.size() && core::macroDriving(*rig, id, p).macro == nullptr) {
-                defaults.push_back({.parameter = p, .value = parameters[p].initial});
+                defaults.push_back({.parameter = p,
+                                    .value = to.size() == parameters.size()
+                                                 ? core::clampParameterValue(parameters[p], to[p])
+                                                 : parameters[p].initial});
             }
         };
         if (places.empty()) {
@@ -1816,7 +1848,7 @@ bool RigEditor::writeReset(core::EffectId id, std::span<const std::size_t> place
         });
     }
     return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
-        return core::resetRigBlock(song, at, of, id, places);
+        return core::resetRigBlock(song, at, of, id, places, to);
     });
 }
 
@@ -1877,7 +1909,9 @@ QString RigEditor::presetPlace() const {
     if (!shown_) {
         return {};
     }
-    QString place = QStringLiteral("rig:%1:%2").arg(shown_->track).arg(shown_->rig);
+    QString place = QStringLiteral("rig:%1:%2")
+                        .arg(trackNumber(static_cast<int>(shown_->track)))
+                        .arg(shown_->rig);
     if (snapshot_) {
         place += QStringLiteral(":%1").arg(static_cast<int>(*snapshot_));
     }
@@ -2001,7 +2035,7 @@ bool RigEditor::editBand(const BandEdit& wanted) {
             break;
         }
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     std::vector<core::ParameterValue> changed;

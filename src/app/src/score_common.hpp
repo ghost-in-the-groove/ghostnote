@@ -5,6 +5,7 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <QCoreApplication>
@@ -14,6 +15,7 @@
 #include <array>
 #include <cstddef>
 #include <exception>
+#include <string>
 #include <string_view>
 
 namespace ghostnote::app {
@@ -57,6 +59,23 @@ template <std::size_t N>
     const auto found = std::ranges::find(table, key, &Translation::key);
     return found == table.end() ? qstring(fallback)
                                 : QCoreApplication::translate(context, found->text);
+}
+
+/// The name of a key in the interface's language, "F# minor".
+[[nodiscard]] inline QString keyName(const core::KeySignature& key) {
+    // Core names keys in English ("F# minor"): the tonic is the first word.
+    const std::string english = key.toString();
+    const QString tonic = qstring(std::string_view(english).substr(0, english.find(' ')));
+    return (key.mode() == core::KeyMode::Minor
+                ? QCoreApplication::translate("ghostnote::app::ScoreDocument", "%1 minor")
+                : QCoreApplication::translate("ghostnote::app::ScoreDocument", "%1 major"))
+        .arg(tonic);
+}
+
+/// The name of a kit piece or a stroke of core's catalogue (percussion.hpp),
+/// translated: the names are literals, listed for it in percussion_editor.cpp.
+[[nodiscard]] inline QString drumSoundName(std::string_view name) {
+    return QCoreApplication::translate("ghostnote::app::PercussionEditor", name.data());
 }
 
 /// Whether the caret's staff has strings, so that digits type frets on it;

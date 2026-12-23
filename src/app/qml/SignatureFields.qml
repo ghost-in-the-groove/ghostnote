@@ -44,7 +44,7 @@ ColumnLayout {
         "E", "B", "F♯", "C♯", "G♯", "D♯", "A♯"]
     readonly property list<int> denominators: [1, 2, 4, 8, 16, 32]
     /// Major or minor beside the key where there is room, under it otherwise.
-    readonly property bool modeBeside: width >= labelWidth + Theme.scaled(222)
+    readonly property bool modeBeside: width >= labelWidth + Theme.scaled(126) + tonicPicker.wanted
 
     function keyLabel(index: int, minorKey: bool): string {
         const tonic = minorKey ? minorTonics[index] : majorTonics[index];
@@ -80,7 +80,7 @@ ColumnLayout {
             }
         }
 
-        Label {
+        PlainLabel {
             Layout.fillWidth: true
             text: fieldLabel.text
             font.pixelSize: Theme.fontSmall
@@ -158,7 +158,10 @@ ColumnLayout {
         }
         PopupComboBox {
             id: tonicPicker
-            Layout.preferredWidth: Theme.scaled(96)
+            objectName: "keySignature"
+            // A key of flats is wider written than one of sharps.
+            readonly property real wanted: Math.max(Theme.scaled(96), implicitWidth)
+            Layout.preferredWidth: wanted
             takesFocus: false
             model: root.majorTonics.map((tonic, index) => root.keyLabel(index, root.minor))
             currentIndex: root.fifths + 7

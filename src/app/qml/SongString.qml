@@ -98,70 +98,63 @@ Item {
     property bool looping: false
     property real loopFrom: 0
     property real loopTo: 0
-    /// Where each section starts: a list of { name, seconds }.
+    /// The sections along the song as it plays: a list of { name, seconds },
+    /// one every time a section starts; an empty name where a repeat goes back
+    /// before the first.
     property var sections: []
     /// What rides the string at the position: the number of the measure there.
     property string marker
     /// Where the caret's measure starts, in seconds: a taller tick; negative
     /// for none.
     property real caretSeconds: -1
-    /// Where the measures played start, in seconds.
-    property var measureStarts: []
-    /// A tick every so many measures, so that they stand apart.
+    /// The measures as they are played, from the document; a test gives its
+    /// own. Sections and loop handles show written numbers, as the score does.
+    property playedMeasures playedMeasures: document?.playedMeasures ?? noPlayedMeasures
+    property playedMeasures noPlayedMeasures
+    readonly property int playedMeasureCount: playedMeasures.count
+    /// A tick every so many played measures, so that they stand apart.
     readonly property int tickStep: {
         const room = Math.max(1, Math.floor(width / 12));
         let step = 1;
-        while (measureStarts.length / step > room)
+        while (playedMeasureCount / step > room)
             step *= 2;
         return step;
     }
-    readonly property var ticks: measureStarts.filter((start, index) => index > 0
-                                                                        && index % tickStep === 0)
+    readonly property var ticks: playedMeasures.startsEvery(tickStep).slice(1)
     readonly property int tickCount: ticks.length
     /// Whether playback has left the start: the string is lit up to it then.
     readonly property bool moved: position > 0
 
     signal seekRequested(real seconds)
-    signal loopRangePreview(int firstMeasure, int lastMeasure)
-    signal loopMeasuresAdjusted(int firstMeasure, int lastMeasure)
+    signal loopRangePreview(int firstPlayed, int lastPlayed)
+    signal loopMeasuresAdjusted(int firstPlayed, int lastPlayed)
 
-    readonly property int measureCount: measureStarts.length
-    readonly property bool loopHandlesVisible: root.enabled && root.looping && root.measureCount > 0
+    readonly property bool loopHandlesVisible: root.enabled && root.looping
+                                               && root.playedMeasureCount > 0
     property string draggingHandle: ""
-    property int previewFirstMeasure: -1
-    property int previewLastMeasure: -1
-    property int dragBaseFirstMeasure: -1
-    property int dragBaseLastMeasure: -1
-    property int savedPreviewFirstMeasure: -1
-    property int savedPreviewLastMeasure: -1
-    readonly property int baseFirstMeasure: {
-        if (!looping || measureCount === 0)
-            return -1;
-        return measureAtSeconds(loopFrom);
-    }
-    readonly property int baseLastMeasure: {
-        if (!looping || measureCount === 0)
-            return -1;
-        let at = baseFirstMeasure;
-        for (let index = Math.max(0, baseFirstMeasure); index < measureStarts.length; ++index) {
-            if (Number(measureStarts[index]) < loopTo - 1e-3)
-                at = index;
-            else
-                break;
-        }
-        return at;
-    }
-    readonly property bool hasPreviewMeasures: previewFirstMeasure >= 0
-                                               && previewLastMeasure >= previewFirstMeasure
-                                               && previewLastMeasure < measureCount
-    readonly property int activeFirstMeasure: hasPreviewMeasures
-                                              ? previewFirstMeasure : baseFirstMeasure
-    readonly property int activeLastMeasure: hasPreviewMeasures
-                                             ? previewLastMeasure : baseLastMeasure
-    readonly property real shownLoopFrom: hasPreviewMeasures
-                                          ? measureStartAt(previewFirstMeasure) : loopFrom
-    readonly property real shownLoopTo: hasPreviewMeasures
-                                        ? measureEndAt(previewLastMeasure) : loopTo
+    property int previewFirstPlayed: -1
+    property int previewLastPlayed: -1
+    property int dragBaseFirstPlayed: -1
+    property int dragBaseLastPlayed: -1
+    property int savedPreviewFirstPlayed: -1
+    property int savedPreviewLastPlayed: -1
+    /// The first and last played measure of the A-B loop, or nothing.
+    readonly property var loopedPlayedMeasures: looping
+                                                ? playedMeasures.playedMeasuresIn(loopFrom, loopTo)
+                                                : []
+    readonly property int baseFirstPlayed: loopedPlayedMeasures.length === 2
+                                           ? loopedPlayedMeasures[0] : -1
+    readonly property int baseLastPlayed: loopedPlayedMeasures.length === 2
+                                          ? loopedPlayedMeasures[1] : -1
+    readonly property bool hasPreview: previewFirstPlayed >= 0
+                                       && previewLastPlayed >= previewFirstPlayed
+                                       && previewLastPlayed < playedMeasureCount
+    readonly property int activeFirstPlayed: hasPreview ? previewFirstPlayed : baseFirstPlayed
+    readonly property int activeLastPlayed: hasPreview ? previewLastPlayed : baseLastPlayed
+    readonly property real shownLoopFrom: hasPreview ? playedMeasures.startOf(previewFirstPlayed)
+                                                     : loopFrom
+    readonly property real shownLoopTo: hasPreview ? playedMeasures.endOf(previewLastPlayed)
+                                                   : loopTo
     readonly property real loopStartX: xAt(shownLoopFrom)
     readonly property real loopEndX: Math.max(loopStartX, xAt(shownLoopTo))
     readonly property real loopMidX: (loopStartX + loopEndX) / 2
@@ -184,20 +177,6 @@ Item {
     function secondsAt(x: real): real {
         return span * Math.max(0, Math.min(1, (x - insetStart) / reach));
     }
-    /// Where a measure's step from the position lands: the next measure's
-    /// start, or back to the start of the measure playing, and from there of
-    /// the one before.
-    function stepFrom(seconds: real, forward: bool): real {
-        let at = 0;
-        for (let index = 0; index < measureStarts.length; ++index) {
-            if (measureStarts[index] <= seconds + 1e-3)
-                at = index;
-        }
-        const start = measureStarts.length > 0 ? measureStarts[at] : 0;
-        if (forward)
-            return at + 1 < measureStarts.length ? measureStarts[at + 1] : duration;
-        return seconds > start + 0.05 ? start : at > 0 ? measureStarts[at - 1] : 0;
-    }
     /// "m:ss" for a number of seconds.
     function clock(seconds: real): string {
         const whole = Math.max(0, Math.floor(seconds));
@@ -213,119 +192,66 @@ Item {
         }
         return mark;
     }
-    function measureStartAt(index: int): real {
-        if (measureStarts.length === 0)
-            return 0;
-        const clamped = Math.max(0, Math.min(measureStarts.length - 1, index));
-        return Number(measureStarts[clamped]);
-    }
-    function measureEndAt(index: int): real {
-        if (measureStarts.length === 0)
-            return duration;
-        const clamped = Math.max(0, Math.min(measureStarts.length - 1, index));
-        const start = Number(measureStarts[clamped]);
-        const end = clamped + 1 < measureStarts.length
-                    ? Number(measureStarts[clamped + 1])
-                    : duration;
-        return Math.max(start, end);
-    }
-    function measureAtSeconds(seconds: real): int {
-        if (measureStarts.length === 0)
-            return -1;
-        let at = 0;
-        for (let index = 0; index < measureStarts.length; ++index) {
-            if (Number(measureStarts[index]) <= seconds + 1e-3)
-                at = index;
-            else
-                break;
-        }
-        return at;
-    }
-    function snapStartMeasure(seconds: real, maxMeasure: int): int {
-        if (measureStarts.length === 0)
-            return -1;
-        const limit = Math.max(0, Math.min(measureStarts.length - 1, maxMeasure));
-        let best = 0;
-        let bestDist = Math.abs(seconds - measureStartAt(0));
-        for (let index = 1; index <= limit; ++index) {
-            const dist = Math.abs(seconds - measureStartAt(index));
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = index;
-            }
-        }
-        return best;
-    }
-    function snapEndMeasure(seconds: real, minMeasure: int): int {
-        if (measureStarts.length === 0)
-            return -1;
-        const floor = Math.max(0, Math.min(measureStarts.length - 1, minMeasure));
-        let best = floor;
-        let bestDist = Math.abs(seconds - measureEndAt(floor));
-        for (let index = floor + 1; index < measureStarts.length; ++index) {
-            const dist = Math.abs(seconds - measureEndAt(index));
-            if (dist <= bestDist) {
-                bestDist = dist;
-                best = index;
-            }
-        }
-        return best;
+    /// The number the score gives the written measure that played measure
+    /// `played` is, from 1.
+    function writtenNumber(played: int): int {
+        return Math.max(0, playedMeasures.writtenMeasureOf(played)) + 1;
     }
     function clearLoopPreview() {
         draggingHandle = "";
-        previewFirstMeasure = -1;
-        previewLastMeasure = -1;
-        dragBaseFirstMeasure = -1;
-        dragBaseLastMeasure = -1;
-        savedPreviewFirstMeasure = -1;
-        savedPreviewLastMeasure = -1;
+        previewFirstPlayed = -1;
+        previewLastPlayed = -1;
+        dragBaseFirstPlayed = -1;
+        dragBaseLastPlayed = -1;
+        savedPreviewFirstPlayed = -1;
+        savedPreviewLastPlayed = -1;
     }
     function beginHandleDrag(which: string) {
-        if (!loopHandlesVisible || activeFirstMeasure < 0 || activeLastMeasure < activeFirstMeasure)
+        if (!loopHandlesVisible || activeFirstPlayed < 0 || activeLastPlayed < activeFirstPlayed)
             return;
         draggingHandle = which;
-        savedPreviewFirstMeasure = previewFirstMeasure;
-        savedPreviewLastMeasure = previewLastMeasure;
-        dragBaseFirstMeasure = activeFirstMeasure;
-        dragBaseLastMeasure = activeLastMeasure;
-        previewFirstMeasure = activeFirstMeasure;
-        previewLastMeasure = activeLastMeasure;
+        savedPreviewFirstPlayed = previewFirstPlayed;
+        savedPreviewLastPlayed = previewLastPlayed;
+        dragBaseFirstPlayed = activeFirstPlayed;
+        dragBaseLastPlayed = activeLastPlayed;
+        previewFirstPlayed = activeFirstPlayed;
+        previewLastPlayed = activeLastPlayed;
     }
     function updateHandleDrag(which: string, rootX: real) {
         if (draggingHandle !== which || !loopHandlesVisible)
             return;
         const seconds = secondsAt(rootX);
         if (which === "start") {
-            const snapped = snapStartMeasure(seconds, previewLastMeasure);
-            if (snapped >= 0 && snapped !== previewFirstMeasure) {
-                previewFirstMeasure = snapped;
-                loopRangePreview(previewFirstMeasure, previewLastMeasure);
+            const snapped = playedMeasures.nearestStart(seconds, previewLastPlayed);
+            if (snapped >= 0 && snapped !== previewFirstPlayed) {
+                previewFirstPlayed = snapped;
+                loopRangePreview(previewFirstPlayed, previewLastPlayed);
             }
         } else if (which === "end") {
-            const snapped = snapEndMeasure(seconds, previewFirstMeasure);
-            if (snapped >= 0 && snapped !== previewLastMeasure) {
-                previewLastMeasure = snapped;
-                loopRangePreview(previewFirstMeasure, previewLastMeasure);
+            const snapped = playedMeasures.nearestEnd(seconds, previewFirstPlayed);
+            if (snapped >= 0 && snapped !== previewLastPlayed) {
+                previewLastPlayed = snapped;
+                loopRangePreview(previewFirstPlayed, previewLastPlayed);
             }
         }
     }
     function commitHandleDrag(which: string) {
         if (draggingHandle !== which)
             return;
-        const first = previewFirstMeasure;
-        const last = previewLastMeasure;
-        const savedFirst = savedPreviewFirstMeasure;
-        const savedLast = savedPreviewLastMeasure;
+        const first = previewFirstPlayed;
+        const last = previewLastPlayed;
+        const savedFirst = savedPreviewFirstPlayed;
+        const savedLast = savedPreviewLastPlayed;
         const changed = first >= 0 && last >= first
-                        && (first !== dragBaseFirstMeasure || last !== dragBaseLastMeasure);
+                        && (first !== dragBaseFirstPlayed || last !== dragBaseLastPlayed);
         draggingHandle = "";
-        dragBaseFirstMeasure = -1;
-        dragBaseLastMeasure = -1;
-        savedPreviewFirstMeasure = -1;
-        savedPreviewLastMeasure = -1;
+        dragBaseFirstPlayed = -1;
+        dragBaseLastPlayed = -1;
+        savedPreviewFirstPlayed = -1;
+        savedPreviewLastPlayed = -1;
         if (!changed) {
-            previewFirstMeasure = savedFirst;
-            previewLastMeasure = savedLast;
+            previewFirstPlayed = savedFirst;
+            previewLastPlayed = savedLast;
             return;
         }
         loopMeasuresAdjusted(first, last);
@@ -333,47 +259,47 @@ Item {
     function cancelHandleDrag(which: string) {
         if (draggingHandle !== which)
             return;
-        const wasChanged = previewFirstMeasure !== savedPreviewFirstMeasure
-                           || previewLastMeasure !== savedPreviewLastMeasure;
+        const wasChanged = previewFirstPlayed !== savedPreviewFirstPlayed
+                           || previewLastPlayed !== savedPreviewLastPlayed;
         draggingHandle = "";
-        previewFirstMeasure = savedPreviewFirstMeasure;
-        previewLastMeasure = savedPreviewLastMeasure;
-        dragBaseFirstMeasure = -1;
-        dragBaseLastMeasure = -1;
-        savedPreviewFirstMeasure = -1;
-        savedPreviewLastMeasure = -1;
-        if (wasChanged && activeFirstMeasure >= 0 && activeLastMeasure >= activeFirstMeasure)
-            loopRangePreview(activeFirstMeasure, activeLastMeasure);
+        previewFirstPlayed = savedPreviewFirstPlayed;
+        previewLastPlayed = savedPreviewLastPlayed;
+        dragBaseFirstPlayed = -1;
+        dragBaseLastPlayed = -1;
+        savedPreviewFirstPlayed = -1;
+        savedPreviewLastPlayed = -1;
+        if (wasChanged && activeFirstPlayed >= 0 && activeLastPlayed >= activeFirstPlayed)
+            loopRangePreview(activeFirstPlayed, activeLastPlayed);
     }
     function stepHandle(which: string, delta: int) {
-        if (!loopHandlesVisible || activeFirstMeasure < 0 || activeLastMeasure < activeFirstMeasure)
+        if (!loopHandlesVisible || activeFirstPlayed < 0 || activeLastPlayed < activeFirstPlayed)
             return;
-        let first = activeFirstMeasure;
-        let last = activeLastMeasure;
+        let first = activeFirstPlayed;
+        let last = activeLastPlayed;
         if (which === "start")
             first = Math.max(0, Math.min(last, first + delta));
         else if (which === "end")
-            last = Math.max(first, Math.min(measureCount - 1, last + delta));
-        if (first === activeFirstMeasure && last === activeLastMeasure)
+            last = Math.max(first, Math.min(playedMeasureCount - 1, last + delta));
+        if (first === activeFirstPlayed && last === activeLastPlayed)
             return;
-        previewFirstMeasure = first;
-        previewLastMeasure = last;
+        previewFirstPlayed = first;
+        previewLastPlayed = last;
         loopRangePreview(first, last);
         loopMeasuresAdjusted(first, last);
     }
     function jumpHandle(which: string, toStart: bool) {
-        if (!loopHandlesVisible || activeFirstMeasure < 0 || activeLastMeasure < activeFirstMeasure)
+        if (!loopHandlesVisible || activeFirstPlayed < 0 || activeLastPlayed < activeFirstPlayed)
             return;
-        let first = activeFirstMeasure;
-        let last = activeLastMeasure;
+        let first = activeFirstPlayed;
+        let last = activeLastPlayed;
         if (which === "start")
             first = toStart ? 0 : last;
         else if (which === "end")
-            last = toStart ? first : measureCount - 1;
-        if (first === activeFirstMeasure && last === activeLastMeasure)
+            last = toStart ? first : playedMeasureCount - 1;
+        if (first === activeFirstPlayed && last === activeLastPlayed)
             return;
-        previewFirstMeasure = first;
-        previewLastMeasure = last;
+        previewFirstPlayed = first;
+        previewLastPlayed = last;
         loopRangePreview(first, last);
         loopMeasuresAdjusted(first, last);
     }
@@ -381,7 +307,7 @@ Item {
     onLoopingChanged: clearLoopPreview()
     onLoopFromChanged: clearLoopPreview()
     onLoopToChanged: clearLoopPreview()
-    onMeasureStartsChanged: clearLoopPreview()
+    onPlayedMeasuresChanged: clearLoopPreview()
     onEnabledChanged: {
         if (!enabled)
             clearLoopPreview();
@@ -404,7 +330,8 @@ Item {
         if (!plain)
             return;
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
-            root.seekRequested(root.stepFrom(root.position, event.key === Qt.Key_Right));
+            root.seekRequested(root.playedMeasures.stepFrom(root.position,
+                                                            event.key === Qt.Key_Right));
         else if (event.key === Qt.Key_Home)
             root.seekRequested(0);
         else if (event.key === Qt.Key_End)
@@ -552,7 +479,7 @@ Item {
             color: Theme.nightLine
 
             Rectangle {
-                visible: root.displayMode === 2
+                visible: root.displayMode === 2 && section.modelData.name.length > 0
                 x: 2
                 y: root.sectionHeight
                 height: Math.max(1, root.height - y - 1)
@@ -574,8 +501,11 @@ Item {
                 y: 0
                 width: Math.max(0, section.endX - section.x - x - 4)
                 visible: root.displayLabels > 0 && width >= Theme.fontCaption * 2
-                text: (root.displayLabels === 2 ? (root.measureAtSeconds(section.modelData.seconds) + 1) + " · " : "")
-                      + section.modelData.name
+                         && section.modelData.name.length > 0
+                text: (root.displayLabels === 2
+                       ? root.writtenNumber(root.playedMeasures.playedMeasureAt(
+                             section.modelData.seconds)) + " · "
+                       : "") + section.modelData.name
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 font.pixelSize: Theme.fontCaption
@@ -623,7 +553,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width - 14
             elide: Text.ElideRight
-            text: root.clock(hint.seconds) + (hint.mark ? "  ·  " + hint.mark.name : "")
+            text: root.clock(hint.seconds) + (hint.mark?.name ? "  ·  " + hint.mark.name : "")
             font.pixelSize: Theme.fontCaption
             font.features: {
                 "tnum": 1
@@ -665,7 +595,7 @@ Item {
 
         required property string which
         required property real boundaryX
-        required property int measureIndex
+        required property int playedMeasure
         required property string label
 
         property real pressRootX: 0
@@ -758,9 +688,9 @@ Item {
         objectName: "loopStartHandle"
         which: "start"
         boundaryX: root.loopStartX
-        measureIndex: root.activeFirstMeasure
+        playedMeasure: root.activeFirstPlayed
         x: Math.min(root.loopStartX - width / 2, root.loopMidX - width)
-        label: qsTr("Loop start, measure %1").arg(Math.max(0, measureIndex) + 1)
+        label: qsTr("Loop start, measure %1").arg(root.writtenNumber(playedMeasure))
     }
 
     LoopHandle {
@@ -769,8 +699,8 @@ Item {
         objectName: "loopEndHandle"
         which: "end"
         boundaryX: root.loopEndX
-        measureIndex: root.activeLastMeasure
+        playedMeasure: root.activeLastPlayed
         x: Math.max(root.loopEndX - width / 2, root.loopMidX)
-        label: qsTr("Loop end, measure %1").arg(Math.max(0, measureIndex) + 1)
+        label: qsTr("Loop end, measure %1").arg(root.writtenNumber(playedMeasure))
     }
 }

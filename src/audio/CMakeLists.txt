@@ -2,6 +2,7 @@
 # real-time-safe DSP and audio file helpers. Pure C++23.
 add_library(ghostnote_audio STATIC
   src/audio_export.cpp
+  src/bank_loader.cpp
   src/block_timer.cpp
   src/colour.cpp
   src/amp.cpp
@@ -54,6 +55,7 @@ add_library(ghostnote_audio STATIC
   src/speed_trainer.cpp
   src/trainer_session.cpp
   src/track_engine.cpp
+  src/track_sound.cpp
   src/track_rigs.cpp
   src/synth.cpp
   src/tone_generator.cpp

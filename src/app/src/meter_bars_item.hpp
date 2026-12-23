@@ -97,6 +97,7 @@ protected:
 private:
     void follow();
     void ticked();
+    void repaint();
 
     QPointer<MeterHub> hub_;
     QString point_;

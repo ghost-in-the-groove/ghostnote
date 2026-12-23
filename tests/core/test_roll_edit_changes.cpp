@@ -134,7 +134,7 @@ TEST_CASE("Roll edit changes: setRollNoteTiming and caret timing/velocity skip n
     CHECK(doc.lastChanges() == Changes{.notation = false, .sound = true});
     CHECK(noteAt(doc.song(), 0, 2).effects.timing == shifted);
 
-    // Caret-based setNoteVelocity / setNoteTiming go through editChains too.
+    // So do the same edits at the caret.
     const Caret caret{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .string = 3};
     Entry caretVel =
         setNoteVelocity(doc.song(), caret, NoteVelocity{.mode = VelocityMode::Value, .value = 95});
@@ -316,4 +316,21 @@ TEST_CASE("CommandGroup: combines LayoutChange::Unchanged and mixed ReplaceMeasu
     CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
     doc.undo();
     CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+}
+
+TEST_CASE("Roll edit changes: a sticking is drawn and does not sound", "[core][changes]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("drum-kit")));
+    Measure content = song.track(0).staff(0).measure(0);
+    content.voices[0].beats = {Beat{.duration = Duration(NoteValue::Whole),
+                                    .notes = {Note{.pitch = Pitch::fromMidi(38)}}}};
+    song.track(0).staff(0).measure(0) = content;
+    Document doc(std::move(song));
+
+    content.voices[0].beats[0].notes[0].effects.sticking = Sticking::Left;
+    doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, content, "Edit"));
+    CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+    doc.undo();
+    CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
 }

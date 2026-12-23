@@ -3728,6 +3728,12 @@ void Startup::queueLowerPanel() {
             check(picker->mapToScene(QPointF(picker->width(), 0)).x() <=
                       detach->mapToScene(QPointF(0, 0)).x(),
                   "in a window 800 px wide the tab's own tools reach the window's buttons");
+            const auto* chains =
+                findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
+            check(chains == nullptr || !chains->isVisible() ||
+                      chains->mapToScene(QPointF(chains->width(), 0)).x() <=
+                          picker->mapToScene(QPointF(0, 0)).x(),
+                  "in a window 800 px wide the channel's name reaches the tab's own tools");
         } else {
             check(false, "its Effects tab has no tools or no window buttons");
         }

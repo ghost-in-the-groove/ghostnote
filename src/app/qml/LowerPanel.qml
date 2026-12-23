@@ -1102,7 +1102,8 @@ Rectangle {
             spacing: 2
 
             Loader {
-                active: root.activeTab === "effects" && root.effects !== null
+                // In the narrowest panel the tabs and the window's buttons alone.
+                active: root.activeTab === "effects" && root.effects !== null && root.width >= Theme.scaled(360)
                 visible: active
                 anchors.verticalCenter: parent.verticalCenter
                 sourceComponent: EffectsBar {

@@ -15,7 +15,6 @@ namespace ghostnote::core {
 
 namespace {
 
-constexpr std::string_view kStepLetters = "CDEFGAB";
 constexpr std::array<int, 7> kNaturalSemitones{0, 2, 4, 5, 7, 9, 11};
 
 constexpr int positiveMod(int value, int modulus) noexcept {
@@ -46,77 +45,6 @@ std::string_view trimAscii(std::string_view text) noexcept {
     return text;
 }
 
-// Normalizes UTF-8 music symbols (#/sharp, b/flat, degree, half-diminished, delta)
-// into ASCII tokens so splitChordName() and the suffix parser share one representation.
-std::string normalizeChordText(std::string_view text) {
-    std::string out;
-    out.reserve(text.size() + 8);
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const std::string_view rest = text.substr(i);
-        if (rest.starts_with("\xE2\x99\xAF")) { // U+266F sharp
-            out.push_back('#');
-            i += 3;
-        } else if (rest.starts_with("\xE2\x99\xAD")) { // U+266D flat
-            out.push_back('b');
-            i += 3;
-        } else if (rest.starts_with("\xC2\xB0")) { // U+00B0 degree (dim)
-            out.append("dim");
-            i += 2;
-        } else if (rest.starts_with("\xC3\xB8"
-                                    "7") ||
-                   rest.starts_with("\xC3\x98"
-                                    "7")) { // half-diminished with 7
-            out.append("m7b5");
-            i += 3;
-        } else if (rest.starts_with("\xC3\xB8") ||
-                   rest.starts_with("\xC3\x98")) { // half-diminished
-            out.append("m7b5");
-            i += 2;
-        } else if (rest.starts_with("\xCE\x94")) { // U+0394 Greek capital delta
-            i += 2;
-            if (i < text.size() && isAsciiDigit(text[i])) {
-                out.append("maj");
-            } else {
-                out.append("maj7");
-            }
-        } else if (rest.starts_with("\xE2\x88\x86")) { // U+2206 increment (delta)
-            i += 3;
-            if (i < text.size() && isAsciiDigit(text[i])) {
-                out.append("maj");
-            } else {
-                out.append("maj7");
-            }
-        } else {
-            out.push_back(text[i]);
-            ++i;
-        }
-    }
-    return out;
-}
-
-// Checks whether `text` starts with an ASCII chord pitch (A..G + up to 2 unmixed '#' or 'b')
-// and returns the number of characters consumed when valid.
-std::optional<std::size_t> validPitchLength(std::string_view text) noexcept {
-    if (text.empty() || kStepLetters.find(text[0]) == std::string_view::npos) {
-        return std::nullopt;
-    }
-    std::size_t pos = 1;
-    char kind = '\0';
-    while (pos < text.size() && (text[pos] == '#' || text[pos] == 'b')) {
-        if (kind == '\0') {
-            kind = text[pos];
-        } else if (text[pos] != kind) {
-            return std::nullopt; // mixed sharps and flats
-        }
-        ++pos;
-        if (pos - 1 > std::size_t{2}) {
-            return std::nullopt; // triple or more accidentals
-        }
-    }
-    return pos;
-}
-
 // Collapses spaces directly around a trailing slash-bass separator (e.g. "C / E" -> "C/E")
 // without disturbing "C6/9".
 std::string normalizeSlashSpacing(std::string text) {
@@ -125,8 +53,8 @@ std::string normalizeSlashSpacing(std::string text) {
         return text;
     }
     const std::string_view after = trimAscii(std::string_view(text).substr(slash + 1));
-    const auto len = validPitchLength(after);
-    if (!len || *len != after.size()) {
+    const auto bass = readChordPitch(after);
+    if (!bass || bass->length != after.size()) {
         return text;
     }
     std::size_t beforeEnd = slash;
@@ -854,23 +782,10 @@ std::optional<ChordDescription> parseChordDescription(std::string_view name) {
         return std::nullopt;
     }
 
-    std::string normalized = normalizeSlashSpacing(normalizeChordText(trimmed));
-    const auto rootLen = validPitchLength(normalized);
-    if (!rootLen) {
-        return std::nullopt;
-    }
-
+    const std::string normalized = normalizeSlashSpacing(normalizeChordSymbols(trimmed));
     const std::optional<ChordNameParts> parts = splitChordName(normalized);
     if (!parts) {
         return std::nullopt;
-    }
-    if (parts->bass) {
-        const std::size_t slash = normalized.rfind('/');
-        const std::string_view bassText = std::string_view(normalized).substr(slash + 1);
-        const auto bassLen = validPitchLength(bassText);
-        if (!bassLen || *bassLen != bassText.size()) {
-            return std::nullopt;
-        }
     }
 
     ChordDescription desc;

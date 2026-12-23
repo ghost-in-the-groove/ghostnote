@@ -279,6 +279,24 @@ TEST_CASE("Text tab: chord names over the staff become chord symbols", "[io][tex
     CHECK((*beats[1].chord).name == "C/G");
 }
 
+TEST_CASE("Text tab: a name with a sharp and a flat is no chord", "[io][texttab]") {
+    // "C#b7" is refused as a chord name everywhere (ADR-0080), so the line
+    // over the staff is not a line of chord symbols; "C#m7" is one.
+    const auto chordOver = [](std::string_view name) {
+        const ImportResult result = parse(std::string("   ") + std::string(name) + "\n" +
+                                          "e|--0-------0-----|--------|\n"
+                                          "B|--1-------1-----|--------|\n"
+                                          "G|--2-------0-----|--------|\n"
+                                          "D|--2-------2-----|--------|\n"
+                                          "A|--0-------3-----|--------|\n"
+                                          "E|----------------|--------|\n");
+        const auto& beats = result.song.track(0).staff(0).measure(0).voices.front().beats;
+        return beats.empty() || !beats[0].chord ? std::string() : (*beats[0].chord).name;
+    };
+    CHECK(chordOver("C#m7") == "C#m7");
+    CHECK(chordOver("C#b7").empty());
+}
+
 TEST_CASE("Text tab: another tuning is another track", "[io][texttab]") {
     const ImportResult result = parse("Guitar:\n"
                                       "e|--0--|--0--|\nB|--0--|--0--|\nG|--0--|--0--|\n"

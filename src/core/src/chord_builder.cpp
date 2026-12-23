@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_builder.hpp>
+#include <ghostnote/core/chord_name.hpp>
 
 #include <algorithm>
 #include <array>
@@ -17,83 +18,16 @@ namespace ghostnote::core {
 
 namespace {
 
-constexpr std::string_view kStepLetters = "CDEFGAB";
-
-constexpr Step stepFromUpper(char ch) noexcept {
-    switch (ch) {
-    case 'C':
-        return Step::C;
-    case 'D':
-        return Step::D;
-    case 'E':
-        return Step::E;
-    case 'F':
-        return Step::F;
-    case 'G':
-        return Step::G;
-    case 'A':
-        return Step::A;
-    case 'B':
-        return Step::B;
-    default:
-        return Step::C;
-    }
-}
-
 constexpr bool isAsciiAlphaNum(char ch) noexcept {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
 }
 
-// Replaces UTF-8 music symbols (#, b, dim, half-diminished, delta) with ASCII equivalents.
-std::string normalizeMusicSymbols(std::string_view text) {
-    std::string out;
-    out.reserve(text.size() + 8);
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const std::string_view rest = text.substr(i);
-        if (rest.starts_with("\xE2\x99\xAF")) { // U+266F sharp
-            out.push_back('#');
-            i += 3;
-        } else if (rest.starts_with("\xE2\x99\xAD")) { // U+266D flat
-            out.push_back('b');
-            i += 3;
-        } else if (rest.starts_with("\xC2\xB0")) { // U+00B0 degree (dim)
-            out.append("dim");
-            i += 2;
-        } else if (rest.starts_with("\xC3\xB8"
-                                    "7") ||
-                   rest.starts_with("\xC3\x98"
-                                    "7")) {
-            out.append("m7b5");
-            i += 3;
-        } else if (rest.starts_with("\xC3\xB8") || rest.starts_with("\xC3\x98")) {
-            out.append("m7b5");
-            i += 2;
-        } else if (rest.starts_with("\xCE\x94")) { // U+0394 Greek delta
-            i += 2;
-            if (i < text.size() && (text[i] >= '0' && text[i] <= '9')) {
-                out.append("maj");
-            } else {
-                out.append("maj7");
-            }
-        } else if (rest.starts_with("\xE2\x88\x86")) { // U+2206 increment delta
-            i += 3;
-            if (i < text.size() && (text[i] >= '0' && text[i] <= '9')) {
-                out.append("maj");
-            } else {
-                out.append("maj7");
-            }
-        } else {
-            out.push_back(text[i]);
-            ++i;
-        }
-    }
-    return out;
-}
-
 // Parses a leading pitch letter and optional accidentals (direct '#'/'b' or
 // spoken "sharp"/"flat"), consuming trailing spaces before the rest of the text.
+// The accidentals as typed are read by readChordPitch(), the one rule for them;
+// `malformedAccidental` is its refusal, and then `pitch` has only the step.
 struct ParsedLeadPitch {
+    ChordPitch pitch;
     std::string canonical;
     std::size_t consumed = 0;
     bool malformedAccidental = false;
@@ -103,13 +37,14 @@ std::optional<ParsedLeadPitch> parseLeadPitch(std::string_view text) {
     if (text.empty()) {
         return std::nullopt;
     }
-    const char letter = asciiUpper(text[0]);
-    if (kStepLetters.find(letter) == std::string_view::npos) {
+    std::string head(1, asciiUpper(text[0]));
+    const auto letter = readChordPitch(head);
+    if (!letter) {
         return std::nullopt;
     }
 
     ParsedLeadPitch parsed;
-    parsed.canonical.push_back(letter);
+    parsed.pitch = letter->pitch;
     std::size_t pos = 1;
 
     // Spoken multi-word accidental when separated by whitespace (e.g. "C sharp m7", "Bb", "C double
@@ -133,48 +68,40 @@ std::optional<ParsedLeadPitch> parseLeadPitch(std::string_view text) {
     };
 
     if (pos < text.size() && (text[pos] == '#' || text[pos] == 'b')) {
-        const char kind = text[pos];
-        int count = 0;
         while (pos < text.size() && (text[pos] == '#' || text[pos] == 'b')) {
-            if (text[pos] != kind || count >= 2) {
-                parsed.malformedAccidental = true;
-                while (pos < text.size() && (text[pos] == '#' || text[pos] == 'b')) {
-                    parsed.canonical.push_back(text[pos]);
-                    ++pos;
-                }
-                parsed.consumed = pos;
-                return parsed;
-            }
-            parsed.canonical.push_back(kind);
-            ++count;
+            head.push_back(text[pos]);
             ++pos;
         }
         parsed.consumed = pos;
+        if (const auto read = readChordPitch(head)) {
+            parsed.pitch = read->pitch;
+            parsed.canonical = read->pitch.toString();
+        } else {
+            parsed.malformedAccidental = true;
+            parsed.canonical = std::move(head);
+        }
         return parsed;
     }
 
-    if (const auto afterDouble = matchWord(pos, "double sharp")) {
-        parsed.canonical.append("##");
-        parsed.consumed = *afterDouble;
-        return parsed;
+    struct SpokenAccidental {
+        std::string_view word;
+        int alter;
+    };
+    static constexpr std::array<SpokenAccidental, 4> kSpoken{{
+        {"double sharp", 2},
+        {"double flat", -2},
+        {"sharp", 1},
+        {"flat", -1},
+    }};
+    for (const SpokenAccidental& spoken : kSpoken) {
+        if (const auto after = matchWord(pos, spoken.word)) {
+            parsed.pitch.alter = spoken.alter;
+            pos = *after;
+            break;
+        }
     }
-    if (const auto afterDouble = matchWord(pos, "double flat")) {
-        parsed.canonical.append("bb");
-        parsed.consumed = *afterDouble;
-        return parsed;
-    }
-    if (const auto afterSharp = matchWord(pos, "sharp")) {
-        parsed.canonical.push_back('#');
-        parsed.consumed = *afterSharp;
-        return parsed;
-    }
-    if (const auto afterFlat = matchWord(pos, "flat")) {
-        parsed.canonical.push_back('b');
-        parsed.consumed = *afterFlat;
-        return parsed;
-    }
-
     parsed.consumed = pos;
+    parsed.canonical = parsed.pitch.toString();
     return parsed;
 }
 
@@ -246,28 +173,10 @@ std::string normalizeSuffixTokens(std::string_view suffix) {
     return out;
 }
 
-bool isValidStrictPitch(std::string_view text) noexcept {
-    if (text.empty() || kStepLetters.find(text[0]) == std::string_view::npos) {
-        return false;
-    }
-    std::size_t pos = 1;
-    char kind = '\0';
-    while (pos < text.size()) {
-        const char ch = text[pos];
-        if (ch != '#' && ch != 'b') {
-            return false;
-        }
-        if (kind == '\0') {
-            kind = ch;
-        } else if (kind != ch) {
-            return false;
-        }
-        if (pos >= 2 && kind == text[1] && pos > 2) {
-            return false;
-        }
-        ++pos;
-    }
-    return pos <= 3;
+// Whether `text` is one chord pitch and nothing else.
+bool isWholePitch(std::string_view text) noexcept {
+    const auto read = readChordPitch(text);
+    return read && read->length == text.size();
 }
 
 std::vector<std::string_view> splitAliases(std::string_view aliases) {
@@ -326,7 +235,7 @@ bool isLikelyPartialSuffix(std::string_view suffix, bool hasTrailingSlash) {
             return true;
         }
         for (const std::string_view alias : splitAliases(entry.aliases)) {
-            const std::string normAlias = normalizeSuffixTokens(normalizeMusicSymbols(alias));
+            const std::string normAlias = normalizeSuffixTokens(normalizeChordSymbols(alias));
             if (!normAlias.empty() && asciiLower(normAlias).starts_with(lowerSuffix) &&
                 asciiLower(normAlias) != lowerSuffix) {
                 return true;
@@ -450,7 +359,7 @@ std::string normalizeChordQuery(std::string_view query) {
         return {};
     }
 
-    const std::string ascii = normalizeMusicSymbols(trimmed);
+    const std::string ascii = normalizeChordSymbols(trimmed);
     const std::optional<ParsedLeadPitch> leadRoot = parseLeadPitch(ascii);
     if (!leadRoot) {
         return std::string(trimmed);
@@ -543,14 +452,14 @@ ChordQueryResult queryChordByName(std::string_view query, std::size_t maxSuggest
 
     result.normalizedQuery = normalizeChordQuery(trimmed);
 
-    const std::string normalizedAscii = normalizeMusicSymbols(trimmed);
+    const std::string normalizedAscii = normalizeChordSymbols(trimmed);
     const std::optional<ParsedLeadPitch> leadRoot = parseLeadPitch(normalizedAscii);
-    if (!leadRoot || leadRoot->malformedAccidental || !isValidStrictPitch(leadRoot->canonical)) {
+    if (!leadRoot || leadRoot->malformedAccidental) {
         result.status = ChordQueryStatus::InvalidRoot;
         result.message = "Chord names must start with a note letter A through G and at most two # "
                          "or b accidentals.";
         if (leadRoot) {
-            ChordPitch fallbackRoot{stepFromUpper(leadRoot->canonical[0]), 0};
+            const ChordPitch fallbackRoot{.step = leadRoot->pitch.step, .alter = 0};
             result.suggestions =
                 buildSuggestionsForRoot(fallbackRoot, "", std::nullopt, false, maxSuggestions);
         } else {
@@ -559,14 +468,7 @@ ChordQueryResult queryChordByName(std::string_view query, std::size_t maxSuggest
         return result;
     }
 
-    const ChordPitch rootPitch = [](std::string_view canonical) {
-        ChordPitch pitch;
-        pitch.step = stepFromUpper(canonical[0]);
-        for (std::size_t i = 1; i < canonical.size(); ++i) {
-            pitch.alter += (canonical[i] == '#') ? 1 : -1;
-        }
-        return pitch;
-    }(leadRoot->canonical);
+    const ChordPitch rootPitch = leadRoot->pitch;
 
     if (const std::optional<ChordDescription> parsed =
             parseChordDescription(result.normalizedQuery)) {
@@ -595,7 +497,7 @@ ChordQueryResult queryChordByName(std::string_view query, std::size_t maxSuggest
             suffixOnly = normRest.substr(0, slash);
         } else if (!std::ranges::all_of(afterSlash,
                                         [](char ch) { return ch >= '0' && ch <= '9'; })) {
-            if (!isValidStrictPitch(afterSlash)) {
+            if (!isWholePitch(afterSlash)) {
                 invalidBassText = std::string(afterSlash);
             }
             suffixOnly = normRest.substr(0, slash);

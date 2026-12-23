@@ -444,3 +444,22 @@ TEST_CASE("Section marks: a name that would run past the end of the system ends 
     CHECK(sectionBox(wide, 0).left >= -0.2);
     CHECK(sectionBox(wide, 0).left < 0.2);
 }
+
+TEST_CASE("notation.navigation: the two signs of a double segno are at one height wherever it is",
+          "[notation][layout][navigation]") {
+    constexpr std::size_t kMeasures = 200;
+    Song song = quarters(kMeasures);
+    for (std::size_t m = 0; m < kMeasures; ++m) {
+        auto& beats = song.track(0).staff(0).measure(m).voices[0].beats;
+        const Beat beat = beats.front();
+        beats.resize(4 + m % 5, beat); // a different width for each
+        song.measureHeader(m).segnoSegno = true;
+    }
+    const auto signs = glyphs(layout(song), Role::Navigation);
+    REQUIRE(signs.size() == 2 * kMeasures);
+    for (std::size_t i = 0; i < signs.size(); i += 2) {
+        CAPTURE(signs[i].measure);
+        CHECK(signs[i].measure == signs[i + 1].measure);
+        CHECK(signs[i].origin.y == signs[i + 1].origin.y);
+    }
+}

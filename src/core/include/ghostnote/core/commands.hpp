@@ -592,30 +592,6 @@ private:
 [[nodiscard]] std::unique_ptr<Command> changeKeySignature(const Song& song, std::size_t from,
                                                           KeySignature key);
 
-/// Sets the tempo that starts measure `measure`, in beats per minute of
-/// `beatUnit` or, when omitted, the beat the song counts in there (a dotted
-/// quarter in 6/8 stays one), or with no `bpm` takes it away; it holds until
-/// the next tempo change. Changes later in the measure stay. One undo step;
-/// null when nothing would change. The first measure plays at the song's own
-/// tempo unless a change starts it: there the edit sets the song's tempo, in
-/// `beatUnit` or the beat it counts in, and none changes nothing (ADR-0042).
-/// Measure 0 is the song's tempo even before the song has measures, so the
-/// app's song pane and `ghostnote-cli edit "tempo <bpm>"` set it here. Throws
-/// std::out_of_range when the song has no measure `measure` (beyond the
-/// first), and std::invalid_argument for a bpm outside the range of Tempo.
-[[nodiscard]] std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
-                                                   std::optional<double> bpm,
-                                                   std::optional<Duration> beatUnit = std::nullopt);
-
-/// Makes the tempo change that starts `measure` gradual, moving to the next
-/// change's tempo, or sudden again (ADR-0082), as one undo step ("Change
-/// tempo"); a measure without one starts one at the tempo in force. Null when
-/// nothing changes. Throws std::out_of_range when the song has no measure
-/// `measure`, and std::invalid_argument for the first measure, which starts at
-/// the song's own tempo.
-[[nodiscard]] std::unique_ptr<Command> changeTempoGradual(const Song& song, std::size_t measure,
-                                                          bool gradual);
-
 /// Sets one line of the song's credits to `text` (empty clears it), as one
 /// undo step, "Edit song info"; null when it reads `text` already.
 [[nodiscard]] std::unique_ptr<Command> changeCredit(const Song& song, Credit credit,
@@ -787,10 +763,14 @@ struct RestFill {
 
 /// Puts an effect of `kind`, every parameter at its default, into the chain at
 /// `place`, before its effect `at` or, with none, at its end: "Add effect".
-/// Throws std::invalid_argument when the chain holds kMaxEffects already.
+/// With `start` (a kind's every value, in order: the player's own defaults for
+/// it, ADR-0457) it starts from them instead, in the same step.
+/// Throws std::invalid_argument when the chain holds kMaxEffects already, or
+/// for another number of values than the kind has.
 [[nodiscard]] std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place,
                                                  EffectKind kind,
-                                                 std::optional<std::size_t> at = std::nullopt);
+                                                 std::optional<std::size_t> at = std::nullopt,
+                                                 std::span<const double> start = {});
 
 /// Takes effect `index` out of the chain at `place`: "Remove effect".
 [[nodiscard]] std::unique_ptr<Command> removeEffect(const Song& song, ChainPlace place,
@@ -1240,7 +1220,8 @@ struct MissingFile {
 /// Inserts `count` empty measures before measure `at` (`at == measureCount()`
 /// appends) in every staff, as one undo step, "Insert measures"; null when
 /// `count == 0`. Throws std::out_of_range when `at > song.measureCount()` and
-/// std::length_error if adding `count` measures overflows.
+/// std::length_error when the song has no room for them
+/// (hasRoomForMeasures()).
 [[nodiscard]] std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at,
                                                       std::size_t count = 1);
 
@@ -1254,7 +1235,8 @@ struct MissingFile {
 /// undo step, "Add track". Throws std::out_of_range when
 /// `at > song.trackCount()`, and std::invalid_argument when a staff, the
 /// track's measure layouts or its mix changes do not fit the song's measures
-/// (matching Song::insertTrack).
+/// (matching Song::insertTrack), and std::length_error when the song has no
+/// room for it (hasRoomForTrack()).
 [[nodiscard]] std::unique_ptr<Command> insertTrack(const Song& song, std::size_t at, Track track);
 
 /// Removes track `index`, keeping it for undo, as one undo step, "Remove

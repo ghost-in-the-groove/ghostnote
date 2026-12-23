@@ -39,6 +39,8 @@ what players do. A hold is song-wide: every voice waits, so
 `Song::fermataHolds(measure)` gives the stretches of a measure, the union of
 the beats with fermatas on every track, staff and voice, as spans from the
 start of the measure (`FermataHold`), the longest stretch where two overlap.
+What a beat takes past the end of its measure holds nothing: it sounds over
+the next measure, which keeps its own time.
 Within a span time runs `stretch` times slower: `Song::secondsAt()` and the
 sequencer's tempo map (ADR-0017) both stretch the written time there, under a
 gradual tempo change too (ADR-0082), so a note under a fermata, and whatever

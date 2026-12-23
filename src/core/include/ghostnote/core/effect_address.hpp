@@ -86,9 +86,14 @@ setEffectMacro(const Song& song, const EffectAddress& address, std::size_t macro
 setEffectPreset(const Song& song, const EffectAddress& address, std::size_t preset);
 
 /// Puts parameters `parameters` (every one when empty) of the effect at
-/// `address` back to their defaults: "Reset effect" or "Reset block".
+/// `address` back to their defaults: "Reset effect" or "Reset block". With
+/// `to` (a kind's every value, in order: the player's own defaults for it,
+/// ADR-0457) back to those instead of the kind's own. Null when they stand
+/// there already. Throws std::invalid_argument for another number of values
+/// than the kind has.
 [[nodiscard]] std::unique_ptr<Command> resetEffect(const Song& song, const EffectAddress& address,
-                                                   std::span<const std::size_t> parameters = {});
+                                                   std::span<const std::size_t> parameters = {},
+                                                   std::span<const double> to = {});
 
 /// Bypasses the effect at `address`, or turns it on again: "Bypass effect"
 /// or "Turn effect on", "Bypass block" or "Turn block on".

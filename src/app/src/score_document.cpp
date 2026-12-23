@@ -20,9 +20,11 @@
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/section_passage.hpp>
 #include <ghostnote/core/song_extend.hpp>
+#include <ghostnote/core/tempo_edit.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/voice_gap_fill.hpp>
+#include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -774,21 +776,28 @@ ScoreDocument::ScoreDocument(QObject* parent)
     // The measures played and their times change far less often than the
     // notes do: whoever draws them hears of it only then.
     connect(this, &ScoreDocument::sequenceChanged, this, [this] {
-        std::vector<audio::PlayedMeasure> played;
+        std::span<const audio::PlayedMeasure> measures;
         if (sequence_) {
-            played = sequence_->measures();
+            measures = sequence_->measures();
         }
-        if (played == played_) {
+        if (playedMeasures_.holds(measures)) {
             return;
         }
-        played_ = std::move(played);
-        measureStarts_.clear();
-        measureStarts_.reserve(static_cast<qsizetype>(played_.size()));
-        for (const audio::PlayedMeasure& measure : played_) {
-            measureStarts_.append(measure.start);
-        }
-        emit measureStartsChanged();
+        playedMeasures_ = PlayedMeasures({measures.begin(), measures.end()});
+        emit playedMeasuresChanged();
     });
+    // A section renamed changes the song alone, a repeat the sequence.
+    const auto takeSections = [this] {
+        const std::shared_ptr<const core::Song> song = sequenceSong();
+        QVariantList marks =
+            sequence_ && song ? sectionsAsPlayed(*song, sequence_->measures()) : QVariantList();
+        if (marks != playedSectionMarks_) {
+            playedSectionMarks_ = std::move(marks);
+            emit playedSectionMarksChanged();
+        }
+    };
+    connect(this, &ScoreDocument::sequenceChanged, this, takeSections);
+    connect(this, &ScoreDocument::songChanged, this, takeSections);
     recoveryTimer_.setSingleShot(true);
     recoveryTimer_.setInterval(kRecoveryMilliseconds);
     connect(&recoveryTimer_, &QTimer::timeout, this, &ScoreDocument::writeRecovery);
@@ -878,10 +887,8 @@ QVariantMap ScoreDocument::cursorAt(double seconds) const {
     if (played >= sequence_->measures().size()) {
         return {};
     }
-    const audio::PlayedMeasure& measure = sequence_->measures()[played];
-    const double length = measure.end - measure.start;
-    const auto cursor = notation::cursorAt(*pages_, measure.measure,
-                                           length > 0.0 ? (seconds - measure.start) / length : 0.0);
+    const auto cursor = notation::cursorAt(*pages_, sequence_->measures()[played].measure,
+                                           sequence_->shareAt(played, seconds));
     if (!cursor) {
         return {};
     }
@@ -915,6 +922,22 @@ double ScoreDocument::measureStart(int measure) const {
         return -1.0;
     }
     return sequence_->secondsAt(static_cast<std::size_t>(measure), 0.0).value_or(-1.0);
+}
+
+double ScoreDocument::caretPlaysAt() const {
+    const std::shared_ptr<const core::Song> song = sequenceSong();
+    if (!sequence_ || !song || !core::hasCaret(*song)) {
+        return 0.0;
+    }
+    // The sequence's song may be an edit behind the caret.
+    const core::Caret caret = core::clampCaret(*song, session_.caret());
+    const core::Staff& staff = song->track(caret.track).staff(caret.staff);
+    const core::Voice& voice =
+        staff.measure(core::repeatSource(*song, staff, caret.measure)).voices.at(caret.voice);
+    const core::Fraction offset =
+        caret.beat < voice.beats.size() ? voice.startOf(caret.beat) : voice.length();
+    const core::Fraction length = song->measureHeader(caret.measure).timeSignature.measureLength();
+    return sequence_->secondsAt(caret.measure, (offset / length).toDouble()).value_or(0.0);
 }
 
 QVariantList ScoreDocument::sectionMarks() const {
@@ -2472,6 +2495,16 @@ void ScoreDocument::newSong(const QString& presetId) {
     track.setName(instrumentPresetName(preset->id).toStdString());
     song.addTrack(std::move(track));
     song.appendMeasures(8);
+    startSong(std::move(song));
+}
+
+void ScoreDocument::startSong(core::Song song) {
+    if (song.trackCount() == 0) {
+        // A template saved without its ensemble: a song needs a track to type in.
+        core::Track track = core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar"));
+        track.setName(instrumentPresetName("electric-guitar").toStdString());
+        song.addTrack(std::move(track));
+    }
     layouts_->drop();   // a file still opening must not replace the new song
     sequences_->drop(); // nor an edit's sequence still being built
     // The views of the song shown before are of no use to this one; a layout
@@ -2542,14 +2575,13 @@ void ScoreDocument::setCredit(int line, const QString& text) {
     }
 }
 
-void ScoreDocument::setTempo(int bpm) {
-    if (!document_ || bpm == tempo() || bpm < static_cast<int>(core::Tempo::kMinBpm) ||
-        bpm > static_cast<int>(core::Tempo::kMaxBpm)) {
+void ScoreDocument::setTempo(double bpm) {
+    if (!document_) {
         return;
     }
-    // What the first measure plays: a change at its very start when it has
-    // one, otherwise the song's own tempo, in the beat it counts in (ADR-0042).
-    if (auto change = core::changeTempo(document_->song(), 0, bpm)) {
+    // What the first measure plays (ADR-0042); the recipe refuses a tempo out
+    // of range and makes no edit of the one that plays already.
+    if (auto change = core::planAddTempoPoint(document_->song(), {.bpm = bpm}, true).command) {
         execute(std::move(change));
     }
 }
@@ -3365,12 +3397,14 @@ QVariantMap ScoreDocument::tempoAt(int measure) const {
 }
 
 void ScoreDocument::setTempoGradual(int measure, bool gradual) {
-    if (!document_ || measure <= 0 ||
-        measure >= static_cast<int>(document_->song().measureCount())) {
+    if (!document_ || measure < 0) {
         return;
     }
-    if (auto change = core::changeTempoGradual(document_->song(), static_cast<std::size_t>(measure),
-                                               gradual)) {
+    if (auto change =
+            core::planAddTempoPoint(
+                document_->song(),
+                {.at = {.measure = static_cast<std::size_t>(measure)}, .gradual = gradual}, true)
+                .command) {
         execute(std::move(change));
     }
 }
@@ -3396,20 +3430,15 @@ void ScoreDocument::setTripletFeelFrom(int measure, int feel) {
     }
 }
 
-void ScoreDocument::setTempoFrom(int measure, int bpm) {
-    if (!document_ || measure < 0 ||
-        measure >= static_cast<int>(document_->song().measureCount())) {
+void ScoreDocument::setTempoFrom(int measure, double bpm) {
+    if (!document_ || measure < 0) {
         return;
     }
-    const bool removing = bpm <= 0;
-    if (!removing && (bpm < static_cast<int>(core::Tempo::kMinBpm) ||
-                      bpm > static_cast<int>(core::Tempo::kMaxBpm))) {
-        return;
-    }
-    // On the first measure, core sets the song's tempo in the beat it counts in.
-    const auto bpmOrNone = removing ? std::nullopt : std::optional<double>(bpm);
-    if (auto change =
-            core::changeTempo(document_->song(), static_cast<std::size_t>(measure), bpmOrNone)) {
+    const core::TempoPointKey at{.measure = static_cast<std::size_t>(measure)};
+    auto change =
+        bpm <= 0 ? core::planRemoveTempoPoint(document_->song(), at).command
+                 : core::planAddTempoPoint(document_->song(), {.at = at, .bpm = bpm}, true).command;
+    if (change) {
         execute(std::move(change));
     }
 }
@@ -3605,11 +3634,10 @@ void ScoreDocument::syncRecordingState() {
 }
 
 QVariantList ScoreDocument::playedLoopSpan(int first, int last) const {
-    if (first < 0 || last < first || static_cast<std::size_t>(last) >= played_.size()) {
+    if (first < 0 || last < first || last >= playedMeasures_.count()) {
         return {};
     }
-    return {played_[static_cast<std::size_t>(first)].start,
-            played_[static_cast<std::size_t>(last)].end};
+    return {playedMeasures_.startOf(first), playedMeasures_.endOf(last)};
 }
 
 QVariantList ScoreDocument::loopSpan(int first, int last) const {
@@ -3682,8 +3710,13 @@ QString ScoreDocument::caretKeyName() const {
     if (!document_ || session_.caret().measure >= document_->song().measureCount()) {
         return {};
     }
-    return QString::fromStdString(
-        document_->song().measureHeader(session_.caret().measure).keySignature.toString());
+    const core::KeySignature& key =
+        document_->song().measureHeader(session_.caret().measure).keySignature;
+    // Core names keys in English ("F# minor"): the tonic is the first word.
+    const std::string english = key.toString();
+    const QString tonic = QString::fromStdString(english.substr(0, english.find(' ')));
+    return key.mode() == core::KeyMode::Minor ? tr("%1 minor").arg(tonic)
+                                              : tr("%1 major").arg(tonic);
 }
 
 int ScoreDocument::measureBatchTotal(int mode, int count) const {
@@ -3736,6 +3769,10 @@ void ScoreDocument::insertMeasure(bool after) {
     if (!document_ || !hasCaret(document_->song())) {
         return;
     }
+    if (!core::hasRoomForMeasures(document_->song(), 1)) {
+        emit editFailed(tr("The song cannot hold more measures."));
+        return;
+    }
     core::Caret caret = session_.caret();
     caret.measure += after ? 1 : 0;
     caret.beat = 0;
@@ -3761,6 +3798,10 @@ void ScoreDocument::setMeasureCount(int count) {
     const auto target = static_cast<std::size_t>(count);
     std::unique_ptr<core::Command> change;
     if (target > current) {
+        if (!core::hasRoomForMeasures(document_->song(), target - current)) {
+            emit editFailed(tr("The song cannot hold more measures."));
+            return;
+        }
         change = core::insertMeasures(document_->song(), current, target - current);
     } else if (target < current) {
         change = core::removeMeasures(document_->song(), target, current - target);
@@ -3902,6 +3943,15 @@ void ScoreDocument::addConfiguredTrack(const QString& presetId, const QVariantMa
         }
     }
     const std::size_t at = document_->song().trackCount();
+    if (at >= core::kMaxSongTracks) {
+        emit editFailed(
+            tr("A song holds at most %n track(s).", "", static_cast<int>(core::kMaxSongTracks)));
+        return;
+    }
+    if (!core::hasRoomForTrack(document_->song(), track.staffCount())) {
+        emit editFailed(tr("The song is too long to take another track."));
+        return;
+    }
     pendingAddedView_ = initialView;
     const bool inserted = execute(core::insertTrack(document_->song(), at, std::move(track)));
     pendingAddedView_.reset();
@@ -4621,13 +4671,7 @@ int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bo
     try {
         command = core::makeRetune(document_->song(), what, preview ? &count : nullptr);
     } catch (const std::invalid_argument& error) {
-        const QString name = trackNames().value(track);
-        emit editFailed((keepFrets
-                             ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
-                             : tr("That tuning cannot play every note of %1.").arg(name)) +
-                        QStringLiteral(" - ") + QString::fromUtf8(error.what()) +
-                        tr(". Tuning unchanged. Switch between Pitches and Fret positions or "
-                           "adjust the open strings."));
+        emit editFailed(retuneFailure(trackNames().value(track), keepFrets, error));
         return -1;
     }
     if (!preview && command) {
@@ -4676,13 +4720,8 @@ int ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets, bool pr
     try {
         command = core::makeTuningChange(song, what, preview ? &count : nullptr);
     } catch (const std::invalid_argument& error) {
-        const QString name = trackNames().value(static_cast<int>(caret.track));
-        emit editFailed((keepFrets
-                             ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
-                             : tr("That tuning cannot play every note of %1.").arg(name)) +
-                        QStringLiteral(" - ") + QString::fromUtf8(error.what()) +
-                        tr(". Tuning unchanged. Switch between Pitches and Fret positions or "
-                           "adjust the open strings."));
+        emit editFailed(
+            retuneFailure(trackNames().value(static_cast<int>(caret.track)), keepFrets, error));
         return -1;
     }
     if (!preview && command) {
@@ -5697,6 +5736,41 @@ bool ScoreDocument::enter(core::Entry entry) {
     return showEdit(entered.changed);
 }
 
+QString ScoreDocument::retuneFailure(const QString& track, bool keepFrets,
+                                     const std::invalid_argument& error) {
+    QStringList sentences{keepFrets
+                              ? tr("Some frets of %1 do not fit that tuning and capo.").arg(track)
+                              : tr("That tuning cannot play every note of %1.").arg(track)};
+    if (const auto* unplayable = dynamic_cast<const core::UnplayableNote*>(&error)) {
+        sentences.append(misfitText(unplayable->misfit()));
+    }
+    sentences.append(tr("Tuning unchanged. Switch between Pitches and Fret positions or "
+                        "adjust the open strings."));
+    return sentences.join(QLatin1Char(' '));
+}
+
+QString ScoreDocument::misfitText(const core::NoteMisfit& misfit) {
+    const auto measure = static_cast<qulonglong>(misfit.measure + 1);
+    switch (misfit.why) {
+    case core::NoteMisfit::Why::NoFreeString:
+        return tr("Measure %1: no free string can play %2.")
+            .arg(measure)
+            .arg(QString::fromStdString(misfit.pitch.toString()));
+    case core::NoteMisfit::Why::NoString:
+        return tr("Measure %1: the new tuning has no string %2.").arg(measure).arg(misfit.string);
+    case core::NoteMisfit::Why::PastNeck:
+        return tr("Measure %1: fret %2 is past the neck above the capo.")
+            .arg(measure)
+            .arg(misfit.fret);
+    case core::NoteMisfit::Why::AboveMidi:
+        return tr("Measure %1: fret %2 on string %3 is too high to play.")
+            .arg(measure)
+            .arg(misfit.fret)
+            .arg(misfit.string);
+    }
+    return {};
+}
+
 QString ScoreDocument::refusalText(core::Refusal why) {
     switch (why) {
     case core::Refusal::NothingAtCaret:
@@ -5716,6 +5790,9 @@ QString ScoreDocument::refusalText(core::Refusal why) {
         return tr("The pitch is out of range. Try a note closer to the middle of the keyboard.");
     case core::Refusal::NoNoteToTie:
         return tr("No matching note to tie. Enter the same pitch on the adjacent beat.");
+    case core::Refusal::NoNoteBefore:
+        return tr("A hammer-on or pull-off joins a note to one before it on the same string. "
+                  "Enter that note first.");
     case core::Refusal::NoNaturalHarmonic:
         return tr("No natural harmonic at this fret. Try fret 5, 7 or 12.");
     case core::Refusal::TrillTooWide:
@@ -8327,6 +8404,9 @@ void ScoreDocument::paste(bool insert) {
         return;
     } catch (const std::invalid_argument&) {
         emit editFailed(tr("Those measures do not fit this track."));
+        return;
+    } catch (const std::length_error&) {
+        emit editFailed(tr("The song cannot hold more measures."));
         return;
     } catch (const std::exception& error) {
         emit editFailed(qstring(error.what()));

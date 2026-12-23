@@ -47,6 +47,9 @@ using ghostnote::app::DynamicMark;
 using ghostnote::app::DynamicsLaneGeometry;
 using ghostnote::app::dynamicsLaneGeometry;
 using ghostnote::app::DynamicsLaneView;
+using ghostnote::app::dynamicsScaleYs;
+using ghostnote::app::dynamicsStalkBottom;
+using ghostnote::app::dynamicsStalkTop;
 using ghostnote::app::dynamicsVelocityAtY;
 using ghostnote::app::dynamicsVelocityY;
 using ghostnote::app::HairpinWedge;
@@ -1229,4 +1232,18 @@ TEST_CASE("DynamicsLaneView: empty-space and Shift-drag velocity line drawing", 
               .beats[1]
               .notes[0]
               .effects.velocity.isCustom());
+}
+
+TEST_CASE("app.dynamics_lane: the scale's names stand where their dynamics are drawn",
+          "[app][dynamics]") {
+    constexpr double kHeight = 160.0;
+    const double top = dynamicsStalkTop(kHeight);
+    const double bottom = dynamicsStalkBottom(kHeight);
+    const auto at = dynamicsScaleYs(kHeight);
+    // fff is the highest velocity, at the top of the stalks' room.
+    CHECK(at[0] == Approx(top));
+    CHECK(top > kDynamicsMarkBand);
+    CHECK(at[1] == Approx(dynamicsVelocityY(80, top, bottom)));
+    CHECK(at[2] == Approx(dynamicsVelocityY(16, top, bottom)));
+    CHECK(at[2] < bottom);
 }

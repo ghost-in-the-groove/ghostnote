@@ -44,6 +44,10 @@ AbstractButton {
     ToolTip.text: root.pan ? qsTr("Pan: −100 left, 0 centre, 100 right") : qsTr("Volume (%)")
     onClicked: root.edit()
     Keys.onMenuPressed: root.menuRequested()
+    // Enter that confirmed the number, or was pressed on it, stays here: the
+    // fader or the row around it would open its own entry or its track.
+    Keys.onReturnPressed: event => event.accepted = true
+    Keys.onEnterPressed: event => event.accepted = true
     background: Rectangle {
         radius: Theme.radiusSmall
         color: root.hovered ? Qt.alpha(root.tint, 0.1) : "transparent"

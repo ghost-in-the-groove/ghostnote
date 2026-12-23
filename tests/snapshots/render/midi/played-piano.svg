@@ -65,10 +65,10 @@
 <polygon class="beam" stroke="none" points="72.126,25.801 75.652,25.542 75.652,26.042 72.126,26.301"/>
 <polygon class="beam" stroke="none" points="78.938,25.288 82.464,25.805 82.464,26.305 78.938,25.788"/>
 <text class="clef" x="10.971" y="24.297" stroke="none">&#xE050;</text>
-<text class="keySignature" x="14.555" y="21.297" stroke="none">&#xE262;</text>
-<text class="keySignature" x="15.671" y="22.797" stroke="none">&#xE262;</text>
-<text class="timeSignature" x="17.567" y="22.297" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="17.567" y="24.297" stroke="none">&#xE084;</text>
+<text class="keySignature" x="14.627" y="21.297" stroke="none">&#xE262;</text>
+<text class="keySignature" x="15.743" y="22.797" stroke="none">&#xE262;</text>
+<text class="timeSignature" x="17.639" y="22.297" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="17.639" y="24.297" stroke="none">&#xE084;</text>
 <text class="notehead" x="21.119" y="22.297" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="24.526" y="22.797" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="27.932" y="23.297" stroke="none">&#xE0A4;</text>

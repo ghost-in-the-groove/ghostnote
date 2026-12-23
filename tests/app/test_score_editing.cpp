@@ -951,7 +951,8 @@ TEST_CASE("editing: the song's tempo keeps the beat it counts in") {
 TEST_CASE("editing: the song's tempo is the one its first measure plays") {
     // ADR-0042: a change written at the very start of the first measure, as
     // Guitar Pro files have, replaces the song's own tempo. The song pane
-    // shows that one and changes it, and the tempo it shows is no edit.
+    // shows that one, and the tempo it shows is no edit; a new one is the
+    // song's, with no change written over it.
     using ghostnote::core::Tempo;
     ghostnote::core::Song song;
     song.appendMeasures(2);
@@ -973,7 +974,8 @@ TEST_CASE("editing: the song's tempo is the one its first measure plays") {
     CHECK_FALSE(score.canUndo());
     score.setTempo(100);
     CHECK(score.song()->tempoAt(0) == Tempo(100));
-    CHECK(score.song()->startTempo() == song.startTempo());
+    CHECK(score.song()->startTempo() == Tempo(100));
+    CHECK(score.song()->measureHeader(0).tempoChanges.empty());
     CHECK(score.tempo() == 100);
     CHECK(score.undoName() == QStringLiteral("Change tempo"));
 }
@@ -1262,6 +1264,24 @@ TEST_CASE("editing: a tempo and a triplet feel from the second measure leave the
     CHECK(score.tripletFeelAt(1) == feel);
     CHECK(score.tripletFeelAt(0) == feelBefore);
     CHECK(score.undoName() == ScoreDocument::tr("Change triplet feel"));
+    REQUIRE(song.undoAll());
+    CHECK(song.unchanged());
+}
+
+TEST_CASE("editing: the first measure can be gradual, and a tempo keeps its decimals") {
+    const char* source = GENERATE(from_range(kSongsToEdit));
+    INFO(source);
+    SongToEdit song(source);
+    ScoreDocument& score = song.score;
+
+    score.setTempoGradual(0, true);
+    CHECK(score.tempoAt(0).value(QStringLiteral("gradual")).toBool());
+    score.setTempoFrom(1, 92.5);
+    CHECK(score.undoName() == ScoreDocument::tr("Change tempo"));
+    // The window shows 93; asking for 93 is a change from 92.5.
+    score.setTempoFrom(1, 93);
+    score.undo();
+    score.setTempoFrom(1, 93);
     REQUIRE(song.undoAll());
     CHECK(song.unchanged());
 }

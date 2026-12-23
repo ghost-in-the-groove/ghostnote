@@ -81,7 +81,7 @@ public:
 
     /// The tag that makes a player's preset the player's own default for its
     /// kind: a block of that kind starts from it (ADR-0457).
-    static constexpr std::string_view kDefaultTag = "default";
+    static constexpr std::string_view kDefaultTag = core::kDefaultPresetTag;
     /// The player's own default for `kind`: the first of the player's presets
     /// of the kind (by title) tagged kDefaultTag that opens; none for no such file.
     [[nodiscard]] std::optional<Entry> defaultOf(core::EffectKind kind);

@@ -19,6 +19,31 @@ Dialog {
     bottomPadding: standardButtons === Dialog.NoButton ? 20 : 0
     modal: true
 
+    /// Whether it is fading out, closed but still shown.
+    property bool leaving: false
+
+    // While it is modal the keyboard is its own. A popup still fading out as
+    // the dialog opened hands the keyboard, once gone, to what had it before,
+    // the score under the dialog: it is taken back.
+    function keepKeyboard() {
+        const now = parent?.Window.activeFocusItem ?? null;
+        if (!modal || !visible || leaving || activeFocus || !now)
+            return;
+        // Another popup over the dialog has it.
+        for (let item = now; item; item = item.parent) {
+            if (item === root.Overlay.overlay)
+                return;
+        }
+        forceActiveFocus(Qt.PopupFocusReason);
+    }
+
+    onAboutToShow: leaving = false
+    onAboutToHide: leaving = true
+    onActiveFocusChanged: {
+        if (!activeFocus)
+            Qt.callLater(keepKeyboard);
+    }
+
     // How far the lowest button's bottom is from the dialog's bottom edge, in
     // logical pixels; -1 when it has no buttons. The smoke test holds it to the
     // margin the other sides have.

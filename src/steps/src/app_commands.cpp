@@ -27,12 +27,14 @@ constexpr std::array<std::string_view, 5> kReasons{"playing", "view", "files", "
 constexpr auto kCommands = std::to_array<AppCommand>({
     // ---- The menus, in their order (src/app/qml/Main.qml) ----
     inWindow("file.new", "files", "new"),
+    inWindow("file.newFromTemplate", "files", "new --template"),
     inWindow("file.open", "files", "import"),
     inWindow("menu: File > Open recent > a song", "files", "import"),
     inWindow("menu: File > Open recent > Clear the list", "files"),
     inWindow("file.close", "files"),
     inWindow("file.save", "files", "edit --out"),
     inWindow("file.saveAs", "files", "edit --out"),
+    inWindow("file.saveAsTemplate", "files"),
     inWindow("file.exportPdf", "files", "render --pdf"),
     inWindow("file.exportMusicXml", "files", "export"),
     inWindow("file.exportMidi", "files", "export"),

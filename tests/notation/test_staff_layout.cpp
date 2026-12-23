@@ -1097,3 +1097,85 @@ TEST_CASE("Staff layout: a keyboard's strummed chord is rolled with an arpeggio 
         CHECK(glyphs(guitar, Role::Stroke).empty());
     }
 }
+
+TEST_CASE("notation.beams: meters of eighths go in threes and twos", "[notation][layout]") {
+    const auto eighths = [](std::size_t count) {
+        return std::vector<Beat>(count, note("G4", NoteValue::Eighth));
+    };
+    // The notes under each primary beam, from the left.
+    const auto groups = [](const DisplayList& list) {
+        std::vector<std::size_t> found;
+        for (const BeamItem& beam : list.beams) {
+            found.push_back(static_cast<std::size_t>(
+                std::ranges::count_if(lines(list, Role::Stem), [&beam](const LineItem& stem) {
+                    return stem.from.x > beam.left.x - 0.1 && stem.from.x < beam.right.x + 0.1;
+                })));
+        }
+        return found;
+    };
+    using Counts = std::vector<std::size_t>;
+    CHECK(groups(layout(melody(eighths(3), {.time = TimeSignature(3, 8)}))) == Counts{3});
+    CHECK(groups(layout(melody(eighths(4), {.time = TimeSignature(4, 8)}))) == Counts{2, 2});
+    CHECK(groups(layout(melody(eighths(5), {.time = TimeSignature(5, 8)}))) == Counts{3, 2});
+    CHECK(groups(layout(melody(eighths(7), {.time = TimeSignature(7, 8)}))) == Counts{3, 2, 2});
+    // A quarter first, or last but one, says where the three goes.
+    std::vector<Beat> late = eighths(3);
+    late.insert(late.begin(), note("G4"));
+    CHECK(groups(layout(melody(late, {.time = TimeSignature(5, 8)}))) == Counts{3});
+    late.insert(late.begin(), note("G4"));
+    CHECK(groups(layout(melody(late, {.time = TimeSignature(7, 8)}))) == Counts{3});
+    std::vector<Beat> middle = eighths(3);
+    middle.insert(middle.begin(), note("G4"));
+    middle.push_back(note("G4"));
+    CHECK(groups(layout(melody(middle, {.time = TimeSignature(7, 8)}))) == Counts{3});
+}
+
+TEST_CASE("notation.tuplets: the bracket of one note leaves room for its number",
+          "[notation][layout]") {
+    const DisplayList list = layout(melody({chord({"G4"}, NoteValue::Eighth, 0, Tuplet(3, 2)),
+                                            note("G4"), note("G4", NoteValue::Half)}));
+    const auto numbers = glyphs(list, Role::Tuplet);
+    const auto bracket = lines(list, Role::Tuplet);
+    REQUIRE(numbers.size() == 1);
+    REQUIRE(bracket.size() == 4);
+    CHECK(bracket.front().from.x < left(numbers[0]) - 0.5);
+    CHECK(bracket.back().from.x > right(numbers[0]) + 0.5);
+}
+
+TEST_CASE("notation.header: time signatures stand in one column over staves in different keys",
+          "[notation][layout]") {
+    Song song;
+    song.appendMeasures(2);
+    song.measureHeader(1).timeSignature = TimeSignature(3, 4);
+    song.measureHeader(1).keySignature = KeySignature(4, KeyMode::Major);
+    for (const int offset : {0, 2}) { // a flute and a clarinet
+        song.addTrack(Track("Part", Instrument{.name = "Part", .writtenOffset = offset},
+                            {Staff(offset == 0 ? Clef::Treble : Clef::Bass)}));
+    }
+    const std::array<ghostnote::notation::StaffSelection, 2> staves{
+        ghostnote::notation::StaffSelection{.track = 0},
+        ghostnote::notation::StaffSelection{.track = 1}};
+    const DisplayList list = ghostnote::notation::layoutSystem(song, staves, bravura());
+    for (const std::size_t m : {std::size_t{0}, std::size_t{1}}) {
+        CAPTURE(m);
+        double least = std::numeric_limits<double>::max();
+        double most = std::numeric_limits<double>::lowest();
+        double keys = std::numeric_limits<double>::lowest();
+        std::size_t count = 0;
+        for (const GlyphItem& item : list.glyphs) {
+            if (item.measure != m) {
+                continue;
+            }
+            if (item.role == Role::KeySignature) {
+                keys = std::max(keys, right(item));
+            } else if (item.role == Role::TimeSignature && item.glyph == Glyph::TimeSig4) {
+                least = std::min(least, item.origin.x);
+                most = std::max(most, item.origin.x);
+                ++count;
+            }
+        }
+        REQUIRE(count >= 2);
+        CHECK_THAT(most, WithinAbs(least, kEpsilon));
+        CHECK(least > keys); // after the wider of the two keys
+    }
+}

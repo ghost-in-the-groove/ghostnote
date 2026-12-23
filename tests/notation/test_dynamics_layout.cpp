@@ -428,3 +428,21 @@ TEST_CASE("Hairpins: under tablature shown alone, and none for a song without th
     beats[2].effects.hairpin = Hairpin::None;
     CHECK(wedgeLines(layout(song)).empty());
 }
+
+TEST_CASE("notation.hairpins: one over a single short note stands between its dynamics",
+          "[notation][layout][dynamics]") {
+    using ghostnote::core::Hairpin;
+    for (const NoteValue value : {NoteValue::Eighth, NoteValue::Sixteenth}) {
+        CAPTURE(static_cast<int>(value));
+        const DisplayList list =
+            layout(songOf({{under(play(Dynamic::P, value), Hairpin::Crescendo),
+                            play(Dynamic::F, value), play(Dynamic::F, NoteValue::Half)}}));
+        const auto marks = glyphs(list, Role::Dynamic);
+        const auto lines = wedgeLines(list);
+        REQUIRE(marks.size() == 2);
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[0].from.x >= right(marks[0]) + 0.4 - kEpsilon);
+        CHECK(lines[0].to.x <= left(marks[1]) - 0.4 + kEpsilon);
+        CHECK(lines[0].to.x - lines[0].from.x >= 1.0 - kEpsilon);
+    }
+}

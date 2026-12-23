@@ -57,6 +57,9 @@ struct DrumKit {
 /// The head a stroke is written with. Side stick is a circled x in a drum map;
 /// a drawing without that glyph may use an x.
 enum class DrumHead : std::uint8_t { Normal, X, Diamond, CircleX };
+/// The sign over a stroke that shares its head and its place with another of its piece: "o"
+/// over an open one, "+" over a closed or a muted one.
+enum class DrumMark : std::uint8_t { None, Open, Closed };
 /// What a stroke is, said once (ADR-0470): its name, the group its mix level
 /// belongs to, the key it sounds (`output`), the kit piece it belongs to
 /// (`piece`, the id of its own lane), where and how it is written, and what it
@@ -72,6 +75,7 @@ struct DrumSound {
     bool foot;   ///< played with a foot: stems down when hands and feet share a staff
     int cuts;    ///< the output key a hit stops while that key rings; 0 for none
     bool silent; ///< a choke: it stops a sound and plays none
+    DrumMark mark = DrumMark::None; ///< written over the note
 };
 /// The row of `id`. A variant with no place of its own is written where its piece is;
 /// an id with no row is on the middle line with a normal head, named "Unmapped".

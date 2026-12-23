@@ -54,7 +54,9 @@ decodeNative(std::span<const std::uint8_t> bytes);
 readNative(std::span<const std::uint8_t> bytes);
 
 /// Writes a native file atomically: a temporary file next to `path`, then a
-/// rename over it. Throws std::runtime_error (with the path) on I/O failure.
+/// rename over it. Throws std::runtime_error on I/O failure (with the path)
+/// and, writing nothing, for a song that is not well formed
+/// (core::malformation()), which would not open again.
 void saveNative(const core::Song& song, const std::filesystem::path& path);
 [[nodiscard]] std::expected<core::Song, FormatError> loadNative(const std::filesystem::path& path);
 /// A native file's song with readSongJson()'s warnings: what openFile() gives for a .ghost file.

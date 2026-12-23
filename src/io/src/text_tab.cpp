@@ -97,6 +97,28 @@ std::optional<std::pair<Letter, std::size_t>> letterAt(std::string_view text, st
     return std::pair(letter, length);
 }
 
+// "x2", "x 4", "2x", "(x3)": how many times a passage is played.
+std::optional<int> timesOf(std::string_view token) {
+    std::string text = lowercase(token);
+    std::erase_if(text, [](char c) { return c == '(' || c == ')'; });
+    if (text.size() < 2 || text.size() > 4) {
+        return std::nullopt;
+    }
+    std::string_view digits;
+    if (text.front() == 'x') {
+        digits = std::string_view(text).substr(1);
+    } else if (text.back() == 'x') {
+        digits = std::string_view(text).substr(0, text.size() - 1);
+    } else {
+        return std::nullopt;
+    }
+    if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) {
+        return std::nullopt;
+    }
+    const int times = std::stoi(std::string(digits));
+    return times >= 2 && times <= 255 ? std::optional(times) : std::nullopt;
+}
+
 // One line of a staff: a string, its label and where its music is.
 struct StringLine {
     std::optional<Letter> label{};
@@ -110,7 +132,8 @@ bool staffMark(char c) noexcept {
 }
 
 // A line of tablature: dashes, bar lines and frets, after an optional
-// string label ("e|", "Eb|", "B-"), up to two spaces or the end.
+// string label ("e|", "Eb|", "B-"), up to two spaces, a repeat count after
+// the last bar line or the end.
 std::optional<StringLine> stringLine(std::string_view line) {
     std::size_t at = 0;
     while (at < line.size() && line[at] == ' ') {
@@ -135,6 +158,14 @@ std::optional<StringLine> stringLine(std::string_view line) {
     std::size_t end = gap == std::string_view::npos ? line.size() : gap;
     while (end > result.body && line[end - 1] == ' ') {
         --end;
+    }
+    // "| x4" and "|x4" count how many times to play: trailing text, not music.
+    const std::string_view music = line.substr(result.body, end - result.body);
+    if (const std::size_t bar = music.rfind('|'); bar != std::string_view::npos) {
+        const std::string_view after = trimmed(music.substr(bar + 1));
+        if (timesOf(after.substr(0, after.find(' ')))) {
+            end = result.body + bar + 1;
+        }
     }
     result.end = end;
     std::size_t dashes = 0;
@@ -441,28 +472,6 @@ bool chordName(std::string_view token) {
     }
     return token.substr(1).find_first_not_of("#b0123456789majindugsMA+-()/ABCDEFG") ==
            std::string_view::npos;
-}
-
-// "x2", "x 4", "2x", "(x3)": how many times a passage is played.
-std::optional<int> timesOf(std::string_view token) {
-    std::string text = lowercase(token);
-    std::erase_if(text, [](char c) { return c == '(' || c == ')'; });
-    if (text.size() < 2 || text.size() > 4) {
-        return std::nullopt;
-    }
-    std::string_view digits;
-    if (text.front() == 'x') {
-        digits = std::string_view(text).substr(1);
-    } else if (text.back() == 'x') {
-        digits = std::string_view(text).substr(0, text.size() - 1);
-    } else {
-        return std::nullopt;
-    }
-    if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) {
-        return std::nullopt;
-    }
-    const int times = std::stoi(std::string(digits));
-    return times >= 2 && times <= 255 ? std::optional(times) : std::nullopt;
 }
 
 // --------------------------------------------------------------------------- the reader

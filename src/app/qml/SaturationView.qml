@@ -49,7 +49,10 @@ Item {
     }
     // What the harmonics say, in words, for a screen reader.
     function harmonicsText() {
-        sat.harmonicsLevel;
+        // Compiled, a value a binding only reads is no dependency of it: each
+        // binding here uses the one it runs again for.
+        if (isNaN(sat.harmonicsLevel))
+            return "";
         const parts = [];
         for (let n = 1; n <= 8; ++n) {
             const level = sat.harmonicLevel(n);
@@ -165,20 +168,19 @@ Item {
     // ---- The transfer curve ----------------------------------------------------------
     Repeater {
         model: {
-            sat.top;
-            return sat.gridOutputs();
+            return sat.top > 0 ? sat.gridOutputs() : [];
         }
 
         delegate: Text {
             required property var modelData
 
             x: transfer.x - width - 4
-            y: transfer.y + sat.yOf(modelData) * transfer.height - height / 2
+            y: sat.top > 0 ? transfer.y + sat.yOf(modelData) * transfer.height - height / 2 : 0
             horizontalAlignment: Text.AlignRight
             text: root.gridText(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -194,7 +196,7 @@ Item {
             text: root.gridText(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -241,9 +243,7 @@ Item {
                                                                 transfer.width > 0 ? room / (transfer.width / 2) : 0))
             readonly property real shareX: sat.xOf(inputX)
             readonly property real shareY: {
-                sat.top;
-                sat.drive;
-                return sat.yOf(sat.outputAt(inputX));
+                return sat.top > 0 && isFinite(sat.drive) ? sat.yOf(sat.outputAt(inputX)) : 0;
             }
             readonly property string valueText: root.editor.formatValue(sat.driveParameter, sat.drive)
 
@@ -384,7 +384,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -418,7 +418,7 @@ Item {
             text: modelData
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -572,7 +572,7 @@ Item {
                 text: root.frequencyLabel(modelData)
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontCaption
-                color: Theme.faint
+                color: Theme.inkSoft
                 Accessible.ignored: true
             }
         }

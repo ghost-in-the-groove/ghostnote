@@ -178,6 +178,10 @@ ApplicationWindow {
     ToolTipStyle {}
 
     Component.onCompleted: {
+        const titles = [];
+        for (let at = 0; at < menuBar.count; ++at)
+            titles.push(menuBar.menuAt(at).title);
+        KeyMap.menuTitles = titles;
         KeyMap.remember = rememberSettings;
         MixerStyle.remember = rememberSettings;
         BlockBarState.remember = rememberSettings;
@@ -617,8 +621,44 @@ ApplicationWindow {
         showSongPane = true;
     }
 
+    /// Shows the song templates (IT-11, IT-12): to choose the one a new song
+    /// starts from, or, with `mode` "save", to save the song shown as one.
+    function showSongTemplates(mode: string) {
+        const dialog = made(songTemplateDialogLoader);
+        if (!dialog)
+            return;
+        documents.offerAsTemplate(dialog.chooser);
+        dialog.mode = mode;
+        dialog.open();
+    }
+
     /// The menu items that name a command (ADR-0202), whose keys run them.
     property list<AppMenuItem> commandItems
+
+    // Kept off the window, as a property more there would move its signals onto
+    // those of each frame (ADR-0265).
+    QtObject {
+        id: keyboard
+
+        /// The panel's own window that has the keyboard, if one has it.
+        property PanelWindow panel: null
+        /// Whether a popup in that window has it, which holds the commands' keys.
+        readonly property bool inPanelPopup: panel?.popupHasKeyboard ?? false
+    }
+
+    /// Brings the keyboard here from a panel's own window when a command run
+    /// there opened something here that takes it: a dialog, the palette.
+    function takeKeyboard() {
+        if (!keyboard.panel)
+            return;
+        const popups = window.Overlay.overlay.children;
+        for (let at = 0; at < popups.length; ++at) {
+            if (popups[at].focus) {
+                window.requestActivate();
+                return;
+            }
+        }
+    }
 
     /// The items of the menu bar's menus and of their submenus that name a
     /// command, in the menus' order.
@@ -695,9 +735,11 @@ ApplicationWindow {
         let first = score.selectionFirst;
         let last = score.selectionLast;
         if (audio.looping) {
-            first = score.measureAt(audio.loopFrom);
-            last = Math.max(first,
-                            score.measureAt(Math.max(audio.loopFrom, audio.loopTo - 0.001)));
+            // Every written measure the loop plays: back over a repeat, the
+            // ones its ends are in would leave some out.
+            const written = score.playedMeasures.writtenMeasuresIn(audio.loopFrom, audio.loopTo);
+            first = written.length === 2 ? written[0] : -1;
+            last = written.length === 2 ? written[1] : -1;
         } else if (!score.hasSelection) {
             return;
         }
@@ -722,8 +764,12 @@ ApplicationWindow {
             saveAs(score);
     }
 
+    /// Asks where to save `document`, suggesting its own file or, before it
+    /// has one, its title: the dialog would else keep the name of the song
+    /// saved last, and offer to replace that one.
     function saveAs(document) {
         saveDialog.document = document;
+        saveDialog.selectedFile = document.exportFile("ghost");
         saveDialog.open();
     }
 
@@ -1528,6 +1574,26 @@ ApplicationWindow {
         }
     }
 
+    // A new song from a built-in or personal template, and the song shown
+    // saved as one (ADR-0439).
+    Loader {
+        id: songTemplateDialogLoader
+
+        objectName: "songTemplateDialogLoader"
+        active: false
+        sourceComponent: SongTemplateDialog {
+            id: songTemplateDialog
+
+            parent: window.contentItem
+            anchors.centerIn: parent
+            remember: window.rememberSettings
+            onTemplateChosen: templateId => {
+                documents.newSongFromTemplate(songTemplateDialog.chooser, templateId);
+                window.showSongPane = true;
+            }
+        }
+    }
+
     Loader {
         id: unsavedDialogLoader
 
@@ -1547,7 +1613,10 @@ ApplicationWindow {
             onAccepted: documents.saveClosing()
             onDiscarded: {
                 close();
-                documents.discardClosing();
+                // Qt closes a dialog once this handler returns, which would
+                // take with it the question about the next song to close: that
+                // one is asked afterwards.
+                Qt.callLater(() => documents.discardClosing());
             }
             onRejected: documents.cancelClosing()
 
@@ -1617,6 +1686,7 @@ ApplicationWindow {
             title: qsTr("About Ghostnote")
             standardButtons: Dialog.Close
 
+            // One item, which the dialog takes its size from.
             ColumnLayout {
                 spacing: 8
 
@@ -1639,20 +1709,20 @@ ApplicationWindow {
                     text: qsTr("Music font: Bravura (SIL OFL). Text font: Arimo (SIL OFL).")
                     color: Theme.inkSoft
                 }
-            }
-            // The publisher's ghost beside the copyright (ADR-0227).
-            RowLayout {
-                Layout.topMargin: 6
-                spacing: 8
+                // The publisher's ghost beside the copyright (ADR-0227).
+                RowLayout {
+                    Layout.topMargin: 6
+                    spacing: 8
 
-                PublisherLogo {
-                    Layout.preferredHeight: 22
-                    Layout.preferredWidth: 22 * aspect
-                    color: Theme.ink
-                }
-                Label {
-                    text: "© 2026 Ghost in the Groove"
-                    color: Theme.inkSoft
+                    PublisherLogo {
+                        Layout.preferredHeight: 22
+                        Layout.preferredWidth: 22 * aspect
+                        color: Theme.ink
+                    }
+                    Label {
+                        text: "© 2026 Ghost in the Groove"
+                        color: Theme.inkSoft
+                    }
                 }
             }
         }
@@ -1821,7 +1891,8 @@ ApplicationWindow {
                             parts.push(qsTr("the spacing of %n measure(s)", "", counts.spacing));
                         if (counts.breaks > 0)
                             parts.push(qsTr("%n break(s)", "", counts.breaks));
-                        return qsTr("This clears %1.").arg(parts.join(", "));
+                        // A list, whose number no verb has to agree with.
+                        return qsTr("This clears the following: %1.").arg(parts.join(", "));
                     }
                 }
             }
@@ -1890,6 +1961,11 @@ ApplicationWindow {
                         onTriggered: window.newSong()
                     }
                     AppMenuItem {
+                        command: "file.newFromTemplate"
+                        text: qsTr("New from template…")
+                        onTriggered: window.showSongTemplates("choose")
+                    }
+                    AppMenuItem {
                         command: "file.open"
                         text: qsTr("Open…")
                         onTriggered: window.openScore()
@@ -1947,6 +2023,13 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: window.saveAs(score, null)
+                    }
+                    AppMenuItem {
+                        command: "file.saveAsTemplate"
+                        text: qsTr("Save as template…")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        onTriggered: window.showSongTemplates("save")
                     }
                     AppMenuSeparator {}
                     AppMenu {
@@ -2951,8 +3034,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.new"
                             text: qsTr("New chat")
-                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
-                                                        || !chatPaneLoader.item.canStop)
+                            enabled: window.hasScore && chatPaneLoader.item?.canStop !== true
                             disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2960,8 +3042,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.history"
                             text: qsTr("Chat history")
-                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
-                                                        || !chatPaneLoader.item.canStop)
+                            enabled: window.hasScore && chatPaneLoader.item?.canStop !== true
                             disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2976,8 +3057,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.send"
                             text: qsTr("Send message")
-                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
-                                     && chatPaneLoader.item.canSend
+                            enabled: window.hasScore && chatPaneLoader.item?.canSend === true
                             disabledReason: window.hasScore ? qsTr("Write a message and choose a destination first.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2985,8 +3065,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.stop"
                             text: qsTr("Stop reply")
-                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
-                                     && chatPaneLoader.item.canStop
+                            enabled: window.hasScore && chatPaneLoader.item?.canStop === true
                             disabledReason: window.hasScore ? qsTr("No reply is in progress.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2994,8 +3073,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.undo"
                             text: qsTr("Undo chat changes")
-                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
-                                     && chatPaneLoader.item.canUndo
+                            enabled: window.hasScore && chatPaneLoader.item?.canUndo === true
                             disabledReason: window.hasScore ? qsTr("There are no chat changes to undo.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -4129,14 +4207,13 @@ ApplicationWindow {
             looping: audio.looping
             loopFrom: audio.loopFrom
             loopTo: audio.loopTo
-            sections: score.sectionMarks
-            measureStarts: score.measureStarts
+            sections: score.playedSectionMarks
             onLoopMeasuresAdjusted: (first, last) => {
                 const span = score.playedLoopSpan(first, last);
                 if (span.length === 2 && audio.looping)
                     audio.setLoop(span[0], span[1]);
             }
-            caretSeconds: window.hasScore && score.measureStarts.length > 0
+            caretSeconds: window.hasScore && score.playedMeasures.count > 0
                           ? score.measureStart(score.caretMeasure) : -1
             marker: window.hasScore ? commandBar.playingMeasure : ""
             // Moved on the string, playback shows its cursor on the score.
@@ -4314,6 +4391,7 @@ ApplicationWindow {
             recentScores: recent.scores
             onOpenRequested: window.openScore()
             onNewRequested: window.newSong()
+            onTemplateRequested: window.showSongTemplates("choose")
             onRecentRequested: file => window.openFiles([file])
             onForgetRequested: file => recent.remove(file)
             onClearRequested: recent.clear()
@@ -4843,16 +4921,23 @@ ApplicationWindow {
                 active: panelLayout.panel(modelData).detached
 
                 delegate: PanelWindow {
+                    id: panelWindow
+
                     panel: windowMaker.modelData
                     layout: panelLayout
                     transientParent: window
-                    commands: window.commandItems
                     lowerComponent: lowerPanelComponent
                     firstSize: window.panelWindowSize(windowMaker.modelData)
                     firstCentre: content.mapToGlobal(content.width / 2, content.height / 2)
                     onLowerMade: panel => {
                         if (windowMaker.modelData === "piano-roll")
                             panelHosts.rollInWindow = panel as LowerPanel;
+                    }
+                    onHasKeyboardChanged: {
+                        if (panelWindow.hasKeyboard)
+                            keyboard.panel = panelWindow;
+                        else if (keyboard.panel === panelWindow)
+                            keyboard.panel = null;
                     }
                     Component.onCompleted: panelHosts.take(windowMaker.modelData, slot)
                     Component.onDestruction: {
@@ -5121,8 +5206,10 @@ ApplicationWindow {
 
     // The keys of every command (ADR-0202): a Shortcut for each menu item
     // that names one, with the keys the key map gives it, running the item
-    // while it can run. Held down, the Layout menu's keys repeat through the
-    // layout lane, which lays out only the newest request (ADR-0110, ADR-0152).
+    // while it can run. They are matched in the panels' own windows too, which
+    // belong to this one (ADR-0421); what they open here takes the keyboard.
+    // Held down, the Layout menu's keys repeat through the layout lane, which
+    // lays out only the newest request (ADR-0110, ADR-0152).
     Instantiator {
         objectName: "commandKeys"
         model: window.commandItems
@@ -5131,8 +5218,12 @@ ApplicationWindow {
             required property AppMenuItem modelData
 
             sequences: KeyMap.sequences[modelData.command] ?? []
-            enabled: modelData.enabled && modelData.shown
-            onActivated: modelData.triggered()
+            enabled: modelData.enabled && modelData.shown && !keyboard.inPanelPopup
+            onActivated: {
+                modelData.triggered();
+                if (keyboard.panel)
+                    Qt.callLater(window.takeKeyboard);
+            }
         }
     }
 }

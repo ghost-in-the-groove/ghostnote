@@ -330,10 +330,8 @@ AppDialog {
             return windowSettings.fillOnWriteAdvance ? qsTr("On") : qsTr("Off");
         case "keyPreset":
             return KeyMap.presetLabel(KeyMap.preset);
-        case "keyboardShortcuts": {
-            KeyMap.labels;
-            return KeyMap.anyChosen() ? qsTr("Customised") : qsTr("Preset defaults");
-        }
+        case "keyboardShortcuts":
+            return (KeyMap.labels ? KeyMap.anyChosen() : false) ? qsTr("Customised") : qsTr("Preset defaults");
         case "mouseGestures":
             return qsTr("%n gesture(s)", "", mouseGestures.length);
         case "scoreStyle":
@@ -2196,10 +2194,7 @@ AppDialog {
             PreferenceRow {
                 prefId: "keyboardShortcuts"
                 scope: root.scopeApp
-                isDefault: {
-                    KeyMap.labels;
-                    return !KeyMap.anyChosen();
-                }
+                isDefault: KeyMap.labels ? !KeyMap.anyChosen() : true
                 onResetRequested: KeyMap.restoreAll()
 
                 RowLayout {

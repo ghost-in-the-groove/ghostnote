@@ -13,6 +13,9 @@ Popup {
     height: Math.min(parent.height, Theme.scaled(540))
     modal: true
     focus: true
+    Overlay.modal: Rectangle {
+        color: Theme.scrim
+    }
     onOpened: controller.discover()
     padding: Theme.scaled(14)
     background: Rectangle {

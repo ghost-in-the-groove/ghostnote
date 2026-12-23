@@ -300,8 +300,8 @@ Popup {
             }
         }
 
-        // The player's own default for the kind (a rig's blocks): a block of it
-        // is made from these values.
+        // The player's own default for the kind (a chain's effects and a rig's
+        // blocks): one of it is made from these values, and Reset goes back to them.
         Row {
             visible: !root.saving && !root.chainMode && (root.editor?.defaultsOffered ?? false)
             spacing: 6
@@ -311,7 +311,7 @@ Popup {
                 text: qsTr("Make it my default")
                 ToolTip.visible: hovered
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: qsTr("New blocks of this kind start from these values")
+                ToolTip.text: qsTr("New ones of this kind start from these values, and Reset goes back to them")
                 onClicked: {
                     if (root.editor.saveDefault())
                         root.refresh();
@@ -323,7 +323,7 @@ Popup {
                 text: qsTr("Forget my default")
                 ToolTip.visible: hovered
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: qsTr("New blocks of this kind start from the usual values again")
+                ToolTip.text: qsTr("New ones of this kind start from the usual values again, and so does Reset")
                 onClicked: {
                     if (root.editor.clearDefault())
                         root.refresh();

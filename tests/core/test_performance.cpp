@@ -5,6 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <functional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -118,8 +120,7 @@ TEST_CASE("Sounding notes move with the triplet feel of their measures",
     // ADR-0104: a swung pair of eighths, a quarter that stays, and a note tied
     // from the swung measure into a dotted one, ending in its first half.
     using ghostnote::core::TripletFeel;
-    Song song;
-    song.appendMeasures(2);
+    Song song = pianoSong(2);
     song.measureHeader(0).tripletFeel = TripletFeel::Eighth;
     song.measureHeader(1).tripletFeel = TripletFeel::DottedEighth;
     std::vector<ghostnote::core::SoundingNote> notes{
@@ -145,6 +146,69 @@ TEST_CASE("Sounding notes move with the triplet feel of their measures",
     CHECK(playedOffset(song, 0, Fraction(1, 4)) == Fraction(1, 4));
     CHECK(playedOffset(song, 1, Fraction(1, 8)) == Fraction(3, 16));
     CHECK_THROWS_AS((void)playedOffset(song, 2, Fraction(0)), std::out_of_range);
+}
+
+TEST_CASE("A triplet feel leaves the notes of a tuplet even", "[core][performance][feel]") {
+    // ADR-0104: a feel swings the pairs written straight; a triplet of eighths
+    // is written as it is played, and its last note falls with the second of
+    // a swung pair in another voice.
+    using ghostnote::core::playedOffset;
+    using ghostnote::core::PlayedPlace;
+    using ghostnote::core::playedPlaces;
+    Song song = pianoSong(1);
+    CHECK(playedPlaces(song, 0).empty()); // no feel: as written
+    song.measureHeader(0).tripletFeel = ghostnote::core::TripletFeel::Eighth;
+    auto& voices = song.track(0).staff(0).measure(0).voices;
+    Beat third = beat(NoteValue::Eighth, {note(60)});
+    third.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+    const Beat eighth = beat(NoteValue::Eighth, {note(62)});
+    voices[0].beats = {third, third, third, eighth, eighth};
+    voices[1].beats = {eighth, eighth};
+
+    std::vector<SoundingNote> notes = soundingNotes(song);
+    ghostnote::core::applyTripletFeel(song, notes);
+    std::erase_if(notes, [](const SoundingNote& sounding) { return sounding.voice != 0; });
+    REQUIRE(notes.size() == 5);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        CHECK(notes[i].start == Fraction(static_cast<int>(i), 12));
+        CHECK(notes[i].length == Fraction(1, 12));
+    }
+    CHECK(notes[3].start == Fraction(1, 4));
+    CHECK(notes[3].length == Fraction(1, 6));
+    CHECK(notes[4].start == Fraction(5, 12));
+
+    // The same place in the two voices.
+    const SoundingNote inTriplet{.voice = 0};
+    const SoundingNote inPair{.voice = 1};
+    CHECK(playedOffset(song, inTriplet, 0, Fraction(1, 8)) == Fraction(1, 8));
+    CHECK(playedOffset(song, inPair, 0, Fraction(1, 8)) == Fraction(1, 6));
+
+    // One line through the measure for all of them, always forwards.
+    const std::vector<PlayedPlace> places = playedPlaces(song, 0);
+    REQUIRE(places.size() > 2);
+    CHECK(places.front() == PlayedPlace{});
+    CHECK(places.back() == PlayedPlace{.written = 1.0, .played = 1.0});
+    CHECK(std::ranges::adjacent_find(places, std::ranges::greater_equal{}, &PlayedPlace::written) ==
+          places.end());
+    CHECK(std::ranges::is_sorted(places, {}, &PlayedPlace::played));
+}
+
+TEST_CASE("Sounding notes stay in time order when a measure holds too much",
+          "[core][performance]") {
+    // Five quarters in a 4/4 measure: the fifth sounds where it is written,
+    // with the first of the next measure.
+    Song song = pianoSong(2);
+    auto& staff = song.track(0).staff(0);
+    const Beat low = beat(NoteValue::Quarter, {note(60)});
+    const Beat high = beat(NoteValue::Quarter, {note(72)});
+    staff.measure(0).voices[0].beats = {low, low, low, low, low};
+    staff.measure(1).voices[0].beats = {high, high, high, high};
+    const auto notes = soundingNotes(song);
+    REQUIRE(notes.size() == 9);
+    CHECK(std::ranges::is_sorted(notes, {}, &SoundingNote::start));
+    CHECK(std::ranges::count(notes, Fraction(1), &SoundingNote::start) == 2);
+    CHECK(notes.back().start == Fraction(7, 4));
 }
 
 TEST_CASE("Grace notes borrow their time from the beat before or their own",

@@ -48,6 +48,9 @@ class MixLaneView : public QQuickPaintedItem {
     Q_PROPERTY(bool canGlide READ canGlide NOTIFY parameterChanged)
     Q_PROPERTY(QString minLabel READ minLabel NOTIFY parameterChanged)
     Q_PROPERTY(QString maxLabel READ maxLabel NOTIFY parameterChanged)
+    /// How far from the lane's top and bottom edges maxLabel's and minLabel's
+    /// values are drawn.
+    Q_PROPERTY(double scalePad READ scalePad CONSTANT)
     Q_PROPERTY(QColor hue READ hue WRITE setHue NOTIFY coloursChanged)
     Q_PROPERTY(QColor surface READ surface WRITE setSurface NOTIFY coloursChanged)
     Q_PROPERTY(QColor lineColour READ lineColour WRITE setLineColour NOTIFY coloursChanged)
@@ -72,6 +75,7 @@ public:
     [[nodiscard]] bool canGlide() const;
     [[nodiscard]] QString minLabel() const;
     [[nodiscard]] QString maxLabel() const;
+    [[nodiscard]] double scalePad() const noexcept { return kMixLanePad; }
     [[nodiscard]] QColor hue() const { return hue_; }
     void setHue(const QColor& colour);
     [[nodiscard]] QColor surface() const { return surface_; }

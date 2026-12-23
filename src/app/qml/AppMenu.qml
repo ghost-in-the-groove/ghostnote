@@ -88,6 +88,19 @@ Menu {
 
     delegate: AppMenuItem {}
 
+    // The style's own list, with a bar that stays: a menu cut by a short
+    // window would otherwise end as if there were no more of it.
+    contentItem: ListView {
+        implicitHeight: contentHeight
+        model: root.contentModel
+        currentIndex: root.currentIndex
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+
+        ScrollBar.vertical: Scroll {}
+    }
+
     enter: Transition {
         NumberAnimation {
             property: "opacity"
@@ -96,12 +109,16 @@ Menu {
             duration: Theme.quick
         }
     }
-    exit: Transition {
-        NumberAnimation {
-            property: "opacity"
-            to: 0
-            duration: 80
-        }
+    // No fade as it goes: gone at once, it has given the keyboard back before
+    // the menu beside it opens. A menu still fading out would take the
+    // keyboard from that one to the score.
+    exit: null
+
+    // Opened by its Alt key from a panel's own window, it brings the keyboard
+    // to its window.
+    onOpened: {
+        if (!activeFocus && Application.state === Qt.ApplicationActive)
+            parent?.Window.window?.requestActivate();
     }
 
     background: Rectangle {

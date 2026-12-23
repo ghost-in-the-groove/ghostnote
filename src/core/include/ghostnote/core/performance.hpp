@@ -149,7 +149,9 @@ struct PerformedPitch {
 /// (the same pitch, and string on a fretted staff, in the previous beat of its
 /// voice). Ordered by start, then track, staff, voice and key. Articulations
 /// (staccato, bends, slides...) are not applied: that is playback's job, which
-/// finds them through each note's measure, beat and note.
+/// finds them through each note's measure, beat and note. What a voice holds
+/// past the end of its measure sounds as far into the measures after it, over
+/// their own music.
 [[nodiscard]] std::vector<SoundingNote> soundingNotes(const Song& song);
 
 /// Where `offset` whole notes into measure `measure` is played, from the
@@ -159,9 +161,36 @@ struct PerformedPitch {
 /// missing measure.
 [[nodiscard]] Fraction playedOffset(const Song& song, std::size_t measure, const Fraction& offset);
 
+/// The same for a place in the music of the voice `note` is in, whichever
+/// measure it falls in: what a tuplet holds keeps its even share of the time
+/// the whole tuplet takes, since a feel swings the pairs written straight and
+/// a triplet is already written as it is played. A tuplet that starts and ends
+/// on the edges of the feel's pairs plays exactly as written.
+[[nodiscard]] Fraction playedOffset(const Song& song, const SoundingNote& note, std::size_t measure,
+                                    const Fraction& offset);
+
+/// A place in a measure, in whole notes from its start: as it is written and
+/// as its triplet feel plays it.
+struct PlayedPlace {
+    double written = 0.0;
+    double played = 0.0;
+    friend bool operator==(const PlayedPlace&, const PlayedPlace&) = default;
+};
+
+/// How time runs through measure `measure` under its triplet feel, every voice
+/// of the song taken together: the places its beats start and the edges and
+/// halves of the feel's pairs, from the start of the measure to its end, with
+/// straight lines between them; empty without a feel. No place is written twice
+/// and none is played after a later one: where voices disagree (a triplet
+/// against swung eighths) the earlier time stands, so that nothing written at
+/// a place or after it has started before the time played there. What the
+/// playback cursor and starting from a note are read through. Throws
+/// std::out_of_range for a missing measure.
+[[nodiscard]] std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure);
+
 /// Moves the start and the end of each of `notes` as the triplet feel of the
-/// measure each falls in plays it (playedOffset()); exact, and in the same
-/// order. Nothing moves in a song without a triplet feel.
+/// measure each falls in plays its voice (playedOffset()); exact, and in the
+/// same order. Nothing moves in a song without a triplet feel.
 void applyTripletFeel(const Song& song, std::span<SoundingNote> notes);
 
 /// The beat holding the note `sounding` strikes, as written: in its measure,

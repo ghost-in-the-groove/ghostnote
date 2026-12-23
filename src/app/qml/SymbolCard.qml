@@ -181,7 +181,6 @@ Sheet {
                 Accessible.name: qsTr("Beats per minute")
             }
             Chip {
-                visible: root.tempo.first !== true
                 text: qsTr("Gradual")
                 on: root.tempo.gradual === true
                 tip: qsTr("Speed up or slow down to the next tempo change")

@@ -19,7 +19,8 @@ an import could not hold as warnings; here it lists what it assumed too).
 into it (no copy), and read top to bottom. A line is a string of a staff when
 it holds, after an optional label ("e|", "Eb|", "B-"), mostly dashes, bar
 lines, frets and the marks below, with at most one other letter; it ends at
-two spaces, so "x2" after it is trailing text. A run of four to eight such
+two spaces, or at a repeat count after its last bar line ("| x4", "|x4"), so
+that count is trailing text. A run of four to eight such
 lines is a staff; shorter or longer runs are read as text, with a warning
 when they hold two lines or more. Everything else is prose. A text with no
 staff is an error ("no tablature found").

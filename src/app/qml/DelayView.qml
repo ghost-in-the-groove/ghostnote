@@ -59,7 +59,10 @@ Item {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         text: {
-            del.version;
+            // Compiled, a value a binding only reads is no dependency of it: each
+            // binding here uses the one it runs again for.
+            if (del.version < 0)
+                return "";
             const tempo = Math.round(60 / del.beat);
             return del.pingPong
                 ? qsTr("Repeats of a sound, over the beats at %1 a minute: from the left, then the right").arg(tempo)
@@ -83,7 +86,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -91,7 +94,8 @@ Item {
     // The beats' numbers under the display.
     Repeater {
         model: {
-            del.version;
+            if (del.version < 0)
+                return 0;
             return Math.ceil(del.beats / root.numberEvery);
         }
 
@@ -105,7 +109,7 @@ Item {
             text: String(beatNumber)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -137,7 +141,8 @@ Item {
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Delay repeats")
         Accessible.description: {
-            del.version;
+            if (del.version < 0)
+                return "";
             const parts = [];
             for (let n = 1; n <= Math.min(del.repeatCount, 4); ++n)
                 parts.push(qsTr("repeat %1 at %2 ms, %3").arg(n).arg(Math.round(del.timeOf(n) * 1000))
@@ -153,15 +158,18 @@ Item {
 
                 required property int index
                 readonly property string valueText: {
-                    del.version;
+                    if (del.version < 0)
+                        return "";
                     return del.textOf(index);
                 }
                 readonly property real shareX: {
-                    del.version;
+                    if (del.version < 0)
+                        return 0;
                     return del.xOf(index);
                 }
                 readonly property real shareY: {
-                    del.version;
+                    if (del.version < 0)
+                        return 0;
                     return del.yOf(index);
                 }
 
@@ -290,7 +298,8 @@ Item {
         width: Math.max(0, root.width - x - 8)
         elide: Text.ElideRight
         text: {
-            del.version;
+            if (del.version < 0)
+                return "";
             let line = qsTr("Every %1 ms   Feedback %2")
                            .arg(Math.round(del.seconds * 1000))
                            .arg(del.textOf(1));

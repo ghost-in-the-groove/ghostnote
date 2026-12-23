@@ -326,8 +326,9 @@ Item {
                     readonly property bool expert: modelData.expert
                     property bool folded: expert
                     readonly property bool atDefaults: {
-                        root.editor.openValues;
-                        return root.editor.sectionAtDefaults(index);
+                        // Compiled, a value a binding only reads is no dependency of it: each
+                        // binding here uses the one it runs again for.
+                        return root.editor.openValues.length >= 0 && root.editor.sectionAtDefaults(index);
                     }
 
                     objectName: "effectSection"
@@ -427,6 +428,7 @@ Item {
 
                                         Knob {
                                             objectName: "effectKnob"
+                                            width: root.inspector ? 76 : implicitWidth
                                             editor: root.editor
                                             parameter: control.modelData
                                             value: root.editor.openValues[control.modelData.place] ?? 0
@@ -443,10 +445,15 @@ Item {
                                             readonly property bool on: (root.editor.openValues[control.modelData.place]
                                                                         ?? 0) >= 0.5
 
-                                            implicitWidth: 76
+                                            // As wide as its name takes, outside
+                                            // the narrow inspector's columns.
+                                            implicitWidth: root.inspector
+                                                           ? 76 : Math.max(76, chip.implicitWidth)
                                             implicitHeight: 82
 
                                             Chip {
+                                                id: chip
+
                                                 objectName: "effectSwitch"
                                                 anchors.centerIn: parent
                                                 width: Math.min(implicitWidth, parent.width)

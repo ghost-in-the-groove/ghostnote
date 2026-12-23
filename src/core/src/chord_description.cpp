@@ -1013,6 +1013,21 @@ std::optional<ChordAnalysis> describeChordName(std::string_view name) {
     return describeChord(*parsed);
 }
 
+Pitch spellInChord(int midi, const ChordAnalysis& chord, SpellingPreference fallback) {
+    const Pitch plain = Pitch::fromMidi(midi, fallback);
+    const int pitchClass = midi % kSemitonesPerOctave;
+    const auto tone = std::ranges::find(chord.tones, pitchClass, &ChordTone::pitchClass);
+    if (tone == chord.tones.end()) {
+        return plain;
+    }
+    // The octave is the written letter's: B# is written under the C it sounds
+    // as, Cb over its B.
+    const int natural = midi - tone->pitch.alter;
+    const int octave =
+        (natural - positiveMod(natural, kSemitonesPerOctave)) / kSemitonesPerOctave - 1;
+    return Pitch(tone->pitch.step, tone->pitch.alter, octave);
+}
+
 std::span<const ChordVocabularyEntry> chordVocabulary() noexcept {
     static constexpr std::array<ChordVocabularyEntry, 49> kVocabulary{{
         {"triad", "Major", "", "maj, M", "C"},

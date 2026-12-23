@@ -4,12 +4,19 @@
 #pragma once
 
 #include "score_common.hpp"
+#include <QLocale>
 #include <QString>
 
 #include <span>
 #include <string_view>
 
 namespace ghostnote::app {
+
+/// The locale Qt's own texts, such as a dialog's buttons and the names of keys,
+/// are translated for beside the interface's catalog of `language` ("en",
+/// "es"): `system` while they share a language, else that language as the
+/// system's territory writes numbers and dates.
+[[nodiscard]] QLocale interfaceLocale(const QString& language, const QLocale& system);
 
 /// Every undo step name translation keyed by the core command or app edit name.
 [[nodiscard]] std::span<const Translation> editNameTranslations() noexcept;

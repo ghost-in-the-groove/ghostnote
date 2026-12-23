@@ -71,6 +71,11 @@ struct StepState {
     /// (lock-breaks) use; the edit subcommand sets the one shipped with it.
     std::filesystem::path fontMetadata;
     const notation::EngravingFont* font = nullptr;
+    /// The player's presets folder, when the steps may use their own defaults
+    /// (ADR-0457): effect-reset and block-reset put an effect of a kind that
+    /// has one back to it, unless the step says `factory`. Empty (the steps
+    /// of a chat, a script that gave none): the kind's own values.
+    std::filesystem::path presets;
     std::vector<std::string> warnings{};
     /// What the last reset-layout step cleared, which edit reports.
     std::optional<core::LayoutAdjustmentCount> cleared;

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1718,4 +1719,176 @@ TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures 
     CHECK_THAT(repSeq.notes()[0].end, WithinAbs(0.5, kEpsilon));
     CHECK_THAT(repSeq.notes()[2].start, WithinAbs(5.0, kEpsilon));
     CHECK_THAT(repSeq.notes()[2].end, WithinAbs(6.0, kEpsilon));
+}
+
+namespace {
+
+// Whether every note struck by the events of a track is let go.
+bool allLetGo(const Sequence& sequence, std::size_t track) {
+    std::array<int, 128> sounding{};
+    for (const NoteEvent& event : sequence.trackEvents(track)) {
+        if (event.kind == EventKind::NoteOn) {
+            ++sounding.at(static_cast<std::size_t>(event.key));
+        } else if (event.kind == EventKind::NoteOff) {
+            --sounding.at(static_cast<std::size_t>(event.key));
+        }
+    }
+    return std::ranges::all_of(sounding, [](int count) { return count == 0; });
+}
+
+void checkStarts(const Sequence& sequence, const std::vector<std::pair<int, double>>& expected) {
+    REQUIRE(sequence.notes().size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        CHECK(sequence.notes()[i].key == expected[i].first);
+        CHECK_THAT(sequence.notes()[i].start, WithinAbs(expected[i].second, kEpsilon));
+    }
+}
+
+} // namespace
+
+TEST_CASE("Sequence: what a measure holds past its end sounds over the next one",
+          "[audio][sequence]") {
+    // Five quarters in a 4/4 measure at quarter = 120: the fifth sounds with
+    // the first note of the next measure, which starts on time all the same.
+    Song song = pianoSong(2);
+    for (int key = 60; key < 65; ++key) {
+        voice(song, 0).push_back(beat(NoteValue::Quarter, {note(key)}));
+    }
+    for (int key = 65; key < 69; ++key) {
+        voice(song, 1).push_back(beat(NoteValue::Quarter, {note(key)}));
+    }
+    const Sequence sequence(song);
+    checkStarts(sequence, {{60, 0.0},
+                           {61, 0.5},
+                           {62, 1.0},
+                           {63, 1.5},
+                           {64, 2.0},
+                           {65, 2.0},
+                           {66, 2.5},
+                           {67, 3.0},
+                           {68, 3.5}});
+    for (const PlayedNote& played : sequence.notes()) {
+        CHECK_THAT(played.end - played.start, WithinAbs(0.5, kEpsilon));
+    }
+    CHECK(allLetGo(sequence, 0));
+    CHECK_THAT(sequence.duration(), WithinAbs(4.0, kEpsilon));
+
+    // Played twice, it sounds over the first measure's second pass, then over
+    // the second measure.
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(0).repeatTimes = 2;
+    const Sequence repeated(song);
+    std::vector<double> fifth;
+    for (const PlayedNote& played : repeated.notes()) {
+        if (played.key == 64) {
+            fifth.push_back(played.start);
+        }
+    }
+    REQUIRE(fifth.size() == 2);
+    CHECK_THAT(fifth[0], WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(fifth[1], WithinAbs(4.0, kEpsilon));
+    CHECK(allLetGo(repeated, 0));
+}
+
+TEST_CASE("Sequence: a song goes on until what its last measure holds has sounded",
+          "[audio][sequence]") {
+    Song song = pianoSong(1);
+    voice(song, 0) = std::vector<Beat>(5, beat(NoteValue::Quarter, {note(60)}));
+    const Sequence sequence(song);
+    REQUIRE(sequence.notes().size() == 5);
+    CHECK_THAT(sequence.notes().back().start, WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(sequence.notes().back().end, WithinAbs(2.5, kEpsilon));
+    CHECK(allLetGo(sequence, 0));
+    CHECK_THAT(sequence.duration(), WithinAbs(2.5, kEpsilon));
+}
+
+TEST_CASE("Sequence: a measure made shorter moves no other track's notes", "[audio][sequence]") {
+    // Four quarters and two halves left in a measure cut to 2/4: the second
+    // measure's notes start with it, at 1 s, in both tracks.
+    Song song = pianoSong(2);
+    song.addTrack(Track("Bass", Instrument{.kind = InstrumentKind::Keyboard}, {Staff{}}));
+    for (std::size_t m = 0; m < 2; ++m) {
+        const int up = m == 0 ? 0 : 12;
+        voice(song, m) = std::vector<Beat>(4, beat(NoteValue::Quarter, {note(60 + up)}));
+        song.track(1).staff(0).measure(m).voices[0].beats = {
+            beat(NoteValue::Half, {note(36 + up)}), beat(NoteValue::Half, {note(38 + up)})};
+    }
+    song.measureHeader(0).timeSignature = TimeSignature(2, 4);
+    const Sequence sequence(song);
+    const auto firstOf = [&sequence](int key) {
+        const auto found = std::ranges::find(sequence.notes(), key, &PlayedNote::key);
+        REQUIRE(found != sequence.notes().end());
+        return *found;
+    };
+    CHECK_THAT(firstOf(72).start, WithinAbs(1.0, kEpsilon));
+    CHECK_THAT(firstOf(48).start, WithinAbs(1.0, kEpsilon));
+    CHECK_THAT(firstOf(48).end, WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(firstOf(38).start, WithinAbs(1.0, kEpsilon));
+    CHECK(allLetGo(sequence, 0));
+    CHECK(allLetGo(sequence, 1));
+}
+
+TEST_CASE("Sequence: a triplet feel leaves a written triplet even", "[audio][sequence][feel]") {
+    // ADR-0104: at quarter = 120 each note of an eighth triplet lasts a sixth
+    // of a second; the pair of eighths after it swings.
+    Song song = pianoSong(1);
+    song.measureHeader(0).tripletFeel = TripletFeel::Eighth;
+    Beat third = beat(NoteValue::Eighth, {note(60)});
+    third.duration = Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet(3, 2));
+    const Beat eighth = beat(NoteValue::Eighth, {note(62)});
+    voice(song, 0) = {third, third, third, eighth, eighth};
+    const Sequence sequence(song);
+    const std::array lengths{1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 1.0 / 3.0, 1.0 / 6.0};
+    REQUIRE(sequence.notes().size() == lengths.size());
+    double start = 0.0;
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        CAPTURE(i);
+        const PlayedNote& played = sequence.notes()[i];
+        CHECK_THAT(played.start, WithinAbs(start, kEpsilon));
+        CHECK_THAT(played.end - played.start, WithinAbs(lengths[i], kEpsilon));
+        start += lengths[i];
+    }
+}
+
+TEST_CASE("Sequence: a place in a measure is played when its note starts", "[audio][sequence]") {
+    // The cursor and starting from a note follow what stretches time inside
+    // the measure: a fermata (ADR-0085), a tempo change, a triplet feel.
+    const auto checkPlaces = [](const Sequence& sequence, const std::vector<double>& shares) {
+        REQUIRE(sequence.notes().size() == shares.size());
+        for (std::size_t i = 0; i < shares.size(); ++i) {
+            CAPTURE(i);
+            const double start = sequence.notes()[i].start;
+            const std::optional<double> at = sequence.secondsAt(0, shares[i]);
+            REQUIRE(at.has_value());
+            CHECK_THAT(*at, WithinAbs(start, kEpsilon));
+            CHECK_THAT(sequence.shareAt(0, start), WithinAbs(shares[i], kEpsilon));
+        }
+        CHECK(sequence.shareAt(0, 0.0) == 0.0);
+        CHECK(sequence.shareAt(0, sequence.measures()[0].end) == 1.0);
+        CHECK(sequence.secondsIn(0, 1.0) == sequence.measures()[0].end);
+    };
+    const std::vector<double> quarters{0.0, 0.25, 0.5, 0.75};
+    const Beat quarter = beat(NoteValue::Quarter, {note(60)});
+
+    Song held = pianoSong(1);
+    voice(held, 0) = {quarter, quarter, quarter, quarter};
+    voice(held, 0)[1].effects.fermata = Fermata::Long;
+    const Sequence fermata(held);
+    checkStarts(fermata, {{60, 0.0}, {60, 0.5}, {60, 2.0}, {60, 2.5}});
+    checkPlaces(fermata, quarters);
+    // At half speed, the same place in the music.
+    CHECK_THAT(carriedPosition(fermata, 2.0, Sequence(held, {.speed = 0.5})),
+               WithinAbs(4.0, kEpsilon));
+
+    Song slowed = pianoSong(1);
+    voice(slowed, 0) = {quarter, quarter, quarter, quarter};
+    slowed.measureHeader(0).tempoChanges = {
+        TempoChange{.offset = Fraction(1, 2), .tempo = Tempo(40.0)}};
+    checkPlaces(Sequence(slowed), quarters);
+
+    Song swung = pianoSong(1);
+    swung.measureHeader(0).tripletFeel = TripletFeel::Eighth;
+    voice(swung, 0) = std::vector<Beat>(8, beat(NoteValue::Eighth, {note(60)}));
+    checkPlaces(Sequence(swung), {0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875});
 }

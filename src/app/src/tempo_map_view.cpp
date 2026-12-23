@@ -1090,9 +1090,9 @@ double TempoMapGraph::cursorX(double seconds) const {
     if (m.measure + 1 >= snap.measureStarts.size() || snap.totalLength <= 0 || m.end <= m.start) {
         return -1;
     }
-    const double fraction = std::clamp((seconds - m.start) / (m.end - m.start), 0., 1.);
     const auto position =
-        std::lerp(snap.measureStarts[m.measure], snap.measureStarts[m.measure + 1], fraction);
+        std::lerp(snap.measureStarts[m.measure], snap.measureStarts[m.measure + 1],
+                  seq->shareAt(played, seconds));
     return plotRect().left() +
            (position / snap.totalLength - viewStart_) / viewSpan_ * plotRect().width();
 }
@@ -1232,6 +1232,7 @@ void TempoMapGraph::paint(QPainter* painter) {
     painter->fillPath(fillPath, areaColor_);
 
     painter->setPen(QPen(lineColor_, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setBrush(Qt::NoBrush); // the line alone: a brush would close it and fill it
     painter->drawPath(curve);
 
     painter->restore();

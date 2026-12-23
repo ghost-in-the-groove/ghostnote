@@ -33,9 +33,13 @@ a command takes it from the score.
   sign without Ctrl or Alt, the arrows, Delete, Backspace, Insert, Return,
   Tab, Escape and the page keys without them, and the score view's own keys
   with them (Ctrl and an arrow, Alt and a digit...). Space and Home stay
-  commands, as before.
+  commands, as before. Nor can Alt and the letter that opens a menu in the
+  language shown (Alt+F for File): the menu bar would take it.
 - The window makes one `Shortcut` per menu item that names a command, with
   the keys the map gives it, running the item while it is enabled and shown.
+  It is the only one with those keys: it is matched too while a panel's own
+  window (ADR-0421) has the keyboard, and a second one there would make every
+  key ambiguous, which Qt answers by running neither.
   The menu items, the buttons' tooltips and the command palette show the
   first key from the map. The score view's handler keeps only the keys that
   type or move; its copies of the commands' keys are gone.

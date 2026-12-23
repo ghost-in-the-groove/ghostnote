@@ -4032,6 +4032,10 @@ std::expected<Song, FormatError> decodeNative(std::span<const std::uint8_t> byte
 }
 
 void saveNative(const Song& song, const std::filesystem::path& path) {
+    // What would not open again is not written over what does.
+    if (const std::optional<std::string> what = core::malformation(song)) {
+        throw std::runtime_error(std::format("the song cannot be saved: {}", *what));
+    }
     const std::vector<std::uint8_t> bytes = encodeNative(song);
     detail::writeFileAtomically(
         path, std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));

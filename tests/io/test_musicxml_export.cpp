@@ -897,6 +897,23 @@ TEST_CASE("MusicXML export: trills come back, with an accidental mark for an unu
     requireSame(sax, roundTrip(sax));
 }
 
+TEST_CASE("MusicXML export: a trilled note keeps its vibrato", "[musicxml][export]") {
+    core::Song song;
+    song.appendMeasures(1);
+    const std::size_t p =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("piano")));
+    const auto marked = [](core::Vibrato vibrato) {
+        core::Note note{.pitch = *core::Pitch::parse("A4")};
+        note.effects.trill = core::Trill{.semitones = 2};
+        note.effects.vibrato = vibrato;
+        return note;
+    };
+    const core::Duration half(core::NoteValue::Half);
+    song.track(p).staff(0).measure(0).voices[0].beats = {
+        beatOf(half, {marked(core::Vibrato::Slight)}), beatOf(half, {marked(core::Vibrato::Wide)})};
+    requireSame(song, roundTrip(song));
+}
+
 TEST_CASE("MusicXML export: mordents and turns come back", "[musicxml][export]") {
     // ADR-0091: each kind on a note of its own, a turn with a trill as well.
     core::Song song;

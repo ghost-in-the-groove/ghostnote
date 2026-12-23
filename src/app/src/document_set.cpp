@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
+#include <optional>
 #include <utility>
 
 namespace ghostnote::app {
@@ -145,6 +147,31 @@ void DocumentSet::newSong(const QString& presetId) {
     ScoreDocument* document = emptyOrNew();
     document->newSong(presetId);
     setCurrentIndex(indexOf(document));
+}
+
+void DocumentSet::newSongFromTemplate(SongTemplateChooser* chooser, const QString& templateId) {
+    if (chooser == nullptr) {
+        return;
+    }
+    std::optional<core::Song> song = chooser->createSong(templateId);
+    if (!song) {
+        emit failed(tr("That template is no longer there. Choose another one."));
+        return;
+    }
+    ScoreDocument* document = emptyOrNew();
+    document->startSong(std::move(*song));
+    setCurrentIndex(indexOf(document));
+}
+
+void DocumentSet::offerAsTemplate(SongTemplateChooser* chooser) const {
+    if (chooser == nullptr) {
+        return;
+    }
+    if (const std::shared_ptr<const core::Song> song = current()->song()) {
+        chooser->setSourceSong(*song);
+    } else {
+        chooser->clearSourceSong();
+    }
 }
 
 void DocumentSet::pasteTablature() {

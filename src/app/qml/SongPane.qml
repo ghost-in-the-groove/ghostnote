@@ -47,12 +47,11 @@ Rectangle {
     /// the notation or the tablature and the command bar's track picker.
     readonly property int trackIndex: document.multiTrack ? document.caretTrack : document.track
     /// That track's row of the document's list, empty for none.
-    readonly property var info: {
-        if (!trackMade)
-            return {};
-        // Visibility can change without an edit or a move of the caret.
-        void document.visibleTrackCount;
-        return document.tracks[trackIndex] ?? {};
+    readonly property var info: trackMade ? infoOf(trackIndex, document.visibleTrackCount) : {}
+    // Visibility can change without an edit or a move of the caret, so how many
+    // tracks show is handed over: the row is read again with it.
+    function infoOf(track, shown) {
+        return document.tracks[track] ?? {};
     }
     /// How many tracks the song has.
     readonly property int trackCount: trackMade ? document.tracks.length : 0
@@ -839,10 +838,10 @@ Rectangle {
                         id: viewRow
 
                         // The track's view, read again when any view changes.
-                        readonly property int view: {
-                            void root.document.view;
-                            void root.document.mixedViews;
-                            return root.document.trackView(trackPanel.index);
+                        readonly property int view: viewOf(trackPanel.index, root.document.view,
+                                                           root.document.mixedViews)
+                        function viewOf(track, shared, mixed) {
+                            return root.document.trackView(track);
                         }
                         readonly property bool notation: view !== ScoreDocument.Tablature
                         readonly property bool tablature: view !== ScoreDocument.Standard
@@ -922,10 +921,11 @@ Rectangle {
                             padding: (Theme.toolSmall - Theme.icon) / 2
                             iconPath: Icons.tabRhythm
                             tip: qsTr("Tablature rhythm: first voice with notes.")
-                            checked: {
-                                void root.document.tabRhythm;
-                                void root.document.mixedTabRhythms;
-                                return root.document.trackTabRhythm(trackPanel.index) !== ScoreDocument.TabRhythmHide;
+                            // Read again when any track's rhythm changes.
+                            checked: shows(trackPanel.index, root.document.tabRhythm,
+                                           root.document.mixedTabRhythms)
+                            function shows(track, shared, mixed) {
+                                return root.document.trackTabRhythm(track) !== ScoreDocument.TabRhythmHide;
                             }
                             Accessible.role: Accessible.CheckBox
                             Accessible.name: qsTr("Tablature rhythm")

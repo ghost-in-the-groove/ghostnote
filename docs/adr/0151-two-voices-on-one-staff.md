@@ -35,7 +35,9 @@ resolution"):
   that start with it need:
   - nothing when every note of one is a third or more from every note of the
     other, or their unisons share their notehead (the same glyph and dots, not
-    moved aside inside their chord, neither a ghost note);
+    moved aside inside their chord, neither a ghost note; the same letter with
+    another alteration, F and F sharp, is no unison: both are written, each
+    with its accidental, in the order of the noteheads);
   - a second apart, with stems on both and no dots on the upper chord: until
     its stem stands on the upper chord's stem;
   - otherwise (a unison of different noteheads or dots, a unison and a second

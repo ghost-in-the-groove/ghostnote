@@ -55,52 +55,6 @@ bool offeredAnywhere(EffectKind kind) {
     return false;
 }
 
-// The parameters the window writes in title case from their identifiers, as
-// no entry of mix_lane.cpp names them (so no Spanish either): the debt this
-// test holds to. A parameter new to a kind must be named; a name added there
-// takes its row off this list (the test says so).
-struct Unnamed {
-    EffectKind kind;
-    std::vector<std::string_view> parameters;
-};
-const std::vector<Unnamed>& unnamedParameters() {
-    static const std::vector<Unnamed> gaps{
-        {EffectKind::Utility, {"swap", "mono-below"}},
-        {EffectKind::Equalizer, {"warmth"}},
-        {EffectKind::Compressor,
-         {"colour", "colour-drive", "colour-place", "colour-link", "listen"}},
-        {EffectKind::Saturation, {"drive", "style", "clean", "tone", "match", "oversampling"}},
-        {EffectKind::Reverb,
-         {"type", "space", "decay", "pre-delay", "pre-delay-note", "brightness", "distance",
-          "low-decay", "high-decay", "low-crossover", "high-crossover", "modulation"}},
-        {EffectKind::Delay, {"time", "time-note", "drive", "wow", "glide", "duck"}},
-        {EffectKind::TransientShaper, {"sustain", "clip", "lows"}},
-        {EffectKind::Limiter, {"ceiling", "true-peak"}},
-        {EffectKind::Multiband,
-         {"low-crossover", "high-crossover", "low-threshold", "low-ratio", "low-gain",
-          "mid-threshold", "mid-ratio", "mid-gain", "high-threshold", "high-ratio", "high-gain"}},
-        {EffectKind::Overdrive, {"drive", "tone"}},
-        {EffectKind::Distortion, {"drive", "tone"}},
-        {EffectKind::Fuzz, {"drive", "tone", "starve"}},
-        {EffectKind::Amp, {"bass", "middle", "treble", "presence", "master", "voicing"}},
-        {EffectKind::Mix,
-         {"level-1", "pan-1", "level-2", "pan-2", "level-3", "pan-3", "level-4", "pan-4"}},
-        {EffectKind::Chorus, {"delay"}},
-        {EffectKind::Flanger, {"delay"}},
-        {EffectKind::Wah, {"low", "high"}},
-    };
-    return gaps;
-}
-
-bool knownUnnamed(EffectKind kind, std::string_view parameter) {
-    for (const Unnamed& row : unnamedParameters()) {
-        if (row.kind == kind) {
-            return std::ranges::find(row.parameters, parameter) != row.parameters.end();
-        }
-    }
-    return false;
-}
-
 } // namespace
 
 TEST_CASE("app.effect kinds: every kind has a name, its parameters names and a view",
@@ -112,11 +66,15 @@ TEST_CASE("app.effect kinds: every kind has a name, its parameters names and a v
         CHECK_FALSE(ghostnote::app::formatEffectName(kind).isEmpty());
         const std::size_t count = core::effectParameters(kind).size();
         for (std::size_t p = 0; p < count; ++p) {
-            const std::string_view name = core::effectParameters(kind)[p].name;
-            INFO(std::string(name));
-            // Named, or on the list of the parameters still written from their
-            // identifiers (and then not named, or the list is out of date).
-            CHECK(ghostnote::app::effectParamNamed(kind, p) != knownUnnamed(kind, name));
+            const core::EffectParameter& parameter = core::effectParameters(kind)[p];
+            INFO(std::string(parameter.name));
+            CHECK(ghostnote::app::effectParamNamed(kind, p));
+            // And the words of its choices; numbers read the same everywhere.
+            for (const std::string_view choice : parameter.choices) {
+                INFO(std::string(choice));
+                const bool word = !choice.empty() && (choice.front() < '0' || choice.front() > '9');
+                CHECK((!word || ghostnote::app::effectChoiceNamed(choice)));
+            }
         }
         // The view shows every parameter once.
         std::vector<int> seen(count, 0);

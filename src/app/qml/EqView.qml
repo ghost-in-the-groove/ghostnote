@@ -44,8 +44,9 @@ Item {
     // The gains along the left edge.
     Repeater {
         model: {
-            eq.range;
-            return eq.gridGains();
+            // Compiled, a value a binding only reads is no dependency of it: each
+            // binding here uses the one it runs again for.
+            return eq.range > 0 ? eq.gridGains() : [];
         }
 
         delegate: Text {
@@ -53,12 +54,12 @@ Item {
 
             x: 0
             width: root.gainRoom - 6
-            y: plot.y + eq.yOf(modelData) * plot.height - height / 2
+            y: eq.range > 0 ? plot.y + eq.yOf(modelData) * plot.height - height / 2 : 0
             horizontalAlignment: Text.AlignRight
             text: modelData > 0 ? "+" + modelData : String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -75,7 +76,7 @@ Item {
             text: eq.frequencyText(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }

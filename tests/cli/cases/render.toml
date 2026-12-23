@@ -535,3 +535,20 @@ name = 'render_track_tab_rhythm_not_shown'
 run = 'render {corpus}/gp/band.gp --tracks 0,1 --track-tab-rhythm 3=show'
 exit = 2
 stderr = 'track 3 is not one of --tracks'
+
+# In a measure with a fermata the cursor follows the note that sounds: the
+# second quarter, held for 1.5 s, still does at 1.9 s; the third starts at 2 s.
+[[case]]
+name = 'edit_cursor_fermata'
+run = 'edit --out {out}/cli-cursor-fermata.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 4 6:0 6:1[fermata=long] 6:2 6:3"'
+makes = 'cli-cursor-fermata.ghost'
+
+[[case]]
+name = 'render_cursor_under_a_fermata'
+run = '--json render {out}/cli-cursor-fermata.ghost --cursor-at 1.9'
+stdout = '"cursor":{"seconds":1.9,[^}]*"notes":\[41\]'
+
+[[case]]
+name = 'render_cursor_after_a_fermata'
+run = '--json render {out}/cli-cursor-fermata.ghost --cursor-at 2.1'
+stdout = '"cursor":{"seconds":2.1,[^}]*"notes":\[42\]'

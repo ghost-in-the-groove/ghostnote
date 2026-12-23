@@ -10,6 +10,8 @@ AbstractButton {
     HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     property bool on: false
+    /// On a tool bar, which is dark in every theme.
+    property bool onNight: false
     property string tip
     /// The text's size and the room each side of it, for a row of chips that
     /// has little room.
@@ -34,16 +36,19 @@ AbstractButton {
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        color: root.on ? Theme.accentInk : Theme.ink
+        color: root.onNight ? (root.on ? Theme.night : Theme.pearl)
+                            : (root.on ? Theme.accentInk : Theme.ink)
     }
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: root.pressed ? Theme.pressed : root.on ? Theme.accentWash
-                                                      : root.hovered ? Theme.hover : "transparent"
+        color: root.pressed ? (root.onNight ? Theme.nightPressed : Theme.pressed)
+             : root.on ? (root.onNight ? Theme.lilac : Theme.accentWash)
+             : root.hovered ? (root.onNight ? Theme.nightHover : Theme.hover) : "transparent"
         border.width: root.visualFocus ? 2 : 1
-        border.color: root.visualFocus ? Theme.accentInk
-                                       : root.on ? Qt.alpha(Theme.accentInk, 0.5) : Theme.line
+        border.color: root.visualFocus ? (root.onNight ? Theme.pearl : Theme.accentInk)
+                    : root.on ? Qt.alpha(Theme.accentInk, 0.5)
+                    : root.onNight ? Theme.nightLine : Theme.line
     }
 
     ToolTip.visible: hovered && tip.length > 0

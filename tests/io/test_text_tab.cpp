@@ -249,6 +249,22 @@ TEST_CASE("Text tab: repeats from |* and *| and from x2 after a bar", "[io][text
     CHECK(song.playOrder() == std::vector<std::size_t>{0, 1, 0, 1, 2, 3, 2, 3, 2, 3, 2, 3});
 }
 
+TEST_CASE("Text tab: a repeat count one space or none after the last bar line is read",
+          "[io][texttab]") {
+    for (const char* mark : {" x4", "x4", " (x4)", " 4x", " x4 softly"}) {
+        const ImportResult result = parse(std::string("e|*-0-0-0-0-*|") + mark +
+                                          "\n"
+                                          "B|*-0-0-0-0-*|\n"
+                                          "G|*-0-0-0-0-*|\n"
+                                          "D|*-0-0-0-0-*|\n"
+                                          "A|*-0-0-0-0-*|\n"
+                                          "E|*-0-0-0-0-*|\n");
+        INFO("mark: " << mark);
+        REQUIRE(result.song.measureCount() == 1);
+        CHECK(result.song.measureHeader(0).repeatTimes == 4);
+    }
+}
+
 TEST_CASE("Text tab: a rhythm line gives the rhythm", "[io][texttab]") {
     const ImportResult result = parse("Tuning: Drop D\n"
                                       "   Q   E E S S S S Q\n"

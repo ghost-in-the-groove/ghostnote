@@ -135,6 +135,51 @@ TEST_CASE("key map: Ctrl and Alt with a character are AltGr on many keyboards") 
           QStringList{QStringLiteral("Ctrl+Alt+Home")});
 }
 
+TEST_CASE("key map: the keys that open the menus are theirs, in the language shown") {
+    const QStringList english{"&File", "&Edit", "&View", "&Layout", "&Sound", "&Help"};
+    const QStringList spanish{"&Archivo", "&Edición", "&Ver", "&Formato", "&Sonido", "A&yuda"};
+    // macOS opens no menu with a letter and Alt.
+    const bool letters = !QKeySequence::mnemonic(QStringLiteral("&File")).isEmpty();
+    const auto refused = [letters](const KeyMap& keys, const char* key) {
+        return keys.refusal(QString::fromLatin1(key)).isEmpty() != letters;
+    };
+    KeyMap keys;
+    CHECK(keys.refusal(QStringLiteral("Alt+F")).isEmpty());
+    keys.setMenuTitles(english);
+    for (const char* key : {"Alt+F", "Alt+E", "Alt+V", "Alt+L", "Alt+S", "Alt+H"}) {
+        INFO(key);
+        CHECK(refused(keys, key));
+    }
+    if (letters) {
+        CHECK(keys.refusal(QStringLiteral("Alt+F")).contains(QStringLiteral("File")));
+        keys.addKey(QStringLiteral("file.new"), QStringLiteral("Alt+F"));
+        CHECK(keys.isDefault(QStringLiteral("file.new")));
+    }
+    // Only the letter with Alt alone is the menu's.
+    for (const char* key : {"Alt+A", "Alt+Shift+F", "Ctrl+Shift+F"}) {
+        INFO(key);
+        CHECK(keys.refusal(QString::fromLatin1(key)).isEmpty());
+    }
+    keys.setMenuTitles(spanish);
+    CHECK(refused(keys, "Alt+A"));
+    CHECK(refused(keys, "Alt+Y"));
+    CHECK(keys.refusal(QStringLiteral("Alt+H")).isEmpty());
+
+    // No menu takes the keys a set gives a command.
+    for (const QStringList& titles : {english, spanish}) {
+        keys.setMenuTitles(titles);
+        for (const QString& preset : KeyMap::presets()) {
+            for (const QString& command : KeyMap::defaultCommands()) {
+                for (const QString& key : KeyMap::defaultKeys(command, preset)) {
+                    INFO(preset.toStdString()
+                         << " " << command.toStdString() << " " << key.toStdString());
+                    CHECK(keys.refusal(key).isEmpty());
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("key map: a digit or a sign that took Shift to type is kept without it") {
     const KeyMap keys;
     // Ctrl, Shift and the key of 1 on AZERTY: Qt matches it as Ctrl+1.

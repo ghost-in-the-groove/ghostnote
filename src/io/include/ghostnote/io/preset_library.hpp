@@ -64,6 +64,13 @@ struct FolderPreset {
 [[nodiscard]] std::expected<std::vector<FolderPreset>, std::string>
 listPresetFolder(const std::filesystem::path& folder);
 
+/// The player's own default for `kind` among `presets`: every value, in order,
+/// of the first preset of theirs that opens, holds one effect of that kind and
+/// is tagged core::kDefaultPresetTag. Empty for no such file (or one of
+/// another number of values than the kind has).
+[[nodiscard]] std::vector<double> ownDefaultOf(std::span<const FolderPreset> presets,
+                                               core::EffectKind kind);
+
 /// Writes `preset` into `folder` (made when it is missing) as a new file
 /// named after it (core::presetFileNameFor(), a number added to keep it from
 /// replacing another), or over `replace`, a file of the folder. Returns the

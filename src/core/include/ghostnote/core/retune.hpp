@@ -47,7 +47,7 @@ struct Retuning {
 /// std::invalid_argument for a staff without strings, a capo outside
 /// 0..Tuning::kMaxFret, or a note the new tuning cannot play: no free string
 /// for its pitch, or (keeping the frets) its string missing, its fret past the
-/// neck or its pitch above MIDI 127.
+/// neck or its pitch above MIDI 127 (an UnplayableNote).
 [[nodiscard]] std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what,
                                                   int* changedNotes = nullptr);
 

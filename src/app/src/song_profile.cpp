@@ -57,23 +57,31 @@ void SongProfile::paint(QPainter* painter) {
         return;
     }
     const auto step = width() / static_cast<double>(levels_.size());
+    if (mode_ == 0) {
+        // Bars of whole device pixels at a whole pitch, each taking the level
+        // under its middle: all are as thick and as far apart at any width.
+        const double scale = painter->deviceTransform().m11();
+        const int across = static_cast<int>(width() * scale);
+        const int pitch = std::max(2, static_cast<int>(std::lround(step * scale)));
+        const int bar = (pitch + 1) / 2;
+        for (int at = 0; at + bar <= across; at += pitch) {
+            const double middle = (at + (bar / 2.0)) / scale;
+            const auto index = std::min(static_cast<qsizetype>(middle / step), levels_.size() - 1);
+            const auto half = std::max(1., levels_[index] * mid);
+            painter->fillRect(QRectF(at / scale, mid - half, bar / scale, 2 * half), ink_);
+        }
+        return;
+    }
     QPainterPath path;
     path.moveTo(0, height());
     double x = step / 2;
     for (const auto level : levels_) {
-        if (mode_ == 0) {
-            const auto half = std::max(1., level * mid);
-            painter->drawLine(QPointF(x, mid - half), QPointF(x, mid + half));
-        } else {
-            path.lineTo(x, height() - std::max(1., level * height()));
-        }
+        path.lineTo(x, height() - std::max(1., level * height()));
         x += step;
     }
-    if (mode_ == 1) {
-        path.lineTo(width(), height());
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->fillPath(path, ink_);
-    }
+    path.lineTo(width(), height());
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->fillPath(path, ink_);
 }
 
 } // namespace ghostnote::app

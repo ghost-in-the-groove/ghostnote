@@ -6,6 +6,7 @@
 #include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
 #include "held_bytes.hpp"
 
@@ -13,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -668,75 +670,6 @@ std::unique_ptr<Command> changeTripletFeel(const Song& song, std::size_t from, T
     return changeRun(song, from, feel, &MeasureHeader::tripletFeel, edit_names::kChangeTripletFeel);
 }
 
-// ---- Tempo -------------------------------------------------------------------
-
-std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
-                                     std::optional<double> bpm, std::optional<Duration> beatUnit) {
-    if (measure >= song.measureCount() && measure != 0) {
-        throw std::out_of_range("Change tempo: no such measure");
-    }
-    const auto atStart = [](const TempoChange& change) {
-        return change.offset == Fraction{};
-    };
-    if (measure == 0 && (song.measureCount() == 0 ||
-                         std::ranges::none_of(song.measureHeader(0).tempoChanges, atStart))) {
-        // The song's own tempo starts the first measure, which always has one
-        // (ADR-0042); a new one counts in `beatUnit` or the beat it counts in.
-        if (!bpm) {
-            return nullptr;
-        }
-        const Tempo tempo(
-            *bpm, beatUnit.value_or(song.startTempo().beatUnit())); // Tempo checks the range
-        if (tempo == song.startTempo()) {
-            return nullptr;
-        }
-        return std::make_unique<SetStartTempo>(tempo);
-    }
-    MeasureHeader header = song.measureHeader(measure);
-    // A new tempo stays gradual (ADR-0082).
-    const bool gradual = std::ranges::any_of(header.tempoChanges, [](const TempoChange& change) {
-        return change.offset == Fraction{} && change.gradual;
-    });
-    std::erase_if(header.tempoChanges, atStart);
-    if (bpm) {
-        // Tempo checks the range.
-        const Tempo tempo(*bpm, beatUnit.value_or(song.tempoAt(measure).beatUnit()));
-        header.tempoChanges.insert(header.tempoChanges.begin(),
-                                   TempoChange{.offset = {}, .tempo = tempo, .gradual = gradual});
-    }
-    if (header == song.measureHeader(measure)) {
-        return nullptr;
-    }
-    std::vector<std::unique_ptr<Command>> steps;
-    steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTempo), std::move(steps));
-}
-
-std::unique_ptr<Command> changeTempoGradual(const Song& song, std::size_t measure, bool gradual) {
-    if (measure >= song.measureCount()) {
-        throw std::out_of_range("Change tempo: no such measure");
-    }
-    if (measure == 0) {
-        throw std::invalid_argument("Change tempo: the first measure plays at the song's tempo");
-    }
-    MeasureHeader header = song.measureHeader(measure);
-    auto& changes = header.tempoChanges;
-    if (changes.empty() || changes.front().offset != Fraction{}) {
-        if (!gradual) {
-            return nullptr;
-        }
-        changes.insert(changes.begin(),
-                       TempoChange{.offset = {}, .tempo = song.tempoAt(measure), .gradual = true});
-    } else if (changes.front().gradual == gradual) {
-        return nullptr;
-    } else {
-        changes.front().gradual = gradual;
-    }
-    std::vector<std::unique_ptr<Command>> steps;
-    steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTempo), std::move(steps));
-}
-
 std::unique_ptr<Command> changeCredit(const Song& song, Credit credit, std::string text) {
     if (creditOf(song.info(), credit) == text) {
         return nullptr;
@@ -1188,8 +1121,10 @@ std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at, std::s
     if (count == 0) {
         return nullptr;
     }
-    if (count > std::vector<MeasureHeader>{}.max_size() - song.measureCount()) {
-        throw std::length_error("Song: too many measures");
+    if (!hasRoomForMeasures(song, count)) {
+        throw std::length_error(
+            std::format("a song holds at most {} measures, {} over all its staves",
+                        kMaxFileMeasures, kMaxSongMeasureSlots));
     }
     return std::make_unique<InsertMeasures>(at, count);
 }
@@ -1207,6 +1142,11 @@ std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::s
 std::unique_ptr<Command> insertTrack(const Song& song, std::size_t at, Track track) {
     if (at > song.trackCount()) {
         throw std::out_of_range("Song: track index past the end");
+    }
+    if (!hasRoomForTrack(song, track.staffCount())) {
+        throw std::length_error(
+            std::format("a song holds at most {} tracks, and {} measures over all its staves",
+                        kMaxSongTracks, kMaxSongMeasureSlots));
     }
     const std::size_t measures = song.measureCount();
     for (std::size_t s = 0; s < track.staffCount(); ++s) {

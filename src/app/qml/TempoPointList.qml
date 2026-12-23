@@ -109,7 +109,7 @@ ColumnLayout {
                     Layout.preferredWidth: 100
                     Layout.minimumWidth: 0
                     text: row.positionLabel
-                    tip: qsTr("Go to measure %1 · Played %2 times").arg(row.measureNumber).arg(row.playCount)
+                    tip: qsTr("Go to measure %1 · Played %n time(s)", "", row.playCount).arg(row.measureNumber)
                     onClicked: root.jump(row.measureIndex)
                 }
                 Picker {

@@ -63,4 +63,4 @@ json_has = '{"measure":1,"offset":"1/4","send":"reverb","value":0.8031,"gradual"
 name = 'send_changes_refuses_a_send_past_one'
 run = 'edit "add-track electric-guitar" "append-measures 1" "mix-change 0 0 reverb-send 1.5"'
 exit = 1
-stderr = 'Song: reverb-send must be from 0 to 1'
+stderr = 'reverb-send must be from 0 to 1'

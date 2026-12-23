@@ -872,8 +872,21 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
         sendKey(rig.window, Qt::Key_Return);
         REQUIRE(settle([&] { return !rig.score.busy(); }));
     };
+    // With nothing clipped, the pointer over the volume's number is the
+    // number's, not the peak reset's that lies over it.
+    auto* number = findItem(volume, QStringLiteral("trackVolumeReadout"));
+    REQUIRE(number);
+    const QPointF over = number->mapToScene(number->boundingRect().center());
+    QMouseEvent hover(QEvent::MouseMove, over, over, QPointF(), Qt::NoButton, Qt::NoButton,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(&rig.window, &hover);
+    CHECK(settle([number] { return number->property("hovered").toBool(); }));
     typeValue(QStringLiteral("trackVolumeReadout"), QStringLiteral("editVolumeValue"),
               QStringLiteral("72"));
+    // The Enter that confirmed it opens no second entry on the fader.
+    auto* entry = volume->findChild<QObject*>(volume->property("popupObjectName").toString());
+    REQUIRE(entry);
+    CHECK_FALSE(entry->property("visible").toBool());
     typeValue(QStringLiteral("trackPanValue"), QStringLiteral("editPanValue"),
               QStringLiteral("-25"));
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.72));

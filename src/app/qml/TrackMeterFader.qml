@@ -578,17 +578,20 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: root.numbers ? 44 : 16
         height: Math.max(20, root.height - 2)
-        hoverEnabled: true
+        // With nothing clipped it shows nothing and leaves the pointer to the
+        // volume's number under it.
+        hoverEnabled: root.clipped
         focusPolicy: Qt.TabFocus
         Accessible.role: Accessible.Button
         Accessible.name: root.clipped
                          ? qsTr("Clipped at %1, reset peak").arg(root.peakText)
                          : qsTr("Reset peak %1").arg(root.peakText)
-        ToolTip.visible: hovered || visualFocus
+        ToolTip.visible: root.clipped && (hovered || visualFocus)
         ToolTip.text: qsTr("Level %1, peak %2").arg(root.levelText).arg(root.peakText) + "\n" + Accessible.name
         onClicked: root.clearPeak()
 
         HoverHandler {
+            enabled: root.clipped
             cursorShape: Qt.PointingHandCursor
         }
         background: Rectangle {

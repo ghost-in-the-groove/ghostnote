@@ -10,8 +10,34 @@ ComboBox {
     HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     /// Whether a click takes the keyboard: off where it must stay with the
-    /// score. Tab reaches the picker either way (ADR-0235).
+    /// score. Tab reaches the picker either way (ADR-0235), and while its list
+    /// is open the keyboard is the list's, however it was opened.
     property bool takesFocus: true
+    /// What had the keyboard when the list opened, to have it back as it closes.
+    property Item keyboardFrom: null
+
+    function takeKeyboard() {
+        if (activeFocus)
+            return;
+        keyboardFrom = root.Window.activeFocusItem;
+        forceActiveFocus(Qt.PopupFocusReason);
+    }
+
+    function returnKeyboard() {
+        const item = keyboardFrom;
+        keyboardFrom = null;
+        if (!item || !activeFocus)
+            return;
+        // Let go first: the item may be the popup this picker is in, which
+        // would hand the keyboard on to the picker.
+        focus = false;
+        item.forceActiveFocus(Qt.PopupFocusReason);
+    }
+
+    // Before what the choice does, which may open a dialog of its own.
+    onActivated: returnKeyboard()
+    // No key runs a command of the window while the list is open.
+    Keys.onShortcutOverride: event => event.accepted = popup.visible
     /// Paint a surface fill at rest so toolbar pickers read clearly as inputs.
     property bool filled: false
     /// A colour for each choice, drawn as a dot before it; none by default,
@@ -57,9 +83,14 @@ ComboBox {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: root.down || root.popup.visible ? Theme.pressed
-                                               : root.hovered ? Theme.hover
-                                               : root.filled ? Theme.surface : "transparent"
+        // The washes are translucent: a filled picker lays them over its own
+        // fill, which its ink needs to be read on a bar of another colour.
+        color: {
+            const wash = root.down || root.popup.visible ? Theme.pressed
+                                                         : root.hovered ? Theme.hover
+                                                                        : "transparent";
+            return root.filled ? Qt.tint(Theme.surface, wash) : wash;
+        }
         border.width: root.visualFocus ? 2 : 1
         border.color: root.visualFocus ? Theme.accentInk : Theme.line
     }
@@ -210,12 +241,14 @@ ComboBox {
         // Measure once when opening. Sizing a compact choice must not truncate
         // another entry or add work to every closed picker in a large song.
         onAboutToShow: {
+            root.takeKeyboard();
             let longest = 0;
             for (let i = 0; i < root.count; ++i)
                 longest = Math.max(longest, metrics.advanceWidth(root.textAt(i)));
             const gutter = root.icons.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0;
             menuWidth = Math.min(root.Window.width - 16, Math.ceil(longest) + gutter + Theme.scaled(64));
         }
+        onAboutToHide: root.returnKeyboard()
         FontMetrics {
             id: metrics
             font: root.font

@@ -92,6 +92,13 @@ Rectangle {
         font.weight: Font.DemiBold
         color: card.block.bypassed ? Theme.inkSoft : Theme.ink
         Accessible.ignored: true
+
+        HoverHandler {
+            id: nameHover
+        }
+        ToolTip.visible: nameHover.hovered && truncated
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: card.block.name
     }
     PlainLabel {
         id: costLabel

@@ -121,7 +121,7 @@ Rectangle {
             }
         }
     }
-    Popup {
+    Sheet {
         id: history
         anchors.centerIn: parent
         width: pane.width

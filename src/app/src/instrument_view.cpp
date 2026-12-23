@@ -8,7 +8,6 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
-#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
@@ -291,12 +290,8 @@ findLatestChordInTrack(const core::Song& song, const core::Track& track, std::si
                             bestName = beat.chord->name;
                         }
                     } else if (maxShare) {
-                        double beatShare = 0.0;
-                        if (mLen > core::Fraction{}) {
-                            const core::Fraction clamped =
-                                cursor <= mLen ? core::playedOffset(song, measure, cursor) : mLen;
-                            beatShare = (clamped / mLen).toDouble();
-                        }
+                        const double beatShare =
+                            mLen > core::Fraction{} ? (cursor / mLen).toDouble() : 0.0;
                         if (beatShare <= *maxShare + kOnsetEpsilonSeconds &&
                             beatShare > bestShare) {
                             bestShare = beatShare;
@@ -732,21 +727,17 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
 
     std::size_t activeMeasure =
         song.measureCount() > 0 ? std::min(caret.measure, song.measureCount() - 1) : 0;
-    double activeMeasureStart = 0.0;
-    double activeMeasureEnd = 0.0;
+    std::size_t activePass = 0; // the played measure, past the last one after the end
 
     if (playSeconds && sequence != nullptr && !sequence->measures().empty() &&
         song.measureCount() > 0) {
         const std::vector<audio::PlayedMeasure>& measures = sequence->measures();
         const std::size_t pmIdx = sequence->playedMeasureAt(*playSeconds);
+        activePass = pmIdx;
         if (pmIdx < measures.size()) {
             activeMeasure = std::min(measures[pmIdx].measure, song.measureCount() - 1);
-            activeMeasureStart = measures[pmIdx].start;
-            activeMeasureEnd = measures[pmIdx].end;
         } else {
             activeMeasure = std::min(measures.back().measure, song.measureCount() - 1);
-            activeMeasureStart = measures.back().end;
-            activeMeasureEnd = measures.back().end;
         }
     }
 
@@ -863,9 +854,12 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
         }
     } else {
         const double t = *playSeconds;
-        const double measureDur = std::max(0.0, activeMeasureEnd - activeMeasureStart);
-        playedShare =
-            measureDur > 0.0 ? std::clamp((t - activeMeasureStart) / measureDur, 0.0, 1.0) : 0.0;
+        // As written, as the chord symbols are placed.
+        playedShare = sequence != nullptr ? sequence->shareAt(activePass, t) : 0.0;
+        const double measureDur =
+            sequence != nullptr && activePass < sequence->measures().size()
+                ? sequence->measures()[activePass].end - sequence->measures()[activePass].start
+                : 0.0;
 
         if (sequence != nullptr && !sequence->notes().empty()) {
             const std::vector<audio::PlayedNote>& notes = sequence->notes();

@@ -201,8 +201,11 @@ bool EffectChainEditor::add(const QString& kind, int at) {
     const std::optional<std::size_t> before =
         at >= 0 && at < count() ? std::optional<std::size_t>(static_cast<std::size_t>(at))
                                 : std::nullopt;
+    // The player's own default for the kind, when they made one: the effect
+    // starts from it, in the same step.
+    const std::vector<double> start = ownStart(*made);
     const bool added = edit([&](const core::Song& song, core::ChainPlace place) {
-        return core::addEffect(song, place, *made, before);
+        return core::addEffect(song, place, *made, before, start);
     });
     if (added) {
         setCurrent(before ? at : count() - 1);
@@ -403,9 +406,10 @@ bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {
            });
 }
 
-bool EffectChainEditor::writeReset(core::EffectId id, std::span<const std::size_t> places) {
+bool EffectChainEditor::writeReset(core::EffectId id, std::span<const std::size_t> places,
+                                   std::span<const double> to) {
     return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::resetEffect(song, core::ChainEffectAddress{place, id}, places);
+               return core::resetEffect(song, core::ChainEffectAddress{place, id}, places, to);
            });
 }
 

@@ -7,6 +7,8 @@
 #include <QRectF>
 #include <catch2/catch_test_macros.hpp>
 
+#include <string>
+
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::SongToEdit;
 
@@ -55,6 +57,25 @@ TEST_CASE("Score gestures select one measure and extend across the original anch
     score.undo();
     REQUIRE(song.laidOut());
     CHECK_FALSE(score.modified());
+}
+
+TEST_CASE("Score gestures: a measure's number keeps off the notes above its staff") {
+    SongToEdit song("new");
+    auto& score = song.score;
+    ghostnote::app::ScoreGestures gestures;
+    gestures.setDocument(&score);
+    REQUIRE(song.laidOut());
+    const double empty = gestures.systemInk(0, 0).top();
+    // Fret 22 of the first string, far over the staff.
+    score.typeDigit(2);
+    score.typeDigit(2);
+    score.endTyping();
+    REQUIRE(song.laidOut());
+    const QRectF ink = gestures.systemInk(0, 0);
+    const QRectF place = gestures.numberPlace(0, 0);
+    CHECK(ink.top() <= empty);
+    CHECK(place.bottom() < ink.top());
+    CHECK(gestures.numberAt(0, place.center().x(), ink.top() + 0.1) == -1);
 }
 
 TEST_CASE("Barline previews can be cancelled or committed in one step") {
@@ -120,4 +141,28 @@ TEST_CASE("app.score second heading line edits the original field") {
         }
     }
     CHECK(matched == 2);
+}
+
+TEST_CASE("app.score every line of a heading broken for the page edits its field") {
+    SongToEdit song("new");
+    auto& score = song.score;
+    std::string title;
+    for (int i = 0; i < 40; ++i) {
+        title += (i > 0 ? " " : "") + std::string("longword");
+    }
+    score.setCredit(0, QString::fromStdString(title));
+    score.setCredit(2, QStringLiteral("Artist"));
+    REQUIRE(song.laidOut());
+    ghostnote::app::ScoreGestures gestures;
+    gestures.setDocument(&score);
+    int lines = 0;
+    for (const auto& item : score.page(0)->texts) {
+        if (item.text.starts_with("longword")) {
+            ++lines;
+            CHECK(gestures.creditUnder(0, item.origin.x, item.origin.y) == 0);
+        } else if (item.text == "Artist") {
+            CHECK(gestures.creditUnder(0, item.origin.x, item.origin.y) == 2);
+        }
+    }
+    CHECK(lines > 1);
 }

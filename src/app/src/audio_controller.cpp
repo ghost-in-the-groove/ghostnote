@@ -475,7 +475,7 @@ ghostnote::audio::MeasuredRig AudioController::rigCosts(std::size_t track,
 // sequence: the mix, the chains of effects or the song's info changed),
 // playback carries on with the new mix (ADR-0039) and the new values of the
 // effects (takeEffects()); otherwise it plays the new sequence from where it
-// is, playing or paused as it was. Only another song goes back to the start
+// is, playing or paused as it was. Only another song moves it, to its caret
 // (loadSong()).
 void AudioController::songEdited() {
     followTimings();
@@ -892,7 +892,8 @@ void AudioController::publishSequence(
     }
 }
 
-// A new song (or none): the transport goes back to its start, paused.
+// A new song (or none): the transport goes to its caret, paused: the start of
+// one just opened, where it was left of one shown again.
 void AudioController::loadSong() {
     if (autoGp_) {
         gpBank_.reset();
@@ -928,8 +929,10 @@ void AudioController::loadSong() {
         }
     }
     pollTransport();
-    if (position_ != 0.0 || positionSpeed() != speed) {
-        position_ = 0.0;
+    // The player goes there once it has the song (publishSequence()).
+    const double start = document_ ? document_->caretPlaysAt() : 0.0;
+    if (position_ != start || positionSpeed() != speed) {
+        position_ = start;
         emit positionChanged();
     }
     followTimings();
@@ -987,7 +990,9 @@ void AudioController::togglePlayback() {
 // clicks when asked.
 void AudioController::playLoaded() {
     if (countIn_) {
-        player_->play(loaded_->countInAt(player_->position()));
+        // From the end it plays from the start, and is counted in there.
+        const double from = player_->position();
+        player_->play(loaded_->countInAt(from < player_->duration() ? from : 0.0));
     } else {
         player_->play();
     }

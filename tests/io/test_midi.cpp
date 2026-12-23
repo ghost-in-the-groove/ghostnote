@@ -498,6 +498,27 @@ TEST_CASE("MIDI export plays a triplet feel's pairs long and short", "[io][midi]
     CHECK(beats[2].duration.length() == Fraction(1, 4));
 }
 
+TEST_CASE("MIDI export leaves a triplet even under a triplet feel", "[io][midi][feel]") {
+    // ADR-0104: the pair after the triplet swings, the triplet does not.
+    Song song = pianoSong(1);
+    song.measureHeader(0).tripletFeel = ghostnote::core::TripletFeel::Eighth;
+    const Duration third(NoteValue::Eighth, 0, Tuplet(3, 2));
+    const Duration eighth(NoteValue::Eighth);
+    song.track(0).staff(0).measure(0).voices[0].beats = {noteBeat(third, 60), noteBeat(third, 62),
+                                                         noteBeat(third, 64), noteBeat(eighth, 65),
+                                                         noteBeat(eighth, 67)};
+    const auto exported = exportMidi(song);
+    CHECK(exported.warnings.empty());
+    CHECK(division(exported.data) == 960);
+    const ImportResult back = reimport(song);
+    const auto notes = ghostnote::core::soundingNotes(back.song);
+    REQUIRE(notes.size() == 5);
+    CHECK(notes[1].start == Fraction(1, 12));
+    CHECK(notes[2].start == Fraction(1, 6));
+    CHECK(notes[3].start == Fraction(1, 4));
+    CHECK(notes[4].start == Fraction(5, 12));
+}
+
 TEST_CASE("MIDI export leaves the gap before a tied measure silent", "[io][midi][integrity]") {
     Song song = pianoSong(2);
     Staff& staff = song.track(0).staff(0);
@@ -636,6 +657,22 @@ TEST_CASE("MIDI export writes a gradual tempo change with nowhere to go as a sud
     REQUIRE(imported.has_value());
     REQUIRE(imported->song.measureHeader(1).tempoChanges.size() == 1);
     CHECK(imported->song.measureHeader(1).tempoChanges[0].tempo == Tempo(90));
+}
+
+TEST_CASE("MIDI export holds nothing for a fermata past the end of its measure", "[io][midi]") {
+    // As playback does: the measure the note sounds over keeps its own time.
+    Song song = pianoSong(2);
+    auto& staff = song.track(0).staff(0);
+    const Beat quarter = noteBeat(Duration(NoteValue::Quarter), 60);
+    Beat held = noteBeat(Duration(NoteValue::Quarter), 64);
+    held.effects.fermata = ghostnote::core::Fermata::Long;
+    staff.measure(0).voices[0].beats = {quarter, quarter, quarter, quarter, held};
+    staff.measure(1).voices[0].beats = {quarter, quarter, quarter, quarter};
+    const auto imported = importMidi(bytesOf(exportMidi(song).data));
+    REQUIRE(imported.has_value());
+    CHECK(imported->song.measureHeader(0).tempoChanges.empty());
+    CHECK(imported->song.measureHeader(1).tempoChanges.empty());
+    CHECK_THAT(imported->song.durationSeconds(), WithinAbs(4.0, 1e-9));
 }
 
 TEST_CASE("MIDI export plays what fermatas hold at a slower tempo", "[io][midi]") {

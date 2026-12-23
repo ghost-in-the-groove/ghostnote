@@ -2,6 +2,7 @@
 #pragma once
 
 #include <ghostnote/core/chord_name.hpp>
+#include <ghostnote/core/pitch.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -112,6 +113,12 @@ struct ChordVocabularyEntry {
 
 /// Convenience wrapper combining parseChordDescription() and describeChord().
 [[nodiscard]] std::optional<ChordAnalysis> describeChordName(std::string_view name);
+
+/// `midi` as `chord` writes it: a note of one of its tones takes that tone's
+/// letter and accidentals (Cm's third is Eb, the third of E is G#), any other
+/// note is spelled as `fallback` says. Throws std::invalid_argument outside
+/// 0..127.
+[[nodiscard]] Pitch spellInChord(int midi, const ChordAnalysis& chord, SpellingPreference fallback);
 
 /// Built-in chord vocabulary entries covering triads through altered dominants and slash chords.
 [[nodiscard]] std::span<const ChordVocabularyEntry> chordVocabulary() noexcept;

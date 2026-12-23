@@ -307,6 +307,30 @@ void takeOff(NoteEffects& fx, NoteEffect effect) {
     }
 }
 
+/// Whether a note of voice `voice` on `string` leads into beat `beat` of
+/// measure `measure` or comes before it: what a hammer-on or pull-off there
+/// joins.
+bool stringPlayedBefore(const Staff& staff, std::size_t voice, std::size_t measure,
+                        std::size_t beat, int string) {
+    const auto onString = [string](const auto& chord) {
+        return std::ranges::any_of(chord.notes,
+                                   [string](const Note& note) { return isOnString(note, string); });
+    };
+    const std::vector<Beat>& own = staff.measure(measure).voices.at(voice).beats;
+    if (beat < own.size() && std::ranges::any_of(own[beat].graces, onString)) {
+        return true;
+    }
+    for (std::size_t m = measure + 1; m-- > 0;) {
+        const std::vector<Beat>& beats = staff.measure(m).voices.at(voice).beats;
+        for (std::size_t b = m == measure ? std::min(beat, beats.size()) : beats.size(); b-- > 0;) {
+            if (onString(beats[b]) || std::ranges::any_of(beats[b].graces, onString)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// The note of `previous` that a new tie on `note` continues, `note` taking
 /// its pitch: the note on its string, on a fretted staff; elsewhere the one
 /// of the same pitch, or the previous beat's sole note for a single pitched note.
@@ -435,6 +459,17 @@ Entry enterFret(const Song& song, const Caret& at, int fret, Duration duration, 
         notes, [&](const Note& existing) { return isOnString(existing, caret.string); });
     if (same != notes.end()) {
         note.effects = same->effects;
+        // A natural harmonic is written and heard at the fret it touches, so
+        // it follows a new fret and goes where that fret has no node.
+        if (note.effects.harmonic.kind == HarmonicKind::Natural &&
+            note.position != same->position) {
+            constexpr int kTenths = 10;
+            if (naturalHarmonicSemitones(fret)) {
+                note.effects.harmonic.fretTenths = static_cast<std::int16_t>(fret * kTenths);
+            } else {
+                note.effects.harmonic = {};
+            }
+        }
         if (*same == note) {
             return unchanged(caret);
         }
@@ -831,6 +866,10 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
             fx.tiedFromPrevious = on;
             break;
         case NoteEffect::Legato:
+            if (on && !stringPlayedBefore(staff, caret.voice, caret.measure, caret.beat,
+                                          note->position->string)) {
+                return refuse(caret, Refusal::NoNoteBefore);
+            }
             fx.legatoFromPrevious = on;
             break;
         case NoteEffect::Slide:

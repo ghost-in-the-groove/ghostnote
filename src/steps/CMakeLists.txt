@@ -6,7 +6,7 @@
 # does (ADR-0233), and a reply cut into pages (ADR-0234), and the values read
 # from words, the same for a step and a command's options.
 add_library(ghostnote_steps STATIC src/edit_steps.cpp src/names.cpp src/compact_notation.cpp
-  src/song_changes.cpp src/app_commands.cpp src/reply_pages.cpp src/values.cpp src/replies.cpp src/json_writer.cpp)
+  src/app_commands.cpp src/reply_pages.cpp src/values.cpp src/replies.cpp src/json_writer.cpp)
 add_library(ghostnote::steps ALIAS ghostnote_steps)
 target_include_directories(ghostnote_steps PUBLIC include)
 target_link_libraries(ghostnote_steps PUBLIC ghostnote::core ghostnote::notation PRIVATE ghostnote::io ghostnote::files)

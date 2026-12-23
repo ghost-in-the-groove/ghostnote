@@ -542,8 +542,8 @@ Sheet {
                 enabled: root.symbol.length > 0 && (root.shape.length > 0 || !root.contextInfo.strings)
                 onClicked: {
                     const name = root.symbol + (root.shape ? " · " + root.shape : "");
-                    const saved = library.saveItem(name, root.symbol, root.shape, [], root.contextInfo.tuning,
-                                                   root.contextInfo.capo, true, false);
+                    const saved = library.saveFavourite(name, root.symbol, root.shape,
+                                                        root.contextInfo.tuning, root.contextInfo.capo);
                     root.notice = saved.ok ? qsTr("Saved to favourites.") : qsTr("Could not save this favourite.");
                 }
             }

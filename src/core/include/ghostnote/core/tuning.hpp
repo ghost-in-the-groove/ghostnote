@@ -134,6 +134,33 @@ private:
     std::uint8_t count_ = 0;
 };
 
+/// A note a tuning cannot play, and why.
+struct NoteMisfit {
+    enum class Why : std::uint8_t {
+        NoFreeString, ///< no free string plays `pitch`
+        NoString,     ///< the tuning lacks string `string`
+        PastNeck,     ///< `fret` is past the neck above the capo
+        AboveMidi,    ///< `fret` on string `string` sounds above MIDI 127
+    };
+
+    Why why = Why::NoFreeString;
+    std::size_t measure = 0; ///< from 0
+    Pitch pitch{};
+    int string = 0;
+    int fret = 0;
+};
+
+/// Thrown for a note that fits no string: what() says so in English, and
+/// misfit() lets a caller say it in its reader's words.
+class UnplayableNote : public std::invalid_argument {
+public:
+    explicit UnplayableNote(const NoteMisfit& misfit);
+    [[nodiscard]] const NoteMisfit& misfit() const noexcept { return misfit_; }
+
+private:
+    NoteMisfit misfit_;
+};
+
 /// Finds positions for one written measure under a new tuning, using the
 /// same rules as retuning a staff. Throws if a fretted note cannot be placed.
 void placeWrittenFrets(Measure& measure, const Tuning& tuning, int capo, std::size_t index);

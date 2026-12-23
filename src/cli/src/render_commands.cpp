@@ -112,8 +112,7 @@ CursorReport cursorReport(const core::Song& song, std::span<const notation::Disp
         return {.json = "null", .text = std::format("cursor at {} s: after the end\n", seconds)};
     }
     const audio::PlayedMeasure& measure = sequence.measures()[played];
-    const double length = measure.end - measure.start;
-    const double fraction = length > 0.0 ? (seconds - measure.start) / length : 0.0;
+    const double fraction = sequence.shareAt(played, seconds);
     const std::optional<notation::Cursor> cursor =
         notation::cursorAt(pages, measure.measure, fraction);
     if (!cursor) {

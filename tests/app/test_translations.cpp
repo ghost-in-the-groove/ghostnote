@@ -6,6 +6,7 @@
 #include "score_document.hpp"
 #include "translations.hpp"
 #include "tuner_controller.hpp"
+#include <QLocale>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
@@ -75,4 +76,20 @@ TEST_CASE("Tuning preset translations match ScoreDocument and TunerController",
         CHECK(tunerLabels.at(qIdx + 1) == expected);
         CHECK(docPresets.at(qIdx).toMap().value(QStringLiteral("name")).toString() == expected);
     }
+}
+
+TEST_CASE("Qt's own texts follow the language of the interface", "[app][translations]") {
+    using ghostnote::app::interfaceLocale;
+    const QLocale spain(QLocale::Spanish, QLocale::Spain);
+    const QLocale mexico(QLocale::Spanish, QLocale::Mexico);
+
+    // The system's own locale while the interface speaks its language.
+    CHECK(interfaceLocale(QStringLiteral("es"), mexico) == mexico);
+    CHECK(interfaceLocale(QStringLiteral("en"), QLocale::c()) == QLocale::c());
+    // Else the interface's language, asked for or the one fallen back to.
+    CHECK(interfaceLocale(QStringLiteral("en"), spain).language() == QLocale::English);
+    CHECK(interfaceLocale(QStringLiteral("en"), QLocale(QLocale::French, QLocale::France))
+              .language() == QLocale::English);
+    CHECK(interfaceLocale(QStringLiteral("es"), QLocale(QLocale::English, QLocale::UnitedStates))
+              .language() == QLocale::Spanish);
 }

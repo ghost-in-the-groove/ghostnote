@@ -257,11 +257,11 @@ AppDialog {
                         message: "",
                         deviceError: ""
                     });
-        void playback.soundFont;
-        void playback.guitarSfz;
-        void playback.bassSfz;
-        void playback.loadingSoundFont;
-        void playback.errorMessage;
+        return soundStatusWith([playback.soundFont, playback.guitarSfz, playback.bassSfz,
+                                playback.loadingSoundFont, playback.errorMessage]);
+    }
+    // Asked again when any of the `banks` or their state changes.
+    function soundStatusWith(banks) {
         return playback.instrumentSoundStatus(selectedEntry.kind ?? "", draftProgram);
     }
     readonly property string soundNoticeText: {

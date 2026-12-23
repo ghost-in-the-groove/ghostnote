@@ -747,14 +747,15 @@ Item {
             scrollTo(-list.topMargin, boundedX(pageX(page) - sideMargin));
             return;
         }
-        const y = scrollY.running ? scrollY.to : list.contentY;
-        const at = Math.floor(pagesAt(y + 1));
+        const y = (scrollY.running ? scrollY.to : list.contentY) - list.originY;
+        // The margin over the first page is that page.
+        const at = Math.max(0, Math.floor(pagesAt(y + 1)));
         const page = Math.max(0, Math.min(count - 1, step > 0 ? at + step : (
             y > pageY(at) + 1 ? at : at + step)));
         const highest = list.originY - list.topMargin;
         const lowest = list.originY + list.contentHeight + list.bottomMargin - list.height;
         scrolledByHand();
-        scrollTo(Math.max(highest, Math.min(Math.max(highest, lowest), pageY(page))),
+        scrollTo(Math.max(highest, Math.min(Math.max(highest, lowest), list.originY + pageY(page))),
                  list.contentX);
     }
     function scrollTo(y: real, x: real) {
@@ -2250,17 +2251,31 @@ Item {
                                     x: -width / 2
                                     y: -height / 2
                                 }
-                                Text {
+                                // On its own patch of paper, so that the lines,
+                                // barlines and rests under it never cross it.
+                                Rectangle {
+                                    objectName: "noteGhostLabel"
                                     x: 1.2 * noteGhost.space
                                     y: -height / 2
-                                    text: !noteGhost.shown ? "" : noteGhost.place.name + "  ·  "
-                                          + qsTr("Voice %1").arg(noteGhost.place.voice) + "  ·  1/"
-                                          + root.document.inputValue + (root.document.inputDotted ? "." : "")
-                                          + (root.document.inputTuplet ? " × " + root.document.inputTuplet : "")
-                                          + (noteGhost.place.stringNumber > 0
-                                             ? "  ·  " + qsTr("String %1").arg(noteGhost.place.stringNumber) : "")
-                                    font.pixelSize: Theme.fontCaption
-                                    color: root.markColor
+                                    width: ghostText.implicitWidth + 8
+                                    height: ghostText.implicitHeight + 2
+                                    radius: Theme.radiusSmall
+                                    color: Theme.page
+                                    border.color: Qt.alpha(root.markColor, 0.35)
+
+                                    Text {
+                                        id: ghostText
+
+                                        anchors.centerIn: parent
+                                        text: !noteGhost.shown ? "" : noteGhost.place.name + "  ·  "
+                                              + qsTr("Voice %1").arg(noteGhost.place.voice) + "  ·  1/"
+                                              + root.document.inputValue + (root.document.inputDotted ? "." : "")
+                                              + (root.document.inputTuplet ? " × " + root.document.inputTuplet : "")
+                                              + (noteGhost.place.stringNumber > 0
+                                                 ? "  ·  " + qsTr("String %1").arg(noteGhost.place.stringNumber) : "")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: root.markColor
+                                    }
                                 }
                             }
 

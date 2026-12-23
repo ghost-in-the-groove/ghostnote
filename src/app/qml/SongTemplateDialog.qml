@@ -9,6 +9,8 @@ AppDialog {
     id: root
 
     property SongTemplateChooser chooser: defaultChooser
+    /// Whether personal templates are read from and kept in the user's folder.
+    property bool remember: true
     property string mode: "choose"
     property bool renaming: false
     property bool confirmingDelete: false
@@ -140,7 +142,7 @@ AppDialog {
 
     SongTemplateChooser {
         id: defaultChooser
-        remember: true
+        remember: root.remember
     }
 
     onAboutToShow: {
@@ -156,6 +158,16 @@ AppDialog {
         saveNameField.text = "";
         saveDescriptionField.text = "";
         root.chooser.clearFeedback();
+    }
+
+    // The keys go to what the dialog asks for: the list of templates, where
+    // the arrows choose one, or the name to save the song under.
+    onOpened: {
+        if (root.mode === "save" && root.chooser.hasSourceSong)
+            saveNameField.forceActiveFocus();
+        else
+            root.selectIndex(root.chooser.templates.findIndex(
+                item => item.id === root.chooser.selectedTemplateId));
     }
 
     onAccepted: {

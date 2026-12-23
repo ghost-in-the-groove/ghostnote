@@ -36,6 +36,8 @@ enum class Refusal : std::uint8_t {
     OutOfRange,
     /// A tie with no note before it to continue.
     NoNoteToTie,
+    /// A hammer-on or pull-off with no earlier note on its string.
+    NoNoteBefore,
     /// A natural harmonic at a fret near no node.
     NoNaturalHarmonic,
     /// A trill more than an octave away.
@@ -45,7 +47,7 @@ template <>
 struct EnumNames<Refusal> {
     static constexpr auto kNames = std::to_array<std::string_view>(
         {"nothing-at-caret", "needs-strings", "needs-drums", "no-note-names", "no-string",
-         "off-the-neck", "out-of-range", "no-note-to-tie", "no-natural-harmonic",
+         "off-the-neck", "out-of-range", "no-note-to-tie", "no-note-before", "no-natural-harmonic",
          "trill-too-wide"});
 };
 static_assert(namesEnd(Refusal::TrillTooWide));

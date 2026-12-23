@@ -10,6 +10,7 @@
 // survives", must each come from some feature), and so does a new value of an
 // enumeration that a feature iterates; a new part or value joins by adding its
 // feature, and each writer decides then.
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure_layout.hpp>
@@ -507,6 +508,14 @@ const std::vector<Feature>& kFeatures() {
             [](const Track& track) {
                 return !track.effects().empty() && !track.effects()[0].changes.empty();
             }));
+        push(trackFeature(
+            "track rig", {"rig dropped"},
+            [](Song& song) {
+                core::Rig rig = core::builtinRigs().front().rig;
+                rig.id = 1;
+                song.setRigs(0, {rig});
+            },
+            [](const Track& track) { return !track.rigs().empty(); }));
         push(trackFeature(
             "reverb send", {"reverb send"},
             [](Song& song) { song.track(0).setSends(TrackSends{.reverb = 0.5}); },

@@ -21,9 +21,8 @@ AppDialog {
     /// their part's title, the note effects after the palette's line. Read
     /// again when the player gives a command other keys.
     readonly property var rows: {
-        KeyMap.labels;
         const found = [];
-        if (!visible)
+        if (!visible || !KeyMap.labels)
             return found;
         for (const section of KeyMap.guide()) {
             for (const line of section.lines)

@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
@@ -487,6 +488,47 @@ TEST_CASE("Keys dialog: preset picker switches sets, preserves player overrides,
 
     REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
     REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys are refused",
+          "[app][keys]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    auto* keyMap = engine->singletonInstance<KeyMap*>(QStringLiteral("Ghostnote.App"),
+                                                      QStringLiteral("KeyMap"));
+    REQUIRE(keyMap != nullptr);
+    CHECK(keyMap->menuTitles().size() == 6);
+
+    QObject* dialog = openKeysDialog(window);
+    auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));
+    REQUIRE(listView != nullptr);
+    // Every command is listed: a filter would make the rows again.
+    const QString command = QStringLiteral("file.new");
+    QQuickItem* row = nullptr;
+    REQUIRE(settle([&] {
+        row = findRow(listView, command);
+        return row != nullptr;
+    }));
+    const QStringList before = rowKeyLabels(row);
+    keyMap->addKey(command, QStringLiteral("F8"));
+    CHECK(settle([&] {
+        row = findRow(listView, command);
+        return rowKeyLabels(row) == before + QStringList{keyMap->label(QStringLiteral("F8"))};
+    }));
+    REQUIRE(row != nullptr);
+    CHECK(row->property("chosen").toBool());
+
+    if (!QKeySequence::mnemonic(QStringLiteral("&File")).isEmpty()) {
+        REQUIRE(QMetaObject::invokeMethod(dialog, "catchKeys", Q_ARG(QString, command)));
+        sendKey(window, Qt::Key_F, Qt::AltModifier);
+        CHECK_FALSE(dialog->property("refusal").toString().isEmpty());
+        CHECK_FALSE(keyMap->keys(command).contains(QStringLiteral("Alt+F")));
+    }
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
 }

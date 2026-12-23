@@ -868,7 +868,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
 
             Chip {
+                anchors.verticalCenter: parent.verticalCenter
                 visible: root.editor.caretOnDrums
+                onNight: true
                 text: qsTr("Kit")
                 tip: qsTr("Percussion and shortcuts (0)")
                 onClicked: root.document.typeDigit(0)

@@ -68,7 +68,9 @@
 #include <QMetaType>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QRect>
@@ -839,8 +841,9 @@ void Startup::queueLayoutSettings() {
 // dialog's edge (20 is drawn; the check leaves room for rounding).
 void Startup::queueDialogMargins() {
     static constexpr std::array kDialogs{
-        "unsavedDialog", "aboutDialog",       "layoutSettingsDialog", "keyboardGuide",
-        "keysDialog",    "preferencesDialog", "readingOptionsDialog", "pedalDialog",
+        "unsavedDialog",        "aboutDialog", "layoutSettingsDialog",
+        "keyboardGuide",        "keysDialog",  "preferencesDialog",
+        "readingOptionsDialog", "pedalDialog", "songTemplateDialog",
     };
     for (const char* name : kDialogs) {
         steps_.emplace_back([this, name] {
@@ -2271,12 +2274,82 @@ void Startup::queueSongs() {
         }
         return false;
     });
-    steps_.emplace_back([this, check] {
+    // The dialog closes first, and the song after it.
+    steps_.emplace_back([this, check, waited = 0]() mutable {
+        if (songs_->count() == 2 && ++waited < 100) {
+            again_ = true;
+            return false;
+        }
         check(songs_->count() == 1 && songs_->current() == score_ && !songs_->unsaved(),
               "the song whose changes were discarded did not close");
         const QQuickItem* tabs = findItem(window_->contentItem(), QStringLiteral("songTabs"));
         check(tabs == nullptr || !tabs->isVisible(), "the tabs still show with one song open");
         std::printf("songs: closed the second, %d open\n", songs_->count());
+        return false;
+    });
+    // Quitting with two songs to save asks about each in turn. The buttons are
+    // the dialog's own: Qt closes it by itself after some of them.
+    const auto answer = [this, check](const QString& button) {
+        auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        QQmlContext* context = unsaved != nullptr ? qmlContext(unsaved) : nullptr;
+        check(context != nullptr, "there is no dialog asking to save");
+        if (context != nullptr) {
+            QQmlExpression pressed(
+                context, unsaved,
+                QStringLiteral("standardButton(Dialog.%1).clicked()").arg(button));
+            pressed.evaluate();
+            check(!pressed.hasError(),
+                  "a button of the dialog asking to save could not be clicked");
+        }
+    };
+    steps_.emplace_back([this] {
+        songs_->newSong(QStringLiteral("electric-guitar"));
+        return false;
+    });
+    steps_.emplace_back([this] {
+        ScoreDocument* second = songs_->current();
+        if (second->busy() || second->status() != ScoreDocument::Status::Ready) {
+            again_ = true;
+            return false;
+        }
+        second->setSongTitle(QStringLiteral("Second to save"));
+        score_->setSongTitle(QStringLiteral("First to save"));
+        window_->close();
+        return false;
+    });
+    steps_.emplace_back([this, answer] {
+        const auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        if (unsaved == nullptr || !unsaved->property("opened").toBool()) {
+            again_ = true;
+            return false;
+        }
+        answer(QStringLiteral("Discard"));
+        return false;
+    });
+    const auto askedAt = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, answer, askedAt] {
+        // Long enough for a dialog on its way out to have gone.
+        if (!settle(*askedAt, 500)) {
+            return false;
+        }
+        const auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        check(songs_->count() == 1 && songs_->current() == score_,
+              "the first of two songs discarded did not close");
+        check(unsaved != nullptr && unsaved->property("opened").toBool(),
+              "discarding one of two songs did not ask about the other");
+        answer(QStringLiteral("Cancel"));
+        return false;
+    });
+    // The chat pane, opened and closed, leaves nothing that still reads it: a
+    // warning would fail the check.
+    steps_.emplace_back([this] {
+        window_->findChild<PanelLayout*>()->show(QStringLiteral("chat"));
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        check(window_->findChild<QObject*>(QStringLiteral("chatPane")) != nullptr,
+              "the chat pane did not open");
+        window_->findChild<PanelLayout*>()->hide(QStringLiteral("chat"));
         return false;
     });
     steps_.emplace_back([this, check] {
@@ -2585,18 +2658,19 @@ void Startup::queueTuningFields() {
 void Startup::queueMadeOnFirstUse() {
     steps_.emplace_back([this] {
         static constexpr std::array kMadeOnFirstUse{
-            "songPane",          "pedalDialog",
-            "recoveryDialog",    "layoutSettingsDialog",
-            "keysDialog",        "keyboardGuide",
-            "preferencesDialog", "updatesDialog",
-            "measurePopup",      "chordPopup",
-            "textPopup",         "gripCard",
-            "mixPopup",          "lyricsPopup",
-            "detailsDialog",     "measureIssuesDialog",
-            "saveLoopDialog",    "layoutIssuesDialog",
-            "unsavedDialog",     "aboutDialog",
-            "clearLayoutDialog", "readingOptionsDialog",
-            "audioExportDialog", "lowerPanel",
+            "songPane",           "pedalDialog",
+            "recoveryDialog",     "layoutSettingsDialog",
+            "keysDialog",         "keyboardGuide",
+            "preferencesDialog",  "updatesDialog",
+            "measurePopup",       "chordPopup",
+            "textPopup",          "gripCard",
+            "mixPopup",           "lyricsPopup",
+            "detailsDialog",      "measureIssuesDialog",
+            "saveLoopDialog",     "layoutIssuesDialog",
+            "unsavedDialog",      "aboutDialog",
+            "clearLayoutDialog",  "readingOptionsDialog",
+            "audioExportDialog",  "lowerPanel",
+            "songTemplateDialog",
         };
         for (const char* name : kMadeOnFirstUse) {
             if (window_->findChild<QObject*>(QLatin1StringView(name)) != nullptr &&
@@ -2650,8 +2724,8 @@ void Startup::queueLowerPanelEdges() {
                 QRectF(0.0, 0.0, statusBar->width(), statusBar->height()));
             check(std::abs(cRect.center().x() - sRect.center().x()) <= 1.5,
                   "the chevron is not centred above the status bar");
-            check(cRect.top() < sRect.top() && cRect.bottom() > sRect.top(),
-                  "the chevron does not sit on the seam above the status bar");
+            check(std::abs(cRect.top() - sRect.top()) <= 1.5 && cRect.bottom() <= sRect.bottom(),
+                  "the chevron does not hang inside the status bar from the seam above it");
             if (auto* icon =
                     chevron->findChild<QObject*>(QStringLiteral("lowerPanelChevronIcon"))) {
                 check(icon->property("path").toString().contains(QStringLiteral("M7 14")),

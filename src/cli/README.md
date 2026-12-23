@@ -52,7 +52,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
-ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--flats] [--song FILE [--track N] [--staff N] [--measure N] [--beat N] [--voice N]] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --library FILE | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, a chord library file, instrument resolution, identification, or reverse shape lookup
+ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--song FILE [--track N] [--staff N] [--measure N] [--beat N] [--voice N]] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --library FILE | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, a chord library file, instrument resolution, identification, or reverse shape lookup
 ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|custom] [--strings N]
                                    [--capo N] [--max-physical-fret N] [--min-fret N] [--max-fret N]
                                    [--max-span N] [--max-fingers N] [--barres allow|require|forbid]
@@ -76,8 +76,8 @@ ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
                        [--as-it-sounds]     # MIDI: the notes as playback plays them (ADR-0440)
                        [--sfz [TRACKS=]FILE]...  # with --as-it-sounds: the library's keyswitches (ADR-0445)
-ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--changes [--max-bytes N]]
-                       <STEP>...   # undoable edits
+ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--presets DIR]
+                       [--changes [--max-bytes N]] <STEP>...   # undoable edits
 ghostnote-cli [--json] edit --help [SECTION]       # the steps by section, or one section's forms
 ghostnote-cli [--json] app-commands               # the app's commands and the steps that do each
 ghostnote-cli [--json] fretting <FILE> [--measures FIRST LAST] [--track T]...
@@ -698,9 +698,12 @@ QML and fails when a command there is not in the table.
 the input duration, the history and the reports below, as the whole reply
 ends. `measures` are spans of the song after whose header or staves differ;
 `measureCount` and `trackCount`, `[before, after]`, are there when they
-changed; `tracks` are those whose name, instrument, mix, mix changes, staves,
-clefs, tunings or capos changed, or that are new; `song` names the `credits`,
-`tempo`, `loops` and `layout` when they changed; the issues are validation's,
+changed; `tracks` are `{"track", "parts"}` for those that changed, `parts`
+of `name`, `instrument`, `icon`, `staves` (clefs, tunings, capos), `colour`, `mix`,
+`mix-changes`, `sends`, `effects`, `rigs`, `rig-changes`, or `new`; `song`
+names the `credits`, `tempo`, `loops`, `layout`, `recording`, `reverb-bus`,
+`delay-bus` and `master-bus` when they changed (`other`: a difference none of
+these names); the issues are validation's,
 raised in the song after and cleared from the one before. They are listed
 while the reply keeps under 4096 bytes (`--max-bytes`, up to 32768), then
 counted: `more: 467 raised, 0 cleared, not listed (find --issues lists the
@@ -744,9 +747,12 @@ lists each kind's presets, ADR-0430; a preset file of Ghostnote's by its id, or 
 `.ghostpreset` file by its path, sets every value, the ones it does not name back
 to their defaults, ADR-0457), `chain-preset <track|reverb|delay|master> <preset>`
 (the chain replaced by a chain preset's effects, Ghostnote's by its id or a
-`.ghostpreset` file, one undo step; `presets --chains` lists them), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
+`.ghostpreset` file, one undo step; `presets --chains` lists them), `effect-reset <track|reverb|delay|master> <n> [parameter...] [factory]`
 (every value of effect `<n>` back to its default, or those of the parameters
-named, one undo step; at its defaults it changes nothing), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
+named, one undo step; at its defaults it changes nothing; with `--presets DIR`
+the default is the player's own for the kind, their preset of it tagged
+`default`, when there is one, and a step that ends with `factory` goes to the
+kind's own values, ADR-0457), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
 (a macro of effect `<n>`'s card moved to a position from 0 to 1 or `0%` to `100%`,
 every parameter it moves set at once, one undo step; `effects` lists each kind's
 macros and what they move, and `effects FILE --json` says where each stands,
@@ -790,9 +796,9 @@ down and up, or stops following, ADR-0427, ADR-0429, ADR-0410 section 7),
 `block-macro <track> <rig> <block> <macro> <position 0..1|0%..100%>` (a macro of the block's
 card, its main knobs as `effects <kind>` lists them, which now covers the kinds that only sit in
 a rig, moved: every parameter it moves set at once, ADR-0441),
-`block-preset <track> <rig> <block> <preset>`, `block-reset <track> <rig> <block> [parameter...]`
-(every value, or those named, back to their defaults; its switch, place, cables, followed lanes
-and changes stay) and `block-kind <track> <rig> <block> <kind>` (the block becomes a block of
+`block-preset <track> <rig> <block> <preset>`, `block-reset <track> <rig> <block> [parameter...] [factory]`
+(every value, or those named, back to their defaults, by the same rule as `effect-reset`; its
+switch, place, cables, followed lanes and changes stay) and `block-kind <track> <rig> <block> <kind>` (the block becomes a block of
 that kind in the same place, at its defaults, what named the old kind's parameters going; refused,
 naming the reason, when the rig would not hold),
 `block-bypass <track> <rig> <block> on|off`,

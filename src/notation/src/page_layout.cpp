@@ -18,6 +18,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -44,9 +45,14 @@ constexpr std::size_t kParallelItems = 200'000;
 constexpr double kTitleSize = 4.4;
 constexpr double kSubtitleSize = 2.8;
 constexpr double kArtistSize = 2.4;
-constexpr double kCreditSize = 1.8;   // words, music, copyright and page numbers
-constexpr double kCreditGap = 0.7;    // between lines of credits
-constexpr double kCreditsBelow = 3.0; // between the credits and the first system
+constexpr double kCreditSize = 1.8;    // words, music, copyright and page numbers
+constexpr double kCreditGap = 0.7;     // between lines of credits
+constexpr double kCreditsBelow = 3.0;  // between the credits and the first system
+constexpr double kCreditShrink = 0.8;  // a line too wide gets this much smaller before it is broken
+constexpr double kCreditColumns = 2.0; // between who wrote the words and who wrote the music
+constexpr std::size_t kCreditRows = 32; // the most lines of a credit, however long
+constexpr const char* kWordsBy = "Words by ";
+constexpr const char* kMusicBy = "Music by ";
 // The heading of an endless page, which is read on a screen: one line.
 constexpr double kLineTitleSize = 2.8;
 constexpr double kLineGap = 1.4; // between its texts
@@ -242,16 +248,85 @@ private:
     std::vector<double> ideal_;
 };
 
+// The number of the field a line of credits is of, for whoever edits it there.
+SymbolNumber creditNumber(core::Credit field) {
+    return static_cast<SymbolNumber>(static_cast<int>(field) + 1);
+}
+
 TextItem creditText(std::string text, Point origin, double size, TextAlign align,
-                    std::size_t measure) {
+                    std::size_t measure, SymbolNumber symbol) {
     TextItem item;
     item.text = std::move(text);
     item.origin = origin;
     item.size = size;
     item.align = align;
     item.role = Role::Credit;
+    item.symbol = symbol;
     item.measure = static_cast<std::uint32_t>(measure);
     return item;
+}
+
+// `text` broken at its spaces into lines at most `room` wide at `size`, each as
+// full as it goes; a longer word has a line of its own. At most `most` lines,
+// the last with all that is left.
+std::vector<std::string_view> brokenLines(std::string_view text, double size, double room,
+                                          std::size_t most) {
+    std::vector<std::string_view> lines;
+    const double space = textWidth(" ", size);
+    std::size_t start = 0; // of the line
+    std::size_t end = 0;   // of its last word
+    double width = 0.0;
+    while (lines.size() + 1 < most) {
+        const std::size_t word = text.find_first_not_of(' ', end);
+        if (word == std::string_view::npos) {
+            break;
+        }
+        const std::size_t stop = std::min(text.find(' ', word), text.size());
+        const double wide = textWidth(text.substr(word, stop - word), size);
+        if (end == start) { // the first word
+            start = word;
+            width = wide;
+        } else if (const double longer = width + space * static_cast<double>(word - end) + wide;
+                   longer <= room) {
+            width = longer;
+        } else {
+            lines.push_back(text.substr(start, end - start));
+            start = word;
+            width = wide;
+        }
+        end = stop;
+    }
+    lines.push_back(text.substr(start));
+    return lines;
+}
+
+// The same in as few lines, as even as they go.
+std::vector<std::string_view> evenLines(std::string_view text, double size, double room,
+                                        std::size_t most) {
+    const std::size_t count = brokenLines(text, size, room, most).size();
+    double low = 0.0;
+    double high = room;
+    for (int i = 0; i < 12 && count > 1; ++i) {
+        const double middle = (low + high) / 2;
+        (brokenLines(text, size, middle, most + 1).size() > count ? low : high) = middle;
+    }
+    return brokenLines(text, size, high, most);
+}
+
+// How wide the widest line of a credit is, `prefix` before its first.
+double creditWidth(std::string_view text, std::string_view prefix) {
+    double widest = 0.0;
+    double before = textWidth(prefix, kCreditSize);
+    for (std::size_t row = 0; row < kCreditRows; ++row) {
+        const std::size_t end = text.find('\n');
+        widest = std::max(widest, before + textWidth(text.substr(0, end), kCreditSize));
+        if (end == std::string_view::npos) {
+            break;
+        }
+        before = 0.0;
+        text.remove_prefix(end + 1);
+    }
+    return widest;
 }
 
 // The credits of an endless page on one line, so that the music starts near the
@@ -261,15 +336,18 @@ TextItem creditText(std::string text, Point origin, double size, TextAlign align
 std::optional<double> addHeadingLine(DisplayList& page, const core::SongInfo& info,
                                      const PageLayoutOptions& options, std::size_t measure) {
     struct Part {
+        core::Credit field{};
         std::string text;
         double size = kCreditSize;
         double width = 0.0;
     };
-    std::array<Part, 5> parts{{{.text = info.title, .size = kLineTitleSize},
-                               {.text = info.subtitle},
-                               {.text = info.artist},
-                               {.text = info.words.empty() ? "" : "Words by " + info.words},
-                               {.text = info.music.empty() ? "" : "Music by " + info.music}}};
+    std::array<Part, 5> parts{
+        {{.field = core::Credit::Title, .text = info.title, .size = kLineTitleSize},
+         {.field = core::Credit::Subtitle, .text = info.subtitle},
+         {.field = core::Credit::Artist, .text = info.artist},
+         {.field = core::Credit::Words, .text = info.words.empty() ? "" : "Words by " + info.words},
+         {.field = core::Credit::Music,
+          .text = info.music.empty() ? "" : "Music by " + info.music}}};
     double room = options.width - 2 * options.margin;
     bool any = false;
     double right = options.width - options.margin; // where the authors start
@@ -298,8 +376,8 @@ std::optional<double> addHeadingLine(DisplayList& page, const core::SongInfo& in
         Part& part = parts.at(i);
         x = i == 3 ? right : x;
         if (!part.text.empty()) {
-            page.texts.push_back(
-                creditText(std::move(part.text), {x, y}, part.size, TextAlign::Left, measure));
+            page.texts.push_back(creditText(std::move(part.text), {x, y}, part.size,
+                                            TextAlign::Left, measure, creditNumber(part.field)));
             x += part.width + kLineGap;
         }
     }
@@ -308,7 +386,9 @@ std::optional<double> addHeadingLine(DisplayList& page, const core::SongInfo& in
 
 // Title, subtitle and artist centred at the top of the first page, words by on
 // the left and music by on the right under them; on one line for an endless
-// page. Returns where they end.
+// page. A line too wide for the margins, or for the other column, is written a
+// little smaller or, when that is not enough, on several. Returns where they
+// end.
 double addCredits(DisplayList& page, const core::SongInfo& info, const PageLayoutOptions& options,
                   std::size_t measure) {
     if (options.height == 0.0) {
@@ -319,8 +399,9 @@ double addCredits(DisplayList& page, const core::SongInfo& info, const PageLayou
     double y = options.margin;
     double below = 0.0; // descent of the line above
     bool any = false;
-    const auto line = [&](const std::string& text, double size, TextAlign align = TextAlign::Centre,
-                          const char* prefix = "") {
+    const double sheet = std::max(1.0, options.width - 2 * options.margin);
+    const auto line = [&](core::Credit field, const std::string& text, double size, double room,
+                          TextAlign align = TextAlign::Centre, const char* prefix = "") {
         if (text.empty()) {
             return;
         }
@@ -329,9 +410,9 @@ double addCredits(DisplayList& page, const core::SongInfo& info, const PageLayou
                                                     : options.width - options.margin;
         std::size_t start = 0;
         // Bound the number of display items even for imported fields full of newlines.
-        for (int row = 0; row < 32; ++row) {
-            const auto end = row == 31 ? std::string::npos : text.find('\n', start);
-            y += below + (any ? kCreditGap : 0.0) + detail::kTextAscent * size;
+        for (std::size_t row = 0; row < kCreditRows;) {
+            const bool last = row + 1 == kCreditRows;
+            const auto end = last ? std::string::npos : text.find('\n', start);
             auto value = text.substr(start, end - start);
             if (!value.empty() && value.back() == '\r') {
                 value.pop_back();
@@ -339,31 +420,57 @@ double addCredits(DisplayList& page, const core::SongInfo& info, const PageLayou
             if (row == 0) {
                 value.insert(0, prefix);
             }
-            if (row == 31) {
+            if (last) {
                 std::ranges::replace(value, '\n', ' ');
             }
-            page.texts.push_back(creditText(std::move(value), {x, y}, size, align, measure));
-            below = detail::kTextDescent * size;
-            any = true;
+            std::vector<std::string_view> pieces{value};
+            if (textWidth(value, size) * kCreditShrink > room) {
+                // One line is left for what comes after this one.
+                const std::size_t most = kCreditRows - row - (end == std::string::npos ? 0U : 1U);
+                pieces = align == TextAlign::Centre ? evenLines(value, size, room, most)
+                                                    : brokenLines(value, size, room, most);
+            }
+            for (const std::string_view piece : pieces) {
+                const double width = textWidth(piece, size);
+                const double drawn = width > room ? size * room / width : size;
+                y += below + (any ? kCreditGap : 0.0) + detail::kTextAscent * drawn;
+                page.texts.push_back(creditText(std::string(piece), {x, y}, drawn, align, measure,
+                                                creditNumber(field)));
+                below = detail::kTextDescent * drawn;
+                any = true;
+            }
+            row += pieces.size();
             if (end == std::string::npos) {
                 break;
             }
             start = end + 1;
         }
     };
-    line(info.title, kTitleSize);
-    line(info.subtitle, kSubtitleSize);
-    line(info.artist, kArtistSize);
+    line(core::Credit::Title, info.title, kTitleSize, sheet);
+    line(core::Credit::Subtitle, info.subtitle, kSubtitleSize, sheet);
+    line(core::Credit::Artist, info.artist, kArtistSize, sheet);
+    // Side by side, each has half the page or what the other leaves.
+    double left = sheet;
+    double right = sheet;
+    if (!info.words.empty() && !info.music.empty()) {
+        const double words = creditWidth(info.words, kWordsBy);
+        const double music = creditWidth(info.music, kMusicBy);
+        const double both = std::max(1.0, sheet - kCreditColumns);
+        if (words + music > both) {
+            left = std::max(both / 2, both - music);
+            right = std::max(both / 2, both - words);
+        }
+    }
     const auto columnTop = y;
     const auto columnBelow = below;
     const bool heading = any;
-    line(info.words, kCreditSize, TextAlign::Left, "Words by ");
+    line(core::Credit::Words, info.words, kCreditSize, left, TextAlign::Left, kWordsBy);
     const auto leftEnd = y;
     if (!info.music.empty()) {
         y = columnTop;
         below = columnBelow;
         any = heading;
-        line(info.music, kCreditSize, TextAlign::Right, "Music by ");
+        line(core::Credit::Music, info.music, kCreditSize, right, TextAlign::Right, kMusicBy);
         y = std::max(y, leftEnd);
     }
     return any ? y + below + kCreditsBelow : options.margin;
@@ -788,10 +895,14 @@ DisplayList fillPage(const core::Song& song, Placement& placement, std::size_t p
         if (p > 0 && !strips) {
             page.texts.push_back(creditText(std::to_string(p + 1), {options.width / 2, baseline},
                                             kCreditSize, TextAlign::Centre,
-                                            page.systems.front().firstMeasure));
+                                            page.systems.front().firstMeasure, 0));
         } else if ((!strips || p + 1 == placement.pages.size()) && !song.info().copyright.empty()) {
-            page.texts.push_back(creditText(song.info().copyright, {options.width / 2, baseline},
-                                            kCreditSize, TextAlign::Centre, first));
+            const std::string& notice = song.info().copyright;
+            const double fits = (options.width - 2 * options.margin) /
+                                std::max(1.0, textWidth(notice, kCreditSize));
+            page.texts.push_back(creditText(notice, {options.width / 2, baseline},
+                                            kCreditSize * std::clamp(fits, 0.1, 1.0),
+                                            TextAlign::Centre, first, 0));
         }
     }
     return page;

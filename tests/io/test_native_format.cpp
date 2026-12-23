@@ -8,6 +8,7 @@
 #include "../temporary_path.hpp"
 #include "rich_song.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <array>
 #include <cstdint>
@@ -511,6 +512,25 @@ TEST_CASE("Native files are saved atomically and loaded back", "[io][native]") {
     CHECK_FALSE(loadNative(tempFile("ghostnote-test-missing.ghost")).has_value());
     CHECK_THROWS_AS(saveNative(other, tempFile("ghostnote-no-such-dir") / "x" / "song.ghost"),
                     std::runtime_error);
+}
+
+TEST_CASE("A song beyond what the reader takes is not saved over one that opens", "[io][native]") {
+    const auto path = tempFile("ghostnote-test-native-too-big.ghost");
+    const ghostnote::testing::RemovedAfter removed(path);
+    core::Song song;
+    song.appendMeasures(1);
+    for (std::size_t t = 0; t < 128; ++t) {
+        song.addTrack(preset("piano"));
+    }
+    saveNative(song, path);
+    REQUIRE(loadNative(path).has_value());
+
+    song.addTrack(preset("piano"));
+    CHECK_THROWS_WITH(saveNative(song, path),
+                      "the song cannot be saved: 129 tracks exceeds limit of 128");
+    const auto kept = loadNative(path);
+    REQUIRE(kept.has_value());
+    CHECK(kept->trackCount() == 128);
 }
 
 TEST_CASE("A leading retuning and coalescing loop ranges survive a native round trip",

@@ -5,8 +5,10 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <vector>
 
 namespace {
 void waitForPage(ghostnote::app::ScoreDocument& document) {
@@ -166,6 +168,51 @@ TEST_CASE("app.score horizontal drag keeps pitch across a measure and rejects co
               .pitch.midiNumber() == 64);
     doc.undo();
     CHECK(doc.editedSong()->track(0).staff(0).measure(1).voices[0].beats.empty());
+}
+
+TEST_CASE("app.score horizontal drag may land on the beats the note leaves") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setView(app::ScoreDocument::View::Standard);
+    // A quarter rest, then a half note: one beat back, it covers its old start.
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 64);
+    doc.resizeRollNote(0, 0, 0, 0, 1, 0, 1, 2);
+    const bool chord = GENERATE(false, true);
+    if (chord) {
+        doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
+    }
+    waitForPage(doc);
+    const auto beats = [&]() -> const std::vector<core::Beat>& {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats;
+    };
+    REQUIRE(beats().size() >= 2);
+    REQUIRE(beats()[0].isRest());
+    REQUIRE(beats()[1].notes.size() == (chord ? 2 : 1));
+    REQUIRE(beats()[1].duration.length() == core::Fraction(1, 2));
+
+    const auto page = doc.page(0);
+    const auto notes = notation::scoreNotes(*page, *doc.editedSong());
+    const auto rest =
+        std::ranges::find(page->glyphs, notation::Role::Rest, &notation::GlyphItem::role);
+    REQUIRE_FALSE(notes.empty());
+    REQUIRE(rest != page->glyphs.end());
+    const QPointF from(notes.front().centre.x, notes.front().centre.y);
+    const QPointF to(rest->origin.x + 0.6, from.y());
+
+    const auto plan = tools.drag(&doc, 0, from, to, false, false);
+    if (chord) {
+        // The other note of the chord stays there, an attack in the way.
+        CHECK(plan.value(QStringLiteral("invalid")).toBool());
+        return;
+    }
+    CHECK_FALSE(plan.value(QStringLiteral("invalid")).toBool());
+    tools.drag(&doc, 0, from, to, false, true);
+    waitForPage(doc);
+    REQUIRE_FALSE(beats()[0].isRest());
+    CHECK(beats()[0].duration.length() == core::Fraction(1, 2));
+    CHECK(beats()[0].notes.front().pitch.midiNumber() == 64);
 }
 
 TEST_CASE("app.score copying a range inserts all its measures in one step") {

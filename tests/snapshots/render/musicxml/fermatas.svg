@@ -60,8 +60,8 @@
 <line class="barline" x1="67.933" y1="36.744" x2="67.933" y2="48.52" stroke-width="0.5"/>
 <polygon class="beam" stroke="none" points="27.072,26.459 29.313,26.723 29.313,27.223 27.072,26.959"/>
 <text class="clef" x="16.936" y="25.216" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="20.52" y="23.216" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="20.52" y="25.216" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="23.216" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="25.216" stroke="none">&#xE084;</text>
 <text class="notehead" x="24.072" y="22.716" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="27.072" y="23.216" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="29.193" y="23.716" stroke="none">&#xE0A4;</text>
@@ -79,8 +79,8 @@
 <text class="rest" x="62.459" y="23.216" stroke="none">&#xE4E3;</text>
 <text class="fermata" x="61.807" y="21.639" stroke="none">&#xE4C0;</text>
 <text class="clef" x="16.936" y="35.744" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="20.52" y="33.744" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="20.52" y="35.744" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="33.744" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="35.744" stroke="none">&#xE084;</text>
 <text class="notehead" x="24.072" y="34.244" stroke="none">&#xE0A3;</text>
 <text class="notehead" x="31.315" y="34.744" stroke="none">&#xE0A3;</text>
 <text class="notehead" x="24.072" y="36.744" stroke="none">&#xE0A3;</text>

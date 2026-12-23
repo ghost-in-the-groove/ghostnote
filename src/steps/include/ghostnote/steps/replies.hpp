@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <ghostnote/core/song_changes.hpp>
 #include <ghostnote/steps/edit_steps.hpp>
 #include <ghostnote/steps/json_writer.hpp>
 #include <ghostnote/steps/reply_pages.hpp>
-#include <ghostnote/steps/song_changes.hpp>
 
 namespace ghostnote::steps {
 /// A reply that may be long, cut into pages (ADR-0234): the bytes it may take
@@ -45,7 +45,7 @@ std::string runText(const core::Document& doc, const StepState& state);
 
 [[nodiscard]] std::string changesReply(bool json, const core::Song& before,
                                        const core::Document& doc, const StepState& state,
-                                       std::size_t maxBytes, SongChanges* details = nullptr);
+                                       std::size_t maxBytes, core::SongChanges* details = nullptr);
 struct RangeOptions {
     std::vector<std::size_t> measures; // FIRST LAST
     std::vector<std::size_t> tracks;

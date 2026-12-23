@@ -179,3 +179,41 @@ stderr = 'error: --loop needs its start before its end'
 name = 'sequence_lists_mix_points'
 run = '--json sequence {corpus}/gp/band.gp'
 stdout = '"mixPoints":\[{"track":3,"parameter":"volume","time":[0-9.]+,"value":0.8}\]}'
+
+# What a measure holds past its end sounds over the next one, which starts on
+# time, and a fermata on it holds nothing: three 4/4 measures at 120 last 6 s
+# in playback and in the song's own reckoning (ADR-0017, ADR-0085).
+[[case]]
+name = 'edit_measure_too_full'
+run = 'edit --out {out}/cli-too-full.ghost "add-track electric-guitar" "append-measures 3" "write 0 0 4 6:0 6:1 6:2 6:3 6:4[fermata=long]" "write 0 1 4 5:0 5:1 5:2 5:3"'
+makes = 'cli-too-full.ghost'
+
+[[case]]
+name = 'sequence_measure_too_full'
+run = '--json sequence {out}/cli-too-full.ghost --notes'
+json_has = [
+  '{"start":2,"end":2.5,"key":44}',
+  '{"start":2,"end":2.5,"key":45}',
+  '{"start":3.5,"end":4,"key":48}',
+]
+
+[[case]]
+name = 'sequence_measure_too_full_time'
+run = 'sequence {out}/cli-too-full.ghost'
+stdout = '3 measures, 9 notes, [0-9]+ events in 6\.000 s'
+
+[[case]]
+name = 'dump_measure_too_full_time'
+run = '--json dump {out}/cli-too-full.ghost'
+json_has = '{"durationSeconds":6}'
+
+# A triplet written under a triplet feel stays even (ADR-0104).
+[[case]]
+name = 'edit_swung_triplet'
+run = 'edit --out {out}/cli-swung-triplet.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 8*3:2 6:0 6:2 6:3 4 r 2 r" "feel 0 eighth"'
+makes = 'cli-swung-triplet.ghost'
+
+[[case]]
+name = 'sequence_swung_triplet'
+run = '--json sequence {out}/cli-swung-triplet.ghost --notes'
+stdout = '"start":0,"end":0\.1667,.*"start":0\.1667,"end":0\.3333,.*"start":0\.3333,"end":0\.5,'

@@ -16,6 +16,7 @@
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/text_tab.hpp>
 #include <ghostnote/notation/display_list.hpp>
@@ -28,6 +29,7 @@
 #include "layout_memories.hpp"
 #include "notes_lane.hpp"
 #include "page_bands.hpp"
+#include "played_measures.hpp"
 #include "recovery_store.hpp"
 #include "score_painter.hpp"
 #include "song_states.hpp"
@@ -105,10 +107,14 @@ class ScoreDocument : public QObject {
     /// Where each named section first plays (ADR-0062), in song order: maps
     /// with "name" and "seconds". A section that never plays is left out.
     Q_PROPERTY(QVariantList sectionMarks READ sectionMarks NOTIFY sequenceChanged)
-    /// When each measure played starts, in seconds, in the order played. It
-    /// changes when the measures played or their times do, not with every
-    /// edit of the notes.
-    Q_PROPERTY(QVariantList measureStarts READ measureStarts NOTIFY measureStartsChanged)
+    /// The sections as they are played, repeats unrolled, for the song line:
+    /// sectionsAsPlayed() of the sequence's measures.
+    Q_PROPERTY(
+        QVariantList playedSectionMarks READ playedSectionMarks NOTIFY playedSectionMarksChanged)
+    /// The measures as they are played, repeats unrolled, and when each one
+    /// plays. It changes when those do, not with every edit of the notes.
+    Q_PROPERTY(ghostnote::app::PlayedMeasures playedMeasures READ playedMeasures NOTIFY
+                   playedMeasuresChanged)
     Q_PROPERTY(int track READ track WRITE setTrack NOTIFY trackChanged)
     Q_PROPERTY(bool multiTrack READ multiTrack WRITE setMultiTrack NOTIFY trackChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY trackVisibilityChanged)
@@ -499,8 +505,15 @@ public:
     /// seconds; negative before a song is sequenced and for a measure that
     /// never plays.
     Q_INVOKABLE double measureStart(int measure) const;
+    /// When the caret's beat first plays, in seconds: where playback starts
+    /// while it is stopped; 0 before a song is sequenced and for a measure
+    /// that never plays.
+    [[nodiscard]] double caretPlaysAt() const;
     [[nodiscard]] QVariantList sectionMarks() const;
-    [[nodiscard]] QVariantList measureStarts() const { return measureStarts_; }
+    [[nodiscard]] QVariantList playedSectionMarks() const { return playedSectionMarks_; }
+    [[nodiscard]] PlayedMeasures playedMeasures() const { return playedMeasures_; }
+    /// When each played measure starts, listed on each call: the smoke run's.
+    [[nodiscard]] QVariantList measureStarts() const { return playedMeasures_.startsEvery(1); }
 
     /// The song as the last edit, undo or redo left it, and the sequence it
     /// plays as; null before a song is open. After an edit that changes the
@@ -589,7 +602,7 @@ public:
     /// Sets line `line` (a ghostnote::core::Credit) of the credits to `text`, as
     /// one edit; empty text clears it.
     Q_INVOKABLE void setCredit(int line, const QString& text);
-    Q_INVOKABLE void setTempo(int bpm);
+    Q_INVOKABLE void setTempo(double bpm);
     [[nodiscard]] QVariantMap layoutSettings() const;
     /// Changes the layout settings named in `settings`, keyed as
     /// layoutSettings() gives them, as one undo step ("Change layout
@@ -707,9 +720,9 @@ public:
     /// Sets the tempo from `measure` until the next change as one undo step
     /// ("Change tempo"), or with a bpm of 0 takes the measure's change away. On
     /// the first measure it sets the song's tempo.
-    Q_INVOKABLE void setTempoFrom(int measure, int bpm);
+    Q_INVOKABLE void setTempoFrom(int measure, double bpm);
     /// Makes the tempo change that starts `measure` gradual or sudden again, as
-    /// one undo step ("Change tempo"); not on the first measure (ADR-0082).
+    /// one undo step ("Change tempo"), on any measure (ADR-0082).
     Q_INVOKABLE void setTempoGradual(int measure, bool gradual);
     /// The triplet feel of `measure` (ADR-0104), numbered as the measure popup
     /// offers it: 0 none, 1 triplet eighths, 2 triplet sixteenths, 3 dotted
@@ -971,9 +984,10 @@ public:
     /// why it could not be written, then exportFinished().
     Q_INVOKABLE void exportMidi(const QUrl& file, bool stringChannels = false,
                                 bool asItSounds = false);
-    /// The file an export suggests for `extension` ("pdf", "musicxml",
-    /// "mid"): the song's file with that extension, or the song's title (or
-    /// "Untitled") in the documents folder for a song without a file.
+    /// The file an export or Save as suggests for `extension` ("ghost",
+    /// "pdf", "musicxml", "mid"): the song's file with that extension, or the
+    /// song's title (or "Untitled") in the documents folder for a song without
+    /// a file.
     Q_INVOKABLE [[nodiscard]] QUrl exportFile(const QString& extension) const;
     /// Renders the song into `file` (the extension of `request`'s format is
     /// added when it names none), as audio::runExport() does: as written, its
@@ -1299,6 +1313,11 @@ public:
     void refuse(const QString& message) { emit editFailed(message); }
     /// What the window says for an edit refused for `why` (ADR-0180).
     [[nodiscard]] static QString refusalText(core::Refusal why);
+    /// What the window says for a retuning of `track` that `error` refused.
+    [[nodiscard]] static QString retuneFailure(const QString& track, bool keepFrets,
+                                               const std::invalid_argument& error);
+    /// The note a tuning cannot play, and why, in the interface's language.
+    [[nodiscard]] static QString misfitText(const core::NoteMisfit& misfit);
 
     /// Commits all measures modified between `document_->song()` and `after` as
     /// one undoable command named `commandName`.
@@ -1364,7 +1383,8 @@ signals:
     /// stayed as it was: the edit changed what playback takes from the song
     /// beside its sequence, such as the mix or a chain of effects (ADR-0413).
     void sequenceSongChanged();
-    void measureStartsChanged();
+    void playedMeasuresChanged();
+    void playedSectionMarksChanged();
     void trackChanged();
     void trackVisibilityChanged();
     void viewChanged();
@@ -1432,6 +1452,8 @@ signals:
 private:
     /// Opens `file`, recovered from `recovered` when it is a recovery copy.
     void load(const QUrl& file, std::optional<RecoveryStore::Copy> recovered);
+    /// Edits `song` as a new one, without a file.
+    void startSong(core::Song song);
     [[nodiscard]] static QString nativeSavePath(const QUrl& file);
     /// Reports work on `file` that could not start: editFailed() with
     /// `problem`, then `finished` saying it failed, once the caller returns.
@@ -1551,8 +1573,8 @@ private:
     /// and the recovery copy hold (ADR-0284).
     SongStates states_;
     std::shared_ptr<const audio::Sequence> sequence_; ///< sequenceSong() as playback plays it
-    std::vector<audio::PlayedMeasure> played_;        ///< the measures of sequence_
-    QVariantList measureStarts_;                      ///< when each of played_ starts
+    PlayedMeasures playedMeasures_;                   ///< the measures of sequence_
+    QVariantList playedSectionMarks_;                 ///< sectionsAsPlayed() of them
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
     std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
     EffectPreview effectPreview_;                     // previewEffect()

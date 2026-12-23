@@ -276,41 +276,49 @@ Sheet {
         onClicked: applied = true
 
         implicitWidth: Math.ceil(chipContent.implicitWidth) + 2 * sidePadding
-        contentItem: RowLayout {
-            id: chipContent
+        // In the middle of the chip, with the same room either side.
+        contentItem: Item {
+            implicitWidth: chipContent.implicitWidth
+            implicitHeight: chipContent.implicitHeight
 
-            spacing: 5
+            RowLayout {
+                id: chipContent
 
-            Item {
-                visible: symbolChip.iconPath.length > 0 || symbolChip.musicSymbol.length > 0
-                implicitWidth: 16
-                implicitHeight: 16
-                Layout.alignment: Qt.AlignVCenter
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, parent.width)
+                spacing: 5
 
-                Icon {
-                    anchors.centerIn: parent
-                    visible: symbolChip.iconPath.length > 0
-                    width: 15
-                    height: 15
-                    path: symbolChip.iconPath
+                Item {
+                    visible: symbolChip.iconPath.length > 0 || symbolChip.musicSymbol.length > 0
+                    implicitWidth: 16
+                    implicitHeight: 16
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Icon {
+                        anchors.centerIn: parent
+                        visible: symbolChip.iconPath.length > 0
+                        width: 15
+                        height: 15
+                        path: symbolChip.iconPath
+                        color: symbolChip.on ? Theme.accentInk : Theme.ink
+                    }
+                    MusicSymbol {
+                        anchors.centerIn: parent
+                        visible: symbolChip.iconPath.length === 0 && symbolChip.musicSymbol.length > 0
+                        symbol: symbolChip.musicSymbol
+                        size: symbolChip.symbolSize
+                        color: symbolChip.on ? Theme.accentInk : Theme.ink
+                    }
+                }
+
+                PlainLabel {
+                    text: symbolChip.text
+                    font.pixelSize: symbolChip.fontSize
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     color: symbolChip.on ? Theme.accentInk : Theme.ink
                 }
-                MusicSymbol {
-                    anchors.centerIn: parent
-                    visible: symbolChip.iconPath.length === 0 && symbolChip.musicSymbol.length > 0
-                    symbol: symbolChip.musicSymbol
-                    size: symbolChip.symbolSize
-                    color: symbolChip.on ? Theme.accentInk : Theme.ink
-                }
-            }
-
-            PlainLabel {
-                text: symbolChip.text
-                font.pixelSize: symbolChip.fontSize
-                elide: Text.ElideRight
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                color: symbolChip.on ? Theme.accentInk : Theme.ink
             }
         }
     }

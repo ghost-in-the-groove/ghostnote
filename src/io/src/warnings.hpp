@@ -7,6 +7,7 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "key_index.hpp"
@@ -231,9 +232,16 @@ inline void reportLoopsDropped(const core::Song& song, Warnings& warnings) {
     }
 }
 
+/// Whether a rig of `track` changes its sound (core::blockChangesSound()).
+inline bool hasSoundingRig(const core::Track& track) {
+    return std::ranges::any_of(track.rigs(), [](const core::Rig& rig) {
+        return std::ranges::any_of(rig.blocks, core::blockChangesSound);
+    });
+}
+
 /// Adds what a format that holds no mixing effects (ADR-0340) leaves out of
-/// `song`: each track's reverb and delay sends and its effects that change the
-/// sound, and the same of the reverb, delay and master buses. An effect that
+/// `song`: each track's reverb and delay sends, its effects and rigs that
+/// change the sound, and the same of the reverb, delay and master buses. An effect that
 /// leaves the sound as it is (bypassed, or at settings that change nothing)
 /// is not reported.
 inline void reportEffectsDropped(const core::Song& song, Warnings& warnings) {
@@ -248,6 +256,9 @@ inline void reportEffectsDropped(const core::Song& song, Warnings& warnings) {
         }
         if (std::ranges::any_of(track.effects(), core::changesSound)) {
             warnings.add(track.name(), "effects dropped");
+        }
+        if (hasSoundingRig(track)) {
+            warnings.add(track.name(), "rig dropped");
         }
     }
     for (const core::Bus bus : core::enumValues<core::Bus>()) {

@@ -1222,14 +1222,44 @@ json_has = [
   '{"undo":{"count":3,"next":"Change tempo"}}',
 ]
 
-# A change at the very start of the first measure, as Guitar Pro files have and
-# as removing measure 0 leaves measure 1's, replaces the song's own tempo:
-# "tempo" changes that one, and reports it. The same tempo again is no edit.
+# The first point can be gradual, as the tempo map and imported files have it
+# (ADR-0082): both steps make it so, and the ramp plays.
+[[case]]
+name = 'edit_tempo_gradual_first_measure'
+run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo 60" "tempo-gradual 0 on" "tempo-from 2 120"'
+json_has = ['{"tempo":60,"gradual":true}']
+
+[[case]]
+name = 'edit_tempo_from_first_measure_gradual'
+run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 0 60 gradual" "tempo-from 2 120"'
+json_has = ['{"tempo":60,"gradual":true}']
+
+# Another tempo keeps a change's beat unit and its ramp, wherever it is.
+[[case]]
+name = 'edit_tempo_inside_keeps_beat_and_ramp'
+run = 'edit --out {out}/tempo-keeps.ghost "add-track electric-guitar" "append-measures 2" "tempo-from 1 80 at 1/2 beat 4. gradual" "tempo-from 1 90 at 1/2"'
+makes = 'tempo-keeps.ghost'
+
+[[case]]
+name = 'read_tempo_inside_keeps_beat_and_ramp'
+run = 'read {out}/tempo-keeps.ghost'
+stdout = 'tempo-from 1 90 at 1/2 beat 4\. gradual'
+
+[[case]]
+name = 'edit_rejects_tempo_gradual_missing_measure'
+run = 'edit "add-track electric-guitar" "append-measures 2" "tempo-gradual 9 on"'
+exit = 1
+stderr = 'tempo-gradual: no measure 9'
+
+# A change at the very start of the first measure, as some files have and as
+# removing measure 0 leaves measure 1's, replaces the song's own tempo: "tempo"
+# makes the new one the song's, with no change written over it. The same tempo
+# again is no edit.
 [[case]]
 name = 'edit_tempo_changes_what_the_first_measure_plays'
 run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 1 90" "remove-measures 0" "tempo 120" "tempo 120"'
 json_has = [
-  '{"tempo":120,"measures":[{"tempo":120},{"time":"4/4"}]}',
+  '{"tempo":120,"measures":[{"time":"4/4","key":"C major"},{"time":"4/4"}]}',
   '{"undo":{"count":5,"next":"Change tempo"}}',
 ]
 
@@ -1237,7 +1267,7 @@ json_has = [
 name = 'edit_tempo_beat_overrides_first_measure_change'
 run = '--json edit "add-track electric-guitar" "append-measures 3" "tempo-from 1 90" "remove-measures 0" "tempo 120 beat 4." "tempo 120 beat 4."'
 json_has = [
-  '{"tempo":120,"measures":[{"tempo":120},{"time":"4/4"}]}',
+  '{"tempo":120,"measures":[{"time":"4/4","key":"C major"},{"time":"4/4"}]}',
   '{"undo":{"count":5,"next":"Change tempo"}}',
 ]
 

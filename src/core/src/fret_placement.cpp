@@ -5,8 +5,6 @@
 #include <ghostnote/core/pitch.hpp>
 
 #include <cstdint>
-#include <format>
-#include <stdexcept>
 #include <vector>
 
 namespace ghostnote::core::detail {
@@ -99,8 +97,7 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
             note.effects.harmonic.kind = HarmonicKind::Artificial;
         }
         if (!place(false)) {
-            throw std::invalid_argument(std::format("measure {}: no free string can play {}",
-                                                    measure + 1, note.pitch.toString()));
+            throw UnplayableNote(NoteMisfit{.measure = measure, .pitch = note.pitch});
         }
     }
 

@@ -494,4 +494,15 @@ TEST_CASE("Score view: it follows the cursor, unless it is held", "[app][viewpor
     }
 }
 
+TEST_CASE("Score view: a page turn from the very top shows the next page", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 700.0), 300);
+    REQUIRE(v.document.pageCount() > 1);
+    v.scrollTo(v.pages->property("originY").toDouble() - v.pages->property("topMargin").toDouble());
+    REQUIRE(settle([&] { return !v.settling(); }));
+    REQUIRE(v.view->property("currentPage").toInt() == 1);
+    REQUIRE(QMetaObject::invokeMethod(v.view, "turnPage", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return !v.settling(); }));
+    CHECK(v.view->property("currentPage").toInt() == 2);
+}
+
 #include "test_score_view_viewport.moc"

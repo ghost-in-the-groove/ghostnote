@@ -24,8 +24,9 @@ AppDialog {
     /// The other command that has the keys pressed, else empty: they move
     /// only once the player says so.
     readonly property string clash: {
-        KeyMap.labels;
-        if (caught.length === 0 || refusal.length > 0)
+        // Its keys are read as a condition: the compiler drops a line that
+        // only names them, and what follows is then never read again.
+        if (!KeyMap.labels || caught.length === 0 || refusal.length > 0)
             return "";
         const owner = KeyMap.owner(caught);
         return owner === catching ? "" : owner;
@@ -136,10 +137,7 @@ AppDialog {
                 id: restoreAll
                 objectName: "keysRestoreAll"
                 text: qsTr("Restore all")
-                enabled: {
-                    KeyMap.labels;
-                    return KeyMap.anyChosen();
-                }
+                enabled: KeyMap.labels ? KeyMap.anyChosen() : false
                 onClicked: {
                     root.stopCatching();
                     KeyMap.restoreAll();
@@ -210,14 +208,8 @@ AppDialog {
 
                 readonly property string command: modelData.command
                 readonly property bool listening: root.catching === command
-                readonly property var keys: {
-                    KeyMap.labels;
-                    return KeyMap.keys(command);
-                }
-                readonly property bool chosen: {
-                    KeyMap.labels;
-                    return !KeyMap.isDefault(command);
-                }
+                readonly property var keys: KeyMap.labels ? KeyMap.keys(command) : []
+                readonly property bool chosen: KeyMap.labels ? !KeyMap.isDefault(command) : false
 
                 width: ListView.view.width - 12
                 height: Theme.control + 6

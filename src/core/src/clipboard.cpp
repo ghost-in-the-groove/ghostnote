@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
 #include "fret_placement.hpp"
 
@@ -77,6 +78,11 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
         throw std::out_of_range("Paste: not a track for every copied track");
     }
     const std::size_t count = clip.measureCount();
+    const std::size_t kept = song.measureCount() - at; // those the paste may write over
+    const std::size_t added = mode == PasteMode::Insert ? count : count - std::min(count, kept);
+    if (!hasRoomForMeasures(song, added)) {
+        throw std::length_error("Paste: the song cannot hold that many measures");
+    }
     std::vector<std::unique_ptr<Command>> commands;
     if (mode == PasteMode::Insert) {
         commands.push_back(std::make_unique<InsertMeasures>(at, count));

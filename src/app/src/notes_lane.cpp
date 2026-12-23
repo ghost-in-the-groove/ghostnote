@@ -191,11 +191,8 @@ std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequen
         return std::nullopt;
     }
     const core::Fraction endLen = song.measureHeader(endPm.measure).timeSignature.measureLength();
-    const core::Fraction swungInto = into >= core::Fraction{} && into <= endLen
-                                         ? core::playedOffset(song, endPm.measure, into)
-                                         : into;
-    const double share = endLen > core::Fraction{} ? (swungInto / endLen).toDouble() : 0.0;
-    return endPm.start + share * (endPm.end - endPm.start);
+    return sequence.secondsIn(endPass,
+                              endLen > core::Fraction{} ? (into / endLen).toDouble() : 0.0);
 }
 
 bool sameWrittenStroke(const audio::PlayedNote& a, const audio::PlayedNote& b) noexcept {
@@ -1177,14 +1174,11 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                         const core::Fraction startLen =
                             song.measureHeader(startPm.measure).timeSignature.measureLength();
                         const core::Fraction beatOffset = written.voice->startOf(note.beat);
-                        const core::Fraction swungStart =
-                            beatOffset >= core::Fraction{} && beatOffset <= startLen
-                                ? core::playedOffset(song, startPm.measure, beatOffset)
-                                : beatOffset;
-                        const double startShare =
-                            startLen > core::Fraction{} ? (swungStart / startLen).toDouble() : 0.0;
-                        writtenStartSeq =
-                            startPm.start + startShare * (startPm.end - startPm.start);
+                        // What a measure holds past its end is written where it sounds.
+                        if (startLen > core::Fraction{} && beatOffset <= startLen) {
+                            writtenStartSeq =
+                                sequence.secondsIn(note.pass, (beatOffset / startLen).toDouble());
+                        }
                         bar.writtenX = static_cast<float>(played.x(writtenStartSeq));
                     }
                 }
@@ -1483,8 +1477,7 @@ std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
         return std::nullopt;
     }
     const double length = playedMeasure.end - playedMeasure.start;
-    const double share =
-        length > 0.0 ? std::clamp((seqSeconds - playedMeasure.start) / length, 0.0, 1.0) : 0.0;
+    const double share = sequence.shareAt(idx, seqSeconds);
     MeasureSnap snapped;
     if (fixedStep > core::Fraction{}) {
         const double count = (measureLength / fixedStep).toDouble();
@@ -1495,13 +1488,16 @@ std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
         snapped = snapOffsetInMeasure(song, sourceMeasure, length, time.pixelsPerSecond(), share,
                                       false, trackOpt, staff, kShortestStraightStep);
     }
-    const double scale = length * time.pixelsPerSecond() / measureLength.toDouble();
+    const auto placeX = [&](const core::Fraction& offset) {
+        return time.x(sequence.secondsIn(idx, (offset / measureLength).toDouble()));
+    };
+    const double left = placeX(snapped.offset);
     return NotesLanePlace{.measure = sourceMeasure,
                           .offset = snapped.offset,
                           .step = snapped.step,
                           .key = rows[static_cast<std::size_t>(row)].key,
-                          .x = time.x(playedMeasure.start) + snapped.offset.toDouble() * scale,
-                          .width = snapped.step.toDouble() * scale};
+                          .x = left,
+                          .width = placeX(snapped.offset + snapped.step) - left};
 }
 
 std::vector<core::RollNoteRef> notesLaneOrderedNotes(const core::Song& song, std::size_t track,

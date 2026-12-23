@@ -193,7 +193,9 @@ FocusScope {
             root.forceActiveFocus();
     }
 
-    implicitWidth: compact ? 52 : 76
+    // A full knob is as wide as its name takes; a compact one keeps to the
+    // row of four a card has room for.
+    implicitWidth: compact ? 52 : Math.max(76, Math.ceil(label.implicitWidth))
     /// A line under the readout when what is turned is the whole rig's.
     readonly property int wholeHeight: mark.whole === true && !compact ? whole.implicitHeight : 0
     implicitHeight: compact ? dial.height + label.height + 2
@@ -312,6 +314,10 @@ FocusScope {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font: Theme.figuresCaption
+        // A long name ("Depth" in another language) shrinks a little under a
+        // compact knob before it is cut.
+        fontSizeMode: root.compact ? Text.HorizontalFit : Text.FixedSize
+        minimumPixelSize: 9
         color: root.compact && root.held ? Theme.accentInk : Theme.inkSoft
     }
 

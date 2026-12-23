@@ -312,9 +312,11 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
 
         const std::vector<int> initialReserved = reservedStringsAt(
             song, caret.track, caret.staff, caret.measure, preview.targetOffset, caret.voice);
-        const FingeringValidation fingering =
-            validateChordFingering(*tuning, *request.relativeFrets, staff.capo(),
-                                   request.handLimits, {}, nullptr, request.spelling);
+        // The chord named, when it is one, spells the notes it holds.
+        const std::optional<ChordAnalysis> named = describeChordName(trimmedSymbol);
+        const FingeringValidation fingering = validateChordFingering(
+            *tuning, *request.relativeFrets, staff.capo(), request.handLimits, {},
+            named ? &*named : nullptr, request.spelling);
 
         for (const StringFingering& sf : fingering.strings) {
             if (sf.fret >= 0 && sf.pitch) {

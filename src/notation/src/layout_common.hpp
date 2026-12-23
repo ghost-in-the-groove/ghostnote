@@ -151,9 +151,12 @@ struct RhythmItem {
     bool rest = false;
 };
 
-/// The beam groups of one voice: two or more consecutive eighths and shorter
-/// inside one beat of the meter (a dotted beat in compound meters), as indices
-/// into `items`.
+/// The beam groups of one voice, as indices into `items`: two or more
+/// consecutive eighths and shorter inside one beat of the meter (a dotted beat
+/// in compound meters). Meters of eighths and shorter that are not compound
+/// have beats of two of them, 3/8 one of three, and 5/8, 7/8 and the other odd
+/// ones a beat of three among those of two: where it leaves the fewest notes of
+/// the voice without a beam, the first when that is all the same.
 [[nodiscard]] std::vector<std::vector<std::size_t>> beamGroups(std::span<const RhythmItem> items,
                                                                const core::TimeSignature& time);
 
@@ -227,6 +230,26 @@ void reserveFor(DisplayList& to, std::span<const DisplayList* const> from);
     return Glyph::OrnamentTrill;
 }
 
+/// Whose each mark of a column is: the voice, from 1, of the beats that have it,
+/// 0 when those of several voices do.
+struct MarkVoices {
+    std::uint8_t palmMute = 0;
+    std::uint8_t letRing = 0;
+    std::uint8_t vibrato = 0;
+    std::uint8_t pickStroke = 0;
+    std::uint8_t strum = 0;
+    std::uint8_t wah = 0;
+    std::uint8_t tremolo = 0;
+    std::uint8_t harmonic = 0;
+    std::uint8_t whammy = 0;
+    std::uint8_t bass = 0;
+    std::uint8_t fade = 0;
+    std::uint8_t pickScrape = 0;
+    std::uint8_t pizzicato = 0;
+    std::uint8_t barVibrato = 0;
+    std::uint8_t golpe = 0;
+};
+
 /// The marks of one column of notes that go into lanes.
 struct ColumnTechniques {
     bool palmMute = false;
@@ -246,6 +269,7 @@ struct ColumnTechniques {
     core::Pizzicato pizzicato = core::Pizzicato::None;
     core::Vibrato barVibrato = core::Vibrato::None;
     bool golpe = false;
+    MarkVoices voices{};
 
     [[nodiscard]] bool any() const noexcept {
         return palmMute || letRing || vibrato != core::Vibrato::None ||
@@ -258,9 +282,9 @@ struct ColumnTechniques {
     }
 };
 
-/// Adds the marks of the notes of `beat` to `marks`; of a rest, only those it
-/// can have.
-void addTechniques(ColumnTechniques& marks, const core::Beat& beat);
+/// Adds the marks of the notes of `beat`, of voice `voice` (from 1), to `marks`;
+/// of a rest, only those it can have.
+void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t voice);
 
 /// The marks of the beats that start `measure`, in every voice: what a run
 /// reaching the end of a line goes on with on the next (ADR-0190).
@@ -350,6 +374,9 @@ private:
         bool continued = false;  // from the line before
     };
 
+    // Whether `wedge` stands between mark i and the one before it, or the
+    // start of the line.
+    [[nodiscard]] bool standsBefore(const Wedge& wedge, std::size_t i) const;
     void placeWedges(DisplayList& list, double middle, double end);
 
     const EngravingFont& font_;
@@ -609,6 +636,10 @@ enum class BarlineKind : std::uint8_t { Single, Double, Final, RepeatEnd };
 /// repeat, which stands for it, or else a single one.
 [[nodiscard]] BarlineKind closingBarline(const core::Song& song, std::size_t m);
 
+/// What a line, or a measure that changes it, starts with: each part stands in
+/// one column over all the staves of the system.
+enum class HeaderPart : std::uint8_t { Clef, Key, Time };
+
 /// Lays out one staff measure by measure while the system layout spaces the
 /// columns of all its staves together. The y of the staff's top line is 0.
 class StaffWriter {
@@ -625,12 +656,14 @@ public:
     [[nodiscard]] double height() const noexcept { return height_; }
     [[nodiscard]] std::size_t lineCount() const noexcept { return lines_; }
 
-    /// Clef and signatures at the start of the line; returns where they end.
-    virtual double header(std::size_t first) = 0;
+    /// One part of what the line starts with, after `x`: the clef first, which
+    /// starts the line, then the key and the time signatures. Returns where it
+    /// ends (`x` for nothing).
+    virtual double header(std::size_t first, HeaderPart part, double x) = 0;
 
-    /// Signature changes at the start of measure m after `x`; returns where
-    /// they end (`x` when there are none).
-    virtual double changes(std::size_t m, double x) = 0;
+    /// The key or the time signature measure m changes to, after `x`; returns
+    /// where it ends (`x` when it does not change).
+    virtual double changes(std::size_t m, HeaderPart part, double x) = 0;
 
     /// Reads measure m; puts the ink of its columns into `ink` in time order,
     /// none for a measure without notes.
@@ -796,7 +829,8 @@ protected:
     }
 
     /// A tuplet bracket from `left` to `right` at y with hooks towards the notes
-    /// (down when `above`) and `number` in a gap in its middle.
+    /// (down when `above`) and `number` in a gap in its middle; wider than that,
+    /// round the same middle, when the number and its hooks need it.
     void tupletBracket(const TupletNumber& number, double left, double right, double y, bool above);
 
     const EngravingFont& font_;

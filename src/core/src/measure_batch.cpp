@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/measure_batch.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -95,6 +96,10 @@ MeasureBatchPreview previewInsertMeasuresBatch(const Song& song, std::size_t anc
                                     " measure(s) would exceed the " +
                                     std::to_string(maxSongMeasures) + "-measure limit.");
     }
+    if (!hasRoomForMeasures(song, count)) {
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, false,
+                                "The song cannot hold that many measures over all its staves.");
+    }
 
     MeasureBatchPreview preview;
     preview.status = MeasureBatchStatus::Ready;
@@ -154,6 +159,10 @@ MeasureBatchPreview previewRepeatSelectionMeasures(const Song& song, std::size_t
     }
 
     const std::size_t added = spanLen * copyCount;
+    if (!hasRoomForMeasures(song, added)) {
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, true,
+                                "The song cannot hold that many measures over all its staves.");
+    }
     MeasureBatchPreview preview;
     preview.status = MeasureBatchStatus::Ready;
     preview.insertAt = hi + 1;

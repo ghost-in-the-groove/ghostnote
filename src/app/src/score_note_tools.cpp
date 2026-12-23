@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <tuple>
 
 namespace ghostnote::app {
@@ -179,6 +180,8 @@ void ScoreNotePicker::copyRange(ScoreDocument* document, int source, int destina
             document->clearSelection();
             document->caretToMeasure(destination);
         }
+    } catch (const std::length_error&) {
+        document->refuse(ScoreDocument::tr("The song cannot hold more measures."));
     } catch (const std::exception& error) {
         document->refuse(QString::fromUtf8(error.what()));
     }
@@ -254,8 +257,17 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     if (measure == ref.measure && offset == note->offset && key == note->key) {
         return {};
     }
-    const auto length =
-        core::TieChains(song, staff, ref.voice).lengthFrom({ref.measure, ref.beat, ref.note});
+    const core::TieChains ties(song, staff, ref.voice);
+    const auto length = ties.lengthFrom({ref.measure, ref.beat, ref.note});
+    // The beats the move empties, which the note may land on again: those that
+    // hold nothing but this note and what is tied on to it.
+    const auto moved = ties.from({ref.measure, ref.beat, ref.note});
+    const auto emptied = [&](std::size_t at, std::size_t index) {
+        return staff.measure(at).voices[ref.voice].beats[index].notes.size() == 1 &&
+               std::ranges::any_of(moved, [&](const core::TiePlace& place) {
+                   return place.measure == at && place.beat == index;
+               });
+    };
     auto remaining = length + offset;
     for (auto at = measure; remaining > core::Fraction{}; ++at) {
         if (at >= song.measureCount() || staff.measure(at).repeat != core::MeasureRepeat::None) {
@@ -270,12 +282,13 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
         if (!vertical && !copy) {
             const auto start = at == measure ? offset : core::Fraction{};
             core::Fraction position;
-            for (const auto& target : staff.measure(at).voices[ref.voice].beats) {
+            const auto& beats = staff.measure(at).voices[ref.voice].beats;
+            for (std::size_t index = 0; index < beats.size(); ++index) {
                 if (position >= remaining) {
                     break;
                 }
-                position += target.duration.length();
-                if (position > start && !target.isRest()) {
+                position += beats[index].duration.length();
+                if (position > start && !beats[index].isRest() && !emptied(at, index)) {
                     return reject(tr("This position is occupied."));
                 }
             }

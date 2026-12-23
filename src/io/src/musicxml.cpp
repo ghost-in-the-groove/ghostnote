@@ -2718,7 +2718,8 @@ private:
 
     void readOrnaments(pugi::xml_node ornaments, Event& event, Note& note, std::size_t index) {
         NoteEffects& fx = note.effects;
-        // A trill's wavy line is the trill's, not a vibrato (ADR-0090).
+        // A trill's wavy line is the trill's, not a vibrato (ADR-0090), unless it
+        // is drawn as a guitar's vibrato stroke.
         const bool trill = static_cast<bool>(ornaments.child("trill-mark"));
         std::optional<int> otherAlter; // from an accidental mark: the other note's
         for (pugi::xml_node mark : ornaments.children()) {
@@ -2744,8 +2745,9 @@ private:
             } else if (const auto ornament = detail::valueNamed(detail::kOrnaments, name)) {
                 fx.ornament = *ornament; // ADR-0091
             } else if (name == "wavy-line") {
-                if (isType(mark, "start") && !trill) {
-                    const bool wide = mark.attribute("smufl").value() == detail::kWideVibratoGlyph;
+                const std::string_view glyph = mark.attribute("smufl").value();
+                const bool wide = glyph == detail::kWideVibratoGlyph;
+                if (isType(mark, "start") && (!trill || wide || glyph == detail::kVibratoGlyph)) {
                     fx.vibrato = wide ? Vibrato::Wide : Vibrato::Slight;
                 }
             } else {

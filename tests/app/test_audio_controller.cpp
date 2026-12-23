@@ -1076,6 +1076,41 @@ TEST_CASE("transport: an edit keeps playback's place and the loop, and a new son
     CHECK_FALSE(audio.loopMarked());
 }
 
+// ADR-0160: while playback is stopped the caret marks where it starts, also in
+// a song shown again after another.
+TEST_CASE("transport: a song shown again plays from its caret") {
+    Rig rig;
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] {
+        return !rig.score.busy() && !other.busy() && rig.score.sequence() != nullptr &&
+               other.sequence() != nullptr;
+    }));
+    rig.score.caretToNote(0, 0, 4, 0, 0, 1);
+    const double start = rig.score.measureStart(4);
+    REQUIRE(start > 0.0);
+
+    // Before the device opens.
+    rig.audio.setDocument(&other);
+    CHECK(rig.audio.position() == 0.0);
+    rig.audio.setDocument(&rig.score);
+    CHECK(rig.audio.position() == start);
+
+    // And once the player has had a song.
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(rig.audio.position() >= start);
+    rig.audio.togglePlayback();
+    CHECK_FALSE(rig.audio.playingSong());
+    rig.audio.setDocument(&other);
+    CHECK(rig.audio.position() == 0.0);
+    rig.audio.setDocument(&rig.score);
+    CHECK(rig.audio.position() == start);
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(rig.audio.position() >= start);
+}
+
 // ADR-0195: the speed trainer. Each pass starts at its speed, in the song the
 // player was handed while the pass before played; the transport, the loop and
 // the document follow without loading the song again.

@@ -668,7 +668,7 @@ QString EqEditor::describe(std::size_t band, const core::EqBand& value) const {
         out += QStringLiteral(", ") + text(EqP::kGain, value.gain);
     }
     if (value.shape != core::EqShape::LowShelf && value.shape != core::EqShape::HighShelf) {
-        out += QStringLiteral(", ") + tr("Q %1").arg(text(EqP::kQ, value.q));
+        out += QStringLiteral(", ") + text(EqP::kQ, value.q); // written as "Q 0.71"
     }
     if (value.bypassed) {
         out += QStringLiteral(", ") + tr("off");

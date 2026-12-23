@@ -160,10 +160,21 @@ Rectangle {
         height: 32
         verticalAlignment: Text.AlignVCenter
         text: card.name
+        // A long name takes a second line before it is cut.
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        lineHeight: 0.9
         elide: Text.ElideRight
         font.pixelSize: Theme.fontBody
         font.weight: Font.DemiBold
         color: card.bypassed ? Theme.inkSoft : Theme.ink
+
+        HoverHandler {
+            id: nameHover
+        }
+        ToolTip.visible: nameHover.hovered && truncated
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: card.name
     }
     IconButton {
         id: moreButton
@@ -217,7 +228,8 @@ Rectangle {
         visible: !card.viewing
         x: card.faces ? 30 : 12
         y: card.faces ? card.height - height - 6 : 44
-        width: card.width - (card.faces ? 30 + 70 : 24)
+        width: card.width - (!card.faces ? 24
+                             : 30 + (cost.visible ? card.width - cost.x + 4 : 70))
         wrapMode: Text.Wrap
         maximumLineCount: card.faces ? 1 : 2
         elide: Text.ElideRight
@@ -232,13 +244,16 @@ Rectangle {
     // A rig block's share of one core, at the right of the bottom row, and the
     // light that says it clipped, at the right of its name.
     PlainLabel {
+        id: cost
+
         objectName: "effectCost"
         visible: !card.viewing && card.costText.length > 0
         anchors.right: openButton.left
         anchors.rightMargin: 6
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6
-        width: Math.min(implicitWidth, 64)
+        // What is left between the card's number and the door to its view.
+        width: Math.min(implicitWidth, Math.max(0, openButton.x - anchors.rightMargin - 28))
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignRight
         text: card.costText
@@ -268,7 +283,7 @@ Rectangle {
         visible: !card.viewing
         text: card.row + 1
         font.pixelSize: Theme.fontCaption
-        color: Theme.faint
+        color: Theme.inkSoft
         Accessible.ignored: true
     }
     // The door to its full view (ADR-0413).

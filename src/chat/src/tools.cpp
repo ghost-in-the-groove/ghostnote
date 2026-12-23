@@ -322,7 +322,7 @@ Reply PreparedCall::execute(Host& host) const {
                                          limit_);
                 }
             }
-            steps::SongChanges details;
+            core::SongChanges details;
             auto result = steps::changesReply(asJson_, original, scratch, state, limit_, &details);
             auto name = host.undoName();
             const auto commands = scratch.undoCount();

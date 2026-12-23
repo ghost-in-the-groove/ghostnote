@@ -894,7 +894,8 @@ private:
     }
 
     Pitch pitchOf(std::string_view text) const {
-        if (text.size() > 1 && text.front() == 'd') {
+        // On drums "d38" is a key of the kit; elsewhere "d5" is the note D5.
+        if (context_.percussion && text.size() > 1 && text.front() == 'd') {
             if (const auto key = numberOf<int>(text.substr(1)); key && core::isMidi(*key)) {
                 return Pitch::fromMidi(*key);
             }

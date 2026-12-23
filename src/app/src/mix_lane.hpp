@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::audio {
@@ -150,10 +151,12 @@ struct MixLaneGeometry {
 /// Display name of parameter `paramIndex` of `kind`.
 [[nodiscard]] QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex);
 
-/// Whether the window names `kind` and each word of its parameters itself,
+/// Whether the window names `kind`, each word of its parameters and each word
+/// its choices are written with itself,
 /// rather than writing the identifier `ghostnote-cli` uses in title case:
 /// what the test that walks every kind holds a new kind to.
 [[nodiscard]] bool effectNamed(core::EffectKind kind) noexcept;
 [[nodiscard]] bool effectParamNamed(core::EffectKind kind, std::size_t paramIndex) noexcept;
+[[nodiscard]] bool effectChoiceNamed(std::string_view choice) noexcept;
 
 } // namespace ghostnote::app

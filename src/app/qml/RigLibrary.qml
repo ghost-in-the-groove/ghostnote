@@ -98,6 +98,9 @@ Popup {
     height: Math.min(590, Math.max(240, (parent?.height ?? 620) - 54))
     modal: true
     focus: true
+    Overlay.modal: Rectangle {
+        color: Theme.scrim
+    }
     padding: 18
     background: Rectangle {
         color: RigIcons.panel

@@ -113,8 +113,9 @@ Rectangle {
         color: Theme.line
     }
 
-    // At the centre of the seam above the status bar: the lower panel, opened
-    // and closed (up when closed, down when open).
+    // Hanging from the centre of the seam above the status bar, inside the bar so
+    // that it covers nothing of what stands above: the lower panel, opened and
+    // closed (up when closed, down when open).
     AbstractButton {
         id: lowerPanelChevron
 
@@ -128,7 +129,7 @@ Rectangle {
 
         objectName: "lowerPanelChevron"
         anchors.horizontalCenter: parent.horizontalCenter
-        y: -Math.round(height / 2)
+        y: 0
         implicitWidth: Theme.scaled(40)
         implicitHeight: Theme.scaled(16)
         hoverEnabled: true

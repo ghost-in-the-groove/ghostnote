@@ -1359,8 +1359,12 @@ void Player::setLoop(double from, double to) noexcept {
 }
 
 void Player::seek(double seconds) noexcept {
-    const double clamped = std::clamp(seconds, 0.0, duration_);
-    seekTo_.store(std::llround(clamped * sampleRate_), std::memory_order_release);
+    askedFor_ = std::clamp(seconds, 0.0, duration_);
+    seekTo_.store(frameAt(askedFor_), std::memory_order_release);
+}
+
+std::int64_t Player::frameAt(double seconds) const noexcept {
+    return std::llround(seconds * sampleRate_);
 }
 
 void Player::takeOver(const Player& other) noexcept {
@@ -1396,6 +1400,12 @@ bool Player::isPlaying() const noexcept {
 double Player::position() const noexcept {
     const std::int64_t asked = seekTo_.load(std::memory_order_acquire);
     const std::int64_t frame = asked >= 0 ? asked : position_.load(std::memory_order_acquire);
+    // A moment is up to half a frame away from the frame it rounds to.
+    for (const double moment : {duration_, askedFor_}) {
+        if (frame == frameAt(moment)) {
+            return moment;
+        }
+    }
     return static_cast<double>(frame) / sampleRate_;
 }
 

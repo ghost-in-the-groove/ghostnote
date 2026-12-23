@@ -409,6 +409,14 @@ void KeyMap::setSettingsFile(const QString& file) {
     settingsFile_ = file;
 }
 
+void KeyMap::setMenuTitles(const QStringList& titles) {
+    if (titles == menuTitles_) {
+        return;
+    }
+    menuTitles_ = titles;
+    emit menuTitlesChanged();
+}
+
 bool KeyMap::takenByChosen(const QString& key) const {
     for (auto it = chosen_.constBegin(); it != chosen_.constEnd(); ++it) {
         if (it->contains(key)) {
@@ -499,6 +507,16 @@ QString KeyMap::refusal(const QString& key) const {
         return tr("%1 is AltGr on many keyboards, which types a character with it: choose "
                   "other keys.")
             .arg(label(QKeySequence(*pressed).toString(QKeySequence::PortableText)));
+    }
+    // The menu bar takes its menus' keys first (none on macOS, where a title
+    // has no such letter).
+    const QKeySequence wanted(*pressed);
+    for (const QString& title : menuTitles_) {
+        if (QKeySequence::mnemonic(title) == wanted) {
+            return tr("%1 opens the “%2” menu: choose other keys.")
+                .arg(label(wanted.toString(QKeySequence::PortableText)),
+                     QString(title).remove(QLatin1Char('&')));
+        }
     }
     return {};
 }

@@ -10,6 +10,7 @@
 #include "lower_panel.hpp"
 #include <QColor>
 #include <QFont>
+#include <QList>
 #include <QPointF>
 #include <QPointer>
 #include <QQuickPaintedItem>
@@ -82,6 +83,9 @@ public:
     Q_INVOKABLE void applyContextDynamic(int dynamic);
     Q_INVOKABLE void applyContextHairpin(int hairpin);
     Q_INVOKABLE void applyContextResetVelocity();
+    /// Where the names fff, mf and ppp of the scale beside a lane `height`
+    /// pixels tall stand (dynamicsScaleYs()).
+    Q_INVOKABLE [[nodiscard]] QList<double> scaleYs(double height) const;
 
 signals:
     void axisChanged();

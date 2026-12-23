@@ -261,15 +261,16 @@ int DynamicsLaneView::currentTrack() const noexcept {
 }
 
 double DynamicsLaneView::stalkTop() const noexcept {
-    const double body = std::max(0.0, height() - kDynamicsMarkBand);
-    const double pad = std::min(6.0, std::max(1.5, body * 0.14));
-    return kDynamicsMarkBand + pad;
+    return dynamicsStalkTop(height());
 }
 
 double DynamicsLaneView::stalkBottom() const noexcept {
-    const double body = std::max(0.0, height() - kDynamicsMarkBand);
-    const double pad = std::min(5.0, std::max(1.5, body * 0.12));
-    return std::max(stalkTop() + 1.0, height() - pad);
+    return dynamicsStalkBottom(height());
+}
+
+QList<double> DynamicsLaneView::scaleYs(double height) const {
+    const std::array<double, 3> at = dynamicsScaleYs(height);
+    return {at.begin(), at.end()};
 }
 
 bool DynamicsLaneView::hasSelectionFilter() const noexcept {

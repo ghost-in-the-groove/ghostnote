@@ -4,6 +4,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
@@ -249,4 +250,55 @@ TEST_CASE("Ornaments: tablature shows a mordent or a turn in the trill's lane",
     const auto marks = glyphs(alone, Role::Ornament, Glyph::OrnamentTurn);
     REQUIRE(marks.size() == 1);
     CHECK(marks[0].origin.y < 0.0); // above the staff
+}
+
+TEST_CASE("notation.ornaments: the fret of a trill keeps clear of the next note's sign",
+          "[notation][layout][ornament]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(Track("Guitar",
+                        Instrument{.name = "Guitar", .midiProgram = 25, .writtenOffset = 12},
+                        {Staff(Clef::Treble8vb, Tuning::standardGuitar())}));
+    const auto at = [](int fret) {
+        return Note{.pitch = Pitch::fromMidi(Tuning::standardGuitar().midiAt(1, fret)),
+                    .position = FretPosition{.string = 1, .fret = static_cast<std::int8_t>(fret)}};
+    };
+    Note trill = at(12);
+    trill.effects.trill = Trill{.semitones = 2};
+    Note mordent = at(14);
+    mordent.effects.ornament = Ornament::Mordent;
+    const std::array<StaffSelection, 2> both{StaffSelection{.view = StaffView::Standard},
+                                             StaffSelection{.view = StaffView::Tablature}};
+    for (const NoteValue value : {NoteValue::Quarter, NoteValue::Eighth}) {
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            beatOf(value, {trill}), beatOf(value, {mordent}), beatOf(value, {trill}),
+            beatOf(value, {mordent})};
+        for (const std::size_t first : {std::size_t{0}, std::size_t{1}}) { // with the staff, alone
+            CAPTURE(static_cast<int>(value), first);
+            const DisplayList list = layoutSystem(song, std::span(both).subspan(first), bravura());
+            std::size_t frets = 0;
+            for (const TextItem& text : list.texts) {
+                if (text.role != Role::Ornament) {
+                    continue;
+                }
+                ++frets;
+                const double from = ghostnote::notation::textLeft(text);
+                const double to = from + ghostnote::notation::textWidth(text);
+                const double above = text.origin.y - 0.7 * text.size;
+                for (const GlyphItem& sign : list.glyphs) {
+                    if (sign.role != Role::Ornament) {
+                        continue;
+                    }
+                    const auto& box = bravura().metrics(sign.glyph).box;
+                    const bool clear =
+                        sign.origin.x + box.southWest.x * sign.scale >= to - kEpsilon ||
+                        sign.origin.x + box.northEast.x * sign.scale <= from + kEpsilon ||
+                        sign.origin.y - box.northEast.y * sign.scale >= text.origin.y - kEpsilon ||
+                        sign.origin.y - box.southWest.y * sign.scale <= above + kEpsilon;
+                    CHECK(clear);
+                }
+            }
+            CHECK(frets > 0);
+        }
+    }
 }

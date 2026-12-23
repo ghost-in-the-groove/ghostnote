@@ -120,7 +120,8 @@ TEST_CASE("EQ view: a band added, dragged, turned and removed, one undo step eac
     CHECK(eq.data(row, EqEditor::BandRole).toInt() == added);
     CHECK(eq.data(row, EqEditor::XRole).toDouble() == Approx(0.6));
     CHECK(eq.data(row, EqEditor::YRole).toDouble() == Approx(0.25));
-    CHECK_FALSE(eq.data(row, EqEditor::TextRole).toString().isEmpty());
+    // What a screen reader hears names the width's letter once.
+    CHECK(eq.data(row, EqEditor::TextRole).toString().count(QStringLiteral("Q ")) == 1);
 
     // Its node dragged down: one "Change band", which one undo takes back.
     rig.previewed = 0;

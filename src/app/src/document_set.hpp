@@ -5,6 +5,7 @@
 #include <ghostnote/core/clipboard.hpp>
 
 #include "score_document.hpp"
+#include "song_template_chooser.hpp"
 #include <QAbstractListModel>
 #include <QByteArray>
 #include <QHash>
@@ -87,6 +88,14 @@ public:
     /// (ScoreDocument::newSong()) and shows it: in the song shown when that
     /// one is empty, else in one of its own after the others.
     Q_INVOKABLE void newSong(const QString& presetId);
+    /// Starts a new song from the template `templateId` of `chooser`, built in
+    /// or personal (ADR-0439), and shows it, as newSong() does. A template that
+    /// is not there opens nothing and says so through failed().
+    Q_INVOKABLE void newSongFromTemplate(ghostnote::app::SongTemplateChooser* chooser,
+                                         const QString& templateId);
+    /// Gives `chooser` a copy of the song shown, which it can save as a
+    /// template; none while no song is open.
+    Q_INVOKABLE void offerAsTemplate(ghostnote::app::SongTemplateChooser* chooser) const;
     /// Opens the text the system clipboard holds as text tablature
     /// (openTablature()); an empty clipboard opens nothing and says so
     /// through failed().

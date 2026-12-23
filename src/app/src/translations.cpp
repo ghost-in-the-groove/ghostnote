@@ -364,6 +364,14 @@ bool hasKey(std::span<const Translation> table, std::string_view key) noexcept {
 
 } // namespace
 
+QLocale interfaceLocale(const QString& language, const QLocale& system) {
+    const QLocale shown(language);
+    // The C locale has no catalogs: Qt's texts are in English under it already.
+    const bool same = shown.language() == system.language() ||
+                      (system.language() == QLocale::C && shown.language() == QLocale::English);
+    return same ? system : QLocale(shown.language(), system.territory());
+}
+
 std::span<const Translation> editNameTranslations() noexcept {
     return kEditNames;
 }

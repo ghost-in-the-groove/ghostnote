@@ -18,6 +18,8 @@ TEST_CASE("JSON: text is escaped", "[cli][json]") {
     CHECK(jsonEscape(std::string("\x01\x1f", 2)) == R"(\u0001\u001f)");
     // UTF-8 passes as it is.
     CHECK(jsonEscape("Canción") == "Canción");
+    // Bytes that are no UTF-8, as a Latin-1 name has, would break the JSON.
+    CHECK(jsonEscape("r\xEDtmica") == "r\xEF\xBF\xBDtmica");
 }
 
 TEST_CASE("JSON: numbers have four decimals at most and no exponent", "[cli][json]") {

@@ -1694,6 +1694,16 @@
         <translation>Arrástralo por la curva, o usa las flechas o la rueda</translation>
     </message>
     <message>
+        <source>T</source>
+        <comment>threshold handle</comment>
+        <translation>U</translation>
+    </message>
+    <message>
+        <source>R</source>
+        <comment>ratio handle</comment>
+        <translation>R</translation>
+    </message>
+    <message>
         <source>Threshold %1   Ratio %2   Takes off %3 dB at 0</source>
         <translation>Umbral %1   Relación %2   Quita %3 dB a 0</translation>
     </message>
@@ -2534,16 +2544,16 @@
         <translation>Hacerlo mi valor por defecto</translation>
     </message>
     <message>
-        <source>New blocks of this kind start from these values</source>
-        <translation>Los bloques nuevos de este tipo parten de estos valores</translation>
+        <source>New ones of this kind start from these values, and Reset goes back to them</source>
+        <translation>Los nuevos de este tipo parten de estos valores, y Restablecer vuelve a ellos</translation>
     </message>
     <message>
         <source>Forget my default</source>
         <translation>Olvidar mi valor por defecto</translation>
     </message>
     <message>
-        <source>New blocks of this kind start from the usual values again</source>
-        <translation>Los bloques nuevos de este tipo vuelven a partir de los valores de siempre</translation>
+        <source>New ones of this kind start from the usual values again, and so does Reset</source>
+        <translation>Los nuevos de este tipo vuelven a partir de los valores de siempre, y Restablecer también</translation>
     </message>
     <message>
         <source>Name of the preset</source>
@@ -7110,10 +7120,6 @@
         </translation>
     </message>
     <message>
-        <source>This clears %1.</source>
-        <translation>Se quitará %1.</translation>
-    </message>
-    <message>
         <source>&amp;File</source>
         <translation>&amp;Archivo</translation>
     </message>
@@ -7142,6 +7148,10 @@
         <translation>Guardar como…</translation>
     </message>
     <message>
+        <source>Width of the note effects</source>
+        <translation>Ancho del panel de símbolos</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Nombre</translation>
     </message>
@@ -7154,12 +7164,20 @@
         <translation>¿Guardar los cambios en «%1»? Si los descartas, no podrás recuperarlos.</translation>
     </message>
     <message>
+        <source>This clears the following: %1.</source>
+        <translation>Se quitará lo siguiente: %1.</translation>
+    </message>
+    <message>
+        <source>New from template…</source>
+        <translation>Nueva desde plantilla…</translation>
+    </message>
+    <message>
         <source>%1 recent files</source>
         <translation>%1 archivos recientes</translation>
     </message>
     <message>
-        <source>Width of the note effects</source>
-        <translation>Ancho del panel de símbolos</translation>
+        <source>Save as template…</source>
+        <translation>Guardar como plantilla…</translation>
     </message>
     <message>
         <source>Export</source>
@@ -9486,9 +9504,23 @@
         <source>New track · %1</source>
         <translation>Pista nueva · %1</translation>
     </message>
+    <message numerus="yes">
+        <source>%n hit(s)</source>
+        <translation>
+            <numerusform>%n golpe</numerusform>
+            <numerusform>%n golpes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>%1 hits · %2 measures · Voices %3</source>
-        <translation>%1 golpes · %2 compases · Voces %3</translation>
+        <source>Voices %1</source>
+        <translation>Voces %1</translation>
     </message>
     <message>
         <source>Shared effects will run on each track separately.</source>
@@ -11422,6 +11454,21 @@
     <message>
         <source>High crossover</source>
         <translation>Cruce de agudos</translation>
+    </message>
+    <message>
+        <source>D</source>
+        <comment>decay handle</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>L</source>
+        <comment>low decay handle</comment>
+        <translation>G</translation>
+    </message>
+    <message>
+        <source>H</source>
+        <comment>high decay handle</comment>
+        <translation>A</translation>
     </message>
     <message>
         <source>Reverb</source>
@@ -13947,9 +13994,12 @@
         <source>Transition</source>
         <translation>Transición</translation>
     </message>
-    <message>
-        <source>Go to measure %1 · Played %2 times</source>
-        <translation>Ir al compás %1 · Se reproduce %2 veces</translation>
+    <message numerus="yes">
+        <source>Go to measure %1 · Played %n time(s)</source>
+        <translation>
+            <numerusform>Ir al compás %1 · Se reproduce %n vez</numerusform>
+            <numerusform>Ir al compás %1 · Se reproduce %n veces</numerusform>
+        </translation>
     </message>
     <message>
         <source>Written BPM</source>
@@ -14102,12 +14152,12 @@
         <translation>Color de la pista</translation>
     </message>
     <message>
-        <source>Palette</source>
-        <translation>Paleta</translation>
-    </message>
-    <message>
         <source>Change icon</source>
         <translation>Cambiar icono</translation>
+    </message>
+    <message>
+        <source>Palette</source>
+        <translation>Paleta</translation>
     </message>
     <message>
         <source>In this song</source>
@@ -14696,6 +14746,16 @@
         <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda</translation>
     </message>
     <message>
+        <source>A</source>
+        <comment>attack handle</comment>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>S</source>
+        <comment>sustain handle</comment>
+        <translation>S</translation>
+    </message>
+    <message>
         <source>Attack %1   Sustain %2</source>
         <translation>Ataque %1   Sostenimiento %2</translation>
     </message>
@@ -15191,6 +15251,10 @@
     <message>
         <source>New song</source>
         <translation>Nueva canción</translation>
+    </message>
+    <message>
+        <source>New from template…</source>
+        <translation>Nueva desde plantilla…</translation>
     </message>
     <message>
         <source>or drop a file anywhere in this window</source>
@@ -15936,6 +16000,10 @@
         <translation>Sin título</translation>
     </message>
     <message>
+        <source>That template is no longer there. Choose another one.</source>
+        <translation>Esa plantilla ya no está. Elige otra.</translation>
+    </message>
+    <message>
         <source>%1: %2. Check the file and open it again. Other tabs are unchanged.</source>
         <translation>%1: %2. Comprueba el archivo y vuelve a abrirlo. Las demás pestañas no han cambiado.</translation>
     </message>
@@ -16507,10 +16575,6 @@
     <message>
         <source>Band %1: %2, %3</source>
         <translation>Banda %1: %2, %3</translation>
-    </message>
-    <message>
-        <source>Q %1</source>
-        <translation>Q %1</translation>
     </message>
     <message>
         <source>off</source>
@@ -17611,6 +17675,10 @@
         <source>%1 is AltGr on many keyboards, which types a character with it: choose other keys.</source>
         <translation>%1 es AltGr en muchos teclados, que escribe un carácter con ella: elige otras teclas.</translation>
     </message>
+    <message>
+        <source>%1 opens the “%2” menu: choose other keys.</source>
+        <translation>%1 abre el menú «%2»: elige otras teclas.</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::KeyboardGuide</name>
@@ -18292,6 +18360,246 @@
         <translation>Entrada</translation>
     </message>
     <message>
+        <source>Swap</source>
+        <translation>Intercambiar</translation>
+    </message>
+    <message>
+        <source>Mono below</source>
+        <translation>Mono por debajo</translation>
+    </message>
+    <message>
+        <source>Warmth</source>
+        <translation>Calidez</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Colour drive</source>
+        <translation>Saturación del color</translation>
+    </message>
+    <message>
+        <source>Colour place</source>
+        <translation>Posición del color</translation>
+    </message>
+    <message>
+        <source>Colour link</source>
+        <translation>Enlace del color</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Escucha</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Estilo</translation>
+    </message>
+    <message>
+        <source>Tone</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Match level</source>
+        <translation>Igualar nivel</translation>
+    </message>
+    <message>
+        <source>Oversampling</source>
+        <translation>Sobremuestreo</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Espacio</translation>
+    </message>
+    <message>
+        <source>Decay</source>
+        <translation>Caída</translation>
+    </message>
+    <message>
+        <source>Pre-delay</source>
+        <translation>Prerretardo</translation>
+    </message>
+    <message>
+        <source>Pre-delay note</source>
+        <translation>Valor del prerretardo</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Brillo</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Distancia</translation>
+    </message>
+    <message>
+        <source>Low decay</source>
+        <translation>Caída grave</translation>
+    </message>
+    <message>
+        <source>High decay</source>
+        <translation>Caída aguda</translation>
+    </message>
+    <message>
+        <source>Low crossover</source>
+        <translation>Cruce grave</translation>
+    </message>
+    <message>
+        <source>High crossover</source>
+        <translation>Cruce agudo</translation>
+    </message>
+    <message>
+        <source>Modulation</source>
+        <translation>Modulación</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Time note</source>
+        <translation>Valor del tiempo</translation>
+    </message>
+    <message>
+        <source>Wow</source>
+        <translation>Wow</translation>
+    </message>
+    <message>
+        <source>Glide</source>
+        <translation>Deslizamiento</translation>
+    </message>
+    <message>
+        <source>Ducking</source>
+        <translation>Atenuación</translation>
+    </message>
+    <message>
+        <source>Sustain</source>
+        <translation>Sostenimiento</translation>
+    </message>
+    <message>
+        <source>Lows</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Ceiling</source>
+        <translation>Techo</translation>
+    </message>
+    <message>
+        <source>True peak</source>
+        <translation>Pico real</translation>
+    </message>
+    <message>
+        <source>Low threshold</source>
+        <translation>Umbral grave</translation>
+    </message>
+    <message>
+        <source>Low ratio</source>
+        <translation>Relación grave</translation>
+    </message>
+    <message>
+        <source>Low gain</source>
+        <translation>Ganancia grave</translation>
+    </message>
+    <message>
+        <source>Mid threshold</source>
+        <translation>Umbral medio</translation>
+    </message>
+    <message>
+        <source>Mid ratio</source>
+        <translation>Relación media</translation>
+    </message>
+    <message>
+        <source>Mid gain</source>
+        <translation>Ganancia media</translation>
+    </message>
+    <message>
+        <source>High threshold</source>
+        <translation>Umbral agudo</translation>
+    </message>
+    <message>
+        <source>High ratio</source>
+        <translation>Relación aguda</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Ganancia aguda</translation>
+    </message>
+    <message>
+        <source>Starve</source>
+        <translation>Ahogo</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Middle</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>Treble</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Presence</source>
+        <translation>Presencia</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Voicing</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Level 1</source>
+        <translation>Nivel 1</translation>
+    </message>
+    <message>
+        <source>Pan 1</source>
+        <translation>Panorama 1</translation>
+    </message>
+    <message>
+        <source>Level 2</source>
+        <translation>Nivel 2</translation>
+    </message>
+    <message>
+        <source>Pan 2</source>
+        <translation>Panorama 2</translation>
+    </message>
+    <message>
+        <source>Level 3</source>
+        <translation>Nivel 3</translation>
+    </message>
+    <message>
+        <source>Pan 3</source>
+        <translation>Panorama 3</translation>
+    </message>
+    <message>
+        <source>Level 4</source>
+        <translation>Nivel 4</translation>
+    </message>
+    <message>
+        <source>Pan 4</source>
+        <translation>Panorama 4</translation>
+    </message>
+    <message>
+        <source>Low frequency</source>
+        <translation>Frecuencia grave</translation>
+    </message>
+    <message>
+        <source>High frequency</source>
+        <translation>Frecuencia aguda</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
@@ -18462,6 +18770,38 @@
     <message>
         <source>Notes</source>
         <translation>Notas</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Después</translation>
+    </message>
+    <message>
+        <source>Before</source>
+        <translation>Antes</translation>
+    </message>
+    <message>
+        <source>Highs</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Auditorio</translation>
+    </message>
+    <message>
+        <source>Plate</source>
+        <translation>Placa</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
+    </message>
+    <message>
+        <source>Ping-pong</source>
+        <translation>Ping-pong</translation>
     </message>
     <message>
         <source>On</source>
@@ -20272,15 +20612,15 @@
     </message>
     <message>
         <source>Store snapshot</source>
-        <translation>Guardar escena</translation>
+        <translation>Guardar snapshot</translation>
     </message>
     <message>
         <source>Change snapshot</source>
-        <translation>Cambiar escena</translation>
+        <translation>Cambiar snapshot</translation>
     </message>
     <message>
         <source>Clear snapshot</source>
-        <translation>Borrar escena</translation>
+        <translation>Vaciar snapshot</translation>
     </message>
     <message>
         <source>Load rig</source>
@@ -20885,6 +21225,14 @@
         <translation>Tablatura de texto (%1)</translation>
     </message>
     <message>
+        <source>%1 minor</source>
+        <translation>%1 menor</translation>
+    </message>
+    <message>
+        <source>%1 major</source>
+        <translation>%1 mayor</translation>
+    </message>
+    <message>
         <source>Enter open strings from the lowest, such as E2 A2 D3 G3 B3 E4.</source>
         <translation>Introduce las cuerdas al aire de la más grave a la más aguda, p. ej., E2 A2 D3 G3 B3 E4.</translation>
     </message>
@@ -20894,6 +21242,17 @@
             <numerusform>Este instrumento tiene %n cuerda, no %1.</numerusform>
             <numerusform>Este instrumento tiene %n cuerdas, no %1.</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>A song holds at most %n track(s).</source>
+        <translation>
+            <numerusform>Una canción admite como mucho %n pista.</numerusform>
+            <numerusform>Una canción admite como mucho %n pistas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The song is too long to take another track.</source>
+        <translation>La canción es demasiado larga para añadir otra pista.</translation>
     </message>
     <message>
         <source>The song has no loop named &quot;%1&quot;.</source>
@@ -20935,6 +21294,30 @@
         </translation>
     </message>
     <message>
+        <source>Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
+        <translation>La afinación no ha cambiado. Alterna entre Alturas y Trastes o ajusta las cuerdas al aire.</translation>
+    </message>
+    <message>
+        <source>Measure %1: no free string can play %2.</source>
+        <translation>Compás %1: ninguna cuerda libre puede tocar %2.</translation>
+    </message>
+    <message>
+        <source>Measure %1: the new tuning has no string %2.</source>
+        <translation>Compás %1: la afinación nueva no tiene la cuerda %2.</translation>
+    </message>
+    <message>
+        <source>Measure %1: fret %2 is past the neck above the capo.</source>
+        <translation>Compás %1: el traste %2 se sale del mástil con esa cejilla.</translation>
+    </message>
+    <message>
+        <source>Measure %1: fret %2 on string %3 is too high to play.</source>
+        <translation>Compás %1: el traste %2 de la cuerda %3 es demasiado agudo.</translation>
+    </message>
+    <message>
+        <source>A hammer-on or pull-off joins a note to one before it on the same string. Enter that note first.</source>
+        <translation>Un ligado ascendente o descendente une una nota con otra anterior en la misma cuerda. Escribe antes esa nota.</translation>
+    </message>
+    <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
     </message>
@@ -20969,10 +21352,6 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
-    </message>
-    <message>
-        <source>. Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
-        <translation>. La afinación no ha cambiado. Alterna entre Alturas y Posiciones de traste o ajusta las cuerdas al aire.</translation>
     </message>
     <message>
         <source>Choose a track with strings to apply this edit.</source>
@@ -21033,6 +21412,10 @@
     <message>
         <source>Fill %1 in voice %2 with rests?</source>
         <translation>¿Completar %1 en la voz %2 con silencios?</translation>
+    </message>
+    <message>
+        <source>The song cannot hold more measures.</source>
+        <translation>La canción no admite más compases.</translation>
     </message>
 </context>
 <context>

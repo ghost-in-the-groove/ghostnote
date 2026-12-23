@@ -36,9 +36,9 @@
 <line class="barline" x1="44.075" y1="32.14" x2="44.075" y2="39.589" stroke-width="0.16"/>
 <line class="barline" x1="44.805" y1="32.14" x2="44.805" y2="39.589" stroke-width="0.5"/>
 <text class="clef" x="10.971" y="31.14" stroke="none">&#xE050;</text>
-<text class="keySignature" x="14.555" y="30.14" stroke="none">&#xE260;</text>
-<text class="timeSignature" x="16.359" y="29.14" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="16.359" y="31.14" stroke="none">&#xE084;</text>
+<text class="keySignature" x="14.627" y="30.14" stroke="none">&#xE260;</text>
+<text class="timeSignature" x="16.431" y="29.14" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="16.431" y="31.14" stroke="none">&#xE084;</text>
 <text class="notehead" x="19.911" y="28.64" stroke="none">&#xE0A3;</text>
 <text class="notehead" x="19.911" y="29.64" stroke="none">&#xE0A3;</text>
 <text class="notehead" x="24.154" y="28.14" stroke="none">&#xE0A3;</text>

@@ -66,6 +66,10 @@ T.SpinBox {
     }
 
     contentItem: TextInput {
+        // What is typed here is only taken when the field is left: a
+        // TextButton takes the keyboard from it before it acts.
+        readonly property bool holdsNumber: true
+
         text: root.displayText
         font: root.font
         color: Theme.ink

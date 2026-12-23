@@ -55,6 +55,21 @@ PUBLIC_HEADER_EXTRA = {
 NARROW_PATH = re.compile(r"\.(generic_)?string\(\)")
 
 
+# A property read on a line of its own, for a binding to run again with it:
+# once compiled, the read is dropped and the binding never runs again. The
+# value has to be used, or handed to the function that answers.
+BARE_READ = re.compile(r"^\s*(void\s+)?[A-Za-z_]\w*(\.[A-Za-z_]\w*)+;$")
+
+
+def bare_reads(src: Path) -> list[str]:
+    """Where the QML under `src` reads a property for nothing but being told of it."""
+    return [f"src/{path.relative_to(src).as_posix()}:{number}: a property read whose value nothing uses; a "
+            "compiled binding does not run again for it"
+            for path in sorted(src.rglob("*.qml"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if BARE_READ.match(line.split("//", 1)[0].rstrip())]
+
+
 def module_of(include: str) -> str | None:
     match = re.match(r"^ghostnote/([a-z_]+)/", include)
     return match.group(1) if match else None
@@ -93,6 +108,7 @@ def main() -> int:
                 if pattern.match(target):
                     violations.append(f"src/{rel}:{number}: {label} include <{target}> "
                                       f"is not allowed in src/{prefix}")
+    violations += bare_reads(src)
     violations += module_table.problems(ROOT)
     for violation in violations:
         print(violation)

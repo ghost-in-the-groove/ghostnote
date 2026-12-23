@@ -367,6 +367,28 @@ QVariantMap ChordLibraryModel::saveItem(const QString& name, const QString& chor
     return mutationToMap(res);
 }
 
+QVariantMap ChordLibraryModel::saveFavourite(const QString& name, const QString& chordSymbol,
+                                             const QString& shapeText, const QString& tuning,
+                                             int capo) {
+    QString buildError;
+    auto item = buildItem(name, chordSymbol, shapeText, {}, tuning, capo, true, buildError);
+    if (!item) {
+        return {
+            {QStringLiteral("ok"), false},
+            {QStringLiteral("code"), QStringLiteral("invalid-input")},
+            {QStringLiteral("id"), QString()},
+            {QStringLiteral("message"), buildError},
+        };
+    }
+
+    const core::ChordLibraryMutation res = library_.saveFavourite(std::move(*item));
+    if (res.ok) {
+        persistIfRemembering();
+        emit itemsChanged();
+    }
+    return mutationToMap(res);
+}
+
 QVariantMap ChordLibraryModel::updateItem(const QString& id, const QString& name,
                                           const QString& chordSymbol, const QString& shapeText,
                                           const QStringList& tags, const QString& tuning, int capo,

@@ -1066,3 +1066,43 @@ TEST_CASE("Player: master volume scales output smoothly and is preserved across 
     replacement.takeOver(player);
     CHECK(replacement.masterVolume() == 0.75);
 }
+
+TEST_CASE("Player: a song that ended plays again from its start at any tempo", "[audio][player]") {
+    // Eight measures at 130 last 651323.08 frames at 44.1 kHz: the end falls
+    // between two frames, and the last one played comes before it.
+    constexpr double kDeviceRate = 44100.0;
+    Song s = song(8, 60);
+    s.setStartTempo(ghostnote::core::Tempo(130.0));
+    Player player(kDeviceRate);
+    player.load(s, Sequence(s));
+    player.seek(player.duration() - 0.1);
+    player.play();
+    static_cast<void>(play(player, 0.5));
+    REQUIRE_FALSE(player.isPlaying());
+    CHECK(player.position() == player.duration());
+
+    player.play();
+    static_cast<void>(play(player, 0.1));
+    CHECK(player.isPlaying());
+    CHECK(player.position() > 0.0);
+    CHECK(player.position() < 0.5);
+}
+
+TEST_CASE("Player: put at the start of a measure, it is in that measure", "[audio][player]") {
+    // At 130 the measures start between frames, half of them just after the
+    // frame playback stands on.
+    Song s = song(12, 60);
+    s.setStartTempo(ghostnote::core::Tempo(130.0));
+    const Sequence sequence(s);
+    Player player(44100.0);
+    player.load(s, sequence);
+    for (std::size_t m = 0; m < sequence.measures().size(); ++m) {
+        CAPTURE(m);
+        const double start = sequence.measures()[m].start;
+        player.seek(start);
+        CHECK(player.position() == start);
+        static_cast<void>(play(player, 0.01)); // the audio thread takes it
+        CHECK(player.position() == start);
+        CHECK(sequence.playedMeasureAt(player.position()) == m);
+    }
+}

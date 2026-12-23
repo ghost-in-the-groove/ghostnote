@@ -93,7 +93,7 @@ TEST_CASE("Timeline choices preview the song without committing on dismissal", "
     component.setData(R"(
         import QtQuick
         import Ghostnote.App
-        SongString { width: 800; duration: 10; measureStarts: [0, 5] }
+        SongString { width: 800; duration: 10 }
     )",
                       QUrl());
     INFO(component.errorString().toStdString());

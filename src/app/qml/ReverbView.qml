@@ -29,7 +29,8 @@ Item {
     readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18)
     readonly property var handleNames: [qsTr("Decay"), qsTr("Low decay"), qsTr("High decay"),
                                         qsTr("Low crossover"), qsTr("High crossover")]
-    readonly property var handleLetters: ["D", "L", "H", "", ""]
+    readonly property var handleLetters: [qsTr("D", "decay handle"), qsTr("L", "low decay handle"),
+                                          qsTr("H", "high decay handle"), "", ""]
     readonly property color lineColour: root.editor.openBypassed ? Theme.faint : root.tint
 
     function seconds(value) {
@@ -81,7 +82,7 @@ Item {
             text: modelData + " s"
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -97,7 +98,7 @@ Item {
             text: root.hertzText(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -139,15 +140,20 @@ Item {
                 required property int index
                 readonly property bool crossing: index >= 3
                 readonly property string valueText: {
-                    rev.version;
+                    // Compiled, a value a binding only reads is no dependency of it: each
+                    // binding here uses the one it runs again for.
+                    if (rev.version < 0)
+                        return "";
                     return rev.textOf(index);
                 }
                 readonly property real shareX: {
-                    rev.version;
+                    if (rev.version < 0)
+                        return 0;
                     return rev.xOf(index);
                 }
                 readonly property real shareY: {
-                    rev.version;
+                    if (rev.version < 0)
+                        return 0;
                     return rev.yOf(index);
                 }
 
@@ -295,7 +301,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -307,7 +313,8 @@ Item {
             required property int index
 
             readonly property real at: {
-                rev.version;
+                if (rev.version < 0)
+                    return 0;
                 return rev.tailSpan * index / 5;
             }
 
@@ -316,7 +323,7 @@ Item {
             text: index === 0 ? "0" : root.seconds(at) + (index === 5 ? " s" : "")
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -347,7 +354,8 @@ Item {
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Reverb tail")
         Accessible.description: {
-            rev.version;
+            if (rev.version < 0)
+                return "";
             return qsTr("Pre-delay %1, then the lows fall 60 dB in %2, the middle in %3 and the highs in %4")
                 .arg(root.timeText(rev.preDelay)).arg(root.timeText(rev.bandSeconds(0)))
                 .arg(root.timeText(rev.bandSeconds(1))).arg(root.timeText(rev.bandSeconds(2)));
@@ -356,8 +364,12 @@ Item {
 
     // What the three lines of the tail are, and the values in words.
     Row {
+        id: legend
+
         objectName: "reverbLegend"
-        x: tailDisplay.x
+        // Under the tail; in a narrow view it starts further left, so that it
+        // ends inside it.
+        x: Math.min(tailDisplay.x, Math.max(0, root.width - width - 8))
         y: tailDisplay.y + tailDisplay.height + 14
         spacing: 10
 
@@ -383,7 +395,8 @@ Item {
                 }
                 Text {
                     text: {
-                        rev.version;
+                        if (rev.version < 0)
+                            return "";
                         return qsTr("%1 (%2) %3").arg(entry.modelData.name).arg(entry.modelData.hz)
                             .arg(root.timeText(rev.bandSeconds(entry.index)));
                     }
@@ -400,10 +413,11 @@ Item {
         objectName: "reverbCaption"
         x: decayDisplay.x
         y: decayDisplay.y + decayDisplay.height + 14
-        width: Math.max(0, tailDisplay.x - x - 8)
+        width: Math.max(0, legend.x - x - 8)
         elide: Text.ElideRight
         text: {
-            rev.version;
+            if (rev.version < 0)
+                return "";
             return rev.preDelaySynced ? qsTr("Pre-delay %1, following the tempo").arg(root.timeText(rev.preDelay))
                                       : qsTr("Pre-delay %1").arg(root.timeText(rev.preDelay));
         }

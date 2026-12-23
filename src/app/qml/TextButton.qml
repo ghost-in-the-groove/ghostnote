@@ -25,6 +25,14 @@ AbstractButton {
     Accessible.role: Accessible.Button
     Accessible.name: text
 
+    // A click leaves the keyboard where it is, but for a number being typed:
+    // taking it from the field keeps the number, so that the button (a
+    // dialog's OK) acts on what is shown.
+    onPressed: {
+        if (Window.activeFocusItem?.holdsNumber === true)
+            root.forceActiveFocus(Qt.MouseFocusReason);
+    }
+
     contentItem: Item {
         Row {
             id: row

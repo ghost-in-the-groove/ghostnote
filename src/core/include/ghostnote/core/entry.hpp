@@ -92,8 +92,10 @@ enum class TypingMode : std::uint8_t {
 
 /// Typing a fret: the note at `fret` (from the capo) on the caret's string,
 /// spelled in the measure's key. On a beat it replaces the note on that string,
-/// keeping its effects, or joins the chord (a rest becomes a note of the same
-/// duration), or in `TypingMode::Insert` goes on a new beat before it; on the
+/// keeping its effects (a natural harmonic is touched at the new fret, and
+/// goes when that fret has no node), or joins the chord (a rest becomes a note
+/// of the same duration), or in `TypingMode::Insert` goes on a new beat before
+/// it; on the
 /// free slot it adds a beat of `duration`. The caret stays. A new note takes
 /// the dynamic in force at the caret (see dynamicAt()). Refused on a staff
 /// without a tuning (NeedsStrings) and for a fret off the neck (OffTheNeck).
@@ -225,8 +227,9 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// continues, in the beat just before: on a fretted staff its note on the same
 /// string, elsewhere its note of the same pitch or its only note. Refused on a
 /// rest, the free slot or a string without a note (NothingAtCaret), for a tie
-/// with nothing to continue (NoNoteToTie), for a technique of strings
-/// (needsStrings()) going on a staff without them (NeedsStrings) and for a
+/// with nothing to continue (NoNoteToTie), for a hammer-on or pull-off with no
+/// earlier note of the voice on its string (NoNoteBefore), for a technique of
+/// strings (needsStrings()) going on a staff without them (NeedsStrings) and for a
 /// natural harmonic at a fret without a node (NoNaturalHarmonic).
 [[nodiscard]] Entry toggleEffect(const Song& song, const Caret& caret, NoteEffect effect);
 

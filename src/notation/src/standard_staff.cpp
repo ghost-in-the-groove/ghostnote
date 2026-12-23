@@ -55,6 +55,7 @@ constexpr double kTremoloGap = 0.4;
 constexpr double kTremoloFlagShare = 0.9;
 constexpr double kMaxBeamSlant = 1.0;
 constexpr double kVoiceRestShift = 2.0;
+constexpr double kRestClear = 0.2; // at least between a rest and the notes of other voices
 constexpr double kMiddleLine = 2.0;
 constexpr int kMiddleStep = 4;
 constexpr int kAccidentalClearance = 6; // steps two accidentals in one column keep apart
@@ -544,8 +545,8 @@ public:
           aboveRow_(font, staff.isFretted() && !percussion_, lowerStaff ? nullptr : &track),
           lyrics_(staff) {}
 
-    double header(std::size_t first) override;
-    double changes(std::size_t m, double x) override;
+    double header(std::size_t first, HeaderPart part, double x) override;
+    double changes(std::size_t m, HeaderPart part, double x) override;
     double ending(std::size_t m, double x) override { return endingAt(m, x); }
     void collect(std::size_t m, std::vector<ColumnInk>& ink) override;
     [[nodiscard]] double emptyWidth() const override {
@@ -605,20 +606,36 @@ private:
         return context_.at(m).clef;
     }
 
-    double headerAt(std::size_t first) {
+    double headerAt(std::size_t first, HeaderPart part, double x) {
         measure_ = first;
-        clef_ = clefIn(first);
-        const ClefGlyph clef = clefGlyph(clef_);
-        double x = glyphFrom(clef.glyph, kClefX, clef.y, Role::Clef);
-        x = keySignature(keyAt(first), x);
-        if (first == 0 || song_.measureHeader(first - 1).timeSignature !=
-                              song_.measureHeader(first).timeSignature) {
+        switch (part) {
+        case HeaderPart::Clef: {
+            startLine(first);
+            const ClefGlyph clef = clefGlyph(clef_);
+            x = glyphFrom(clef.glyph, x + kClefX, clef.y, Role::Clef);
+            break;
+        }
+        case HeaderPart::Key:
+            x = keySignature(keyAt(first), x);
+            break;
+        case HeaderPart::Time:
+            if (first > 0 && song_.measureHeader(first - 1).timeSignature ==
+                                 song_.measureHeader(first).timeSignature) {
+                return x;
+            }
             x = timeSignature(song_.measureHeader(first).timeSignature, x + kHeaderGap,
                               kMiddleLine);
+            break;
         }
         // Ties from the line before start after the header, and so do the
         // slurs its last beats were slurred into (ADR-0086).
         lineStart_ = x;
+        return x;
+    }
+
+    // Forgets the line before the one starting at measure `first`.
+    void startLine(std::size_t first) {
+        clef_ = clefIn(first);
         lineFirst_ = first;
         incoming_.fill(first > 0);
         slideIncoming_.fill(first > 0);
@@ -636,7 +653,6 @@ private:
             slurOpen_[v] = carried;
             slurIncoming_[v] = carried;
         }
-        return x;
     }
 
     // Draws a key signature after `x`; returns the new x (unchanged when empty).
@@ -660,15 +676,17 @@ private:
     }
 
     // Signature changes at the start of measure m, drawn after the barline.
-    double changesAt(std::size_t m, double x) {
+    double changesAt(std::size_t m, HeaderPart part, double x) {
         measure_ = m;
-        clef_ = clefIn(m);
-        const KeySignature before = keyAt(m - 1);
-        const KeySignature now = keyAt(m);
-        if (now.fifths() != before.fifths()) {
-            x = now.fifths() == 0 ? keySignature(before, x, true) : keySignature(now, x);
-        }
-        if (song_.measureHeader(m).timeSignature != song_.measureHeader(m - 1).timeSignature) {
+        if (part == HeaderPart::Key) {
+            clef_ = clefIn(m);
+            const KeySignature before = keyAt(m - 1);
+            const KeySignature now = keyAt(m);
+            if (now.fifths() != before.fifths()) {
+                x = now.fifths() == 0 ? keySignature(before, x, true) : keySignature(now, x);
+            }
+        } else if (song_.measureHeader(m).timeSignature !=
+                   song_.measureHeader(m - 1).timeSignature) {
             x = timeSignature(song_.measureHeader(m).timeSignature, x + kHeaderGap, kMiddleLine);
         }
         return x;
@@ -898,6 +916,7 @@ private:
             if (chord.beat == nullptr || chord.beat->effects.fermata == core::Fermata::None) {
                 continue;
             }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
             const bool below = voiceCount_ > 1 && !voiceUp_[chord.voice];
             fermata(chord.beat->effects.fermata,
                     chord.measureRest ? (start + barline) / 2 : chord.x + centre, below);
@@ -912,9 +931,10 @@ private:
             if (chord.measureRest) {
                 const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
                 const BoundingBox& box = metrics(Glyph::RestWhole).box;
-                const double middle = (start + barline) / 2;
-                glyph(Glyph::RestWhole, middle - (box.southWest.x + box.northEast.x) / 2,
-                      restY(chord, Glyph::RestWhole), Role::Rest);
+                const double left = (start + barline - box.width()) / 2;
+                const double y = restY(chord, Glyph::RestWhole, left);
+                glyph(Glyph::RestWhole, left - box.southWest.x, y, Role::Rest);
+                restLedger(Glyph::RestWhole, left, y);
             }
         }
     }
@@ -1064,10 +1084,10 @@ private:
     // goes so that its noteheads clear those of `upper`, a chord of a voice
     // with stems up that starts with it. Nothing when every note of one is a
     // third or more from every note of the other, or their unisons share one
-    // notehead (the same notehead and dots). A second apart: beside it, the
-    // two stems in one line. Otherwise (a unison of different noteheads or
-    // dots, or a unison and a second together) right of its noteheads and
-    // dots.
+    // notehead (the same notehead, alteration and dots). A second apart: beside
+    // it, the two stems in one line. Otherwise (a unison of different noteheads,
+    // alterations or dots, or a unison and a second together) right of its
+    // noteheads and dots.
     [[nodiscard]] double voiceShift(const Chord& upper, const Chord& lower) const {
         bool second = false;
         bool unison = false;
@@ -1077,7 +1097,7 @@ private:
                 const int steps = low.step - high.step;
                 if (steps == 0) {
                     unison = true;
-                    apart = apart || high.glyph != low.glyph ||
+                    apart = apart || high.glyph != low.glyph || high.alter != low.alter ||
                             upper.duration.dots() != lower.duration.dots() || high.ghost ||
                             low.ghost || high.dx != 0.0 || low.dx != 0.0;
                 } else if (steps == 1 || steps == -1) {
@@ -1102,6 +1122,16 @@ private:
             right += dotsWidth(upper.duration.dots()) + kDotGap;
         }
         return right - (lower.headLeft - lower.ghostPad);
+    }
+
+    // Whether the two chords have a note on one line or space with different
+    // alterations: F and F sharp.
+    [[nodiscard]] static bool alteredUnison(const Chord& a, const Chord& b) {
+        return std::ranges::any_of(a.heads, [&b](const Head& head) {
+            return std::ranges::any_of(b.heads, [&head](const Head& other) {
+                return other.step == head.step && other.alter != head.alter;
+            });
+        });
     }
 
     // Moves the chords of lower voices in `column` beside the chords of upper
@@ -1131,14 +1161,27 @@ private:
         }
         const bool stacked = stackAccidentals(column);
         // The accidentals of a chord that moved go left of the ink of the
-        // chords it moved beside, accidentals stacked above included.
+        // chords it moved beside, accidentals stacked above included. Two
+        // alterations of one note stand in the order of their noteheads, so
+        // there those of the chord that stayed go left of its own.
         for (std::size_t b = 0; b < besides;) {
             const std::size_t l = beside[b].first;
+            const std::size_t from = b;
+            Chord& lower = chords_[l];
             double clear = std::numeric_limits<double>::max();
             for (; b < besides && beside[b].first == l; ++b) {
-                clear = std::min(clear, chords_[beside[b].second].left);
+                const Chord& upper = chords_[beside[b].second];
+                clear =
+                    std::min(clear, alteredUnison(upper, lower) ? upper.headLeft - upper.ghostPad
+                                                                : upper.left);
             }
-            accidentalsLeftOf(chords_[l], clear);
+            accidentalsLeftOf(lower, clear);
+            for (std::size_t k = from; k < b; ++k) {
+                Chord& upper = chords_[beside[k].second];
+                if (alteredUnison(upper, lower)) {
+                    accidentalsLeftOf(upper, lower.shift + accidentalsLeft(lower));
+                }
+            }
         }
         if (besides == 0 && !stacked) {
             return;
@@ -1151,9 +1194,9 @@ private:
         }
     }
 
-    // The accidentals (and fingerings left of them) of a chord moved right of
-    // its column go back left of `clear`, where the ink it moved beside starts,
-    // from the column's x.
+    // The accidentals of a chord (and the fingerings and grace notes left of
+    // them) go left of `clear`, from the column's x: where the ink starts that
+    // the chord moved beside.
     void accidentalsLeftOf(Chord& chord, double clear) {
         double right = std::numeric_limits<double>::lowest();
         for (const Head& head : chord.heads) {
@@ -1176,6 +1219,9 @@ private:
             if (head.fingering) {
                 head.fingeringX += by;
             }
+        }
+        for (Chord& grace : chord.graces) {
+            grace.x += by;
         }
         chord.left += by;
     }
@@ -1408,13 +1454,16 @@ private:
     }
 
     // Marks the accidentals the key signature and earlier notes of the measure
-    // do not already give, going through the voices in time order.
+    // do not already give, going through the voices in time order. Two notes
+    // struck together on one line or space with different alterations both show
+    // theirs, and so does the next note there.
     void accidentals(std::size_t m) {
         if (percussion_) {
             return;
         }
         const KeySignature key = keyAt(m);
         constexpr std::int8_t kUnset = std::numeric_limits<std::int8_t>::max();
+        constexpr std::int8_t kSeveral = kUnset - 1; // no alteration a note can have
         std::array<std::int8_t, 128> state{};
         state.fill(kUnset);
         std::vector<std::size_t> order(chords_.size());
@@ -1434,16 +1483,63 @@ private:
             }
             current = static_cast<std::int8_t>(head.alter);
         };
-        for (const std::size_t c : order) {
-            // Grace notes come before their chord (ADR-0079).
-            for (Chord& grace : chords_[c].graces) {
-                std::ranges::for_each(grace.heads, mark);
+        // The notes struck together: which of the runs of chords starting at one
+        // time last had a note on each line or space, and its alteration.
+        struct Struck {
+            std::size_t run = 0;
+            int alter = 0;
+        };
+        std::array<Struck, 128> struck{};
+        for (std::size_t i = 0; i < order.size();) {
+            const std::size_t run = i + 1;
+            bool several = false;
+            std::size_t next = i;
+            for (; next < order.size() && chords_[order[next]].start == chords_[order[i]].start;
+                 ++next) {
+                Chord& chord = chords_[order[next]];
+                // Grace notes come before their chord (ADR-0079).
+                for (Chord& grace : chord.graces) {
+                    std::ranges::for_each(grace.heads, mark);
+                }
+                for (Head& head : chord.heads) {
+                    mark(head);
+                    if (head.diatonic >= 0 && head.diatonic < static_cast<int>(struck.size())) {
+                        Struck& at = struck[static_cast<std::size_t>(head.diatonic)];
+                        several = several || (at.run == run && at.alter != head.alter);
+                        at = Struck{.run = run, .alter = head.alter};
+                    }
+                }
+                for (Chord& reach : chord.reaches) { // bends go to theirs after it
+                    std::ranges::for_each(reach.heads, mark);
+                }
             }
-            std::ranges::for_each(chords_[c].heads, mark);
-            for (Chord& reach : chords_[c].reaches) { // bends go to theirs after it
-                std::ranges::for_each(reach.heads, mark);
+            if (several) {
+                const std::span<const std::size_t> together(order.data() + i, next - i);
+                for (const std::size_t c : together) {
+                    for (Head& head : chords_[c].heads) {
+                        if (head.diatonic < 0 || head.diatonic >= static_cast<int>(state.size()) ||
+                            !alteredIn(head, together)) {
+                            continue;
+                        }
+                        if (!head.tied) {
+                            head.accidental = accidentalFor(head.alter);
+                        }
+                        state[static_cast<std::size_t>(head.diatonic)] = kSeveral;
+                    }
+                }
             }
+            i = next;
         }
+    }
+
+    // Whether a note of `chords` is on the line or space of `head` with another
+    // alteration.
+    [[nodiscard]] bool alteredIn(const Head& head, std::span<const std::size_t> chords) const {
+        return std::ranges::any_of(chords, [&](std::size_t c) {
+            return std::ranges::any_of(chords_[c].heads, [&head](const Head& other) {
+                return other.diatonic == head.diatonic && other.alter != head.alter;
+            });
+        });
     }
 
     // With several voices, the first and third point up and the others down.
@@ -1508,12 +1604,81 @@ private:
         return m.anchor(Anchor::StemDownNW).value_or(Point{m.box.southWest.x, 0.0});
     }
 
-    [[nodiscard]] double restY(const Chord& chord, Glyph rest) const {
+    // Where the rest of `chord` goes, its ink from `left`: in the middle of the
+    // staff or, with several voices, two spaces to the side of its voice, and as
+    // many more as leave it clear of what the other voices have there.
+    [[nodiscard]] double restY(const Chord& chord, Glyph rest, double left) const {
         double y = rest == Glyph::RestWhole || rest == Glyph::RestDoubleWhole ? 1.0 : kMiddleLine;
-        if (voiceCount_ > 1) {
-            y += voiceUp_[chord.voice] ? -kVoiceRestShift : kVoiceRestShift;
+        if (voiceCount_ < 2) {
+            return y;
+        }
+        const bool up = voiceUp_[chord.voice];
+        y += up ? -kVoiceRestShift : kVoiceRestShift;
+        const BoundingBox& box = metrics(rest).box;
+        for (bool moved = true; moved;) {
+            moved = false;
+            for (const Chord& other : chords_) {
+                const std::optional<Extents> taken =
+                    besideRest(chord, other, left - kRestClear, left + box.width() + kRestClear);
+                if (!taken) {
+                    continue;
+                }
+                const double top = y - box.northEast.y - kRestClear;
+                const double bottom = y - box.southWest.y + kRestClear;
+                if (bottom <= taken->top + kEpsilon || top >= taken->bottom - kEpsilon) {
+                    continue;
+                }
+                const double by = up ? bottom - taken->top : taken->bottom - top;
+                y += std::ceil(by - kEpsilon) * (up ? -1.0 : 1.0);
+                moved = true; // away from every one before, not back
+            }
         }
         return y;
+    }
+
+    // What `other` has between `from` and `to` that a rest of `chord` keeps
+    // clear of: its noteheads and its stem, or a rest of a voice before.
+    [[nodiscard]] std::optional<Extents> besideRest(const Chord& chord, const Chord& other,
+                                                    double from, double to) const {
+        if (other.voice == chord.voice || other.measureRest) {
+            return std::nullopt;
+        }
+        const double left = other.x + other.headLeft - other.ghostPad;
+        const double right = other.x + other.headRight + other.ghostPad;
+        if (left >= to || right <= from) {
+            return std::nullopt;
+        }
+        if (other.rest || other.heads.empty()) {
+            // Two voices at rest for as long share their rest.
+            if (!other.rest || other.voice > chord.voice || other.duration == chord.duration) {
+                return std::nullopt;
+            }
+            return Extents{.top = other.inkTop, .bottom = other.inkBottom};
+        }
+        const double highest = yOf(other.heads.front().step);
+        const double lowest = yOf(other.heads.back().step);
+        Extents taken{.top = highest - 0.5, .bottom = lowest + 0.5};
+        if (hasStem(other.duration.value())) {
+            const double stem = stemLengthFor(other.duration.value());
+            if (other.stemUp) {
+                taken.top = std::min(highest - stem, kMiddleLine);
+            } else {
+                taken.bottom = std::max(lowest + stem, kMiddleLine);
+            }
+        }
+        return taken;
+    }
+
+    // The ledger line that a whole or a half rest off the staff hangs from or
+    // sits on.
+    void restLedger(Glyph rest, double left, double y) {
+        const bool onLine = rest == Glyph::RestWhole || rest == Glyph::RestHalf;
+        if (!onLine || (y > -kEpsilon && y < kStaffHeight + kEpsilon)) {
+            return;
+        }
+        const double extension = defaults_.legerLineExtension;
+        line({left - extension, y}, {left + widthOf(rest) + extension, y},
+             defaults_.legerLineThickness, Role::LedgerLine);
     }
 
     // Places the noteheads, accidentals and dots of a chord around its x and
@@ -1854,8 +2019,9 @@ private:
         const double x = chord.x;
         if (chord.rest) {
             const Glyph rest = restFor(chord.duration.value());
-            const double y = restY(chord, rest);
+            const double y = restY(chord, rest, x);
             glyph(rest, x - metrics(rest).box.southWest.x, y, Role::Rest);
+            restLedger(rest, x, y);
             chord.inkTop = y - metrics(rest).box.northEast.y;
             chord.inkBottom = y - metrics(rest).box.southWest.y;
             dots(x + chord.headRight, {y - 0.5}, chord.duration.dots());
@@ -2957,7 +3123,11 @@ private:
         for (const Column& column : columns_) {
             ColumnTechniques marks;
             for (const std::size_t c : column.chords) {
-                addTechniques(marks, *chords_[c].beat);
+                const Chord& chord = chords_[c];
+                addTechniques(marks, *chord.beat, static_cast<std::uint8_t>(chord.voice + 1));
+                if (percussion_) {
+                    drumMark(marks, chord);
+                }
             }
             if (column.roll != core::Strum::None) {
                 marks.strum = core::Strum::None; // a line beside the chord instead of an arrow
@@ -2970,13 +3140,28 @@ private:
             }
             if (marks.harmonic != core::HarmonicKind::None &&
                 marks.harmonic != core::HarmonicKind::Natural) {
-                rows_.harmonic(marks.harmonic, {}, place);
+                rows_.harmonic(marks.harmonic, {}, place.of(marks.voices.harmonic));
             }
             if (marks.vibrato != core::Vibrato::None) {
-                rows_.vibrato(marks.vibrato, place);
+                rows_.vibrato(marks.vibrato, place.of(marks.voices.vibrato));
             }
             if (rows_.wants(marks)) {
                 rows_.column(marks, place);
+            }
+        }
+    }
+
+    // The "o" of an open hi-hat, or the "+" of a muted stroke: the signs of a
+    // pedal, which no drum has.
+    static void drumMark(ColumnTechniques& marks, const Chord& chord) {
+        for (const Head& head : chord.heads) {
+            if (head.note == nullptr) {
+                continue;
+            }
+            const core::DrumMark mark = core::drumSound(core::drumId(*head.note)).mark;
+            if (mark != core::DrumMark::None && marks.wah == core::Wah::None) {
+                marks.wah = mark == core::DrumMark::Open ? core::Wah::Open : core::Wah::Closed;
+                marks.voices.wah = static_cast<std::uint8_t>(chord.voice + 1);
             }
         }
     }
@@ -2990,7 +3175,7 @@ private:
             if (!head.note->effects.deadNote) {
                 const int cents = head.note->effects.bend.maxCents();
                 if (std::abs(cents - semitonesOf(cents) * kSemitoneCents) > kSemitoneCents / 4) {
-                    rows_.bend(cents, place);
+                    rows_.bend(cents, place.of(static_cast<std::uint8_t>(chord.voice + 1)));
                 }
             }
         }
@@ -3374,17 +3559,19 @@ private:
     std::vector<RhythmItem> rhythm_; // of the voice being grouped
 };
 
-double StandardWriter::header(std::size_t first) {
-    dynamics_.start(staff_, first);
-    lyrics_.start(first);
-    octaveRuns_.clear();
-    pedalRuns_.clear();
-    sticks_.clear();
-    return headerAt(first);
+double StandardWriter::header(std::size_t first, HeaderPart part, double x) {
+    if (part == HeaderPart::Clef) {
+        dynamics_.start(staff_, first);
+        lyrics_.start(first);
+        octaveRuns_.clear();
+        pedalRuns_.clear();
+        sticks_.clear();
+    }
+    return headerAt(first, part, x);
 }
 
-double StandardWriter::changes(std::size_t m, double x) {
-    return changesAt(m, x);
+double StandardWriter::changes(std::size_t m, HeaderPart part, double x) {
+    return changesAt(m, part, x);
 }
 
 void StandardWriter::collect(std::size_t m, std::vector<ColumnInk>& ink) {

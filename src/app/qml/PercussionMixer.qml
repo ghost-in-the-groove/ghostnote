@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -61,7 +60,7 @@ ListView {
             }
             Row {
                 height: Theme.toolSmall
-                Basic.Slider {
+                Fader {
                     id: gain
                     height: parent.height
                     width: Math.min(150, root.width * 0.22)
@@ -69,9 +68,9 @@ ListView {
                     to: 100
                     stepSize: 1
                     value: row.modelData.volume
-                    Accessible.name: qsTr("Volume of %1").arg(row.modelData.name)
-                    onPressedChanged: {
-                        if (!pressed && value !== row.modelData.volume)
+                    tip: qsTr("Volume of %1").arg(row.modelData.name)
+                    onReleased: {
+                        if (value !== row.modelData.volume)
                             row.apply(value, row.modelData.pan, row.modelData.mute, row.modelData.solo);
                     }
                 }
@@ -85,17 +84,18 @@ ListView {
             }
             Row {
                 height: Theme.toolSmall
-                Basic.Slider {
+                Fader {
                     id: pan
                     height: parent.height
                     width: Math.min(120, root.width * 0.21)
                     from: -100
                     to: 100
                     stepSize: 1
+                    centred: true
                     value: row.modelData.pan
-                    Accessible.name: qsTr("Pan of %1").arg(row.modelData.name)
-                    onPressedChanged: {
-                        if (!pressed && value !== row.modelData.pan)
+                    tip: qsTr("Pan of %1").arg(row.modelData.name)
+                    onReleased: {
+                        if (value !== row.modelData.pan)
                             row.apply(row.modelData.volume, value, row.modelData.mute, row.modelData.solo);
                     }
                 }
@@ -134,9 +134,9 @@ ListView {
                 Layout.fillWidth: true
                 icon: Icons.trackList
                 title: preview.group ? qsTr("New track · %1").arg(preview.group.name) : ""
-                detail: preview.group ? qsTr("%1 hits · %2 measures · Voices %3")
-                                        .arg(preview.group.hits).arg(preview.group.measures)
-                                        .arg(preview.group.voices) : ""
+                detail: preview.group ? [qsTr("%n hit(s)", "", preview.group.hits),
+                                         qsTr("%n measure(s)", "", preview.group.measures),
+                                         qsTr("Voices %1").arg(preview.group.voices)].join(" · ") : ""
             }
             PlainLabel {
                 Layout.fillWidth: true

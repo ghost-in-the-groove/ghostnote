@@ -11,6 +11,7 @@
 
 #include "lower_panel.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -121,6 +122,15 @@ struct VelocityLineDraft {
 /// Snaps `velocity` (clamped 1..127) to the nearest `core::Dynamic` using the
 /// exact midpoints of {16, 32, 48, 64, 80, 96, 112, 127}.
 [[nodiscard]] core::Dynamic nearestDynamic(int velocity) noexcept;
+
+/// The room of the velocity stalks in a lane `height` pixels tall, under the
+/// strip of the marks: where velocity 127 and velocity 1 are drawn.
+[[nodiscard]] double dynamicsStalkTop(double height) noexcept;
+[[nodiscard]] double dynamicsStalkBottom(double height) noexcept;
+
+/// Where the lane's scale names fff, mf and ppp stand in a lane `height`
+/// pixels tall: at the velocity each of those dynamics plays at.
+[[nodiscard]] std::array<double, 3> dynamicsScaleYs(double height) noexcept;
 
 /// Y coordinate in pixels inside `[top, bottom]` for MIDI velocity `1..127`
 /// (`127` at `top`, `1` at `bottom`).

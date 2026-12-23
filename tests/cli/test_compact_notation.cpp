@@ -275,6 +275,16 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     }
 }
 
+TEST_CASE("Compact notation: d5 is the note D5 off the drum kit", "[cli][read]") {
+    const Song song = songOf({"add-track violin", "append-measures 1"});
+    const Measure measure =
+        parseMeasureText(song, {.track = 0, .staff = 0, .measure = 0}, "4 c5 d5 d4 r");
+    const std::vector<Beat>& beats = measure.voices[0].beats;
+    REQUIRE(beats.size() == 4);
+    CHECK(beats[1].notes.at(0).pitch == Pitch::parse("D5"));
+    CHECK(beats[2].notes.at(0).pitch == Pitch::parse("D4"));
+}
+
 TEST_CASE("Compact notation: the write step puts the measure in as one undo step", "[cli][read]") {
     Document doc;
     StepState state;

@@ -260,7 +260,9 @@ std::vector<TimeMark> timeMarks(const PlayedTime& played, double beatRoom, doubl
         return x >= 0.0f && static_cast<double>(x) < played.width();
     };
     const core::Song& song = played.song();
+    std::size_t pass = played.firstInView();
     for (const audio::PlayedMeasure& measure : shown) {
+        const std::size_t playing = pass++;
         const core::MeasureHeader& header = song.measureHeader(measure.measure);
         const auto written = static_cast<std::uint32_t>(measure.measure);
         if (const float x = at(measure.start); inside(x)) {
@@ -270,8 +272,8 @@ std::vector<TimeMark> timeMarks(const PlayedTime& played, double beatRoom, doubl
                              .numbered = measure.measure % static_cast<std::size_t>(step) == 0,
                              .section = !header.section.empty()});
         }
-        // The beats share the measure's time evenly, as its pulse shares its
-        // length: a tempo change inside the measure moves them but a little.
+        // Each beat where it plays: apart as its pulse shares the measure, but
+        // for what a fermata or a tempo change inside it moves.
         const core::TimeSignature& time = header.timeSignature;
         const double share = (time.pulseLength() / time.measureLength()).toDouble();
         const double length = measure.end - measure.start;
@@ -280,7 +282,7 @@ std::vector<TimeMark> timeMarks(const PlayedTime& played, double beatRoom, doubl
         }
         std::uint16_t beat = 1;
         for (double fraction = share; fraction < 1.0 - 1e-9; fraction += share, ++beat) {
-            if (const float x = at(measure.start + length * fraction); inside(x)) {
+            if (const float x = at(played.sequence().secondsIn(playing, fraction)); inside(x)) {
                 marks.push_back({.x = x, .measure = written, .beat = beat});
             }
         }

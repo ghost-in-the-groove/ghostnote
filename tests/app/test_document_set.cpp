@@ -824,3 +824,32 @@ TEST_CASE(
     // The run's own copy holds the song now: the one left is offered no more.
     CHECK(recovered->recoverable().isEmpty());
 }
+
+TEST_CASE("songs: a new song from a template, and the song shown offered as one") {
+    ghostnote::app::SongTemplateChooser chooser; // keeps nothing: the built-in ones
+    DocumentSet songs;
+    QStringList failures;
+    QObject::connect(&songs, &DocumentSet::failed,
+                     [&](const QString& message) { failures.append(message); });
+    songs.offerAsTemplate(&chooser);
+    CHECK_FALSE(chooser.hasSourceSong());
+
+    songs.newSongFromTemplate(&chooser, QStringLiteral("rock-band"));
+    REQUIRE(songs.count() == 1);
+    ScoreDocument* band = songs.current();
+    REQUIRE(band->song() != nullptr);
+    CHECK(band->song()->trackCount() > 1);
+    CHECK(band->source().isEmpty());
+    CHECK_FALSE(band->modified());
+    songs.offerAsTemplate(&chooser);
+    CHECK(chooser.hasSourceSong());
+
+    // The next one goes beside it; one that is not there opens nothing.
+    songs.newSongFromTemplate(&chooser, QStringLiteral("blank-score"));
+    CHECK(songs.count() == 2);
+    CHECK(songs.currentIndex() == 1);
+    songs.newSongFromTemplate(&chooser, QStringLiteral("no-such-template"));
+    CHECK(songs.count() == 2);
+    CHECK(failures.size() == 1);
+    REQUIRE(settle([&] { return allReady(songs); }));
+}

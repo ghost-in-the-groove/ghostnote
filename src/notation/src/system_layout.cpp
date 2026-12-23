@@ -46,6 +46,8 @@ constexpr double kVoltaHook = 2.0;         // the length of its hooks
 constexpr double kVoltaInset = 0.2;        // between its hooks and the barlines
 constexpr double kVoltaLabelInset = 0.4;   // between its start hook and its numbers
 constexpr double kVoltaSize = 1.7;         // font size of its numbers and of repeat counts
+constexpr double kVoltaCountGap = 0.5;     // at least between its numbers and a repeat count
+constexpr double kVoltaLeastScale = 0.6;   // of its numbers in a bracket too short for them
 constexpr double kVoltaTextGap = 0.3;      // between the bracket and its numbers
 constexpr double kVoltaInkGap = 0.5;       // at least between its numbers and the staff's ink
 constexpr double kTempoLowest = -1.5;      // the baseline of a tempo mark at least this high
@@ -411,17 +413,20 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
                                         .role = Role::Volta,
                                         .measure = static_cast<std::uint32_t>(m)});
     };
-    const auto text = [&](std::string content, double x, TextAlign align, Role role,
+    const auto text = [&](std::string content, Point at, double size, TextAlign align, Role role,
                           std::size_t m) {
         TextItem item;
         item.text = std::move(content);
-        item.origin = {x, baseline};
-        item.size = kVoltaSize;
+        item.origin = at;
+        item.size = size;
         item.align = align;
         item.role = role;
         item.measure = static_cast<std::uint32_t>(m);
         system.texts.push_back(std::move(item));
     };
+    double highest = y - thickness / 2;
+    // Where the numbers of the bracket over each measure end.
+    std::vector<double> numbered(measures.size(), std::numeric_limits<double>::lowest());
     // A run of measures with the same endings is one bracket. It has no start
     // hook or numbers when it goes on from the system before, no end hook
     // when it goes on into the next one or no end repeat closes it.
@@ -445,8 +450,16 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
             line({left, y}, {right, y}, m);
             if (!continued) {
                 line({left, y}, {left, y + kVoltaHook}, m);
-                text(endingLabel(endings), left + kVoltaLabelInset, TextAlign::Left, Role::Volta,
-                     m);
+                std::string label = endingLabel(endings);
+                const double starts = left + kVoltaLabelInset;
+                const double width = textWidth(label, kVoltaSize);
+                const double scale =
+                    std::clamp((right - kVoltaLabelInset - starts) / width, kVoltaLeastScale, 1.0);
+                text(std::move(label), {starts, baseline}, kVoltaSize * scale, TextAlign::Left,
+                     Role::Volta, m);
+                std::fill(numbered.begin() + static_cast<std::ptrdiff_t>(i),
+                          numbered.begin() + static_cast<std::ptrdiff_t>(end),
+                          starts + width * scale);
             }
             if (!goesOn && song.measureHeader(to.index).repeatEnd()) {
                 line({right, y}, {right, y + kVoltaHook}, to.index);
@@ -454,7 +467,8 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
         }
         i = end;
     }
-    // "x3" over the end repeat, inside the end hook of an ending there.
+    // "x3" over the end repeat, inside the end hook of an ending there, or over
+    // its bracket when the numbers leave no room beside them.
     for (std::size_t i = 0; i < measures.size(); ++i) {
         const std::size_t m = measures[i].index;
         const core::MeasureHeader& header = song.measureHeader(m);
@@ -465,9 +479,15 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
                             (m + 1 == song.measureCount() || endingsOf(m + 1) != endingsOf(m));
         const double x = hooked ? measures[i].x + measures[i].width - kVoltaInset - kVoltaLabelInset
                                 : barlineEnds[i];
-        text("x" + std::to_string(header.repeatTimes), x, TextAlign::Right, Role::Repeat, m);
+        std::string count = "x" + std::to_string(header.repeatTimes);
+        Point at{x, baseline};
+        if (x - textWidth(count, kVoltaSize) < numbered[i] + kVoltaCountGap) {
+            at.y = y - thickness / 2 - kVoltaTextGap - kTextDescent * kVoltaSize;
+            highest = std::min(highest, at.y - kTextAscent * kVoltaSize);
+        }
+        text(std::move(count), at, kVoltaSize, TextAlign::Right, Role::Repeat, m);
     }
-    system.top = std::min(system.top, y - thickness / 2);
+    system.top = std::min(system.top, highest);
 }
 
 // "D.S. al Coda": where a jump goes and what ends the music after it.
@@ -563,8 +583,9 @@ void markNavigation(DisplayList& system, const core::Song& song,
         const Mark& mark = marks[k];
         const auto fits = [&mark](const Line& line) {
             return std::ranges::none_of(line.taken, [&mark](const auto& span) {
-                return mark.left < span.second + kNavigationGap &&
-                       span.first < mark.right + kNavigationGap;
+                // Two signs of one measure stand exactly that far apart.
+                return mark.left < span.second + kNavigationGap - kEpsilon &&
+                       span.first < mark.right + kNavigationGap - kEpsilon;
             });
         };
         const auto line =
@@ -1074,6 +1095,34 @@ void markTempo(DisplayList& system, const core::Song& song, std::span<const Meas
     system.top = std::min(system.top, highest);
 }
 
+// What every line starting at measure `first` starts with: the clefs, the key
+// signatures after the widest clef and the time signatures after the widest
+// key, each in a column over the staves. Returns where it ends.
+double drawHeader(std::span<const std::unique_ptr<StaffWriter>> writers, std::size_t first) {
+    double x = 0.0;
+    for (const HeaderPart part : {HeaderPart::Clef, HeaderPart::Key, HeaderPart::Time}) {
+        double after = x;
+        for (const auto& writer : writers) {
+            after = std::max(after, writer->header(first, part, x));
+        }
+        x = after;
+    }
+    return x;
+}
+
+// The signatures measure m changes to after `x`, in columns as in a header.
+// Returns where they end.
+double drawChanges(std::span<const std::unique_ptr<StaffWriter>> writers, std::size_t m, double x) {
+    for (const HeaderPart part : {HeaderPart::Key, HeaderPart::Time}) {
+        double after = x;
+        for (const auto& writer : writers) {
+            after = std::max(after, writer->changes(m, part, x));
+        }
+        x = after;
+    }
+    return x;
+}
+
 // Measures [first, last) with one set of writers.
 void measureRange(const core::Song& song, std::span<const StaffSelection> staves,
                   const EngravingFont& font, std::size_t first, std::size_t last, double density,
@@ -1088,12 +1137,10 @@ void measureRange(const core::Song& song, std::span<const StaffSelection> staves
         const core::MeasureHeader& header = song.measureHeader(m);
         double emptyWidth = 0.0;
         double opening = 0.0;
+        width.header = drawHeader(writers, m);
+        width.changes = m > 0 ? drawChanges(writers, m, 0.0) : 0.0;
         for (std::size_t s = 0; s < writers.size(); ++s) {
             StaffWriter& writer = *writers[s];
-            width.header = std::max(width.header, writer.header(m));
-            if (m > 0) {
-                width.changes = std::max(width.changes, writer.changes(m, 0.0));
-            }
             if (header.repeatStart) {
                 opening = std::max(opening, writer.opening(m, 0.0));
             }
@@ -1190,10 +1237,7 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
     std::vector<MeasureBox> measures;
     measures.reserve(last - first);
     std::vector<ColumnBox> columnBoxes;
-    double x = 0.0;
-    for (const auto& writer : writers) {
-        x = std::max(x, writer->header(first));
-    }
+    double x = drawHeader(writers, first);
     std::vector<std::vector<ColumnInk>> columns(writers.size());
     std::vector<ColumnInk> all;
     std::vector<ColumnInk> merged;
@@ -1205,10 +1249,7 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
         const core::MeasureHeader& header = song.measureHeader(m);
         bool changed = false;
         if (m > first) {
-            double after = x;
-            for (const auto& writer : writers) {
-                after = std::max(after, writer->changes(m, x));
-            }
+            const double after = drawChanges(writers, m, x);
             changed = after > x;
             x = after;
         }

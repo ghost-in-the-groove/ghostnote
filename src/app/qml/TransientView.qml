@@ -55,7 +55,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -156,7 +156,7 @@ Item {
             text: modelData > 0 ? "+" + modelData : String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -236,7 +236,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: handle.isAttack ? "A" : "S"
+                    text: handle.isAttack ? qsTr("A", "attack handle") : qsTr("S", "sustain handle")
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold

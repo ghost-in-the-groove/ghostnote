@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/well_formed.hpp>
+#include <ghostnote/io/guitar_pro.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/io/text_tab.hpp>
 
+#include "import_finish.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <miniz.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -134,4 +139,74 @@ TEST_CASE("Import finish: valid UTF-8 omits warning and native format still refu
     badJson.push_back(static_cast<char>(0xFF));
     badJson += R"("},"measures":[{}]})";
     CHECK_FALSE(ghostnote::io::songFromJson(badJson).has_value());
+}
+
+TEST_CASE("Import finish: warnings that name a track are repaired with it", "[io][utf8]") {
+    ghostnote::io::ImportResult result;
+    result.warnings.emplace_back("Guitar \xED: instrument changes dropped (measure 1)");
+    ghostnote::io::detail::repairInvalidUtf8(result.song, result.warnings);
+    CHECK(result.warnings.front() == "Guitar \xEF\xBF\xBD: instrument changes dropped (measure 1)");
+}
+
+TEST_CASE("Import finish: repairing an instrument's name keeps the rest of its track",
+          "[io][utf8]") {
+    namespace core = ghostnote::core;
+    const auto* preset = core::findInstrumentPreset("electric-guitar");
+    REQUIRE(preset != nullptr);
+    ghostnote::io::ImportResult result;
+    core::Track track = core::Track::fromPreset(*preset);
+    track.setShortName("Gtr");
+    result.song.addTrack(std::move(track));
+    result.song.appendMeasures(1);
+    core::Instrument broken = result.song.track(0).instrument();
+    broken.name = "Guitar \xC3";
+    result.song.removeTrack(0);
+    core::Track other("Lead", broken, {core::Track::fromPreset(*preset).staff(0)});
+    other.setShortName("Gtr");
+    result.song.addTrack(std::move(other));
+
+    const auto finished =
+        ghostnote::io::detail::finishImport("test", [&] { return std::move(result); });
+    REQUIRE(finished.has_value());
+    CHECK(finished->song.track(0).instrument().name == "Guitar \xEF\xBF\xBD");
+    CHECK(finished->song.track(0).shortName() == "Gtr");
+}
+
+TEST_CASE("Import finish: a drum name cut inside a character can still be saved", "[io][utf8]") {
+    // The Guitar Pro reader keeps 256 bytes of a drum's name: here the last
+    // of them is the first half of an "é".
+    const std::string name = std::string(255, 'a') + "\xC3\xA9";
+    const std::string score =
+        R"(<GPIF><Score /><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks>)"
+        R"(<Track id="0"><Name>Drums</Name><InstrumentSet><Type>drumKit</Type><Elements><Element>)"
+        "<Name>" +
+        name +
+        R"(</Name><Articulations><Articulation><Name>Hit</Name>)"
+        R"(<OutputMidiNumber>38</OutputMidiNumber></Articulation></Articulations></Element>)"
+        R"(</Elements></InstrumentSet><Staves><Staff><Properties /></Staff></Staves></Track>)"
+        R"(</Tracks><MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar>)"
+        R"(</MasterBars><Bars><Bar id="0"><Clef>Neutral</Clef><Voices>0 -1 -1 -1</Voices></Bar>)"
+        R"(</Bars><Voices><Voice id="0"><Beats>0</Beats></Voice></Voices><Beats><Beat id="0">)"
+        R"(<Rhythm ref="0"/></Beat></Beats><Notes /><Rhythms><Rhythm id="0">)"
+        R"(<NoteValue>Whole</NoteValue></Rhythm></Rhythms></GPIF>)";
+    mz_zip_archive zip{};
+    REQUIRE(mz_zip_writer_init_heap(&zip, 0, 4096) != 0);
+    REQUIRE(mz_zip_writer_add_mem(&zip, "Content/score.gpif", score.data(), score.size(),
+                                  static_cast<mz_uint>(MZ_DEFAULT_LEVEL)) != 0);
+    void* buffer = nullptr;
+    std::size_t size = 0;
+    REQUIRE(mz_zip_writer_finalize_heap_archive(&zip, &buffer, &size) != 0);
+    const auto* begin = static_cast<const std::uint8_t*>(buffer);
+    const std::vector<std::uint8_t> bytes(begin, begin + size);
+    mz_free(buffer);
+    mz_zip_writer_end(&zip);
+
+    const auto imported = ghostnote::io::importGuitarPro(bytes);
+    REQUIRE(imported.has_value());
+    const auto& kit = imported->song.track(0).instrument().kit;
+    REQUIRE(kit);
+    REQUIRE_FALSE(kit->sources.empty());
+    CHECK(kit->sources[0].piece == std::string(255, 'a') + "\xEF\xBF\xBD");
+    CHECK(hasUtf8Warning(imported->warnings));
+    CHECK(ghostnote::io::decodeNative(ghostnote::io::encodeNative(imported->song)).has_value());
 }

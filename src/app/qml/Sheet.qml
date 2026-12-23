@@ -11,6 +11,12 @@ Popup {
     padding: 14
     topPadding: 10
 
+    // Behind a modal one the window darkens, as behind a dialog, in every
+    // theme: the style would lighten it in a dark one.
+    Overlay.modal: Rectangle {
+        color: Theme.scrim
+    }
+
     enter: Transition {
         NumberAnimation {
             property: "opacity"

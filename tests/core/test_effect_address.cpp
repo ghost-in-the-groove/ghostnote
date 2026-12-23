@@ -3,6 +3,7 @@
 // rig are edited by the same rules, whichever holds them.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/effect_address.hpp>
+#include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -14,7 +15,10 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -154,4 +158,90 @@ TEST_CASE("effect address: every verb follows the same rules in a chain and in a
     }
     // The same edits leave the same effect, wherever it sits.
     CHECK(rigBlock(song).values == chainEffect(song).values);
+}
+
+TEST_CASE("effect address: a reset goes back to the values it is given, in a chain and in a rig",
+          "[core][effects][rig]") {
+    Song song = songWithBoth();
+    const core::EffectAddress chain = core::chainEffectAddress(song, ChainPlace::ofTrack(0), 0);
+    const core::EffectAddress block = core::RigBlockAddress{.track = 0, .rig = 1, .block = 1};
+    // The player's own default for a compressor: not the kind's own values.
+    std::vector<double> own = Effect::of(EffectKind::Compressor).values;
+    own[CompP::kThreshold] = -33.0;
+    own[CompP::kKnee] = 4.0;
+    const std::span<const std::size_t> every;
+
+    for (const auto& [at, name] : {std::pair(chain, std::string_view("Reset effect")),
+                                   std::pair(block, std::string_view("Reset block"))}) {
+        const std::vector<ParameterValue> moved{{CompP::kThreshold, -10.0}, {CompP::kKnee, 1.0}};
+        core::setEffectParameters(song, at, moved)->apply(song);
+        CHECK_FALSE(core::effectAtDefaults(core::effectAt(song, at), {}, own));
+
+        // One step, named as a reset is, to their values, the same wherever it sits.
+        auto reset = core::resetEffect(song, at, every, own);
+        REQUIRE(reset != nullptr);
+        CHECK(reset->name() == name);
+        reset->apply(song);
+        CHECK(core::effectAt(song, at).values[CompP::kThreshold] == -33.0);
+        CHECK(core::effectAt(song, at).values[CompP::kKnee] == 4.0);
+        CHECK(core::effectAtDefaults(core::effectAt(song, at), {}, own));
+        // Not at the kind's own values, and with none given it goes back to those.
+        CHECK_FALSE(core::effectAtDefaults(core::effectAt(song, at)));
+        CHECK(core::resetEffect(song, at, every, own) == nullptr);
+        CHECK(core::resetEffect(song, at) != nullptr);
+
+        // Only the parameters named.
+        core::setEffectParameters(song, at, moved)->apply(song);
+        const std::vector<std::size_t> threshold{CompP::kThreshold};
+        auto some = core::resetEffect(song, at, threshold, own);
+        REQUIRE(some != nullptr);
+        some->apply(song);
+        CHECK(core::effectAt(song, at).values[CompP::kThreshold] == -33.0);
+        CHECK(core::effectAt(song, at).values[CompP::kKnee] == 1.0);
+        CHECK(core::effectAtDefaults(core::effectAt(song, at), threshold, own));
+
+        // Another number of values than the kind has is refused; one out of
+        // range is held, as a preset's is.
+        CHECK_THROWS_AS(core::resetEffect(song, at, every, std::vector<double>{1.0}),
+                        std::invalid_argument);
+        std::vector<double> over = own;
+        over[CompP::kThreshold] = -99.0;
+        core::resetEffect(song, at, every, over)->apply(song);
+        CHECK(core::effectAt(song, at).values[CompP::kThreshold] == -60.0);
+        core::resetEffect(song, at)->apply(song);
+    }
+    CHECK(rigBlock(song).values == chainEffect(song).values);
+}
+
+TEST_CASE("effect address: an effect added starts from the values it is given, in one step",
+          "[core][effects]") {
+    Song song = songWithBoth();
+    std::vector<double> own = Effect::of(EffectKind::Compressor).values;
+    own[CompP::kThreshold] = -33.0;
+    own[CompP::kRatio] = 8.0;
+
+    auto added =
+        core::addEffect(song, ChainPlace::ofTrack(0), EffectKind::Compressor, std::nullopt, own);
+    REQUIRE(added != nullptr);
+    CHECK(added->name() == "Add effect");
+    added->apply(song);
+    const Effect& made = song.effects(ChainPlace::ofTrack(0)).back();
+    CHECK(made.kind == EffectKind::Compressor);
+    CHECK(made.values[CompP::kThreshold] == -33.0);
+    CHECK(made.values[CompP::kRatio] == 8.0);
+    added->revert(song);
+    CHECK(song.effects(ChainPlace::ofTrack(0)).size() == 1);
+
+    // Out of range is held; another number of values is refused; none is the
+    // kind's own.
+    own[CompP::kThreshold] = -99.0;
+    core::addEffect(song, ChainPlace::ofTrack(0), EffectKind::Compressor, std::nullopt, own)
+        ->apply(song);
+    CHECK(song.effects(ChainPlace::ofTrack(0)).back().values[CompP::kThreshold] == -60.0);
+    CHECK_THROWS_AS(core::addEffect(song, ChainPlace::ofTrack(0), EffectKind::Compressor,
+                                    std::nullopt, std::vector<double>{1.0}),
+                    std::invalid_argument);
+    core::addEffect(song, ChainPlace::ofTrack(0), EffectKind::Compressor)->apply(song);
+    CHECK(song.effects(ChainPlace::ofTrack(0)).back().values ==
+          Effect::of(EffectKind::Compressor).values);
 }

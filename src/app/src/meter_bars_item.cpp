@@ -76,7 +76,7 @@ void MeterItem::setActive(bool active) {
 void MeterItem::setTrack(const QColor& colour) {
     if (colour != track_) {
         track_ = colour;
-        update();
+        repaint();
         emit coloursChanged();
     }
 }
@@ -84,7 +84,7 @@ void MeterItem::setTrack(const QColor& colour) {
 void MeterItem::setColour(const QColor& colour) {
     if (colour != colour_) {
         colour_ = colour;
-        update();
+        repaint();
         emit coloursChanged();
     }
 }
@@ -92,7 +92,7 @@ void MeterItem::setColour(const QColor& colour) {
 void MeterItem::setHot(const QColor& colour) {
     if (colour != hot_) {
         hot_ = colour;
-        update();
+        repaint();
         emit coloursChanged();
     }
 }
@@ -114,6 +114,14 @@ void MeterItem::itemChange(ItemChange change, const ItemChangeData& value) {
 void MeterItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
+        repaint();
+    }
+}
+
+// A display that only asks or counts has nothing to draw, and Qt warns of an
+// update() on such an item.
+void MeterItem::repaint() {
+    if (flags().testFlag(ItemHasContents)) {
         update();
     }
 }
@@ -152,7 +160,7 @@ void MeterItem::follow() {
     }
     ticks_ = 0;
     take(asked_ ? hub_->levels(*asked_) : nullptr, true);
-    update();
+    repaint();
     emit askingChanged();
 }
 
@@ -165,7 +173,7 @@ void MeterItem::ticked() {
         ticks_ = 0;
     }
     take(hub_->levels(*asked_), numbers);
-    update();
+    repaint();
 }
 
 QColor MeterItem::colourOf(MeterInk ink) const {

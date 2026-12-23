@@ -2231,6 +2231,21 @@ Rectangle {
 
                         // The lane's name at the left, and Hide.
                         Rectangle {
+                            id: laneNames
+
+                            // A lane with values at its top and bottom, tall
+                            // enough to name them beside the drawing: Hide then
+                            // stands under the name, out of their way.
+                            readonly property bool scaled: (laneRow.kind === "dynamics"
+                                                            || ((laneRow.kind === "mix"
+                                                                 || laneRow.kind === "effect")
+                                                                && mixLoader.item !== null))
+                                                           && height >= Theme.scaled(52)
+                            /// The room the scale's names take at the right.
+                            readonly property real scaleRoom: !scaled ? 0
+                                : laneRow.kind === "dynamics" ? fffName.implicitWidth + 12
+                                : Math.max(maxName.implicitWidth, minName.implicitWidth) + 12
+
                             width: Theme.laneHeader
                             height: laneRow.kind === "notes" ? 26 : parent.height
                             color: Theme.bar
@@ -2238,11 +2253,13 @@ Rectangle {
                             Label {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
-                                anchors.right: recordingOptionsButton.visible
-                                               && parent.height < 48
-                                               ? recordingOptionsButton.left : hideButton.left
-                                anchors.rightMargin: recordingOptionsButton.visible
-                                                     && parent.height < 48 ? 2 : 0
+                                anchors.right: laneNames.scaled ? parent.right
+                                               : recordingOptionsButton.visible
+                                                 && parent.height < 48
+                                                 ? recordingOptionsButton.left : hideButton.left
+                                anchors.rightMargin: laneNames.scaled ? laneNames.scaleRoom
+                                                     : recordingOptionsButton.visible
+                                                       && parent.height < 48 ? 2 : 0
                                 y: laneRow.kind === "notes" ? 5 : 8
                                 text: laneRow.name
                                 elide: Text.ElideRight
@@ -2252,9 +2269,8 @@ Rectangle {
                             IconButton {
                                 id: hideButton
 
-                                anchors.right: parent.right
-                                anchors.rightMargin: 4
-                                y: laneRow.kind === "notes" ? 1 : 4
+                                x: laneNames.scaled ? 10 : parent.width - width - 4
+                                y: laneRow.kind === "notes" ? 1 : laneNames.scaled ? 26 : 4
                                 implicitWidth: Theme.toolSmall
                                 implicitHeight: 24
                                 padding: 4
@@ -2322,43 +2338,56 @@ Rectangle {
                                        ? Theme.dangerInk : Theme.inkSoft
                                 opacity: 0.85
                             }
+                            // Each value's name stands at the height the drawing
+                            // puts that value.
                             Item {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
+                                anchors.fill: parent
                                 anchors.rightMargin: 8
-                                anchors.top: hideButton.bottom
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 3
-                                visible: (laneRow.kind === "mix" || laneRow.kind === "effect")
-                                         && height >= 2 * (Theme.fontCaption + 4) && mixLoader.item !== null
+                                visible: laneNames.scaled && laneRow.kind !== "dynamics"
 
                                 Label {
+                                    id: maxName
+
+                                    readonly property real at: mixLoader.item
+                                                               ? mixLoader.item.scalePad : 0
+
                                     anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    text: mixLoader.item ? mixLoader.item.maxLabel : ""
+                                    y: Math.max(0, at - height / 2)
+                                    text: mixLoader.item && laneRow.kind !== "dynamics"
+                                          ? mixLoader.item.maxLabel : ""
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
                                 }
                                 Label {
+                                    id: minName
+
                                     anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    text: mixLoader.item ? mixLoader.item.minLabel : ""
+                                    y: Math.min(parent.height - height,
+                                                parent.height - maxName.at - height / 2)
+                                    text: mixLoader.item && laneRow.kind !== "dynamics"
+                                          ? mixLoader.item.minLabel : ""
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
                                 }
                             }
                             Item {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
+                                id: dynamicsScale
+
+                                /// Where fff, mf and ppp are drawn.
+                                readonly property var at: dynamicsLoader.item
+                                                          ? dynamicsLoader.item.scaleYs(height)
+                                                          : [0, 0, 0]
+
+                                anchors.fill: parent
                                 anchors.rightMargin: 8
-                                anchors.top: hideButton.bottom
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 3
-                                visible: laneRow.kind === "dynamics" && height >= 2 * (Theme.fontCaption + 4)
+                                visible: laneNames.scaled && laneRow.kind === "dynamics"
+                                         && dynamicsLoader.item !== null
 
                                 Label {
+                                    id: fffName
+
                                     anchors.right: parent.right
-                                    anchors.top: parent.top
+                                    y: dynamicsScale.at[0] - height / 2
                                     text: "fff"
                                     font.pixelSize: Theme.fontCaption
                                     font.italic: true
@@ -2366,8 +2395,10 @@ Rectangle {
                                 }
                                 Label {
                                     anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    visible: parent.height >= 3 * (Theme.fontCaption + 4)
+                                    y: dynamicsScale.at[1] - height / 2
+                                    // Only with room between it and the other two.
+                                    visible: dynamicsScale.at[1] - dynamicsScale.at[0] >= height
+                                             && dynamicsScale.at[2] - dynamicsScale.at[1] >= height
                                     text: "mf"
                                     font.pixelSize: Theme.fontCaption
                                     font.italic: true
@@ -2375,7 +2406,8 @@ Rectangle {
                                 }
                                 Label {
                                     anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
+                                    y: Math.min(parent.height - height,
+                                                dynamicsScale.at[2] - height / 2)
                                     text: "ppp"
                                     font.pixelSize: Theme.fontCaption
                                     font.italic: true
@@ -2644,6 +2676,8 @@ Rectangle {
                             }
                         }
                         Loader {
+                            id: dynamicsLoader
+
                             x: Theme.laneHeader
                             width: parent.width - x
                             height: parent.height

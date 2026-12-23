@@ -122,6 +122,18 @@ template <typename Enum>
                              kMaxOffsetDenominator));
 }
 
+[[noreturn]] void failLimit(const Context& ctx, std::size_t count, std::string_view what,
+                            std::size_t limit) {
+    failMsg(ctx, std::format("{} {} exceeds limit of {}", count, what, limit));
+}
+
+inline void checkCount(const Context& ctx, std::size_t count, std::string_view what,
+                       std::size_t limit) {
+    if (count > limit) {
+        failLimit(ctx, count, what, limit);
+    }
+}
+
 [[noreturn]] void failDuration(const Context& ctx, const Duration& duration) {
     if (!validEnum(duration.value(), NoteValue::HundredTwentyEighth)) {
         failMsg(ctx, "has an unknown enum value");
@@ -453,8 +465,11 @@ inline void checkBeat(Context& ctx, const Beat& beat, int strings) {
         }
         ctx.lyrics = beat.lyrics.operator->();
     }
+    checkCount(ctx, beat.notes.size(), "notes per beat", kMaxBeatNotes);
     if (!beat.graces.empty()) {
+        checkCount(ctx, beat.graces.size(), "grace notes per beat", kMaxBeatGraces);
         for (const Grace& grace : beat.graces) {
+            checkCount(ctx, grace.notes.size(), "notes per beat", kMaxBeatNotes);
             checkDuration(ctx, grace.duration);
             for (const Note& note : grace.notes) {
                 checkNote(ctx, note, strings);
@@ -651,7 +666,17 @@ void checkChain(const Context& ctx, std::span<const Effect> chain, const Song& s
     }
 }
 
+/// The beats and notes of one staff's measure, grace chords counted.
+struct Tally {
+    std::size_t beats = 0;
+    std::size_t notes = 0;
+};
+
 void checkTracks(Context& ctx, const Song& song) {
+    checkCount(ctx, song.trackCount(), "tracks", kMaxSongTracks);
+    Tally total;
+    std::size_t staves = 0;
+    std::array<Tally, 8> recentTallies{};
     std::array<const Measure*, 8> recentMeasures{};
     std::size_t recentCount = 0;
     std::size_t recentNext = 0;
@@ -751,6 +776,8 @@ void checkTracks(Context& ctx, const Song& song) {
         if (track.staffCount() == 0) {
             failMsg(ctx, "has no staves");
         }
+        checkCount(ctx, track.staffCount(), "staves per track", kMaxTrackStaves);
+        staves += track.staffCount();
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             ctx.staff = s + 1;
@@ -785,6 +812,8 @@ void checkTracks(Context& ctx, const Song& song) {
                     bool cached = false;
                     for (std::size_t r = 0; r < recentCount; ++r) {
                         if (recentMeasures[r] == ptr) {
+                            total.beats += recentTallies[r].beats;
+                            total.notes += recentTallies[r].notes;
                             cached = true;
                             break;
                         }
@@ -806,14 +835,24 @@ void checkTracks(Context& ctx, const Song& song) {
                         failMeasureTuning(ctx, measure.tuning->stringCount(), strings);
                     }
                 }
+                Tally tally;
                 for (const Voice& voice : measure.voices) {
                     if (!voice.beats.empty()) {
+                        checkCount(ctx, voice.beats.size(), "beats per voice", kMaxVoiceBeats);
                         for (const Beat& beat : voice.beats) {
                             checkBeat(ctx, beat, strings);
+                            tally.beats += 1 + beat.graces.size();
+                            tally.notes += beat.notes.size();
+                            for (const Grace& grace : beat.graces) {
+                                tally.notes += grace.notes.size();
+                            }
                         }
                     }
                 }
+                total.beats += tally.beats;
+                total.notes += tally.notes;
                 if (isSharedBlock) {
+                    recentTallies[recentNext] = tally;
                     recentMeasures[recentNext] = ptr;
                     recentNext = (recentNext + 1) % recentMeasures.size();
                     if (recentCount < recentMeasures.size()) {
@@ -823,6 +862,13 @@ void checkTracks(Context& ctx, const Song& song) {
             }
         }
     }
+    ctx.track = 0;
+    ctx.staff = 0;
+    ctx.measure = 0;
+    checkCount(ctx, staves * song.measureCount(), "measure slots (tracks * staves * measures)",
+               kMaxSongMeasureSlots);
+    checkCount(ctx, total.beats, "total beats", kMaxSongBeats);
+    checkCount(ctx, total.notes, "total notes", kMaxSongNotes);
 }
 
 void checkSong(const Song& song) {
@@ -845,6 +891,7 @@ void checkSong(const Song& song) {
     ctx.scope = "song layout";
     checkLayouts(ctx, song.measureLayouts(LayoutScope::song()), song.measureCount());
     ctx.scope = {};
+    checkCount(ctx, song.measureCount(), "measures", kMaxFileMeasures);
     checkLoops(ctx, song);
     checkRecording(ctx, song);
     for (const Bus bus : enumValues<Bus>()) {
@@ -857,6 +904,33 @@ void checkSong(const Song& song) {
 }
 
 } // namespace
+
+namespace {
+
+std::size_t staffTotal(const Song& song) noexcept {
+    std::size_t staves = 0;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        staves += song.track(t).staffCount();
+    }
+    return staves;
+}
+
+} // namespace
+
+bool hasRoomForMeasures(const Song& song, std::size_t added) noexcept {
+    const std::size_t measures = song.measureCount();
+    if (measures > kMaxFileMeasures || added > kMaxFileMeasures - measures) {
+        return false;
+    }
+    const std::size_t staves = staffTotal(song);
+    return staves == 0 || measures + added <= kMaxSongMeasureSlots / staves;
+}
+
+bool hasRoomForTrack(const Song& song, std::size_t staves) noexcept {
+    const std::size_t measures = song.measureCount();
+    return song.trackCount() < kMaxSongTracks &&
+           (measures == 0 || staffTotal(song) + staves <= kMaxSongMeasureSlots / measures);
+}
 
 std::optional<std::string> malformation(const Song& song) {
     try {

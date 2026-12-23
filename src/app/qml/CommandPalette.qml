@@ -38,6 +38,8 @@ Popup {
     property var typedCommand: null
     /// The row chosen, which Enter runs. The rows are `search`'s.
     property int current: -1
+    /// Whether it is closing to run the command chosen.
+    property bool running: false
     /// How wide the column of the keys is: the widest keys it offers.
     property real keysWidth: 0
 
@@ -64,7 +66,8 @@ Popup {
 
     /// Runs the chosen command. It closes first, unless `stay`, and the
     /// command runs once it has: the measure, the chord or the lyrics open at
-    /// the caret, the dialogs over the window.
+    /// the caret, the dialogs over the window. It does not fade then: still
+    /// closing when a dialog opens, it would take the keyboard from it.
     function runChosen(stay: bool) {
         const command = chosenCommand;
         if (!command || !command.enabled)
@@ -74,7 +77,9 @@ Popup {
             stay = false;
         search.used(command.id);
         if (!stay) {
+            running = true;
             close();
+            running = false;
             if (hasScore)
                 view.forceActiveFocus();
         }
@@ -763,7 +768,11 @@ Popup {
             easing.type: Easing.OutCubic
         }
     }
-    exit: Transition {
+    exit: running ? null : fade
+
+    Transition {
+        id: fade
+
         NumberAnimation {
             property: "opacity"
             to: 0

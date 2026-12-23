@@ -107,10 +107,20 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         text: card.name
         elide: Text.ElideRight
+        // A long name shrinks a little before it is cut.
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: Theme.fontCaption
         font.pixelSize: Theme.fontBody
         font.weight: Font.DemiBold
         color: card.bypassed ? Theme.inkSoft : Theme.ink
         Accessible.ignored: true
+
+        HoverHandler {
+            id: nameHover
+        }
+        ToolTip.visible: nameHover.hovered && truncated
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: card.name
     }
     // The switch: the block heard, or passed by. A click turns it; the keyboard's
     // Space does the same from the board, so this is no stop of Tab.

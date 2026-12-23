@@ -111,7 +111,12 @@ TEST_CASE("Effects: without strings every note of the beat, on when any lacks it
 
 TEST_CASE("Effects: each toggle sets the effect's usual form and clears it",
           "[core][entry][effects]") {
-    Document doc(guitarSong());
+    // A note on string 1 before the fret 12, for the hammer-on to come from.
+    Song song = guitarSong();
+    Staff& staff = song.track(0).staff(0);
+    Beat& first = staff.measure(0).voices[0].beats[0];
+    first.notes.insert(first.notes.begin(), staff.frettedNote(1, 10));
+    Document doc(std::move(song));
     const Caret caret = at(0, 1, 1); // fret 12 on string 1
     const auto effects = [&] {
         return onString(doc.song(), 0, 1, 1).effects;
@@ -188,6 +193,31 @@ TEST_CASE("Effects: a natural harmonic needs strings and a node", "[core][entry]
     CHECK(noNode.refused == Refusal::NoNaturalHarmonic);
     const Song flute = oneBeat("flute", {Note{.pitch = Pitch::fromMidi(72)}});
     CHECK(toggleEffect(flute, at(0, 0), NoteEffect::Harmonic).refused == Refusal::NeedsStrings);
+}
+
+TEST_CASE("Effects: a natural harmonic follows the fret typed over its note",
+          "[core][entry][effects]") {
+    Document doc(guitarSong());
+    const Caret caret = at(0, 1, 1);
+    run(doc, toggleEffect(doc.song(), caret, NoteEffect::Harmonic));
+    const auto harmonic = [&doc] {
+        return onString(doc.song(), 0, 1, 1).effects.harmonic;
+    };
+
+    run(doc, enterFret(doc.song(), caret, 7, kQuarter, TypingMode::Overwrite));
+    CHECK(harmonic() == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    // Fret 6 has no node: the harmonic goes rather than point at another fret.
+    run(doc, enterFret(doc.song(), caret, 6, kQuarter, TypingMode::Overwrite));
+    CHECK(harmonic() == Harmonic{});
+}
+
+TEST_CASE("Effects: a hammer-on needs an earlier note on its string", "[core][entry][effects]") {
+    const Song song = guitarSong();
+    const Entry first = toggleEffect(song, at(0, 0, 3), NoteEffect::Legato);
+    CHECK(first.command == nullptr);
+    CHECK(first.refused == Refusal::NoNoteBefore);
+    // Fret 6 on string 3 comes after the fret 7 of the first measure.
+    CHECK(toggleEffect(song, at(1, 0, 3), NoteEffect::Legato).command != nullptr);
 }
 
 TEST_CASE("Effects: techniques of strings go on fretted staves only", "[core][entry][effects]") {

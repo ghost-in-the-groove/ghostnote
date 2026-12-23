@@ -42,7 +42,8 @@ env:
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
-  CCACHE_MAXSIZE: 500M
+  CCACHE_MAXSIZE: 2G
+  CCACHE_COMPRESSLEVEL: "6"
 
 jobs:
   package:

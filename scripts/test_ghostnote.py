@@ -65,7 +65,8 @@ class SuiteSlot(unittest.TestCase):
     def test_whole_suites_and_gates_take_the_slot_narrowed_runs_do_not(self) -> None:
         for regex, suite, takes in ((None, False, True), ("app", False, False), (r"^(app)\.", True, True)):
             args = argparse.Namespace(preset="dev", regex=regex, no_build=True, suite=suite)
-            with mock.patch("ghostnote.run", return_value=0), \
+            with mock.patch("ghostnote._run_sharded_units", return_value=(0, [])), \
+                    mock.patch("ghostnote.run", return_value=0), \
                     mock.patch("ghostnote.suite_slot") as slot:
                 self.assertEqual(ghostnote.cmd_test(args), 0)
             self.assertEqual(slot.called, takes, (regex, suite))
@@ -189,6 +190,7 @@ class LostHeaderDependencies(unittest.TestCase):
             with mock.patch("ghostnote.build_dir", return_value=root), \
                     mock.patch("ghostnote.build_env", return_value={}), \
                     mock.patch("ghostnote.compiler_cache_launcher", return_value=launcher), \
+                    mock.patch("ghostnote.fast_linker", return_value=None), \
                     mock.patch("ghostnote.run", return_value=0) as run, \
                     contextlib.redirect_stdout(io.StringIO()):
                 ghostnote.configure("dev")
@@ -201,6 +203,62 @@ class LostHeaderDependencies(unittest.TestCase):
                 ghostnote.configure("dev", fresh=True)
                 self.assertEqual(run.call_args.args[0][3:], [
                     "--fresh", f"-DCMAKE_C_COMPILER_LAUNCHER={joined}", f"-DCMAKE_CXX_COMPILER_LAUNCHER={joined}"])
+
+    def test_fast_linker_uses_lld_link_on_windows_and_preserves_it_on_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            env = self._tools(Path(temp), "lld-link")
+            with mock.patch("ghostnote.IS_WINDOWS", True):
+                self.assertEqual(Path(ghostnote.fast_linker(env)).stem.lower(), "lld-link")
+                for chosen in ({"GHOSTNOTE_LINKER": "msvc"}, {"CMAKE_LINKER": "link.exe"}):
+                    self.assertIsNone(ghostnote.fast_linker({**env, **chosen}))
+            with mock.patch("ghostnote.IS_WINDOWS", False):
+                self.assertIsNone(ghostnote.fast_linker(env))
+            root = Path(temp) / "build"
+            root.mkdir()
+            lld = "C:/Program Files/LLVM/bin/lld-link.exe"
+            with mock.patch("ghostnote.build_dir", return_value=root), \
+                    mock.patch("ghostnote.build_env", return_value={}), \
+                    mock.patch("ghostnote.compiler_cache_launcher", return_value=None), \
+                    mock.patch("ghostnote.fast_linker", return_value=lld.replace("/", "\\")), \
+                    mock.patch("ghostnote.run", return_value=0) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                ghostnote.configure("dev")
+                self.assertEqual(run.call_args.args[0], ["cmake", "--preset", "dev", f"-DCMAKE_LINKER={lld}"])
+                (root / "CMakeCache.txt").write_text(f"CMAKE_LINKER:FILEPATH={lld}\n", encoding="utf-8")
+                ghostnote.configure("dev", fresh=True)
+                self.assertEqual(run.call_args.args[0], ["cmake", "--preset", "dev", "--fresh", f"-DCMAKE_LINKER={lld}"])
+                (root / "CMakeCache.txt").write_text("CMAKE_LINKER:FILEPATH=C:/VC/link.exe\n", encoding="utf-8")
+                ghostnote.configure("dev", fresh=True)
+                self.assertEqual(run.call_args.args[0], ["cmake", "--preset", "dev", "--fresh"])
+
+    def test_sharded_unit_modules_and_cmd_test_routing(self) -> None:
+        self.assertEqual(ghostnote.sharded_unit_modules(None),
+                         ["audio", "notation", "io", "core", "cli", "update", "chat", "files"])
+        self.assertEqual(ghostnote.sharded_unit_modules(r"^(app|audio|core)\."), ["audio", "core"])
+        self.assertEqual(ghostnote.sharded_unit_modules(r"^(app|fuzz)\."), [])
+        self.assertIsNone(ghostnote.sharded_unit_modules("realtime"))
+        self.assertIsNone(ghostnote.sharded_unit_modules("Add track dialog"))
+
+        args = argparse.Namespace(preset="dev", regex=r"^(app|core)\.", no_build=True, suite=True)
+        with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4", "GHOSTNOTE_SUITE_SLOT": "0"}, clear=False), \
+                mock.patch("ghostnote._run_sharded_units", return_value=(0, ["core"])) as shard_mock, \
+                mock.patch("ghostnote.run", return_value=0) as run_mock:
+            self.assertEqual(ghostnote.cmd_test(args), 0)
+        shard_mock.assert_called_once_with("dev", ["core"], 4)
+        run_mock.assert_called_once_with([
+            "ctest", "--preset", "dev", "--parallel", "4",
+            "-R", r"^(app|core)\.", "-LE", "^(unit_core)$", "--no-tests=ignore",
+        ])
+
+        with mock.patch.dict(os.environ, {"CTEST_PARALLEL_LEVEL": "4", "GHOSTNOTE_SUITE_SLOT": "0",
+                                          "GHOSTNOTE_SHARD_TESTS": "0"}, clear=False), \
+                mock.patch("ghostnote._run_sharded_units") as shard_mock, \
+                mock.patch("ghostnote.run", return_value=0) as run_mock:
+            self.assertEqual(ghostnote.cmd_test(args), 0)
+        shard_mock.assert_not_called()
+        run_mock.assert_called_once_with([
+            "ctest", "--preset", "dev", "--parallel", "4", "-R", r"^(app|core)\.",
+        ])
 
     def test_a_localized_tree_is_configured_afresh_for_english_messages(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

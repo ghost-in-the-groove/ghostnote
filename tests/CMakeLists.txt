@@ -308,12 +308,13 @@ if(TARGET ghostnote)
   # Letter paper chosen in the layout settings and its undo, seventeen the
   # commands of the Layout menu, one each, three the grips: a drag, a drag
   # ended by Escape and the undo of the first, one each however many steps,
-  # two the hour the audio export is stopped in and its undo, and two for
-  # adding a second console track and returning to the original score.
+  # two the hour the audio export is stopped in and its undo, two for
+  # adding a second console track and returning to the original score, and
+  # one for opening an electric guitar song in the symbol panel check.
   set_tests_properties(app.smoke PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
     FAIL_REGULAR_EXPRESSION "should be coerced to void;DelegateModel::cancel: index out range"
-    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 38 layouts\\)[\r\n]+.*graphics-backend: .+ \\(offscreen\\)")
+    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 39 layouts\\)[\r\n]+.*graphics-backend: .+ \\(offscreen\\)")
   # A file's smoke test lays out once more for the note a click puts on a
   # staff of notation, which it undoes (ADR-0200).
   # Two more than quartet.gp4 lays out alone: the tuning fields follow a capo

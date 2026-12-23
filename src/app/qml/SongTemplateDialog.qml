@@ -369,10 +369,9 @@ AppDialog {
 
                         PlainLabel {
                             Layout.fillWidth: true
-                            text: qsTr("%1 tracks · %2 measures · %3")
-                                      .arg(row.modelData.trackCount)
-                                      .arg(row.modelData.measureCount)
-                                      .arg(row.modelData.timeSignature)
+                            text: [qsTr("%n track(s)", "", row.modelData.trackCount),
+                                   qsTr("%n measure(s)", "", row.modelData.measureCount),
+                                   row.modelData.timeSignature].join(" · ")
                             elide: Text.ElideRight
                             font.pixelSize: Theme.fontCaption
                             color: Theme.inkSoft
@@ -444,7 +443,7 @@ AppDialog {
                                 Layout.fillWidth: true
                                 text: [root.summary.keySignature, root.summary.timeSignature,
                                        qsTr("%1 BPM").arg(root.summary.tempoBpm),
-                                       qsTr("%1 measures").arg(templatePreview.measures)].join("  ·  ")
+                                       qsTr("%n measure(s)", "", templatePreview.measures)].join("  ·  ")
                                 color: Theme.accentInk
                                 font.pixelSize: Theme.fontBody
                                 font.weight: Font.DemiBold

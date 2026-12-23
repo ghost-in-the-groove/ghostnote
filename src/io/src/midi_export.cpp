@@ -379,6 +379,12 @@ MidiTrack conductorTrack(const Song& song, const PlayedMeasures& played, const T
     }
     detail::reportLayoutDropped(song, warnings);
     detail::reportOwnDataDropped(song, warnings);
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        if (!song.track(t).shortName().empty()) {
+            warnings.add({}, "track short names dropped");
+            break;
+        }
+    }
 
     // Returns the microseconds per quarter note written. The tempos go into
     // the track at the end, with what fermatas hold.

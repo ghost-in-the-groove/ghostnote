@@ -165,7 +165,7 @@ TEST_CASE("SFZ techniques: each track gets the controls of the library that play
         song, std::vector<SfzLibrary>{{.tracks = SfzTracks::Guitars, .techniques = knob}});
     CHECK_FALSE(bare[0].any());
     SfzTechniques noWayBack = palm;
-    noWayBack.plain = {};
+    noWayBack.of(Technique::Plain) = {};
     const auto stuck = ghostnote::audio::trackTechniques(
         song, std::vector<SfzLibrary>{{.tracks = SfzTracks::Guitars, .techniques = noWayBack}});
     CHECK(stuck[0].of(Technique::PalmMute).keyswitch == 25);

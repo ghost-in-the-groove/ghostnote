@@ -3,6 +3,7 @@
 
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/personal_library_store.hpp>
+#include <ghostnote/io/result.hpp>
 
 #include "failure_text.hpp"
 #include <QCoreApplication>

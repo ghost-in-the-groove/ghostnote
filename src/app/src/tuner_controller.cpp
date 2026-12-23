@@ -286,7 +286,9 @@ void TunerController::openInput() {
         input_.get(); // outlives the job: see ~TunerController()
     job_ = QtConcurrent::run([input] {
         auto result = input->open();
-        return result ? QString() : failureText(Attempt::OpenInput, result.error());
+        return result ? QString()
+                      : ghostnote::app::failureText(ghostnote::app::Attempt::OpenInput,
+                                                    result.error());
     });
     ghostnote::app::whenDone(
         job_, this, [this](const QString& error) { opened(error); },

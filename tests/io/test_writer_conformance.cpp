@@ -543,8 +543,8 @@ const std::vector<Feature>& kFeatures() {
         push(trackFeature(
             "rig change", {"rig dropped"},
             [](Song& song) {
-                core::Rig first = core::builtinRigs().at(0).rig;
-                core::Rig second = core::builtinRigs().at(1).rig;
+                core::Rig first = core::builtinRigs()[0].rig;
+                core::Rig second = core::builtinRigs()[1].rig;
                 first.id = 1;
                 second.id = 2;
                 song.setRigs(0, {first, second});
@@ -894,8 +894,19 @@ const std::vector<Feature>& kFeatures() {
                                  [](auto& e) -> auto& { return e.stress; });
         beatValues<core::PickScrape>(list, "pick scrape", {"pick scrape"}, core::PickScrape::None,
                                      [](auto& e) -> auto& { return e.pickScrape; });
-        beatValues<core::Pizzicato>(list, "pizzicato", {"pizzicato"}, core::Pizzicato::None,
-                                    [](auto& e) -> auto& { return e.pizzicato; });
+        for (const auto mark : {core::Pizzicato::Pizzicato, core::Pizzicato::Arco}) {
+            // Only bowed strings go from one to the other.
+            push(songFeature(
+                std::format("pizzicato {}", nameOf(mark)), {"pizzicato"},
+                [mark](Song& song) {
+                    addTrackWithNote(song, presetTrack("violin"));
+                    song.track(1).staff(0).measure(0).voices[0].beats[0].effects.pizzicato = mark;
+                },
+                [mark](const Song& song) {
+                    const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                    return beat != nullptr && beat->effects.pizzicato == mark;
+                }));
+        }
         beatValues<Vibrato>(list, "bar vibrato", {"whammy"}, Vibrato::None,
                             [](auto& e) -> auto& { return e.barVibrato; });
         push(beatFeature(

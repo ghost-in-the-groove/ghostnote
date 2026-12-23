@@ -194,6 +194,13 @@ void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings) {
             song.track(t).setName(std::move(name));
             repaired = true;
         }
+        if (const std::string& shortName = std::as_const(song).track(t).shortName();
+            !shortName.empty() && !isValidUtf8(shortName)) {
+            std::string name = shortName;
+            sanitizeUtf8InPlace(name);
+            song.track(t).setShortName(std::move(name));
+            repaired = true;
+        }
         if (repairInstrumentText(song, t)) {
             repaired = true;
         }

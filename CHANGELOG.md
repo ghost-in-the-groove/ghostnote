@@ -13,6 +13,9 @@ writes songs.
 
 ### Interface
 
+- Fixed an effect's view losing its knobs in a short lower panel, and the names cut
+  under the small knobs.
+- Fixed the rig's notices being unreadable in the light and sepia themes.
 - Fixed an effect card's power button acting on another effect after one was removed or
   moved.
 - Fixed a second percentage box appearing after typing a track's volume and pressing
@@ -90,6 +93,11 @@ writes songs.
 
 ### Command line
 
+- `ghostnote-cli effects` numbers the measure of a send change from 0, like the rest of
+  its lines.
+- `render-audio` and `play` say when a track plays the nearest sound, or when its
+  instrument or some of its samples did not open; `sfz` lists the plain, tap, slap and
+  pop controls too.
 - On pitched tracks, `write` and `find` read "d4" or "d5" as the note D, not as a drum
   key.
 - `ghostnote-cli --json` no longer writes invalid JSON for files whose names are not
@@ -115,6 +123,9 @@ writes songs.
 
 ### Files
 
+- MusicXML keeps the short names of the tracks. Exporting to it or to MIDI says that
+  track icons, colours and the attached recording are left out; MIDI also says that
+  short names and stickings are.
 - Text tablature: "| x4" and "|x4" after the last bar line now repeat the passage four
   times.
 - Adding a track or measures past what a song can hold (128 tracks; 100,000 measures;
@@ -344,6 +355,22 @@ writes songs.
 
 ### Playing
 
+- SFZ instruments play the slap, pop and tapping keyswitches they name, as the MIDI
+  export already wrote.
+- A note tapped with the left hand sounds as a tap with the instruments that record one.
+- Fixed a track whose program changes between a stereo and a mono sound turning wholly
+  mono.
+- Fixed drums a Guitar Pro kit has no recording of being heard on the left instead of in
+  the middle.
+- Fixed a Guitar Pro bank opened as the sound bank taking the drums from the
+  synthesizer.
+- An instrument chosen for the guitars and the basses is read once, and one replaced
+  while it opens stops being read. The sampled instruments open together may take 2 GiB
+  of memory.
+- Fixed a mixing console fader, pan or send held while its strip comes to stand for
+  another channel changing that channel.
+- Double-clicking a console volume fader returns it to 0 dB, and linked tracks are heard
+  moving together while one is dragged.
 - Fixed Play and Space doing nothing after a song had ended, at many tempos.
 - Fixed the measure readout, A-B loops and the count-in taking the measure before when
   playback stood at the start of one.
@@ -493,6 +520,13 @@ writes songs.
 
 ### Editing
 
+- Dragging one of several selected notes in the score moves, or copies, all of them.
+- With several notes selected in the score, Backspace deletes all of them and Ctrl+Up or
+  Ctrl+Down moves all of them to another string, not just the caret's.
+- A note moved near the end of the song or a measure repeat is refused, saying why,
+  instead of shortened without a word.
+- Escape cancels dragging the ends of the loop over the score. Copying measures by
+  dragging says so when they are dropped over themselves.
 - Typing another fret over a natural harmonic now moves the harmonic to it (it is
   removed when that fret has none).
 - H on a note with no earlier note on its string now says why instead of marking it
@@ -715,6 +749,15 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- In Spanish, a file that cannot be opened and an edit that is refused say why in
+  Spanish, and so do the names of the included song templates, of their tracks and
+  sections, and of the built-in rigs' macros and snapshots.
+- The sound told for a new track is that of its own instrument, not that of the guitars'
+  SFZ instrument, and a track with a rig no longer shows the drive its rig replaces.
+- Fixed the keyboard being lost after closing a dialog opened from a submenu, and after
+  moving a fader of the percussion mixer.
+- Track effects shows the chosen track's chain even when the console had pinned another
+  track.
 - A dialog opened from the command palette, or from the paper button of the status bar,
   now has the keyboard: Escape closes it and no key reaches the score behind it.
 - With a panel in a window of its own, the keys of the commands (undo, save, play, find

@@ -13078,20 +13078,12 @@
         <translation>Integrada</translation>
     </message>
     <message>
-        <source>%1 tracks · %2 measures · %3</source>
-        <translation>%1 pistas · %2 compases · %3</translation>
-    </message>
-    <message>
         <source>No tracks</source>
         <translation>Sin pistas</translation>
     </message>
     <message>
         <source>%1 BPM</source>
         <translation>%1 BPM</translation>
-    </message>
-    <message>
-        <source>%1 measures</source>
-        <translation>%1 compases</translation>
     </message>
     <message>
         <source>Sections: %1</source>
@@ -13172,6 +13164,20 @@
     <message>
         <source>Open song: %1</source>
         <translation>Canción abierta: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n pista</numerusform>
+            <numerusform>%n pistas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
     </message>
     <message>
         <source>Includes: %1</source>

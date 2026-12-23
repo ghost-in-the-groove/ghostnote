@@ -509,6 +509,9 @@ public:
         xml.attribute("id", id_);
         xml.endOpen();
         xml.text("part-name", track_.name());
+        if (!track_.shortName().empty()) {
+            xml.text("part-abbreviation", track_.shortName());
+        }
         const auto instrument = [&](int number, std::string_view name) {
             xml.start("score-instrument");
             xml.attribute("id", std::format("{}-I{}", id_, number));

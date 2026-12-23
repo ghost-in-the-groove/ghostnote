@@ -52,9 +52,9 @@ const Voice& voice(const Song& song, std::size_t measure, std::size_t index = 0,
 }
 
 /// A command that the song refuses as it is executed.
-class Refused final : public Command {
+class RefusedEdit final : public Command {
 public:
-    [[nodiscard]] std::string_view name() const noexcept override { return "Refused"; }
+    [[nodiscard]] std::string_view name() const noexcept override { return "RefusedEdit"; }
     void apply(Song& /*song*/) override { throw std::logic_error("refused"); }
     void revert(Song& /*song*/) override {}
 };
@@ -171,7 +171,7 @@ TEST_CASE("Session: entering an edit moves the caret and executes its command", 
 TEST_CASE("Session: an edit the song refuses leaves the caret inside the song", "[core][session]") {
     Document doc(bandSong());
     EditSession session;
-    CHECK_THROWS_AS(session.enter(doc, Entry{.command = std::make_unique<Refused>(),
+    CHECK_THROWS_AS(session.enter(doc, Entry{.command = std::make_unique<RefusedEdit>(),
                                              .caret = Caret{.measure = 8, .beat = 3}}),
                     std::logic_error);
     CHECK(session.caret() == Caret{.measure = 2});

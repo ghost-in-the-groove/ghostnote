@@ -472,7 +472,7 @@ TEST_CASE("exporting: MusicXML and MIDI read back, each telling what its format 
     // What each format leaves out of a GP4 file of four tracks.
     if (std::string_view(source) == "quartet.gp4") {
         CHECK(xml->song.trackCount() == 4);
-        CHECK(xmlLeftOut.size() == 4);
+        CHECK(xmlLeftOut.size() == 5);
         CHECK_FALSE(midiLeftOut.isEmpty());
     }
 }

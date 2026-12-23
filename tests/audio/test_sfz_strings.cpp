@@ -41,10 +41,10 @@ TEST_CASE("SFZ: played and rendered events keep the tab string of identical pitc
     const audio::Sequence sequence(song);
     const auto frames = audio::detail::eventsByTrack(sequence, 1, 48000);
     REQUIRE(frames[0].size() == 4);
-    CHECK(frames[0][0].key == 64);
-    CHECK(frames[0][0].key == frames[0][2].key);
-    CHECK(frames[0][0].string == 1);
-    CHECK(frames[0][2].string == 2);
+    CHECK(frames[0][0].note.key == 64);
+    CHECK(frames[0][0].note.key == frames[0][2].note.key);
+    CHECK(frames[0][0].note.string == 1);
+    CHECK(frames[0][2].note.string == 2);
 }
 
 TEST_CASE("SFZ: open E and the same E on the second string can use different takes",

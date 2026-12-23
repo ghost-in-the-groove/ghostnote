@@ -79,18 +79,21 @@ TEST_CASE("app.rig_refusals: every refusal of the rig has a sentence and a Spani
     }
 }
 
-TEST_CASE("app.rig_refusals: an exception reads by its type, never as core's sentence",
+TEST_CASE("app.rig_refusals: an exception reads by its type, or in core's words with none",
           "[app][rig][board]") {
     const core::RigRefused coded(core::RigRefusal::Loop, "a cable would be a loop");
     CHECK(app::failureText(coded) == app::RigEditor::refusalText(core::RigRefusal::Loop));
     const core::Refused refused(core::Refusal::OutOfRange, "measure 1: G9 would leave the range");
     CHECK(app::failureText(refused) == app::ScoreDocument::refusalText(core::Refusal::OutOfRange));
-    for (const QString& said : {app::failureText(std::invalid_argument("the rig is odd")),
-                                app::failureText(std::length_error("Song: too many measures")),
+    const QString untyped = app::failureText(std::invalid_argument("the rig is odd"));
+    CHECK(untyped.contains(QStringLiteral("(the rig is odd)")));
+    for (const QString& said : {app::failureText(std::length_error("Song: too many measures")),
                                 app::failureText(std::runtime_error("cannot write x")),
                                 app::failureText(io::FormatError{
                                     "unsupported file type", io::FormatProblem::UnknownType})}) {
         CHECK_FALSE(said.isEmpty());
-        CHECK_FALSE(said.contains(QStringLiteral("odd")));
+        CHECK_FALSE(said.contains(QStringLiteral("too many measures")));
+        CHECK_FALSE(said.contains(QStringLiteral("cannot write")));
+        CHECK_FALSE(said.contains(QStringLiteral("unsupported")));
     }
 }

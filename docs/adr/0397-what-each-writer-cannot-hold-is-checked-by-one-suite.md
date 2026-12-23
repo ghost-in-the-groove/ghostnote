@@ -27,9 +27,9 @@ writer's warnings; the native file has no warnings, so it must keep every featur
   native file writes for the rich song of the native tests
   (`tests/io/rich_song.hpp`) must also be one that some feature's song writes. A
   new part of the model joins by adding its feature, and each writer decides then.
-- What only Ghostnote's own file holds beside the music (a track's short name,
-  icon and chosen colour, the attached recording) is named too: the other writers
-  say they leave it out.
+- What only Ghostnote's own file holds beside the music (the tracks' icons and
+  chosen colours, the attached recording) is named too, once for the song: the
+  other writers say they leave it out.
 - A feature that iterates an enumeration (accents, slides, harmonics, pedals,
   jumps, triplet feels, effect buses...) covers a new value of it by itself.
 - Losses nobody has fixed are listed in `kKnownLosses`, a writer and a feature

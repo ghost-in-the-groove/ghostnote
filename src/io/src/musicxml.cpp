@@ -337,6 +337,7 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
 struct PartInfo {
     std::string id{};
     std::string name{};
+    std::string shortName{};      // its <part-abbreviation>
     std::string instrumentName{}; // the first <score-instrument>; drum names on percussion
     int midiProgram = 0;          // 0-based
     std::vector<std::pair<std::string, int>> drumKeys{}; // instrument id -> GM key
@@ -372,8 +373,9 @@ std::vector<PartInfo> readPartList(pugi::xml_node score) {
         PartInfo info;
         info.id = part.attribute("id").value();
         info.name = textOf(part.child("part-name"));
+        info.shortName = textOf(part.child("part-abbreviation"));
         if (info.name.empty()) {
-            info.name = textOf(part.child("part-abbreviation"));
+            info.name = std::exchange(info.shortName, {});
         }
         info.instrumentName = textOf(part.child("score-instrument").child("instrument-name"));
         bool programSet = false;
@@ -1268,6 +1270,7 @@ public:
 
     [[nodiscard]] Track takeTrack() {
         Track track(info_.name, layout_.instrument, std::move(layout_.staves));
+        track.setShortName(info_.shortName);
         track.setMix(mix_);
         return track;
     }

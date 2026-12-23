@@ -84,6 +84,20 @@ void shown(QQuickItem* item, const char* name, QList<QQuickItem*>& found) {
     }
 }
 
+// One of a page's own items, shown or not: they are no children of the view for
+// findChild().
+QQuickItem* named(QQuickItem* item, const char* name) {
+    if (item->objectName() == QLatin1StringView(name)) {
+        return item;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = named(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 // A ScoreView of its own in a window that is never shown.
 class Viewport {
 public:
@@ -107,6 +121,7 @@ public:
         REQUIRE(view);
         view->setParentItem(window.contentItem());
         view->setSize(size);
+        QCoreApplication::processEvents(); // the song is put in its place once the events turn
         REQUIRE(settle([&] { return !document.busy() && !settling(); }));
         pages = view->findChild<QQuickItem*>(QStringLiteral("pages"));
         REQUIRE(pages);
@@ -500,12 +515,46 @@ TEST_CASE("Score view: a drag of the mouse chooses notes and never scrolls", "[a
         send(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
         return scrolled;
     };
+    v.scrollTo(0.0); // the drag starts on blank paper, clear of the grips
     const double before = v.scroll();
     CHECK(drag(350.0, 100.0) == before);
 
     // With the layout's grips out no note is moved, and it scrolls as before.
     v.view->setProperty("layoutMarks", true);
     CHECK(drag(350.0, 100.0) > before);
+}
+
+TEST_CASE("Score view: the caret's voice is said clear of its staff", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0));
+    v.document.setCaretVoice(2);
+    REQUIRE(settle([&] { return !v.document.busy() && !v.settling(); }));
+    auto* badge = named(v.view, "caretVoiceBadge");
+    auto* band = named(v.view, "caretBand");
+    REQUIRE(badge);
+    REQUIRE(band);
+    REQUIRE(badge->isVisible());
+    // The numbers of the strings next to the caret's are on the band.
+    CHECK((badge->y() + badge->height() <= band->y() || badge->y() >= band->y() + band->height()));
+}
+
+TEST_CASE("Score view: the barline taken hold of goes with its measure", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0), 12);
+    const QRectF area = v.document.measureBox(0, 0);
+    REQUIRE_FALSE(area.isEmpty());
+    auto* bar = named(v.view, "scoreBarline");
+    REQUIRE(bar);
+    REQUIRE(QMetaObject::invokeMethod(bar, "locate", Q_ARG(double, area.right()),
+                                      Q_ARG(double, area.center().y())));
+    REQUIRE(bar->property("measure").toInt() == 0);
+    REQUIRE(bar->property("box").toRectF() == area);
+    v.document.previewSpacingAt(0, 180);
+    REQUIRE(settle([&] {
+        return !v.document.busy() && v.document.measureBox(0, 0).right() > area.right() + 1.0;
+    }));
+    CHECK(bar->property("box").toRectF() == v.document.measureBox(0, 0));
+    v.document.cancelPreview();
+    REQUIRE(settle([&] { return !v.document.busy() && v.document.measureBox(0, 0) == area; }));
+    CHECK(bar->property("box").toRectF() == area);
 }
 
 TEST_CASE("Score view: horizontal reading moves pages without editing paper", "[app][viewport]") {
@@ -669,6 +718,40 @@ TEST_CASE("Score view: a song left at its top comes back to it in a lower view",
     v.view->setHeight(800.0);
     REQUIRE(show(v.document));
     CHECK(std::abs(v.view->property("centre").toDouble() - middle) < 0.02);
+}
+
+TEST_CASE("Score view: the place playback had in one song moves no other", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 300.0), 100);
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    other.setMeasureCount(100);
+    REQUIRE(settle([&] { return !other.busy() && other.pageCount() > 1; }));
+    v.view->setProperty("followCursor", true);
+    v.view->setProperty("playing", true);
+    const double far = v.startOf(1, 1);
+    REQUIRE(v.playTo(far));
+    v.view->setProperty("playing", false);
+    const double middle = v.view->property("centre").toDouble();
+
+    // The view has the new song before the transport leaves the one before.
+    const auto show = [&v](ScoreDocument& song, double seconds) {
+        v.view->setProperty("document", QVariant::fromValue(&song));
+        v.moveTransport(seconds);
+        QCoreApplication::processEvents(); // the place is put back once the events turn
+        return settle([&] { return !v.settling(); });
+    };
+    REQUIRE(show(other, -1.0));
+    const auto top =
+        v.pages->property("originY").toDouble() - v.pages->property("topMargin").toDouble();
+    CHECK(std::abs(v.scroll() - top) <= 1.0);
+
+    // Where playback starts from in the first one is not where it was left.
+    REQUIRE(show(v.document, 0.01));
+    CHECK(std::abs(v.view->property("centre").toDouble() - middle) < 0.02);
+    // Playing it goes to the cursor.
+    v.view->setProperty("playing", true);
+    REQUIRE(settle([&] { return !v.settling(); }));
+    CHECK(v.inView());
 }
 
 TEST_CASE("Score view: a page turn from the very top shows the next page", "[app][viewport]") {

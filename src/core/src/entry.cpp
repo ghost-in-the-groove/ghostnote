@@ -144,6 +144,26 @@ void handOnTheAttack(EditedMeasures& edited, const TieChains& chains, const TieP
     effects.harmonic = head->effects.harmonic;
 }
 
+/// Puts `beat` before the caret's, or in the free slot after the last. What was
+/// held into the caret's beat is struck there, unless `beat` goes on in it.
+Entry insertBeat(const Song& song, const Caret& caret, Beat beat, std::string_view name) {
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    EditedMeasures edited(song, caret);
+    std::vector<Beat>& beats = edited.beats(caret.measure);
+    if (caret.beat < beats.size()) {
+        const std::vector<Note>& held = beats[caret.beat].notes;
+        for (std::size_t n = 0; n < held.size(); ++n) {
+            const auto before =
+                chains.previous({.measure = caret.measure, .beat = caret.beat, .note = n});
+            if (before && !tiedNoteIn(beat, held[n])) {
+                handOnTheAttack(edited, chains, *before);
+            }
+        }
+    }
+    beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat), std::move(beat));
+    return std::move(edited).entry(caret, name);
+}
+
 /// Takes the notes of the caret's beat `goes` names, asked about each as it is
 /// in the song, out of it, a rest being left when none stays. A note tied on
 /// to one of them is struck.
@@ -584,9 +604,8 @@ Entry enterFret(const Song& song, const Caret& at, int fret, Duration duration, 
         return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     if (typing == TypingMode::Insert) {
-        beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                     Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), std::string(edit_names::kInsertNote));
+        return insertBeat(song, caret, Beat{.duration = duration, .notes = {std::move(note)}},
+                          edit_names::kInsertNote);
     }
     // Chords keep their notes from the highest string down.
     std::vector<Note>& notes = beats[caret.beat].notes;
@@ -711,9 +730,8 @@ Entry enterStepIndex(const Song& song, Caret caret, int index, int octaves, Dura
         return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     if (!chord && typing == TypingMode::Insert) {
-        beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                     Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), std::string(edit_names::kInsertNote));
+        return insertBeat(song, caret, Beat{.duration = duration, .notes = {std::move(note)}},
+                          edit_names::kInsertNote);
     }
     std::vector<Note>& notes = beats[caret.beat].notes;
     if (!chord) {
@@ -873,23 +891,8 @@ Entry deleteBeat(const Song& song, const Caret& at) {
 }
 
 Entry insertRest(const Song& song, const Caret& at, Duration duration) {
-    const Caret caret = clampCaret(song, at);
-    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
-    EditedMeasures edited(song, caret);
-    std::vector<Beat>& beats = edited.beats(caret.measure);
-    if (caret.beat < beats.size()) {
-        // The rest ends what was held into the beat it goes before.
-        for (std::size_t n = 0; n < beats[caret.beat].notes.size(); ++n) {
-            const auto before =
-                chains.previous({.measure = caret.measure, .beat = caret.beat, .note = n});
-            if (before) {
-                handOnTheAttack(edited, chains, *before);
-            }
-        }
-    }
-    beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                 Beat{.duration = duration});
-    return std::move(edited).entry(caret, edit_names::kInsertRest);
+    return insertBeat(song, clampCaret(song, at), Beat{.duration = duration},
+                      edit_names::kInsertRest);
 }
 
 Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bool toggle) {

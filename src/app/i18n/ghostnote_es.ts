@@ -6370,6 +6370,10 @@
         <translation>Alargar nota</translation>
     </message>
     <message>
+        <source>Show only the sounds in use</source>
+        <translation>Mostrar solo los sonidos en uso</translation>
+    </message>
+    <message>
         <source>Show only pitches in use</source>
         <translation>Mostrar solo las alturas en uso</translation>
     </message>
@@ -14857,7 +14861,7 @@
     </message>
     <message>
         <source>Sustain, %1</source>
-        <translation>Sostenimiento, %1</translation>
+        <translation>Sustain, %1</translation>
     </message>
     <message>
         <source>Drag it up or down, or use the arrows or the wheel</source>
@@ -14875,7 +14879,7 @@
     </message>
     <message>
         <source>Attack %1   Sustain %2</source>
-        <translation>Ataque %1   Sostenimiento %2</translation>
+        <translation>Ataque %1   Sustain %2</translation>
     </message>
 </context>
 <context>

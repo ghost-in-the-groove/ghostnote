@@ -190,6 +190,9 @@ FocusScope {
             return false;
         return lane.item.writeControl(field, value, released);
     }
+    /// The song stopped while a control wrote: what it wrote is kept, and the
+    /// rest of the gesture moves nothing.
+    signal writingStopped()
     // A control given up under the hand writes nothing into the automation.
     function dropControl() {
         if (lane.item)
@@ -227,16 +230,46 @@ FocusScope {
             strips.item.positionViewAtIndex(i, ListView.Contain);
         }
     }
+    // How the console shows a song stays with it (SongMemory): it is there
+    // after another tab, another song, or a track that came or went.
+    property bool restoring: true
+    function restoreView() {
+        restoring = true;
+        const kept = mixer.keptView();
+        // Arrays of the engine's own: concat() puts a list of C++ in whole, as one.
+        order = Array.from(kept.order ?? []);
+        hidden = Array.from(kept.hidden ?? []);
+        linked = Array.from(kept.linked ?? []);
+        sideTracks = Array.from(kept.sides ?? []);
+        sideEffects = Object.assign({}, kept.sideEffects);
+        automating = kept.automating ?? false;
+        restoring = false;
+        return kept;
+    }
+    function keepView() {
+        if (!restoring)
+            mixer.keepView({automating: automating, mode: mode, channel: channel, order: order, hidden: hidden,
+                            linked: linked, sides: sideTracks, sideEffects: sideEffects});
+    }
+    onModeChanged: keepView()
+    onOrderChanged: keepView()
+    onHiddenChanged: keepView()
+    onLinkedChanged: keepView()
+    onSideEffectsChanged: keepView()
     onChannelChanged: {
         expanded = 0;
+        keepView();
         Qt.callLater(reveal);
     }
-    onCountChanged: resetChannels()
     onTracksChanged: Qt.callLater(reveal)
     onSideWidthChanged: Qt.callLater(reveal)
-    onSideTracksChanged: Qt.callLater(reveal)
+    onSideTracksChanged: {
+        keepView();
+        Qt.callLater(reveal);
+    }
     onAutomatingChanged: {
-        if (automating)
+        keepView();
+        if (automating && !restoring)
             makeRoom();
     }
     onInspectingChanged: {
@@ -247,9 +280,14 @@ FocusScope {
         Qt.callLater(reveal);
     }
     Component.onCompleted: {
-        if (editor.chain !== "track" && editor.open < 0)
+        const kept = restoreView();
+        // An effect asked for from elsewhere shows, whatever showed before.
+        const fits = kept.channel === channel && (kept.mode === (editor.open >= 0 ? 2 : 1) || kept.mode === 0);
+        if (fits)
+            mode = kept.mode;
+        else if (editor.chain !== "track" && editor.open < 0)
             mode = 1;
-        else if (editor.open >= 0)
+        if (mode === 0 && editor.open >= 0)
             inspecting = true;
         if (channel >= 0 && panel.docked && panel.atBottom)
             panel.revealPartRequested();
@@ -269,10 +307,7 @@ FocusScope {
     }
     Connections {
         target: root.editor.document
-        function onSongReplaced() {
-            root.resetChannels();
-            root.automating = false;
-        }
+        function onSongReplaced() { root.restoreView(); }
     }
     function channelIcon(index: int): string {
         if (index < 0)
@@ -290,6 +325,10 @@ FocusScope {
     MixConsole {
         id: mixer
         document: root.editor.document
+        onTracksChanged: {
+            if (!root.restoring)
+                root.restoreView();
+        }
     }
     // The selected channel's mix, for the M and S keys.
     ChannelMix {

@@ -178,7 +178,7 @@ Item {
             required property int index
             visible: index === 0 ? root.block !== 0 : root.block !== -1
             x: index === 0 ? -8 : root.width - 1
-            anchors.verticalCenter: parent.verticalCenter
+            y: (root.height - height) / 2
             width: 9
             height: 14
             radius: 2

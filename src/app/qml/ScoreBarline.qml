@@ -16,6 +16,7 @@ MouseArea {
     property rect box
     property point start
     property int initialSpacing
+    property real initialWidth
     property int direction: 0
     property int amount: 100
     /// The press went far enough to be a drag, one that Escape may have ended.
@@ -45,6 +46,19 @@ MouseArea {
     function hideTarget() {
         if (!pressed && !activeFocus && !options.item?.visible)
             measure = -1;
+    }
+
+    // The barline goes where each step of the drag lays it out.
+    Connections {
+        target: bar.view.document
+        enabled: bar.measure >= 0
+        function onLayoutChanged() {
+            const area = bar.view.document.measureBox(bar.pageIndex, bar.measure);
+            if (area.width > 0)
+                bar.box = area;
+            else
+                bar.hideTarget();
+        }
     }
 
     visible: measure >= 0
@@ -95,6 +109,7 @@ MouseArea {
             moving = true;
             view.beginDrag(bar);
             initialSpacing = view.document.spacingAt(measure);
+            initialWidth = box.width;
         }
         if (!dragging)
             return;
@@ -103,7 +118,7 @@ MouseArea {
         if (direction) {
             view.document.cancelPreview();
         } else {
-            amount = Math.max(50, Math.min(200, Math.round(initialSpacing * (1 + dx / (box.width * unitSize)))));
+            amount = Math.max(50, Math.min(200, Math.round(initialSpacing * (1 + dx / (initialWidth * unitSize)))));
             view.document.previewSpacingAt(measure, amount);
         }
     }

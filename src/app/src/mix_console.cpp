@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::app {
@@ -66,11 +67,118 @@ void MixConsole::setDocument(ScoreDocument* document) {
     }
     document_ = document;
     if (document_) {
+        connect(document_, &ScoreDocument::songChanged, this, &MixConsole::followTracks);
         connect(document_, &ScoreDocument::songChanged, this, &MixConsole::changed);
+        connect(document_, &ScoreDocument::songReplaced, this, &MixConsole::followTracks);
         connect(document_, &ScoreDocument::songReplaced, this, &MixConsole::clipboardChanged);
     }
+    numbers_ = trackNumbers();
+    emit tracksChanged();
     emit clipboardChanged();
     emit changed();
+}
+
+std::vector<std::uint64_t> MixConsole::trackNumbers() const {
+    std::vector<std::uint64_t> numbers;
+    if (document_ && document_->editedSong()) {
+        const std::size_t count = document_->editedSong()->trackCount();
+        numbers.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            numbers.push_back(document_->trackNumbers().of(i));
+        }
+    }
+    return numbers;
+}
+
+void MixConsole::followTracks() {
+    std::vector<std::uint64_t> now = trackNumbers();
+    if (now != numbers_) {
+        numbers_ = std::move(now);
+        emit tracksChanged();
+    }
+}
+
+QVariantMap MixConsole::keptView() const {
+    if (!document_) {
+        return {};
+    }
+    const std::optional<KeptConsole>& kept = SongMemory::of(*document_).console;
+    if (!kept) {
+        return {};
+    }
+    const auto& numbers = document_->trackNumbers();
+    const auto places = [&](const std::vector<std::uint64_t>& of) {
+        QVariantList list;
+        for (const std::uint64_t number : of) {
+            if (const auto track = numbers.at(number)) {
+                list.append(static_cast<int>(*track));
+            }
+        }
+        return list;
+    };
+    // A track that came since goes after the one before it in the score.
+    QVariantList order = places(kept->order);
+    if (!order.isEmpty()) {
+        for (int track = 0; track < static_cast<int>(numbers_.size()); ++track) {
+            if (!order.contains(track)) {
+                order.insert(track == 0 ? 0 : order.indexOf(track - 1) + 1, track);
+            }
+        }
+    }
+    QVariantMap sideEffects;
+    for (const auto& [number, effect] : kept->sideEffects) {
+        if (const auto track = numbers.at(number)) {
+            sideEffects.insert(QString::number(*track), effect);
+        }
+    }
+    QVariantMap view{{QStringLiteral("automating"), kept->automating},
+                     {QStringLiteral("mode"), kept->mode},
+                     {QStringLiteral("order"), order},
+                     {QStringLiteral("hidden"), places(kept->hidden)},
+                     {QStringLiteral("linked"), places(kept->linked)},
+                     {QStringLiteral("sides"), places(kept->sides)},
+                     {QStringLiteral("sideEffects"), sideEffects}};
+    if (kept->channel < 0) {
+        view.insert(QStringLiteral("channel"), static_cast<int>(kept->channel));
+    } else if (const auto track = numbers.at(static_cast<std::uint64_t>(kept->channel))) {
+        view.insert(QStringLiteral("channel"), static_cast<int>(*track));
+    }
+    return view;
+}
+
+void MixConsole::keepView(const QVariantMap& view) {
+    if (!document_ || trackNumbers() != numbers_) {
+        return;
+    }
+    const auto number = [this](int track) -> std::uint64_t {
+        return track >= 0 && static_cast<std::size_t>(track) < numbers_.size()
+                   ? numbers_[static_cast<std::size_t>(track)]
+                   : 0;
+    };
+    const auto list = [&](const QString& name) {
+        std::vector<std::uint64_t> numbered;
+        for (const QVariant& track : view.value(name).toList()) {
+            if (const std::uint64_t n = number(track.toInt()); n != 0) {
+                numbered.push_back(n);
+            }
+        }
+        return numbered;
+    };
+    const int channel = view.value(QStringLiteral("channel")).toInt();
+    KeptConsole kept{.automating = view.value(QStringLiteral("automating")).toBool(),
+                     .mode = view.value(QStringLiteral("mode")).toInt(),
+                     .channel = channel < 0 ? channel : static_cast<std::int64_t>(number(channel)),
+                     .order = list(QStringLiteral("order")),
+                     .hidden = list(QStringLiteral("hidden")),
+                     .linked = list(QStringLiteral("linked")),
+                     .sides = list(QStringLiteral("sides"))};
+    const QVariantMap effects = view.value(QStringLiteral("sideEffects")).toMap();
+    for (auto each = effects.begin(); each != effects.end(); ++each) {
+        if (const std::uint64_t n = number(each.key().toInt()); n != 0) {
+            kept.sideEffects.insert_or_assign(n, each.value().toInt());
+        }
+    }
+    SongMemory::of(*document_).console = std::move(kept);
 }
 
 bool MixConsole::canPaste() const {

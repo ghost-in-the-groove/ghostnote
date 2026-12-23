@@ -245,7 +245,7 @@ TEST_CASE("Notes lane rows: key spelling, unfolded/folded pitched, and drum kit"
         CHECK(folded[2].key == 60);
     }
 
-    SECTION("percussion track folds away unused kit pieces and shows full kit when empty") {
+    SECTION("percussion track shows its full kit, and folds away the pieces not in use") {
         Song song;
         song.addTrack(Track("Drums",
                             Instrument{.name = "Drums", .kind = InstrumentKind::Percussion},
@@ -265,8 +265,12 @@ TEST_CASE("Notes lane rows: key spelling, unfolded/folded pitched, and drum kit"
             makeBeat(NoteValue::Quarter, {pitchedNote(57)}),
         };
         const Sequence playedSeq(song);
-        const std::vector<PitchRow> activeDrums =
+        const std::vector<PitchRow> whole =
             notesLaneRows(playedSeq, song, 0, KeySignature{}, false);
+        REQUIRE(whole.size() == ghostnote::core::drumPieces().size() + 1);
+        CHECK(whole.back().key == 57); // Non-kit key appended
+        const std::vector<PitchRow> activeDrums =
+            notesLaneRows(playedSeq, song, 0, KeySignature{}, true);
         REQUIRE(activeDrums.size() == 3);
         CHECK(activeDrums[0].key == 38); // Snare precedes Bass drum in drumPieces() order
         CHECK(activeDrums[1].key == 36);

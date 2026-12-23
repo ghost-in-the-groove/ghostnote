@@ -854,7 +854,7 @@ std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core:
         }
         for (const core::DrumPiece& piece : core::drumPieces()) {
             const bool inUse = core::isMidi(piece.key) && used[static_cast<std::size_t>(piece.key)];
-            if (!anyPlayed || inUse) {
+            if (!folded || !anyPlayed || inUse) {
                 rows.push_back({.key = piece.key,
                                 .label = drumSoundName(piece.name),
                                 .inKey = true,

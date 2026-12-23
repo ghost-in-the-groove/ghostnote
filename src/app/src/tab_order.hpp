@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The order Tab walks the rows of a list view in.
+// The order Tab walks the rows of a list view in, and whether the keyboard moved
+// by Tab or by a press.
 #pragma once
 
+#include <QGuiApplication>
 #include <QList>
 #include <QObject>
 #include <QQuickItem>
@@ -21,6 +23,12 @@ class TabOrder : public QObject {
 
 public:
     using QObject::QObject;
+
+    /// Whether a button of the mouse is down: what takes the keyboard meanwhile
+    /// was pressed, and is under the hand.
+    Q_INVOKABLE [[nodiscard]] bool pressing() const {
+        return QGuiApplication::mouseButtons() != Qt::NoButton;
+    }
 
     /// Stacks the children of `parent` as they show, from the top and then from
     /// the left. Nothing moves when they already are.

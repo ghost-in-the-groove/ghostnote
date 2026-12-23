@@ -121,6 +121,13 @@ Rectangle {
         target: root.desk.backend
         function onChanged() { root.updateChannel(); }
     }
+    Connections {
+        target: root.desk
+        function onWritingStopped() {
+            if (root.channel === root.desk.channel)
+                channelMix.rebound();
+        }
+    }
 
     // Blank areas select the part. Controls above this area take their own gestures.
     ConsoleButton {

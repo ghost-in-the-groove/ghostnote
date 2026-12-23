@@ -13,6 +13,19 @@ writes songs.
 
 ### Interface
 
+- The arrows, Page Up and Page Down scroll the keyboard guide.
+- A card keeps the keyboard when the button pressed in it goes, as Reset to 100 % of the
+  written tempo map does: Escape closes it and typing no longer writes notes.
+- Tab from the score scrolls to the "fill with rests" button it reaches.
+- A dialog keeps the keyboard when the button pressed in it goes, as Restore and
+  Reassign of Keys do: what is typed next no longer writes notes behind it.
+- The caret's voice badge stands past the end of its band, no longer on the number of
+  the string next to it.
+- A barline being dragged goes with its measure, and its width is read beside it.
+- Changing song after playing one opens the other where it was left, not at the place
+  playback had in the first.
+- In a narrow inspector the limiter's loudness and peaks are read whole, each under its
+  name.
 - A rig renamed while it is heard says its new name, and a template just saved is shown
   in the list.
 - Long names of effect settings, channels and rigs can be read whole in the narrow
@@ -486,6 +499,12 @@ writes songs.
 
 ### Playing
 
+- A lane of the lower panel shows at once what was automated in the console while it was
+  hidden.
+- The console keeps its automation lane, side racks, hidden channels and channel order
+  with the song, also after another tab, another song or a track that comes or goes.
+- Writing automation again over a passage leaves nothing of the pass before in it, and
+  letting go of a fader after the song stops no longer moves the whole track.
 - A chain preset neither keeps nor replaces the fader of the Reverb and Delay returns.
 - A/B, a chain switched off, the solos to recall and a rig's look stay with their track
   when another is added, moved or removed.
@@ -679,6 +698,10 @@ writes songs.
 
 ### Editing
 
+- The piano roll of a drum track lists the whole kit, so any piece can be written after
+  the first; its button folds it to the sounds in use.
+- Measures, notes and chords put inside a held note, or measures taken out of it, have
+  the rest of the note struck, as loud, where it was left tied to nothing.
 - Undoing a dot or a triplet takes it off the duration tools too, so that the next note
   is not written with it.
 - Moving a voice onto one whose rests carry chord names, texts, lyrics or other marks is

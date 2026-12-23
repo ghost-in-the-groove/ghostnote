@@ -20,7 +20,9 @@ namespace ghostnote::app {
 /// window. In order, it is that of:
 ///   1. the modal popup opened last, or a popup over it;
 ///   2. the item that has it, when it can: shown, enabled and in the window. A
-///      popup that ends its fade takes it from nothing that got it meanwhile;
+///      popup that ends its fade takes it from nothing that got it meanwhile.
+///      One that goes in an open popup, modal or not, passes it on to the one
+///      before it there, or else the one after;
 ///   3. the last item outside the popups that had it and still can;
 ///   4. the `keyboardRest` of the panel that had it (an item of the panel, in
 ///      a property of that name of the panel's root), so that a view that
@@ -87,6 +89,9 @@ private:
     void enterOnButton(const QKeyEvent& key);
     void settleSoon();
     void settle();
+    /// Gives the keyboard of `now_`, which cannot have it, to another item of
+    /// the popups from `least` on.
+    void passOnIn(int least);
     [[nodiscard]] bool canHave(const QQuickItem* item) const;
     /// Whether it is one of the window's own, which hold all the others.
     [[nodiscard]] bool isWindows(const QQuickItem* item) const;

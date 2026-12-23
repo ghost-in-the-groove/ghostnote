@@ -23,7 +23,10 @@ keyboard, in order, to:
 
 1. the modal popup opened last, or a popup over it;
 2. the item that has it, when it is shown, enabled and in the window. A popup
-   that ends its fade takes it from nothing that got it meanwhile;
+   that ends its fade takes it from nothing that got it meanwhile. A control that
+   goes with it in an open popup, modal or not (a button that hides once
+   pressed), passes it on to the one before it there, or else the one after, or
+   else the popup itself;
 3. the last item outside the popups that had it and still can;
 4. the `keyboardRest` of the panel that had it: an item the panel's root names,
    so that a view that changes or a card that goes leaves the panel's keys at

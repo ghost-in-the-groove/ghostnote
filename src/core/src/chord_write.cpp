@@ -4,6 +4,8 @@
 #include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/midi.hpp>
 
+#include "lost_ties.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -571,8 +573,26 @@ ChordWriteResult writeChordNotes(const Song& song, const Caret& caret,
     const std::string_view cmdName = request.placement == ChordWritePlacement::Insert
                                          ? edit_names::kInsertNote
                                          : edit_names::kEnterNote;
-    result.entry.command = std::make_unique<ReplaceMeasure>(
-        caret.track, caret.staff, caret.measure, std::move(content), std::string(cmdName));
+    // The beat after what was written: in this measure, or the next one's first.
+    const std::vector<Beat>& old =
+        song.track(caret.track).staff(caret.staff).measure(caret.measure).voices[caret.voice].beats;
+    const std::size_t left =
+        old.size() - std::min(old.size(), request.placement == ChordWritePlacement::Insert
+                                              ? caret.beat
+                                              : caret.beat + 1);
+    detail::Seam seam{.track = caret.track, .staff = caret.staff, .voice = caret.voice};
+    if (left > 0) {
+        seam.after = {.measure = caret.measure, .beat = voice.beats.size() - left};
+        seam.before = {.measure = caret.measure, .beat = old.size() - left};
+    } else {
+        seam.after = {.measure = caret.measure + 1};
+        seam.before = seam.after;
+    }
+    result.entry.command = detail::strikeLostTies(
+        song,
+        std::make_unique<ReplaceMeasure>(caret.track, caret.staff, caret.measure,
+                                         std::move(content), std::string(cmdName)),
+        {seam});
     return result;
 }
 

@@ -1234,7 +1234,8 @@ NoteEnd endOf(const Song& song, const RollNoteRef& head, std::span<const ChainNo
               const Alone& alone) {
     NoteEnd end;
     for (const ChainNote& part : chain) {
-        const Beat& beat = voiceOf(song, tiedAt(head, part)).beats[part.beat];
+        const RollNoteRef at = tiedAt(head, part);
+        const Beat& beat = voiceOf(song, at).beats[part.beat];
         detail::endAs(end.note, beat.notes[part.note].effects);
         if (alone(part)) {
             detail::endAs(end.beat, beat.effects);

@@ -76,8 +76,11 @@ Rectangle {
         target: root.panel
         function onPlayingChanged() {
             if (!root.panel.playing) {
+                const held = root.writingControl;
                 lane.finishCapture();
                 root.armed = false;
+                if (held)
+                    root.desk.writingStopped();
             }
         }
     }

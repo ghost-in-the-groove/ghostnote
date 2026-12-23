@@ -892,3 +892,40 @@ TEST_CASE("MixLaneView: effect lane paints, clicks, drags, nudges Up/Down, and e
     REQUIRE(waitReady());
     CHECK(doc.song()->track(0).effects().at(0).changes.size() == 1);
 }
+
+TEST_CASE("MixLaneView: what changed while the lane was hidden shows when it does",
+          "[app][lower]") {
+    SongToEdit loaded("band.gp");
+    ScoreDocument& doc = loaded.score;
+    QQuickWindow window;
+    window.resize(400, 100);
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.song());
+    axis.setWidth(400.0);
+    axis.showWholeSong();
+    MixLaneView view(window.contentItem());
+    view.setSize(QSizeF(400.0, 100.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    view.setParameter(QStringLiteral("volume"));
+    const auto painted = [](int before) {
+        QElapsedTimer clock;
+        clock.start();
+        while (MixLaneView::paints() == before && clock.elapsed() < 5000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        return MixLaneView::paints() > before;
+    };
+    const int none = MixLaneView::paints();
+    window.show();
+    REQUIRE(painted(none));
+
+    view.setVisible(false);
+    QCoreApplication::processEvents();
+    const int hidden = MixLaneView::paints();
+    doc.setMixPoint(0, QStringLiteral("volume"), 1, 0, 1, 0.25, false);
+    REQUIRE(loaded.laidOut());
+    CHECK(MixLaneView::paints() == hidden);
+    view.setVisible(true);
+    CHECK(painted(hidden));
+}

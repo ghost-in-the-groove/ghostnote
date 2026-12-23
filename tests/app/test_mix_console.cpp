@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/song.hpp>
 
 #include "channel_mix.hpp"
 #include "effect_chain_editor.hpp"
@@ -13,7 +14,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
+#include <initializer_list>
 #include <memory>
+#include <utility>
+#include <vector>
 
 TEST_CASE("Mix console writes a gesture on the selected track in one step", "[app][effects]") {
     ghostnote::app::testing::SongToEdit song("band.gp");
@@ -45,6 +49,53 @@ TEST_CASE("Mix console writes a gesture on the selected track in one step", "[ap
     REQUIRE(lane.finishCapture());
     REQUIRE(lane.clearAutomation());
     CHECK_FALSE(lane.clearAutomation());
+}
+
+TEST_CASE("Mix console writes over what the gesture plays through, and nothing else",
+          "[app][effects]") {
+    ghostnote::app::testing::SongToEdit song("band.gp");
+    auto& score = song.score;
+    ghostnote::app::TimeAxis axis;
+    axis.setSequence(score.sequence(), score.song());
+    axis.setWidth(700);
+    ghostnote::app::MixLaneView lane;
+    lane.setWidth(700);
+    lane.setHeight(90);
+    lane.setDocument(&score);
+    lane.setAxis(&axis);
+    lane.setPinnedTrack(1);
+    lane.setParameter(QStringLiteral("delay-send"));
+    const auto sends = [&score] {
+        std::vector<double> values;
+        for (const auto& change : score.song()->track(1).mixChanges()) {
+            if (change.parameter == ghostnote::core::MixParameter::DelaySend) {
+                values.push_back(change.value);
+            }
+        }
+        return values;
+    };
+    const auto write = [&](std::initializer_list<std::pair<double, double>> hand) {
+        for (const auto& [seconds, share] : hand) {
+            axis.setPosition(seconds);
+            lane.capture(share);
+        }
+        REQUIRE(lane.finishCapture());
+    };
+    const std::size_t others = score.song()->track(1).mixChanges().size() - sends().size();
+    // A quarter, the grid of this view, is two thirds of a second.
+    constexpr double kQuarter = 2.0 / 3.0;
+    write({{0.0, 0.1},
+           {kQuarter, 0.9},
+           {2 * kQuarter, 0.1},
+           {3 * kQuarter, 0.9},
+           {4 * kQuarter, 0.1},
+           {6 * kQuarter, 0.8}});
+    REQUIRE(sends().size() == 6);
+    // Fewer samples, as with the view farther out: none of the first pass is
+    // left between them, and the point after them stays.
+    write({{0.0, 0.5}, {4 * kQuarter, 0.5}});
+    CHECK(sends() == std::vector<double>{0.5, 0.5, 0.8});
+    CHECK(score.song()->track(1).mixChanges().size() == others + 3);
 }
 
 TEST_CASE("Mix console capture follows an effect id across edits and copies its curve",

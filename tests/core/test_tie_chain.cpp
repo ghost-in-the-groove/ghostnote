@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Tie chains: which note a tie continues and which continues it, the one rule
 // that validation, playback and the edits read (ADR-0394).
+#include <ghostnote/core/chord_write.hpp>
+#include <ghostnote/core/clipboard.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/measure_batch.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
@@ -251,4 +255,133 @@ TEST_CASE("Tie chain: a dynamic follows a tie only where playback joins it",
     const Staff& staff = doc.song().track(0).staff(0);
     CHECK(staff.measure(0).voices[0].beats[0].notes[0].effects.dynamic == Dynamic::F);
     CHECK(staff.measure(2).voices[0].beats[0].notes[0].effects.dynamic == Dynamic::MF);
+}
+
+TEST_CASE("Tie chain: measures and chords put into a held note, or taken out of it, leave no "
+          "note tied to nothing",
+          "[core][tie-chain]") {
+    // C5, loud, held over four measures, the last one followed by D5.
+    Song held = song("piano", 4);
+    Note loud = note("C5");
+    loud.effects.dynamic = Dynamic::FF;
+    beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {loud}}};
+    beatsOf(held, 1) = {Beat{.duration = kHalf, .notes = {note("C5", true)}},
+                        Beat{.duration = kHalf, .notes = {note("C5", true)}}};
+    beatsOf(held, 2) = {Beat{.duration = kWhole, .notes = {note("C5", true)}}};
+    beatsOf(held, 3) = {Beat{.duration = kHalf, .notes = {note("C5", true)}},
+                        Beat{.duration = kHalf, .notes = {note("D5")}}};
+    REQUIRE_FALSE(hasOrphanTie(held));
+    Document doc{Song(held)};
+    const auto run = [&](std::unique_ptr<Command> edit) {
+        REQUIRE(edit != nullptr);
+        doc.execute(std::move(edit));
+        CHECK_FALSE(hasOrphanTie(doc.song()));
+    };
+    const auto at = [&](std::size_t measure, std::size_t beat = 0) {
+        return doc.song().track(0).staff(0).measure(measure).voices[0].beats.at(beat).notes[0];
+    };
+    const auto undone = [&] {
+        doc.undo();
+        return doc.song() == held;
+    };
+
+    SECTION("empty measures before a note held on: it is struck, as loud") {
+        run(insertMeasures(doc.song(), 2, 3));
+        CHECK(doc.undoName() == "Insert measures");
+        CHECK(at(5) == loud);
+        CHECK(at(6).effects.tiedFromPrevious);
+        CHECK(undone());
+        run(insertMeasures(doc.song(), 4, 1)); // at the end nothing is held
+        CHECK(undone());
+    }
+    SECTION("the measure a held note starts in taken out: the next one is struck") {
+        run(removeMeasures(doc.song(), 0, 1));
+        CHECK(doc.undoName() == "Remove measures");
+        CHECK(at(0) == loud);
+        CHECK(at(0, 1).effects.tiedFromPrevious);
+        CHECK(undone());
+    }
+    SECTION("one in the middle taken out: the note is held over what is left") {
+        run(removeMeasures(doc.song(), 1, 2));
+        CHECK(at(1).effects.tiedFromPrevious);
+        CHECK(undone());
+    }
+    SECTION("a copy of the measures starts by striking it, unless it lands after the note") {
+        const MeasureClip clip = copyMeasures(doc.song(), 1, 1);
+        run(makePaste(doc.song(), clip, 0, 0, PasteMode::Insert));
+        CHECK_FALSE(at(0).effects.tiedFromPrevious);
+        CHECK(at(0, 1).effects.tiedFromPrevious);
+        CHECK(at(1) == loud);
+        CHECK(undone());
+        run(makePaste(doc.song(), clip, 3, 0, PasteMode::Insert));
+        CHECK(at(3).effects.tiedFromPrevious);
+        CHECK(at(4).effects.tiedFromPrevious);
+        CHECK(undone());
+        // Written over the last measure, after the D5 of another copy.
+        run(makePaste(doc.song(), copyMeasures(doc.song(), 3, 1), 1, 0, PasteMode::Replace));
+        CHECK(at(1).effects.tiedFromPrevious);
+        CHECK(at(2) == loud);
+        CHECK(undone());
+    }
+    SECTION("measures repeated: each copy strikes it when the one before ends on another") {
+        MeasureBatchPlan plan = planRepeatSelectionMeasures(doc.song(), 3, 3, 2);
+        run(std::move(plan.command));
+        CHECK(at(3).effects.tiedFromPrevious);
+        CHECK(at(4) == loud);
+        CHECK(at(5) == loud);
+        CHECK(undone());
+        // One in the middle ends on the note it was held to: it goes on.
+        plan = planRepeatSelectionMeasures(doc.song(), 1, 1, 2);
+        run(std::move(plan.command));
+        CHECK(doc.song().measureCount() == 6);
+        for (std::size_t measure = 1; measure < 6; ++measure) {
+            CHECK(at(measure).effects.tiedFromPrevious);
+        }
+        CHECK(undone());
+    }
+    SECTION("after a measure repeat: held from the music it repeats") {
+        Measure sign;
+        sign.repeat = MeasureRepeat::One;
+        run(std::make_unique<ReplaceMeasure>(0, 0, 1, sign));
+        held = doc.song();
+        run(insertMeasures(doc.song(), 2, 1));
+        CHECK(at(3) == loud);
+        CHECK(undone());
+        run(makePaste(doc.song(), copyMeasures(doc.song(), 2, 1), 2, 0, PasteMode::Replace));
+        CHECK(at(2).effects.tiedFromPrevious);
+        CHECK(doc.song() == held);
+    }
+    SECTION("a note put between: the rest of it is struck, unless it goes on from the note") {
+        const Caret middle{.measure = 1, .beat = 1};
+        const auto insert = [&](Step step) {
+            doc.execute(enterPitch(doc.song(), middle, step, kQuarter, PitchMode::Replace,
+                                   TypingMode::Insert)
+                            .command);
+        };
+        insert(Step::E);
+        CHECK(at(1, 2) == loud);
+        CHECK(undone());
+        insert(Step::C);
+        CHECK_FALSE(at(1, 1).effects.tiedFromPrevious);
+        CHECK(at(1, 2).effects.tiedFromPrevious);
+        CHECK(undone());
+    }
+    SECTION("a chord written in its place or before it: the rest of it is struck") {
+        ChordWriteRequest chord{
+            .duration = kHalf, .pitches = {Pitch::parse("E4").value(), Pitch::parse("G4").value()}};
+        const Caret head{.measure = 1, .beat = 1};
+        ChordWriteResult over = writeChordNotes(doc.song(), head, chord);
+        REQUIRE(over.preview.valid);
+        run(std::move(over.entry.command));
+        CHECK(at(2) == loud);
+        CHECK(at(3).effects.tiedFromPrevious);
+        CHECK(undone());
+        chord.placement = ChordWritePlacement::Insert;
+        chord.allowMeasureOverflow = true;
+        ChordWriteResult before = writeChordNotes(doc.song(), head, chord);
+        REQUIRE(before.preview.valid);
+        doc.execute(std::move(before.entry.command));
+        CHECK(at(1, 2) == loud);
+        CHECK(undone());
+    }
 }

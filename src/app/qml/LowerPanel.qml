@@ -2547,9 +2547,10 @@ Rectangle {
                                         iconPath: Icons.foldNotes
                                         Accessible.role: Accessible.CheckBox
                                         Accessible.checked: checked
-                                        tip: qsTr("Show only pitches in use")
+                                        tip: notesLoader.item?.percussion ?? false
+                                             ? qsTr("Show only the sounds in use")
+                                             : qsTr("Show only pitches in use")
                                         checked: root.notesFolded
-                                        visible: !(notesLoader.item?.percussion ?? false)
                                         onClicked: root.notesFolded = !root.notesFolded
                                     }
                                 }

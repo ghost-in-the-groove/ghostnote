@@ -78,6 +78,9 @@ AppDialog {
 
     /// Stops listening, giving nothing.
     function stopCatching() {
+        // The button that moves them goes with this.
+        if (giveButton.activeFocus)
+            catcher.forceActiveFocus();
         caught = "";
         catching = "";
     }

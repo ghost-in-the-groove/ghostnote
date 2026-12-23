@@ -579,9 +579,16 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     CHECK(caretCenterY <= kViewH);
     CHECK(std::abs(caretCenterY - kViewH * 0.5) <= wideView.rowHeight);
 
-    // 3. Drums: shows only played kit pieces and zooms to fit them.
-    const std::vector<PitchRow> drumRows =
+    // 3. Drums: zooms to fit the whole kit, or the played pieces while it is folded to them.
+    const std::vector<PitchRow> kitRows =
         notesLaneRows(seq, song, 2, song.measureHeader(0).keySignature, false);
+    REQUIRE(kitRows.size() == 12);
+    const NotesLaneInitialView kitView = notesLaneInitialView(kitRows, kViewH, 36, seq, 2);
+    CHECK(12.0 * kitView.rowHeight <= kViewH);
+    CHECK(kitView.rowHeight > 12.0);
+    CHECK(kitView.scrollY == 0.0);
+    const std::vector<PitchRow> drumRows =
+        notesLaneRows(seq, song, 2, song.measureHeader(0).keySignature, true);
     REQUIRE(drumRows.size() == 2);
     const NotesLaneInitialView drumView = notesLaneInitialView(drumRows, kViewH, 36, seq, 2);
     CHECK(drumView.rowHeight == 22.0);

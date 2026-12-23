@@ -510,6 +510,15 @@ Item {
     }
     /// The shown song where it was left, or at its top, as the first time.
     function showPlace() {
+        // A scroll on its way was for the song before, or for where playback
+        // stood in it: the cursor is followed again once it goes on from here.
+        for (const motion of [scrollX, scrollY, followX, followY])
+            motion.stop();
+        if (!playing) {
+            followedSystem = systemOf(cursor);
+            heldByHand = true;
+            scrolledByHandAt = 0;
+        }
         if (document.pageCount === 0)
             return; // laid out later: it opens at its top then
         fitSong();
@@ -560,17 +569,26 @@ Item {
             return;
         const scale = unit * shownZoom;
         const caret = document.caretRect;
+        bringIntoView(list.originX + pageX(page) + caret.x * scale, list.originY + pageY(page) + caret.y * scale,
+                      caret.width * scale, caret.height * scale, jump);
+    }
+    /// Scrolls the least that shows a control of the page the keys went to.
+    function revealItem(item: Item) {
+        const at = item.mapToItem(list.contentItem, 0, 0);
+        bringIntoView(at.x, at.y, item.width, item.height, false);
+    }
+    /// Scrolls the least that shows a rectangle of the pages with some room
+    /// round it, or puts it there at once when `jump`.
+    function bringIntoView(left: real, top: real, across: real, down: real, jump: bool) {
         const margin = 56;
         let y = scrollY.running ? scrollY.to : list.contentY;
         let x = scrollX.running ? scrollX.to : list.contentX;
-        const top = list.originY + pageY(page) + caret.y * scale;
-        const bottom = top + caret.height * scale;
+        const bottom = top + down;
         if (top - margin < y)
             y = top - margin;
         else if (bottom + margin > y + list.height)
             y = bottom + margin - list.height;
-        const left = list.originX + pageX(page) + caret.x * scale;
-        const right = left + caret.width * scale;
+        const right = left + across;
         if (left - margin < x)
             x = Math.max(list.originX, left - margin);
         else if (right + margin > x + list.width)
@@ -1020,12 +1038,16 @@ Item {
     onCursorChanged: follow()
     onFollowCursorChanged: followAgain()
 
+    /// The system a cursor stands in, empty for none.
+    function systemOf(place): string {
+        return place.page === undefined ? "" : place.page + ":" + place.y.toFixed(3);
+    }
     function follow() {
         // The cursor itself, not cursorShown: this runs as the cursor changes,
         // maybe before cursorShown follows it.
         if (!followCursor || cursor.page === undefined || zooming)
             return;
-        const system = cursor.page + ":" + cursor.y.toFixed(3);
+        const system = systemOf(cursor);
         const entered = system !== followedSystem;
         followedSystem = system;
         if (list.moving || (heldByHand && Date.now() - scrolledByHandAt < followPause))
@@ -1990,6 +2012,11 @@ Item {
                                             border.color: gap.hue
                                             border.width: parent.hovered || parent.visualFocus ? 1 : 0
                                         }
+                                        // Never the control of a measure out of sight.
+                                        onVisualFocusChanged: {
+                                            if (visualFocus)
+                                                root.revealItem(this);
+                                        }
                                         Accessible.name: qsTr("Fill %1 in voice %2 with rests")
                                                          .arg(gap.mark.remaining).arg(gap.voice)
                                         ToolTip.visible: hovered
@@ -2444,14 +2471,18 @@ Item {
                                     }
                                 }
                                 // Compact active-voice badge on the caret in polyphonic measures
-                                // or when typing into voices 2 to 4.
+                                // or when typing into voices 2 to 4: past the band's end, never
+                                // on the string next to the cell.
                                 Rectangle {
-                                    readonly property bool placeBelow: caretCell.y < 18
+                                    readonly property real bandTop: Math.min(caret.column.y * caret.scale, caretCell.y)
+                                    readonly property real bandEnd: Math.max((caret.column.y + caret.column.height)
+                                                                             * caret.scale,
+                                                                             caretCell.y + caretCell.height)
 
                                     objectName: "caretVoiceBadge"
                                     visible: caret.showVoiceCue
                                     x: -Math.max(0, (width - caretCell.width) / 2)
-                                    y: placeBelow ? caretCell.y + caretCell.height + 3 : caretCell.y - height - 3
+                                    y: bandTop < height + 3 ? bandEnd + 3 : bandTop - height - 3
                                     width: Math.max(20, voiceBadgeLabel.implicitWidth + 8)
                                     height: 15
                                     radius: 4
@@ -2473,6 +2504,7 @@ Item {
 
                             ScoreBarline {
                                 id: barline
+                                objectName: "scoreBarline"
                                 view: root
                                 gestures: scoreGestures
                                 pageIndex: sheet.index

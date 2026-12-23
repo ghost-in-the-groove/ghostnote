@@ -234,34 +234,48 @@ Item {
         x: history.x + history.width + 18
         y: 4
         width: Math.max(0, root.width - x - 12)
-        spacing: 6
+        spacing: stacked ? 4 : 6
         Accessible.role: Accessible.StaticText
         Accessible.name: qsTr("Loudness and peaks out")
 
-        Repeater {
-            model: [
-                { "name": qsTr("Momentary"),
-                  "value": root.written(numbers.momentary, qsTr("LUFS")), "warn": false },
-                { "name": qsTr("Integrated"),
-                  "value": root.written(numbers.integrated, qsTr("LUFS")), "warn": false },
-                { "name": qsTr("True peak"),
-                  "value": root.written(numbers.truePeak, qsTr("dBTP")),
-                  "warn": root.overCeiling },
-                { "name": qsTr("Ceiling"),
-                  "value": root.editor.formatValue(1, lim.ceiling), "warn": false },
-                { "name": qsTr("Reduction"),
-                  "value": qsTr("%1 dB").arg((-history.reductionNow).toFixed(1)), "warn": false }
-            ]
+        /// Each value goes under its name where the longest does not leave room
+        /// for one beside it. The ceiling is left to its handle there.
+        readonly property bool stacked: names.some(name =>
+            letters.advanceWidth(name) + 8 + letters.advanceWidth(root.written(-88.8, qsTr("LUFS"))) > width)
+        readonly property var names: [qsTr("Momentary"), qsTr("Integrated"), qsTr("True peak"),
+            qsTr("Ceiling"), qsTr("Reduction")]
+        readonly property var values: [root.written(numbers.momentary, qsTr("LUFS")),
+            root.written(numbers.integrated, qsTr("LUFS")),
+            root.written(numbers.truePeak, qsTr("dBTP")),
+            root.editor.formatValue(1, lim.ceiling),
+            qsTr("%1 dB").arg((-history.reductionNow).toFixed(1))]
 
-            delegate: Row {
-                required property var modelData
+        FontMetrics {
+            id: letters
+
+            font.pixelSize: Theme.fontCaption
+        }
+
+        Repeater {
+            model: readouts.names.length
+
+            delegate: Item {
+                id: line
+
+                required property int index
+                readonly property string name: readouts.names[index]
+                readonly property string value: readouts.values[index]
+                readonly property bool warns: index === 2 && root.overCeiling
 
                 width: readouts.width
-                spacing: 8
+                height: reading.y + reading.height
+                visible: !readouts.stacked || index !== 3
 
                 Text {
-                    width: Math.min(78, parent.width * 0.4)
-                    text: parent.modelData.name
+                    id: label
+
+                    width: Math.min(implicitWidth, line.width)
+                    text: line.name
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: Theme.fontCaption
@@ -269,16 +283,17 @@ Item {
                     Accessible.ignored: true
                 }
                 Text {
-                    width: parent.width - parent.spacing - Math.min(78, parent.width * 0.4)
-                    horizontalAlignment: Text.AlignRight
-                    text: parent.modelData.value
+                    id: reading
+
+                    y: readouts.stacked ? label.height : 0
+                    width: line.width
+                    horizontalAlignment: readouts.stacked ? Text.AlignLeft : Text.AlignRight
+                    text: line.value
                     textFormat: Text.PlainText
-                    elide: Text.ElideRight
                     font.pixelSize: Theme.fontCaption
-                    font.weight: parent.modelData.warn ? Font.DemiBold : Font.Normal
-                    color: parent.modelData.warn ? Theme.warning : Theme.ink
-                    Accessible.name: qsTr("%1, %2").arg(parent.modelData.name)
-                        .arg(parent.modelData.value)
+                    font.weight: line.warns ? Font.DemiBold : Font.Normal
+                    color: line.warns ? Theme.warning : Theme.ink
+                    Accessible.name: qsTr("%1, %2").arg(line.name).arg(line.value)
                 }
             }
         }

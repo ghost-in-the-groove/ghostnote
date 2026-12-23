@@ -346,9 +346,10 @@ TEST_CASE("SongTemplateDialog lists built-in and personal templates, shows issue
     CHECK(hasVisibleLabelContaining(
         fx.dialogContent, QStringLiteral("Some personal template files could not be loaded:")));
     CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("future.ghosttemplate")));
-    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("unsupported-version")));
+    CHECK(hasVisibleLabelContaining(fx.dialogContent,
+                                    QStringLiteral("a newer version of Ghostnote")));
     CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("broken.ghosttemplate")));
-    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("damaged-data")));
+    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("the file is damaged")));
 
     // Built-in (11) + personal (1) templates are all listed.
     REQUIRE(fx.chooser.templates().size() == 12);

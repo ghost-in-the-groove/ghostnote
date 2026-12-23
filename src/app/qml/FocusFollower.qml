@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Keeps what has the keyboard in view (ADR-0235). Carried by the scroll bar
-// (`Scroll`) of a Flickable, a list or a grid, it scrolls the least that shows whole the item of its content
-// that takes the focus. Only a change of focus moves it: never the wheel or a
-// flick, nor a click, which would move what is under the hand.
+// (`Scroll`) of a Flickable, a list or a grid, it scrolls the least that shows
+// whole the item of its content that takes the focus. Only a change of focus
+// moves it: never the wheel or a flick, nor a press, which would move what is
+// under the hand and the value it drags.
 import QtQuick
 import Ghostnote.App
 
@@ -44,7 +45,8 @@ QtObject {
             // A picker hands the keyboard back to where it was, which the
             // player may have scrolled away from.
             const reason = item["focusReason"];
-            if (reason !== Qt.PopupFocusReason && reason !== Qt.MouseFocusReason)
+            if (reason !== Qt.PopupFocusReason && reason !== Qt.MouseFocusReason
+                    && !TabOrder.pressing())
                 root.show(item);
         }
         root.order();

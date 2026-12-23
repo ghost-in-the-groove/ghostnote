@@ -355,7 +355,7 @@ once, as the value under a pressed slider, sets its delay to 0.
 | `PaletteCard`, `PaletteSign`, `PalettePicture` | A symbol the caret's note can take: its card or row, its sign alone, and two or three notes that wear it, drawn as the score draws them. Lit while the note has it, dimmed when it cannot go there. |
 | `PaletteLit` | What is under a small button of that panel: washed and outlined in the accent while it is on. |
 | `Elevation` | The shadow under what floats. |
-| `Scroll` | The scroll bar of a list or a panel that can be cut by its edge: it shows whenever there is more. It also scrolls to what takes the keyboard, so every view that Tab goes into has one; `follows: false` for a list with a cursor of its own. |
+| `Scroll` | The scroll bar of a list or a panel that can be cut by its edge: it shows whenever there is more. It also scrolls to what takes the keyboard, though never to what is pressed, so every view that Tab goes into has one; `follows: false` for a list with a cursor of its own. |
 | `HeldDrag` | In every control dragged by hand: while it is held, Escape gives the drag back and an undo lets go of it first. |
 
 The controls that hold a value are built on Qt Quick's templates

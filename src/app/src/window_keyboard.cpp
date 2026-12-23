@@ -274,12 +274,36 @@ void WindowKeyboard::settle() {
     if (canHave(now_)) {
         return;
     }
+    if (popup >= 0) {
+        passOnIn(popup);
+        return;
+    }
     for (QQuickItem* item : {last_.data(), rest_.data(), home_.data()}) {
         if (canHave(item)) {
             item->forceActiveFocus(Qt::OtherFocusReason);
             return;
         }
     }
+}
+
+void WindowKeyboard::passOnIn(int least) {
+    const QPointer<QQuickItem> gone = now_;
+    // With its ring, when what went showed one.
+    const Qt::FocusReason reason =
+        gone->property("visualFocus").toBool() ? Qt::TabFocusReason : Qt::OtherFocusReason;
+    // The one before first: the one after may be another row's.
+    for (const bool forward : {false, true}) {
+        QQuickItem* next = gone->nextItemInFocusChain(forward);
+        if (next != gone && canHave(next) && openAt(popupOf(next)) >= least) {
+            next->forceActiveFocus(reason);
+            return;
+        }
+    }
+    // No other there takes keys: the popup itself, for its Escape. It would
+    // give them back to the one that went while that one is its focus.
+    QQuickItem* popup = popupOf(gone);
+    gone->setFocus(false);
+    popup->forceActiveFocus(Qt::PopupFocusReason);
 }
 
 bool WindowKeyboard::canHave(const QQuickItem* item) const {

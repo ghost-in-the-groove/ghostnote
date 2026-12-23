@@ -2,9 +2,9 @@
 // What the window keeps of a song beside it, for as long as the song is open,
 // never in the song or its file: of its effects, the preset chosen into each
 // and the other setting of A/B (ADR-0413, section 6); of its mixing console,
-// the effect copied, the solos cleared and the inserts that stood off when a
-// chain was switched off as a whole. It goes with its document, so showing
-// another song and coming back finds it as it was. What it keeps of a track
+// the effect copied, the solos cleared, the inserts that stood off when a
+// chain was switched off as a whole and how the console was left showing it. It goes with its
+// document, so showing another song and coming back finds it as it was. What it keeps of a track
 // goes by the track's number (ScoreDocument::trackNumbers()), not by its place
 // in the song, so that it stays the track's when tracks before it come and go.
 #pragma once
@@ -37,6 +37,18 @@ struct KeptEffect {
     std::vector<double> other; // the setting not shown; empty until the first switch
 };
 
+/// How the mixing console was left showing a song: its tracks by number.
+struct KeptConsole {
+    bool automating = false;
+    int mode = 0;
+    std::int64_t channel = 0;           // whose chain it showed, a bus by its negative number
+    std::vector<std::uint64_t> order{}; // empty as in the score
+    std::vector<std::uint64_t> hidden{};
+    std::vector<std::uint64_t> linked{};
+    std::vector<std::uint64_t> sides{};         // those with their side rack open
+    std::map<std::uint64_t, int> sideEffects{}; // the effect shown in each rack
+};
+
 class SongMemory : public QObject {
     Q_OBJECT
 
@@ -54,6 +66,7 @@ public:
     std::map<std::int64_t, std::vector<core::EffectId>> offInserts;
     std::optional<core::Effect> copiedEffect;
     std::vector<std::uint64_t> recalledSolos; ///< by track number
+    std::optional<KeptConsole> console;       ///< none until something was changed in it
 
 private:
     using QObject::QObject;

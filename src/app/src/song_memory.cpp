@@ -14,6 +14,7 @@ SongMemory& SongMemory::of(ScoreDocument& document) {
         memory->offInserts.clear();
         memory->copiedEffect.reset();
         memory->recalledSolos.clear();
+        memory->console.reset();
     }
     memory->song_ = document.documentNumber();
     return *memory;

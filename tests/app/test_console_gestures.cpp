@@ -104,6 +104,18 @@ struct Desk {
         panel.reset(stand.create());
         REQUIRE(panel != nullptr);
 
+        open();
+        REQUIRE(settle([this] {
+            const QQuickItem* fader = shownItem(console, QStringLiteral("consoleVolume0"));
+            const QQuickItem* pan = shownItem(console, QStringLiteral("consolePan0"));
+            return fader != nullptr && fader->height() > 100 && pan != nullptr && pan->width() > 20;
+        }));
+    }
+
+    /// Makes the console, again when it was there: as the lower panel does
+    /// each time its Effects tab is chosen.
+    void open() {
+        made.reset();
         QQmlComponent component(&engine);
         component.loadFromModule("Ghostnote.App", "EffectsConsole");
         INFO(component.errorString().toStdString());
@@ -121,11 +133,7 @@ struct Desk {
         window.show();
         window.requestActivate();
         REQUIRE(settle([this] { return QGuiApplication::focusWindow() == &window; }));
-        REQUIRE(settle([this] {
-            const QQuickItem* fader = shownItem(console, QStringLiteral("consoleVolume0"));
-            const QQuickItem* pan = shownItem(console, QStringLiteral("consolePan0"));
-            return fader != nullptr && fader->height() > 100 && pan != nullptr && pan->width() > 20;
-        }));
+        QCoreApplication::processEvents();
     }
 
     [[nodiscard]] QQuickItem* item(const char* name) const {
@@ -394,4 +402,68 @@ TEST_CASE("console: a double click on the number selects all of it", "[app][effe
     desk.doubleClick(within(field->parentItem(), 0.5, 0.5));
     REQUIRE(field->isVisible());
     CHECK(field->property("selectedText").toString() == field->property("text").toString());
+}
+
+TEST_CASE("Console gestures: how it was left stays with the song and its tracks",
+          "[app][effects]") {
+    Desk desk("band.gp");
+    REQUIRE(desk.score.trackNames().size() >= 4);
+    const auto list = [&desk](const char* name) {
+        QList<int> tracks;
+        // Chosen in the console, or given back by its memory.
+        QVariant kept = desk.console->property(name);
+        if (kept.metaType() == QMetaType::fromType<QJSValue>()) {
+            kept = kept.value<QJSValue>().toVariant();
+        }
+        const QVariantList each = kept.toList();
+        for (const QVariant& track : each) {
+            tracks.append(track.toInt());
+        }
+        return tracks;
+    };
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "toggleSide", Q_ARG(int, 2)));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "moveChannel", Q_ARG(int, -1)));
+    desk.console->setProperty("automating", true);
+    const QList<int> order = list("order");
+    REQUIRE(order.first(3) == QList<int>{0, 2, 1});
+    REQUIRE(list("sideTracks") == QList<int>{2});
+
+    desk.open();
+    CHECK(desk.console->property("automating").toBool());
+    CHECK(list("sideTracks") == QList<int>{2});
+    REQUIRE(list("order") == order);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "toggleSide", Q_ARG(int, 1)));
+    CHECK(list("sideTracks") == QList<int>{2, 1});
+
+    // An effect asked for from elsewhere opens, though the chain showed before.
+    REQUIRE(desk.chain.add(QStringLiteral("eq")));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.chain.setProperty("openId", desk.chain.property("currentId"));
+    desk.open();
+    CHECK(desk.console->property("mode").toInt() != 1);
+    CHECK(desk.chain.property("open").toInt() >= 0);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.open();
+    CHECK(desk.console->property("mode").toInt() == 1);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 0)));
+    desk.score.undo();
+
+    // The racks are the tracks', wherever the tracks are.
+    desk.score.removeTrack(0);
+    REQUIRE(settle([&] { return desk.score.trackNames().size() == order.size() - 1; }));
+    CHECK(list("sideTracks") == QList<int>{1, 0});
+    CHECK(list("order") == QList<int>{1, 0, 2});
+    desk.score.undo();
+    REQUIRE(settle([&] { return desk.score.trackNames().size() == order.size(); }));
+    CHECK(list("sideTracks") == QList<int>{2, 1});
+    CHECK(list("order") == order);
+
+    // Another song has its own.
+    ghostnote::app::testing::SongToEdit other("band.gp");
+    desk.chain.setDocument(&other.score);
+    CHECK(list("sideTracks").isEmpty());
+    CHECK_FALSE(desk.console->property("automating").toBool());
+    desk.chain.setDocument(&desk.score);
+    CHECK(list("sideTracks") == QList<int>{2, 1});
+    CHECK(desk.console->property("automating").toBool());
 }

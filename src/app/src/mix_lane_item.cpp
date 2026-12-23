@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -160,7 +161,8 @@ bool MixLaneView::applyCapture(bool clear) {
     }
     const auto& of = song.track(t);
     // Keep the last visit to a repeated beat. Other parameters and beats
-    // outside this gesture stay intact.
+    // outside this gesture stay intact; the beats it played through keep
+    // nothing of the parameter from before.
     const bool glide = target->mix.has_value() || target->spec.glides();
     const auto write = [&](auto& changes, auto parameter, auto before) {
         using Change = typename std::remove_reference_t<decltype(changes)>::value_type;
@@ -170,7 +172,28 @@ bool MixLaneView::applyCapture(bool clear) {
             });
             return;
         }
+        const MixLanePlace* from = nullptr;
         for (const auto& sample : samples) {
+            // From the sample before to this one the song played on, unless a
+            // repeat or a jump lies between them.
+            if (from != nullptr && sample.place.measure <= from->measure + 1) {
+                const auto first = std::ranges::partition_point(changes, [&](const Change& change) {
+                    return std::tie(change.measure, change.offset) <=
+                           std::tie(from->measure, from->offset);
+                });
+                const auto last = std::ranges::partition_point(changes, [&](const Change& change) {
+                    return std::tie(change.measure, change.offset) <
+                           std::tie(sample.place.measure, sample.place.offset);
+                });
+                if (first < last) {
+                    changes.erase(std::remove_if(first, last,
+                                                 [parameter](const Change& change) {
+                                                     return change.parameter == parameter;
+                                                 }),
+                                  last);
+                }
+            }
+            from = &sample.place;
             const Change point{.measure = sample.place.measure,
                                .offset = sample.place.offset,
                                .parameter = parameter,
@@ -725,10 +748,14 @@ void MixLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeo
 
 void MixLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
     LaneItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged && !value.boolValue) {
-        hovering_ = false;
-        hoveredIndex_.reset();
-        cancelDrag();
+    if (change == ItemVisibleHasChanged) {
+        if (value.boolValue) {
+            update(); // what changed while it was hidden is not painted yet
+        } else {
+            hovering_ = false;
+            hoveredIndex_.reset();
+            cancelDrag();
+        }
     }
 }
 

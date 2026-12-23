@@ -4,6 +4,7 @@
 #include <ghostnote/core/well_formed.hpp>
 
 #include "fret_placement.hpp"
+#include "lost_ties.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -27,6 +28,17 @@ bool hasFrets(const Measure& measure) {
                    });
         });
     });
+}
+
+/// Whether a voice of the copied staff starts with a note tied to one before.
+bool startsTied(const ClipStaff& staff) {
+    return !staff.measures.empty() &&
+           std::ranges::any_of(staff.measures.front().get().voices, [](const Voice& voice) {
+               return !voice.beats.empty() &&
+                      std::ranges::any_of(voice.beats.front().notes, [](const Note& note) {
+                          return note.effects.tiedFromPrevious;
+                      });
+           });
 }
 
 } // namespace
@@ -172,7 +184,20 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
             }
         }
     }
-    return std::make_unique<CommandGroup>(std::string(edit_names::kPaste), std::move(commands));
+    // What the first notes pasted were tied to stays behind, and so does what
+    // the notes after them were.
+    std::vector<detail::Seam> seams;
+    for (std::size_t i = 0; i < clip.tracks.size(); ++i) {
+        if (std::ranges::any_of(clip.tracks[i].staves, startsTied)) {
+            seams.push_back({.after = {.measure = at}, .track = track + i});
+        }
+    }
+    seams.push_back(
+        {.after = {.measure = at + count},
+         .before = detail::Seam::Place{.measure = mode == PasteMode::Insert ? at : at + count}});
+    return detail::strikeLostTies(
+        song, std::make_unique<CommandGroup>(std::string(edit_names::kPaste), std::move(commands)),
+        std::move(seams));
 }
 
 } // namespace ghostnote::core

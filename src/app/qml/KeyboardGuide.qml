@@ -51,6 +51,17 @@ AppDialog {
     ColumnLayout {
         width: root.availableWidth
         spacing: 10
+        // What the field and the button leave: the lines are read from here.
+        Keys.onPressed: event => {
+            const page = list.height - 40;
+            const by = { [Qt.Key_Up]: -56, [Qt.Key_Down]: 56, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page,
+                         [Qt.Key_Home]: -list.contentHeight, [Qt.Key_End]: list.contentHeight }[event.key];
+            if (by === undefined || event.modifiers & ~Qt.KeypadModifier)
+                return;
+            event.accepted = true;
+            list.contentY = Math.max(list.originY, Math.min(list.contentY + by, list.originY
+                                                            + Math.max(0, list.contentHeight - list.height)));
+        }
 
         RowLayout {
             Layout.fillWidth: true

@@ -10,6 +10,7 @@
 
 #include "beat_parts.hpp"
 #include "held_bytes.hpp"
+#include "lost_ties.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1051,7 +1052,9 @@ std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at, std::s
             std::format("a song holds at most {} measures, {} over all its staves",
                         kMaxFileMeasures, kMaxSongMeasureSlots));
     }
-    return std::make_unique<InsertMeasures>(at, count);
+    return detail::strikeLostTies(
+        song, std::make_unique<InsertMeasures>(at, count),
+        {{.after = {.measure = at + count}, .before = detail::Seam::Place{.measure = at}}});
 }
 
 std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::size_t count) {
@@ -1061,7 +1064,9 @@ std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::s
     if (count == 0) {
         return nullptr;
     }
-    return std::make_unique<RemoveMeasures>(at, count);
+    return detail::strikeLostTies(
+        song, std::make_unique<RemoveMeasures>(at, count),
+        {{.after = {.measure = at}, .before = detail::Seam::Place{.measure = at + count}}});
 }
 
 std::unique_ptr<Command> insertTrack(const Song& song, std::size_t at, Track track) {

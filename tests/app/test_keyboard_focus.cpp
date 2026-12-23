@@ -158,6 +158,15 @@ TEST_CASE("Keyboard: a dialog opened from the command palette has it, and Escape
     CHECK(hasKeyboard(guide));
     CHECK_FALSE(app.view->hasActiveFocus());
 
+    // Its lines are read with the keys.
+    const auto* lines = app.window->findChild<QQuickItem*>(QStringLiteral("keyboardGuideList"));
+    REQUIRE(lines != nullptr);
+    const double top = lines->property("contentY").toReal();
+    type(app.window, Qt::Key_PageDown);
+    CHECK(lines->property("contentY").toReal() > top + 0.5 * lines->height());
+    type(app.window, Qt::Key_PageUp);
+    CHECK(lines->property("contentY").toReal() == top);
+
     type(app.window, Qt::Key_7, Qt::NoModifier, QStringLiteral("7"));
     CHECK(app.score->undoName() == undo);
     type(app.window, Qt::Key_Escape);
@@ -483,6 +492,15 @@ struct SmallWindow {
                 Sheet { objectName: "note"; y: 120; width: 100; height: 60; focus: true }
                 AppDialog { objectName: "dialog"; title: "Dialog"; standardButtons: Dialog.Close }
                 AppMenu { objectName: "menu"; Action { text: "One" } }
+                component Steps: Row {
+                    id: steps
+                    required property string prefix
+                    TextButton { objectName: steps.prefix + "Stay"; text: "Stay" }
+                    TextButton { objectName: steps.prefix + "Go"; text: "Go"; onClicked: visible = false }
+                    TextButton { objectName: steps.prefix + "Next"; text: "Next" }
+                }
+                AppDialog { objectName: "asking"; title: "Asking"; Steps { prefix: "asking" } }
+                Sheet { objectName: "telling"; focus: true; Steps { prefix: "telling" } }
                 WindowKeyboard {
                     objectName: "keyboard"
                     overlay: window.Overlay.overlay
@@ -603,6 +621,66 @@ TEST_CASE("Keyboard: a modal dialog keeps it from what is under it", "[app][keyb
     tiny.home->forceActiveFocus();
     CHECK(settle([&] { return hasKeyboard(dialog); }));
     CHECK_FALSE(tiny.home->hasActiveFocus());
+}
+
+TEST_CASE("Keyboard: a dialog and a card keep it when the button pressed in them goes",
+          "[app][keyboard]") {
+    for (const char* name : {"asking", "telling"}) {
+        INFO(name);
+        const SmallWindow tiny;
+        tiny.home->forceActiveFocus();
+        const QObject* popup = tiny.open(name);
+        const auto button = [&](const char* which) {
+            auto* found = tiny.window->findChild<QQuickItem*>(QString::fromLatin1(name) +
+                                                              QString::fromLatin1(which));
+            REQUIRE(found != nullptr);
+            return found;
+        };
+        button("Go")->forceActiveFocus(Qt::TabFocusReason);
+        type(tiny.window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+        REQUIRE_FALSE(button("Go")->isVisible());
+        CHECK(settle([&] { return button("Stay")->hasActiveFocus(); }));
+        CHECK(button("Stay")->property("visualFocus").toBool());
+
+        // With the one before it gone too, the one after has it; with none
+        // left, the popup itself, which Escape closes.
+        button("Stay")->setVisible(false);
+        CHECK(settle([&] { return button("Next")->hasActiveFocus(); }));
+        button("Next")->setVisible(false);
+        letPopupsFinish();
+        INFO("the keyboard is with " << holderIn(tiny.window));
+        CHECK(hasKeyboard(popup));
+        CHECK_FALSE(button("Next")->hasActiveFocus());
+        type(tiny.window, Qt::Key_Escape);
+        CHECK(settle([&] { return !shown(popup); }));
+        CHECK(settle([&] { return tiny.home->hasActiveFocus(); }));
+    }
+}
+
+TEST_CASE("Keyboard: Tab from the score shows the control of the page it reaches",
+          "[app][keyboard]") {
+    const App app;
+    app.score->setMeasureCount(400);
+    type(app.window, Qt::Key_5, Qt::NoModifier, QStringLiteral("5"));
+    REQUIRE(QMetaObject::invokeMethod(app.view, "setZoom", Q_ARG(double, 1.2)));
+    auto* pages = app.view->findChild<QQuickItem*>(QStringLiteral("pages"));
+    REQUIRE(pages != nullptr);
+    REQUIRE(settle([&] {
+        return !app.score->busy() && !app.view->property("settling").toBool() &&
+               pages->property("contentHeight").toReal() > 2.0 * pages->height();
+    }));
+    pages->setProperty("contentY", 0.7 * pages->height());
+    letPopupsFinish();
+    app.view->forceActiveFocus();
+    type(app.window, Qt::Key_Tab);
+    const QQuickItem* reached = app.window->activeFocusItem();
+    INFO("the keyboard is with " << holderIn(app.window));
+    REQUIRE(reached != nullptr);
+    REQUIRE(reached->objectName() == QStringLiteral("fillVoiceGap"));
+    CHECK(settle([&] {
+        const double top = reached->mapToItem(app.view, QPointF()).y();
+        return top >= 0.0 && top + reached->height() <= app.view->height();
+    }));
 }
 
 TEST_CASE("Keyboard: a panel keeps it when what had it there goes", "[app][keyboard]") {
@@ -824,6 +902,60 @@ TEST_CASE("Keyboard: a list that opens under a still pointer goes on from the ch
     pointAt(middle + QPointF(0, 40));
     pointAt(middle + QPointF(0, 42));
     CHECK(highlighted() > 3);
+}
+
+TEST_CASE("Keyboard: a view scrolls to what Tab reaches, and not to what is pressed",
+          "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            width: 300
+            height: 200
+            visible: true
+            Flickable {
+                objectName: "view"
+                anchors.fill: parent
+                contentHeight: 600
+                ScrollBar.vertical: Scroll {}
+                Item { objectName: "top"; width: 20; height: 20 }
+                Rectangle {
+                    objectName: "handle"
+                    y: 180; width: 100; height: 60
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: parent.forceActiveFocus(Qt.MouseFocusReason)
+                    }
+                }
+            }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    const auto item = [window](const char* name) {
+        auto* found = window->findChild<QQuickItem*>(QString::fromLatin1(name));
+        REQUIRE(found != nullptr);
+        return found;
+    };
+    const QQuickItem* view = item("view");
+    item("top")->forceActiveFocus(Qt::TabFocusReason);
+
+    // The handle is cut by the edge: it stays where the pointer is.
+    pressAt(window, QPointF(50, 190));
+    REQUIRE(item("handle")->hasActiveFocus());
+    CHECK(view->property("contentY").toReal() == 0.0);
+
+    item("top")->forceActiveFocus(Qt::BacktabFocusReason);
+    item("handle")->forceActiveFocus(Qt::TabFocusReason);
+    CHECK(view->property("contentY").toReal() >= 40.0);
 }
 
 TEST_CASE("Keyboard: a panel's own window takes it from what is hidden", "[app][keyboard]") {

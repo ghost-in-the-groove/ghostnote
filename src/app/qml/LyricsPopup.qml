@@ -59,7 +59,7 @@ Sheet {
 
     width: 420
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     onVerseChanged: load()
     onAboutToShow: {

@@ -1078,6 +1078,30 @@ TEST_CASE("transport: an edit keeps playback's place and the loop, and a new son
     CHECK_FALSE(audio.loopMarked());
 }
 
+TEST_CASE("transport: stopped in a measure an undo takes away, it waits at the last one") {
+    Paused paused("new");
+    ScoreDocument& score = paused.song.score;
+    AudioController& audio = paused.audio;
+    const auto measures = [&score] {
+        return score.sequence()->measures();
+    };
+    const double end = score.duration();
+    score.insertMeasure(true);
+    REQUIRE(paused.song.laidOut());
+    REQUIRE(score.duration() > end);
+    audio.seek(measures().back().start);
+    REQUIRE(audio.position() == Catch::Approx(end));
+    score.undo();
+    REQUIRE(paused.song.laidOut());
+    CHECK(audio.position() == Catch::Approx(measures().back().start));
+
+    // Left at the end, it stays there.
+    audio.seek(score.duration());
+    score.addTrack(QStringLiteral("electric-bass"));
+    REQUIRE(paused.song.laidOut());
+    CHECK(audio.position() == Catch::Approx(score.duration()));
+}
+
 // ADR-0160: while playback is stopped the caret marks where it starts, also in
 // a song shown again after another.
 TEST_CASE("transport: a song shown again plays from its caret") {

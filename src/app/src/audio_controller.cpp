@@ -479,6 +479,23 @@ ghostnote::audio::MeasuredRig AudioController::rigCosts(std::size_t track,
 // effects (takeEffects()); otherwise it plays the new sequence from where it
 // is, playing or paused as it was. Only another song moves it, to its caret
 // (loadSong()).
+namespace {
+
+// Where playback stopped at `seconds` of `from` waits in `to`: the same place,
+// as carriedPosition(), but not at the end when it was in a measure an edit took
+// away. Play would start the song over from there; it starts at the last measure
+// there is.
+double stoppedPosition(const ghostnote::audio::Sequence& from, double seconds,
+                       const ghostnote::audio::Sequence& to) {
+    const double carried = ghostnote::audio::carriedPosition(from, seconds, to);
+    if (seconds < from.duration() && carried >= to.duration() && !to.measures().empty()) {
+        return to.measures().back().start;
+    }
+    return carried;
+}
+
+} // namespace
+
 void AudioController::songEdited() {
     followTimings();
     if (!document_ || !document_->song() || !document_->sequence()) {
@@ -496,9 +513,8 @@ void AudioController::songEdited() {
         // song, at the same place in the music when only the timing changed,
         // and inside the song.
         const auto& sequence = document_->sequence();
-        const double position =
-            placed_ ? ghostnote::audio::carriedPosition(*placed_, position_, *sequence)
-                    : std::clamp(position_, 0.0, document_->duration());
+        const double position = placed_ ? stoppedPosition(*placed_, position_, *sequence)
+                                        : std::clamp(position_, 0.0, document_->duration());
         if (placed_) {
             carryLoop(*placed_, *sequence);
         }
@@ -843,8 +859,10 @@ void AudioController::publishSequence(
     // document's song yet starts where the transport was put meanwhile.
     const double before = loaded_ ? player_->position() : position_;
     const auto& from = loaded_ ? loaded_ : placed_;
-    const double after =
-        from ? ghostnote::audio::carriedPosition(*from, before, *sequence) : before;
+    const double after = !from ? before
+                         : player_->isPlaying()
+                             ? ghostnote::audio::carriedPosition(*from, before, *sequence)
+                             : stoppedPosition(*from, before, *sequence);
     if (!player_->publish(std::move(prepared))) {
         return; // prepared for the player before a device rate change
     }

@@ -50,6 +50,7 @@ Rectangle {
     /// The measure playback stands in, from 1; the caret's before the song
     /// has a sequence to play.
     readonly property int playingMeasure: {
+        const revision = sequenceRevision;
         const played = hasScore ? document.measureAt(playback.position) : -1;
         return played >= 0 ? played + 1 : Math.max(1, document.caretMeasure + 1);
     }

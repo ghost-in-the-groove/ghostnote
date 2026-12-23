@@ -877,6 +877,9 @@ TEST_CASE("Entry: swapVoices, moveVoice and clearVoice edit one measure and undo
     CHECK(doc.song().track(0).staff(0).measure(0).voices[0] == origV1);
     CHECK(doc.song().track(0).staff(0).measure(0).voices[1] == origV2);
 
+    // A voice with notes of its own is not written over.
+    CHECK(moveVoice(doc.song(), at(0, 0), 0, 1).refused == Refusal::VoiceTaken);
+
     // Move voice 2 -> voice 3 follows caret when caret is on voice 2.
     CHECK(moveVoice(doc.song(), at(0, 0), 2, 0).command == nullptr);
     const Caret movedCaret = run(doc, moveVoice(doc.song(), v2, 1, 2));

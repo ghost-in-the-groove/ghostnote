@@ -77,7 +77,7 @@ Sheet {
 
     width: 336
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     Connections {
         target: root.document

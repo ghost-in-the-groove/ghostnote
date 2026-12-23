@@ -547,7 +547,8 @@ struct EffectRun {
 
 /// Moves all beats from `fromVoice` into `toVoice` (0-based) in the caret's
 /// measure and clears `fromVoice`, moving the caret to `toVoice` if it was on
-/// `fromVoice`. No-op when `fromVoice` is empty or equal to `toVoice`. Throws
+/// `fromVoice`. No-op when `fromVoice` is empty or equal to `toVoice`. Refused
+/// when `toVoice` has notes there (VoiceTaken), which swapVoices() keeps. Throws
 /// std::out_of_range on invalid voice.
 [[nodiscard]] Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice,
                               std::size_t toVoice);

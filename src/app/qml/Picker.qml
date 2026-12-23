@@ -179,7 +179,13 @@ ComboBox {
             acceptedButtons: Qt.RightButton
             onTapped: root.editIcon(option.index)
         }
-        HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        HoverHandler {
+            cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onPointChanged: {
+                if (hovered)
+                    choices.pointerAt(point.scenePosition);
+            }
+        }
 
         required property int index
 
@@ -190,6 +196,7 @@ ComboBox {
         topPadding: 0
         bottomPadding: 0
         highlighted: root.highlightedIndex === index
+        hoverEnabled: choices.pointed
 
         contentItem: Item {
             readonly property string itemIcon: root.iconPath(option.index)
@@ -254,12 +261,28 @@ ComboBox {
     }
 
     popup: Popup {
+        id: choices
+
+        /// The pointer has moved over the open list. A long list opens under
+        /// it, and the choice that comes to be there is not one pointed at.
+        property bool pointed: false
+        property var stillAt: null
+
+        function pointerAt(place: point) {
+            if (stillAt === null)
+                stillAt = place;
+            else if (place.x !== stillAt.x || place.y !== stillAt.y)
+                pointed = true;
+        }
+
         y: root.height + 4
         property real menuWidth: root.width
         width: Math.max(root.width, menuWidth)
         // Measure once when opening. Sizing a compact choice must not truncate
         // another entry or add work to every closed picker in a large song.
         onAboutToShow: {
+            pointed = false;
+            stillAt = null;
             root.takeKeyboard();
             let longest = 0;
             for (let i = 0; i < root.count; ++i)

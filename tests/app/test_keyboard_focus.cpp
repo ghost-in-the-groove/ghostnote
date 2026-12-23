@@ -519,14 +519,17 @@ struct SmallWindow {
     }
 };
 
-void press(QWindow* window, const QQuickItem* item) {
-    const QPointF at = item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0));
+void pressAt(QWindow* window, const QPointF& at) {
     const QPointF global = window->mapToGlobal(at);
     qt_handleMouseEvent(window, at, global, Qt::LeftButton, Qt::LeftButton,
                         QEvent::MouseButtonPress, Qt::NoModifier, 0);
     qt_handleMouseEvent(window, at, global, Qt::NoButton, Qt::LeftButton,
                         QEvent::MouseButtonRelease, Qt::NoModifier, 0);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+}
+
+void press(QWindow* window, const QQuickItem* item) {
+    pressAt(window, item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0)));
 }
 
 } // namespace
@@ -657,6 +660,73 @@ TEST_CASE("Keyboard: the score's cards leave it with a field gone to as they clo
     REQUIRE(settle([&] { return hasKeyboard(card); }));
     type(app.window, Qt::Key_Escape);
     CHECK(settle([&] { return app.view->hasActiveFocus(); }));
+}
+
+TEST_CASE("Keyboard: a click on the score closes a card of the caret", "[app][keyboard]") {
+    const App app;
+    REQUIRE(QMetaObject::invokeMethod(app.view, "openMeasurePopupAtCaret"));
+    const QObject* card = app.named(QStringLiteral("measurePopup"));
+    REQUIRE(card != nullptr);
+    REQUIRE(settle([&] { return card->property("opened").toBool() && hasKeyboard(card); }));
+
+    // Beside it: the view is far wider than the card.
+    const double left = card->property("x").toDouble();
+    const double right = left + card->property("width").toDouble();
+    const double x = left > app.view->width() - right ? left / 2 : (right + app.view->width()) / 2;
+    pressAt(app.window, app.view->mapToScene(QPointF(x, app.view->height() / 2)));
+    letPopupsFinish();
+    INFO("the keyboard is with " << holderIn(app.window));
+    CHECK_FALSE(shown(card));
+    CHECK(app.view->hasActiveFocus());
+}
+
+TEST_CASE("Keyboard: a list that opens under a still pointer goes on from the choice it has",
+          "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            width: 300
+            height: 400
+            visible: true
+            Picker { objectName: "beats"; x: 40; y: 180; model: 32; currentIndex: 3 }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    auto* picker = window->findChild<QQuickItem*>(QStringLiteral("beats"));
+    REQUIRE(picker != nullptr);
+    const auto pointAt = [window](const QPointF& at) {
+        qt_handleMouseEvent(window, at, window->mapToGlobal(at), Qt::NoButton, Qt::NoButton,
+                            QEvent::MouseMove, Qt::NoModifier, 0);
+        letPopupsFinish();
+    };
+    const QPointF middle =
+        picker->mapToScene(QPointF(picker->width() / 2.0, picker->height() / 2.0));
+    const auto highlighted = [picker] {
+        return picker->property("highlightedIndex").toInt();
+    };
+
+    pointAt(middle);
+    press(window, picker);
+    letPopupsFinish();
+    REQUIRE(picker->property("popup").value<QObject*>()->property("opened").toBool());
+    pointAt(middle);
+    CHECK(highlighted() == 3);
+    type(window, Qt::Key_Up);
+    CHECK(highlighted() == 2);
+
+    pointAt(middle + QPointF(0, 40));
+    pointAt(middle + QPointF(0, 42));
+    CHECK(highlighted() > 3);
 }
 
 TEST_CASE("Keyboard: a panel's own window takes it from what is hidden", "[app][keyboard]") {

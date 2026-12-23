@@ -21495,6 +21495,10 @@
         <translation>La nota entera debe caber en la canción y fuera de una repetición de compás.</translation>
     </message>
     <message>
+        <source>That voice has notes of its own in this measure. Swap the two voices, or clear it first.</source>
+        <translation>Esa voz ya tiene notas en este compás. Intercambia las dos voces o vacíala antes.</translation>
+    </message>
+    <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
     </message>

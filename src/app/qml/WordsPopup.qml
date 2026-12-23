@@ -44,7 +44,7 @@ Sheet {
     // ScoreView keeps an eight-pixel margin above and below the card.
     height: parent ? Math.min(implicitHeight, Math.max(0, parent.height - 16)) : implicitHeight
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     onAboutToShow: {
         pointed = -1;

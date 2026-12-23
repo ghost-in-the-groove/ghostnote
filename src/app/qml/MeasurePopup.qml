@@ -514,7 +514,7 @@ Sheet {
 
     width: Math.max(0, Math.min(Theme.scaled(432), (parent?.width ?? 460) - 16))
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onOpened: {
         if (pendingScrollPart)
             Qt.callLater(() => root.scrollToPart(root.pendingScrollPart));

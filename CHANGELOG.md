@@ -13,6 +13,8 @@ writes songs.
 
 ### Interface
 
+- A long list that opens under a still pointer goes on from the choice it had.
+- The measure, text, chord, lyrics and symbol cards close with a click on the score.
 - Tab goes on to the next control from the fields of several lines.
 - Enter and Space press the button that has the keyboard, in the window, the panels and
   the dialogs.
@@ -415,6 +417,8 @@ writes songs.
 
 ### Playing
 
+- Undoing the measures playback had stopped in leaves it at the last one there is, and
+  the measure shown is one of the song's.
 - Switching a chain back on after visiting another tab leaves the effects that were off
   still off.
 - A return's fader keeps its level when effects are added after it, and the chain's FX
@@ -603,6 +607,8 @@ writes songs.
 
 ### Editing
 
+- Moving a voice onto one that has notes of its own in the measure is refused, with what
+  to do instead, and no longer erases them.
 - Durations, dots, tuplets and deleting a beat now change every note chosen, not only
   the one at the caret.
 - The bar beside a note opens the menu of its symbols when the symbol belongs to the

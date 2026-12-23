@@ -16,7 +16,7 @@ Sheet {
     readonly property bool room: grip.kind === "room"
 
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     contentItem: ColumnLayout {
         spacing: 6

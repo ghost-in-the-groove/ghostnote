@@ -2170,6 +2170,9 @@ Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice, std::s
     if (content.voices[fromVoice].isEmpty()) {
         return unchanged(caret);
     }
+    if (!std::ranges::all_of(content.voices[toVoice].beats, &Beat::isRest)) {
+        return refuse(caret, Refusal::VoiceTaken);
+    }
     content.voices[toVoice] = std::move(content.voices[fromVoice]);
     content.voices[fromVoice].beats.clear();
     Caret next = caret;

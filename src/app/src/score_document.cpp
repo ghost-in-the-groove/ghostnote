@@ -5828,6 +5828,9 @@ QString ScoreDocument::refusalText(core::Refusal why) {
         return tr("Another note is there. Move it first or choose another beat.");
     case core::Refusal::NoRoom:
         return tr("The whole note must fit in the song and outside a measure repeat.");
+    case core::Refusal::VoiceTaken:
+        return tr("That voice has notes of its own in this measure. Swap the two voices, or "
+                  "clear it first.");
     }
     return {};
 }

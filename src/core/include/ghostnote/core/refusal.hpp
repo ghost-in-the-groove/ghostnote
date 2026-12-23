@@ -50,15 +50,17 @@ enum class Refusal : std::uint8_t {
     /// A note moved or copied before the start of the song, past its end or
     /// into a measure repeat.
     NoRoom,
+    /// A voice moved onto one that has notes of its own in the measure.
+    VoiceTaken,
 };
 template <>
 struct EnumNames<Refusal> {
     static constexpr auto kNames = std::to_array<std::string_view>(
         {"nothing-at-caret", "needs-strings", "needs-drums", "no-note-names", "no-string",
          "off-the-neck", "out-of-range", "no-note-to-tie", "no-note-before", "no-natural-harmonic",
-         "trill-too-wide", "occupied", "no-room"});
+         "trill-too-wide", "occupied", "no-room", "voice-taken"});
 };
-static_assert(namesEnd(Refusal::NoRoom));
+static_assert(namesEnd(Refusal::VoiceTaken));
 
 /// The exception an edit throws when it is one the player can ask for: an
 /// invalid argument that also says why by code, so that a window can word it

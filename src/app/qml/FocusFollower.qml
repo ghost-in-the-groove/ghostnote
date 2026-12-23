@@ -2,7 +2,7 @@
 // Keeps what has the keyboard in view (ADR-0235). Declared in a Flickable, a
 // list or a grid, it scrolls the least that shows whole the item of its content
 // that takes the focus. Only a change of focus moves it: never the wheel or a
-// flick, nor a click on something already in view.
+// flick, nor a click, which would move what is under the hand.
 import QtQuick
 import Ghostnote.App
 
@@ -41,7 +41,8 @@ QtObject {
             root.followed = item;
             // A picker hands the keyboard back to where it was, which the
             // player may have scrolled away from.
-            if (item["focusReason"] !== Qt.PopupFocusReason)
+            const reason = item["focusReason"];
+            if (reason !== Qt.PopupFocusReason && reason !== Qt.MouseFocusReason)
                 root.show(item);
         }
         root.order();

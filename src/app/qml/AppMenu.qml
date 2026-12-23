@@ -12,6 +12,9 @@ Menu {
     property bool shown: true
     property string previewTitle
     property string previewDetail
+    /// The lines the card keeps for its detail.
+    property int detailLines: 1
+    readonly property int cardHeight: Theme.scaled(54 + 15 * (detailLines - 1))
     property string previewIcon
     // For mutually exclusive choices, the selected row is the baseline.
     property bool previewChoices: false
@@ -56,7 +59,7 @@ Menu {
     }
 
     topPadding: 5
-    bottomPadding: hasResults ? Theme.scaled(58) + 5 : 5
+    bottomPadding: hasResults ? cardHeight + Theme.scaled(4) + 5 : 5
     leftPadding: 5
     rightPadding: 5
     // Keep cascading menus in the same viewport and leave the parent
@@ -134,12 +137,13 @@ Menu {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: 5
-            height: Theme.scaled(54)
+            height: root.cardHeight
 
             sourceComponent: PreviewCard {
                 objectName: "menuResult"
                 title: root.resultTitle === root.title ? root.title.replace("&", "") : root.resultTitle
                 detail: root.resultDetail
+                detailLines: root.detailLines
                 swatches: root.candidate?.swatches ?? null
                 icon: root.proposed ? (root.candidate.previewIcon || root.previewIcon) : root.previewIcon
                 visible: title.length > 0

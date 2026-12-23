@@ -162,6 +162,19 @@ int resolvedCaretString(const core::Song& song, const NoteBar& bar) {
     return 1;
 }
 
+// Writes `text` with its capitals and digits in the middle of `box` upwards,
+// whole although a line of the font is taller, or nothing where they do not fit.
+void drawLabel(QPainter& painter, const QRectF& box, Qt::Alignment across, const QString& text,
+               const QFontMetricsF& metrics) {
+    const qreal high = metrics.capHeight();
+    if (high > box.height()) {
+        return;
+    }
+    const qreal spare = box.width() - metrics.horizontalAdvance(text);
+    const qreal x = box.x() + (across == Qt::AlignHCenter ? spare / 2.0 : 0.0);
+    painter.drawText(QPointF(x, box.center().y() + high / 2.0), text);
+}
+
 QFont fittedFont(QFont base, double rowHeight) {
     const int maxPx = std::max(8, static_cast<int>(std::floor(rowHeight - kDefaultFontHeightPad)));
     if (base.pixelSize() > 0) {
@@ -247,7 +260,7 @@ void drawLegatoBarBorder(QPainter* painter, const QRectF& rect, qreal radius, co
 
 // ---- NotesLaneView ----------------------------------------------------------
 
-NotesLaneView::NotesLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+NotesLaneView::NotesLaneView(QQuickItem* parent) : LaneItem(parent) {
     setAntialiasing(true);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
@@ -1100,11 +1113,11 @@ void NotesLaneView::resizeSelectionByGrid(int steps) {
 
 void NotesLaneView::focusOutEvent(QFocusEvent* event) {
     cancelDrag();
-    QQuickPaintedItem::focusOutEvent(event);
+    LaneItem::focusOutEvent(event);
 }
 
 void NotesLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    LaneItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         if (pendingCentre_ && isVisible() && newGeometry.height() > 0.0) {
             centreOnCaret();
@@ -1117,7 +1130,7 @@ void NotesLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldG
 }
 
 void NotesLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    LaneItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged) {
         if (value.boolValue) {
             ensureRows();
@@ -1163,10 +1176,10 @@ void NotesLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 
 void NotesLaneView::mousePressEvent(QMouseEvent* event) {
     if (!hasSongAndSequence()) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     if (event->button() == Qt::RightButton) {
         cancelDrag();
         openContextAt(event->position());
@@ -1174,7 +1187,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
     ensureGeometry();
@@ -1258,7 +1271,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
 
 void NotesLaneView::mouseMoveEvent(QMouseEvent* event) {
     if (!drag_.pressed || !hasSongAndSequence()) {
-        QQuickPaintedItem::mouseMoveEvent(event);
+        LaneItem::mouseMoveEvent(event);
         return;
     }
     const double dx = event->position().x() - drag_.pressPos.x();
@@ -1279,7 +1292,7 @@ void NotesLaneView::mouseMoveEvent(QMouseEvent* event) {
 
 void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || !drag_.pressed) {
-        QQuickPaintedItem::mouseReleaseEvent(event);
+        LaneItem::mouseReleaseEvent(event);
         return;
     }
     setKeepMouseGrab(false);
@@ -1373,7 +1386,7 @@ void NotesLaneView::mouseUngrabEvent() {
     if (drag_.pressed || drag_.moved) {
         cancelDrag();
     }
-    QQuickPaintedItem::mouseUngrabEvent();
+    LaneItem::mouseUngrabEvent();
 }
 
 void NotesLaneView::keyPressEvent(QKeyEvent* event) {
@@ -1390,7 +1403,7 @@ void NotesLaneView::keyPressEvent(QKeyEvent* event) {
         }
     }
     if (drag_.moved || !hasSongAndSequence()) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
 
@@ -1460,7 +1473,7 @@ void NotesLaneView::keyPressEvent(QKeyEvent* event) {
         return;
     }
 
-    QQuickPaintedItem::keyPressEvent(event);
+    LaneItem::keyPressEvent(event);
 }
 
 void NotesLaneView::paint(QPainter* painter) {
@@ -1848,8 +1861,8 @@ void NotesLaneView::drawBars(QPainter* painter) const {
                 QColor pmCol = fg;
                 pmCol.setAlphaF(0.85f);
                 painter->setPen(pmCol);
-                painter->drawText(QRectF(x + leftPad, y, pmW + 1.0, h),
-                                  Qt::AlignLeft | Qt::AlignVCenter, pm);
+                drawLabel(*painter, QRectF(x + leftPad, y, pmW + 1.0, h), Qt::AlignLeft, pm,
+                          metrics);
                 leftPad += pmW + 3.0;
             }
         }
@@ -1864,8 +1877,8 @@ void NotesLaneView::drawBars(QPainter* painter) const {
             const qreal advance = metrics.horizontalAdvance(pitch);
             if (advance + (wantsFretLabel ? 42.0 : 4.0) <= room) {
                 painter->setPen(fg);
-                painter->drawText(QRectF(x + leftPad + 2.0, y, advance + 1.0, h),
-                                  Qt::AlignLeft | Qt::AlignVCenter, pitch);
+                drawLabel(*painter, QRectF(x + leftPad + 2.0, y, advance + 1.0, h), Qt::AlignLeft,
+                          pitch, metrics);
                 leftPad += advance + 6.0;
             }
         }
@@ -1884,7 +1897,8 @@ void NotesLaneView::drawBars(QPainter* painter) const {
                 }
                 if (!text.isEmpty()) {
                     painter->setPen(fg);
-                    painter->drawText(QRectF(x + leftPad, y, availW, h), Qt::AlignCenter, text);
+                    drawLabel(*painter, QRectF(x + leftPad, y, availW, h), Qt::AlignHCenter, text,
+                              metrics);
                     drewFretLabel = true;
                 }
             }

@@ -106,7 +106,7 @@ void drawVelocityPill(QPainter* painter, const QFont& baseFont, const QColor& ac
 
 } // namespace
 
-DynamicsLaneView::DynamicsLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+DynamicsLaneView::DynamicsLaneView(QQuickItem* parent) : LaneItem(parent) {
     setAntialiasing(true);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
@@ -551,14 +551,14 @@ void DynamicsLaneView::applyContextResetVelocity() {
 }
 
 void DynamicsLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    LaneItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         invalidateGeometry();
     }
 }
 
 void DynamicsLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    LaneItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged) {
         if (value.boolValue) {
             invalidateGeometry();
@@ -572,14 +572,14 @@ void DynamicsLaneView::itemChange(ItemChange change, const ItemChangeData& value
 }
 
 void DynamicsLaneView::focusInEvent(QFocusEvent* event) {
-    QQuickPaintedItem::focusInEvent(event);
+    LaneItem::focusInEvent(event);
     if (isVisible()) {
         update();
     }
 }
 
 void DynamicsLaneView::focusOutEvent(QFocusEvent* event) {
-    QQuickPaintedItem::focusOutEvent(event);
+    LaneItem::focusOutEvent(event);
     if (isVisible()) {
         update();
     }
@@ -611,7 +611,7 @@ void DynamicsLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 
 void DynamicsLaneView::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::RightButton) {
-        forceActiveFocus(Qt::MouseFocusReason);
+        takeByHand();
         if (dragging_ || pressedStalk_ || lineDraft_) {
             cancelDrag();
         }
@@ -620,10 +620,10 @@ void DynamicsLaneView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     ensureGeometry();
     if (!hasSongAndSequence()) {
         event->accept();
@@ -723,7 +723,7 @@ void DynamicsLaneView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     if (!pressedStalk_ || pressedStalk_->grace != 0) {
-        QQuickPaintedItem::mouseMoveEvent(event);
+        LaneItem::mouseMoveEvent(event);
         return;
     }
     const double dx = event->position().x() - dragStartPos_.x();
@@ -748,7 +748,7 @@ void DynamicsLaneView::mouseMoveEvent(QMouseEvent* event) {
 
 void DynamicsLaneView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || (!pressedStalk_ && !lineDraft_)) {
-        QQuickPaintedItem::mouseReleaseEvent(event);
+        LaneItem::mouseReleaseEvent(event);
         return;
     }
     setKeepMouseGrab(false);
@@ -808,7 +808,7 @@ void DynamicsLaneView::mouseReleaseEvent(QMouseEvent* event) {
                         static_cast<int>(target->measure), static_cast<int>(target->voice),
                         static_cast<int>(target->beat), static_cast<int>(target->string));
                 }
-                forceActiveFocus(Qt::MouseFocusReason);
+                takeByHand();
             }
         }
     }
@@ -824,7 +824,7 @@ void DynamicsLaneView::mouseUngrabEvent() {
     if (dragging_ || pressedStalk_ || lineDraft_) {
         cancelDrag();
     }
-    QQuickPaintedItem::mouseUngrabEvent();
+    LaneItem::mouseUngrabEvent();
 }
 
 void DynamicsLaneView::keyPressEvent(QKeyEvent* event) {
@@ -836,11 +836,11 @@ void DynamicsLaneView::keyPressEvent(QKeyEvent* event) {
         }
     }
     if (dragging_) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     if (!hasSongAndSequence()) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     const core::Song& song = *document_->song();
@@ -895,7 +895,7 @@ void DynamicsLaneView::keyPressEvent(QKeyEvent* event) {
         return;
     }
 
-    QQuickPaintedItem::keyPressEvent(event);
+    LaneItem::keyPressEvent(event);
 }
 
 void DynamicsLaneView::paint(QPainter* painter) {

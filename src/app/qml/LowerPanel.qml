@@ -2146,6 +2146,7 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             ScrollBar.vertical: Scroll {}
+            FocusFollower { view: lanesView }
 
             // Ctrl and the wheel zoom; Shift and the wheel, or a sideways
             // wheel, scroll the time. The wheel alone scrolls the lanes.
@@ -2619,6 +2620,7 @@ Rectangle {
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Pane
                                     Accessible.name: laneRow.name
+                                    FocusRing {}
                                     Component.onCompleted: root.notesLaneItem = notesView
                                     Component.onDestruction: {
                                         if (root.notesLaneItem === notesView)
@@ -2680,6 +2682,7 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                FocusRing {}
                                 onContextMenuRequested: (x, y, hasTarget, currentDynamic,
                                                          currentHairpin, onWedge,
                                                          hasCustomVelocity) => {
@@ -2719,6 +2722,7 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                FocusRing {}
                                 onContextMenuRequested: (x, y, onPoint, gradual) => {
                                     mixContextMenu.targetLane = mixView;
                                     mixContextMenu.onPoint = onPoint;
@@ -2752,6 +2756,7 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                FocusRing {}
                                 Component.onCompleted: root.recordingLaneItem = recordingView
                                 Component.onDestruction: {
                                     if (root.recordingLaneItem === recordingView)

@@ -5623,6 +5623,14 @@
     </message>
 </context>
 <context>
+    <name>KeyNames</name>
+    <message>
+        <source>Enter</source>
+        <comment>a key</comment>
+        <translation>Intro</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardGuide</name>
     <message>
         <source>Keyboard guide</source>
@@ -14833,7 +14841,7 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sostenimiento</translation>
+        <translation>Sustain</translation>
     </message>
     <message>
         <source>Transient shaper response</source>
@@ -16199,7 +16207,7 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sostenimiento</translation>
+        <translation>Sustain</translation>
     </message>
     <message>
         <source>Width</source>
@@ -19765,7 +19773,7 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sostenimiento</translation>
+        <translation>Sustain</translation>
     </message>
     <message>
         <source>Lows</source>

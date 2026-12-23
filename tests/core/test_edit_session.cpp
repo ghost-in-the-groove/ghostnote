@@ -300,6 +300,27 @@ struct Typing {
 
 } // namespace
 
+TEST_CASE("Session: undoing a length gives the input duration back with the beat's",
+          "[core][session]") {
+    Typing typing;
+    REQUIRE(typing.type(5)); // the caret stays on it
+    const Duration quarter(NoteValue::Quarter);
+    const Duration dotted(NoteValue::Quarter, 1);
+    REQUIRE(typing.session.setInput(typing.doc, dotted).changed);
+    typing.session.undo(typing.doc);
+    CHECK(typing.session.input() == quarter);
+    typing.session.redo(typing.doc);
+    CHECK(typing.session.input() == dotted);
+
+    // Undone on a free slot, one chosen for what is typed next stays.
+    typing.session.undo(typing.doc);
+    typing.session.move(typing.doc.song(), CaretMove::NextBeat);
+    REQUIRE(ghostnote::core::onFreeSlot(typing.doc.song(), typing.session.caret()));
+    REQUIRE(typing.session.setInput(typing.doc, kHalf).changed == false);
+    typing.session.undo(typing.doc); // the note
+    CHECK(typing.session.input() == kHalf);
+}
+
 TEST_CASE("Session: two digits make one fret, as one undo step", "[core][session]") {
     Typing typing;
     CHECK(typing.type(1));

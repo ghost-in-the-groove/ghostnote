@@ -187,6 +187,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Field.qml
     qml/Stepper.qml
     qml/FocusFollower.qml
+    qml/FocusRing.qml
     qml/TempoStepper.qml
     qml/Fader.qml
     qml/Chip.qml
@@ -590,6 +591,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/symbol_sample_item.cpp
     src/instrument_view_item.hpp
     src/instrument_view_item.cpp
+    src/lane_item.hpp
     src/mix_lane_item.hpp
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp

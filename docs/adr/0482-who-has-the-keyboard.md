@@ -25,7 +25,10 @@ keyboard, in order, to:
 2. the item that has it, when it is shown, enabled and in the window. A popup
    that ends its fade takes it from nothing that got it meanwhile;
 3. the last item outside the popups that had it and still can;
-4. the window's home: the score in the main window, the panel's place in a
+4. the `keyboardRest` of the panel that had it: an item the panel's root names,
+   so that a view that changes or a card that goes leaves the panel's keys at
+   hand instead of sending what is typed to the score;
+5. the window's home: the score in the main window, the panel's place in a
    window of its own.
 
 It looks once after the keyboard, a popup or that item's visibility changes, and

@@ -17,6 +17,15 @@ namespace {
 // The track or measure of a note that was removed with it.
 constexpr std::size_t kNowhere = std::numeric_limits<std::size_t>::max();
 
+// The beat `caret` is on, which is no free slot.
+const Beat& beatOf(const Song& song, const Caret& caret) {
+    return song.track(caret.track)
+        .staff(caret.staff)
+        .measure(caret.measure)
+        .voices.at(caret.voice)
+        .beats.at(caret.beat);
+}
+
 } // namespace
 
 void EditSession::start(std::size_t track) noexcept {
@@ -57,6 +66,25 @@ void EditSession::songChanged(const Song& song, const Changes& changes) {
         }
     }
     fit(song);
+}
+
+void EditSession::undo(Document& document) {
+    step(document, &Document::undo);
+}
+
+void EditSession::redo(Document& document) {
+    step(document, &Document::redo);
+}
+
+void EditSession::step(Document& document, void (Document::*back)()) {
+    const Song& before = document.song();
+    const bool followed = hasCaret(before) && !onFreeSlot(before, caret_) &&
+                          beatOf(before, caret_).duration == input_;
+    (document.*back)();
+    songChanged(document.song(), document.lastChanges());
+    if (followed && hasCaret(document.song())) {
+        followBeat(document.song());
+    }
 }
 
 void EditSession::move(const Song& song, CaretMove move) {
@@ -364,12 +392,7 @@ void EditSession::followBeat(const Song& song) {
     if (onFreeSlot(song, caret_)) {
         return;
     }
-    const Duration duration = song.track(caret_.track)
-                                  .staff(caret_.staff)
-                                  .measure(caret_.measure)
-                                  .voices.at(caret_.voice)
-                                  .beats.at(caret_.beat)
-                                  .duration;
+    const Duration duration = beatOf(song, caret_).duration;
     const Tuplet tuplet = duration.tuplet();
     const bool offered =
         tuplet.isNone() || std::ranges::any_of(kInputTuplets, [&tuplet](const InputTuplet& item) {

@@ -1757,7 +1757,9 @@ Item {
                                     Keys.onRightPressed: adjust(measure + 1)
                                     Keys.onEscapePressed: root.forceActiveFocus()
                                     z: 6
-                                    x: (area.x + (first ? 0 : area.width)) * factor - width / 2
+                                    // Left of the end it marks: the number of the
+                                    // measure that starts there is right of it.
+                                    x: (area.x + (first ? 0 : area.width)) * factor - width
                                        + (handle.dragging ? handle.delta.x : 0)
                                     y: (area.y + area.height / 2) * factor - height / 2
                                        + (handle.dragging ? handle.delta.y : 0)

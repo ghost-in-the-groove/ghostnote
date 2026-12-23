@@ -621,7 +621,7 @@ Rectangle {
                             background: Rectangle {
                                 radius: Theme.radiusSmall
                                 color: parent.pressed ? Theme.nightPressed
-                                       : active ? Qt.alpha(hue, 0.22)
+                                       : active ? Qt.alpha(hue, 0.14)
                                        : parent.hovered ? Theme.nightHover : "transparent"
                                 border.width: parent.visualFocus ? 2 : active ? 1 : 0
                                 border.color: parent.visualFocus ? Theme.lilac : Qt.alpha(hue, 0.65)

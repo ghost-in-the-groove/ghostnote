@@ -9,6 +9,8 @@ Rectangle {
 
     property string title
     property string detail
+    /// The lines the detail may take.
+    property int detailLines: 1
     property string icon
     property color tint: Theme.accentInk
     property var swatches: null
@@ -53,6 +55,8 @@ Rectangle {
                 visible: text.length > 0
                 text: root.detail
                 elide: Text.ElideRight
+                wrapMode: root.detailLines > 1 ? Text.Wrap : Text.NoWrap
+                maximumLineCount: root.detailLines
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
             }

@@ -13,6 +13,23 @@ writes songs.
 
 ### Interface
 
+- The texts of an effect's display no longer run over one another in the console's
+  inspector, whose tools scroll with the wheel where they do not fit.
+- The Menu key opens the menu of an insert, a fader, a pan or a meter beside it, and not
+  at the pointer.
+- Escape gives back a drag of the console's faders, pans and sends and of every handle
+  of an effect's display.
+- The keyboard stays in the Effects and Rig panels as their views, cards and inserts
+  change, so that no key meant for them writes in the score.
+- The list of notices says a measure's problem whole.
+- Tab shows which lane of the lower panel has the keyboard, and the panel scrolls to it.
+- The strings and frets written on the notes of the piano roll read whole at its lowest
+  rows.
+- The A and B of a loop stand beside the measure numbers and no longer over them.
+- Choosing another track of a long song shows its page with the caret, and not another
+  part of the score.
+- The number of the chosen voice reads on the entry bar in the light and sepia themes
+  too.
 - An audio export shows its progress and its Stop button whichever song is in front, and
   a second one waits its turn to be asked for.
 - The list of a picker stays inside the window at its sides, without the tip of its own
@@ -293,6 +310,8 @@ writes songs.
 
 ### Notation
 
+- The dots, parentheses, fingerings and grace notes of one voice keep off the notes of
+  another that starts with it.
 - A line's measure number goes over a palm mute, a jump or any other mark that starts
   where it does.
 - The parentheses of a ghost note go outside the note beside it, and a drum's crosses no
@@ -443,6 +462,9 @@ writes songs.
 
 ### Playing
 
+- A chain preset neither keeps nor replaces the fader of the Reverb and Delay returns.
+- A/B, a chain switched off, the solos to recall and a rig's look stay with their track
+  when another is added, moved or removed.
 - Undoing the measures playback had stopped in leaves it at the last one there is, and
   the measure shown is one of the song's.
 - Switching a chain back on after visiting another tab leaves the effects that were off
@@ -633,6 +655,8 @@ writes songs.
 
 ### Editing
 
+- Undoing a dot or a triplet takes it off the duration tools too, so that the next note
+  is not written with it.
 - Moving a voice onto one whose rests carry chord names, texts, lyrics or other marks is
   refused, as onto one with notes, instead of losing them.
 - A rest put inside a held note has the rest of the note struck after it, where it was

@@ -7,13 +7,13 @@
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "lane_item.hpp"
 #include "lower_panel.hpp"
 #include "mix_lane.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointF>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QString>
 #include <QtQmlIntegration>
 
@@ -33,7 +33,7 @@ class ScoreDocument;
 /// Painted interactive volume or pan lane in the lower panel. Reads
 /// `document->song()` for immediate feedback on edits, `axis->sequence()` for
 /// played-measure timing, and `document->caretTrack()` for the track shown.
-class MixLaneView : public QQuickPaintedItem {
+class MixLaneView : public LaneItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(MixLaneView)
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)

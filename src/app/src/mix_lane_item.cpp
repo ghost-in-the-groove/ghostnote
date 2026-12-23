@@ -47,7 +47,7 @@ constexpr double kPillGap = 10.0;
 
 } // namespace
 
-MixLaneView::MixLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+MixLaneView::MixLaneView(QQuickItem* parent) : LaneItem(parent) {
     setAntialiasing(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
@@ -717,14 +717,14 @@ void MixLaneView::addContextPoint() {
 }
 
 void MixLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    LaneItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         invalidateGeometry();
     }
 }
 
 void MixLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    LaneItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged && !value.boolValue) {
         hovering_ = false;
         hoveredIndex_.reset();
@@ -756,7 +756,7 @@ void MixLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 
 void MixLaneView::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::RightButton) {
-        forceActiveFocus(Qt::MouseFocusReason);
+        takeByHand();
         if (dragging_) {
             cancelDrag();
             invalidateGeometry();
@@ -766,10 +766,10 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     ensureGeometry();
     const std::optional<Target> target = resolvedTarget();
     const int track = currentTrack();
@@ -833,7 +833,7 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
 
 void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
     if (!dragging_) {
-        QQuickPaintedItem::mouseMoveEvent(event);
+        LaneItem::mouseMoveEvent(event);
         return;
     }
     const std::optional<Target> target = resolvedTarget();
@@ -880,7 +880,7 @@ void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
 
 void MixLaneView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || !dragging_) {
-        QQuickPaintedItem::mouseReleaseEvent(event);
+        LaneItem::mouseReleaseEvent(event);
         return;
     }
     setKeepMouseGrab(false);
@@ -932,7 +932,7 @@ void MixLaneView::mouseUngrabEvent() {
         }
         invalidateGeometry();
     }
-    QQuickPaintedItem::mouseUngrabEvent();
+    LaneItem::mouseUngrabEvent();
 }
 
 void MixLaneView::keyPressEvent(QKeyEvent* event) {
@@ -959,14 +959,14 @@ void MixLaneView::keyPressEvent(QKeyEvent* event) {
         }
     }
     if (dragging_) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     const std::optional<Target> target = resolvedTarget();
     const int track = currentTrack();
     if (!hasSongAndSequence() || !target || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song()->trackCount()) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     if (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) {
@@ -1042,7 +1042,7 @@ void MixLaneView::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
-    QQuickPaintedItem::keyPressEvent(event);
+    LaneItem::keyPressEvent(event);
 }
 
 void MixLaneView::paint(QPainter* painter) {

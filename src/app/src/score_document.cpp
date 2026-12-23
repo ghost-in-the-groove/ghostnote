@@ -942,13 +942,15 @@ void ScoreDocument::setTrack(int track) {
     const bool clearedRoll = session_.clearNotes();
     emit trackChanged();
     emit trackVisibilityChanged();
+    // The pages first: whoever hears that the caret moved sees that those of
+    // the track it is on now are still to come.
+    relayout();
     if (session_.caret() != before) {
         emit caretChanged();
     }
     if (clearedRoll) {
         selectionMoved();
     }
-    relayout();
 }
 
 void ScoreDocument::setMultiTrack(bool on) {
@@ -3906,29 +3908,27 @@ void ScoreDocument::removeTrack(int index) {
 void ScoreDocument::undo() {
     emit historyStepping();
     if (canUndo()) {
-        document_->undo();
-        const bool hadRoll = session_.clearNotes();
-        session_.songChanged(document_->song(), document_->lastChanges());
-        edited();
-        if (hadRoll) {
-            selectionMoved();
-        }
-        restoreReading();
+        stepHistory(&core::EditSession::undo);
     }
 }
 
 void ScoreDocument::redo() {
     emit historyStepping();
     if (canRedo()) {
-        document_->redo();
-        const bool hadRoll = session_.clearNotes();
-        session_.songChanged(document_->song(), document_->lastChanges());
-        edited();
-        if (hadRoll) {
-            selectionMoved();
-        }
-        restoreReading();
+        stepHistory(&core::EditSession::redo);
     }
+}
+
+void ScoreDocument::stepHistory(void (core::EditSession::*step)(core::Document&)) {
+    const bool hadRoll = session_.clearNotes();
+    const core::Duration input = session_.input();
+    (session_.*step)(*document_);
+    edited();
+    inputMaybeChanged(input);
+    if (hadRoll) {
+        selectionMoved();
+    }
+    restoreReading();
 }
 
 void ScoreDocument::failLater(void (ScoreDocument::*finished)(const QUrl&, bool),
@@ -4132,8 +4132,7 @@ void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItS
 
 void ScoreDocument::exportSong(
     const QString& local, const QString& format,
-    std::function<std::vector<core::Loss>(const core::Song&, const std::filesystem::path&)>
-        write) {
+    std::function<std::vector<core::Loss>(const core::Song&, const std::filesystem::path&)> write) {
     if (!states_.song()) {
         failLater(&ScoreDocument::exportFinished, local,
                   tr("Could not export %1: %2").arg(local, tr("There is no song to export.")));

@@ -1515,6 +1515,7 @@ private:
     void startReading(std::shared_ptr<const std::string> text);
     /// Puts the song read again in place, as one undo step.
     void readAgainDone(const TextReading& reading);
+    void stepHistory(void (core::EditSession::*step)(core::Document&));
     /// After an undo or redo: the reading options and warnings of the state
     /// returned to, when a reading starts there.
     void restoreReading();
@@ -1744,7 +1745,7 @@ private:
     /// The song of the window that exported as audio last, shared by them all;
     /// null for a song of its own.
     std::shared_ptr<QPointer<ScoreDocument>> audioExporter_;
-    double viewCentre_ = -1.0;          ///< viewCentre()
+    double viewCentre_ = -1.0; ///< viewCentre()
     /// Saves run here, one at a time and in order; exports (PDF, MusicXML,
     /// MIDI, audio), one at a time, in the other. Destroyed with the document
     /// after the jobs left in them, an audio export stopped first.

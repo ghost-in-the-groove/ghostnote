@@ -91,6 +91,13 @@ public:
     /// and a digit no longer waits for a second one.
     void songChanged(const Song& song, const Changes& changes = {});
 
+    /// Undoes or redoes the last edit of `document`, which has one, as
+    /// songChanged() says. An input duration that was the caret beat's still
+    /// is, so that an undone dot does not go into the next edit; one chosen for
+    /// what is typed next stays.
+    void undo(Document& document);
+    void redo(Document& document);
+
     // ---- The caret ----------------------------------------------------------
 
     /// An arrow key (moveCaret()). The input duration follows the beat the
@@ -274,6 +281,7 @@ private:
     /// The caret on `caret`, or the nearest place the song has; the input
     /// duration follows its beat.
     void moveTo(const Song& song, const Caret& caret);
+    void step(Document& document, void (Document::*back)());
     /// The input duration takes the caret beat's, when typing offers it.
     void followBeat(const Song& song);
 

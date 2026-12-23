@@ -320,8 +320,8 @@ LayeredSound::LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds,
                            const TrackLayers& layers, double sampleRate)
     : levels_(layers.rigs.size() * layers.members.size()), hands_(layers.pedals.size()),
       heldLevels_(layers.rigs.size() * layers.members.size()), heldHands_(layers.pedals.size()),
-      gains_(layers.rigs.size() * layers.members.size()), bends_(kKeys), held_(kKeys, 0),
-      strikes_(kKeys), scratchLeft_(static_cast<std::size_t>(kGrid), 0.0f),
+      gains_(layers.rigs.size() * layers.members.size()),
+      scratchLeft_(static_cast<std::size_t>(kGrid), 0.0f),
       gainFrames_(static_cast<std::size_t>(kGrid), 0.0f), rate_(sampleRate) {
     const std::size_t count = layers.members.size();
     for (std::vector<std::atomic<double>>* held : {&heldLevels_, &heldHands_}) {
@@ -519,8 +519,7 @@ bool LayeredSound::moving(const Member& m) const noexcept {
     return m.pedal != TrackLayers::kNoPedal && pedals_[m.pedal].wetFrom != pedals_[m.pedal].wetTo;
 }
 
-double LayeredSound::bendAt(int key, std::int64_t frame) const noexcept {
-    const Bend& bend = bends_[static_cast<std::size_t>(key)];
+double LayeredSound::bendAt(const Bend& bend, std::int64_t frame) noexcept {
     if (bend.length <= 0 || frame >= bend.start + bend.length) {
         return bend.to;
     }
@@ -542,68 +541,72 @@ std::int64_t LayeredSound::nextToggle(const Member& m, std::int64_t frame,
     return next != m.toggles.end() && *next < limit ? *next : limit;
 }
 
-void LayeredSound::strike(Member& m, int key) noexcept {
-    const int struck = key + m.shift;
+void LayeredSound::strike(Member& m, const NoteTable<Bend>::Entry& held) noexcept {
+    const int struck = held.note.key + m.shift;
     if (!validKey(struck)) {
         return;
     }
-    const auto k = static_cast<std::size_t>(key);
-    NoteStrike note = strikes_[k];
-    note.key = static_cast<std::int16_t>(struck);
+    NoteStrike note = held.note;
+    note.key = static_cast<std::int8_t>(struck);
     m.sound->noteOn(note);
-    if (const double cents = bendAt(key, frame_) + rest(m, false); cents != 0.0) {
-        m.sound->glide(struck, cents, 0.0);
+    const Bend& bend = held.value;
+    if (const double cents = bendAt(bend, frame_) + rest(m, false); cents != 0.0) {
+        m.sound->glide(note, cents, 0.0);
     }
-    const Bend& bend = bends_[k];
     if (moving(m)) {
-        m.sound->glide(struck, bendAt(key, stepEnd_) + rest(m, true),
+        m.sound->glide(note, bendAt(bend, stepEnd_) + rest(m, true),
                        static_cast<double>(stepEnd_ - frame_) / rate_);
     } else if (const std::int64_t bendEnd = bend.start + bend.length; bendEnd > frame_) {
         // The rest of the sequencer's glide.
-        m.sound->glide(struck, bend.to + rest(m, true),
+        m.sound->glide(note, bend.to + rest(m, true),
                        static_cast<double>(bendEnd - frame_) / rate_);
     }
 }
 
 void LayeredSound::noteOn(NoteStrike note) noexcept {
-    const int key = note.key;
-    if (!validKey(key)) {
+    if (!validKey(note.key)) {
         return;
     }
-    const auto k = static_cast<std::size_t>(key);
-    held_[k] = 1;
-    strikes_[k] = note;
-    bends_[k] = {.start = frame_};
+    held_.takeString(note, frame_, [](NoteRef) {}); // each member's sound ends them itself
+    const auto& held = held_.add(note, frame_, {.start = frame_});
     for (Member& m : members_) {
         if (m.awake) {
-            strike(m, key);
+            strike(m, held);
         }
     }
 }
 
-void LayeredSound::noteOff(int key) noexcept {
-    if (!validKey(key)) {
+void LayeredSound::noteOff(NoteRef note) noexcept {
+    if (!validKey(note.key)) {
         return;
     }
-    held_[static_cast<std::size_t>(key)] = 0;
+    held_.drop(note);
     for (const Member& m : members_) {
-        if (const int struck = key + m.shift; m.awake && validKey(struck)) {
-            m.sound->noteOff(struck);
+        if (const int struck = note.key + m.shift; m.awake && validKey(struck)) {
+            m.sound->noteOff({struck, note.id});
         }
     }
 }
 
-void LayeredSound::glide(int key, double cents, double seconds) noexcept {
-    if (!validKey(key) || !std::isfinite(cents) || !std::isfinite(seconds)) {
+void LayeredSound::takeString(NoteStrike next) noexcept {
+    held_.takeString(next, frame_, [](NoteRef) {});
+    for (const Member& m : members_) {
+        m.sound->takeString(next);
+    }
+}
+
+void LayeredSound::glide(NoteRef note, double cents, double seconds) noexcept {
+    auto* const held = held_.find(note);
+    if (held == nullptr || !std::isfinite(cents) || !std::isfinite(seconds)) {
         return;
     }
     const std::int64_t length = std::llround(std::max(seconds, 0.0) * rate_);
-    bends_[static_cast<std::size_t>(key)] = {
-        .from = bendAt(key, frame_), .to = cents, .start = frame_, .length = length};
+    Bend& bend = held->value;
+    bend = {.from = bendAt(bend, frame_), .to = cents, .start = frame_, .length = length};
     const double toStep = static_cast<double>(stepEnd_ - frame_) / rate_;
     for (const Member& m : members_) {
-        const int struck = key + m.shift;
-        if (!m.awake || !validKey(struck)) {
+        const NoteRef struck(note.key + m.shift, note.id);
+        if (!m.awake || !validKey(struck.key)) {
             continue;
         }
         if (moving(m)) {
@@ -611,30 +614,34 @@ void LayeredSound::glide(int key, double cents, double seconds) noexcept {
             if (length == 0) {
                 m.sound->glide(struck, cents + rest(m, false), 0.0);
             }
-            m.sound->glide(struck, bendAt(key, stepEnd_) + rest(m, true), toStep);
+            m.sound->glide(struck, bendAt(bend, stepEnd_) + rest(m, true), toStep);
         } else {
             m.sound->glide(struck, cents + rest(m, true), seconds);
         }
     }
 }
 
-void LayeredSound::legato(int key, double cents, int velocity) noexcept {
-    if (!validKey(key) || !std::isfinite(cents)) {
+void LayeredSound::legato(NoteStrike note, double cents) noexcept {
+    if (!validKey(note.key) || !std::isfinite(cents)) {
         return;
     }
-    const auto k = static_cast<std::size_t>(key);
-    held_[k] = 1;
-    strikes_[k].velocity = static_cast<std::int16_t>(velocity);
-    bends_[k] = {.from = cents, .to = cents, .start = frame_};
+    auto* held = held_.find(note);
+    if (held == nullptr) {
+        held = &held_.add(note, frame_); // joined to one struck before a seek
+    }
+    held->note.velocity = note.velocity;
+    held->value = {.from = cents, .to = cents, .start = frame_};
     const double toStep = static_cast<double>(stepEnd_ - frame_) / rate_;
     for (const Member& m : members_) {
-        const int struck = key + m.shift;
+        const int struck = note.key + m.shift;
         if (!m.awake || !validKey(struck)) {
             continue;
         }
-        m.sound->legato(struck, cents + rest(m, false), velocity);
+        NoteStrike joined = note;
+        joined.key = static_cast<std::int8_t>(struck);
+        m.sound->legato(joined, cents + rest(m, false));
         if (moving(m)) {
-            m.sound->glide(struck, cents + rest(m, true), toStep);
+            m.sound->glide(joined, cents + rest(m, true), toStep);
         }
     }
 }
@@ -652,14 +659,14 @@ void LayeredSound::releaseAll() noexcept {
             m.sound->releaseAll();
         }
     }
-    std::ranges::fill(held_, std::uint8_t{0});
+    held_.clear();
 }
 
 void LayeredSound::reset() noexcept {
     for (const Member& m : members_) {
         m.sound->reset();
     }
-    std::ranges::fill(held_, std::uint8_t{0});
+    held_.clear();
     jumped_ = true;
 }
 
@@ -692,10 +699,8 @@ void LayeredSound::wake() noexcept {
             continue;
         }
         // A rig that makes it is fed from here: the notes held now, struck.
-        for (int key = 0; key < kKeys; ++key) {
-            if (held_[static_cast<std::size_t>(key)] != 0) {
-                strike(m, key);
-            }
+        for (const auto& held : held_) {
+            strike(m, held);
         }
     }
 }
@@ -714,23 +719,19 @@ void LayeredSound::step() noexcept {
         pedal.wetTo = to;
         const bool moves = pedal.wetFrom != pedal.wetTo;
         if (snap || moves || pedal.wasMoving) {
-            for (int key = 0; key < kKeys; ++key) {
-                if (held_[static_cast<std::size_t>(key)] == 0) {
-                    continue;
-                }
-                const Bend& bend = bends_[static_cast<std::size_t>(key)];
+            for (const auto& [note, struckAt, bend] : held_) {
                 const std::int64_t bendEnd = bend.start + bend.length;
                 for (const Member& m : members_) {
-                    const int struck = key + m.shift;
-                    if (m.pedal != p || !m.awake || !validKey(struck)) {
+                    const NoteRef struck(note.key + m.shift, note.id);
+                    if (m.pedal != p || !m.awake || !validKey(struck.key)) {
                         continue;
                     }
                     if (moves) {
-                        m.sound->glide(struck, bendAt(key, stepEnd_) + rest(m, true), toStep);
+                        m.sound->glide(struck, bendAt(bend, stepEnd_) + rest(m, true), toStep);
                         continue;
                     }
                     if (snap) {
-                        m.sound->glide(struck, bendAt(key, frame_) + rest(m, true), 0.0);
+                        m.sound->glide(struck, bendAt(bend, frame_) + rest(m, true), 0.0);
                     }
                     // Standing again: the rest of the sequencer's glide.
                     if (bendEnd > frame_) {

@@ -214,6 +214,7 @@ struct Synth::Voice {
     enum class Stage : std::uint8_t { Off, Attack, Held, Released };
 
     Stage stage = Stage::Off;
+    std::uint16_t id = 0; // which strike of the key (ADR-0486)
     int key = -1;
     std::uint64_t order = 0; // when it was struck, to find the oldest voice
     std::uint32_t age = 0;   // frames since it was struck
@@ -661,7 +662,7 @@ void Synth::renderDrums(std::span<float> left, std::span<float> right) noexcept 
     }
 }
 
-void Synth::noteOn(int key, int velocity, Touch touch) noexcept {
+void Synth::noteOn(int key, int velocity, Touch touch, std::uint16_t id) noexcept {
     key = core::clampMidi(key);
     velocity = core::clampVelocity(velocity);
     const double rate = sampleRate_;
@@ -695,6 +696,7 @@ void Synth::noteOn(int key, int velocity, Touch touch) noexcept {
     voice = Voice{};
     voice.line = lineOffset;
     voice.key = key;
+    voice.id = id;
     voice.order = ++struck_;
     voice.gain = kVoiceLevel * static_cast<float>(std::pow(velocity / 127.0, 1.5));
     const double frequency = keyFrequency(key);
@@ -865,25 +867,27 @@ void Synth::noteOn(int key, int velocity, Touch touch) noexcept {
     }
 }
 
-void Synth::noteOff(int key) noexcept {
+void Synth::noteOff(NoteRef note) noexcept {
     if (timbre_ == Timbre::Drums) {
         return;
     }
     for (Voice& voice : voices_) {
-        if (voice.key == key && (voice.stage == Stage::Attack || voice.stage == Stage::Held)) {
+        if (voice.key == note.key && voice.id == note.id &&
+            (voice.stage == Stage::Attack || voice.stage == Stage::Held)) {
             voice.stage = Stage::Released;
         }
     }
 }
 
-void Synth::glide(int key, double cents, double seconds) noexcept {
+void Synth::glide(NoteRef note, double cents, double seconds) noexcept {
     if (timbre_ == Timbre::Drums) {
         return;
     }
     const auto frames =
         static_cast<std::uint32_t>(std::lround(std::clamp(seconds, 0.0, 60.0) * sampleRate_));
     for (Voice& voice : voices_) {
-        if (voice.key != key || (voice.stage != Stage::Attack && voice.stage != Stage::Held)) {
+        if (voice.key != note.key || voice.id != note.id ||
+            (voice.stage != Stage::Attack && voice.stage != Stage::Held)) {
             continue;
         }
         voice.centsTarget = cents;

@@ -2,6 +2,7 @@
 // The sound of a track as it plays, and what sounds are made of (ADR-0043).
 #pragma once
 
+#include <ghostnote/audio/note_table.hpp>
 #include <ghostnote/audio/synth.hpp>
 
 #include <cstddef>
@@ -36,20 +37,25 @@ public:
     /// touch, its string, its attack) and leaves the rest.
     virtual void noteOn(NoteStrike note) noexcept = 0;
 
-    /// Releases every note playing `key`.
-    virtual void noteOff(int key) noexcept = 0;
+    /// Releases `note` (ADR-0486).
+    virtual void noteOff(NoteRef note) noexcept = 0;
 
-    /// Moves the pitch of every note still holding `key` to `cents` from the
-    /// key, in a straight line over `seconds` (at once for 0), as Synth::glide.
-    virtual void glide(int key, double cents, double seconds) noexcept = 0;
+    /// `next` is about to be struck on another sound of the track: a sound
+    /// struck as strings are lets go what the string of `next` was playing on
+    /// it (soundByString()). One that knows its notes by key has nothing to do.
+    virtual void takeString(NoteStrike next) noexcept = 0;
 
-    /// Sounds the note `cents` above `key` on the string of the notes still
-    /// holding `key`, without picking it: a hammer-on, a pull-off or the end
-    /// of a legato slide, at `velocity` (ADR-0070). The note keeps answering
-    /// to `key`: later glides are from the key, and noteOff(key) releases it.
-    /// A sound with no samples of its own for it moves the notes there at
-    /// once, as glide(key, cents, 0) does.
-    virtual void legato(int key, double cents, int velocity) noexcept = 0;
+    /// Moves the pitch of `note`, still held, to `cents` from its key, in a
+    /// straight line over `seconds` (at once for 0), as Synth::glide.
+    virtual void glide(NoteRef note, double cents, double seconds) noexcept = 0;
+
+    /// Sounds the note `cents` above the key of `note`, still held, on its
+    /// string, without picking it: a hammer-on, a pull-off or the end of a
+    /// legato slide, at `note`'s velocity (ADR-0070). It is still `note`: later
+    /// glides are from its key, and its release ends it. A sound with no
+    /// samples of its own for it moves the note there at once, as
+    /// glide(note, cents, 0) does.
+    virtual void legato(NoteStrike note, double cents) noexcept = 0;
 
     /// Plays the notes struck from now on with General MIDI program
     /// `program` (ADR-0208), when it holds a sound for it; the notes still
@@ -99,7 +105,8 @@ void renderInMiddle(TrackSound& sound, std::span<float> left, std::span<float> r
 /// heard in the middle of two.
 class InstrumentSound : public TrackSound {
 public:
-    void legato(int key, double cents, int velocity) noexcept override;
+    void takeString(NoteStrike next) noexcept override;
+    void legato(NoteStrike note, double cents) noexcept override;
     void changeProgram(int program) noexcept override;
     void position(std::int64_t frame) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override;
@@ -114,9 +121,10 @@ public:
     explicit WrappedSound(std::unique_ptr<TrackSound> sound) noexcept;
 
     void noteOn(NoteStrike note) noexcept override;
-    void noteOff(int key) noexcept override;
-    void glide(int key, double cents, double seconds) noexcept override;
-    void legato(int key, double cents, int velocity) noexcept override;
+    void noteOff(NoteRef note) noexcept override;
+    void takeString(NoteStrike next) noexcept override;
+    void glide(NoteRef note, double cents, double seconds) noexcept override;
+    void legato(NoteStrike note, double cents) noexcept override;
     void changeProgram(int program) noexcept override;
     void position(std::int64_t frame) noexcept override;
     void releaseAll() noexcept override;
@@ -130,9 +138,20 @@ private:
     std::unique_ptr<TrackSound> sound_;
 };
 
+/// `sound`, which tells the notes it holds apart by their identity, struck as
+/// strings are (ADR-0486): striking a string ends what it was playing, and the
+/// others ring on.
+[[nodiscard]] std::unique_ptr<TrackSound> soundByString(std::unique_ptr<TrackSound> sound);
+
+/// `sound`, which knows its notes by their keys alone, told of a track's notes
+/// as one hand on a keyboard plays them (ADR-0486): notes of one key struck
+/// together are one, a key struck again while held is let go first, and it is
+/// let go with the last of its notes. It never sees an identity.
+[[nodiscard]] std::unique_ptr<TrackSound> soundByKey(std::unique_ptr<TrackSound> sound);
+
 /// Several sounds, each note struck on one of them: which one is for the class
-/// derived from this one to say (noteOn(), through strikeOn()). A key's
-/// release, glides and joined notes go to the sound that struck it last, and
+/// derived from this one to say (noteOn(), through strikeOn()). A note's
+/// release, glides and joined notes go to the sound that struck it, and
 /// every sound renders, so notes struck on one ring on through it. It is
 /// stereo when any of them is; a mono one is then heard in the middle.
 class SoundSet : public TrackSound {
@@ -140,9 +159,10 @@ public:
     /// At least one sound and at most 256, none null.
     explicit SoundSet(std::vector<std::unique_ptr<TrackSound>> sounds);
 
-    void noteOff(int key) noexcept override;
-    void glide(int key, double cents, double seconds) noexcept override;
-    void legato(int key, double cents, int velocity) noexcept override;
+    void noteOff(NoteRef note) noexcept override;
+    void takeString(NoteStrike next) noexcept override;
+    void glide(NoteRef note, double cents, double seconds) noexcept override;
+    void legato(NoteStrike note, double cents) noexcept override;
     void position(std::int64_t frame) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
@@ -152,14 +172,18 @@ public:
     [[nodiscard]] std::size_t activeVoices() const noexcept override;
 
 protected:
-    /// Strikes `note` on sound `index`, which holds its key from now on.
+    /// Strikes `note` on sound `index`, which holds it from now on, its string
+    /// taken from the others.
     void strikeOn(std::size_t index, NoteStrike note) noexcept;
 
 private:
-    [[nodiscard]] TrackSound& holder(int key) const noexcept;
+    // The sound that struck `note`, or for one struck on none, such as before
+    // a seek, the one struck last.
+    [[nodiscard]] TrackSound& holder(NoteRef note) noexcept;
 
     std::vector<std::unique_ptr<TrackSound>> sounds_;
-    std::vector<std::uint8_t> struck_; // by key: the sound that struck it last
+    NoteTable<std::uint8_t> struck_; // the sound that struck each note held
+    std::uint8_t last_ = 0;          // the one struck last
     bool stereo_;
 };
 

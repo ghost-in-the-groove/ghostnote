@@ -77,77 +77,138 @@ NoteStrike strikeOf(const PlayedNote& note) noexcept {
         attack = Attack::Pop;
         break;
     }
-    return {note.strikeKey(), note.velocity, note.touch, note.string, attack};
+    return {note.strikeKey(), note.velocity, note.touch,
+            note.string,      attack,        static_cast<int>(note.staff)};
 }
 
+// Numbers the strikes of a track in turn (ADR-0486), passing over the numbers
+// of those still held. Not 0, which names a note by its key alone.
+class StrikeIds {
+public:
+    std::uint16_t take() {
+        // Every number held is past what a song can sound: then one is shared.
+        for (std::size_t tried = 0; tried < held_.size(); ++tried) {
+            ++last_;
+            if (last_ != 0 && !held_[last_]) {
+                break;
+            }
+        }
+        last_ = std::max<std::uint16_t>(last_, 1);
+        held_[last_] = true;
+        return last_;
+    }
+    void giveBack(std::uint16_t id) { held_[id] = false; }
+
+private:
+    std::vector<bool> held_ = std::vector<bool>(std::numeric_limits<std::uint16_t>::max() + 1U);
+    std::uint16_t last_ = 0;
+};
+
 // The note-on and note-off events of one track from its notes (`mine`,
-// indices into `notes` in start order): a key struck while it sounds is
-// released first, unless it was struck at that very time, and released when
-// its last note ends (`ends`: a struck note's end, or that of the last note
-// joined to it; empty when no note is joined). Notes that are not struck have
-// no events. Releases at a time come before attacks. Ordered as events() are.
+// indices into `notes` in start order): a key struck on a string while it
+// sounds there is released first, unless it was struck at that very time, and
+// released when its last note ends (`ends`: a struck note's end, or that of the
+// last note joined to it; empty when no note is joined). On another string it
+// is another note (ADR-0486); the notes on no string share their keys. Notes
+// that are not struck have no events. Releases at a time come before attacks.
+// Ordered as events() are. `ids` takes the strike each note struck sounds on.
 std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
                                     std::span<const double> ends, std::span<const std::size_t> mine,
-                                    std::size_t track) {
+                                    std::size_t track, std::span<std::uint16_t> ids) {
     struct Release {
         double time = 0.0;
-        int key = 60;
+        std::uint32_t place = 0; // in places
+        std::uint32_t note = 0;
     };
+    // A key of one string, or of the notes on no string.
+    struct Place {
+        int sounding = 0;
+        std::uint16_t id = 0; // of its last strike
+        double struck = 0.0;
+    };
+    const auto plays = [](const PlayedNote& note) {
+        return note.struck && core::isMidi(note.strikeKey());
+    };
+    std::size_t strings = 0;
+    std::size_t staves = 0;
+    for (const std::size_t i : mine) {
+        if (notes[i].string > 0) {
+            strings = std::max(strings, static_cast<std::size_t>(notes[i].string));
+            staves = std::max(staves, std::size_t{notes[i].staff} + 1);
+        }
+    }
+    const auto placeOf = [&](const PlayedNote& note) {
+        const std::size_t string = note.string > 0 ? (std::size_t{note.staff} * strings) +
+                                                         static_cast<std::size_t>(note.string)
+                                                   : 0;
+        return static_cast<std::uint32_t>((string * core::kMidiValues) +
+                                          static_cast<std::size_t>(note.strikeKey()));
+    };
+    std::vector<Place> places((1 + (staves * strings)) * core::kMidiValues);
     std::vector<Release> releases;
     releases.reserve(mine.size());
     for (const std::size_t i : mine) {
-        if (notes[i].struck && notes[i].strikeKey() >= 0 && notes[i].strikeKey() < kKeys) {
-            releases.push_back(
-                {.time = ends.empty() ? notes[i].end : ends[i], .key = notes[i].strikeKey()});
+        if (plays(notes[i])) {
+            releases.push_back({.time = ends.empty() ? notes[i].end : ends[i],
+                                .place = placeOf(notes[i]),
+                                .note = static_cast<std::uint32_t>(i)});
         }
     }
-    std::ranges::sort(releases, {}, &Release::time);
+    std::ranges::sort(releases, [](const Release& a, const Release& b) {
+        return a.time != b.time ? a.time < b.time : a.note < b.note;
+    });
 
     std::vector<NoteEvent> events;
     events.reserve(2 * releases.size() + releases.size() / 8);
-    std::array<int, kKeys> sounding{};
-    std::array<double, kKeys> struck{};
+    StrikeIds strikes;
+    const auto letGo = [&](const PlayedNote& note, std::uint16_t id, double time) {
+        events.push_back({.time = time,
+                          .track = track,
+                          .note = {note.strikeKey(), 0, Touch::Normal, note.string, Attack::Auto,
+                                   static_cast<int>(note.staff), id},
+                          .kind = EventKind::NoteOff});
+        strikes.giveBack(id);
+    };
     const auto release = [&](const Release& edge) {
-        int& count = sounding[static_cast<std::size_t>(edge.key)];
-        if (count > 0 && --count == 0) {
-            events.push_back({.time = edge.time,
-                              .track = track,
-                              .note = {edge.key, 0},
-                              .kind = EventKind::NoteOff});
+        Place& place = places[edge.place];
+        if (place.sounding > 0 && --place.sounding == 0) {
+            letGo(notes[edge.note], place.id, edge.time);
         }
     };
     std::size_t next = 0;
     for (const std::size_t i : mine) {
         const PlayedNote& note = notes[i];
-        if (!note.struck || note.strikeKey() < 0 || note.strikeKey() >= kKeys) {
+        if (!plays(note)) {
             continue;
         }
         while (next < releases.size() && releases[next].time <= note.start) {
             release(releases[next++]);
         }
-        const auto key = static_cast<std::size_t>(note.strikeKey());
-        int& count = sounding[key];
-        if (count > 0 && struck[key] == note.start) {
-            ++count;
+        Place& place = places[placeOf(note)];
+        if (place.sounding > 0 && place.struck == note.start) {
+            ++place.sounding;
+            ids[i] = place.id;
             continue;
         }
-        if (count > 0) {
-            events.push_back({.time = note.start,
-                              .track = track,
-                              .note = {note.strikeKey(), 0},
-                              .kind = EventKind::NoteOff});
+        if (place.sounding > 0) {
+            letGo(note, place.id, note.start);
         }
-        events.push_back({.time = note.start,
-                          .track = track,
-                          .note = strikeOf(note),
-                          .kind = EventKind::NoteOn});
-        struck[key] = note.start;
-        ++count;
+        place.id = strikes.take();
+        place.struck = note.start;
+        ++place.sounding;
+        ids[i] = place.id;
+        NoteEvent& on = events.emplace_back();
+        on = {
+            .time = note.start, .track = track, .note = strikeOf(note), .kind = EventKind::NoteOn};
+        on.note.id = place.id;
     }
     while (next < releases.size()) {
         release(releases[next++]);
     }
-    std::ranges::sort(events, earlier);
+    // Two strings of one key at one time, in the order they were struck.
+    std::ranges::sort(events, [](const NoteEvent& a, const NoteEvent& b) {
+        return earlier(a, b) || (!earlier(b, a) && a.note.id < b.note.id);
+    });
     return events;
 }
 
@@ -520,20 +581,24 @@ std::vector<NoteEvent> metronomeEvents(const core::Song& song,
     return events;
 }
 
-NoteEvent pitchEvent(double time, std::size_t track, int key, double cents, double glide) {
-    return {.time = time,
-            .track = track,
-            .glide = static_cast<float>(glide),
-            .cents = static_cast<std::int16_t>(std::clamp(std::lround(cents), -32767L, 32767L)),
-            .note = {key, 0},
-            .kind = EventKind::Pitch};
+// `voice`: the note struck whose voice moves, by its strike.
+NoteEvent pitchEvent(double time, std::size_t track, const NoteStrike& voice, double cents,
+                     double glide) {
+    return {
+        .time = time,
+        .track = track,
+        .glide = static_cast<float>(glide),
+        .cents = static_cast<std::int16_t>(std::clamp(std::lround(cents), -32767L, 32767L)),
+        .note = {voice.key, 0, Touch::Normal, voice.string, Attack::Auto, voice.staff, voice.id},
+        .kind = EventKind::Pitch};
 }
 
-// A note joined to the voice struck as `key` (ADR-0070).
-NoteEvent legatoEvent(double time, std::size_t track, int key, double cents, int velocity) {
-    NoteEvent event = pitchEvent(time, track, key, cents, 0.0);
+// A note joined to `voice` (ADR-0070).
+NoteEvent legatoEvent(double time, std::size_t track, const NoteStrike& voice, double cents,
+                      int velocity) {
+    NoteEvent event = pitchEvent(time, track, voice, cents, 0.0);
     event.kind = EventKind::Legato;
-    event.note.velocity = static_cast<std::int16_t>(velocity);
+    event.note.velocity = static_cast<std::uint8_t>(velocity);
     return event;
 }
 
@@ -1659,13 +1724,14 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     };
     const core::BendCurve still;
     std::vector<std::vector<MixPoint>> barLanes(trackCount);
+    std::vector<std::uint16_t> ids(notes_.size()); // by note struck: which strike it is
     std::vector<std::vector<core::PerformedPitch>> pitchedBy(options.keepPitch ? trackCount : 0);
     core::forEachIndex(
         0, trackCount, core::threadsFor(0, notes_.size(), kParallelNotes, trackCount),
         [&](std::size_t t) {
             const auto mine =
                 std::span(byTrack).subspan(trackStart[t], trackStart[t + 1] - trackStart[t]);
-            std::vector<NoteEvent> events = noteEventsOf(notes_, ends, mine, t);
+            std::vector<NoteEvent> events = noteEventsOf(notes_, ends, mine, t, ids);
             if (!moves) {
                 tracks[t] = std::move(events);
                 return;
@@ -1719,18 +1785,20 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     articulation.beat->barVibrato, span.end - span.start, slideOut, times, line);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);
+                const NoteStrike voice(key, 0, Touch::Normal, note.string, Attack::Auto,
+                                       static_cast<int>(note.staff), ids[head[p]]);
                 if (!note.struck) {
-                    events.push_back(legatoEvent(note.start, t, key,
+                    events.push_back(legatoEvent(note.start, t, voice,
                                                  base + (line.empty() ? 0.0 : line.front().cents),
                                                  note.velocity));
                     remember(events.back(), head[p], p);
                 } else if (!line.empty() && line.front().cents != 0.0) {
-                    events.push_back(pitchEvent(note.start, t, key, line.front().cents, 0.0));
+                    events.push_back(pitchEvent(note.start, t, voice, line.front().cents, 0.0));
                     remember(events.back(), head[p], kNoNote);
                 }
                 for (std::size_t i = 1; i < line.size(); ++i) {
                     if (line[i].cents != line[i - 1].cents) {
-                        events.push_back(pitchEvent(note.start + line[i - 1].time, t, key,
+                        events.push_back(pitchEvent(note.start + line[i - 1].time, t, voice,
                                                     base + line[i].cents,
                                                     line[i].time - line[i - 1].time));
                         remember(events.back(), head[p], kNoNote);

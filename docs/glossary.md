@@ -75,6 +75,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | compás escrito | written measure | `MeasureHeader`, an index into `Song`'s measures | A measure as the score writes and numbers it, however often it plays. What a player reads anywhere is this number, and a named loop or a selection is made of written measures |
 | línea de compases tocados | line of played measures | `app::PlayedMeasures` | The window's translation between seconds, played measures and written measures: what the song string draws, where its loop handles are dragged to, and the written measures an A-B loop plays |
 | evento de nota | note event | `NoteEvent`, `EventKind` | What a synthesizer is told: a key struck (`NoteOn`) or released (`NoteOff`) on a track at a time |
+| identidad de una nota | strike identity | `NoteStrike::id`, `NoteRef` | Which strike of its track a sounding note is, from its attack to its release, ties and joined notes included: what tells one key on two strings apart (ADR-0486) |
 | timbre | timbre | `audio::Timbre`, `timbreFor()` | The sound the built-in synthesizer gives a track, picked from its instrument (ADR-0018) |
 | reproductor / transporte | player / transport | `audio::Player`: `play()`, `pause()`, `seek()`, `position()` | Plays a song in real time; the transport is where it is and whether it moves (ADR-0019) |
 | cursor de reproducción | playback cursor | `notation::cursorAt`, `ScoreDocument::cursorAt` | The line across a system that shows what plays; it stands on each column of notes as it starts |

@@ -23,6 +23,7 @@
 
 using Catch::Matchers::WithinAbs;
 using ghostnote::audio::InstrumentSound;
+using ghostnote::audio::NoteRef;
 using ghostnote::audio::NoteStrike;
 using ghostnote::audio::OfflineRenderer;
 using ghostnote::audio::Player;
@@ -62,11 +63,11 @@ public:
         ++held_;
         log_.push_back(std::format("on {} {}", program_, note.key));
     }
-    void noteOff(int key) noexcept override {
+    void noteOff(NoteRef note) noexcept override {
         held_ = std::max(held_ - 1, 0);
-        log_.push_back(std::format("off {} {}", program_, key));
+        log_.push_back(std::format("off {} {}", program_, note.key));
     }
-    void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
+    void glide(NoteRef /*note*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void releaseAll() noexcept override { held_ = 0; }
     void reset() noexcept override { held_ = 0; }
     void render(std::span<float> out) noexcept override {

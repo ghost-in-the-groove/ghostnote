@@ -67,8 +67,11 @@ class FakeSound final : public ghostnote::audio::InstrumentSound {
 public:
     explicit FakeSound(bool stereo) : stereo_(stereo) {}
     void noteOn(ghostnote::audio::NoteStrike /*note*/) noexcept override { ++held_; }
-    void noteOff(int /*key*/) noexcept override { held_ = std::max(held_ - 1, 0); }
-    void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
+    void noteOff(ghostnote::audio::NoteRef /*note*/) noexcept override {
+        held_ = std::max(held_ - 1, 0);
+    }
+    void glide(ghostnote::audio::NoteRef /*note*/, double /*cents*/,
+               double /*seconds*/) noexcept override {}
     void changeProgram(int program) noexcept override { programs.push_back(program); }
     void releaseAll() noexcept override {
         held_ = 0;

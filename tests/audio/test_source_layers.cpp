@@ -168,12 +168,14 @@ public:
         calls_->push_back({.what = 'n', .key = note.key});
         ++voices_;
     }
-    void noteOff(int key) noexcept override { calls_->push_back({.what = 'f', .key = key}); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        calls_->push_back({.what = 'g', .key = key, .cents = cents, .seconds = seconds});
+    void noteOff(ghostnote::audio::NoteRef note) noexcept override {
+        calls_->push_back({.what = 'f', .key = note.key});
     }
-    void legato(int key, double cents, int /*velocity*/) noexcept override {
-        calls_->push_back({.what = 'l', .key = key, .cents = cents});
+    void glide(ghostnote::audio::NoteRef note, double cents, double seconds) noexcept override {
+        calls_->push_back({.what = 'g', .key = note.key, .cents = cents, .seconds = seconds});
+    }
+    void legato(ghostnote::audio::NoteStrike note, double cents) noexcept override {
+        calls_->push_back({.what = 'l', .key = note.key, .cents = cents});
     }
     void releaseAll() noexcept override {}
     void reset() noexcept override {

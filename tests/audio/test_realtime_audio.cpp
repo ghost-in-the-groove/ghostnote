@@ -148,6 +148,18 @@ Beat noteBeat(NoteValue value, std::vector<int> keys, NoteEffects effects = {}) 
     return result;
 }
 
+// One key on two strings, struck, bent and let go apart (ADR-0486).
+void addUnison(Song& song, std::size_t track, std::size_t measure) {
+    auto& voices = song.track(track).staff(0).measure(measure).voices;
+    NoteEffects bend;
+    bend.bend = BendCurve({{.position = 0, .cents = 0}, {.position = 50, .cents = 100}});
+    voices[2].beats = {noteBeat(NoteValue::Half, {64}), noteBeat(NoteValue::Half, {65})};
+    voices[3].beats = {noteBeat(NoteValue::Whole, {64}, bend)};
+    voices[2].beats[0].notes[0].position = {.string = 1, .fret = 0};
+    voices[2].beats[1].notes[0].position = {.string = 1, .fret = 1};
+    voices[3].beats[0].notes[0].position = {.string = 2, .fret = 5};
+}
+
 Song builtinSong() {
     Song song;
     song.addTrack(
@@ -197,6 +209,7 @@ Song builtinSong() {
             noteBeat(NoteValue::Quarter, {36, 42}),
             noteBeat(NoteValue::Quarter, {38, 49}),
         };
+        addUnison(song, 1, m);
     }
 
     song.setMixChanges(
@@ -254,6 +267,7 @@ Song soundFontSong() {
             noteBeat(NoteValue::Quarter, {42}),
             noteBeat(NoteValue::Quarter, {49}),
         };
+        addUnison(song, 0, m);
     }
 
     song.setMixChanges(
@@ -306,6 +320,7 @@ Song sfzSong() {
             noteBeat(NoteValue::Quarter, {42}),
             noteBeat(NoteValue::Quarter, {49}),
         };
+        addUnison(song, 0, m);
     }
 
     song.setMixChanges(

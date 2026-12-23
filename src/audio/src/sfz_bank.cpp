@@ -149,6 +149,7 @@ enum class Stage : std::uint8_t { Off, Delay, Attack, Hold, Decay, Sustain, Rele
 
 struct Voice {
     Stage stage = Stage::Off;
+    std::uint16_t id = 0; ///< which strike of the key it plays (ADR-0486)
     int key = -1;
     bool held = false;      ///< its key is down and it follows the key
     bool loops = false;     ///< it wraps from loopEnd to loopStart...
@@ -230,17 +231,12 @@ public:
         if (!core::isMidi(key)) {
             return;
         }
-        const auto k = static_cast<std::size_t>(key);
-        if (data_->switches[k]) {
+        if (data_->switches[static_cast<std::size_t>(key)]) {
             switch_ = key;
         }
-        const bool othersHeld = heldCount_ > 0;
+        const bool othersHeld = notes_.size() > 0;
         const SfzTechnique* const technique = libraryTechnique(note);
-        Played played = playing(touch, technique);
-        if (fretted_ && data_->stringController >= 0 && note.string > 0) {
-            played.stringController = static_cast<std::int8_t>(data_->stringController);
-            played.string = note.string;
-        }
+        Played played = onString(note, playing(touch, technique));
         const auto ordinary = data_->program.defaultAttack;
         if (ordinary != Attack::Auto) {
             if (touch == Touch::Harmonic) {
@@ -266,7 +262,7 @@ public:
         played.chance = random();
         const auto tryStrike = [&] {
             played.stringController = requested.stringController;
-            if (strike(key, velocity, played, othersHeld)) {
+            if (strike(note, velocity, played, othersHeld)) {
                 return true;
             }
             if (played.stringController < 0) {
@@ -274,7 +270,7 @@ public:
             }
             // An unrecorded string uses the bank's default position.
             played.stringController = -1;
-            return strike(key, velocity, played, othersHeld);
+            return strike(note, velocity, played, othersHeld);
         };
         bool struck = tryStrike();
         // A plucked guitar may have one finger take per string, while a
@@ -299,57 +295,51 @@ public:
             // The library's technique has nothing for this key: imitate a
             // touch, play the rest plain.
             played = {.touch = touch, .keyswitch = switch_, .cc = -1, .chance = played.chance};
-            strike(key, velocity, played, othersHeld);
+            strike(note, velocity, played, othersHeld);
         }
-        if (!keyDown_[k]) {
-            keyDown_[k] = true;
-            ++heldCount_;
-        }
-        keyVelocity_[k] = velocity;
-        keyPlayed_[k] = played;
-        keyStruck_[k] = frame_;
+        notes_.add(note, frame_, {.velocity = velocity, .played = played});
     }
 
-    void noteOff(int key) noexcept override {
+    void noteOff(NoteRef note) noexcept override {
+        const int key = note.key;
         if (!core::isMidi(key)) {
             return;
         }
-        const auto k = static_cast<std::size_t>(key);
         for (Voice& voice : voices_) {
-            if (voice.stage != Stage::Off && voice.key == key && voice.held) {
+            if (voice.stage != Stage::Off && follows(voice, note)) {
                 voice.held = false;
                 if (!voice.oneShot) {
                     release(voice);
                 }
             }
         }
-        if (!keyDown_[k]) {
+        const auto* const entry = notes_.find(note);
+        if (entry == nullptr) {
             return;
         }
-        keyDown_[k] = false;
-        --heldCount_;
         const double held =
-            std::clamp(static_cast<double>(frame_ - keyStruck_[k]) / rate_, 0.0, 86400.0);
-        const Played& played = keyPlayed_[k];
-        for (const std::uint32_t r : data_->offKey[k]) {
+            std::clamp(static_cast<double>(frame_ - entry->frame) / rate_, 0.0, 86400.0);
+        const auto [velocity, played] = entry->value;
+        notes_.drop(note);
+        for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(key)]) {
             const SfzRegion& region = data_->program.regions[r];
-            if (matches(r, region, keyVelocity_[k], played)) {
+            if (matches(r, region, velocity, played)) {
                 const double decay = decibels(-region.rtDecay * held);
                 if (std::isfinite(decay) && decay > 0.0) {
-                    start(r, key, keyVelocity_[k], played, decay, false);
+                    start(r, note, key, velocity, played, decay, false);
                 }
             }
         }
     }
 
-    void glide(int key, double cents, double seconds) noexcept override {
+    void glide(NoteRef note, double cents, double seconds) noexcept override {
         if (!std::isfinite(cents) || !std::isfinite(seconds)) {
             return;
         }
         const double clampedCents = std::clamp(cents, -12700.0, 12700.0);
         const double frames = std::round(std::clamp(seconds, 0.0, 60.0) * rate_);
         for (Voice& voice : voices_) {
-            if (voice.stage == Stage::Off || voice.key != key || !voice.held ||
+            if (voice.stage == Stage::Off || !follows(voice, note) ||
                 !std::isfinite(voice.baseStep) || voice.baseStep <= 0.0 ||
                 !std::isfinite(voice.step) || voice.step <= 0.0) {
                 continue;
@@ -377,20 +367,28 @@ public:
         }
     }
 
-    void legato(int key, double cents, int velocity) noexcept override {
+    void legato(NoteStrike note, double cents) noexcept override {
         if (!std::isfinite(cents)) {
             return;
         }
+        const int key = note.key;
+        const int velocity = note.velocity;
         const double clampedCents = std::clamp(cents, -12700.0, 12700.0);
         const int target = key + static_cast<int>(std::lround(clampedCents / 100.0));
         if (!core::isMidi(key) || !core::isMidi(target)) {
-            glide(key, clampedCents, 0.0);
+            glide(note, clampedCents, 0.0);
             return;
         }
         // The library's legato keyswitch, else its regions for a key going
         // down while another is held, played as the picked note was.
         // A joined note draws a random number of its own (lorand, hirand).
-        Played picked = keyPlayed_[static_cast<std::size_t>(key)];
+        // One joined to a note struck before a seek knows its string still.
+        const auto* const entry = notes_.find(note);
+        Played picked = entry != nullptr ? entry->value.played
+                                         : onString(note, playing(Touch::Normal, nullptr));
+        if (entry == nullptr) {
+            picked.attack = data_->program.defaultAttack;
+        }
         picked.chance = random();
         const SfzTechnique& technique = data_->techniques.legato;
         std::array<std::uint32_t, kVoices> regions{};
@@ -403,16 +401,16 @@ public:
                                 .chance = picked.chance};
             const std::size_t count = joinedRegions(target, velocity, played, false, regions);
             if (count > 0) {
-                join(key, target, clampedCents, velocity, played, std::span(regions).first(count));
+                join(note, target, clampedCents, velocity, played, std::span(regions).first(count));
                 return;
             }
         }
         const std::size_t count = joinedRegions(target, velocity, picked, true, regions);
         if (count == 0) {
-            glide(key, clampedCents, 0.0);
+            glide(note, clampedCents, 0.0);
             return;
         }
-        join(key, target, clampedCents, velocity, picked, std::span(regions).first(count));
+        join(note, target, clampedCents, velocity, picked, std::span(regions).first(count));
     }
 
     void releaseAll() noexcept override {
@@ -422,6 +420,7 @@ public:
                 release(voice);
             }
         }
+        notes_.clear();
     }
 
     void reset() noexcept override {
@@ -430,8 +429,7 @@ public:
         }
         lastStroke_ = -1;
         alternate_ = false;
-        keyDown_.fill(false);
-        heldCount_ = 0;
+        notes_.clear();
     }
 
     void render(std::span<float> out) noexcept override {
@@ -471,6 +469,26 @@ private:
         }
     };
 
+    // What a note held was struck with, for its release and those joined to it.
+    struct Held {
+        int velocity = 0;
+        Played played{};
+    };
+
+    // Whether `voice` plays `note`, still held.
+    [[nodiscard]] static bool follows(const Voice& voice, NoteRef note) noexcept {
+        return voice.held && voice.key == note.key && voice.id == note.id;
+    }
+
+    // `played` on the string of `note`, where the library tells strings apart.
+    [[nodiscard]] Played onString(const NoteStrike& note, Played played) const noexcept {
+        if (fretted_ && data_->stringController >= 0 && note.string > 0) {
+            played.stringController = static_cast<std::int8_t>(data_->stringController);
+            played.string = note.string;
+        }
+        return played;
+    }
+
     // The library's control for the technique of `note`; null when it has none,
     // or the note is plain.
     [[nodiscard]] const SfzTechnique* libraryTechnique(const NoteStrike& note) const noexcept {
@@ -494,9 +512,9 @@ private:
 
     // Starts the regions a key going down plays, played this way; false when
     // no region answers.
-    bool strike(int key, int velocity, const Played& played, bool othersHeld) noexcept {
+    bool strike(NoteRef note, int velocity, const Played& played, bool othersHeld) noexcept {
         bool struck = false;
-        for (const std::uint32_t r : data_->onKey[static_cast<std::size_t>(key)]) {
+        for (const std::uint32_t r : data_->onKey[static_cast<std::size_t>(note.key)]) {
             const SfzRegion& region = data_->program.regions[r];
             if (!matches(r, region, velocity, played)) {
                 continue;
@@ -510,7 +528,7 @@ private:
                 continue;
             }
             struck = true;
-            start(r, key, velocity, played, 1.0, true);
+            start(r, note, note.key, velocity, played, 1.0, true);
         }
         return struck;
     }
@@ -533,24 +551,23 @@ private:
         return count;
     }
 
-    // Ends the notes holding `key` at once and starts `regions` on `target`
-    // in their place, answering to `key`, `cents` above it.
-    void join(int key, int target, double cents, int velocity, const Played& played,
+    // Ends what `note` plays at once and starts `regions` on `target` in its
+    // place, answering to `note`, `cents` above its key.
+    void join(NoteRef note, int target, double cents, int velocity, const Played& played,
               std::span<const std::uint32_t> regions) noexcept {
         for (Voice& voice : voices_) {
-            if (voice.stage != Stage::Off && voice.key == key && voice.held) {
+            if (voice.stage != Stage::Off && follows(voice, note)) {
                 voice.held = false;
                 voice.releaseCoefficient = coefficient(kSilent, kFastOff * rate_);
                 voice.stage = Stage::Release;
             }
         }
-        const double offset = 100.0 * (target - key);
+        const double offset = 100.0 * (target - note.key);
         for (const std::uint32_t r : regions) {
-            Voice* voice = start(r, target, velocity, played, 1.0, true);
+            Voice* voice = start(r, note, target, velocity, played, 1.0, true);
             if (voice == nullptr) {
                 continue;
             }
-            voice->key = key;
             voice->offset = offset;
             voice->centsTarget = std::clamp(cents - offset, -12700.0, 12700.0);
             voice->step = clampStep(voice->baseStep * std::exp2(voice->centsTarget / 1200.0));
@@ -586,10 +603,10 @@ private:
         return true;
     }
 
-    // Starts a region on a key; the voice it took, or null when the region
-    // is silent.
-    Voice* start(std::uint32_t r, int key, int velocity, const Played& played, double extraGain,
-                 bool follows) noexcept {
+    // Starts a region on `key` for `note`; the voice it took, or null when the
+    // region is silent.
+    Voice* start(std::uint32_t r, NoteRef note, int key, int velocity, const Played& played,
+                 double extraGain, bool held) noexcept {
         const SfzRegion& region = data_->program.regions[r];
         const Touch touch = played.touch;
         if (region.group != 0) {
@@ -624,8 +641,9 @@ private:
         const auto frames = static_cast<double>(sample.frames.size());
         Voice& voice = freeVoice();
         voice = Voice{};
-        voice.key = key;
-        voice.held = follows;
+        voice.key = note.key;
+        voice.id = note.id;
+        voice.held = held;
         voice.region = r;
         voice.offBy = region.offBy;
         voice.offFast = region.offFast;
@@ -790,7 +808,7 @@ private:
         voice.stage = voice.stageLeft > 0 ? Stage::Delay : Stage::Attack;
         // A release region has no key to wait for: one that would loop for
         // ever (a generator, a loop) is let go as soon as it starts.
-        if (!follows && voice.loops && !voice.loopsHeld) {
+        if (!held && voice.loops && !voice.loopsHeld) {
             release(voice);
         }
         return &voice;
@@ -1008,11 +1026,7 @@ private:
     std::vector<std::uint32_t> sequence_; ///< per region: notes it has matched
     std::array<int, core::kMidiValues> cc_{};
     int switch_ = -1;
-    std::array<bool, core::kMidiValues> keyDown_{};
-    std::array<int, core::kMidiValues> keyVelocity_{};
-    std::array<Played, core::kMidiValues> keyPlayed_{};
-    std::array<std::int64_t, core::kMidiValues> keyStruck_{};
-    int heldCount_ = 0;
+    NoteTable<Held> notes_; ///< the notes held
     std::int64_t frame_ = 0;
     std::uint64_t order_ = 0;
     std::uint64_t random_ = 0x9E3779B97F4A7C15ULL;
@@ -1527,10 +1541,13 @@ std::unique_ptr<TrackSound> SfzBank::make(const core::Instrument& instrument, do
     auto sound = std::make_unique<SfzSound>(data_, safeRate,
                                             instrument.kind == core::InstrumentKind::Fretted);
     sound->configureDrums(instrument);
+    std::unique_ptr<TrackSound> answering = instrument.kind == core::InstrumentKind::Fretted
+                                                ? soundByString(std::move(sound))
+                                                : soundByKey(std::move(sound));
     if (const auto drive = driveFor(instrument); driven && drive && !namesADrive(data_->name)) {
-        return drivenSound(std::move(sound), *drive, safeRate);
+        return drivenSound(std::move(answering), *drive, safeRate);
     }
-    return sound;
+    return answering;
 }
 
 } // namespace ghostnote::audio

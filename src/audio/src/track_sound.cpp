@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/track_sound.hpp>
-#include <ghostnote/core/midi.hpp>
 
 #include <algorithm>
 #include <array>
@@ -8,9 +7,11 @@
 
 namespace ghostnote::audio {
 
-void InstrumentSound::legato(int key, double cents, int /*velocity*/) noexcept {
-    glide(key, cents, 0.0);
+void InstrumentSound::legato(NoteStrike note, double cents) noexcept {
+    glide(note, cents, 0.0);
 }
+
+void InstrumentSound::takeString(NoteStrike /*next*/) noexcept {}
 
 void InstrumentSound::changeProgram(int /*program*/) noexcept {}
 
@@ -46,16 +47,20 @@ void WrappedSound::noteOn(NoteStrike note) noexcept {
     sound_->noteOn(note);
 }
 
-void WrappedSound::noteOff(int key) noexcept {
-    sound_->noteOff(key);
+void WrappedSound::noteOff(NoteRef note) noexcept {
+    sound_->noteOff(note);
 }
 
-void WrappedSound::glide(int key, double cents, double seconds) noexcept {
-    sound_->glide(key, cents, seconds);
+void WrappedSound::takeString(NoteStrike next) noexcept {
+    sound_->takeString(next);
 }
 
-void WrappedSound::legato(int key, double cents, int velocity) noexcept {
-    sound_->legato(key, cents, velocity);
+void WrappedSound::glide(NoteRef note, double cents, double seconds) noexcept {
+    sound_->glide(note, cents, seconds);
+}
+
+void WrappedSound::legato(NoteStrike note, double cents) noexcept {
+    sound_->legato(note, cents);
 }
 
 void WrappedSound::changeProgram(int program) noexcept {
@@ -78,31 +83,155 @@ std::size_t WrappedSound::activeVoices() const noexcept {
     return sound_->activeVoices();
 }
 
+namespace {
+
+// A sound with its notes' strikes followed, on a clock of its own.
+class FollowedSound : public WrappedSound {
+public:
+    using WrappedSound::WrappedSound;
+
+    // The releases of the notes let go never come: a loop goes round first.
+    void releaseAll() noexcept override {
+        held_.clear();
+        WrappedSound::releaseAll();
+    }
+    void reset() noexcept override {
+        held_.clear();
+        WrappedSound::reset();
+    }
+    void render(std::span<float> out) noexcept override {
+        inner().render(out);
+        frame_ += static_cast<std::int64_t>(out.size());
+    }
+    [[nodiscard]] bool stereo() const noexcept override { return inner().stereo(); }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        inner().renderStereo(left, right);
+        frame_ += static_cast<std::int64_t>(left.size());
+    }
+
+protected:
+    struct Nothing {};
+
+    // Holds a note joined to one struck before a seek.
+    void hold(NoteStrike joined) noexcept {
+        if (held_.find(joined) == nullptr) {
+            held_.add(joined, frame_);
+        }
+    }
+
+    NoteTable<Nothing> held_;
+    std::int64_t frame_ = 0; // of the next render
+};
+
+class StringedSound final : public FollowedSound {
+public:
+    using FollowedSound::FollowedSound;
+
+    void noteOn(NoteStrike note) noexcept override {
+        takeString(note);
+        held_.add(note, frame_);
+        inner().noteOn(note);
+    }
+    void takeString(NoteStrike next) noexcept override {
+        held_.takeString(next, frame_, [this](NoteRef ended) { inner().noteOff(ended); });
+    }
+    void noteOff(NoteRef note) noexcept override {
+        held_.drop(note);
+        inner().noteOff(note);
+    }
+    void legato(NoteStrike note, double cents) noexcept override {
+        hold(note);
+        inner().legato(note, cents);
+    }
+};
+
+class KeyedSound final : public FollowedSound {
+public:
+    using FollowedSound::FollowedSound;
+
+    void noteOn(NoteStrike note) noexcept override {
+        // A caller of no identity says itself when a key is let go.
+        const auto* const held = note.id != 0 ? held_.onKey(note.key) : nullptr;
+        const bool down = held != nullptr;
+        const bool together = down && held->frame == frame_;
+        held_.add(note, frame_);
+        if (together) {
+            return;
+        }
+        if (down) {
+            inner().noteOff(note.key);
+        }
+        note.id = 0;
+        inner().noteOn(note);
+    }
+    void noteOff(NoteRef note) noexcept override {
+        // One never struck here, such as before a seek, is nobody's.
+        const bool dropped = held_.drop(note);
+        if (note.id == 0 || (dropped && held_.onKey(note.key) == nullptr)) {
+            inner().noteOff(note.key);
+        }
+    }
+    // The key's pitch, whichever of its notes moves it.
+    void glide(NoteRef note, double cents, double seconds) noexcept override {
+        inner().glide(note.key, cents, seconds);
+    }
+    void legato(NoteStrike note, double cents) noexcept override {
+        hold(note);
+        note.id = 0;
+        inner().legato(note, cents);
+    }
+};
+
+} // namespace
+
+std::unique_ptr<TrackSound> soundByString(std::unique_ptr<TrackSound> sound) {
+    return std::make_unique<StringedSound>(std::move(sound));
+}
+
+std::unique_ptr<TrackSound> soundByKey(std::unique_ptr<TrackSound> sound) {
+    return std::make_unique<KeyedSound>(std::move(sound));
+}
+
 SoundSet::SoundSet(std::vector<std::unique_ptr<TrackSound>> sounds)
-    : sounds_(std::move(sounds)), struck_(core::kMidiValues, 0),
+    : sounds_(std::move(sounds)),
       stereo_(std::ranges::any_of(sounds_, [](const auto& sound) { return sound->stereo(); })) {}
 
 void SoundSet::strikeOn(std::size_t index, NoteStrike note) noexcept {
-    if (core::isMidi(note.key)) {
-        struck_[static_cast<std::size_t>(note.key)] = static_cast<std::uint8_t>(index);
+    last_ = static_cast<std::uint8_t>(index);
+    struck_.add(note, 0, last_);
+    for (std::size_t i = 0; i < sounds_.size(); ++i) {
+        if (i != index) {
+            sounds_[i]->takeString(note);
+        }
     }
     sounds_[index]->noteOn(note);
 }
 
-TrackSound& SoundSet::holder(int key) const noexcept {
-    return *sounds_[core::isMidi(key) ? struck_[static_cast<std::size_t>(key)] : 0];
+void SoundSet::takeString(NoteStrike next) noexcept {
+    for (const auto& sound : sounds_) {
+        sound->takeString(next);
+    }
 }
 
-void SoundSet::noteOff(int key) noexcept {
-    holder(key).noteOff(key);
+TrackSound& SoundSet::holder(NoteRef note) noexcept {
+    const auto* const struck = struck_.find(note);
+    return *sounds_[struck != nullptr ? struck->value : last_];
 }
 
-void SoundSet::glide(int key, double cents, double seconds) noexcept {
-    holder(key).glide(key, cents, seconds);
+void SoundSet::noteOff(NoteRef note) noexcept {
+    holder(note).noteOff(note);
+    struck_.drop(note);
 }
 
-void SoundSet::legato(int key, double cents, int velocity) noexcept {
-    holder(key).legato(key, cents, velocity);
+void SoundSet::glide(NoteRef note, double cents, double seconds) noexcept {
+    holder(note).glide(note, cents, seconds);
+}
+
+void SoundSet::legato(NoteStrike note, double cents) noexcept {
+    if (struck_.find(note) == nullptr) {
+        struck_.add(note, 0, last_); // joined to one struck before a seek
+    }
+    holder(note).legato(note, cents);
 }
 
 void SoundSet::position(std::int64_t frame) noexcept {
@@ -118,6 +247,7 @@ void SoundSet::releaseAll() noexcept {
 }
 
 void SoundSet::reset() noexcept {
+    struck_.clear();
     for (const auto& sound : sounds_) {
         sound->reset();
     }

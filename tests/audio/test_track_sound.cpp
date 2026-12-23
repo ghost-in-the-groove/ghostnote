@@ -22,6 +22,7 @@
 
 using ghostnote::audio::Attack;
 using ghostnote::audio::InstrumentSound;
+using ghostnote::audio::NoteRef;
 using ghostnote::audio::NoteStrike;
 using ghostnote::audio::SoundBank;
 using ghostnote::audio::SoundChoice;
@@ -50,11 +51,11 @@ public:
         asked_->struck.push_back(note);
         ++held_;
     }
-    void noteOff(int key) noexcept override {
-        asked_->released.push_back(key);
+    void noteOff(NoteRef note) noexcept override {
+        asked_->released.push_back(note.key);
         held_ = std::max(held_ - 1, 0);
     }
-    void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
+    void glide(NoteRef /*note*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void changeProgram(int program) noexcept override { asked_->programs.push_back(program); }
     void position(std::int64_t frame) noexcept override { asked_->positions.push_back(frame); }
     void releaseAll() noexcept override { held_ = 0; }

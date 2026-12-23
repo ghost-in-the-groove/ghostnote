@@ -243,7 +243,8 @@ public:
         channel.struck = ++struck_;
     }
 
-    void noteOff(int key) noexcept override {
+    void noteOff(NoteRef note) noexcept override {
+        const int key = note.key;
         if (drums_) {
             return; // drums ring out, as on the built-in synthesizer
         }
@@ -257,7 +258,8 @@ public:
         }
     }
 
-    void glide(int key, double cents, double seconds) noexcept override {
+    void glide(NoteRef note, double cents, double seconds) noexcept override {
+        const int key = note.key;
         if (drums_) {
             return;
         }
@@ -546,7 +548,7 @@ std::unique_ptr<TrackSound> SoundFont::make(const core::Instrument& instrument, 
             if (drums) {
                 made->configureDrums(instrument);
             }
-            return made;
+            return soundByKey(std::move(made)); // a channel has one note of a key
         }
     }
     return builtinBank()->sound(instrument, sampleRate);

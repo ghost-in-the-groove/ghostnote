@@ -370,6 +370,10 @@ signals:
     void presetChanged();
     /// Saving or deleting a preset failed, with the reason to show.
     void presetFailed(const QString& message);
+    /// An undo or a redo was asked for and is not applied yet
+    /// (ScoreDocument::historyStepping()): what a hand holds of the effects
+    /// shown is let go, or kept, first.
+    void historyStepping();
 
 protected:
     // What a card shows of an effect.

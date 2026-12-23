@@ -96,6 +96,8 @@ void EqEditor::setEditor(EffectEditor* editor) {
         connections_.push_back(connect(editor_, &EffectEditor::openChanged, this, &EqEditor::sync));
         connections_.push_back(
             connect(editor_, &EffectEditor::openValuesChanged, this, &EqEditor::sync));
+        connections_.push_back(
+            connect(editor_, &EffectEditor::historyStepping, this, &EqEditor::onHistoryStepping));
     }
     emit editorChanged();
     sync();
@@ -427,6 +429,18 @@ void EqEditor::commit() {
     // The edit is made: what was heard of the band is over.
     for (std::size_t field = 0; field < EqP::kPerBand; ++field) {
         editor_->gestureDone(static_cast<int>(EqP::of(done.band, field)));
+    }
+}
+
+// What has not rested is kept first, so that it is what an undo takes back.
+void EqEditor::onHistoryStepping() {
+    if (!gesture_) {
+        return;
+    }
+    if (gesture_->settling) {
+        commit();
+    } else {
+        cancel(static_cast<int>(gesture_->band));
     }
 }
 

@@ -96,11 +96,28 @@ TEST_CASE("Bank loader: an instrument two parts play is read once", "[audio][sfz
         CHECK(loader.openSfz(file).has_value());
     }
     SECTION("asked to forget it, it is read again and what plays stays") {
-        loader.forget(file);
+        loader.forget(*guitars);
         const auto again = loader.openSfz(file);
         REQUIRE(again.has_value());
         CHECK(*again != *guitars);
         CHECK(loader.memory().used() == 2 * kSampleBytes);
+
+        // The other part that plays the one before asks anew too: it shares
+        // what was read since, and no more is read.
+        loader.forget(*basses);
+        const auto shared = loader.openSfz(file);
+        REQUIRE(shared.has_value());
+        CHECK(*shared == *again);
+        CHECK(loader.memory().used() == 2 * kSampleBytes);
+        guitars = std::unexpected(std::string());
+        basses = std::unexpected(std::string());
+        CHECK(loader.memory().used() == kSampleBytes);
+
+        // The one read last is forgotten as the first was.
+        loader.forget(*again);
+        const auto third = loader.openSfz(file);
+        REQUIRE(third.has_value());
+        CHECK(*third != *again);
     }
     SECTION("a file written again is another instrument") {
         const std::string before = fileKey(file);

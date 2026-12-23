@@ -115,10 +115,18 @@ struct NoteGroupEdit {
 /// (NoString or OffTheNeck when its finger is chosen and it does not), else
 /// takes the free string nearest the hand (ADR-0196); a natural harmonic is
 /// refused a fret without one (NoNaturalHarmonic). A beat whose every note
-/// moves goes whole, with its effects, text and lyrics.
+/// moves goes whole, with its effects, text and lyrics; a text where it lands
+/// is kept, before its own.
 [[nodiscard]] NoteGroupEdit moveNotes(const Song& song, std::span<const RollNoteRef> notes,
                                       const Fraction& by, int semitones,
                                       std::string_view name = edit_names::kMoveNote);
+
+/// Makes each of the drum notes, where it is, the plain stroke of `key`, by the
+/// rules of moveNotes(): a stroke named apart from the key it sounds, such as a
+/// half-open hi-hat, is that no more, even when `key` is the one it sounds
+/// already.
+[[nodiscard]] NoteGroupEdit restrikeNotes(const Song& song, std::span<const RollNoteRef> notes,
+                                          int key);
 
 /// Copies the notes to `by` whole notes from them, by the rules of
 /// moveNotes(); `notes` are the copies. What a beat carries besides its notes

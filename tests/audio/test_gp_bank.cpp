@@ -6,6 +6,7 @@
 #include <ghostnote/core/instrument.hpp>
 
 #include "../temporary_path.hpp"
+#include "gp_archive.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -13,46 +14,18 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
 namespace {
 namespace audio = ghostnote::audio;
 namespace fs = std::filesystem;
-
-void appendNumber(std::string& data, std::size_t n, unsigned bytes) {
-    for (unsigned i = 0; i < bytes; ++i) {
-        data.push_back(static_cast<char>(n & 255U));
-        n >>= 8U;
-    }
-}
-
-std::string archive(const std::string& xml, const std::string& audioData) {
-    std::string header = "AMARCHIVE";
-    const std::string mapName = "Samples.xml";
-    const std::string sample = "note.ogg";
-    const auto indexBytes = 26 + mapName.size() + sample.size();
-    appendNumber(header, 1, 4);
-    appendNumber(header, 2, 4);
-    appendNumber(header, indexBytes, 4);
-    appendNumber(header, 25, 4);
-    appendNumber(header, 25 + indexBytes, 8);
-    appendNumber(header, xml.size(), 4);
-    header += mapName + '\0';
-    appendNumber(header, 25 + indexBytes + xml.size(), 8);
-    appendNumber(header, audioData.size(), 4);
-    return header + sample + '\0' + xml + audioData;
-}
-
-const std::string kMap = R"(<SoundBank tuning="40 45"><SamplesTree>
-<Node class="pick"><Node class="sustain"><Node class="down"><Samples>
-<Sample midi="45" string="2" dynamic="p"><Wave file="note.ogg" pickup="bridge" gain="-3"/></Sample>
-<Sample midi="45" string="2" dynamic="f"><Wave file="note.ogg" pickup="bridge" gain="-1"/></Sample>
-<Sample midi="40" string="1" dynamic="f"><Wave file="note.ogg" pickup="bridge"/></Sample>
-</Samples></Node></Node></Node></SamplesTree></SoundBank>)";
+using audio::test::archive;
+using audio::test::kMap;
+using audio::test::put;
+using audio::test::recordedNote;
 
 // A bank whose every sound is mono: a steady level while a key is held.
 class SteadyBank final : public audio::SoundBank {
@@ -89,38 +62,14 @@ private:
     };
 };
 
-void put(const fs::path& path, const std::string& bytes) {
-    std::ofstream out(path, std::ios::binary);
-    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    REQUIRE(out.good());
-}
-
 TEST_CASE("GP bank: a local instrument plays without extracting or keeping its files open",
           "[audio][gpbank]") {
     audio::BankLoader loader;
     const auto folder = ghostnote::testing::temporaryPath("gp-local");
     const ghostnote::testing::RemovedAfter cleanup(folder);
     fs::create_directories(folder);
-    const auto ogg = folder / "generated.ogg";
-    {
-        auto sink = audio::createAudioFile(
-            ogg, {.format = audio::AudioFileFormat::OggVorbis, .sampleRate = 44100, .channels = 1},
-            4410);
-        REQUIRE(sink);
-        std::array<float, 4410> wave{};
-        for (std::size_t i = 0; i < wave.size(); ++i) {
-            wave[i] = static_cast<float>(std::sin(static_cast<double>(i) * 0.07) * 0.25);
-        }
-        REQUIRE((*sink)->write(wave));
-        REQUIRE((*sink)->finish());
-    }
     const auto path = folder / "Original.GP7BANK";
-    std::string recording;
-    {
-        std::ifstream in(ogg, std::ios::binary);
-        recording.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>{});
-    }
-    fs::remove(ogg);
+    const std::string recording = recordedNote(folder);
     SECTION("A kick drum uses the pedal hit at every pitch") {
         put(path, archive(R"(<SoundBank type="kickDrum"><SamplesTree>
 <Node class="pedal"><Node class="hit"><Samples>
@@ -273,6 +222,67 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
                    r.ccRanges.front().lo == 1;
         }));
     }
+}
+
+TEST_CASE("GP bank: an instrument that did not fit beside another song's opens once those are gone",
+          "[audio][gpbank]") {
+    using ghostnote::core::Instrument;
+    using ghostnote::core::InstrumentKind;
+    const auto folder = ghostnote::testing::temporaryPath("gp-crowded");
+    const ghostnote::testing::RemovedAfter cleanup(folder);
+    fs::create_directories(folder);
+    const std::string recording = recordedNote(folder);
+    audio::LibraryScan scan;
+    for (const char* name : {"Strat-Guitar.gp7bank", "Electric-Bass.gp7bank"}) {
+        put(folder / name, archive(kMap, recording));
+        scan.entries.push_back({folder / name, "gp7bank"});
+    }
+    const auto songOn = [](int program) {
+        ghostnote::core::Song song;
+        song.addTrack(ghostnote::core::Track(
+            "Track", Instrument{.kind = InstrumentKind::Fretted, .midiProgram = program},
+            {ghostnote::core::Staff(ghostnote::core::Clef::Treble8vb,
+                                    ghostnote::core::Tuning::preset("guitar"))}));
+        return song;
+    };
+    const ghostnote::core::Song guitar = songOn(27);
+    const ghostnote::core::Song bass = songOn(33);
+    std::size_t bytes = 0;
+    {
+        audio::BankLoader loader;
+        bytes = audio::resolveGpSounds(guitar, scan, {}, loader).sampleBytes;
+        REQUIRE(bytes > 0);
+    }
+
+    audio::BankLoader loader(bytes + bytes / 2);
+    std::optional before = audio::resolveGpSounds(guitar, scan, {}, loader);
+    REQUIRE(before->sampleBytes == bytes);
+    CHECK(before->crowdedBy.empty());
+    auto played = before->bank->sound(guitar.track(0).instrument(), 44100);
+
+    const auto refused = audio::resolveGpSounds(bass, scan, {}, loader);
+    CHECK(refused.instruments.empty());
+    REQUIRE(refused.routes.size() == 1);
+    CHECK(refused.routes.front().choice.method == "fallback");
+    REQUIRE(refused.crowdedBy.size() == 1);
+
+    // A sound still made of its samples holds them, whoever let the
+    // instrument go.
+    before.reset();
+    CHECK_FALSE(refused.crowdedBy.front().expired());
+    CHECK(loader.memory().used() == bytes);
+    CHECK(audio::resolveGpSounds(bass, scan, {}, loader).crowdedBy.size() == 1);
+    played.reset();
+    CHECK(refused.crowdedBy.front().expired());
+    const auto after = audio::resolveGpSounds(bass, scan, {}, loader);
+    CHECK(after.sampleBytes == bytes);
+    CHECK(after.crowdedBy.empty());
+
+    // One too large by itself waits for no one.
+    audio::BankLoader small(bytes / 2);
+    const auto never = audio::resolveGpSounds(bass, scan, {}, small);
+    CHECK(never.instruments.empty());
+    CHECK(never.crowdedBy.empty());
 }
 
 TEST_CASE("GP bank: MIDI export keeps the layer without parsing it as SFZ", "[audio][gpbank]") {

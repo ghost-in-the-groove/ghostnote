@@ -183,7 +183,13 @@ Item {
             onReleased: {
                 if (!stale)
                     busSend.commit(root.editor.chain, value);
+                else
+                    value = Qt.binding(() => sends.sent);
                 stale = false;
+            }
+            Connections {
+                target: root.editor
+                function onHistoryStepping() { sendFader.stale = sendFader.pressed; }
             }
         }
         PlainLabel {

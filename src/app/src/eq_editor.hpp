@@ -223,6 +223,9 @@ private:
     void show(const core::EqBand& value);
     /// Commits the gesture under way, one step.
     void commit();
+    /// Before an undo or a redo: a node held is given up, and what the wheel
+    /// or the keys moved is kept.
+    void onHistoryStepping();
     /// The curve, output and auto gain again; tells the display.
     void redraw();
     /// The range again, from the bands shown (and a drag).

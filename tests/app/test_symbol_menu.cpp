@@ -30,6 +30,7 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -49,7 +50,13 @@ using ghostnote::core::beatEffectsAt;
 using ghostnote::core::BendForm;
 using ghostnote::core::Caret;
 using ghostnote::core::NoteEffect;
+using ghostnote::core::noteEffectsAt;
+using ghostnote::core::NoteEffects;
 using ghostnote::core::setBeatEffect;
+using ghostnote::core::SlideIn;
+using ghostnote::core::SlideOut;
+using ghostnote::core::Strum;
+using ghostnote::core::StrumStyle;
 using ghostnote::core::Vibrato;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::Role;
@@ -94,6 +101,52 @@ bool isOn(const NoteSymbols& symbols, int group, int index) {
     return choice(symbols, group, index).value(QStringLiteral("on")).toBool();
 }
 
+/// A choice of the menu: its group and its place there.
+struct At {
+    int group = 0;
+    int index = 0;
+};
+
+std::optional<At> named(const NoteSymbols& symbols, const char* name) {
+    const QVariantList groups = symbols.forms();
+    for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
+        const QVariantList choices =
+            groups[g].toMap().value(QStringLiteral("choices")).toList();
+        for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
+            if (choices[i].toMap().value(QStringLiteral("name")).toString() ==
+                QString::fromUtf8(name)) {
+                return At{.group = g, .index = i};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+bool on(const NoteSymbols& symbols, const char* name) {
+    const std::optional<At> at = named(symbols, name);
+    INFO(name);
+    REQUIRE(at);
+    return isOn(symbols, at->group, at->index);
+}
+
+QString refused(const NoteSymbols& symbols, const char* name) {
+    const std::optional<At> at = named(symbols, name);
+    INFO(name);
+    REQUIRE(at);
+    return choice(symbols, at->group, at->index).value(QStringLiteral("refusal")).toString();
+}
+
+void choose(NoteSymbols& symbols, const char* name) {
+    const std::optional<At> at = named(symbols, name);
+    INFO(name);
+    REQUIRE(at);
+    symbols.choose(at->group, at->index);
+}
+
+NoteEffects noteAtBeat(const ScoreDocument& score, std::size_t beat) {
+    return noteEffectsAt(*score.editedSong(), {.beat = beat, .string = 3});
+}
+
 } // namespace
 
 TEST_CASE("Symbol menu: what it says of the note and changes on it", "[app][symbols]") {
@@ -127,8 +180,9 @@ TEST_CASE("Symbol menu: what it says of the note and changes on it", "[app][symb
     // The amount of a bend, its shape kept.
     symbols.setSymbol(QStringLiteral("bend"));
     CHECK(symbols.symbol() == QStringLiteral("bend"));
-    CHECK(choice(symbols, 0, 3).value(QStringLiteral("name")).toString() == QStringLiteral("1"));
-    CHECK(isOn(symbols, 0, 3));
+    CHECK(choice(symbols, 0, 2).value(QStringLiteral("name")).toString() == QStringLiteral("1"));
+    CHECK(isOn(symbols, 0, 2));
+    CHECK(on(symbols, "Bend and release"));
     symbols.choose(0, 0);
     CHECK(bend().maxCents() == 50);
     CHECK(ghostnote::core::bendForm(bend()) == BendForm::BendRelease);
@@ -186,12 +240,135 @@ TEST_CASE("Symbol menu: a vibrato with the bar is slight or wide, not so many st
     symbols.setDocument(&song.score);
     CHECK(symbols.symbol() == QStringLiteral("whammy"));
     CHECK(symbols.title() == QStringLiteral("Vibrato with the bar"));
-    CHECK(isOn(symbols, 0, 0));
-    symbols.choose(0, 1);
+    CHECK(on(symbols, "Slight whammy bar vibrato"));
+    choose(symbols, "Whammy bar vibrato");
     CHECK(vibrato() == Vibrato::Wide);
-    CHECK(isOn(symbols, 0, 1));
+    CHECK(on(symbols, "Whammy bar vibrato"));
     symbols.remove();
     CHECK(vibrato() == Vibrato::None);
+}
+
+TEST_CASE("Symbol menu: a change goes on every note chosen, as one step", "[app][symbols]") {
+    SongToEdit song("new");
+    writeNotes(song.score);
+    for (const int beat : {0, 1}) {
+        song.score.caretToNote(0, 0, 0, 0, beat, 3);
+        putSymbol(song.score, "vibrato", "slight");
+    }
+    song.score.selectRollNote(0, 0, 0, 0, 0, 0);
+    song.score.selectRollNote(0, 0, 0, 0, 1, 0, false, true);
+    REQUIRE(song.score.rollSelectionCount() == 2);
+    NoteSymbols symbols;
+    symbols.setDocument(&song.score);
+
+    choose(symbols, "Wide vibrato");
+    CHECK(noteAtBeat(song.score, 0).vibrato == Vibrato::Wide);
+    CHECK(noteAtBeat(song.score, 1).vibrato == Vibrato::Wide);
+    CHECK(on(symbols, "Wide vibrato"));
+    song.score.undo();
+    CHECK(noteAtBeat(song.score, 0).vibrato == Vibrato::Slight);
+    CHECK(noteAtBeat(song.score, 1).vibrato == Vibrato::Slight);
+
+    // On only when every one has it, and a click gives it to the others.
+    song.score.clearRollSelection();
+    song.score.caretToNote(0, 0, 0, 0, 0, 3);
+    choose(symbols, "Wide vibrato");
+    song.score.selectRollNote(0, 0, 0, 0, 1, 0);
+    song.score.selectRollNote(0, 0, 0, 0, 0, 0, false, true);
+    CHECK_FALSE(on(symbols, "Wide vibrato"));
+    CHECK_FALSE(on(symbols, "Slight vibrato"));
+    choose(symbols, "Wide vibrato");
+    CHECK(noteAtBeat(song.score, 1).vibrato == Vibrato::Wide);
+
+    song.score.selectRollNote(0, 0, 0, 0, 0, 0);
+    song.score.selectRollNote(0, 0, 0, 0, 1, 0, false, true);
+    symbols.remove();
+    CHECK(noteAtBeat(song.score, 0).vibrato == Vibrato::None);
+    CHECK(noteAtBeat(song.score, 1).vibrato == Vibrato::None);
+    song.score.undo();
+    CHECK(noteAtBeat(song.score, 0).vibrato == Vibrato::Wide);
+    CHECK(noteAtBeat(song.score, 1).vibrato == Vibrato::Wide);
+}
+
+TEST_CASE("Symbol menu: what the note cannot have says why and changes nothing",
+          "[app][symbols]") {
+    SongToEdit song("new");
+    writeNotes(song.score);
+    NoteSymbols symbols;
+    symbols.setDocument(&song.score);
+
+    SECTION("a slide out downwards from an open string") {
+        song.score.typeDigit(0);
+        putSymbol(song.score, "slide-out", "up");
+        CHECK(on(symbols, "Slide out upwards"));
+        CHECK(refused(symbols, "Slide out upwards").isEmpty());
+        CHECK_FALSE(refused(symbols, "Slide out downwards").isEmpty());
+        choose(symbols, "Slide out downwards");
+        CHECK(noteAtBeat(song.score, 0).slideOut == SlideOut::Upwards);
+    }
+    SECTION("a slide into an open string from below") {
+        song.score.typeDigit(0);
+        putSymbol(song.score, "slide-in", "above");
+        CHECK_FALSE(refused(symbols, "Slide in from below").isEmpty());
+        choose(symbols, "Slide in from below");
+        CHECK(noteAtBeat(song.score, 0).slideIn == SlideIn::FromAbove);
+    }
+    SECTION("tapping on an open string") {
+        song.score.typeDigit(0);
+        putSymbol(song.score, "slap");
+        CHECK_FALSE(refused(symbols, "Tapping").isEmpty());
+        choose(symbols, "Tapping");
+        CHECK(on(symbols, "Slap"));
+    }
+    SECTION("tremolo picking on a note too short for two strokes") {
+        song.score.shorterDuration();
+        putSymbol(song.score, "tremolo", "16");
+        CHECK_FALSE(refused(symbols, "Tremolo picking in eighths").isEmpty());
+        choose(symbols, "Tremolo picking in eighths");
+        CHECK(on(symbols, "Tremolo picking in sixteenths"));
+    }
+}
+
+TEST_CASE("Symbol menu: the forms the catalogue has, and no other", "[app][symbols]") {
+    SongToEdit song("new");
+    writeNotes(song.score);
+    NoteSymbols symbols;
+    symbols.setDocument(&song.score);
+    const auto beat = [&song] {
+        return beatEffectsAt(*song.score.editedSong(), song.score.session().caret());
+    };
+
+    SECTION("staccatissimo is one of the accents") {
+        putSymbol(song.score, "staccatissimo");
+        CHECK(symbols.symbol() == QStringLiteral("articulation"));
+        CHECK(on(symbols, "Staccatissimo"));
+        choose(symbols, "Staccatissimo");
+        CHECK_FALSE(noteAtBeat(song.score, 0).staccatissimo);
+    }
+    SECTION("a rasgueado goes down or up") {
+        // A second note on the beat makes the chord a strum needs.
+        song.score.caretToNote(0, 0, 0, 0, 0, 2);
+        song.score.typeDigit(5);
+        putSymbol(song.score, "rasgueado", "up");
+        CHECK(beat().strum == Strum::Up);
+        CHECK(on(symbols, "Rasgueado up"));
+        choose(symbols, "Rasgueado down");
+        CHECK(beat().strum == Strum::Down);
+        CHECK(beat().strumStyle == StrumStyle::Rasgueado);
+        choose(symbols, "Strum down");
+        CHECK(beat().strumStyle == StrumStyle::Brush);
+    }
+    SECTION("how far a trill goes") {
+        putSymbol(song.score, "trill");
+        choose(symbols, "1½");
+        CHECK(noteAtBeat(song.score, 0).trill.semitones == 3);
+        CHECK(on(symbols, "1½"));
+    }
+    SECTION("a natural harmonic is chosen by its key") {
+        putSymbol(song.score, "harmonic", "pinch");
+        CHECK(on(symbols, "Pinch harmonic"));
+        CHECK_FALSE(named(symbols, "Natural harmonic"));
+    }
 }
 
 TEST_CASE("Symbol menu: a click on a mark finds the note it is written for", "[app][symbols]") {

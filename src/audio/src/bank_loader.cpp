@@ -140,6 +140,8 @@ OpenedBank BankLoader::open(const std::string& key, const Read& read, const Stop
     }
     if (result) {
         open_.insert_or_assign(key, *result);
+        std::erase_if(held_, [](const auto& samples) { return samples.expired(); });
+        held_.push_back((*result)->samples());
     }
     lock.unlock();
     done_.notify_all();
@@ -152,10 +154,13 @@ OpenedBank BankLoader::openSfz(const std::filesystem::path& path, const StopFlag
         stop);
 }
 
-void BankLoader::forget(const std::filesystem::path& file) {
-    const std::string name = nameOf(file);
+void BankLoader::forget(const std::weak_ptr<const SfzBank>& bank) {
+    const std::shared_ptr<const SfzBank> held = bank.lock(); // outlives the lock
+    if (!held) {
+        return;
+    }
     const std::scoped_lock lock(mutex_);
-    std::erase_if(open_, [&name](const auto& entry) { return entry.first.contains(name); });
+    std::erase_if(open_, [&held](const auto& entry) { return entry.second.lock() == held; });
 }
 
 void BankLoader::keep(const void* owner, std::vector<std::shared_ptr<const SfzBank>> banks) {
@@ -176,6 +181,12 @@ bool BankLoader::letKeptGo() {
     const std::scoped_lock lock(mutex_);
     gone.swap(kept_);
     return !gone.empty();
+}
+
+std::vector<std::weak_ptr<const void>> BankLoader::held() {
+    const std::scoped_lock lock(mutex_);
+    std::erase_if(held_, [](const auto& samples) { return samples.expired(); });
+    return held_;
 }
 
 std::string fileKey(const std::filesystem::path& file) {

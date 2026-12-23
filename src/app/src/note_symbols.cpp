@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "note_symbols.hpp"
 
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
-#include "failure_text.hpp"
 #include "score_common.hpp"
+#include "symbol_panel.hpp"
 #include <QVariantMap>
 
 #include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <exception>
+#include <cstddef>
+#include <span>
 #include <utility>
 
 namespace ghostnote::app {
@@ -25,34 +26,8 @@ using core::NoteEffects;
 using core::Song;
 using notation::SymbolKind;
 
-constexpr int kStep = 200; // cents in a whole step
-
-// A distance in steps: "¼", "1½".
-QString steps(int cents) {
-    static const std::array<QString, 4> kQuarters{QString(), QStringLiteral("¼"),
-                                                  QStringLiteral("½"), QStringLiteral("¾")};
-    const int whole = cents / kStep;
-    const QString& part = kQuarters.at(static_cast<std::size_t>((cents % kStep) / (kStep / 4)));
-    return whole == 0 ? part : QString::number(whole) + part;
-}
-
-QString harmonicName(core::HarmonicKind kind) {
-    switch (kind) {
-    case core::HarmonicKind::Artificial:
-        return NoteSymbols::tr("Artificial");
-    case core::HarmonicKind::Pinch:
-        return NoteSymbols::tr("Pinch");
-    case core::HarmonicKind::Tapped:
-        return NoteSymbols::tr("Tapped");
-    case core::HarmonicKind::Semi:
-        return NoteSymbols::tr("Semi");
-    case core::HarmonicKind::Natural:
-        return NoteSymbols::tr("Natural");
-    case core::HarmonicKind::None:
-        break;
-    }
-    return {};
-}
+// How far a trill goes, which the menu asks in cents: a semitone to four.
+constexpr std::array kTrillAmounts{100, 200, 300, 400};
 
 QString ornamentName(core::Ornament kind) {
     switch (kind) {
@@ -147,9 +122,15 @@ void NoteSymbols::setDocument(ScoreDocument* document) {
     document_ = document;
     if (document_) {
         // Said when the caret moves and when the song under it changes.
-        connect(document_, &ScoreDocument::caretChanged, this, &NoteSymbols::changed);
+        connect(document_, &ScoreDocument::caretChanged, this, &NoteSymbols::refresh);
+        connect(document_, &ScoreDocument::selectionChanged, this, &NoteSymbols::refresh);
     }
     emit documentChanged();
+    refresh();
+}
+
+void NoteSymbols::refresh() {
+    groups_.reset();
     emit changed();
 }
 
@@ -189,7 +170,7 @@ QString NoteSymbols::symbol() const {
 
 void NoteSymbols::setSymbol(const QString& symbol) {
     if (std::exchange(asked_, symbol) != symbol) {
-        emit changed();
+        refresh();
     }
 }
 
@@ -241,276 +222,118 @@ int NoteSymbols::passage() const {
     return effect ? static_cast<int>(core::effectRun(*song(), caret(), *effect).beats) : 0;
 }
 
-std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
+const std::vector<NoteSymbols::Group>& NoteSymbols::groups() const {
+    if (!groups_) {
+        groups_ = offered();
+    }
+    return *groups_;
+}
+
+std::vector<NoteSymbols::Group> NoteSymbols::offered() const {
     const std::optional<SymbolKind> now = kind();
     if (!now) {
         return {};
     }
-    const NoteEffects note = core::noteEffectsAt(*song(), caret());
-    const BeatEffects beat = core::beatEffectsAt(*song(), caret());
-    // A choice that gives one field of the beat a value.
-    const auto ofBeat = [](auto field, auto value) -> Make {
-        return [field, value](const Song& song, const Caret& at) {
-            return core::setBeatEffect(song, at, field, value);
-        };
+    const Song& written = *song();
+    const core::LayoutScope scope = document_->shownScope();
+    // What there is to offer is the caret's note's; a choice is on when every
+    // note chosen has it, and dimmed when none of them can.
+    const CaretSymbols here(written, caret(), scope);
+    const std::vector<Caret> places =
+        document_->session().places(written, core::EffectScope::Note);
+    std::vector<CaretSymbols> chosen;
+    chosen.reserve(places.size());
+    for (const Caret& at : places) {
+        chosen.emplace_back(written, at, scope);
+    }
+
+    const auto choiceOf = [&](Symbol symbol, std::string_view form, int amount, QString name) {
+        const PanelSymbolState state(symbol, nullptr);
+        const SymbolEntry entry = symbolEntry(symbol, here.player());
+        Choice made{.symbol = symbol,
+                    .form = form,
+                    .amount = amount,
+                    .name = std::move(name),
+                    .on = true};
+        bool takes = false; // whether one of them can have it
+        for (const CaretSymbols& at : chosen) {
+            const CaretSymbols::Mark mark = at.mark(symbol);
+            // An amount alone goes on the form the note has, when it goes anywhere.
+            const bool far = mark && state.goesFar(qstring(mark.form));
+            const bool has = form.empty()
+                                 ? far && mark.amount == amount
+                                 : mark.form == form && (amount == 0 || mark.amount == amount);
+            const std::string_view put = !form.empty() ? form
+                                         : far         ? mark.form
+                                                       : entry.forms[entry.usual].id;
+            QString why = has ? QString() : at.refusal(symbol, put);
+            made.on = made.on && has;
+            takes = takes || why.isEmpty();
+            if (made.refusal.isEmpty()) {
+                made.refusal = std::move(why);
+            }
+        }
+        if (takes) {
+            made.refusal.clear();
+        }
+        return made;
     };
+
+    const std::vector<std::vector<Symbol>> rows = symbolsOf(*now);
     std::vector<Group> groups;
-    switch (*now) {
-    case SymbolKind::Vibrato: {
-        Group& group = groups.emplace_back();
-        for (const auto& [kind, name] : {std::pair{core::Vibrato::Slight, tr("Slight")},
-                                         std::pair{core::Vibrato::Wide, tr("Wide")}}) {
-            group.choices.push_back({.name = name,
-                                     .on = note.vibrato == kind,
-                                     .make = [kind](const Song& song, const Caret& at) {
-                                         return core::setVibrato(song, at, kind);
-                                     }});
-        }
-        break;
-    }
-    case SymbolKind::Bend: {
-        Group& group = groups.emplace_back();
-        group.name = tr("How far it goes up, in steps");
-        const core::BendForm form = core::bendForm(note.bend);
-        // A curve drawn point by point becomes a plain bend.
-        const core::BendForm kept = form == core::BendForm::Custom ? core::BendForm::Bend : form;
-        for (const int cents : {50, 100, 150, 200, 300, 400}) {
-            group.choices.push_back(
-                {.name = steps(cents),
-                 .on = form != core::BendForm::Custom && note.bend.maxCents() == cents,
-                 .make = [kept, cents](const Song& song, const Caret& at) {
-                     return core::setBend(song, at, core::bendCurve(kept, cents));
-                 }});
-        }
-        break;
-    }
-    case SymbolKind::Whammy: {
-        Group& group = groups.emplace_back();
-        if (beat.barVibrato != core::Vibrato::None) {
-            for (const auto& [kind, name] : {std::pair{core::Vibrato::Slight, tr("Slight")},
-                                             std::pair{core::Vibrato::Wide, tr("Wide")}}) {
-                group.choices.push_back({.name = name,
-                                         .on = beat.barVibrato == kind,
-                                         .make = ofBeat(&BeatEffects::barVibrato, kind)});
+    // How far it goes first.
+    for (const std::vector<Symbol>& row : rows) {
+        for (const Symbol symbol : row) {
+            const CaretSymbols::Mark mark = here.mark(symbol);
+            const bool trill = symbol == Symbol::Trill;
+            const std::span<const int> amounts =
+                trill ? std::span<const int>(kTrillAmounts)
+                      : symbolEntry(symbol, here.player()).amounts;
+            // A vibrato with the bar goes no way down.
+            if (!mark || amounts.empty() || mark.form.starts_with("vibrato")) {
+                continue;
             }
-            break;
-        }
-        const int depth = core::whammyCents(beat.whammyBar);
-        const core::BendForm form = core::whammyForm(beat.whammyBar);
-        const core::BendForm kept = form == core::BendForm::Custom ? core::BendForm::Bend : form;
-        group.name =
-            depth > 0 ? tr("How far it goes up, in steps") : tr("How far it goes down, in steps");
-        for (const int cents : {100, 200, 300, 400, 500}) {
-            const int to = depth > 0 ? cents : -cents;
-            group.choices.push_back(
-                {.name = steps(cents),
-                 .on = form != core::BendForm::Custom && depth == to,
-                 .make = ofBeat(&BeatEffects::whammyBar, core::whammyCurve(kept, to))});
-        }
-        break;
-    }
-    case SymbolKind::Slide: {
-        const auto out = [&](core::SlideOut kind, const QString& name) {
-            return Choice{.name = name,
-                          .on = note.slideOut == kind,
-                          .make = [kind](const Song& song, const Caret& at) {
-                              return core::setSlideOut(song, at, kind);
-                          }};
-        };
-        const auto in = [&](core::SlideIn kind, const QString& name) {
-            return Choice{.name = name,
-                          .on = note.slideIn == kind,
-                          .make = [kind](const Song& song, const Caret& at) {
-                              return core::setSlideIn(song, at, kind);
-                          }};
-        };
-        if (note.slideIn != core::SlideIn::None) {
-            groups.push_back({.name = tr("Into the note"),
-                              .choices = {in(core::SlideIn::FromBelow, tr("From below")),
-                                          in(core::SlideIn::FromAbove, tr("From above"))}});
-        }
-        if (note.slideOut == core::SlideOut::Shift || note.slideOut == core::SlideOut::Legato) {
-            groups.push_back({.name = tr("To the next note"),
-                              .choices = {out(core::SlideOut::Shift, tr("Picked")),
-                                          out(core::SlideOut::Legato, tr("Not picked"))}});
-        } else if (note.slideOut != core::SlideOut::None) {
-            groups.push_back({.name = tr("Out of the note"),
-                              .choices = {out(core::SlideOut::Downwards, tr("Downwards")),
-                                          out(core::SlideOut::Upwards, tr("Upwards"))}});
-        }
-        break;
-    }
-    case SymbolKind::Ornament: {
-        if (note.trill != core::Trill{}) {
+            const PanelSymbolState state(symbol, nullptr);
             Group& group = groups.emplace_back();
-            group.name = tr("How far the other note is, in steps");
-            for (const int semitones : {1, 2, 3, 4}) {
-                core::Trill trill = note.trill;
-                trill.semitones = static_cast<std::int8_t>(semitones);
-                group.choices.push_back({.name = steps(semitones * (kStep / 2)),
-                                         .on = note.trill.semitones == semitones,
-                                         .make = [trill](const Song& song, const Caret& at) {
-                                             return core::setTrill(song, at, trill);
-                                         }});
-            }
-        }
-        if (note.ornament != core::Ornament::None) {
-            Group& group = groups.emplace_back();
-            for (const core::Ornament kind : {core::Ornament::Mordent, core::Ornament::UpperMordent,
-                                              core::Ornament::Turn, core::Ornament::InvertedTurn}) {
-                group.choices.push_back({.name = ornamentName(kind),
-                                         .on = note.ornament == kind,
-                                         .make = [kind](const Song& song, const Caret& at) {
-                                             return core::setOrnament(song, at, kind);
-                                         }});
-            }
-        }
-        break;
-    }
-    case SymbolKind::Harmonic: {
-        // A natural one needs a fret with a node: it is chosen by its key.
-        Group& group = groups.emplace_back();
-        for (const core::HarmonicKind kind :
-             {core::HarmonicKind::Artificial, core::HarmonicKind::Pinch, core::HarmonicKind::Tapped,
-              core::HarmonicKind::Semi}) {
-            group.choices.push_back({.name = harmonicName(kind),
-                                     .on = note.harmonic.kind == kind,
-                                     .make = [kind](const Song& song, const Caret& at) {
-                                         return core::setHarmonic(song, at, kind);
-                                     }});
-        }
-        break;
-    }
-    case SymbolKind::Articulation: {
-        Group& group = groups.emplace_back();
-        group.many = true;
-        const auto toggles = [](core::NoteEffect effect) -> Make {
-            return [effect](const Song& song, const Caret& at) {
-                return core::toggleEffect(song, at, effect);
-            };
-        };
-        const bool marcato = note.accent == core::Accent::Marcato;
-        group.choices = {
-            {.name = tr("Accent"),
-             .on = note.accent == core::Accent::Accent,
-             .make =
-                 [on = note.accent == core::Accent::Accent](const Song& song, const Caret& at) {
-                     return core::setAccent(song, at,
-                                            on ? core::Accent::None : core::Accent::Accent);
-                 }},
-            {.name = tr("Marcato"),
-             .on = marcato,
-             .make =
-                 [marcato](const Song& song, const Caret& at) {
-                     return core::setAccent(song, at,
-                                            marcato ? core::Accent::None : core::Accent::Marcato);
-                 }},
-            {.name = tr("Staccato"),
-             .on = note.staccato,
-             .make = toggles(core::NoteEffect::Staccato)},
-            {.name = tr("Tenuto"), .on = note.tenuto, .make = toggles(core::NoteEffect::Tenuto)},
-        };
-        if (beat.breath != core::Breath::None) {
-            groups.push_back(
-                {.name = tr("After the note"),
-                 .choices = {{.name = tr("Breath mark"),
-                              .on = beat.breath == core::Breath::Comma,
-                              .make = ofBeat(&BeatEffects::breath, core::Breath::Comma)},
-                             {.name = tr("Caesura"),
-                              .on = beat.breath == core::Breath::Caesura,
-                              .make = ofBeat(&BeatEffects::breath, core::Breath::Caesura)}}});
-        }
-        break;
-    }
-    case SymbolKind::Stroke: {
-        const auto both = [&](const QString& name, auto field, auto down, auto up) {
-            groups.push_back(
-                {.name = name,
-                 .choices = {
-                     {.name = tr("Down"), .on = beat.*field == down, .make = ofBeat(field, down)},
-                     {.name = tr("Up"), .on = beat.*field == up, .make = ofBeat(field, up)}}});
-        };
-        if (beat.pickStroke != core::PickStroke::None) {
-            both(tr("Pick stroke"), &BeatEffects::pickStroke, core::PickStroke::Down,
-                 core::PickStroke::Up);
-        }
-        if (beat.strum != core::Strum::None) {
-            both(beat.strumStyle == core::StrumStyle::Brush ? tr("Strum") : strokeName(beat),
-                 &BeatEffects::strum, core::Strum::Down, core::Strum::Up);
-            Group& group = groups.emplace_back();
-            group.name = tr("How");
-            for (const auto& [kind, name] :
-                 {std::pair{core::StrumStyle::Brush, tr("At once")},
-                  std::pair{core::StrumStyle::Arpeggio, tr("String by string")},
-                  std::pair{core::StrumStyle::Rasgueado, tr("Rasgueado")}}) {
-                group.choices.push_back({.name = name,
-                                         .on = beat.strumStyle == kind,
-                                         .make = ofBeat(&BeatEffects::strumStyle, kind)});
-            }
-        }
-        if (beat.pickScrape != core::PickScrape::None) {
-            both(tr("Pick scrape"), &BeatEffects::pickScrape, core::PickScrape::Down,
-                 core::PickScrape::Up);
-        }
-        if (beat.fade != core::Fade::None) {
-            Group& group = groups.emplace_back();
-            group.name = tr("Volume in the note");
-            for (const auto& [kind, name] : {std::pair{core::Fade::In, tr("Fade in")},
-                                             std::pair{core::Fade::Out, tr("Fade out")},
-                                             std::pair{core::Fade::Swell, tr("Swell")}}) {
-                group.choices.push_back({.name = name,
-                                         .on = beat.fade == kind,
-                                         .make = ofBeat(&BeatEffects::fade, kind)});
-            }
-        }
-        if (beat.pizzicato != core::Pizzicato::None) {
-            Group& group = groups.emplace_back();
-            for (const auto& [kind, name] : {std::pair{core::Pizzicato::Pizzicato, tr("Pizzicato")},
-                                             std::pair{core::Pizzicato::Arco, tr("Arco")}}) {
-                group.choices.push_back({.name = name,
-                                         .on = beat.pizzicato == kind,
-                                         .make = ofBeat(&BeatEffects::pizzicato, kind)});
-            }
-        }
-        if (beat.tremoloPicking) {
-            Group& group = groups.emplace_back();
-            group.name = tr("Tremolo picking");
-            for (const core::NoteValue value : {core::NoteValue::Eighth, core::NoteValue::Sixteenth,
-                                                core::NoteValue::ThirtySecond}) {
+            group.name = trill ? tr("How far the other note is, in steps")
+                         : symbol == Symbol::Whammy ? tr("How far it goes down, in steps")
+                                                    : tr("How far it goes up, in steps");
+            for (const int cents : amounts) {
                 group.choices.push_back(
-                    {.name = QStringLiteral("1/%1").arg(denominatorOf(value)),
-                     .on = beat.tremoloPicking == value,
-                     .make = ofBeat(&BeatEffects::tremoloPicking, std::optional(value))});
+                    choiceOf(symbol, trill ? std::string_view("on") : std::string_view(), cents,
+                             state.amountText(cents)));
             }
         }
-        if (beat.bassTechnique != core::BassTechnique::None) {
-            Group& group = groups.emplace_back();
-            for (const auto& [kind, name] :
-                 {std::pair{core::BassTechnique::Tap, tr("Tapping")},
-                  std::pair{core::BassTechnique::LeftTap, tr("Left-hand tapping")},
-                  std::pair{core::BassTechnique::Slap, tr("Slap")},
-                  std::pair{core::BassTechnique::Pop, tr("Pop")}}) {
-                group.choices.push_back({.name = name,
-                                         .on = beat.bassTechnique == kind,
-                                         .make = ofBeat(&BeatEffects::bassTechnique, kind)});
-            }
-        }
-        if (beat.wah != core::Wah::None) {
-            groups.push_back({.name = tr("Wah pedal"),
-                              .choices = {{.name = tr("Open"),
-                                           .on = beat.wah == core::Wah::Open,
-                                           .make = ofBeat(&BeatEffects::wah, core::Wah::Open)},
-                                          {.name = tr("Closed"),
-                                           .on = beat.wah == core::Wah::Closed,
-                                           .make = ofBeat(&BeatEffects::wah, core::Wah::Closed)}}});
-        }
-        break;
     }
-    case SymbolKind::Legato:
-    case SymbolKind::Tie:
-    case SymbolKind::PalmMute:
-    case SymbolKind::LetRing:
-        break; // there or not
+    // Then what it may be: those that take one another's place together.
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const std::vector<Symbol>& row = rows[i];
+        // More than one accent may be on, so they are there to be added.
+        const bool many = *now == SymbolKind::Articulation && i == 0;
+        if (!many && std::ranges::none_of(row, [&here](Symbol symbol) {
+                return static_cast<bool>(here.mark(symbol));
+            })) {
+            continue;
+        }
+        Group group{.name = {}, .choices = {}, .many = many};
+        for (const Symbol symbol : row) {
+            if (!here.mark(symbol) && !hasSymbol(here.player(), symbol)) {
+                continue;
+            }
+            for (const SymbolForm& form : symbolEntry(symbol, here.player()).forms) {
+                // A curve of one's own is drawn, and a natural harmonic needs
+                // a fret with a node: it is chosen by its key.
+                const std::string_view id = form.id;
+                if (id == "custom" || (symbol == Symbol::Harmonic && id == "natural")) {
+                    continue;
+                }
+                group.choices.push_back(choiceOf(symbol, id, 0, symbolText(form.name)));
+            }
+        }
+        // A symbol of one form is there or not.
+        if (group.choices.size() > 1) {
+            groups.push_back(std::move(group));
+        }
     }
     return groups;
 }
@@ -521,7 +344,8 @@ QVariantList NoteSymbols::forms() const {
         QVariantList choices;
         for (const Choice& choice : group.choices) {
             choices.append(QVariantMap{{QStringLiteral("name"), choice.name},
-                                       {QStringLiteral("on"), choice.on}});
+                                       {QStringLiteral("on"), choice.on},
+                                       {QStringLiteral("refusal"), choice.refusal}});
         }
         list.append(QVariantMap{{QStringLiteral("name"), group.name},
                                 {QStringLiteral("many"), group.many},
@@ -531,34 +355,37 @@ QVariantList NoteSymbols::forms() const {
 }
 
 void NoteSymbols::choose(int group, int choice) {
-    const std::vector<Group> now = groups();
-    if (group < 0 || group >= static_cast<int>(now.size())) {
+    const std::vector<Group>& all = groups();
+    if (group < 0 || group >= static_cast<int>(all.size())) {
         return;
     }
-    const Group& chosen = now[static_cast<std::size_t>(group)];
-    if (choice >= 0 && choice < static_cast<int>(chosen.choices.size())) {
-        enter(chosen.choices[static_cast<std::size_t>(choice)].make);
+    const Group& row = all[static_cast<std::size_t>(group)];
+    if (choice < 0 || choice >= static_cast<int>(row.choices.size())) {
+        return;
     }
+    // Copied: the edit makes the groups anew.
+    const Choice made = row.choices[static_cast<std::size_t>(choice)];
+    const bool keep = !row.many;
+    // Put on, or taken off, as the panel beside the score does it.
+    SymbolPanel panel;
+    panel.setDocument(document_);
+    panel.apply(QString::fromUtf8(symbolEntry(made.symbol, SymbolPlayer::Guitar).id),
+                qstring(made.form), made.amount, keep);
 }
 
 void NoteSymbols::remove() {
-    if (const std::optional<SymbolKind> now = kind()) {
-        enter([kind = *now](const Song& song, const Caret& at) {
-            return notation::removeSymbol(song, at, kind);
-        });
-    }
-}
-
-void NoteSymbols::enter(const Make& make) {
-    if (song() == nullptr) {
+    const std::optional<SymbolKind> now = kind();
+    if (!now) {
         return;
     }
-    document_->endTyping();
-    try {
-        document_->enter(make(*song(), caret()));
-    } catch (const std::exception& error) {
-        document_->refuse(failureText(error));
-    }
+    // Off every note chosen, as one undo step.
+    document_->change([this, kind = *now](const Song& written) {
+        return core::editPlaces(
+            written, document_->session().places(written, core::EffectScope::Note),
+            [kind](const Song& working, const Caret& at) {
+                return notation::removeSymbol(working, at, kind);
+            });
+    });
 }
 
 } // namespace ghostnote::app

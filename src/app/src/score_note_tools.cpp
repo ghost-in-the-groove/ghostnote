@@ -214,6 +214,8 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     auto measure = ref.measure;
     auto offset = note->offset;
     int key = note->key;
+    // Another lane of the kit whose stroke sounds the same key.
+    bool restrike = false;
     const bool drums = track.instrument().kind == core::InstrumentKind::Percussion ||
                        staff.clefAt(ref.measure) == core::Clef::Percussion;
     if (vertical && !copy) {
@@ -227,6 +229,7 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             if (key == 0) {
                 return reject(tr("Choose a lane in the drum kit."));
             }
+            restrike = key == note->key;
         }
     } else {
         auto current = document->caret();
@@ -244,7 +247,7 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
         const auto& voice = staff.measure(measure).voices[ref.voice];
         offset = target->beat < voice.beats.size() ? voice.startOf(target->beat) : voice.length();
     }
-    if (measure == ref.measure && offset == note->offset && key == note->key) {
+    if (measure == ref.measure && offset == note->offset && key == note->key && !restrike) {
         return {};
     }
     // The whole selection goes with a note of it. A hit goes to another drum
@@ -262,8 +265,9 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     }
     try {
         const auto by = core::writtenDistance(song, ref, measure, offset);
-        auto edit = copy ? core::copyNotes(song, notes, by)
-                         : core::moveNotes(song, notes, by, key - note->key);
+        auto edit = copy       ? core::copyNotes(song, notes, by)
+                    : restrike ? core::restrikeNotes(song, notes, key)
+                               : core::moveNotes(song, notes, by, key - note->key);
         if (edit.refused) {
             return reject(ScoreDocument::refusalText(*edit.refused));
         }

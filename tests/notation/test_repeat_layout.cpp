@@ -449,3 +449,19 @@ TEST_CASE("notation.repeats: a count goes over the bracket when the numbers fill
     CHECK((beside || above));
     CHECK(list.top < counts[0].origin.y - 0.5 * counts[0].size);
 }
+
+TEST_CASE("Repeat layout: a long ending list stays inside a short bracket", "[notation][repeats]") {
+    Song song = quarters(3);
+    song.track(0).staff(0).measure(1).voices[0].beats = {Beat{
+        .duration = Duration(NoteValue::Whole), .notes = {Note{.pitch = *Pitch::parse("B4")}}}};
+    song.measureHeader(1).alternateEndings = 0b11111;
+    const DisplayList list = layout(song);
+
+    const auto labels = texts(list, Role::Volta);
+    REQUIRE(labels.size() == 1);
+    CHECK(labels[0].text == "1.\xe2\x80\x93"
+                            "5.");
+    const auto tops = verticals(lines(list, Role::Volta), false);
+    REQUIRE(tops.size() == 1);
+    CHECK(labels[0].origin.x + ghostnote::notation::textWidth(labels[0]) <= tops[0].to.x);
+}

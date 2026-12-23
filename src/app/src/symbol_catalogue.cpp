@@ -41,7 +41,7 @@ static_assert(std::ranges::is_sorted(kSymbols, {}, &SymbolEntry::symbol));
 
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kCustom = "custom";
-constexpr std::string_view kBarVibrato = "vibrato"; // of the whammy bar, no curve
+constexpr int kSemitoneCents = 100; // how far a trill goes is asked in cents
 
 // The forms whose value is one of an enumeration, by name.
 template <typename Value>
@@ -67,6 +67,10 @@ constexpr std::array kSlideOutValues{Named<core::SlideOut>{"down", core::SlideOu
                                      Named<core::SlideOut>{"up", core::SlideOut::Upwards}};
 constexpr std::array kVibratoValues{Named<core::Vibrato>{"slight", core::Vibrato::Slight},
                                     Named<core::Vibrato>{"wide", core::Vibrato::Wide}};
+// Of the whammy bar, no curve.
+constexpr std::array kBarVibratoValues{
+    Named<core::Vibrato>{"vibrato-slight", core::Vibrato::Slight},
+    Named<core::Vibrato>{"vibrato", core::Vibrato::Wide}};
 constexpr std::array kHarmonicValues{
     Named<core::HarmonicKind>{"natural", core::HarmonicKind::Natural},
     Named<core::HarmonicKind>{"artificial", core::HarmonicKind::Artificial},
@@ -309,6 +313,42 @@ QString symbolText(const char* source) {
     return QCoreApplication::translate("EffectsPalette", source);
 }
 
+std::vector<std::vector<Symbol>> symbolsOf(notation::SymbolKind kind) {
+    using enum Symbol;
+    using notation::SymbolKind;
+    switch (kind) {
+    case SymbolKind::Vibrato:
+        return {{Vibrato}};
+    case SymbolKind::Bend:
+        return {{Bend}};
+    case SymbolKind::Whammy:
+        return {{Whammy}};
+    case SymbolKind::Legato:
+        return {{Legato}, {Slur}};
+    case SymbolKind::Slide:
+        return {{SlideIn}, {Slide, SlideOut}};
+    case SymbolKind::Tie:
+        return {{Tie}};
+    case SymbolKind::Ornament:
+        return {{Trill}, {Mordent, UpperMordent, Turn, InvertedTurn}};
+    case SymbolKind::PalmMute:
+        return {{PalmMute}};
+    case SymbolKind::LetRing:
+        return {{LetRing}};
+    case SymbolKind::Harmonic:
+        return {{Harmonic}};
+    case SymbolKind::Articulation:
+        return {{Accent, Marcato, Staccato, Staccatissimo, Tenuto}, {Breath, Caesura}};
+    case SymbolKind::Stroke:
+        return {{PickStroke}, {Strum, Arpeggio, Rasgueado},
+                {PickScrape}, {Golpe},
+                {Fade},       {Pizzicato},
+                {Tremolo},    {Tap, Slap, Pop},
+                {Wah}};
+    }
+    return {};
+}
+
 CaretSymbols::CaretSymbols(const Song& song, const Caret& caret, core::LayoutScope scope)
     : song_(song), caret_(core::clampCaret(song, caret)), scope_(scope) {
     const core::Track& track = song_.track(caret_.track);
@@ -390,8 +430,7 @@ CaretSymbols::Mark CaretSymbols::mark(Symbol symbol) const {
         return {.form = nameOf(kVibratoValues, noteEffects_.vibrato)};
     case Symbol::Whammy: {
         if (beatEffects_.whammyBar.isEmpty()) {
-            return {.form = beatEffects_.barVibrato == core::Vibrato::None ? std::string_view{}
-                                                                           : kBarVibrato};
+            return {.form = nameOf(kBarVibratoValues, beatEffects_.barVibrato)};
         }
         // A bar pulled up is no dive: a curve of one's own.
         const int cents = core::whammyCents(beatEffects_.whammyBar);
@@ -443,7 +482,9 @@ CaretSymbols::Mark CaretSymbols::mark(Symbol symbol) const {
                             ? nameOf(kArpeggioValues, beatEffects_.strum)
                             : std::string_view{}};
     case Symbol::Rasgueado:
-        return on(strummed(core::StrumStyle::Rasgueado));
+        return {.form = strummed(core::StrumStyle::Rasgueado)
+                            ? nameOf(kStrumValues, beatEffects_.strum)
+                            : std::string_view{}};
     case Symbol::PickScrape:
         return {.form = nameOf(kScrapeValues, beatEffects_.pickScrape)};
     case Symbol::Golpe:
@@ -479,7 +520,9 @@ CaretSymbols::Mark CaretSymbols::mark(Symbol symbol) const {
         return {.form = beat_->graces.back().onBeat ? kOn : "before"};
     }
     case Symbol::Trill:
-        return on(noteEffects_.trill.isTrill());
+        // One downwards goes no way up.
+        return {.form = noteEffects_.trill.isTrill() ? kOn : std::string_view{},
+                .amount = std::max(0, noteEffects_.trill.semitones * kSemitoneCents)};
     case Symbol::Mordent:
         return ornament(core::Ornament::Mordent);
     case Symbol::UpperMordent:
@@ -676,6 +719,11 @@ QString CaretSymbols::refusal(Symbol symbol, std::string_view form) const {
         return fret == 0
                    ? said(QT_TRANSLATE_NOOP("EffectsPalette", "No finger holds an open string."))
                    : QString();
+    case Symbol::Pizzicato:
+        // Only they write and play it (ADR-0478).
+        return core::isBowed(song_.track(caret_.track).instrument())
+                   ? QString()
+                   : said(QT_TRANSLATE_NOOP("EffectsPalette", "Only on a bowed string."));
     case Symbol::LetRing:
     case Symbol::HiHat:
     case Symbol::Snare:
@@ -946,7 +994,8 @@ CaretSymbols::StrumWay CaretSymbols::strumOr(Symbol symbol, std::string_view for
         return {.way = valueOf(kArpeggioValues, form, core::Strum::Down),
                 .style = core::StrumStyle::Arpeggio};
     case Symbol::Rasgueado:
-        return {.way = core::Strum::Down, .style = core::StrumStyle::Rasgueado};
+        return {.way = valueOf(kStrumValues, form, core::Strum::Down),
+                .style = core::StrumStyle::Rasgueado};
     default:
         return {.way = valueOf(kStrumValues, form, core::Strum::Down),
                 .style = core::StrumStyle::Brush};
@@ -1061,8 +1110,9 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
                                                           : core::bendCurve(kind, cents));
     }
     case Symbol::Whammy: {
-        if (form == kBarVibrato) {
-            return changeBar({}, core::Vibrato::Wide);
+        if (const core::Vibrato vibrato = valueOf(kBarVibratoValues, form, core::Vibrato::None);
+            vibrato != core::Vibrato::None) {
+            return changeBar({}, vibrato);
         }
         const core::BendForm kind = valueOf(kWhammyValues, form, core::BendForm::None);
         if (kind == core::BendForm::Custom) {
@@ -1117,8 +1167,7 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
     case Symbol::Arpeggio:
         return strum(valueOf(kArpeggioValues, form, core::Strum::None), core::StrumStyle::Arpeggio);
     case Symbol::Rasgueado:
-        return strum(form.empty() ? core::Strum::None : core::Strum::Down,
-                     core::StrumStyle::Rasgueado);
+        return strum(valueOf(kStrumValues, form, core::Strum::None), core::StrumStyle::Rasgueado);
     case Symbol::PickScrape:
         return ofBeat(&BeatEffects::pickScrape,
                       valueOf(kScrapeValues, form, core::PickScrape::None));
@@ -1169,10 +1218,17 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
                    ? from(2)
                    : std::move(below);
     }
-    case Symbol::Trill:
-        return form.empty()
-                   ? core::setTrill(song_, caret_, core::Trill{})
-                   : core::setTrillToNextStep(song_, caret_, core::NoteValue::ThirtySecond);
+    case Symbol::Trill: {
+        if (form.empty()) {
+            return core::setTrill(song_, caret_, core::Trill{});
+        }
+        if (amount <= 0) {
+            return core::setTrillToNextStep(song_, caret_, core::NoteValue::ThirtySecond);
+        }
+        core::Trill trill = noteEffects_.trill; // as fast as it was
+        trill.semitones = static_cast<std::int8_t>(amount / kSemitoneCents);
+        return core::setTrill(song_, caret_, trill);
+    }
     case Symbol::Mordent:
         return ornament(core::Ornament::Mordent);
     case Symbol::UpperMordent:

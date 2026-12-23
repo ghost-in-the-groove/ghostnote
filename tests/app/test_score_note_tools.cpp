@@ -250,6 +250,32 @@ TEST_CASE("app.a drum dragged up a line goes to the lane over that of its stroke
     CHECK(core::drumLane(hit()) == 1);
 }
 
+TEST_CASE("app.a half-open hat dragged down a line is the open one of the lane under it") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("drum-kit"));
+    waitForPage(doc);
+    doc.moveCaret(app::ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(2);
+    waitForPage(doc);
+    const auto hit = [&] {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats.front().notes.at(0);
+    };
+    REQUIRE(core::drumId(hit()) == 92);
+    const auto notes = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE_FALSE(notes.empty());
+    const QPointF from(notes.front().centre.x, notes.front().centre.y);
+    const QPointF down = from + QPointF(0, notes.front().space);
+    // Both sound one key: only the stroke changes.
+    CHECK(tools.drag(&doc, 0, from, down, true, false).value(QStringLiteral("key")).toInt() ==
+          core::drumLaneKeyAt(3));
+    CHECK(core::drumId(hit()) == 92);
+    tools.drag(&doc, 0, from, down, true, true);
+    CHECK(core::drumId(hit()) == core::drumLaneKeyAt(3));
+    CHECK(core::drumLane(hit()) == 3);
+}
+
 TEST_CASE("app.dragging a note of the selection takes all of it, as the preview says") {
     using namespace ghostnote;
     app::ScoreDocument doc;

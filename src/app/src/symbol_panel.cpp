@@ -114,6 +114,22 @@ std::optional<Elsewhere> elsewhere(Symbol symbol) {
         .says = SymbolPanel::tr("It is for: %1.").arg(QLocale().createSeparatedList(players))};
 }
 
+// Why whoever plays `player` is not offered `form` of `symbol`: who has it, in
+// a sentence; empty when nobody does.
+QString formElsewhere(SymbolPlayer player, Symbol symbol, std::string_view form) {
+    QStringList players;
+    for (std::size_t i = 0; i < kSymbolPlayerCount; ++i) {
+        const auto other = static_cast<SymbolPlayer>(i);
+        if (hasSymbol(other, symbol, false) && symbolEntry(symbol, other).formNamed(form)) {
+            players.append(playerName(other));
+        }
+    }
+    return players.isEmpty()
+               ? QString()
+               : notFor(player) + u' ' +
+                     SymbolPanel::tr("It is for: %1.").arg(QLocale().createSeparatedList(players));
+}
+
 // The words that find `form` of `entry` besides its name: in the language of
 // the window, in English where that is another, and the letters it is written
 // with ("P.M.").
@@ -191,7 +207,8 @@ bool PanelSymbolState::isUsual() const {
 }
 
 bool PanelSymbolState::goesFar(const QString& form) const {
-    return entry_.amount > 0 && form != QLatin1String("custom") && form != QLatin1String("vibrato");
+    return entry_.amount > 0 && form != QLatin1String("custom") &&
+           !form.startsWith(QLatin1String("vibrato"));
 }
 
 QString PanelSymbolState::title() const {
@@ -685,6 +702,10 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
         return;
     }
     if (asked.empty() ? entry.amounts.empty() || amount <= 0 : !entry.formNamed(asked)) {
+        // A form another instrument has, such as a buzz roll: said, not passed over.
+        if (const QString why = formElsewhere(caret->player(), *named, asked); !why.isEmpty()) {
+            document_->refuse(why);
+        }
         return;
     }
     // The form for a note that has `mark`: the one asked for or, for an amount
@@ -870,14 +891,27 @@ std::unique_ptr<core::Command> SymbolPanel::tried(const QString& id, const QStri
     }
     const PanelSymbolState& symbol = state(*named);
     const std::string asked = form.toStdString();
-    const CaretSymbols::Mark mark = caret->mark(*named);
-    if (symbol.isAction() || !symbol.entry().formNamed(asked) ||
-        (mark.form == asked && (amount == 0 || amount == mark.amount)) ||
-        !caret->refusal(*named, asked).isEmpty()) {
+    if (symbol.isAction() || !symbol.entry().formNamed(asked)) {
         return nullptr;
     }
-    const int cents = amount > 0 ? amount : mark.amount > 0 ? mark.amount : amountFor(*named);
-    return caret->put(*named, asked, cents).command;
+    // What apply() would put on: at every place that has not got it and can.
+    const core::LayoutScope scope = document_->shownScope();
+    const int usual = amountFor(*named);
+    return core::editPlaces(
+               *song(), places(*named, asked),
+               [&](const core::Song& working, const core::Caret& at) {
+                   const CaretSymbols symbols(working, at, scope);
+                   const CaretSymbols::Mark mark = symbols.mark(*named);
+                   if ((mark.form == asked && (amount == 0 || amount == mark.amount)) ||
+                       !symbols.refusal(*named, asked).isEmpty()) {
+                       return core::Entry{.command = nullptr, .caret = at};
+                   }
+                   return symbols.put(*named, asked,
+                                      amount > 0        ? amount
+                                      : mark.amount > 0 ? mark.amount
+                                                        : usual);
+               })
+        .command;
 }
 
 void SymbolPanel::tryOut(const QString& id, const QString& form, int amount) {

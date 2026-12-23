@@ -1259,13 +1259,34 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         }
         return measures_[k].start + noteSecondsInto(note, measures_[k].measure, into);
     };
-    // Where what is written in the last measure ends, when it holds too much.
-    const std::size_t last = measures_.size() - 1;
-    const double lastEnd = measures_[last].start +
-                           tempo.secondsInto(measures_[last].measure,
-                                             std::max(lengths[measures_[last].measure],
-                                                      filledLength(song, measures_[last].measure))
-                                                 .toDouble());
+    // Where the furthest of what the played measures hold ends, each past its own
+    // end when it holds too much. Looked for only once a note is let go after
+    // the last measure, which is rare.
+    std::optional<double> overflowEnd;
+    const auto lastOverflow = [&]() -> double {
+        if (!overflowEnd) {
+            std::vector<Fraction> filled;
+            filled.reserve(count);
+            for (std::size_t m = 0; m < count; ++m) {
+                filled.push_back(filledLength(song, m));
+            }
+            overflowEnd = duration_;
+            for (std::size_t k = 0; k < measures_.size(); ++k) {
+                Fraction into = filled[measures_[k].measure];
+                std::size_t ends = k;
+                while (ends + 1 < measures_.size() && into > lengths[measures_[ends].measure]) {
+                    into -= lengths[measures_[ends].measure];
+                    ++ends;
+                }
+                const std::size_t m = measures_[ends].measure;
+                if (ends + 1 == measures_.size() && into > lengths[m]) {
+                    overflowEnd = std::max(*overflowEnd, measures_[ends].start +
+                                                             tempo.secondsInto(m, into.toDouble()));
+                }
+            }
+        }
+        return *overflowEnd;
+    };
 
     // The notes of every played measure.
     std::vector<std::size_t> firstOf(count + 1);
@@ -1319,8 +1340,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     timing.late ? timeAfter(note, k, note.start - written[m]) : base + timing.start;
                 attack.end =
                     timing.crosses ? timeAfter(note, k, timing.endOffset) : base + timing.end;
-                if (timing.crosses && k == last) {
-                    duration_ = std::max(duration_, std::min(attack.end, lastEnd));
+                if (timing.crosses && attack.end > duration_) {
+                    duration_ = std::max(duration_, std::min(attack.end, lastOverflow()));
                 }
             } else {
                 const Fraction writtenOffset = note.start - written[m];

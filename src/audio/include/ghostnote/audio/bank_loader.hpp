@@ -55,9 +55,10 @@ public:
     /// The instrument of an .sfz file (SfzBank::open()).
     [[nodiscard]] OpenedBank openSfz(const std::filesystem::path& path, const StopFlag& stop = {});
 
-    /// Reads the instruments of `file` again the next time they are asked for:
-    /// its samples may have changed. Those already open play on.
-    void forget(const std::filesystem::path& file);
+    /// Reads `bank` again the next time its files are asked for: its samples may
+    /// have changed. Whoever plays it plays on. Does nothing when its files have
+    /// been read again since, so that all who ask anew share that reading.
+    void forget(const std::weak_ptr<const SfzBank>& bank);
 
     /// Keeps `banks` open for `owner`, in place of those kept for it before,
     /// though no one plays them; none lets them go. They only fill memory no
@@ -68,6 +69,9 @@ public:
     bool letKeptGo();
 
     [[nodiscard]] const SampleBudget& memory() const noexcept { return *memory_; }
+    /// The samples (SfzBank::samples()) of every instrument that takes some of
+    /// that memory now: one refused for want of it may fit once any expires.
+    [[nodiscard]] std::vector<std::weak_ptr<const void>> held();
 
 private:
     struct Opening;
@@ -77,6 +81,7 @@ private:
     std::mutex mutex_;
     std::condition_variable done_;
     std::map<std::string, std::weak_ptr<const SfzBank>> open_;
+    std::vector<std::weak_ptr<const void>> held_; ///< by each instrument read
     std::map<std::string, std::shared_ptr<Opening>> opening_;
     std::map<const void*, std::vector<std::shared_ptr<const SfzBank>>> kept_; ///< by owner
 };

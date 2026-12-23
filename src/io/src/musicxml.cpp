@@ -2525,7 +2525,7 @@ private:
                 } else if (name == "dynamics") {
                     readDynamics(mark, event.onset, event.staff, dynamics, index);
                 } else if (name == "technical") {
-                    readTechnical(mark, event, fx, string, fret, bends, index);
+                    readTechnical(mark, event, note, string, fret, bends, index);
                 } else if (name == "articulations") {
                     readArticulations(mark, event, fx, index);
                 } else if (name == "ornaments") {
@@ -2637,9 +2637,12 @@ private:
         }
     }
 
-    void readTechnical(pugi::xml_node technical, Event& event, NoteEffects& fx,
+    void readTechnical(pugi::xml_node technical, Event& event, Note& note,
                        std::optional<int>& string, std::optional<int>& fret,
                        std::vector<Bend>& bends, std::size_t index) {
+        NoteEffects& fx = note.effects;
+        // On the hi-hat "o", "+" and their half are strokes of their own.
+        const bool hiHat = isPercussion() && core::drumSound(core::drumId(note)).piece == 42;
         bool fingered = false; // a second fingering is a substitution or an alternative
         bool plucked = false;
         for (pugi::xml_node mark : technical.children()) {
@@ -2690,6 +2693,13 @@ private:
                                                       : BassTechnique::Tap;
             } else if (name == "golpe") {
                 event.beatEffects.golpe = true;
+            } else if (hiHat && (name == "open" || name == "stopped" || name == "half-open" ||
+                                 name == "half-muted")) {
+                const core::Note struck = core::drumNote(name == "open"      ? 46
+                                                         : name == "stopped" ? 42
+                                                                             : 92);
+                note.pitch = struck.pitch;
+                note.drumArticulation = struck.drumArticulation;
             } else if (name == "open" || name == "stopped") {
                 // "o" and "+", the wah pedal's marks (ADR-0429).
                 event.beatEffects.wah = name == "open" ? Wah::Open : Wah::Closed;

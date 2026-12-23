@@ -371,15 +371,28 @@ double overlap(const core::Song& song, std::size_t m, const EngravingFont& font)
                                                  : font.defaults().thinBarlineThickness;
 }
 
-// The numbers of an alternate ending: "1., 2.".
-std::string endingLabel(std::uint8_t endings) {
+// The numbers of an alternate ending: "1., 2.". With `runs`, three or more in
+// a row are written as the first and the last with a dash between: "1.-5.".
+std::string endingLabel(std::uint8_t endings, bool runs) {
+    const auto has = [endings](int time) {
+        return ((static_cast<unsigned>(endings) >> static_cast<unsigned>(time - 1)) & 1U) != 0;
+    };
     std::string label;
     for (int time = 1; time <= core::MeasureHeader::kMaxEnding; ++time) {
-        if (((static_cast<unsigned>(endings) >> static_cast<unsigned>(time - 1)) & 1U) != 0) {
-            if (!label.empty()) {
-                label += ", ";
-            }
-            label += std::to_string(time) + ".";
+        if (!has(time)) {
+            continue;
+        }
+        if (!label.empty()) {
+            label += ", ";
+        }
+        label += std::to_string(time) + ".";
+        int last = time;
+        while (runs && last < core::MeasureHeader::kMaxEnding && has(last + 1)) {
+            ++last;
+        }
+        if (last >= time + 2) {
+            label += "\xe2\x80\x93" + std::to_string(last) + "."; // an en dash
+            time = last;
         }
     }
     return label;
@@ -450,11 +463,16 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
             line({left, y}, {right, y}, m);
             if (!continued) {
                 line({left, y}, {left, y + kVoltaHook}, m);
-                std::string label = endingLabel(endings);
                 const double starts = left + kVoltaLabelInset;
+                const double room = right - kVoltaLabelInset - starts;
+                // A list too long for the bracket at its least size says its
+                // runs by their ends.
+                std::string label = endingLabel(endings, false);
+                if (textWidth(label, kVoltaSize) * kVoltaLeastScale > room) {
+                    label = endingLabel(endings, true);
+                }
                 const double width = textWidth(label, kVoltaSize);
-                const double scale =
-                    std::clamp((right - kVoltaLabelInset - starts) / width, kVoltaLeastScale, 1.0);
+                const double scale = std::clamp(room / width, kVoltaLeastScale, 1.0);
                 text(std::move(label), {starts, baseline}, kVoltaSize * scale, TextAlign::Left,
                      Role::Volta, m);
                 std::fill(numbered.begin() + static_cast<std::ptrdiff_t>(i),

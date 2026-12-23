@@ -50,6 +50,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -157,7 +158,7 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
     // Editing.
     Q_PROPERTY(QString songTitle READ songTitle NOTIFY songChanged)
-    Q_PROPERTY(int tempo READ tempo NOTIFY songChanged)
+    Q_PROPERTY(double tempo READ tempo NOTIFY songChanged)
     /// The song's layout settings (ADR-0153): "paperWidth", "paperHeight",
     /// "staffSpace" and "margin" in millimetres, "density" in percent,
     /// "staffDistance", "staffInkGap", "systemDistance" and "systemInkGap" in
@@ -558,7 +559,7 @@ public:
     [[nodiscard]] QString songTitle() const;
     /// The tempo the first measure plays, in beats per minute of the beat the
     /// song counts in there (ADR-0042); setTempo() changes it.
-    [[nodiscard]] int tempo() const;
+    [[nodiscard]] double tempo() const;
     /// The first measure's time and key signatures.
     [[nodiscard]] int timeNumerator() const;
     [[nodiscard]] int timeDenominator() const;
@@ -1000,6 +1001,10 @@ public:
     /// song's title (or "Untitled") in the documents folder for a song without
     /// a file.
     Q_INVOKABLE [[nodiscard]] QUrl exportFile(const QString& extension) const;
+    /// Opens the bank a song plays through, on a worker; back early, with what
+    /// it has, once the flag is raised.
+    using OpenSounds = std::function<std::shared_ptr<const audio::SoundBank>(
+        const core::Song& song, const std::shared_ptr<const std::atomic<bool>>& stop)>;
     /// Renders the song into `file` (the extension of `request`'s format is
     /// added when it names none), as audio::runExport() does: as written, its
     /// tracks as the mixer has them, through `request.bank` (the built-in
@@ -1011,8 +1016,10 @@ public:
     /// normalising took, notice() when stopped, editFailed() when it was
     /// refused (a loop the song has not) or could not be written, then
     /// exportFinished(). One at a time: another asked for while one is
-    /// rendered fails.
-    void exportAudio(const QUrl& file, audio::ExportRequest request = {});
+    /// rendered fails. `sounds`, when given, opens the bank instead, on the
+    /// worker before it renders, for a song whose sounds are still being read:
+    /// the export is under way meanwhile and can be stopped.
+    void exportAudio(const QUrl& file, audio::ExportRequest request = {}, OpenSounds sounds = {});
     /// Stops the audio export being rendered, after the second it is on, or
     /// before it starts when it waits behind another export.
     Q_INVOKABLE void stopAudioExport();
@@ -1555,9 +1562,11 @@ private:
     void letBandsGo() const;
     /// Lays out `song`, a preview of the song being edited, as an edit's
     /// layout is laid out; what `over`, the pages of the song as it is, does not
-    /// have round the caret is marked as tried when they are given.
+    /// have in the measures `first` to `last`, and one each side, is marked as
+    /// tried when they are given.
     void requestPreview(std::shared_ptr<const core::Song> song,
-                        std::shared_ptr<const notation::SharedPages> over = nullptr);
+                        std::shared_ptr<const notation::SharedPages> over = nullptr,
+                        std::size_t first = 0, std::size_t last = 0);
     /// Lays out the song as `command` would leave it, without executing it.
     void preview(std::unique_ptr<core::Command> command);
     /// Where column `column` of the caret's measure starts, from the pages
@@ -1697,7 +1706,8 @@ private:
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
     std::shared_ptr<audio::ExportProgress> audioExport_;
-    QString audioExportName_; ///< audioExportName()
+    std::shared_ptr<std::atomic<bool>> audioExportStop_; ///< raised for its OpenSounds
+    QString audioExportName_;                            ///< audioExportName()
     double audioExportShown_ = 0.0;
     bool audioExportStopShown_ = false; ///< the progress last told
     QTimer audioExportTimer_;           ///< reads its progress while it renders

@@ -174,6 +174,7 @@ void RigEditor::setDocument(ScoreDocument* document) {
             sync();
         });
         connect(document_, &ScoreDocument::caretChanged, this, &RigEditor::sync);
+        connect(document_, &ScoreDocument::historyStepping, this, &EffectEditor::historyStepping);
     }
     emit documentChanged();
     sync();

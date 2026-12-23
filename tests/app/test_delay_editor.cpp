@@ -281,6 +281,26 @@ TEST_CASE("Delay view: the wheel and the keys settle into one step", "[app][effe
     CHECK(rig.values()[P::kTimeNote] == static_cast<double>(TempoSync::DottedSixteenth));
 }
 
+TEST_CASE("Delay view: an undo under a held handle gives it up and keeps the redo",
+          "[app][effects][delay]") {
+    DelayRig rig;
+    DelayEditor& del = rig.del;
+    rig.chain.commit(static_cast<int>(P::kFeedback), 60.0);
+    // A press on the handle the keys have just moved holds it: what they moved
+    // is not kept under the hand when they would have rested.
+    del.nudge(H::Time, 1.0, false);
+    del.grab(H::Time);
+    del.move(0.2);
+    rig.score.undo();
+    CHECK_FALSE(del.held());
+    CHECK(del.seconds() == Approx(0.3));
+    del.move(0.3);
+    del.release();
+    CHECK(rig.values()[P::kTime] == Approx(300.0));
+    CHECK(rig.values()[P::kFeedback] != Approx(60.0));
+    CHECK(rig.score.canRedo());
+}
+
 TEST_CASE("Delay view: the repeats are worked out again when a value or the tempo changes",
           "[app][effects][delay]") {
     DelayRig rig;

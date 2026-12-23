@@ -114,7 +114,14 @@ Column {
         Accessible.name: qsTr("How long the chord takes")
         Accessible.description: root.says
 
+        // While it is dragged, Escape is the drag's: not the popup's to close.
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && mouse.held !== ""
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape && mouse.held !== "") {
+                mouse.letGo();
+                event.accepted = true;
+                return;
+            }
             const longer = event.key === Qt.Key_Right || event.key === Qt.Key_Up;
             if (!longer && event.key !== Qt.Key_Left && event.key !== Qt.Key_Down)
                 return;
@@ -304,7 +311,9 @@ Column {
                 if (root.drawn)
                     root.write(root.drawn.ticks, root.drawn.before);
             }
-            onCanceled: {
+            onCanceled: letGo()
+            /// The drag is given up: nothing is written.
+            function letGo() {
                 held = "";
                 root.drawn = null;
             }

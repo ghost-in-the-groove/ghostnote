@@ -206,6 +206,39 @@ TEST_CASE("EQ view: an add given up leaves the song, and a cut dragged inward is
     CHECK(rig.band(static_cast<std::size_t>(high)).shape == EqShape::HighCut);
 }
 
+TEST_CASE("EQ view: an undo under a held node gives it up and keeps the redo",
+          "[app][effects][eq]") {
+    EqRig rig;
+    EqEditor& eq = rig.eq;
+    const std::vector<double> empty = rig.values();
+    const int added = eq.press(0.5, 0.25);
+    REQUIRE(added >= 0);
+    eq.release(added);
+    const std::vector<double> one = rig.values();
+    REQUIRE(one != empty);
+
+    eq.grab(added, false);
+    eq.move(added, 0.25, 0.75);
+    rig.score.undo();
+    CHECK(rig.values() == empty);
+    CHECK(eq.count() == 0);
+    eq.move(added, 0.75, 0.5);
+    eq.release(added);
+    CHECK(rig.values() == empty);
+    CHECK(rig.score.canRedo());
+    rig.score.redo();
+    CHECK(rig.values() == one);
+
+    // A band being added under the hand is given up with it.
+    const int second = eq.press(0.8, 0.25);
+    REQUIRE(second >= 0);
+    rig.score.undo();
+    eq.release(second);
+    CHECK(rig.values() == empty);
+    CHECK(eq.count() == 0);
+    CHECK(rig.score.canRedo());
+}
+
 TEST_CASE("EQ view: a node held alone is heard alone, never in the song", "[app][effects][eq]") {
     EqRig rig;
     EqEditor& eq = rig.eq;

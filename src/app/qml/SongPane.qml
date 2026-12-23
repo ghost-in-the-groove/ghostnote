@@ -484,16 +484,13 @@ Rectangle {
                             text: qsTr("Tempo")
                         }
 
-                        Stepper {
+                        TempoStepper {
                             Layout.preferredHeight: Theme.tool
                             Layout.fillWidth: true
                             Accessible.name: qsTr("Tempo")
-                            from: 10
-                            to: 999
-                            value: root.document.tempo
-                            textFromValue: (value, locale) => qsTr("♩ = %1").arg(value)
-                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
-                            onValueModified: root.document.setTempo(value)
+                            bpm: root.document.tempo
+                            pattern: qsTr("♩ = %1")
+                            onBpmModified: bpm => root.document.setTempo(bpm)
                             ToolTip.visible: hovered
                             ToolTip.delay: Theme.tipDelay
                             ToolTip.text: qsTr("Quarter notes per minute")

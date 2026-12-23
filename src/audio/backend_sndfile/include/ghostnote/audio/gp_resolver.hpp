@@ -40,6 +40,10 @@ struct GpResolution {
     /// while it is not the one playing (BankLoader::keep()).
     std::vector<std::shared_ptr<const SfzBank>> instruments{};
     std::size_t sampleBytes = 0;
+    /// When an instrument did not fit in the memory all share, what was in it
+    /// (BankLoader::held()): it may fit once any of that expires. Empty when all
+    /// fitted, or when it does not fit by itself.
+    std::vector<std::weak_ptr<const void>> crowdedBy{};
 };
 /// Prepare immutable routes on the loading worker. A missing resource keeps
 /// the caller's ordinary bank for just the affected part, and so does every

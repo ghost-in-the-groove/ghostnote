@@ -4120,10 +4120,6 @@
         <translation>Rasgueado</translation>
     </message>
     <message>
-        <source>The fingers open one after another over the strings, as in flamenco.</source>
-        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco.</translation>
-    </message>
-    <message>
         <source>rasg flamenco fan fingers strum</source>
         <translation>rasg flamenco abanico dedos rasgueo</translation>
     </message>
@@ -4348,8 +4344,32 @@
         <translation>Wah abierto</translation>
     </message>
     <message>
+        <source>Slight whammy bar vibrato</source>
+        <translation>Vibrato ligero con palanca</translation>
+    </message>
+    <message>
+        <source>The bar wavers the note a little.</source>
+        <translation>La palanca hace ondular un poco la nota.</translation>
+    </message>
+    <message>
         <source>Wah closed</source>
         <translation>Wah cerrado</translation>
+    </message>
+    <message>
+        <source>Rasgueado down</source>
+        <translation>Rasgueado abajo</translation>
+    </message>
+    <message>
+        <source>The fingers open one after another over the strings, as in flamenco: from the low notes to the high ones.</source>
+        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco: de las notas graves a las agudas.</translation>
+    </message>
+    <message>
+        <source>Rasgueado up</source>
+        <translation>Rasgueado arriba</translation>
+    </message>
+    <message>
+        <source>The fingers open one after another over the strings, as in flamenco: from the high notes to the low ones.</source>
+        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco: de las notas agudas a las graves.</translation>
     </message>
     <message>
         <source>Goes round the note: below, on it, above and on it.</source>
@@ -5126,6 +5146,10 @@
     <message>
         <source>No finger holds an open string.</source>
         <translation>Ningún dedo pisa una cuerda al aire.</translation>
+    </message>
+    <message>
+        <source>Only on a bowed string.</source>
+        <translation>Solo en una cuerda frotada.</translation>
     </message>
     <message>
         <source>Only on a cymbal.</source>
@@ -18952,26 +18976,6 @@
 <context>
     <name>ghostnote::app::NoteSymbols</name>
     <message>
-        <source>Artificial</source>
-        <translation>Artificial</translation>
-    </message>
-    <message>
-        <source>Pinch</source>
-        <translation>Pinch</translation>
-    </message>
-    <message>
-        <source>Tapped</source>
-        <translation>Con tapping</translation>
-    </message>
-    <message>
-        <source>Semi</source>
-        <translation>Semi</translation>
-    </message>
-    <message>
-        <source>Natural</source>
-        <translation>Natural</translation>
-    </message>
-    <message>
         <source>Mordent</source>
         <translation>Mordente</translation>
     </message>
@@ -19112,14 +19116,6 @@
         <translation>Acentos y staccato</translation>
     </message>
     <message>
-        <source>Slight</source>
-        <translation>Ligero</translation>
-    </message>
-    <message>
-        <source>Wide</source>
-        <translation>Amplio</translation>
-    </message>
-    <message>
         <source>How far it goes up, in steps</source>
         <translation>Cuánto sube, en tonos</translation>
     </message>
@@ -19128,120 +19124,8 @@
         <translation>Cuánto baja, en tonos</translation>
     </message>
     <message>
-        <source>Into the note</source>
-        <translation>Hacia la nota</translation>
-    </message>
-    <message>
-        <source>From below</source>
-        <translation>Desde abajo</translation>
-    </message>
-    <message>
-        <source>From above</source>
-        <translation>Desde arriba</translation>
-    </message>
-    <message>
-        <source>To the next note</source>
-        <translation>Hasta la nota siguiente</translation>
-    </message>
-    <message>
-        <source>Picked</source>
-        <translation>Con púa</translation>
-    </message>
-    <message>
-        <source>Not picked</source>
-        <translation>Ligado</translation>
-    </message>
-    <message>
-        <source>Out of the note</source>
-        <translation>Al salir de la nota</translation>
-    </message>
-    <message>
-        <source>Downwards</source>
-        <translation>Hacia abajo</translation>
-    </message>
-    <message>
-        <source>Upwards</source>
-        <translation>Hacia arriba</translation>
-    </message>
-    <message>
         <source>How far the other note is, in steps</source>
         <translation>Distancia a la otra nota, en tonos</translation>
-    </message>
-    <message>
-        <source>Accent</source>
-        <translation>Acento</translation>
-    </message>
-    <message>
-        <source>Marcato</source>
-        <translation>Marcato</translation>
-    </message>
-    <message>
-        <source>Staccato</source>
-        <translation>Staccato</translation>
-    </message>
-    <message>
-        <source>Tenuto</source>
-        <translation>Tenuto</translation>
-    </message>
-    <message>
-        <source>After the note</source>
-        <translation>Después de la nota</translation>
-    </message>
-    <message>
-        <source>Breath mark</source>
-        <translation>Respiración</translation>
-    </message>
-    <message>
-        <source>Caesura</source>
-        <translation>Cesura</translation>
-    </message>
-    <message>
-        <source>Down</source>
-        <translation>Abajo</translation>
-    </message>
-    <message>
-        <source>Up</source>
-        <translation>Arriba</translation>
-    </message>
-    <message>
-        <source>How</source>
-        <translation>Cómo</translation>
-    </message>
-    <message>
-        <source>At once</source>
-        <translation>De una vez</translation>
-    </message>
-    <message>
-        <source>String by string</source>
-        <translation>Cuerda a cuerda</translation>
-    </message>
-    <message>
-        <source>Fade in</source>
-        <translation>Entrada gradual</translation>
-    </message>
-    <message>
-        <source>Fade out</source>
-        <translation>Salida gradual</translation>
-    </message>
-    <message>
-        <source>Swell</source>
-        <translation>Oleada</translation>
-    </message>
-    <message>
-        <source>Pizzicato</source>
-        <translation>Pizzicato</translation>
-    </message>
-    <message>
-        <source>Arco</source>
-        <translation>Arco</translation>
-    </message>
-    <message>
-        <source>Open</source>
-        <translation>Abierto</translation>
-    </message>
-    <message>
-        <source>Closed</source>
-        <translation>Cerrado</translation>
     </message>
 </context>
 <context>

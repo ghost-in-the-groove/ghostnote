@@ -18,6 +18,10 @@
 #include <QString>
 #include <QStringList>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <cstddef>
+#include <tuple>
 
 namespace {
 
@@ -110,6 +114,44 @@ TEST_CASE("sound files: the last sound asked for is the one used, the ones befor
     REQUIRE(opened(audio));
     CHECK(audio.guitarSfz().isEmpty());
     CHECK(audio.errorMessage().isEmpty());
+}
+
+TEST_CASE("sound files: an instrument both parts choose again is still in memory once") {
+    using ghostnote::core::Instrument;
+    using ghostnote::core::InstrumentKind;
+    const Instrument guitar{.kind = InstrumentKind::Fretted, .midiProgram = 25};
+    const Instrument bass{.kind = InstrumentKind::Fretted, .midiProgram = 33};
+    AudioController audio;
+    const auto holds = [&audio](std::size_t bytes) {
+        QElapsedTimer clock;
+        clock.start();
+        while (audio.sampleBytes() != bytes && clock.elapsed() < 10000) {
+            QCoreApplication::processEvents();
+        }
+        return audio.sampleBytes() == bytes;
+    };
+    const auto sources = [&audio](const Instrument& instrument) {
+        return audio.soundBank()->choose(instrument).sources;
+    };
+    audio.setSfz(QStringLiteral("guitars"), sfzFile());
+    audio.setSfz(QStringLiteral("basses"), sfzFile());
+    REQUIRE(opened(audio));
+    const std::size_t once = audio.sampleBytes();
+    REQUIRE(once > 0);
+
+    // One part, then the other: the first has it read again, the second
+    // shares that reading.
+    const auto [first, second] =
+        GENERATE(table<const char*, const char*>({{"guitars", "basses"}, {"basses", "guitars"}}));
+    audio.setSfz(QString::fromLatin1(first), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(sources(guitar) != sources(bass));
+    CHECK(holds(2 * once));
+    audio.setSfz(QString::fromLatin1(second), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(audio.errorMessage().isEmpty());
+    CHECK(sources(guitar) == sources(bass));
+    CHECK(holds(once));
 }
 
 TEST_CASE("sound files: a track with a rig is named without the bank's drive") {

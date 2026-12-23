@@ -174,6 +174,32 @@ TEST_CASE("Compressor view: the wheel and the keys settle into one step",
     CHECK(rig.values()[P::kThreshold] == Approx(was));
 }
 
+TEST_CASE("Compressor view: an undo under a held handle gives it up and keeps the redo",
+          "[app][effects][compressor]") {
+    CompressorRig rig;
+    CompressorEditor& comp = rig.comp;
+    const double was = rig.values()[P::kThreshold];
+    rig.chain.commit(static_cast<int>(P::kThreshold), -12.0);
+    comp.grab(CompressorEditor::Threshold);
+    comp.move(CompressorEditor::Threshold, 0.25, 0.5);
+    rig.score.undo();
+    CHECK(comp.held() == -1);
+    CHECK(comp.threshold() == Approx(was));
+    // The rest of the drag and its end are nothing.
+    comp.move(CompressorEditor::Threshold, 0.5, 0.5);
+    comp.release(CompressorEditor::Threshold);
+    CHECK(rig.values()[P::kThreshold] == Approx(was));
+    CHECK(rig.score.canRedo());
+
+    // What the wheel moved and has not rested is what an undo takes back.
+    comp.nudge(CompressorEditor::Threshold, 1.0, false);
+    rig.score.undo();
+    CHECK(comp.held() == -1);
+    CHECK(rig.values()[P::kThreshold] == Approx(was));
+    rig.score.redo();
+    CHECK(rig.values()[P::kThreshold] == Approx(was + 1.0));
+}
+
 TEST_CASE(
     "Compressor view: the curve follows the song's values, a bypassed or closed view shows none",
     "[app][effects][compressor]") {

@@ -751,8 +751,8 @@ ScoreDocument::ScoreDocument(QObject* parent)
 ScoreDocument::~ScoreDocument() {
     // The export queue waits for its jobs as it is destroyed: an audio export
     // stops after the second it is on instead of rendering to the end.
-    if (audioExport_) {
-        audioExport_->requestStop();
+    if (audioExport_ && audioExport_->requestStop()) {
+        audioExportStop_->store(true);
     }
     if (recovery_) {
         recovery_->remove();
@@ -2061,8 +2061,8 @@ QString ScoreDocument::songTitle() const {
     return states_.song() ? qstring(states_.song()->info().title) : QString();
 }
 
-int ScoreDocument::tempo() const {
-    return states_.song() ? static_cast<int>(std::lround(states_.song()->tempoAt(0).bpm())) : 120;
+double ScoreDocument::tempo() const {
+    return states_.song() ? states_.song()->tempoAt(0).bpm() : 120.0;
 }
 
 int ScoreDocument::timeNumerator() const {
@@ -2791,9 +2791,16 @@ void ScoreDocument::tryOut(std::unique_ptr<core::Command> command) {
         triedOver_ = pages_;
     }
     triedAt_ = session_.caret();
+    // It may go to the notes chosen, not the caret alone.
+    std::size_t first = triedAt_.measure;
+    std::size_t last = first;
+    for (const core::RollNoteRef& note : session_.notes()) {
+        first = std::min(first, note.measure);
+        last = std::max(last, note.measure);
+    }
     auto copy = std::make_shared<core::Song>(*states_.song());
     command->apply(*copy);
-    requestPreview(std::move(copy), triedOver_);
+    requestPreview(std::move(copy), triedOver_, first, last);
 }
 
 void ScoreDocument::endTryOut() {
@@ -2803,7 +2810,8 @@ void ScoreDocument::endTryOut() {
 }
 
 void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song,
-                                   std::shared_ptr<const notation::SharedPages> over) {
+                                   std::shared_ptr<const notation::SharedPages> over,
+                                   std::size_t first, std::size_t last) {
     if (!song) {
         return;
     }
@@ -2811,13 +2819,13 @@ void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song,
     layouts_->request(
         [song = std::move(song), track = track_, views = trackViews_, tabRhythms = trackTabRhythms_,
          continuous = continuous_, drawings = drawings_, memories = layoutMemories_,
-         hidden = hiddenTracks_, over = std::move(over), measure = session_.caret().measure] {
+         hidden = hiddenTracks_, over = std::move(over), first, last] {
             ScoreLayout result =
                 layOut(song, track, views, tabRhythms, continuous, drawings, *memories, hidden);
             if (over && result.pages) {
                 // An arc or a line may start a measure before, or end one after.
-                result.pages = std::make_shared<const notation::SharedPages>(notation::markTried(
-                    *over, *result.pages, measure > 0 ? measure - 1 : 0, measure + 1));
+                result.pages = std::make_shared<const notation::SharedPages>(
+                    notation::markTried(*over, *result.pages, first > 0 ? first - 1 : 0, last + 1));
             }
             return result;
         },
@@ -3282,7 +3290,7 @@ QVariantMap ScoreDocument::tempoAt(int measure) const {
     const core::Song& song = document_->song();
     const auto m = static_cast<std::size_t>(measure);
     const core::Tempo inForce = song.tempoAt(m);
-    tempo.insert(QStringLiteral("bpm"), static_cast<int>(std::lround(inForce.bpm())));
+    tempo.insert(QStringLiteral("bpm"), inForce.bpm());
     tempo.insert(QStringLiteral("beat"), denominatorOf(inForce.beatUnit().value()));
     tempo.insert(QStringLiteral("dotted"), inForce.beatUnit().dots() > 0);
     tempo.insert(QStringLiteral("own"), std::ranges::any_of(song.measureHeader(m).tempoChanges,
@@ -4181,7 +4189,7 @@ static QString exportFailureText(const audio::ExportFailure& failure) {
     return qstring(failure.message);
 }
 
-void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request) {
+void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request, OpenSounds sounds) {
     // The format is the extension's (ADR-0251); the request's when it names
     // none.
     QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
@@ -4208,6 +4216,7 @@ void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request) 
     request.out = std::filesystem::path(local.toStdU16String());
     auto progress = std::make_shared<audio::ExportProgress>();
     audioExport_ = progress;
+    audioExportStop_ = std::make_shared<std::atomic<bool>>(false);
     audioExportName_ = QFileInfo(local).fileName();
     audioExportShown_ = 0.0;
     audioExportStopShown_ = true;
@@ -4217,8 +4226,15 @@ void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request) 
     // exports: edits made meanwhile are not in the file.
     whenDone(
         QtConcurrent::run(&exportQueue_,
-                          [song = states_.song(), request = std::move(request), progress] {
-                              return audio::runExport(*song, request, *progress);
+                          [song = states_.song(), request = std::move(request), progress,
+                           sounds = std::move(sounds),
+                           stop = std::shared_ptr<const std::atomic<bool>>(audioExportStop_)] {
+                              if (!sounds) {
+                                  return audio::runExport(*song, request, *progress);
+                              }
+                              audio::ExportRequest heard = request;
+                              heard.bank = sounds(*song, stop);
+                              return audio::runExport(*song, heard, *progress);
                           }),
         this,
         [this, local,
@@ -4287,6 +4303,7 @@ void ScoreDocument::reportAudio(const QString& name, const audio::ExportResult& 
 
 void ScoreDocument::stopAudioExport() {
     if (audioExport_ && audioExport_->requestStop()) {
+        audioExportStop_->store(true); // while its sounds open, too
         audioExportStopShown_ = false;
         emit audioExportChanged();
     }

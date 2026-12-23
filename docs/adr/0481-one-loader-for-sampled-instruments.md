@@ -31,9 +31,12 @@ counted them together. Sampled libraries (ADR-0473) are larger and more.
 - **One budget, 2 GiB (`kSampleMemory`)**, for all the instruments of a loader,
   beside the 1 GiB each may take. An instrument that does not fit does not open,
   and says that they are too large together. Its part goes back with the
-  instrument.
+  instrument. A song's Guitar Pro sounds refused while another song's were still
+  being let go are asked for again once those are gone (`held()`).
 - An instrument chosen again by hand is read again (`forget()`): its samples or
-  the files it includes may have changed while the `.sfz` file did not.
+  the files it includes may have changed while the `.sfz` file did not. Only the
+  reading the part plays is forgotten: when another part has had the file read
+  again since, both share that one.
 - Samples missing from an instrument travel with the answer of which sound plays
   a track (`SoundChoice::missingSamples`), for the app and the CLI alike.
 

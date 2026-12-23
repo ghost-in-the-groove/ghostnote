@@ -96,7 +96,7 @@ Rectangle {
             elide: Text.ElideRight
             color: Theme.ink
             font.bold: true
-            text: card.available ? card.passage.track + " · " + Math.round(card.passage.tempo) + " BPM" : ""
+            text: card.available ? card.passage.track + " · " + Math.round(card.passage.tempo * 10) / 10 + " BPM" : ""
         }
         RowLayout {
             Layout.fillWidth: true

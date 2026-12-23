@@ -85,6 +85,7 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
         connect(document_, &ScoreDocument::songChanged, this, &EffectChainEditor::sync);
         connect(document_, &ScoreDocument::songReplaced, this, &EffectChainEditor::songOpened);
         connect(document_, &ScoreDocument::caretChanged, this, &EffectChainEditor::sync);
+        connect(document_, &ScoreDocument::historyStepping, this, &EffectEditor::historyStepping);
     }
     emit documentChanged();
     sync();

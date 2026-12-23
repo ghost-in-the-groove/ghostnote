@@ -142,6 +142,9 @@ public:
     /// How many samples were read, and the bytes they take in memory.
     [[nodiscard]] std::size_t sampleCount() const noexcept;
     [[nodiscard]] std::size_t sampleBytes() const noexcept;
+    /// The samples themselves, which expire once this and every sound made of it
+    /// are gone and their memory is free.
+    [[nodiscard]] std::weak_ptr<const void> samples() const noexcept;
 
     /// The library's keyswitches and controllers for the techniques.
     [[nodiscard]] const SfzTechniques& techniques() const noexcept;

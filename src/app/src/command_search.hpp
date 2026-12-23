@@ -150,6 +150,7 @@ public:
         KeysRole,
         RunsRole,
         ChosenRole,
+        NameRole, ///< the name as it is written, without the marks
     };
     Q_ENUM(Role)
 

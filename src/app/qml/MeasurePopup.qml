@@ -594,7 +594,7 @@ Sheet {
             fifths: signatures.proposedFifths
             clef: clefPicker.popup.visible && clefPicker.highlightedIndex >= 0
                   ? clefPicker.highlightedIndex : root.editor.caretClef
-            bpm: tempoField.value
+            bpm: tempoField.value / 10
             beatSymbol: root.beatSymbol
             section: sectionField.text
             detail: {
@@ -722,15 +722,13 @@ Sheet {
                                 text: "="
                                 color: Theme.inkSoft
                             }
-                            Stepper {
+                            TempoStepper {
                                 id: tempoField
                                 objectName: "tempoStepper"
                                 Layout.preferredWidth: Theme.scaled(114)
                                 Accessible.name: qsTr("Tempo")
-                                from: 10
-                                to: 999
-                                value: root.tempo.bpm ?? 120
-                                onValueModified: root.document.setTempoFrom(root.document.caretMeasure, value)
+                                bpm: root.tempo.bpm ?? 120
+                                onBpmModified: bpm => root.document.setTempoFrom(root.document.caretMeasure, bpm)
                                 ToolTip.visible: hovered
                                 ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("Beats per minute from this measure on")

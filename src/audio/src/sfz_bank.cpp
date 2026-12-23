@@ -1425,6 +1425,10 @@ SfzBank::load(SfzProgram program, const std::filesystem::path& folder, std::stri
 
 SfzBank::SfzBank(std::shared_ptr<const SfzData> data) : data_(std::move(data)) {}
 
+std::weak_ptr<const void> SfzBank::samples() const noexcept {
+    return data_;
+}
+
 core::TrackTechniques SfzTechniques::controls() const noexcept {
     core::TrackTechniques written;
     for (std::size_t i = 0; i < techniques.size(); ++i) {

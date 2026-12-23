@@ -23,7 +23,10 @@ It also offered a drummer the same tiles as a guitarist, less a few.
 does in a sentence, the words it is looked for by, its sign, how far it goes
 when it goes somewhere, and which effect's key puts it on. It is the one place
 that reads what the caret's note has, says why a form cannot go there, says what
-it would replace, and makes the edit. The panel and any later menu ask it.
+it would replace, and makes the edit. The panel asks it, and so does the menu of
+a symbol on the score (ADR-0476), which also asks it which symbols a mark is
+drawn for (`symbolsOf()`) and makes its edits as the panel does, on every note
+chosen.
 
 **The command palette lists it too** (ADR-0135): a command for each form and for
 each amount of a bend or of the whammy bar, with the key of the usual form,

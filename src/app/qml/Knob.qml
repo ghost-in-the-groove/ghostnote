@@ -20,8 +20,8 @@
 // cannot hold it. Each is also in its accessible description.
 //
 // Views hold many of them, so it is kept light: its dial is one item that
-// draws itself and takes the pointer (KnobDial), its words are plain Text,
-// and the field to type in is made only when a value is typed.
+// draws itself and takes the pointer (KnobDial), its words are plain Text
+// but for the name (PlainLabel), and the field to type in is made only when a value is typed.
 import QtQuick
 import Ghostnote.App
 
@@ -289,13 +289,25 @@ FocusScope {
     Accessible.onIncreaseAction: turn(1, false)
     Accessible.onDecreaseAction: turn(-1, false)
 
-    // Escape lets a gesture go without keeping it; there is a shortcut only
-    // while one is going on.
+    // While a gesture is going on: Escape lets it go without keeping it, and
+    // so does an undo or a redo to a drag; what the wheel or the keys turned
+    // is kept before either, so that it is what an undo takes back.
     Loader {
         active: root.held
-        sourceComponent: Shortcut {
-            sequence: "Escape"
-            onActivated: root.cancel()
+        sourceComponent: Item {
+            Shortcut {
+                sequence: "Escape"
+                onActivated: root.cancel()
+            }
+            Connections {
+                target: root.editor
+                function onHistoryStepping() {
+                    if (dial.dragging)
+                        root.cancel();
+                    else
+                        root.keep();
+                }
+            }
         }
     }
 
@@ -316,7 +328,8 @@ FocusScope {
                            : ""
     }
 
-    Text {
+    // Cut, it says its whole name in a tip.
+    PlainLabel {
         id: label
 
         y: root.compact ? dial.height + 2 : 0
@@ -326,7 +339,6 @@ FocusScope {
         // while it is turned, pointed at or focused.
         text: root.compact && (root.held || root.hovered || root.activeFocus) ? root.valueText
                                                                               : (root.parameter.name ?? "")
-        textFormat: Text.PlainText
         elide: Text.ElideRight
         // Under a compact knob a name takes a second line, and a word too long
         // even for the smallest size is broken rather than cut.

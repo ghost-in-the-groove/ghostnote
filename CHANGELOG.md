@@ -13,6 +13,8 @@ writes songs.
 
 ### Interface
 
+- A rig's dial gives a drag up with Escape.
+- A command or knob name too long to fit is shown whole when the pointer rests on it.
 - The menu of a vibrato with the whammy bar offers slight and wide, instead of depths
   that did nothing.
 - The tip of a copy of measures follows the pointer.
@@ -128,6 +130,7 @@ writes songs.
 
 ### Files
 
+- MusicXML import reads the open, half-open and closed marks of a hi-hat.
 - MusicXML keeps the hand that strikes and pizzicato and arco on any instrument, and
   says when velocities relative to the dynamics are written as fixed ones.
 - MusicXML keeps the short names of the tracks. Exporting to it or to MIDI says that
@@ -229,6 +232,8 @@ writes songs.
 
 ### Notation
 
+- A long list of endings over a short measure is written "1.–5." instead of running into
+  its bracket's end.
 - A trill on a long note is no longer reported as a layout problem, a note stands clear
   of the one above when its sharp is in the chord too, a section name wider than the
   page is cut with an ellipsis, and the hand that strikes a drum is drawn as soon as it
@@ -367,6 +372,16 @@ writes songs.
 
 ### Playing
 
+- The end of a song is no longer cut when a measure before a short last one holds too
+  many notes.
+- Choosing the same SFZ instrument again for the guitars and the basses keeps it in
+  memory once.
+- Exporting audio right after opening a song waits for its Guitar Pro sounds instead of
+  using the built-in synthesizer.
+- Switching between two songs with large Guitar Pro sounds no longer leaves the second
+  one on other sounds.
+- An undo or a redo while a knob, fader or handle is held gives the drag up instead of
+  keeping it and losing the redo.
 - Dragging a console fader, pan or send is one undo step even with keys pressed
   meanwhile, an undo during the drag drops it, and a double click goes to the default
   without an extra step.
@@ -541,6 +556,18 @@ writes songs.
 
 ### Editing
 
+- A rasgueado goes on downwards or upwards, and a whammy bar vibrato slight or wide.
+- The menu of a symbol on the score changes every note chosen, says why a form cannot go
+  on a note, and lists staccatissimo.
+- Moving a note with a text onto a place with a text of its own keeps both.
+- Choosing pizzicato or a buzz roll for an instrument that cannot play it says why
+  instead of doing nothing.
+- Escape cancels a drag on the strum graph.
+- A tempo with a decimal, such as 97.5, is no longer rounded in the measure, symbol and
+  song fields, and can be typed there.
+- Pointing at a symbol with several notes chosen shows it on each note a click would put
+  it on.
+- Dragging a half-open hi-hat down a line makes it an open one.
 - The command palette lists every symbol of the panel beside the score by its forms,
   says why one cannot go on the note, and replaces what clashes with it in one undo
   step.

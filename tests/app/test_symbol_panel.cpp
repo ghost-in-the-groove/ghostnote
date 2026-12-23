@@ -427,6 +427,61 @@ TEST_CASE("symbol panel: what is shown before it is put on goes with an edit or 
     CHECK(triedMarks(score) > 0);
 }
 
+TEST_CASE("symbol panel: with notes chosen, each that would take a symbol shows it first") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    for (const int fret : {7, 8}) {
+        score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+        score.typeDigit(fret);
+    }
+    score.caretToMeasure(2);
+    score.typeDigit(9);
+    score.caretToMeasure(0);
+    // The caret is on the note that has it already.
+    score.setRollSelection({{.beat = 0}, {.beat = 1}, {.measure = 2}});
+    REQUIRE(test.song.laidOut());
+
+    test.panel.tryOut(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    REQUIRE(test.song.laidOut());
+    CHECK(score.tryingOut());
+    const auto marked = [&score](std::size_t measure) {
+        for (int p = 0; p < score.pageCount(); ++p) {
+            const auto page = score.page(p);
+            const auto tried = [measure](const auto& item) {
+                return item.voice == ghostnote::notation::kTriedVoice && item.measure == measure;
+            };
+            if (std::ranges::any_of(page->texts, tried) ||
+                std::ranges::any_of(page->lines, tried)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    CHECK(marked(0));
+    CHECK(marked(2));
+}
+
+TEST_CASE("symbol panel: what a guitar cannot play is said, not passed over") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    score.moveCaret(ScoreDocument::CaretMove::StringDown);
+    score.typeDigit(7);
+    REQUIRE(test.song.laidOut());
+    QStringList refused;
+    QObject::connect(&score, &ScoreDocument::editFailed,
+                     [&refused](const QString& text) { refused += text; });
+    const ghostnote::core::Song before = *score.song();
+    for (const auto& [id, form] : {std::pair{"pizzicato", "pizzicato"},
+                                   std::pair{"pizzicato", "arco"}, std::pair{"tremolo", "buzz"}}) {
+        CAPTURE(id, form);
+        refused.clear();
+        test.panel.apply(QString::fromUtf8(id), QString::fromUtf8(form));
+        CHECK(refused.size() == 1);
+        CHECK(*score.song() == before);
+    }
+}
+
 TEST_CASE("symbol panel: its commands are the forms and the amounts of the catalogue") {
     constexpr std::array kPresets{"electric-guitar", "electric-bass", "piano",   "violin",
                                   "flute",           "voice",         "drum-kit"};

@@ -39,6 +39,17 @@ GridLayout {
         }
     }
 
+    // An undo or a redo asked for under the hand drops the drag: the end of
+    // it would keep the value as a new step, with the redo gone.
+    Connections {
+        target: root.document
+        function onHistoryStepping() {
+            volume.cancelGesture();
+            panDial.cancelGesture();
+            hand.cancel();
+        }
+    }
+
     columns: inspector ? 1 : 2
     rowSpacing: inspector ? 6 : 0
     columnSpacing: 5

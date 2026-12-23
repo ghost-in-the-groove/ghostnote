@@ -198,6 +198,16 @@ GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Ba
     using Key = std::tuple<std::string, std::string, Attack, bool, bool>;
     std::map<Key, OpenedBank> opened; // each tried once
     constexpr std::size_t kMostInstruments = 32;
+    const auto open = [&](const GpChoice& choice) {
+        // Looked at before: what goes meanwhile may go too late for it.
+        std::vector<std::weak_ptr<const void>> held = loader.held();
+        const std::size_t refused = loader.memory().refused();
+        OpenedBank instrument = catalog.open(choice, loader, stop);
+        if (!instrument && loader.memory().refused() != refused && result.crowdedBy.empty()) {
+            result.crowdedBy = std::move(held);
+        }
+        return instrument;
+    };
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const auto& track = song.track(t);
         auto inst = track.instrument();
@@ -228,7 +238,7 @@ GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan, Ba
                 if (it == opened.end()) {
                     OpenedBank instrument =
                         opened.size() < kMostInstruments
-                            ? catalog.open(choice, loader, stop)
+                            ? open(choice)
                             : OpenedBank(std::unexpected("too many local instruments in one song"));
                     if (instrument) {
                         result.sampleBytes += (*instrument)->sampleBytes();

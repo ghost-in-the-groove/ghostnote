@@ -16,7 +16,9 @@ Item {
     readonly property real diameter: head ? 54 : cabinet ? 32 : Math.min(width - 1, 39)
     readonly property bool linked: control.macro !== undefined
     readonly property bool locked: linked && control.from === control.to
-    readonly property bool turning: drag.pressed && !locked && editor.openId === block
+    /// The press was given up: the rest of its drag changes nothing.
+    property bool cancelled: false
+    readonly property bool turning: drag.pressed && !cancelled && !locked && editor.openId === block
     property real startY
     property real startShare
     property real travel: 0
@@ -127,6 +129,7 @@ Item {
         }
     }
     function cancel() {
+        cancelled = drag.pressed;
         if (editor && editor.openId === block) {
             if (linked)
                 editor.endRigKnob("macro", control.macro);
@@ -220,6 +223,7 @@ Item {
         hoverEnabled: true
         cursorShape: root.locked ? Qt.ForbiddenCursor : Qt.SizeVerCursor
         onPressed: mouse => {
+            root.cancelled = false;
             if (root.locked)
                 return;
             root.startY = mapToItem(null, mouse.x, mouse.y).y;
@@ -236,6 +240,8 @@ Item {
             root.setValue(root.editor.valueAt(root.control.place, root.travel), true);
         }
         onReleased: {
+            if (root.cancelled)
+                return;
             if (root.editor.openId === root.block && !root.locked && root.travel !== root.startShare)
                 root.setValue(root.editor.valueAt(root.control.place, root.travel), false);
             else if (!root.locked)
@@ -244,6 +250,20 @@ Item {
         onCanceled: root.cancel()
         onDoubleClicked: root.reset()
         onWheel: wheel => root.step(wheel.angleDelta.y > 0 ? 0.01 : -0.01)
+    }
+    // While a drag turns it: Escape, an undo or a redo gives it up.
+    Loader {
+        active: root.turning
+        sourceComponent: Item {
+            Shortcut {
+                sequence: "Escape"
+                onActivated: root.cancel()
+            }
+            Connections {
+                target: root.editor
+                function onHistoryStepping() { root.cancel(); }
+            }
+        }
     }
     Component.onDestruction: {
         if (drag.pressed)

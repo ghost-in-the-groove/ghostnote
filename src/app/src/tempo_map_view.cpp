@@ -175,7 +175,7 @@ double TempoMapModel::currentWrittenBpm() const noexcept {
     if (const TempoMapPoint* point = activePoint()) {
         return point->bpm;
     }
-    return document_ ? static_cast<double>(document_->tempo()) : 120.0;
+    return document_ ? document_->tempo() : 120.0;
 }
 
 QString TempoMapModel::currentWrittenBpmText() const {

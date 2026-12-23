@@ -378,6 +378,13 @@ TEST_CASE("symbol palette: a chord's strum is dragged to last and to end on the 
     const QPointF from = graph->mapToScene({(150 - 60 * tick) * unit, 22 * unit});
     REQUIRE(from.y() > test.at("symbolList")->mapToScene({}).y());
     REQUIRE(from.y() < test.at("symbolInfo")->mapToScene({}).y());
+    // Escape gives a drag up: nothing is written when it is let go.
+    test.mouse(QEvent::MouseButtonPress, from);
+    test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));
+    test.key(Qt::Key_Escape);
+    test.mouse(QEvent::MouseButtonRelease, from + QPointF(120 * tick * unit, 0));
+    test.settle();
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 100);
     test.mouse(QEvent::MouseButtonPress, from);
     test.mouse(QEvent::MouseMove, from + QPointF(20 * unit, 0));
     test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));

@@ -552,6 +552,15 @@ struct InsertOutcome {
     bool alreadyPresent = false;
 };
 
+// Writes in `text` both the text written where a moved beat lands, `there`,
+// and the one it brings: a beat has but one, and neither is to be lost.
+void keepBothTexts(SharedOptional<std::string>& text, const SharedOptional<std::string>& there,
+                   const SharedOptional<std::string>& moved) {
+    if (there && moved && *there != *moved) {
+        text = SharedOptional<std::string>(*there + ' ' + *moved);
+    }
+}
+
 // Writes a note of `midiKey` at `startOffset` of `startMeasure`, over rests or
 // into the chord that starts there and lasts as long, tied over the barlines.
 // It stops at the song's last measure and before a measure repeat; `whole`
@@ -825,6 +834,7 @@ InsertOutcome insertNoteIntoWorkspace(
             }
             if (movedWholeBeat != nullptr) {
                 if (part.first) {
+                    keepBothTexts(chord.text, chord.text, movedWholeBeat->text);
                     detail::join(chord, *movedWholeBeat, detail::kOnFirst);
                 }
                 detail::join(chord.effects, partOf(movedWholeBeat->effects, part),
@@ -972,7 +982,8 @@ std::optional<std::size_t> beatFrom(Voice& voice, const Fraction& offset) {
 // Keeps in place the marks (a chord's name, a text, lyrics, room) the beats of
 // `lane` had in the measures edited: writing notes over rests and joining tied
 // ones makes beats anew. `gone` are the beats, in order, whose marks went
-// elsewhere with their notes.
+// elsewhere with their notes. The text of a rest a moved beat lands on stays
+// before the one it brings.
 void keepMarks(MeasureWorkspace& ws, const RollNoteRef& lane,
                std::span<const RollNoteRef> gone = {}) {
     ws.eachEdited([&](std::size_t m, const Measure& before, Measure& now) {
@@ -986,7 +997,11 @@ void keepMarks(MeasureWorkspace& ws, const RollNoteRef& lane,
             if (detail::has(beat, detail::kOfPlace) && !std::ranges::binary_search(gone, at)) {
                 Voice& voice = now.voices[lane.voice];
                 if (const std::optional<std::size_t> b = beatFrom(voice, start)) {
-                    detail::join(voice.beats[*b], beat, detail::kOfPlace);
+                    Beat& there = voice.beats[*b];
+                    if (beat.isRest()) {
+                        keepBothTexts(there.text, beat.text, there.text);
+                    }
+                    detail::join(there, beat, detail::kOfPlace);
                 }
             }
             start += beat.duration.length();
@@ -2232,6 +2247,20 @@ NoteGroupEdit moveNotes(const Song& song, std::span<const RollNoteRef> notes, co
 
 NoteGroupEdit copyNotes(const Song& song, std::span<const RollNoteRef> notes, const Fraction& by) {
     return shiftGroup(song, notes, by, 0, false, edit_names::kCopyNotes);
+}
+
+NoteGroupEdit restrikeNotes(const Song& song, std::span<const RollNoteRef> notes, int key) {
+    std::optional<NoteGroup> group = groupOf(song, notes);
+    if (!group) {
+        return {.refused = Refusal::NothingAtCaret};
+    }
+    if (!isMidi(key)) {
+        return {.refused = Refusal::OutOfRange};
+    }
+    for (GroupNote& note : group->notes) {
+        note.key = key;
+    }
+    return rekeyGroup(song, std::move(*group), false, edit_names::kMoveNote);
 }
 
 NoteGroupEdit removeNotes(const Song& song, std::span<const RollNoteRef> notes) {

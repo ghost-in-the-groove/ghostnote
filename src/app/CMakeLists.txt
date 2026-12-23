@@ -186,6 +186,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Scroll.qml
     qml/Field.qml
     qml/Stepper.qml
+    qml/TempoStepper.qml
     qml/Fader.qml
     qml/Chip.qml
     qml/TextButton.qml

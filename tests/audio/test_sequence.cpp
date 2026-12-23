@@ -1837,6 +1837,25 @@ TEST_CASE("Sequence: a song goes on until what its last measure holds has sounde
     CHECK_THAT(sequence.duration(), WithinAbs(2.5, kEpsilon));
 }
 
+TEST_CASE("Sequence: a song goes on until what any measure holds past its end has sounded",
+          "[audio][sequence]") {
+    // Six quarters in a 4/4 measure at quarter = 120, then a last measure of
+    // 1/4: the sixth quarter sounds from 2.5 s, where that one ends, to 3 s.
+    Song song = pianoSong(2);
+    song.measureHeader(1).timeSignature = TimeSignature(1, 4);
+    voice(song, 0) = std::vector<Beat>(6, beat(NoteValue::Quarter, {note(60)}));
+    voice(song, 1).push_back(beat(NoteValue::Quarter, {note(72)}));
+    const Sequence sequence(song);
+    CHECK_THAT(sequence.measures().back().end, WithinAbs(2.5, kEpsilon));
+    CHECK(allLetGo(sequence, 0));
+    CHECK_THAT(sequence.duration(), WithinAbs(3.0, kEpsilon));
+
+    // Over two short measures, it ends where the second does.
+    song.appendMeasures(1);
+    song.measureHeader(2).timeSignature = TimeSignature(1, 4);
+    CHECK_THAT(Sequence(song).duration(), WithinAbs(3.0, kEpsilon));
+}
+
 TEST_CASE("Sequence: a measure made shorter moves no other track's notes", "[audio][sequence]") {
     // Four quarters and two halves left in a measure cut to 2/4: the second
     // measure's notes start with it, at 1 s, in both tracks.

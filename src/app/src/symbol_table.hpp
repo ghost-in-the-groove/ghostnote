@@ -122,6 +122,11 @@ constexpr std::array kWhammyForms{
                QT_TRANSLATE_NOOP("EffectsPalette", "Starts low and comes up to its place."),
                QT_TRANSLATE_NOOP("EffectsPalette", "tremolo arm bar whammy before up"),
                "i:whammyPrediveRelease"},
+    SymbolForm{"vibrato-slight",
+               QT_TRANSLATE_NOOP("EffectsPalette", "Slight whammy bar vibrato"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "The bar wavers the note a little."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "tremolo arm bar whammy shake waver"),
+               "p:M2 6h4M4 6v4M2 15q2.5-2.5 5 0t5 0 5 0 5 0"},
     SymbolForm{
         "vibrato", QT_TRANSLATE_NOOP("EffectsPalette", "Whammy bar vibrato"),
         QT_TRANSLATE_NOOP("EffectsPalette", "The bar goes up and down while the note sounds."),
@@ -321,11 +326,16 @@ constexpr std::array kArpeggioForms{
                "p:M7.5 2.5q-3.4 2 0 4t0 4 0 4M4 15l3.5 5.5L11 15zM15 6h7M15 12h7M15 18h7"},
 };
 constexpr std::array kRasgueadoForms{
-    SymbolForm{
-        "on", QT_TRANSLATE_NOOP("EffectsPalette", "Rasgueado"),
-        QT_TRANSLATE_NOOP("EffectsPalette",
-                          "The fingers open one after another over the strings, as in flamenco."),
-        QT_TRANSLATE_NOOP("EffectsPalette", "rasg flamenco fan fingers strum"), "e:r"},
+    SymbolForm{"down", QT_TRANSLATE_NOOP("EffectsPalette", "Rasgueado down"),
+               QT_TRANSLATE_NOOP("EffectsPalette",
+                                 "The fingers open one after another over the strings, as in "
+                                 "flamenco: from the low notes to the high ones."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "rasg flamenco fan fingers strum"), "e:r↓"},
+    SymbolForm{"up", QT_TRANSLATE_NOOP("EffectsPalette", "Rasgueado up"),
+               QT_TRANSLATE_NOOP("EffectsPalette",
+                                 "The fingers open one after another over the strings, as in "
+                                 "flamenco: from the high notes to the low ones."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "rasg flamenco fan fingers strum"), "e:r↑"},
 };
 constexpr std::array kPickScrapeForms{
     SymbolForm{"down", QT_TRANSLATE_NOOP("EffectsPalette", "Scrape downwards"),

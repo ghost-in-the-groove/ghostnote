@@ -233,7 +233,8 @@ Five targets with different rules:
   plays it. A program opens them through one `BankLoader` (`bank_loader.hpp`,
   ADR-0481): each file read once while anyone plays it, a reading no one waits
   for stopped, all of them within one budget of memory, in which `keep()` holds
-  those an open song may play again until one asked for needs the room. Palm
+  those an open song may play again until one asked for needs the room, and
+  `held()` tells whose going may make room for one refused. Palm
   mutes, dead notes, harmonics, taps, slaps and pops (`techniqueOf()` a note's
   strike)
   play on the library's own keyswitch or controller for them, found by name

@@ -141,3 +141,31 @@ TEST_CASE("MusicXML: a drum stroke written as its General MIDI key reads back as
     CHECK(first.pitch.midiNumber() == shaker.pitch.midiNumber());
     CHECK(first.drumArticulation == shaker.drumArticulation);
 }
+
+TEST_CASE("MusicXML import: the marks on a hi-hat note say how it is struck",
+          "[musicxml][percussion]") {
+    const auto stroke = [](std::string_view mark) {
+        const std::string xml =
+            R"(<score-partwise version="4.0"><part-list><score-part id="P1">)"
+            R"(<part-name>Drums</part-name></score-part></part-list><part id="P1">)"
+            R"(<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats>)"
+            R"(<beat-type>4</beat-type></time><clef><sign>percussion</sign></clef></attributes>)"
+            R"(<note><unpitched><display-step>G</display-step>)"
+            R"(<display-octave>5</display-octave></unpitched><duration>4</duration>)"
+            R"(<type>whole</type><notehead>x</notehead><notations><technical>)" +
+            std::string(mark) +
+            R"(</technical></notations></note></measure></part>)"
+            R"(</score-partwise>)";
+        const auto result = ghostnote::io::importMusicXml(xml);
+        REQUIRE(result);
+        const auto& beats = result->song.track(0).staff(0).measure(0).voices[0].beats;
+        REQUIRE(beats.size() == 1);
+        REQUIRE(beats[0].notes.size() == 1);
+        CHECK(beats[0].effects.wah == core::Wah::None);
+        return core::drumId(beats[0].notes[0]);
+    };
+    CHECK(stroke("<open/>") == 46);
+    CHECK(stroke("<half-open/>") == 92);
+    CHECK(stroke("<half-muted/>") == 92);
+    CHECK(stroke("<stopped/>") == 42);
+}

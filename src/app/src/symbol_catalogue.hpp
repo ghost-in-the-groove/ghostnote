@@ -7,6 +7,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/symbol_colours.hpp>
 
 #include <QString>
 #include <QStringList>
@@ -155,6 +156,9 @@ struct SymbolSet {
 [[nodiscard]] SymbolPlayer symbolPlayer(const core::Track& track);
 /// `source` in the language of the window.
 [[nodiscard]] QString symbolText(const char* source);
+/// The symbols drawn as `kind` on the score, those that take one another's
+/// place together: what the menu of such a mark offers.
+[[nodiscard]] std::vector<std::vector<Symbol>> symbolsOf(notation::SymbolKind kind);
 
 /// The symbols of the note at a caret: which it has, which cannot go on it and
 /// why, and the edits that put them on and take them off. Reads the song once,
@@ -190,7 +194,9 @@ public:
     [[nodiscard]] std::optional<Replaced> replaced(Symbol symbol, std::string_view form) const;
 
     /// Puts `form` of `symbol` on, `amount` cents far for those that go
-    /// somewhere, taking off what it replaces, as one undo step.
+    /// somewhere, taking off what it replaces, as one undo step. A trill goes
+    /// as many semitones up as hundreds of cents asked, or to the next step of
+    /// the key when none are.
     [[nodiscard]] core::Entry put(Symbol symbol, std::string_view form, int amount = 0) const;
     /// The curve of the bend or the whammy bar on the note, or the one `form`
     /// would put on it. Up from 0 for both: the bar's goes down by as much.

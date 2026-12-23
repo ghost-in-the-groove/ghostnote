@@ -2327,3 +2327,13 @@ TEST_CASE("editing: quantizePlayedStarts and humanizeSelectedNotes with undo and
     score.humanizeSelectedNotes(0.8);
     CHECK(*score.song() != firstDefaultSeed);
 }
+
+TEST_CASE("app.a tempo with a decimal is told whole") {
+    ghostnote::app::ScoreDocument score;
+    score.newSong(QStringLiteral("electric-guitar"));
+    score.setTempo(97.5);
+    CHECK(score.tempo() == 97.5);
+    CHECK(score.tempoAt(0).value(QStringLiteral("bpm")).toDouble() == 97.5);
+    score.setTempoFrom(2, 132.5);
+    CHECK(score.tempoAt(2).value(QStringLiteral("bpm")).toDouble() == 132.5);
+}

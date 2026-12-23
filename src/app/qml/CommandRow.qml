@@ -15,6 +15,7 @@ Item {
     required property int index
     required property string heading
     required property string marked
+    required property string name
     required property string group
     required property string keys
     required property bool runs
@@ -97,7 +98,15 @@ Item {
         }
     }
 
+    // A name that is cut is said whole under the pointer. Not on the row that
+    // Enter runs: an open tip would take the Escape that closes the palette.
+    ToolTip.visible: root.visible && !root.isHeading && nameLabel.truncated && area.containsMouse
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: root.name
+
     Label {
+        id: nameLabel
+
         x: 40
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(0, Math.min(implicitWidth, groupLabel.x - x - 12))

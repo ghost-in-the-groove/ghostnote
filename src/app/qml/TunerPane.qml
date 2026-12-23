@@ -563,7 +563,7 @@ Rectangle {
                             model: tuner.tuningLabels
                             currentIndex: tuner.tuning
                             displayText: tuner.customized ? qsTr("Custom tuning") : currentText.replace(", ", " · ")
-                            icons: tuner.tuningLabels.map((s, i) => i ? Icons.instrumentElectricGuitar : Icons.tuner)
+                            icons: tuner.tuningLabels.map((s, i) => i ? Icons.instrument("electric-guitar") : Icons.tuner)
                             onActivated: index => tuner.tuning = index
                             Accessible.name: qsTr("Instrument and tuning")
                             ToolTip.visible: hovered

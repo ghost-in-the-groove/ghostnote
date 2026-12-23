@@ -69,11 +69,12 @@ using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
 
+// Long enough for an export while every other core runs a test too.
 template <typename Done>
 bool settle(Done done) {
     QElapsedTimer clock;
     clock.start();
-    while (!done() && clock.elapsed() < 5000) {
+    while (!done() && clock.elapsed() < 15000) {
         QCoreApplication::processEvents();
     }
     return done();

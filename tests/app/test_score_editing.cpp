@@ -22,6 +22,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "symbols_on.hpp"
+#include "track_draft.hpp"
 #include "track_numbers.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -54,6 +55,7 @@ namespace {
 
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::TrackDraft;
 using ghostnote::app::testing::kSongsToEdit;
 using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
@@ -676,8 +678,11 @@ TEST_CASE("editing: a track added with a view keeps the one chosen since through
     using View = ScoreDocument::View;
     Editing editing;
     ScoreDocument& score = editing.score;
-    score.addConfiguredTrack(QStringLiteral("electric-guitar"),
-                             {{QStringLiteral("view"), static_cast<int>(View::Tablature)}});
+    TrackDraft draft;
+    draft.setDocument(&score);
+    draft.choose(QStringLiteral("electric-guitar"));
+    draft.setView(static_cast<int>(View::Tablature));
+    REQUIRE(draft.add() == 1);
     REQUIRE(score.trackView(1) == View::Tablature);
     score.setTrackView(1, View::Standard);
 

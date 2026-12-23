@@ -2155,6 +2155,9 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [x] [IT-01](editor-plan.md#it-01-group-the-instrument-catalogue-by-family) Group the instrument catalogue by family
 - [x] [IT-02](editor-plan.md#it-02-open-add-track-from-the-track-list) Open Add track from the track list
 - [x] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
+- [x] Add track as one window: families with drawings, one search over
+      instruments, tunings and General MIDI sounds, a live sample of the track,
+      several tracks in a row and a button on the command bar (ADR-0485)
 - [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel
 - [x] [IT-05](editor-plan.md#it-05-filter-tuning-presets-by-instrument) Filter tuning presets by instrument
 - [x] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually

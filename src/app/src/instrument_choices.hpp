@@ -18,10 +18,11 @@ class InstrumentChoices : public QObject {
     Q_PROPERTY(bool remember READ remember WRITE setRemember NOTIFY rememberChanged)
     Q_PROPERTY(
         QString settingsFile READ settingsFile WRITE setSettingsFile NOTIFY settingsFileChanged)
+    /// What there is to choose from: `[{id, name, icon}]`, first "usual", then
+    /// the families of the catalogue and last "midi", every General MIDI sound.
+    Q_PROPERTY(QVariantList families READ families CONSTANT)
     Q_PROPERTY(QStringList favouriteIds READ favouriteIds NOTIFY favouritesChanged)
-    Q_PROPERTY(QVariantList favourites READ favourites NOTIFY favouritesChanged)
     Q_PROPERTY(QStringList recentIds READ recentIds NOTIFY recentChanged)
-    Q_PROPERTY(QVariantList recent READ recent NOTIFY recentChanged)
 
 public:
     /// Maximum number of recent instrument choices kept, latest first.
@@ -37,9 +38,14 @@ public:
     void setSettingsFile(const QString& file);
 
     [[nodiscard]] QStringList favouriteIds() const { return favourites_; }
-    [[nodiscard]] QVariantList favourites() const;
     [[nodiscard]] QStringList recentIds() const { return recent_; }
-    [[nodiscard]] QVariantList recent() const;
+
+    [[nodiscard]] static QVariantList families();
+    /// The entries of one of families(): for "usual" the favourites, what was
+    /// added last and what most songs have, at most twelve but for favourites.
+    Q_INVOKABLE [[nodiscard]] QVariantList entries(const QString& family) const;
+    /// searchInstrumentCatalogue().
+    Q_INVOKABLE [[nodiscard]] QVariantList search(const QString& query) const;
 
     Q_INVOKABLE [[nodiscard]] bool isFavourite(const QString& presetId) const;
     Q_INVOKABLE void addFavourite(const QString& presetId);

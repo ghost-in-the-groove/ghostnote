@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -23,6 +24,7 @@ using ghostnote::core::InstrumentKind;
 using ghostnote::core::InstrumentPreset;
 using ghostnote::core::instrumentPresets;
 using ghostnote::core::nameOf;
+using ghostnote::core::soundPresets;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 
@@ -30,7 +32,7 @@ TEST_CASE("Instrument catalogue defines all nine families and partitions every p
           "[core][instrument]") {
     constexpr std::array<std::string_view, 9> kExpectedFamilies{
         "guitars", "basses", "keyboards", "percussion", "strings",
-        "winds",   "brass",  "voices",    "other",
+        "winds",   "brass",  "voices",    "folk",
     };
 
     const auto families = instrumentFamilies();
@@ -195,7 +197,7 @@ TEST_CASE("Key presets resolve to the right family, staves, tuning and sound set
         CHECK_FALSE(track.staff(0).isFretted());
     }
 
-    SECTION("strings, winds, brass, voices and other families") {
+    SECTION("strings, winds, brass, voices and folk families") {
         const Track viola = Track::fromPreset(*findInstrumentPreset("viola"));
         CHECK(viola.staff(0).clef() == Clef::Alto);
         CHECK(viola.instrument().midiProgram == 41);
@@ -216,5 +218,34 @@ TEST_CASE("Key presets resolve to the right family, staves, tuning and sound set
         CHECK(ukulele.staff(0).clef() == Clef::Treble);
         REQUIRE(ukulele.staff(0).tuning().has_value());
         CHECK(ukulele.staff(0).tuning()->toString() == "G4 C4 E4 A4");
+    }
+
+    SECTION("instruments that sound far from what they read") {
+        CHECK(findInstrumentPreset("piccolo")->writtenOffset == -12);
+        CHECK(findInstrumentPreset("glockenspiel")->writtenOffset == -24);
+        CHECK(findInstrumentPreset("baritone-sax")->writtenOffset == 21);
+    }
+}
+
+TEST_CASE("Every General MIDI sound is an instrument too, outside the catalogue",
+          "[core][instrument]") {
+    const auto sounds = soundPresets();
+    REQUIRE(sounds.size() == 128);
+    for (std::size_t program = 0; program < sounds.size(); ++program) {
+        const InstrumentPreset& sound = sounds[program];
+        INFO(sound.id);
+        CHECK(sound.id == "midi-" + std::to_string(program));
+        CHECK(sound.midiProgram == static_cast<int>(program));
+        CHECK_FALSE(sound.name.empty());
+        CHECK(findInstrumentPreset(sound.id) == &sound);
+        const Track track = Track::fromPreset(sound);
+        CHECK(track.staffCount() == static_cast<std::size_t>(sound.staffCount));
+        CHECK(track.instrument().midiProgram == static_cast<int>(program));
+    }
+    CHECK(findInstrumentPreset("midi-128") == nullptr);
+    CHECK(findInstrumentPreset("midi-") == nullptr);
+    CHECK(findInstrumentPreset("midi-07") == nullptr);
+    for (const InstrumentPreset& preset : instrumentPresets()) {
+        CHECK_FALSE(preset.id.starts_with("midi-"));
     }
 }

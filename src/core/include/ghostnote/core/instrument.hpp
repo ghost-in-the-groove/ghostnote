@@ -95,15 +95,15 @@ enum class InstrumentFamily : std::uint8_t {
     Winds,
     Brass,
     Voices,
-    Other,
+    Folk,
 };
 template <>
 struct EnumNames<InstrumentFamily> {
     static constexpr auto kNames =
         std::to_array<std::string_view>({"guitars", "basses", "keyboards", "percussion", "strings",
-                                         "winds", "brass", "voices", "other"});
+                                         "winds", "brass", "voices", "folk"});
 };
-static_assert(namesEnd(InstrumentFamily::Other));
+static_assert(namesEnd(InstrumentFamily::Folk));
 
 /// A family of the instrument catalogue, with its stable identifier and English
 /// label.
@@ -112,6 +112,15 @@ struct InstrumentFamilyInfo {
     std::string_view id;
     std::string_view name;
 };
+
+/// The kind of instrument General MIDI's `program` sounds like: pianos (0-7) are
+/// keyboards, guitars and basses (24-39) are fretted, everything else is
+/// pitched.
+[[nodiscard]] constexpr InstrumentKind instrumentKindOf(int program) noexcept {
+    return program >= 0 && program <= 7     ? InstrumentKind::Keyboard
+           : program >= 24 && program <= 39 ? InstrumentKind::Fretted
+                                            : InstrumentKind::Pitched;
+}
 
 /// A ready-made instrument: what a new track of this kind starts with.
 struct InstrumentPreset {
@@ -142,7 +151,15 @@ struct InstrumentPreset {
 /// The presets belonging to `family` (zero allocation, contiguous subspan).
 [[nodiscard]] std::span<const InstrumentPreset> instrumentPresets(InstrumentFamily family) noexcept;
 
-/// nullptr when there is no preset with that id.
+/// One preset for each General MIDI program, "midi-0" to "midi-127", so that a
+/// track can start from any sound (ADR-0485). Each is staved, tuned and
+/// transposed as the first of `instrumentPresets()` with that program, or as
+/// instrumentKindOf() says where there is none. They belong to no list of
+/// instruments and have no aliases.
+[[nodiscard]] std::span<const InstrumentPreset> soundPresets() noexcept;
+
+/// The preset with that id among `instrumentPresets()` and `soundPresets()`;
+/// nullptr when there is none.
 [[nodiscard]] const InstrumentPreset* findInstrumentPreset(std::string_view id) noexcept;
 
 /// Default string count for a preset's tuning, or 0 when not fretted.

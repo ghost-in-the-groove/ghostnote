@@ -17,6 +17,15 @@ writes songs.
   a title typed and not confirmed left it greyed out and its key did nothing.
 - Saving a song for the first time, or with another name, leaves the keyboard in the
   field you were writing in: what you typed next wrote notes in the score.
+- Add track is a new window. Pick from families with their drawings, search by any name in
+  English or Spanish, by tuning ("drop d") or among every General MIDI sound, and see the
+  track as the score will show it, and hear it, before it is added. Set the abbreviation,
+  capo, strings, each open string and one or two staves there too. Add several tracks
+  without closing it, and take back those just added.
+- 27 more instruments, among them the jazz and twelve-string guitars, harpsichord,
+  accordion, marimba, harp, oboe, bassoon, soprano and baritone saxophones, harmonica and
+  cornet. Any other General MIDI sound, such as a sitar, can be a track too.
+- A button on the command bar opens Add track.
 - A volume, a pan or a level typed in place gives the keyboard back with its ring, so
   that Space opens it again instead of playing the song, and a band of the equaliser
   taken out with Delete leaves the keyboard on the curve.
@@ -224,6 +233,8 @@ writes songs.
 
 ### Command line
 
+- `instruments` lists 27 more, and tells that `midi-0` to `midi-127` name any General MIDI
+  sound: `add-track midi-104` adds a sitar.
 - `move-voice` onto a voice that has notes fails with `refused: voice-taken`, in `edit`,
   in the tool server and in the chat, instead of answering that all went well.
 - `render --issues` also finds rests, dots, signatures, repeats, endings, tempos,

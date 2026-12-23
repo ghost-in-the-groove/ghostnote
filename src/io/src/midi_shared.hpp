@@ -9,19 +9,9 @@
 namespace ghostnote::io::detail {
 
 /// The kind of instrument a track gets back from its General MIDI program:
-/// channel 10 is drums, pianos (programs 0-7) are keyboards, guitars and basses
-/// (24-39) are fretted, everything else is pitched.
+/// channel 10 is drums, the rest as core::instrumentKindOf() says.
 [[nodiscard]] constexpr core::InstrumentKind kindForProgram(int program, bool percussion) noexcept {
-    if (percussion) {
-        return core::InstrumentKind::Percussion;
-    }
-    if (program >= 0 && program <= 7) {
-        return core::InstrumentKind::Keyboard;
-    }
-    if (program >= 24 && program <= 39) {
-        return core::InstrumentKind::Fretted;
-    }
-    return core::InstrumentKind::Pitched;
+    return percussion ? core::InstrumentKind::Percussion : core::instrumentKindOf(program);
 }
 
 /// Quarter notes per minute read from a tempo event, rounded to hundredths.

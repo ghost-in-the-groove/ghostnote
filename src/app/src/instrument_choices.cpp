@@ -6,6 +6,7 @@
 #include "instrument_catalogue.hpp"
 #include <QSettings>
 
+#include <algorithm>
 #include <memory>
 
 namespace ghostnote::app {
@@ -84,12 +85,40 @@ void InstrumentChoices::setRemember(bool remember) {
     emit rememberChanged();
 }
 
-QVariantList InstrumentChoices::favourites() const {
-    return resolveEntries(favourites_);
+QVariantList InstrumentChoices::families() {
+    QVariantList all{QVariantMap{
+        {QStringLiteral("id"), QStringLiteral("usual")},
+        {QStringLiteral("name"), tr("Usual", "instruments")},
+        {QStringLiteral("icon"), QString()},
+    }};
+    all += instrumentCatalogueFamilies();
+    all.append(QVariantMap{
+        {QStringLiteral("id"), QStringLiteral("midi")},
+        {QStringLiteral("name"), QStringLiteral("MIDI")},
+        {QStringLiteral("icon"), QString()},
+    });
+    return all;
 }
 
-QVariantList InstrumentChoices::recent() const {
-    return resolveEntries(recent_);
+QVariantList InstrumentChoices::entries(const QString& family) const {
+    if (family != u"usual") {
+        return instrumentCatalogueFamily(family);
+    }
+    constexpr qsizetype kMost = 12;
+    constexpr qsizetype kRecent = 6;
+    QStringList ids = favourites_ + recent_.first(std::min(recent_.size(), kRecent));
+    for (const char* common :
+         {"electric-guitar", "distortion-guitar", "acoustic-guitar", "electric-bass", "drum-kit",
+          "piano", "voice", "classical-guitar", "violin", "ukulele", "electric-piano", "trumpet"}) {
+        ids.append(QString::fromLatin1(common));
+    }
+    ids.removeDuplicates();
+    return resolveEntries(
+        ids.first(std::clamp(ids.size(), qsizetype{0}, std::max(favourites_.size(), kMost))));
+}
+
+QVariantList InstrumentChoices::search(const QString& query) const {
+    return searchInstrumentCatalogue(query);
 }
 
 bool InstrumentChoices::isFavourite(const QString& presetId) const {

@@ -1709,11 +1709,14 @@ ApplicationWindow {
         objectName: "addTrackDialogLoader"
         active: false
         sourceComponent: AddTrackDialog {
-            parent: window.contentItem
+            // Over the whole window, bars included: a small one has no room to spare.
+            // The window's own overlay: the dialog has none until it is in a window.
+            parent: window.Overlay.overlay
             anchors.centerIn: parent
             document: score
             playback: audio
             remember: window.rememberSettings
+            onSoundFontRequested: soundFontDialog.open()
         }
     }
 
@@ -1884,6 +1887,7 @@ ApplicationWindow {
             commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
+            onAddTrackRequested: window.openAddTrackDialog()
             onCommandsRequested: commandPalette.show("")
 
             /// Opens the menu named `name` (file, edit, view, layout, sound, help).

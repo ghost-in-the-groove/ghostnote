@@ -2021,8 +2021,9 @@ core::Track trackFor(const Source& source) {
     for (std::size_t s = 0; s < shape.staffCount(); ++s) {
         staves.push_back(shape.staff(s));
     }
-    if (kind == core::InstrumentKind::Pitched && !matchingPreset) {
-        // No preset: the clef that suits the notes.
+    if (kind == core::InstrumentKind::Pitched && (!matchingPreset || staves.size() > 1)) {
+        // No preset, or one of two staves, which a melody does not fill: one
+        // staff in the clef that suits the notes.
         long long sum = 0;
         for (const RawNote& note : source.notes) {
             sum += note.key;

@@ -2,26 +2,12 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en">
 <context>
-    <name>AddTrackDialog</name>
+    <name>AddTrackStrip</name>
     <message numerus="yes">
-        <source>%1 · %n string(s) · %2</source>
+        <source>%n track(s)</source>
         <translation>
-            <numerusform>%1 · %n string · %2</numerusform>
-            <numerusform>%1 · %n strings · %2</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%1 · %n string(s)</source>
-        <translation>
-            <numerusform>%1 · %n string</numerusform>
-            <numerusform>%1 · %n strings</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%1 · %2 · %n stave(s)</source>
-        <translation>
-            <numerusform>%1 · %2 · %n stave</numerusform>
-            <numerusform>%1 · %2 · %n staves</numerusform>
+            <numerusform>%n track</numerusform>
+            <numerusform>%n tracks</numerusform>
         </translation>
     </message>
 </context>
@@ -35,10 +21,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n sample(s) of “%1” could not be read. You can still add the track and write notation.</source>
+        <source>%n sample(s) of “%1” could not be read.</source>
         <translation>
-            <numerusform>%n sample of “%1” could not be read. You can still add the track and write notation.</numerusform>
-            <numerusform>%n samples of “%1” could not be read. You can still add the track and write notation.</numerusform>
+            <numerusform>%n sample of “%1” could not be read.</numerusform>
+            <numerusform>%n samples of “%1” could not be read.</numerusform>
         </translation>
     </message>
 </context>
@@ -368,13 +354,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>This instrument has %n string(s), not %1.</source>
-        <translation>
-            <numerusform>This instrument has %n string, not %1.</numerusform>
-            <numerusform>This instrument has %n strings, not %1.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>A song holds at most %n track(s).</source>
         <translation>
             <numerusform>A song holds at most %n track.</numerusform>
@@ -400,6 +379,16 @@
         <translation>
             <numerusform>A tuning that changes within a track keeps its %n string.</numerusform>
             <numerusform>A tuning that changes within a track keeps its %n strings.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::TrackDraft</name>
+    <message numerus="yes">
+        <source>That is %n string(s), and this track has %1.</source>
+        <translation>
+            <numerusform>That is %n string, and this track has %1.</numerusform>
+            <numerusform>That is %n strings, and this track has %1.</numerusform>
         </translation>
     </message>
 </context>

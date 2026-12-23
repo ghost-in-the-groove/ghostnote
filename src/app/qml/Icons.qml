@@ -34,6 +34,7 @@ QtObject {
     readonly property string toStart: "M6.5 6 L6.5 18 M18 6.5 L9.5 12 L18 17.5 Z"
     readonly property string play: "M8.5 5.5 L18.5 12 L8.5 18.5 Z"
     readonly property string pause: "M7.5 6 L10 6 L10 18 L7.5 18 Z M14 6 L16.5 6 L16.5 18 L14 18 Z"
+    readonly property string stop: "M7 7 L17 7 L17 17 L7 17 Z"
     readonly property string loop: "M4.5 12 A5.5 5.5 0 0 1 10 6.5 L17.5 6.5 M15 4 L17.5 6.5 L15 9 M19.5 12 A5.5 5.5 0 0 1 14 17.5 L6.5 17.5 M9 15 L6.5 17.5 L9 20"
     readonly property string metronome: "M4 20 H20 M5.5 20 L9.5 4 H14.5 L15.6 8 M17 14 L18.5 20 M10.5 16 L19 5 M13 10 L16 12"
     readonly property string countIn: "M3.5 11 V15 M7.5 8 V15 M11.5 5 V15 M16 6 L21 10.5 L16 15 Z M3.5 19 H11.5"
@@ -91,6 +92,8 @@ QtObject {
     readonly property string notation: "M3.5 5 L20.5 5 M3.5 12 L5.8 12 M14.6 12 L20.5 12 M3.5 19 L20.5 19 M7.09 13.06 A3.1 2.3 -20 1 1 12.91 10.94 A3.1 2.3 -20 1 1 7.09 13.06 Z M13 11.5 L13 2.5"
     /// A track shown as tablature: a fret number on a string.
     readonly property string tablature: "M3.5 5 L20.5 5 M3.5 19 L20.5 19 M3.5 12 L7 12 M17 12 L20.5 12 M14.5 8 L10.3 8 L9.9 11.7 C10.6 11.1 11.3 10.9 12.1 10.9 C13.6 10.9 14.6 12 14.6 13.4 C14.6 15 13.4 16 11.9 16 C10.9 16 10.1 15.6 9.6 14.9"
+    /// Both: the note over the tablature's strings.
+    readonly property string both: "M3.5 5.5 L8 5.5 M15 5.5 L20.5 5.5 M8.4 8.6 A2.6 1.9 -20 1 1 13.3 6.8 A2.6 1.9 -20 1 1 8.4 8.6 Z M13.4 7.3 L13.4 1.8 M3.5 13 L20.5 13 M3.5 17 L20.5 17 M3.5 21 L20.5 21"
     /// Three tablature strings with beamed stems below.
     readonly property string tabRhythm: "M3 4 L21 4 M3 8 L21 8 M3 12 L21 12 M6 15 L6 20 L18 20 L18 15 M12 15 L12 20"
     readonly property string eyeOff: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12 M5 19 L19 5"
@@ -162,7 +165,12 @@ QtObject {
 
     // Small signs.
     readonly property string star: "M12 4 L14.4 9.2 L20 9.9 L15.9 13.7 L17 19.3 L12 16.5 L7 19.3 L8.1 13.7 L4 9.9 L9.6 9.2 Z"
+    readonly property string warning: "M12 5 L20 19 L4 19 Z M12 10.5 L12 14.5 M12 16.6 L12 16.7"
+    /// A MIDI plug: every General MIDI sound.
+    readonly property string midi: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z M7.6 12.6 L7.6 12.7 M9.1 9 L9.1 9.1 M12 7.5 L12 7.6 M14.9 9 L14.9 9.1 M16.4 12.6 L16.4 12.7 M10 20.6 L10 18 L14 18 L14 20.6"
     readonly property string close: "M7 7 L17 17 M17 7 L7 17"
+    /// Another line under those there are.
+    readonly property string addTrack: "M4 6.5 H20 M4 12 H12 M4 17.5 H10 M17 12.5 V20.5 M13 16.5 H21"
     readonly property string plus: "M12 6 L12 18 M6 12 L18 12"
     readonly property string minus: "M6 12 L18 12"
     readonly property string check: "M5.5 12.5 L10 17 L18.5 7.5"

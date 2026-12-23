@@ -10,7 +10,7 @@ Adding an instrument should not need new code paths. An instrument is a preset:
 | Field | Example (electric bass) |
 |---|---|
 | id | `"electric-bass"` (stable across versions) |
-| family | `Guitars`, `Basses`, `Keyboards`, `Percussion`, `Strings`, `Winds`, `Brass`, `Voices`, `Other` |
+| family | `Guitars`, `Basses`, `Keyboards`, `Percussion`, `Strings`, `Winds`, `Brass`, `Voices`, `Folk` |
 | name | "Electric Bass" |
 | kind | `Fretted`, `Percussion`, `Keyboard`, `Pitched` |
 | staves and clefs | one staff, bass clef sounding an octave lower |
@@ -26,20 +26,25 @@ tablature; percussion staves use a drum map; keyboards default to two staves.
 ## Catalogue families
 
 Built-in presets are partitioned into nine families (`core::InstrumentFamily`,
-listed by `ghostnote-cli instruments` and `ScoreDocument::instrumentFamilies`).
+listed by `ghostnote-cli instruments`).
 Each supported preset appears exactly once under its family:
 
 | Family | ID | Presets |
 |---|---|---|
-| Guitars | `guitars` | `electric-guitar`, `distortion-guitar`, `acoustic-guitar`, `classical-guitar`, `seven-string-guitar`, `eight-string-guitar` |
+| Guitars | `guitars` | `electric-guitar`, `distortion-guitar`, `acoustic-guitar`, `classical-guitar`, `seven-string-guitar`, `eight-string-guitar`, `jazz-guitar`, `twelve-string-guitar` |
 | Basses | `basses` | `electric-bass`, `five-string-bass`, `six-string-bass`, `fretless-bass` |
-| Keyboards | `keyboards` | `piano`, `electric-piano`, `organ` |
-| Percussion | `percussion` | `drum-kit` |
-| Strings | `strings` | `violin`, `viola`, `cello`, `contrabass` |
-| Winds | `winds` | `flute`, `clarinet`, `alto-sax`, `tenor-sax` |
-| Brass | `brass` | `trumpet`, `french-horn`, `trombone`, `tuba` |
+| Keyboards | `keyboards` | `piano`, `electric-piano`, `organ`, `synth`, `harpsichord`, `accordion` |
+| Percussion | `percussion` | `drum-kit`, `drum-machine`, `timpani`, `xylophone`, `marimba`, `vibraphone`, `glockenspiel`, `tubular-bells`, `kalimba` |
+| Strings | `strings` | `violin`, `viola`, `cello`, `contrabass`, `string-ensemble`, `harp` |
+| Winds | `winds` | `flute`, `piccolo`, `recorder`, `clarinet`, `oboe`, `english-horn`, `bassoon`, `soprano-sax`, `alto-sax`, `tenor-sax`, `baritone-sax`, `harmonica`, `pan-flute`, `ocarina` |
+| Brass | `brass` | `trumpet`, `french-horn`, `trombone`, `tuba`, `cornet`, `brass-section` |
 | Voices | `voices` | `voice`, `choir` |
-| Other instruments | `other` | `ukulele`, `mandolin`, `banjo` |
+| Folk | `folk` | `ukulele`, `mandolin`, `banjo` |
+
+Beside them, every General MIDI sound can be a track: `midi-0` to `midi-127`
+(`core::soundPresets()`), with the staves, clef and kind usual for that sound
+(ADR-0485). They work wherever a preset's id does (`add-track midi-104` gives a
+sitar) but are not part of the catalogue.
 
 User favourites and recent instrument picks live separately from the catalogue
 (`InstrumentChoices` in settings, stored by stable preset ID), so editing user
@@ -126,9 +131,11 @@ own name, program, clef, tuning and written offset untouched.
 ### Other pitched instruments (voice, strings, winds, brass)
 
 - One staff, the usual clef for the range, no tablature.
-- Transposing instruments set the written offset: B-flat trumpet and clarinet +2,
-  alto saxophone +9, tenor saxophone +14, horn in F +7. Notes keep the sounding
-  pitch; the score can show concert or written pitch.
+- Transposing instruments set the written offset: B-flat trumpet, cornet,
+  clarinet and soprano saxophone +2, alto saxophone +9, tenor saxophone +14,
+  baritone saxophone +21, horn in F and English horn +7. Piccolo and xylophone
+  sound an octave above what they read (-12) and the glockenspiel two (-24).
+  Notes keep the sounding pitch; the score can show concert or written pitch.
 - Voice adds lyrics (later milestone).
 
 ## Order of work

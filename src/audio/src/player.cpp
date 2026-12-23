@@ -421,32 +421,10 @@ struct Player::RecordingSlot {
     std::vector<float> right;
 };
 
-struct Player::InstrumentPreview {
-    struct Event {
-        std::int64_t frame = 0;
-        int key = 60;
-        int velocity = 90;
-        std::int64_t offFrame = 0;
-    };
-
-    std::unique_ptr<TrackSound> sound;
-    std::vector<Event> events;
-    std::size_t nextEvent = 0;
-    std::array<std::int64_t, 128> noteOffFrame{};
-    std::int64_t frame = 0;
-    std::int64_t endFrame = 0;
-    std::vector<float> left;
-    std::vector<float> right;
-};
-
 namespace {
 
 inline Player::RecordingSlot* clearRecordingSentinel() noexcept {
     return reinterpret_cast<Player::RecordingSlot*>(std::uintptr_t{1});
-}
-
-inline Player::InstrumentPreview* clearInstrumentPreviewSentinel() noexcept {
-    return reinterpret_cast<Player::InstrumentPreview*>(std::uintptr_t{1});
 }
 
 } // namespace
@@ -523,15 +501,6 @@ Player::~Player() {
     if (RecordingSlot* retiredRec = retiredRecording_.load();
         retiredRec != nullptr && retiredRec != clearRecordingSentinel()) {
         delete retiredRec;
-    }
-    delete currentInstrumentPreview_;
-    if (InstrumentPreview* pendingPreview = pendingInstrumentPreview_.load();
-        pendingPreview != nullptr && pendingPreview != clearInstrumentPreviewSentinel()) {
-        delete pendingPreview;
-    }
-    if (InstrumentPreview* retiredPreview = retiredInstrumentPreview_.load();
-        retiredPreview != nullptr && retiredPreview != clearInstrumentPreviewSentinel()) {
-        delete retiredPreview;
     }
 }
 
@@ -1422,74 +1391,12 @@ void Player::tidy() noexcept {
         retiredRec != nullptr && retiredRec != clearRecordingSentinel()) {
         delete retiredRec;
     }
-    if (InstrumentPreview* retiredPreview =
-            retiredInstrumentPreview_.exchange(nullptr, std::memory_order_acq_rel);
-        retiredPreview != nullptr && retiredPreview != clearInstrumentPreviewSentinel()) {
-        delete retiredPreview;
-    }
 }
 
 void Player::previewDrum(int id, bool brushes) noexcept {
     if (id >= 0 && id < 128) {
         previewRequest_.store(id + (brushes ? 128 : 0), std::memory_order_relaxed);
     }
-}
-
-void Player::previewInstrument(const core::Instrument& instrument, std::span<const int> midiKeys) {
-    tidy();
-    const auto activeBank = bank_ ? bank_ : builtinBank();
-    std::unique_ptr<TrackSound> sound = activeBank->sound(instrument, sampleRate_);
-    if (!sound) {
-        return;
-    }
-    auto slot = std::make_unique<InstrumentPreview>();
-    slot->sound = std::move(sound);
-    slot->noteOffFrame.fill(-1);
-    slot->left.assign(maxBlockFrames_, 0.0f);
-    slot->right.assign(maxBlockFrames_, 0.0f);
-
-    const std::int64_t stepFrames =
-        std::max<std::int64_t>(1, std::llround(sampleRate_ * (midiKeys.size() > 1 ? 0.11 : 0.0)));
-    const std::int64_t noteDuration = std::max<std::int64_t>(1, std::llround(sampleRate_ * 0.75));
-    const std::int64_t tailFrames = std::max<std::int64_t>(1, std::llround(sampleRate_ * 0.45));
-
-    std::int64_t at = 0;
-    for (const int rawKey : midiKeys) {
-        if (rawKey < 0 || rawKey > 127) {
-            continue;
-        }
-        slot->events.push_back(InstrumentPreview::Event{
-            .frame = at,
-            .key = rawKey,
-            .velocity = 92,
-            .offFrame = at + noteDuration,
-        });
-        slot->endFrame = std::max(slot->endFrame, at + noteDuration + tailFrames);
-        at += stepFrames;
-    }
-    if (slot->events.empty()) {
-        return;
-    }
-    instrumentPreviewActive_.store(true, std::memory_order_release);
-    if (InstrumentPreview* replaced =
-            pendingInstrumentPreview_.exchange(slot.release(), std::memory_order_acq_rel);
-        replaced != nullptr && replaced != clearInstrumentPreviewSentinel()) {
-        delete replaced;
-    }
-}
-
-void Player::stopInstrumentPreview() noexcept {
-    tidy();
-    instrumentPreviewActive_.store(false, std::memory_order_release);
-    if (InstrumentPreview* replaced = pendingInstrumentPreview_.exchange(
-            clearInstrumentPreviewSentinel(), std::memory_order_acq_rel);
-        replaced != nullptr && replaced != clearInstrumentPreviewSentinel()) {
-        delete replaced;
-    }
-}
-
-bool Player::isInstrumentPreviewActive() const noexcept {
-    return instrumentPreviewActive_.load(std::memory_order_acquire);
 }
 
 void Player::playPhrase(std::vector<float> phrase) {
@@ -1563,17 +1470,6 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             }
         }
     }
-    if (retiredInstrumentPreview_.load(std::memory_order_acquire) == nullptr) {
-        if (InstrumentPreview* nextPreview =
-                pendingInstrumentPreview_.exchange(nullptr, std::memory_order_acq_rel)) {
-            if (currentInstrumentPreview_ != nullptr && currentInstrumentPreview_->sound) {
-                currentInstrumentPreview_->sound->reset();
-            }
-            retiredInstrumentPreview_.store(currentInstrumentPreview_, std::memory_order_release);
-            currentInstrumentPreview_ =
-                nextPreview == clearInstrumentPreviewSentinel() ? nullptr : nextPreview;
-        }
-    }
     if (const std::int64_t asked = seekTo_.load(std::memory_order_acquire); asked >= 0) {
         frame_ = asked;
         // The new position is published before the seek counts as taken, so
@@ -1641,84 +1537,6 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             active = true;
         }
         ringingPreview_ = drumPreview_.activeVoices() != 0;
-    }
-    if (currentInstrumentPreview_ != nullptr) {
-        if (playing) {
-            if (currentInstrumentPreview_->sound) {
-                currentInstrumentPreview_->sound->reset();
-            }
-            if (retiredInstrumentPreview_.load(std::memory_order_acquire) == nullptr) {
-                retiredInstrumentPreview_.store(currentInstrumentPreview_,
-                                                std::memory_order_release);
-                currentInstrumentPreview_ = nullptr;
-            }
-            instrumentPreviewActive_.store(false, std::memory_order_release);
-        } else if (currentInstrumentPreview_->sound) {
-            const float gain =
-                static_cast<float>(core::faderGain(masterVolume(), core::kMasterUnity));
-            for (std::size_t done = 0; done < frames;) {
-                const std::size_t n = std::min(frames - done, maxBlockFrames_);
-                const std::int64_t blockEnd =
-                    currentInstrumentPreview_->frame + static_cast<std::int64_t>(n);
-                while (currentInstrumentPreview_->nextEvent <
-                       currentInstrumentPreview_->events.size()) {
-                    const auto& ev =
-                        currentInstrumentPreview_->events[currentInstrumentPreview_->nextEvent];
-                    if (ev.frame >= blockEnd) {
-                        break;
-                    }
-                    currentInstrumentPreview_->sound->noteOn({ev.key, ev.velocity});
-                    currentInstrumentPreview_->noteOffFrame[static_cast<std::size_t>(ev.key)] =
-                        ev.offFrame;
-                    ++currentInstrumentPreview_->nextEvent;
-                }
-                for (std::size_t key = 0; key < currentInstrumentPreview_->noteOffFrame.size();
-                     ++key) {
-                    const std::int64_t offAt = currentInstrumentPreview_->noteOffFrame[key];
-                    if (offAt >= 0 && offAt <= blockEnd) {
-                        currentInstrumentPreview_->sound->noteOff(static_cast<int>(key));
-                        currentInstrumentPreview_->noteOffFrame[key] = -1;
-                    }
-                }
-                const std::span<float> pLeft =
-                    std::span<float>(currentInstrumentPreview_->left).first(n);
-                const std::span<float> pRight =
-                    std::span<float>(currentInstrumentPreview_->right).first(n);
-                std::ranges::fill(pLeft, 0.0f);
-                if (currentInstrumentPreview_->sound->stereo()) {
-                    std::ranges::fill(pRight, 0.0f);
-                    currentInstrumentPreview_->sound->renderStereo(pLeft, pRight);
-                    for (std::size_t i = 0; i < n; ++i) {
-                        left[done + i] += pLeft[i] * gain;
-                        right[done + i] += pRight[i] * gain;
-                    }
-                } else {
-                    currentInstrumentPreview_->sound->render(pLeft);
-                    for (std::size_t i = 0; i < n; ++i) {
-                        const float sample = pLeft[i] * gain;
-                        left[done + i] += sample;
-                        right[done + i] += sample;
-                    }
-                }
-                currentInstrumentPreview_->frame = blockEnd;
-                done += n;
-            }
-            active = true;
-            const bool finished =
-                currentInstrumentPreview_->nextEvent >= currentInstrumentPreview_->events.size() &&
-                currentInstrumentPreview_->frame >= currentInstrumentPreview_->endFrame &&
-                currentInstrumentPreview_->sound->activeVoices() == 0;
-            if (finished) {
-                if (retiredInstrumentPreview_.load(std::memory_order_acquire) == nullptr) {
-                    retiredInstrumentPreview_.store(currentInstrumentPreview_,
-                                                    std::memory_order_release);
-                    currentInstrumentPreview_ = nullptr;
-                }
-                if (pendingInstrumentPreview_.load(std::memory_order_acquire) == nullptr) {
-                    instrumentPreviewActive_.store(false, std::memory_order_release);
-                }
-            }
-        }
     }
     active = renderPhrase(left.first(frames), right.first(frames), playing) || active;
     active_.store(active, std::memory_order_relaxed);

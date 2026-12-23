@@ -11,6 +11,8 @@
 #include <QString>
 #include <QUrl>
 
+#include <mutex>
+
 namespace ghostnote::app {
 
 namespace {
@@ -45,8 +47,10 @@ protected:
 class RestrictedNetworkAccessManager final : public QNetworkAccessManager {
 public:
     RestrictedNetworkAccessManager(std::atomic<std::uint64_t>& blockedCount,
+                                   std::mutex& blockedMutex, QString& firstBlockedUrl,
                                    QObject* parent = nullptr)
-        : QNetworkAccessManager(parent), blockedCount_(blockedCount) {}
+        : QNetworkAccessManager(parent), blockedCount_(blockedCount), blockedMutex_(blockedMutex),
+          firstBlockedUrl_(firstBlockedUrl) {}
 
 protected:
     QNetworkReply* createRequest(Operation op, const QNetworkRequest& request,
@@ -56,17 +60,31 @@ protected:
             return QNetworkAccessManager::createRequest(op, request, outgoingData);
         }
         blockedCount_.fetch_add(1, std::memory_order_relaxed);
+        {
+            const std::scoped_lock lock(blockedMutex_);
+            if (firstBlockedUrl_.isEmpty()) {
+                firstBlockedUrl_ = url.toDisplayString();
+            }
+        }
         return new BlockedNetworkReply(op, request, this);
     }
 
 private:
     std::atomic<std::uint64_t>& blockedCount_;
+    std::mutex& blockedMutex_;
+    QString& firstBlockedUrl_;
 };
 
 } // namespace
 
 QNetworkAccessManager* QmlNetworkAccessManagerFactory::create(QObject* parent) {
-    return new RestrictedNetworkAccessManager(blockedCount_, parent);
+    return new RestrictedNetworkAccessManager(blockedCount_, blockedMutex_, firstBlockedUrl_,
+                                              parent);
+}
+
+QString QmlNetworkAccessManagerFactory::firstBlockedUrl() const {
+    const std::scoped_lock lock(blockedMutex_);
+    return firstBlockedUrl_;
 }
 
 } // namespace ghostnote::app

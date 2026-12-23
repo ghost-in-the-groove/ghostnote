@@ -7165,8 +7165,13 @@ void Startup::finish(bool ok, const QString& detail) {
     if (ok && options_.smokeTest && networkFactory_ != nullptr &&
         networkFactory_->blockedCount() > 0) {
         ok = false;
-        outcome = QStringLiteral("QML attempted %1 non-qrc network request(s)")
-                      .arg(networkFactory_->blockedCount());
+        const QString first = networkFactory_->firstBlockedUrl();
+        outcome = first.isEmpty()
+                      ? QStringLiteral("QML attempted %1 non-qrc network request(s)")
+                            .arg(networkFactory_->blockedCount())
+                      : QStringLiteral("QML attempted %1 non-qrc network request(s) (first: %2)")
+                            .arg(networkFactory_->blockedCount())
+                            .arg(first);
     }
     if (ok && !options_.screenshot.isEmpty() && window_ != nullptr) {
         const QImage image = window_->grabWindow();

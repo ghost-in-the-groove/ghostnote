@@ -50,7 +50,16 @@ Item {
         const content = contentComponent.createObject(root, {
             tip: shared
         });
+        const oldContent = shared.contentItem;
         shared.contentItem = content;
+        // Replacing contentItem leaves the style's own Text alive and bound to
+        // shared.text with AutoText, so markup in a tip would still parse HTML.
+        if (oldContent && oldContent !== content) {
+            if (oldContent.textFormat !== undefined)
+                oldContent.textFormat = Text.PlainText;
+            if (oldContent.text !== undefined)
+                oldContent.text = "";
+        }
         content.parent = shared.background.parent;
         shared.enter = fadeIn.createObject(shared);
         shared.exit = fadeOut.createObject(shared);

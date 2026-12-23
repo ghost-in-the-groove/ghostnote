@@ -34,10 +34,14 @@ public:
     }
 
     void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
+        noteOnAttack(key, velocity, touch, string, Attack::Auto);
+    }
+    void noteOnAttack(int key, int velocity, Touch touch, int string,
+                      Stroke attack) noexcept override {
         if (key >= 0 && key < kKeys) {
             struck_[static_cast<std::size_t>(key)] = static_cast<std::uint8_t>(active_);
         }
-        members_[active_].sound->noteOnString(key, velocity, touch, string);
+        members_[active_].sound->noteOnAttack(key, velocity, touch, string, attack);
     }
 
     void noteOff(int key) noexcept override { holder(key).noteOff(key); }

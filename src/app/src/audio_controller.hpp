@@ -98,6 +98,8 @@ class AudioController : public QObject {
     Q_PROPERTY(int trainerPass READ trainerPass NOTIFY trainerPassChanged)
     // The sound of the tracks (ADR-0043): a SoundFont, or the built-in
     // synthesizer, and SFZ instruments for the guitars and the basses (ADR-0066).
+    Q_PROPERTY(bool autoGp READ autoGp WRITE setAutoGp NOTIFY autoGpChanged)
+    Q_PROPERTY(QString gpReport READ gpReport NOTIFY autoGpChanged)
     Q_PROPERTY(QString soundFont READ soundFont NOTIFY soundFontChanged)
     Q_PROPERTY(QString soundFontName READ soundFontName NOTIFY soundFontChanged)
     Q_PROPERTY(QString guitarSfz READ guitarSfz NOTIFY sfzChanged)
@@ -284,6 +286,10 @@ public:
     /// Opens the SoundFont at `file` (a path or a file URL) on a worker; once
     /// it has, the tracks play through it. A file that does not open leaves
     /// the sound as it was and says why in errorMessage().
+    [[nodiscard]] bool autoGp() const { return autoGp_; }
+    [[nodiscard]] QString gpReport() const { return gpReport_; }
+    void setAutoGp(bool enabled);
+    Q_INVOKABLE void refreshGpSounds();
     Q_INVOKABLE void setSoundFont(const QString& file);
     /// Opens the SFZ instrument at `file` (a path or a file URL) and its
     /// samples on a worker for the tracks of `tracks`, "guitars" or "basses";
@@ -462,6 +468,7 @@ signals:
     void loopChanged();
     void trainerChanged();
     void trainerPassChanged();
+    void autoGpChanged();
     void soundFontChanged();
     void sfzChanged();
     void loadingSoundFontChanged();
@@ -673,6 +680,11 @@ private:
     QString includedSoundFont_;
     QString includedGuitarSfz_;
     int loading_ = 0; // SoundFonts and SFZ instruments opening
+    bool autoGp_ = false;
+    bool gpLoading_ = false;
+    bool gpPending_ = false;
+    QString gpReport_;
+    std::shared_ptr<const ghostnote::audio::SoundBank> gpBank_;
     bool rememberSound_ = false;
     QString audioFormat_ = QStringLiteral("wav16");
     QString errorMessage_;

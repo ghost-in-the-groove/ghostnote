@@ -52,6 +52,12 @@
     "instrument": {
      "name": "Electric Bass (finger)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 33,
+       "name": "Bass"
+      }
+     ],
      "midiProgram": 33,
      "writtenOffset": 12
     },
@@ -158,7 +164,13 @@
     "colour": "#e6a028",
     "instrument": {
      "name": "Acoustic Grand Piano",
-     "kind": "keyboard"
+     "kind": "keyboard",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Piano"
+      }
+     ]
     },
     "mix": {
      "volume": 0.8125
@@ -222,7 +234,13 @@
     "colour": "#c83c3c",
     "instrument": {
      "name": "Drums",
-     "kind": "percussion"
+     "kind": "percussion",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Drums"
+      }
+     ]
     },
     "mix": {
      "volume": 1
@@ -338,6 +356,12 @@
     "instrument": {
      "name": "Flute",
      "kind": "pitched",
+     "gpSounds": [
+      {
+       "program": 73,
+       "name": "Melody"
+      }
+     ],
      "midiProgram": 73
     },
     "mix": {

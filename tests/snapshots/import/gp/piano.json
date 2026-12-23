@@ -26,7 +26,13 @@
     "colour": "#1f9e93",
     "instrument": {
      "name": "Acoustic Grand Piano",
-     "kind": "keyboard"
+     "kind": "keyboard",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Piano"
+      }
+     ]
     },
     "mix": {
      "volume": 0.8125
@@ -233,6 +239,12 @@
     "instrument": {
      "name": "Electric Piano 1",
      "kind": "keyboard",
+     "gpSounds": [
+      {
+       "program": 4,
+       "name": "Electric Piano"
+      }
+     ],
      "midiProgram": 4
     },
     "mix": {

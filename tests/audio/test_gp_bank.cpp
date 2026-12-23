@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/gp_bank.hpp>
+#include <ghostnote/audio/gp_resolver.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/core/instrument.hpp>
 
@@ -96,6 +97,87 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
         CHECK(hits.front().pitchKeytrack == 0);
         CHECK(hits.front().loKey == 0);
         CHECK(hits.front().hiKey == 127);
+        const auto set = folder / "kit.json";
+        put(set,
+            R"({"id":"Drumkit-Master","soundbanks":[{"element":"Kick Drum","soundbank":"Original"},{"element":"Snare","soundbank":"../external"}]})");
+        audio::LibraryScan scan;
+        scan.entries.push_back({path, "gp7bank"});
+        scan.sets.push_back(set);
+        const audio::GpCatalog catalog(scan);
+        const ghostnote::core::Instrument drums{.kind =
+                                                    ghostnote::core::InstrumentKind::Percussion};
+        const auto choice = catalog.choose(drums);
+        REQUIRE(choice.kit);
+        auto kit = catalog.open(choice);
+        REQUIRE(kit);
+        CHECK((*kit)->sampleCount() == 1);
+        CHECK((*kit)->program().regions.size() == 2);
+        auto voice = (*kit)->sound(drums, 44100);
+        voice->noteOn(36, 100, audio::Touch::Normal);
+        std::array<float, 256> left{}, right{};
+        voice->renderStereo(left, right);
+        CHECK(std::ranges::any_of(left, [](float v) { return std::abs(v) > 0.001f; }));
+        CHECK(left == right);
+        ghostnote::core::Song song;
+        song.addTrack(ghostnote::core::Track(
+            "Kit", drums, {ghostnote::core::Staff(ghostnote::core::Clef::Percussion)}));
+        auto assigned = audio::resolveGpSounds(song, scan, {});
+        REQUIRE(assigned.sampleBytes == (*kit)->sampleBytes());
+        auto part = assigned.bank->sound(drums, 44100);
+        part->noteOn(38, 100, audio::Touch::Normal);
+        std::array<float, 256> snare{};
+        part->render(snare);
+        CHECK(std::ranges::any_of(snare, [](float v) { return std::abs(v) > 0.001f; }));
+    }
+    SECTION("A body tap without a set can occupy any key on its own track") {
+        const auto tap = folder / "Golpe-Percu.gp7bank";
+        put(tap, archive(R"(<SoundBank type="unpitched"><SamplesTree>
+<Node class="thumb"><Node class="hit"><Node class="body"><Samples>
+<Sample midi="-1" string="-1"><Wave file="note.ogg"/></Sample></Samples></Node></Node></Node>
+</SamplesTree></SoundBank>)",
+                         recording));
+        audio::LibraryScan scan;
+        scan.entries.push_back({tap, "gp7bank"});
+        const audio::GpCatalog catalog(scan);
+        const auto choice =
+            catalog.choose({.name = "Golpe", .kind = ghostnote::core::InstrumentKind::Percussion});
+        REQUIRE(choice.kit);
+        const auto kit = catalog.open(choice);
+        REQUIRE(kit);
+        CHECK((*kit)->sampleCount() == 1);
+        CHECK((*kit)->program().regions.size() == 128);
+    }
+    SECTION("Duplicate set names distinguish a synth lead and a solo flute") {
+        audio::LibraryScan scan;
+        for (const std::string id : {"Flute-Lead", "Flute-Solo"}) {
+            scan.entries.push_back({folder / (id + ".gp7bank"), "gp7bank"});
+            const auto set = folder / (id + ".json");
+            put(set, "{\"id\":\"" + id +
+                         "\",\"name\":\"Flute\",\"soundbanks\":[{\"element\":\"Pitched\","
+                         "\"soundbank\":\"" +
+                         id + "\"}]}");
+            scan.sets.push_back(set);
+        }
+        const audio::GpCatalog catalog(scan);
+        CHECK(catalog.choose({.name = "Flute", .midiProgram = 73}).id == "Flute-Solo");
+        CHECK(catalog.choose({.name = "Flute", .midiProgram = 83}).id == "Flute-Lead");
+    }
+    SECTION("Recorded attacks stay distinct even if they reuse one recording") {
+        put(path, archive(R"(<SoundBank type="electricBass" tuning="40"><SamplesTree>
+<Node class="finger"><Samples><Sample midi="40" string="1"><Wave file="note.ogg"/></Sample></Samples></Node>
+<Node class="slap"><Samples><Sample midi="40" string="1"><Wave file="note.ogg" gain="-2"/></Sample></Samples></Node>
+<Node class="pop"><Samples><Sample midi="40" string="1"><Wave file="note.ogg" gain="-3"/></Sample></Samples></Node>
+<Node class="harmonic"><Samples><Sample midi="52" string="1"><Wave file="note.ogg" gain="-4"/></Sample></Samples></Node>
+</SamplesTree></SoundBank>)",
+                          recording));
+        auto bank = audio::openSampleBank(path);
+        REQUIRE(bank);
+        CHECK((*bank)->sampleCount() == 1);
+        CHECK((*bank)->program().regions.size() == 8);
+        CHECK((*bank)->program().defaultAttack == audio::Attack::Finger);
+        CHECK(std::ranges::any_of((*bank)->program().regions, [](const auto& region) {
+            return region.attack == audio::Attack::Harmonic && region.keyCenter == 52;
+        }));
     }
     SECTION("A fretted instrument selects just one attack for each string") {
         put(path, archive(kMap, recording));

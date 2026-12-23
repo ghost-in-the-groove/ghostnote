@@ -209,17 +209,24 @@ int velocity(std::string_view marking) {
     return it == kMarks.end() ? 80 : kVelocity[static_cast<std::size_t>(it - kMarks.begin())];
 }
 
-bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, int depth,
-             std::string_view type, std::size_t& remaining) {
+struct Layers {
+    std::map<Attack, Strings> notes;
+    std::map<std::string, Strings> hits;
+    const GpVoice& voice;
+    std::size_t remaining = kMaxEntries;
+    bool kit;
+};
+bool collect(pugi::xml_node parent, Layers& layers, int count, int priority, int depth,
+             Attack attack, std::string_view kindHere) {
     if (depth > 8) {
         return false;
     }
     for (const auto list : parent.children("Samples")) {
         for (const auto sample : list.children("Sample")) {
-            if (remaining == 0) {
+            if (layers.remaining == 0) {
                 return false;
             }
-            --remaining;
+            --layers.remaining;
             const int midi = sample.attribute("midi").as_int(-2);
             const int number = sample.attribute("string").as_int(-1);
             if (midi < -1 || midi > 127 || number > count) {
@@ -232,6 +239,7 @@ bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, i
             for (const auto wave : sample.children("Wave")) {
                 const std::string_view pickup = wave.attribute("pickup").value();
                 const int rank = priority +
+                                 (!pickup.empty() && pickup == layers.voice.pickup ? 5 : 0) +
                                  (pickup == "bridge" ? 3
                                   : pickup == "neck" ? 2
                                                      : 1) +
@@ -245,6 +253,8 @@ bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, i
                     return false;
                 }
                 const auto offer = [&](int lane) {
+                    auto& strings =
+                        layers.kit ? layers.hits[std::string(kindHere)] : layers.notes[attack];
                     auto& take = strings[lane][key][v];
                     if (take.file.empty() || rank > take.preference) {
                         take = {std::string(file), rank, std::clamp(gain, -60.0, 12.0),
@@ -260,30 +270,41 @@ bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, i
     }
     for (const auto child : parent.children("Node")) {
         const std::string_view kind = child.attribute("class").value();
-        // Keep one coherent attack per key and velocity. Never stack every
-        // microphone or pick direction on a single note.
-        // A kick's ordinary hit is played with the pedal. On hi-hats the
-        // pedal is an alternate articulation to the stick hit.
-        if (kind == "harmonic" || kind == "slap" || kind == "pop" ||
-            (kind == "pedal" && type != "kickDrum")) {
-            continue;
+        if (kind.size() > 64) {
+            return false;
         }
-        const bool bass = type.ends_with("Bass");
+        Attack next = attack;
+        if (!layers.kit) {
+            if (kind == "pick" || kind == "down") {
+                next = Attack::Down;
+            }
+            if (kind == "up") {
+                next = Attack::Up;
+            }
+            if (kind == "finger") {
+                next = Attack::Finger;
+            }
+            if (kind == "middle") {
+                next = Attack::Middle;
+            }
+            if (kind == "harmonic") {
+                next = Attack::Harmonic;
+            }
+            if (kind == "slap") {
+                next = Attack::Slap;
+            }
+            if (kind == "pop") {
+                next = Attack::Pop;
+            }
+        }
         int score = priority;
-        if (kind == "pick") {
-            score += bass ? 10 : 50;
+        if (kind == (layers.voice.brushes ? "brush" : "stick")) {
+            score += 100;
         }
-        if (kind == "finger") {
-            score += bass ? 50 : 10;
-        }
-        if (kind == "down" || kind == "index" || kind == "stick" || kind == "closed" ||
-            kind == "novibrato") {
+        if (kind == "index" || kind == "closed" || kind == "novibrato" || kind == "hit") {
             score += 10;
         }
-        if (kind == "sustain" || kind == "hit") {
-            score += 20;
-        }
-        if (!collect(child, strings, count, score, depth + 1, type, remaining)) {
+        if (!collect(child, layers, count, score, depth + 1, next, kind)) {
             return false;
         }
     }
@@ -333,58 +354,159 @@ SfzProgram makeProgram(const Strings& strings) {
     return program;
 }
 
-std::expected<std::shared_ptr<const SfzBank>, std::string> load(const fs::path& path) {
-    Archive archive;
-    if (!archive.open(path)) {
-        return std::unexpected("Guitar Pro: unsupported or unreadable local archive");
-    }
-    auto xml = archive.member("Samples.xml");
-    pugi::xml_document document;
-    if (xml.empty() || xml.size() > 2 * 1024 * 1024 || xml.find("<!DOCTYPE") != std::string::npos ||
-        !document.load_buffer_inplace(xml.data(), xml.size(), pugi::parse_default,
-                                      pugi::encoding_utf8)) {
-        return std::unexpected("Guitar Pro: missing or invalid sample map");
-    }
-    const auto bank = document.child("SoundBank");
-    const std::string_view type = bank.attribute("type").value();
-    const std::string_view tuning = bank.attribute("tuning").value();
-    int count = 0;
-    bool space = true;
-    for (char c : tuning) {
-        const bool blank = std::isspace(static_cast<unsigned char>(c)) != 0;
-        if (!blank && space) {
-            ++count;
-        }
-        space = blank;
-    }
-    Strings strings;
-    std::size_t remaining = kMaxEntries;
-    if (count > 16 || !collect(bank.child("SamplesTree"), strings, count, 0, 0, type, remaining) ||
-        strings.empty()) {
-        return std::unexpected("Guitar Pro: unsupported sample layout");
-    }
-    auto program = makeProgram(strings);
-    std::map<std::string, MonoRecording> samples;
+using Recordings = std::map<std::string, MonoRecording>;
+struct InstrumentBuilder {
+    SfzProgram program;
+    Recordings samples;
     std::size_t frames = kMaxFrames;
-    for (const auto& region : program.regions) {
-        auto [it, inserted] = samples.try_emplace(region.sample);
-        if (inserted && !decode(archive.member(region.sample), it->second, frames)) {
-            return std::unexpected(
-                "Guitar Pro: missing or invalid Vorbis recording, or bank exceeds memory limit");
+    std::expected<void, std::string> add(const fs::path& path, const GpVoice& voice,
+                                         std::span<const GpHit> hits) {
+        const auto name = files::utf8(path);
+        if (!isGpBank(path) || name.starts_with("//") || name.starts_with(R"(\\)")) {
+            return std::unexpected("Guitar Pro: select a local instrument");
         }
+        Archive archive;
+        if (!archive.open(path)) {
+            return std::unexpected("Guitar Pro: unsupported or unreadable local archive");
+        }
+        auto xml = archive.member("Samples.xml");
+        pugi::xml_document document;
+        if (xml.empty() || xml.size() > 2 * 1024 * 1024 ||
+            xml.find("<!DOCTYPE") != std::string::npos ||
+            !document.load_buffer_inplace(xml.data(), xml.size(), pugi::parse_default,
+                                          pugi::encoding_utf8)) {
+            return std::unexpected("Guitar Pro: missing or invalid sample map");
+        }
+        const auto bank = document.child("SoundBank");
+        const std::string_view type = bank.attribute("type").value();
+        const std::string_view tuning = bank.attribute("tuning").value();
+        int count = 0;
+        bool space = true;
+        for (char c : tuning) {
+            const bool blank = std::isspace(static_cast<unsigned char>(c)) != 0;
+            if (!blank && space) {
+                ++count;
+            }
+            space = blank;
+        }
+        Layers layers{.notes = {}, .hits = {}, .voice = voice, .kit = !hits.empty()};
+        if (count > 16 ||
+            !collect(bank.child("SamplesTree"), layers, count, 0, 0, Attack::Auto, "hit")) {
+            return std::unexpected("Guitar Pro: unsupported sample layout");
+        }
+
+        // Add complete layers only. If an optional layer exceeds the remaining
+        // budget, discard its new recordings and keep the playable layers.
+        const auto append = [&](const Strings& strings, Attack attack, int key) {
+            auto part = makeProgram(strings);
+            const auto before = frames;
+            std::vector<Recordings::iterator> inserted;
+            for (auto& region : part.regions) {
+                if (key >= 0) {
+                    region.sample = files::utf8(path.stem()) + ":" + region.sample;
+                    region.loKey = region.hiKey = key;
+                    region.pitchKeytrack = 0;
+                    region.group = (key == 42 || key == 44 || key == 46 || key == 92) ? 1 : 0;
+                    region.offBy = region.group;
+                }
+                region.attack = attack;
+                auto [it, fresh] = samples.try_emplace(region.sample);
+                if (!fresh) {
+                    continue;
+                }
+                inserted.push_back(it);
+                const auto member =
+                    key >= 0 ? region.sample.substr(region.sample.find(':') + 1) : region.sample;
+                if (!decode(archive.member(member), it->second, frames)) {
+                    for (auto added : inserted) {
+                        samples.erase(added);
+                    }
+                    frames = before;
+                    return false;
+                }
+            }
+            if (!part.ccLabels[kStringCc].empty()) {
+                program.ccLabels[kStringCc] = "StringNumber";
+            }
+            for (auto& region : part.regions) {
+                program.regions.push_back(std::move(region));
+            }
+            return true;
+        };
+        if (layers.kit) {
+            if (layers.hits.empty()) {
+                return std::unexpected("Guitar Pro: no drum hits");
+            }
+            for (const auto& hit : hits) {
+                auto found = layers.hits.find(hit.articulation);
+                if (found == layers.hits.end()) {
+                    found = layers.hits.find("hit");
+                }
+                if (found == layers.hits.end()) {
+                    found = layers.hits.begin();
+                }
+                if (!append(found->second, Attack::Auto, hit.key)) {
+                    return std::unexpected("Guitar Pro: drum recording unavailable");
+                }
+            }
+            return {};
+        }
+        const auto& notes = layers.notes;
+        if (notes.empty()) {
+            return std::unexpected("Guitar Pro: unsupported sample layout");
+        }
+        Attack primary =
+            (type.ends_with("Bass") || type == "nylonGuitar") ? Attack::Finger : Attack::Down;
+        if (voice.attack != Attack::Auto && notes.contains(voice.attack)) {
+            primary = voice.attack;
+        }
+        if (!notes.contains(primary)) {
+            primary = notes.begin()->first;
+        }
+        program.defaultAttack = primary;
+        if (!append(notes.at(primary), primary, -1)) {
+            return std::unexpected("Guitar Pro: invalid recording or bank exceeds memory limit");
+        }
+        for (const auto attack : {Attack::Harmonic, Attack::Slap, Attack::Pop, Attack::Down,
+                                  Attack::Up, Attack::Finger, Attack::Middle}) {
+            if (attack != primary && notes.contains(attack)) {
+                append(notes.at(attack), attack, -1);
+            }
+        }
+        return {};
     }
-    return SfzBank::fromSamples(std::move(program), std::move(samples), files::utf8(path.stem()));
-}
+};
 } // namespace
 
+std::expected<std::shared_ptr<const SfzBank>, std::string> openGpInstrument(const fs::path& path,
+                                                                            const GpVoice& voice) {
+    InstrumentBuilder builder;
+    if (auto result = builder.add(path, voice, {}); !result) {
+        return std::unexpected(result.error());
+    }
+    return SfzBank::fromSamples(std::move(builder.program), std::move(builder.samples),
+                                files::utf8(path.stem()));
+}
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+openGpKit(const GpPieces& pieces, std::string name, bool brushes) {
+    InstrumentBuilder builder;
+    builder.program.percussion = true;
+    if (pieces.empty() || pieces.size() > 64) {
+        return std::unexpected("Guitar Pro: invalid kit");
+    }
+    for (const auto& [path, hits] : pieces) {
+        if (hits.empty() || hits.size() > 128) {
+            return std::unexpected("Guitar Pro: invalid key map");
+        }
+        auto result = builder.add(path, {.brushes = brushes}, hits);
+        if (!result) {
+            return std::unexpected(result.error());
+        }
+    }
+    return SfzBank::fromSamples(std::move(builder.program), std::move(builder.samples),
+                                std::move(name));
+}
 std::expected<std::shared_ptr<const SfzBank>, std::string> openSampleBank(const fs::path& path) {
-    if (!isGpBank(path)) {
-        return SfzBank::open(path);
-    }
-    const auto name = files::utf8(path);
-    if (name.starts_with("//") || name.starts_with("\\\\")) {
-        return std::unexpected("Guitar Pro: select a local file");
-    }
-    return load(path);
+    return isGpBank(path) ? openGpInstrument(path, {}) : SfzBank::open(path);
 }
 } // namespace ghostnote::audio

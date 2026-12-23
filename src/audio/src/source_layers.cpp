@@ -548,7 +548,8 @@ void LayeredSound::strike(Member& m, int key) noexcept {
         return;
     }
     const auto k = static_cast<std::size_t>(key);
-    m.sound->noteOnString(struck, strikes_[k].velocity, strikes_[k].touch, strikes_[k].string);
+    m.sound->noteOnAttack(struck, strikes_[k].velocity, strikes_[k].touch, strikes_[k].string,
+                          strikes_[k].attack);
     if (const double cents = bendAt(key, frame_) + rest(m, false); cents != 0.0) {
         m.sound->glide(struck, cents, 0.0);
     }
@@ -568,6 +569,10 @@ void LayeredSound::noteOn(int key, int velocity, Touch touch) noexcept {
 }
 
 void LayeredSound::noteOnString(int key, int velocity, Touch touch, int string) noexcept {
+    noteOnAttack(key, velocity, touch, string, Attack::Auto);
+}
+void LayeredSound::noteOnAttack(int key, int velocity, Touch touch, int string,
+                                Stroke attack) noexcept {
     if (!validKey(key)) {
         return;
     }
@@ -575,7 +580,8 @@ void LayeredSound::noteOnString(int key, int velocity, Touch touch, int string) 
     held_[k] = 1;
     strikes_[k] = {.velocity = static_cast<std::uint8_t>(core::clampMidi(velocity)),
                    .touch = touch,
-                   .string = static_cast<std::int8_t>(core::clampMidi(string))};
+                   .string = static_cast<std::int8_t>(core::clampMidi(string)),
+                   .attack = attack};
     bends_[k] = {.start = frame_};
     for (Member& m : members_) {
         if (m.awake) {

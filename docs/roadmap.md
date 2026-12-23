@@ -2584,6 +2584,9 @@ instrument family or effect per pull request.
 - [ ] **RSE-06** Decode one referenced Ogg Vorbis sample on a worker and
       play a dry note. Compare pitch, attack, level and release with the
       first reference. Test a truncated sample and a missing take.
+- [x] **Local matching** (ADR-0472) Resolve portable score references against
+      installed sets, including older instrument hints, changes within one
+      MIDI program, drum pieces and sampled guitar and bass attacks.
 - [ ] **RSE-07** Resolve a track's chosen sound in the player and renderer.
       Report the actual source and any fallback. Removing the library and
       opening the song again must preserve the choice and keep it playable.

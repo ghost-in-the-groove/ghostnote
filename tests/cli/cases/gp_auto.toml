@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[[case]]
+name = 'gp_auto_option'
+run = 'render-audio --help'
+stdout = '--gp-auto'

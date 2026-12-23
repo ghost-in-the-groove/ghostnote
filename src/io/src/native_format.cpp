@@ -1014,6 +1014,18 @@ private:
         if (instrument.kit) {
             drumKit(*instrument.kit);
         }
+        if (instrument.gpSounds) {
+            out_.key("gpSounds");
+            out_.beginArray();
+            for (const auto& ref : *instrument.gpSounds) {
+                out_.beginObject();
+                integer("program", ref.program);
+                textIfAny("patch", ref.patch);
+                textIfAny("name", ref.name);
+                out_.endObject();
+            }
+            out_.endArray();
+        }
         if (instrument.midiProgram != 0) {
             integer("midiProgram", instrument.midiProgram);
         }
@@ -1984,6 +1996,25 @@ private:
             Scope scope(*this, "instrument");
             instrument.name = std::string(optionalText(inst, "name").value_or(""));
             instrument.kind = enumValue(inst, "kind", InstrumentKind::Pitched);
+            if (auto* list = optionalArray(inst, "gpSounds")) {
+                core::GpSounds refs;
+                forEach(list, [&](std::size_t, yyjson_val* ref) {
+                    if (!yyjson_is_obj(ref) || refs.size() >= core::kMaxRigs) {
+                        fail("invalid GP sound list");
+                    }
+                    const auto patch = optionalText(ref, "patch").value_or("");
+                    const auto name = optionalText(ref, "name").value_or("");
+                    if (patch.size() > 512 || name.size() > 256) {
+                        fail("GP sound label too long");
+                    }
+                    refs.push_back(
+                        {static_cast<int>(optionalInteger(ref, "program", 0, 127).value_or(0)),
+                         std::string(patch), std::string(name)});
+                });
+                if (!refs.empty()) {
+                    instrument.gpSounds = SharedOptional<core::GpSounds>(std::move(refs));
+                }
+            }
             if (auto* kit = optionalObject(inst, "drumKit")) {
                 if (instrument.kind != InstrumentKind::Percussion) {
                     fail("drum kit on a melodic instrument");

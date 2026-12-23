@@ -1,12 +1,7 @@
 {
  "format": "guitarpro",
  "out": null,
- "warnings": [
-  "Guitar: chorus dropped",
-  "Bass: phaser dropped",
-  "Piano: tremolo dropped",
-  "Piano: tremolo changes dropped"
- ],
+ "warnings": [],
  "song": {
   "format": "ghostnote",
   "formatVersion": 1,
@@ -38,12 +33,24 @@
     "instrument": {
      "name": "Acoustic Guitar (steel)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 25,
+       "name": "Guitar"
+      }
+     ],
      "midiProgram": 25,
      "writtenOffset": 12
     },
     "mix": {
      "volume": 0.8125
     },
+    "effects": [
+     {
+      "kind": "chorus",
+      "mix": 31.25
+     }
+    ],
     "sends": {
      "reverb": 0.75
     },
@@ -118,6 +125,12 @@
     "instrument": {
      "name": "Electric Bass (finger)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 33,
+       "name": "Bass"
+      }
+     ],
      "midiProgram": 33,
      "writtenOffset": 12
     },
@@ -135,6 +148,12 @@
       "measure": 0,
       "offset": "3/4",
       "reverb-send": 1
+     }
+    ],
+    "effects": [
+     {
+      "kind": "phaser",
+      "mix": 18.75
      }
     ],
     "sends": {
@@ -210,11 +229,30 @@
     "colour": "#d6558f",
     "instrument": {
      "name": "Acoustic Grand Piano",
-     "kind": "keyboard"
+     "kind": "keyboard",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Piano"
+      }
+     ]
     },
     "mix": {
      "volume": 0.8125
     },
+    "effects": [
+     {
+      "kind": "tremolo",
+      "depth": 12.5,
+      "changes": [
+       {
+        "measure": 0,
+        "parameter": "depth",
+        "value": 0
+       }
+      ]
+     }
+    ],
     "sends": {
      "reverb": 0.75
     },
@@ -279,7 +317,13 @@
     "colour": "#5c9e2e",
     "instrument": {
      "name": "Drums",
-     "kind": "percussion"
+     "kind": "percussion",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Drums"
+      }
+     ]
     },
     "mix": {
      "volume": 0.8125

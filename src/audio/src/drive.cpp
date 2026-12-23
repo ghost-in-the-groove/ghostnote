@@ -45,7 +45,11 @@ public:
         sound_->noteOn(key, velocity, touch);
     }
     void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
-        sound_->noteOnString(key, velocity, touch, string);
+        noteOnAttack(key, velocity, touch, string, Attack::Auto);
+    }
+    void noteOnAttack(int key, int velocity, Touch touch, int string,
+                      Stroke attack) noexcept override {
+        sound_->noteOnAttack(key, velocity, touch, string, attack);
     }
     void noteOff(int key) noexcept override { sound_->noteOff(key); }
     void glide(int key, double cents, double seconds) noexcept override {

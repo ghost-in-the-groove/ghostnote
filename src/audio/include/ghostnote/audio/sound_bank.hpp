@@ -41,6 +41,11 @@ public:
         noteOn(key, velocity, touch);
     }
 
+    virtual void noteOnAttack(int key, int velocity, Touch touch, int string,
+                              [[maybe_unused]] Stroke attack) noexcept {
+        noteOnString(key, velocity, touch, string);
+    }
+
     /// Releases every note playing `key`.
     virtual void noteOff(int key) noexcept = 0;
 

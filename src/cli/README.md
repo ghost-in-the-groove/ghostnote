@@ -87,6 +87,8 @@ ghostnote-cli [--json] sound-libraries [--only] [FOLDER...]
 ghostnote-cli [--json] sfz FILE.gp7bank  # local bank, only with rights to use it
 ghostnote-cli [--json] render-audio SONG --gp-bank guitars=FILE.gp7bank
 ghostnote-cli [--json] play SONG --gp-bank basses=FILE.gp7bank
+ghostnote-cli [--json] play SONG --gp-auto  # opt in for authorised local banks
+ghostnote-cli [--json] render-audio SONG --gp-auto  # gpRoutes and gpSampleBytes in JSON
 ghostnote-cli [--json] sequence <FILE> [--notes] [--events] [--speed 100] [--metronome]
                              [--count-in-at SECONDS]
 ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--sample-rate 48000]

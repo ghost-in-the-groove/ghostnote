@@ -34,6 +34,12 @@
     "instrument": {
      "name": "Acoustic Guitar (nylon)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 24,
+       "name": "Nylon Guitar"
+      }
+     ],
      "midiProgram": 24,
      "writtenOffset": 12
     },

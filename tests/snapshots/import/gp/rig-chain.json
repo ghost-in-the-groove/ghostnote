@@ -32,6 +32,13 @@
     "instrument": {
      "name": "Overdriven Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 29,
+       "patch": "Corpus",
+       "name": "Overdriven Guitar"
+      }
+     ],
      "midiProgram": 29,
      "writtenOffset": 12
     },
@@ -267,6 +274,13 @@
     "instrument": {
      "name": "Clean Bass",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 33,
+       "patch": "Corpus",
+       "name": "Clean Bass"
+      }
+     ],
      "midiProgram": 33
     },
     "mix": {
@@ -463,6 +477,13 @@
     "instrument": {
      "name": "Clean Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Clean Guitar"
+      }
+     ],
      "midiProgram": 27
     },
     "mix": {
@@ -690,11 +711,31 @@
     "instrument": {
      "name": "Studio Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Studio Guitar"
+      }
+     ],
      "midiProgram": 27
     },
     "mix": {
      "volume": 0.795
     },
+    "effects": [
+     {
+      "kind": "eq",
+      "band0-shape": "bell",
+      "band0-gain": 6
+     },
+     {
+      "kind": "compressor"
+     },
+     {
+      "kind": "reverb"
+     }
+    ],
     "staves": [
      {
       "clef": "treble",
@@ -886,6 +927,12 @@
     "instrument": {
      "name": "Plain Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "name": "Plain Guitar"
+      }
+     ],
      "midiProgram": 27
     },
     "mix": {
@@ -1082,6 +1129,22 @@
     "instrument": {
      "name": "Clean Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Clean Guitar"
+      },
+      {
+       "program": 29,
+       "patch": "Corpus",
+       "name": "Crunch Guitar"
+      },
+      {
+       "program": 27,
+       "name": "Plain Guitar"
+      }
+     ],
      "midiProgram": 27
     },
     "mix": {
@@ -1352,6 +1415,48 @@
     "instrument": {
      "name": "Sound 0",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 1"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 0"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 2"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 3"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 4"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 5"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 6"
+      },
+      {
+       "program": 27,
+       "patch": "Corpus",
+       "name": "Sound 7"
+      }
+     ],
      "midiProgram": 27
     },
     "mix": {

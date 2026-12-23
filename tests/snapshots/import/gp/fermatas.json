@@ -28,6 +28,12 @@
     "instrument": {
      "name": "Electric Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "name": "Electric Guitar"
+      }
+     ],
      "midiProgram": 27,
      "writtenOffset": 12
     },
@@ -126,6 +132,12 @@
     "instrument": {
      "name": "Electric Bass",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 33,
+       "name": "Electric Bass"
+      }
+     ],
      "midiProgram": 33,
      "writtenOffset": 12
     },

@@ -6,6 +6,7 @@
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/gp_bank.hpp>
+#include <ghostnote/audio/gp_resolver.hpp>
 #include <ghostnote/audio/library_scan.hpp>
 #include <ghostnote/audio/microphone_input.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
@@ -1014,6 +1015,7 @@ struct RenderAudioOptions {
     double tail = 2.0;
     bool events = false;
     std::string soundFont;
+    bool autoGp = false;
     std::vector<std::string> sfz;
     PracticeOptions practice;
     std::string format;            // empty: from --out's extension, else wav16
@@ -1140,9 +1142,14 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!sfz) {
         return usageError(sfz.error());
     }
-    const auto bank = soundBankFrom(options.soundFont, *sfz);
+    auto bank = soundBankFrom(options.soundFont, *sfz);
     if (!bank) {
         return fail(bank.error());
+    }
+    audio::GpResolution gp;
+    if (options.autoGp) {
+        gp = audio::resolveGpSounds(*song, audio::scanLibraries(audio::libraryRoots()), *bank);
+        *bank = gp.bank;
     }
     auto resolvedRecording =
         resolveRecording(options.file, *song, options.recording, !options.stems);
@@ -1283,6 +1290,20 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         JsonWriter out;
         out.beginObject().field("file", options.file);
         writePath(out, "out", options.out);
+        if (options.autoGp) {
+            out.field("gpSampleBytes", gp.sampleBytes).key("gpRoutes").beginArray();
+            for (const auto& route : gp.routes) {
+                out.beginObject()
+                    .field("track", route.track + 1)
+                    .field("program", route.program)
+                    .field("bank", route.choice.id)
+                    .field("method", route.choice.method)
+                    .field("pickup", route.choice.voice.pickup)
+                    .field("error", route.error)
+                    .endObject();
+            }
+            out.endArray();
+        }
         // What was written (ADR-0210), before what was there already.
         out.field("format", format).key("bits");
         if (lossy) {
@@ -1488,6 +1509,7 @@ struct PlayOptions {
     std::vector<double> loop; // from, to
     std::string loopNamed;    // a loop of the song's, by name
     std::string soundFont;
+    bool autoGp = false;
     std::vector<std::string> sfz;
     std::string device;
     RecordingCliOptions recording;
@@ -1505,7 +1527,7 @@ int runPlay(bool json, const PlayOptions& options) {
     if (!sfz) {
         return usageError(sfz.error());
     }
-    const auto bank = soundBankFrom(options.soundFont, *sfz);
+    auto bank = soundBankFrom(options.soundFont, *sfz);
     if (!bank) {
         return fail(bank.error());
     }
@@ -1515,6 +1537,10 @@ int runPlay(bool json, const PlayOptions& options) {
         return fail(loop.error());
     }
     const bool looping = loop->has_value();
+    if (options.autoGp) {
+        *bank =
+            audio::resolveGpSounds(*song, audio::scanLibraries(audio::libraryRoots()), *bank).bank;
+    }
     auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
     if (!resolvedRecording) {
         return failResolve(resolvedRecording.error());
@@ -2072,6 +2098,19 @@ int runSfz(bool json, const SfzOptions& options) {
             .field("sampleBytes", (*bank)->sampleBytes())
             .field("lowestKey", lowest)
             .field("highestKey", highest);
+        if (audio::isGpBank(files::pathFromUtf8(options.file))) {
+            static constexpr std::string_view names[] = {
+                "ordinary", "down", "up", "finger", "middle", "slap", "pop", "tap", "harmonic"};
+            out.key("attacks").beginArray();
+            for (std::size_t n = 0; n < std::size(names); ++n) {
+                if (std::ranges::any_of(program.regions, [n](const auto& r) {
+                        return static_cast<std::size_t>(r.attack) == n;
+                    })) {
+                    out.value(names[n]);
+                }
+            }
+            out.endArray();
+        }
         writeStrings(out, "missingSamples", (*bank)->missingSamples());
         out.key("asWritten");
         writeCoverage(out, program.coverage);
@@ -2344,6 +2383,8 @@ void addAudioCommands(CLI::App& app, Context& context) {
         ->capture_default_str();
     renderAudio->add_option("--soundfont", rendering->soundFont,
                             "Play the tracks with this SoundFont (SF2 or SF3)");
+    renderAudio->add_flag("--gp-auto", rendering->autoGp,
+                          "Match tracks to permitted local GP banks");
     renderAudio->add_option("--sfz,--gp-bank", rendering->sfz, kSfzHelp)
         ->type_name("[TRACKS=]FILE");
     renderAudio->add_flag("--events", rendering->events,
@@ -2421,6 +2462,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
                           "Click one measure of beats before playback starts");
     playCommand->add_option("--soundfont", playing->soundFont,
                             "Play the tracks with this SoundFont (SF2 or SF3)");
+    playCommand->add_flag("--gp-auto", playing->autoGp, "Match tracks to permitted local GP banks");
     playCommand->add_option("--sfz,--gp-bank", playing->sfz, kSfzHelp)->type_name("[TRACKS=]FILE");
     auto* playLoop =
         playCommand->add_option("--loop", playing->loop, "Loop from FROM to TO seconds")

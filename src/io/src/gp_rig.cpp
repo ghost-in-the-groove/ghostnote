@@ -292,6 +292,12 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
         }
         std::optional<Effect> eq =
             equaliserOf(centres, std::span<const double>(values).subspan(2, bands), 12.0);
+        if (std::abs(values.back() - 0.5) > 1e-3) {
+            if (!eq) {
+                eq = Effect::of(EffectKind::Equalizer);
+            }
+            eq->values[core::EqParameter::kOutput] = 24.0 * (unit(values.back()) - 0.5);
+        }
         return eq ? std::vector<Effect>{std::move(*eq)} : std::vector<Effect>{};
     }
     case Role::PedalEq: {
@@ -336,6 +342,30 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
 
 } // namespace
 
+std::optional<core::Rig> legacyRig(const std::string& label) {
+    // GP5.1 stores a category and preset name. Use native defaults only
+    // when the label identifies a processor. No numeric preset table is
+    // shared by all installations.
+    if (label.empty()) {
+        return std::nullopt;
+    }
+    const auto role = roleOf(label);
+    auto effects = effectsOf(role, label, {});
+    if (effects.empty()) {
+        return std::nullopt;
+    }
+    core::Rig rig;
+    rig.id = 1;
+    rig.name = label;
+    for (auto& effect : effects) {
+        core::RigBlock block;
+        block.id = rig.nextBlock++;
+        block.effect = std::move(effect);
+        rig.blocks.push_back(std::move(block));
+    }
+    return rig;
+}
+
 std::string rigNameOf(pugi::xml_node sound) {
     std::string name = sound.child("Label").text().as_string();
     if (name.empty()) {
@@ -344,14 +374,15 @@ std::string rigNameOf(pugi::xml_node sound) {
     return name.empty() ? std::string("Guitar Pro") : name;
 }
 
-SoundRig rigOfSound(pugi::xml_node sound) {
+namespace {
+SoundRig readChain(pugi::xml_node chain, std::string name, bool master) {
     SoundRig read;
     core::Rig rig;
     rig.id = 1;
-    rig.name = rigNameOf(sound);
+    rig.name = std::move(name);
     bool full = false;
     bool pedalOrAmp = false;
-    for (const pugi::xml_node node : sound.child("RSE").child("EffectChain").children("Effect")) {
+    for (const pugi::xml_node node : chain.children("Effect")) {
         if (node.child("ByPass")) {
             continue; // heard as if it were not there
         }
@@ -360,7 +391,7 @@ SoundRig rigOfSound(pugi::xml_node sound) {
             continue; // an empty slot of the chain
         }
         const Role role = roleOf(id);
-        if (role == Role::Ignored) {
+        if (role == Role::Ignored || (master && role == Role::Volume)) {
             continue;
         }
         const std::vector<double> values = decimals(node.child("Parameters").text().as_string());
@@ -379,7 +410,11 @@ SoundRig rigOfSound(pugi::xml_node sound) {
         // The studio chain every sound has (the M category) is no pedal or amp.
         pedalOrAmp = pedalOrAmp || id.front() != 'M';
         for (Effect& effect : effects) {
-            if (rig.blocks.size() >= core::kMaxRigBlocks) {
+            if (master && core::onlyInRig(effect.kind)) {
+                read.dropped.push_back(id);
+                break;
+            }
+            if (rig.blocks.size() >= (master ? core::kMaxEffects : core::kMaxRigBlocks)) {
                 full = true;
                 break;
             }
@@ -390,12 +425,26 @@ SoundRig rigOfSound(pugi::xml_node sound) {
         }
     }
     if (full) {
-        read.dropped.emplace_back("rig longer than 24 blocks");
+        read.dropped.emplace_back(master ? "master chain longer than 16 effects"
+                                         : "rig longer than 24 blocks");
     }
-    if (pedalOrAmp && !rig.blocks.empty()) {
+    if (!rig.blocks.empty()) {
+        read.studioOnly = !pedalOrAmp && rig.blocks.size() <= core::kMaxEffects &&
+                          std::ranges::none_of(rig.blocks, [](const auto& block) {
+                              return core::onlyInRig(block.effect.kind);
+                          });
         read.rig = std::move(rig);
     }
     return read;
+}
+} // namespace
+
+SoundRig rigOfSound(pugi::xml_node sound) {
+    return readChain(sound.child("RSE").child("EffectChain"), rigNameOf(sound), false);
+}
+
+SoundRig masterChain(pugi::xml_node master) {
+    return readChain(master, "Master", true);
 }
 
 } // namespace ghostnote::io::detail

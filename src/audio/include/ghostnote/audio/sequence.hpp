@@ -67,9 +67,9 @@ struct PlayedNote {
     bool struck = true;
     std::int8_t string = 0;
     core::NoteVelocity velocityOverride{};
-    /// The bass technique of the note's beat: no sound of ours plays it, the
-    /// MIDI export as it sounds writes it (ADR-0445).
+    /// Bass technique for the sampler and performed MIDI.
     core::BassTechnique bass = core::BassTechnique::None;
+    Attack pick = Attack::Auto;
     std::uint8_t drumArticulation = 0; // the strike, even when two share a MIDI pitch
     [[nodiscard]] int strikeKey() const noexcept {
         return drumArticulation ? drumArticulation : key;
@@ -103,6 +103,7 @@ struct NoteEvent {
     int key = 60;
     std::int16_t velocity = 80;
     std::int8_t string = 0;
+    Stroke attack = Attack::Auto;
     friend bool operator==(const NoteEvent&, const NoteEvent&) = default;
 };
 

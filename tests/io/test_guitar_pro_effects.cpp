@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What Guitar Pro files hold of the mixing effects (ADR-0347): the channel's
-// reverb as a track's send, the rest as import losses. The files are written
+// reverb as a send and the modulation as inserts. The files are written
 // by tests/corpus/gp/generate_binary.py.
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -36,9 +38,47 @@ bool has(const ImportResult& result, const std::string& line) {
     return std::ranges::find(result.warnings, line) != result.warnings.end();
 }
 
+TEST_CASE("GP reference: a GP5 instrument number and named effect survive import") {
+    std::ifstream input(std::filesystem::path(GHOSTNOTE_CORPUS_DIR) / "gp" /
+                            "channel-effects-v5.gp5",
+                        std::ios::binary);
+    REQUIRE(input);
+    std::string bytes(std::istreambuf_iterator<char>{input}, {});
+    const std::string empty(4, '\0');
+    // First track's -1 instrument, empty settings, flat EQ and two blank labels.
+    const std::string field = std::string(4, static_cast<char>(0xff)) + std::string(16, '\0') +
+                              '\1' + empty + '\1' + empty;
+    const auto at = bytes.find(field);
+    REQUIRE(at != std::string::npos);
+    bytes.replace(at, 4, empty);
+    bytes[at] = 27;
+    bytes[at + 8] = 2;
+    bytes[at + 20] = 11;
+    bytes[at + 24] = 10;
+    bytes.insert(at + 25, "Distortion");
+    const auto result = ghostnote::io::importGuitarPro(
+        {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
+    REQUIRE(result);
+    const auto& guitar = result->song.track(0);
+    REQUIRE(guitar.instrument().gpSounds);
+    CHECK(guitar.instrument().gpSounds->front().patch == "GP5-27-2");
+    REQUIRE(guitar.rigs().size() == 1);
+    REQUIRE(guitar.rigs().front().blocks.size() == 1);
+    CHECK(guitar.rigs().front().blocks.front().effect.kind == core::EffectKind::Distortion);
+}
+
+TEST_CASE("GP reference: studio processors without a pedal stay in the mixer") {
+    const auto result = load("rig-chain.gp");
+    const auto& track = result.song.track(3);
+    REQUIRE(track.rigs().empty());
+    REQUIRE(track.effects().size() == 3);
+    CHECK(track.effects()[0].kind == core::EffectKind::Equalizer);
+    CHECK(track.effects()[1].kind == core::EffectKind::Compressor);
+    CHECK(track.effects()[2].kind == core::EffectKind::Reverb);
+}
 } // namespace
 
-TEST_CASE("Guitar Pro 5: a channel's reverb is the track's send, on the song's reverb",
+TEST_CASE("Guitar Pro 5: channel sends, modulation and master effects are editable",
           "[io][guitarpro][effects]") {
     const ImportResult result = load("channel-effects-v5.gp5");
     const core::Song& song = result.song;
@@ -56,22 +96,33 @@ TEST_CASE("Guitar Pro 5: a channel's reverb is the track's send, on the song's r
     atDefaults.id = 1;
     CHECK(reverb[0] == atDefaults);
     CHECK(song.effects(core::ChainPlace::ofBus(core::Bus::Delay)).empty());
-    CHECK(song.effects(core::ChainPlace::ofBus(core::Bus::Master)).empty());
-    CHECK(song.track(0).effects().empty());
+    const auto& master = song.effects(core::ChainPlace::ofBus(core::Bus::Master));
+    REQUIRE(master.size() == 2);
+    CHECK(master.front().kind == core::EffectKind::Equalizer);
+    CHECK(master.back().kind == core::EffectKind::Reverb);
+    REQUIRE(song.track(0).effects().size() == 1);
+    CHECK(song.track(0).effects().front().values[core::ChorusParameter::kMix] == 31.25);
+    REQUIRE(song.track(1).effects().size() == 1);
+    CHECK(song.track(1).effects().front().kind == core::EffectKind::Phaser);
+    REQUIRE(song.track(2).effects().size() == 1);
+    const auto& tremolo = song.track(2).effects().front();
+    CHECK(tremolo.kind == core::EffectKind::Tremolo);
+    REQUIRE(tremolo.changes.size() == 1);
+    CHECK(tremolo.changes.front().value == 0.0);
 }
 
 TEST_CASE("Guitar Pro 5: what the song has no place for is reported", "[io][guitarpro][effects]") {
     const ImportResult result = load("channel-effects-v5.gp5");
-    CHECK(has(result, "Guitar: chorus dropped"));
-    CHECK(has(result, "Bass: phaser dropped"));
-    CHECK(has(result, "Piano: tremolo dropped"));
-    CHECK(has(result, "Piano: tremolo changes dropped")); // 2 to 0
+    CHECK_FALSE(has(result, "Guitar: chorus dropped"));
+    CHECK_FALSE(has(result, "Bass: phaser dropped"));
+    CHECK_FALSE(has(result, "Piano: tremolo dropped"));
+    CHECK_FALSE(has(result, "Piano: tremolo changes dropped")); // 2 to 0
     // A reverb that moves is the track's send changing, not a loss (ADR-0456),
     // and one set to the level it already has is no change.
     CHECK_FALSE(has(result, "Bass: reverb changes dropped"));
     CHECK_FALSE(has(result, "Guitar: reverb changes dropped"));
-    CHECK(has(result, "master equalizer dropped"));
-    CHECK(has(result, "master reverb dropped"));
+    CHECK_FALSE(has(result, "master equalizer dropped"));
+    CHECK_FALSE(has(result, "master reverb dropped"));
 }
 
 TEST_CASE("Guitar Pro 4: the channel's reverb reads as in 5, and there is no master",
@@ -79,7 +130,8 @@ TEST_CASE("Guitar Pro 4: the channel's reverb reads as in 5, and there is no mas
     const ImportResult result = load("channel-effects-v4.gp4");
     CHECK(result.song.track(0).sends().reverb == 0.75);
     CHECK(result.song.track(1).sends().reverb == 0.25);
-    CHECK(has(result, "Guitar: chorus dropped"));
+    REQUIRE(result.song.track(0).effects().size() == 1);
+    CHECK(result.song.track(0).effects().front().kind == core::EffectKind::Chorus);
     CHECK_FALSE(has(result, "master equalizer dropped"));
     CHECK_FALSE(has(result, "master reverb dropped"));
 }

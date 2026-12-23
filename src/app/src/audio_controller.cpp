@@ -4,6 +4,7 @@
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/gp_bank.hpp>
+#include <ghostnote/audio/gp_resolver.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/recording_stream.hpp>
@@ -27,6 +28,7 @@
 #include "score_common.hpp"
 #include "start_times.hpp"
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QSettings>
 #include <QUrl>
@@ -888,6 +890,13 @@ void AudioController::publishSequence(
 
 // A new song (or none): the transport goes back to its start, paused.
 void AudioController::loadSong() {
+    if (autoGp_) {
+        gpBank_.reset();
+        bank_.reset();
+        gpReport_.clear();
+        emit autoGpChanged();
+        refreshGpSounds();
+    }
     clearLoop();
     // Another song: no rig of the song before is heard on its tracks.
     dropAudition({}, false);
@@ -1821,6 +1830,7 @@ void AudioController::clearSfz(const QString& tracks) {
 }
 
 void AudioController::useBuiltinSound() {
+    setAutoGp(false);
     const auto clear = [this](auto& part) {
         ++part.request; // a sound still opening is no longer wanted
         setSoundPart(part, nullptr, {});
@@ -1836,11 +1846,98 @@ void AudioController::setSoundBank(std::shared_ptr<const ghostnote::audio::Sound
     useSoundPart(soundFont_, std::move(bank), {});
 }
 
+void AudioController::setAutoGp(bool enabled) {
+    if (autoGp_ == enabled) {
+        return;
+    }
+    autoGp_ = enabled;
+    if (rememberSound_) {
+        QSettings().setValue(QStringLiteral("audio/autoGp"), enabled);
+    }
+    emit autoGpChanged();
+    refreshGpSounds();
+}
+
+// Only one bank preparation at a time. Opening another song while decoding
+// replaces the queued request. Do not retain a snapshot for ordinary edits.
+void AudioController::refreshGpSounds() {
+    using namespace ghostnote::audio;
+    gpPending_ = gpLoading_;
+    const auto song = document_ ? document_->song() : nullptr;
+    if (!autoGp_ || !song) {
+        gpBank_.reset();
+        gpReport_.clear();
+        useSoundBank();
+        emit autoGpChanged();
+        return;
+    }
+    if (gpLoading_) {
+        return;
+    }
+    gpLoading_ = true;
+    setLoading(1);
+    const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
+                               {guitars_.bank, SfzTracks::Guitars}};
+    const auto base = stackSoundBanks(soundFont_.bank, layers);
+    const auto folders =
+        rememberSound_
+            ? QSettings().value(QStringLiteral("Sound/libraryFolders")).toStringList().mid(0, 32)
+            : QStringList{};
+    const auto finish = [this] {
+        gpLoading_ = false;
+        const bool repeat = std::exchange(gpPending_, false);
+        if (repeat && autoGp_) {
+            refreshGpSounds();
+        }
+        setLoading(-1);
+        return !repeat && autoGp_;
+    };
+    ghostnote::app::whenDone(
+        QtConcurrent::run([song, base, folders] {
+            auto roots = libraryRoots();
+            for (const auto& folder : folders) {
+                if (QFileInfo(folder).isAbsolute() &&
+                    !QDir::fromNativeSeparators(folder).startsWith(QStringLiteral("//"))) {
+                    roots.push_back(QFileInfo(folder).filesystemFilePath());
+                }
+            }
+            return resolveGpSounds(*song, scanLibraries(roots), base);
+        }),
+        this,
+        [this, finish](const GpResolution& result) {
+            if (!finish()) {
+                return;
+            }
+            gpBank_ = result.bank;
+            QStringList lines;
+            for (const auto& route : result.routes) {
+                if (lines.size() >= 12) {
+                    lines.append(QStringLiteral("…"));
+                    break;
+                }
+                const QString name = route.choice.method == "fallback"
+                                         ? tr("Previous sound")
+                                         : QString::fromStdString(route.choice.id);
+                lines.append(
+                    tr("Track %1 · %2").arg(static_cast<qulonglong>(route.track + 1)).arg(name));
+            }
+            gpReport_ = lines.join(QStringLiteral("\n"));
+            emit autoGpChanged();
+            useSoundBank();
+        },
+        [this, finish](const std::exception_ptr& failure) {
+            if (finish()) {
+                setErrorMessage(ghostnote::app::workerError(failure));
+            }
+        });
+}
+
 void AudioController::restoreSound() {
     if (!rememberSound_) {
         return;
     }
     const QSettings settings;
+    setAutoGp(settings.value(QStringLiteral("audio/autoGp"), false).toBool());
     const auto saved = [&settings](const QString& key) {
         const QString file = settings.value(key).toString();
         return !file.isEmpty() && QFileInfo::exists(file) ? file : QString();
@@ -1981,6 +2078,9 @@ void AudioController::useSoundPart(SoundPart<Bank>& part,
                                    std::type_identity_t<std::shared_ptr<const Bank>> bank,
                                    const QString& file) {
     setSoundPart(part, std::move(bank), file);
+    if (autoGp_) {
+        refreshGpSounds();
+    }
     useSoundBank();
 }
 
@@ -2019,7 +2119,7 @@ void AudioController::useSoundBank() {
     using ghostnote::audio::SfzTracks;
     const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
                                {guitars_.bank, SfzTracks::Guitars}};
-    bank_ = ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
+    bank_ = gpBank_ ? gpBank_ : ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {

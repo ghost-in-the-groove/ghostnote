@@ -16,13 +16,20 @@ namespace ghostnote::io::detail {
 struct SoundRig {
     /// The rig the chain reads as, in the chain's order; none when no effect of
     /// it is heard (an empty chain, a chain of bypassed effects, or effects
-    /// that have no counterpart), or only the studio effects (the M category:
-    /// reverb, dynamics, equaliser, modulation) every sound carries.
+    /// that have no counterpart).
     std::optional<core::Rig> rig;
+    /// A fixed studio chain can be edited directly in the mixer.
+    bool studioOnly = false;
     /// The ids of the effects heard that have no counterpart, once each, in the
     /// order they were met.
     std::vector<std::string> dropped;
 };
+
+/// Older files may name a preset without storing the individual controls.
+[[nodiscard]] std::optional<core::Rig> legacyRig(const std::string& label);
+
+/// Read the master bus with the same effect mappings as a track.
+[[nodiscard]] SoundRig masterChain(pugi::xml_node master);
 
 /// The name a rig made of a `<Sound>` node has: the sound's label, else its
 /// name.

@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ghostnote::core {
 
@@ -44,6 +45,14 @@ struct EnumNames<Clef> {
 };
 static_assert(namesEnd(Clef::Percussion));
 
+/// Portable labels from the score. They never designate local files.
+struct GpSound {
+    int program = 0;
+    std::string patch{};
+    std::string name{};
+    friend bool operator==(const GpSound&, const GpSound&) = default;
+};
+using GpSounds = std::vector<GpSound>;
 struct Instrument {
     std::string name{};
     InstrumentKind kind = InstrumentKind::Pitched;
@@ -51,6 +60,7 @@ struct Instrument {
     int writtenOffset = 0; // semitones the written note sits above the sound
 
     SharedOptional<DrumKit> kit{};
+    SharedOptional<GpSounds> gpSounds{};
 
     friend bool operator==(const Instrument&, const Instrument&) = default;
 };

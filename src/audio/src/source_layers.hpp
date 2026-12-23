@@ -192,6 +192,8 @@ public:
 
     void noteOn(int key, int velocity, Touch touch) noexcept override;
     void noteOnString(int key, int velocity, Touch touch, int string) noexcept override;
+    void noteOnAttack(int key, int velocity, Touch touch, int string,
+                      Stroke attack) noexcept override;
     void noteOff(int key) noexcept override;
     void glide(int key, double cents, double seconds) noexcept override;
     void legato(int key, double cents, int velocity) noexcept override;
@@ -288,6 +290,7 @@ private:
         std::uint8_t velocity = 0;
         Touch touch = Touch::Normal;
         std::int8_t string = 0;
+        Stroke attack = Attack::Auto;
     };
     std::vector<Strike> strikes_;     // by key, for layers joining a held note
     std::vector<float> scratchLeft_;  // a grid's frames

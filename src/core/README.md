@@ -1,5 +1,9 @@
 # ghostnote_core
 
+An instrument can retain portable Guitar Pro sound references in a shared
+optional list. Each reference carries a MIDI program, patch and sound name
+(ADR-0472). Installation details stay outside the model.
+
 The single musical model that tablature, standard notation, piano roll and the
 DAW timeline all read and edit (see `docs/architecture.md`).
 

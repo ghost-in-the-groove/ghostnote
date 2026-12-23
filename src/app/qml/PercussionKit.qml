@@ -22,8 +22,8 @@ Flickable {
     contentHeight: Math.max(240 * scaleFactor, extras.height)
     boundsBehavior: Flickable.StopAtBounds
     clip: true
-    ScrollBar.horizontal: ScrollBar {}
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.horizontal: Scroll {}
+    ScrollBar.vertical: Scroll {}
 
     Item {
         width: 660

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Keeps what has the keyboard in view (ADR-0235). Declared in a Flickable, a
-// list or a grid, it scrolls the least that shows whole the item of its content
+// Keeps what has the keyboard in view (ADR-0235). Carried by the scroll bar
+// (`Scroll`) of a Flickable, a list or a grid, it scrolls the least that shows whole the item of its content
 // that takes the focus. Only a change of focus moves it: never the wheel or a
 // flick, nor a click, which would move what is under the hand.
 import QtQuick
@@ -10,13 +10,15 @@ QtObject {
     id: root
 
     required property Flickable view
+    /// Off, it follows nothing; `show()` still works.
+    property bool follows: true
     /// The room left between the item shown and the edge it was past.
     property real margin: 8
     /// The last one followed: a window that gets the keyboard back does not
     /// scroll back to it.
     property Item followed: null
     // A ScrollView has no view until it has something to scroll.
-    readonly property bool watching: view?.visible ?? false
+    readonly property bool watching: follows && (view?.visible ?? false)
     /// Whether the view makes its rows as they come into view.
     readonly property bool makesRows: typeof view?.["forceLayout"] === "function"
 
@@ -57,6 +59,8 @@ QtObject {
     /// Scrolls the least that shows `item` whole, when it is in the content.
     function show(item: Item) {
         const view = root.view;
+        if (!view || !item)
+            return;
         const content = view.contentItem;
         const box = item.mapToItem(content, 0, 0, item.width, item.height);
         let at = item.parent;

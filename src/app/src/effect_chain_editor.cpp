@@ -13,7 +13,6 @@
 #include "effect_view.hpp"
 #include "failure_text.hpp"
 #include "mix_lane.hpp"
-#include "song_memory.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -99,7 +98,7 @@ void EffectChainEditor::setPinnedTrack(int track) {
     endChainPresetPreview();
     pinnedTrack_ = track;
     pinnedNumber_ = document_ && track >= 0
-                        ? SongMemory::of(*document_).trackNumber(static_cast<std::size_t>(track))
+                        ? document_->trackNumbers().of(static_cast<std::size_t>(track))
                         : 0;
     sync();
     emit pinnedTrackChanged();
@@ -159,7 +158,7 @@ void EffectChainEditor::sync() {
         // The track pinned, wherever the tracks around it left it.
         const std::optional<std::size_t> at =
             document_ && document_->editedSong() != nullptr
-                ? SongMemory::of(*document_).trackNumbered(pinnedNumber_)
+                ? document_->trackNumbers().at(pinnedNumber_)
                 : std::nullopt;
         const int now = at ? static_cast<int>(*at) : -1;
         if (now != pinnedTrack_) {
@@ -421,7 +420,7 @@ QString EffectChainEditor::presetPlace() const {
     }
     return place_->track && document_
                ? QStringLiteral("track:%1")
-                     .arg(SongMemory::of(*document_).trackNumber(*place_->track))
+                     .arg(document_->trackNumbers().of(*place_->track))
                : QString::fromUtf8(core::nameOf(place_->bus));
 }
 

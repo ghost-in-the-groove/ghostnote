@@ -337,9 +337,9 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
 struct PartInfo {
     std::string id{};
     std::string name{};
-    std::string shortName{};      // its <part-abbreviation>
-    std::string instrumentName{}; // the first <score-instrument>; drum names on percussion
-    int midiProgram = 0;          // 0-based
+    std::string shortName{};          // its <part-abbreviation>
+    std::string instrumentName{};     // the first <score-instrument>; drum names on percussion
+    std::optional<int> midiProgram{}; // 0-based
     std::vector<std::pair<std::string, int>> drumKeys{}; // instrument id -> GM key
     TrackMix mix{};
 };
@@ -378,14 +378,12 @@ std::vector<PartInfo> readPartList(pugi::xml_node score) {
             info.name = std::exchange(info.shortName, {});
         }
         info.instrumentName = textOf(part.child("score-instrument").child("instrument-name"));
-        bool programSet = false;
         bool volumeSet = false;
         bool panSet = false;
         for (pugi::xml_node midi : part.children("midi-instrument")) {
             const int program = midi.child("midi-program").text().as_int(0);
-            if (!programSet && program >= 1 && program <= 128) {
+            if (!info.midiProgram && program >= 1 && program <= 128) {
                 info.midiProgram = program - 1;
-                programSet = true;
             }
             if (const auto volume = midiVolume(midi); !volumeSet && volume) {
                 info.mix.volume = *volume;
@@ -495,6 +493,7 @@ struct PartLayout {
     std::vector<Staff> staves{};
     Instrument instrument{};
     Transposition transposition{};
+    int clefOctave = 0; // of its first clef: in the written offset, so for every clef
 };
 
 Clef clefFor(const ClefInfo& clef, const std::optional<Tuning>& tuning) {
@@ -521,27 +520,27 @@ Clef clefFor(const ClefInfo& clef, const std::optional<Tuning>& tuning) {
 }
 
 /// The clef a change to `clef` gives a staff whose own clef is `own`
-/// (ADR-0087), and whether the change's octave differs from the staff's: an
-/// octave clef's octave is in the instrument's written offset, the same for
-/// the whole staff, so a change keeps the staff's. Nullopt for a change
+/// (ADR-0087), and whether the change's octave differs from `octave`, the
+/// part's: an octave clef's octave is in the instrument's written offset, the
+/// same for the whole part, so a change keeps it. Nullopt for a change
 /// Ghostnote does not draw: to or from percussion or tablature.
 struct ClefChange {
     std::optional<Clef> clef;
     bool octaveDropped = false;
 };
 
-ClefChange clefChange(const ClefInfo& clef, Clef own) {
-    const bool octave = own == Clef::Treble8vb || own == Clef::Bass8vb;
+ClefChange clefChange(const ClefInfo& clef, Clef own, int octave) {
     if (own == Clef::Percussion) {
         return {};
     }
     if (clef.sign == "G" || clef.sign == "F") {
         const bool treble = clef.sign == "G";
         return {.clef = core::writtenClef(own, treble ? Clef::Treble : Clef::Bass),
-                .octaveDropped = clef.octaveChange != (octave ? -1 : 0)};
+                .octaveDropped = clef.octaveChange != octave};
     }
     if (clef.sign == "C") {
-        return {.clef = clef.line == 4 ? Clef::Tenor : Clef::Alto, .octaveDropped = false};
+        return {.clef = clef.line == 4 ? Clef::Tenor : Clef::Alto,
+                .octaveDropped = clef.octaveChange != octave};
     }
     return {};
 }
@@ -645,8 +644,16 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
             }
         }
         fretted = fretted || tuning.has_value();
-        const ClefInfo clef = clefs[number - 1].value_or(
+        ClefInfo clef = clefs[number - 1].value_or(
             percussion ? ClefInfo{.sign = "percussion", .line = 3, .octaveChange = 0} : ClefInfo{});
+        if (clef.sign == "G" || clef.sign == "F" || clef.sign == "C") {
+            if (index == 0) {
+                layout.clefOctave = clef.octaveChange;
+            } else if (clef.octaveChange != layout.clefOctave) {
+                warnings.add(info.name, "clef octave changes dropped", 0);
+                clef.octaveChange = layout.clefOctave;
+            }
+        }
         layout.staves.emplace_back(clefFor(clef, tuning), tuning, capo);
     }
     if (!tabOnly) {
@@ -657,29 +664,22 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
 
     // The written offset makes notes sit where the source shows them, like the
     // presets: an octave clef (treble 8vb for guitar) means written +12.
-    int writtenOffset = -layout.transposition.semitones();
-    if (tabOnly) {
-        writtenOffset = transposition ? writtenOffset : core::kSemitonesPerOctave;
-    } else if (const auto& clef = clefs[static_cast<std::size_t>(standard.front() - 1)];
-               clef && (clef->sign == "G" || clef->sign == "F")) {
-        writtenOffset -= core::kSemitonesPerOctave * clef->octaveChange;
+    if (tabOnly && !transposition) {
+        layout.clefOctave = -1; // tablature alone, as a guitar's
     }
-    InstrumentKind kind = InstrumentKind::Pitched;
+    int writtenOffset =
+        -layout.transposition.semitones() - core::kSemitonesPerOctave * layout.clefOctave;
     if (percussion) {
-        kind = InstrumentKind::Percussion;
         writtenOffset = 0;
-    } else if (fretted) {
-        kind = InstrumentKind::Fretted;
-    } else if (layout.staves.size() >= 2) {
-        kind = InstrumentKind::Keyboard;
     }
     // A pitched part's <score-instrument> names its instrument; a drum part's
     // name its drums.
     const bool named = !percussion && !info.instrumentName.empty();
-    layout.instrument = Instrument{.name = named ? info.instrumentName : info.name,
-                                   .kind = kind,
-                                   .midiProgram = percussion ? 0 : info.midiProgram,
-                                   .writtenOffset = writtenOffset};
+    layout.instrument = Instrument{
+        .name = named ? info.instrumentName : info.name,
+        .kind = detail::kindOfPart(percussion, fretted, layout.staves.size(), info.midiProgram),
+        .midiProgram = percussion ? 0 : info.midiProgram.value_or(0),
+        .writtenOffset = writtenOffset};
     return layout;
 }
 
@@ -1749,7 +1749,8 @@ private:
             if (!previous || *previous == info || map.tab || info.sign == "TAB") {
                 continue; // the staff's own clef, the same again, or a view of the notes
             }
-            const ClefChange change = clefChange(info, layout_.staves[map.staff].clef());
+            const ClefChange change =
+                clefChange(info, layout_.staves[map.staff].clef(), layout_.clefOctave);
             if (!change.clef) {
                 warn("clef changes dropped", index);
                 continue;

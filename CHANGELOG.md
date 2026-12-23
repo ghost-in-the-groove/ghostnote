@@ -13,6 +13,18 @@ writes songs.
 
 ### Interface
 
+- A rig renamed while it is heard says its new name, and a template just saved is shown
+  in the list.
+- Long names of effect settings, channels and rigs can be read whole in the narrow
+  inspector and the rig chooser.
+- Pasting measures with a note no string can play says which note; pasting an effect
+  into a shorter song leaves out the changes past its end.
+- A track brought back by undo shows as it did: its view, its tablature rhythm and
+  whether it was hidden.
+- Escape gives back any drag, the points of a bend or whammy curve, a strum, the pan and
+  the volumes included, and an undo in the middle of one no longer loses the redo.
+- Tabbing no longer takes the keyboard out of sight in the panels, the console and the
+  rig: the view scrolls to what has it.
 - The texts of an effect's display no longer run over one another in the console's
   inspector, whose tools scroll with the wheel where they do not fit.
 - The Menu key opens the menu of an insert, a fader, a pan or a meter beside it, and not
@@ -183,6 +195,8 @@ writes songs.
 
 ### Chat
 
+- Undoing a reply that edited notes and removed a track brings the track back as it was
+  shown.
 - Tab, Shift+Tab and Escape take the keyboard out of the message.
 - Open Chat from the right rail to ask about a passage or edit the score
   in words. Choose a service and preview the context before sending.
@@ -195,6 +209,12 @@ writes songs.
 
 ### Files
 
+- A text tab's "x 4" and "4 times" after a bar line repeat the passage, as "x4" does; a
+  half-open hi-hat stays one through a MusicXML file.
+- A piano on one staff comes back from MusicXML as a keyboard, with its pedal and
+  fingerings.
+- A guitar or bass written in the alto or tenor clef keeps its octave through MusicXML;
+  it came back drawn an octave lower.
 - The Spanish window says in Spanish what an import or an export lost.
 - A MIDI file with a channel for each string keeps the changes of volume, pan, reverb
   and sound made before a string first sounds, instead of starting the song with them.
@@ -310,6 +330,10 @@ writes songs.
 
 ### Notation
 
+- A breath mark or a caesura comes after the notes and dots of every voice, and a slide
+  starts after a dot another voice moved.
+- The small note a bend goes to keeps clear of the notes, dots and parentheses of
+  another voice.
 - The dots, parentheses, fingerings and grace notes of one voice keep off the notes of
   another that starts with it.
 - A line's measure number goes over a palm mute, a jump or any other mark that starts

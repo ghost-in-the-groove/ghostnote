@@ -31,9 +31,6 @@ Sheet {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Scroll {}
-        FocusFollower {
-            view: page
-        }
         Column {
             id: content
 

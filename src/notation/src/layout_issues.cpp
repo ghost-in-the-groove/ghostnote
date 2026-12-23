@@ -35,10 +35,10 @@ struct Pairs {
 
 // The marks written round the notes, each in a place of its own: none may go
 // into another, nor into a notehead or a fret number (ADR-0478).
-constexpr std::array kMarks{Role::Technique, Role::Articulation, Role::Dynamic,   Role::Navigation,
-                            Role::Chord,     Role::BeatText,     Role::Fermata,   Role::Ornament,
-                            Role::Fingering, Role::PalmMute,     Role::LetRing,   Role::Harmonic,
-                            Role::Stroke,    Role::Whammy,       Role::OctaveLine};
+constexpr std::array kMarks{Role::Technique, Role::Articulation, Role::Dynamic,    Role::Navigation,
+                            Role::Chord,     Role::BeatText,     Role::Fermata,    Role::Ornament,
+                            Role::Fingering, Role::PalmMute,     Role::LetRing,    Role::Harmonic,
+                            Role::Stroke,    Role::Whammy,       Role::OctaveLine, Role::Bend};
 
 // What else is written on the staff and over it, which keeps off those marks,
 // the notes and one another as well.
@@ -93,14 +93,14 @@ constexpr bool strokeApart(Role stroke, Role other) noexcept {
     case Role::Slide:
         return other == Role::FretNumber;
     case Role::Technique: // the stem of a tremolo sign goes through its strokes
-        if (other == Role::Technique) {
+    case Role::Bend:      // and its arcs join the notes a bend goes to
+        if (other == stroke) {
             return false;
         }
         [[fallthrough]];
     case Role::Whammy:
     case Role::Vibrato:
     case Role::Arpeggio:
-    case Role::Bend:
     case Role::PalmMute:
     case Role::LetRing:
         return other == Role::FretNumber || std::ranges::find(kMarks, other) != kMarks.end();
@@ -134,7 +134,21 @@ struct Ink {
     std::uint32_t order = 0;        // in the page's lists, so that sorting is stable
     std::uint32_t glyph = kNoGlyph; // none for a text
     Role role{};
-    bool stroke = false; // a point of a line or a curve, `box` without a size
+};
+
+// The inks of one system and band: from `first` up to `last`.
+struct Row {
+    std::size_t system = 0;
+    std::int32_t band = 0;
+    std::size_t first = 0;
+    std::size_t last = 0;
+};
+
+// A point of a line or a curve, by the system and band it is in.
+struct StrokePoint {
+    std::size_t system = 0;
+    std::int32_t band = 0;
+    Point at;
 };
 
 std::int32_t bandOf(double y) noexcept {
@@ -184,7 +198,6 @@ public:
 private:
     void sweep(const DisplayList& list, std::size_t index, std::vector<LayoutIssue>& issues) {
         inks_.clear();
-        crossed_.clear();
         collect(list);
         // By system and band, then from the left: a sweep compares each box
         // only with the boxes of its band that still reach over its left edge.
@@ -201,26 +214,25 @@ private:
             return a.order < b.order;
         });
         open_.clear();
+        rows_.clear();
         for (std::size_t i = 0; i < inks_.size(); ++i) {
             const Ink& ink = inks_[i];
-            if (i > 0 && (ink.system != inks_[i - 1].system || ink.band != inks_[i - 1].band)) {
+            if (rows_.empty() || ink.system != inks_[i - 1].system ||
+                ink.band != inks_[i - 1].band) {
                 open_.clear();
+                rows_.push_back({.system = ink.system, .band = ink.band, .first = i, .last = i});
             }
+            rows_.back().last = i + 1;
             std::erase_if(open_, [this, &ink](std::size_t j) {
                 const Rect& box = inks_[j].box;
                 return box.x + box.width <= ink.box.x + kOverlapTolerance;
             });
             for (const std::size_t j : open_) {
-                if (ink.stroke) {
-                    cross(inks_[j], ink, index, issues);
-                } else {
-                    check(inks_[j], ink, index, issues);
-                }
+                check(inks_[j], ink, index, issues);
             }
-            if (!ink.stroke) {
-                open_.push_back(i);
-            }
+            open_.push_back(i);
         }
+        strokes(list, index, issues);
     }
 
     void collect(const DisplayList& list) {
@@ -253,78 +265,127 @@ private:
                           .order = order,
                           .role = text.role});
         }
+    }
+
+    // The lines and curves over the marks they must keep off.
+    void strokes(const DisplayList& list, std::size_t page, std::vector<LayoutIssue>& issues) {
         for (const LineItem& line : list.lines) {
-            ++order;
             if (strokeApart(line.role, Role::FretNumber)) {
-                stroke(list, line, order,
-                       std::hypot(line.to.x - line.from.x, line.to.y - line.from.y),
-                       [&line](double t) {
-                           return Point{std::lerp(line.from.x, line.to.x, t),
-                                        std::lerp(line.from.y, line.to.y, t)};
-                       });
+                const auto [left, right] = std::minmax(line.from.x, line.to.x);
+                const auto [top, bottom] = std::minmax(line.from.y, line.to.y);
+                stroke(
+                    list, page, line,
+                    {.x = left, .y = top, .width = right - left, .height = bottom - top},
+                    std::hypot(line.to.x - line.from.x, line.to.y - line.from.y),
+                    [&line](double t) {
+                        return Point{std::lerp(line.from.x, line.to.x, t),
+                                     std::lerp(line.from.y, line.to.y, t)};
+                    },
+                    issues);
             }
         }
         for (const CurveItem& curve : list.curves) {
-            ++order;
             if (strokeApart(curve.role, Role::FretNumber)) {
-                stroke(list, curve, order,
-                       std::hypot(curve.to.x - curve.from.x, curve.to.y - curve.from.y) +
-                           std::abs(curve.control1.y - curve.from.y),
-                       [&curve](double t) {
-                           const double s = 1 - t;
-                           const double a = s * s * s;
-                           const double b = 3 * s * s * t;
-                           const double c = 3 * s * t * t;
-                           const double d = t * t * t;
-                           return Point{a * curve.from.x + b * curve.control1.x +
-                                            c * curve.control2.x + d * curve.to.x,
-                                        a * curve.from.y + b * curve.control1.y +
-                                            c * curve.control2.y + d * curve.to.y};
-                       });
+                // It never leaves the box of its four points.
+                const auto [left, right] =
+                    std::minmax({curve.from.x, curve.control1.x, curve.control2.x, curve.to.x});
+                const auto [top, bottom] =
+                    std::minmax({curve.from.y, curve.control1.y, curve.control2.y, curve.to.y});
+                stroke(
+                    list, page, curve,
+                    {.x = left, .y = top, .width = right - left, .height = bottom - top},
+                    std::hypot(curve.to.x - curve.from.x, curve.to.y - curve.from.y) +
+                        std::abs(curve.control1.y - curve.from.y),
+                    [&curve](double t) {
+                        const double s = 1 - t;
+                        const double a = s * s * s;
+                        const double b = 3 * s * s * t;
+                        const double c = 3 * s * t * t;
+                        const double d = t * t * t;
+                        return Point{a * curve.from.x + b * curve.control1.x +
+                                         c * curve.control2.x + d * curve.to.x,
+                                     a * curve.from.y + b * curve.control1.y +
+                                         c * curve.control2.y + d * curve.to.y};
+                    },
+                    issues);
             }
         }
     }
 
-    // The points of a line or a curve about `length` long.
+    // Reports the marks that `item`, a line or a curve inside `box` and about
+    // `length` long, crosses, each once. Most cross none: their points are only
+    // looked at where a mark is near.
     template <typename Item, typename At>
-    void stroke(const DisplayList& list, const Item& item, std::uint32_t order, double length,
-                const At& at) {
+    void stroke(const DisplayList& list, std::size_t page, const Item& item, const Rect& box,
+                double length, const At& at, std::vector<LayoutIssue>& issues) {
+        near_.clear();
+        const std::int32_t first = bandOf(box.y);
+        const std::int32_t last = bandOf(box.y + box.height);
+        for (std::size_t s = 0; s < std::max<std::size_t>(list.systems.size(), 1); ++s) {
+            if (s < list.systems.size() &&
+                (box.y > list.systems[s].bottom || box.y + box.height < list.systems[s].top)) {
+                continue;
+            }
+            auto row =
+                std::ranges::lower_bound(rows_, std::pair(s, first), {}, [](const Row& each) {
+                    return std::pair(each.system, each.band);
+                });
+            for (; row != rows_.end() && row->system == s && row->band <= last; ++row) {
+                for (std::size_t i = row->first; i < row->last; ++i) {
+                    const Ink& mark = inks_[i];
+                    if (mark.box.x > box.x + box.width) {
+                        break; // they go from the left
+                    }
+                    if (mark.box.x + mark.box.width >= box.x && strokeApart(item.role, mark.role)) {
+                        near_.push_back(i);
+                    }
+                }
+            }
+        }
+        if (near_.empty()) {
+            return;
+        }
+        points_.clear();
         const int steps = std::max(1, static_cast<int>(std::ceil(length / kStrokeStep)));
         for (int i = 0; i <= steps; ++i) {
             const Point point = at(static_cast<double>(i) / steps);
-            add(list, Ink{.box = {.x = point.x, .y = point.y},
-                          .origin = point,
-                          .measure = item.measure,
-                          .order = order,
-                          .role = item.role,
-                          .stroke = true});
+            points_.push_back({.system = systemOf(list, {.x = point.x, .y = point.y}),
+                               .band = bandOf(point.y),
+                               .at = point});
         }
+        for (const std::size_t i : near_) {
+            const Ink& mark = inks_[i];
+            // The first of them from the left, well inside the mark.
+            const StrokePoint* inside = nullptr;
+            for (const StrokePoint& point : points_) {
+                if (point.system == mark.system && point.band == mark.band &&
+                    wellInside(mark.box, point.at) &&
+                    (inside == nullptr || point.at.x < inside->at.x)) {
+                    inside = &point;
+                }
+            }
+            // A mark is in several bands: the first one says it.
+            if (inside == nullptr || std::ranges::find(crossed_, mark.order) != crossed_.end()) {
+                continue;
+            }
+            crossed_.push_back(mark.order);
+            issues.push_back(
+                LayoutIssue{.kind = LayoutIssueKind::Overlap,
+                            .page = page,
+                            .measure = std::min<std::size_t>(mark.measure, item.measure),
+                            .first = mark.role,
+                            .second = item.role,
+                            .box = {.x = inside->at.x - kOverlapTolerance / 2,
+                                    .y = inside->at.y - kOverlapTolerance / 2,
+                                    .width = kOverlapTolerance,
+                                    .height = kOverlapTolerance}});
+        }
+        crossed_.clear();
     }
 
-    // A point of a stroke well inside a mark: reported once for the two.
-    void cross(const Ink& mark, const Ink& point, std::size_t page,
-               std::vector<LayoutIssue>& issues) {
-        const Point& at = point.origin;
-        const Rect& box = mark.box;
-        if (!strokeApart(point.role, mark.role) || at.x <= box.x + kOverlapTolerance ||
-            at.x >= box.x + box.width - kOverlapTolerance || at.y <= box.y + kOverlapTolerance ||
-            at.y >= box.y + box.height - kOverlapTolerance) {
-            return;
-        }
-        const std::pair pair(mark.order, point.order);
-        if (std::ranges::find(crossed_, pair) != crossed_.end()) {
-            return;
-        }
-        crossed_.push_back(pair);
-        issues.push_back(LayoutIssue{.kind = LayoutIssueKind::Overlap,
-                                     .page = page,
-                                     .measure = std::min(mark.measure, point.measure),
-                                     .first = mark.role,
-                                     .second = point.role,
-                                     .box = {.x = at.x - kOverlapTolerance / 2,
-                                             .y = at.y - kOverlapTolerance / 2,
-                                             .width = kOverlapTolerance,
-                                             .height = kOverlapTolerance}});
+    static bool wellInside(const Rect& box, const Point& at) noexcept {
+        return at.x > box.x + kOverlapTolerance && at.x < box.x + box.width - kOverlapTolerance &&
+               at.y > box.y + kOverlapTolerance && at.y < box.y + box.height - kOverlapTolerance;
     }
 
     // `ink` once for every band it reaches, in the system that holds it.
@@ -374,8 +435,11 @@ private:
 
     const EngravingFont& font_;
     std::vector<Ink> inks_;
-    std::vector<std::size_t> open_;
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> crossed_; // marks and strokes reported
+    std::vector<Row> rows_;              // the systems and bands of inks_, in order
+    std::vector<std::size_t> open_;      // of inks_
+    std::vector<std::size_t> near_;      // of inks_, the marks a stroke may cross
+    std::vector<StrokePoint> points_;    // of that stroke
+    std::vector<std::uint32_t> crossed_; // the marks it was reported with, by order
 };
 
 constexpr double kEpsilon = 1e-6;

@@ -131,10 +131,10 @@ TEST_CASE("MusicXML: a drum stroke written as its General MIDI key reads back as
             read.push_back(core::drumId(note));
         }
     }
-    // The strokes that are General MIDI keys keep their own; the others come back as the key
-    // they sound (a rimshot as an electric snare, a half-open hat as an open one, a cowbell tip
-    // as the cowbell).
-    CHECK(read == std::vector<int>{82, 30, 36, 40, 46, 56});
+    // The strokes that are General MIDI keys keep their own, and so does a half-open hat, by its
+    // mark; the others come back as the key they sound (a rimshot as an electric snare, a
+    // cowbell tip as the cowbell).
+    CHECK(read == std::vector<int>{82, 30, 36, 40, 92, 56});
     // The shaker is one note, whichever file it came from.
     const core::Note shaker = core::drumNote(82);
     const core::Note& first = back->song.track(0).staff(0).measure(0).voices[0].beats[0].notes[0];

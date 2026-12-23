@@ -51,7 +51,7 @@ Item {
     // the chip's: it is asked for later too, when the chip may be gone.
     function showChip(chip: Item) {
         if (chip && chip.parent === slots)
-            strip.contentX = Math.max(0, Math.min(chip.x, Math.max(strip.contentX, chip.x + chip.width - strip.width)));
+            stripBar.show(chip);
     }
 
     component Scene: AbstractButton {
@@ -68,10 +68,6 @@ Item {
         function follow() {
             if (scene.on)
                 Qt.callLater(root.showChip, scene);
-        }
-        onActiveFocusChanged: {
-            if (activeFocus)
-                root.showChip(scene);
         }
         onOnChanged: follow()
         onXChanged: follow()
@@ -133,8 +129,10 @@ Item {
             contentHeight: height
             boundsBehavior: Flickable.StopAtBounds
             // Stays while some are out of sight.
-            ScrollBar.horizontal: ScrollBar {
-                height: 3
+            ScrollBar.horizontal: Scroll {
+                id: stripBar
+                implicitHeight: 3
+                padding: 0
                 policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
 

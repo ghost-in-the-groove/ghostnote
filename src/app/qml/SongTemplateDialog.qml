@@ -112,6 +112,10 @@ AppDialog {
             if (savedId && savedId.length > 0)
                 root.chooser.selectedTemplateId = savedId;
             root.mode = "choose";
+            // Shown in the list, once the list is laid out again.
+            const row = root.chooser.templates.findIndex(item => item.id === savedId);
+            if (row >= 0)
+                Qt.callLater(root.selectIndex, row);
             return true;
         }
         if (!confirmOverwrite && root.chooser.pendingReplaceId.length > 0)
@@ -247,10 +251,7 @@ AppDialog {
                         required property var modelData
 
                         Layout.fillWidth: true
-                        text: qsTr("%1 (%2): %3")
-                                  .arg(modelData.fileName)
-                                  .arg(modelData.kind)
-                                  .arg(modelData.message)
+                        text: qsTr("%1: %2").arg(modelData.fileName).arg(modelData.message)
                         font.pixelSize: Theme.fontCaption
                         color: Theme.ink
                         wrapMode: Text.Wrap
@@ -294,9 +295,6 @@ AppDialog {
                 }
 
                 ScrollBar.vertical: Scroll {}
-                FocusFollower {
-                    view: templateList
-                }
 
                 delegate: Item {
                     id: row
@@ -456,9 +454,6 @@ AppDialog {
                 }
 
                 ScrollBar.vertical: Scroll {}
-                FocusFollower {
-                    view: details
-                }
 
                 ColumnLayout {
                     id: detailsColumn
@@ -891,9 +886,6 @@ AppDialog {
             onContentHeightChanged: Qt.callLater(showQuestion)
 
             ScrollBar.vertical: Scroll {}
-            FocusFollower {
-                view: saveView
-            }
 
             ColumnLayout {
                 id: saveColumn

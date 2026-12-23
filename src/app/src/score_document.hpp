@@ -35,6 +35,7 @@
 #include "song_states.hpp"
 #include "text_readings.hpp"
 #include "track_list.hpp"
+#include "track_numbers.hpp"
 #include <QColor>
 #include <QList>
 #include <QObject>
@@ -64,6 +65,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -1330,6 +1332,10 @@ public:
     [[nodiscard]] static const notation::EngravingFont* musicFont();
     /// A revision is unique within one document, not across songs opened here.
     [[nodiscard]] std::uint64_t documentNumber() const noexcept { return documentsMade_; }
+    /// A number for each track of the song, its own while the song is open, by
+    /// which what the window keeps of a track beside the song follows it
+    /// through edits, undo and redo.
+    [[nodiscard]] const TrackNumbers& trackNumbers() const noexcept { return numbers_; }
     [[nodiscard]] std::uint64_t editRevision() const noexcept { return states_.now().revision; }
     /// Ends the wait for a second digit, as an edit at the caret does before
     /// it is made (core::EditSession::endTyping()).
@@ -1438,6 +1444,9 @@ signals:
     void caretHeld(double spaces, int pages);
     void inputChanged();
     void selectionChanged();
+    /// caretChanged() or selectionChanged(), once when both came together: for
+    /// those that show what the next edit goes to, the notes chosen or the caret.
+    void editPlaceChanged();
     void highlightsChanged();
     void customVelocityChanged();
     void customTimingChanged();
@@ -1571,12 +1580,18 @@ private:
     /// Finds the caret on the pages shown.
     void placeCaretBox();
     void edited();
-    /// After an edit, an undo or a redo: the track shown, the one shown alone
-    /// last, the hidden tracks and the notes selected in the roll follow the
-    /// tracks and measures `changes` moved, then stay inside the song
-    /// (ADR-0400). Returns whether the tracks shown changed; tells
-    /// selectionMoved() when the roll's selection did.
+    /// After an edit, an undo or a redo: the tracks' numbers, the track shown
+    /// and the one shown alone last follow the tracks `changes` moved, what
+    /// each track shows goes with it, and the tracks shown stay inside the song
+    /// (ADR-0400). Returns whether the tracks shown changed.
     bool followMoves(const core::Changes& changes);
+    /// After a move of tracks: the lists the layout takes, made again from
+    /// what is kept of each track.
+    void showMovedTracks(const core::IndexMove& tracks);
+    /// What the tracks of a song just put in show: as in a song just opened.
+    void openShown();
+    /// Keeps with each track whether the list of hidden tracks has it.
+    void keepHidden();
     /// Lays out the score again; `edit` when an edit, an undo or a redo asks.
     void requestLayout(bool edit);
     /// Takes in a layout; `preview` when it is the layout of a preview's song,
@@ -1609,7 +1624,10 @@ private:
     [[nodiscard]] const std::shared_ptr<const core::Song>& pagesSong() const noexcept {
         return states_.followed(SongStates::Follower::Pages);
     }
-    /// The selection changed, or its place on the pages.
+    /// The caret changed, or the song under it, and the selection did not.
+    void caretMoved();
+    /// The selection changed, or its place on the pages; the caret may have
+    /// changed too, which caretChanged() has told by then.
     void selectionMoved();
 
     QUrl source_;
@@ -1695,14 +1713,24 @@ private:
     /// so that undoing it shows that track again (followMoves()).
     bool trackLanded_ = false;
     bool lastSingleLanded_ = false;
-    std::vector<std::size_t> hiddenTracks_;
-    /// How each track of the song shows, by index (ADR-0418); they follow
-    /// the tracks as they move (followMoves()).
-    std::vector<notation::TrackView> trackViews_;
+    /// What the window shows of a track: how it is drawn (ADR-0418), whether
+    /// rhythm goes under its tablature (SE-21) and whether it is hidden.
+    struct TrackShown {
+        notation::TrackView view = notation::TrackView::Standard;
+        notation::TabRhythm rhythm = notation::TabRhythm::Auto;
+        bool hidden = false;
+    };
+    [[nodiscard]] TrackShown& shownOf(std::size_t track) { return shown_[numbers_.of(track)]; }
+    TrackNumbers numbers_;
+    /// By the track's number, so that it stays the track's through edits, undo
+    /// and redo, and comes back with a track that does.
+    std::unordered_map<std::uint64_t, TrackShown> shown_;
+    /// The view chosen for the track being added.
     std::optional<notation::TrackView> pendingAddedView_;
-    std::vector<std::pair<std::uint64_t, notation::TrackView>> addedTrackViews_;
-    /// How each track draws rhythm on tablature, by index (SE-21); follows the
-    /// tracks as they move (followMoves()).
+    // The same by index, as the layout takes it: the tracks hidden, none when
+    // that would be all of them, and each track's view and rhythm.
+    std::vector<std::size_t> hiddenTracks_;
+    std::vector<notation::TrackView> trackViews_;
     std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
     notation::SymbolDrawings drawings_;

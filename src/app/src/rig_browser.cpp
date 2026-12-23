@@ -230,6 +230,7 @@ void RigBrowser::ask(int row) {
     audio->auditionRig(editor_->track(), *rig);
     asked_ = true;
     heard_ = list_.data(list_.index(row), RigBrowserList::NameRole).toString();
+    heardFile_ = list_.fileAt(row);
     emit heardChanged();
     emit listenChanged();
 }
@@ -382,6 +383,10 @@ bool RigBrowser::rename(int row, const QString& name) {
     }
     const bool ok = library_.rename(file, name);
     say(ok ? QString() : lastFailure());
+    if (ok && !heard_.isEmpty() && heardFile_ == file) {
+        heard_ = name;
+        emit heardChanged();
+    }
     return ok;
 }
 

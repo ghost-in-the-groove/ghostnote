@@ -613,12 +613,7 @@ Rectangle {
                             onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, false)
                             onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
                             onPassed: over => body.leave(over)
-                            onReached: row => {
-                                if (row.y < flick.contentY)
-                                    flick.contentY = row.y;
-                                else if (row.y + row.height + 16 > flick.contentY + flick.height)
-                                    flick.contentY = row.y + row.height + 16 - flick.height;
-                            }
+                            onReached: row => bar.show(row)
                         }
                         onLoaded: flick.contentY = 0
                     }

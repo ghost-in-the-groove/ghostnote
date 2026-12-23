@@ -21,7 +21,6 @@
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
 #include "rig_costs.hpp"
-#include "song_memory.hpp"
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -216,7 +215,7 @@ QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
 
 std::uint64_t RigEditor::trackNumber(int track) const {
     return document_ && track >= 0
-               ? SongMemory::of(*document_).trackNumber(static_cast<std::size_t>(track))
+               ? document_->trackNumbers().of(static_cast<std::size_t>(track))
                : 0;
 }
 

@@ -147,6 +147,7 @@ private:
     int current_ = -1;
     QString currentKey_;
     QString heard_;
+    QString heardFile_; // its file, empty for one of the program's
     QString problem_;
     // This session asked for an audition and has not given it up.
     bool asked_ = false;

@@ -251,10 +251,7 @@ Sheet {
             contentWidth: width
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            FocusFollower {
-                view: page
-            }
+            ScrollBar.vertical: Scroll {}
             ColumnLayout {
                 id: layout
 

@@ -5,17 +5,15 @@
 // the effect copied, the solos cleared and the inserts that stood off when a
 // chain was switched off as a whole. It goes with its document, so showing
 // another song and coming back finds it as it was. What it keeps of a track
-// goes by a number of the track's own, not by its place in the song, so that
-// it stays the track's when tracks before it come and go.
+// goes by the track's number (ScoreDocument::trackNumbers()), not by its place
+// in the song, so that it stays the track's when tracks before it come and go.
 #pragma once
 
-#include <ghostnote/core/document.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <QObject>
 #include <QString>
 
-#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -46,18 +44,6 @@ public:
     /// The memory of the song `document` shows: made when first asked for, and
     /// emptied once another song took its place.
     [[nodiscard]] static SongMemory& of(ScoreDocument& document);
-    /// Follows an edit, an undo or a redo of the song that moved its tracks as
-    /// `tracks` says (ADR-0400), once the document shows its new state: undone,
-    /// a track removed has its number again. `oldest` is the first state undo
-    /// can return to. A song nothing was kept of is left without a memory.
-    static void follow(ScoreDocument& document, const core::IndexMove& tracks,
-                       std::uint64_t oldest);
-
-    /// The number of the track at `track` for as long as the song is open,
-    /// from 1 and never another track's; 0 past the last one.
-    [[nodiscard]] std::uint64_t trackNumber(std::size_t track) const noexcept;
-    /// Where the track with that number is now; none once it was removed.
-    [[nodiscard]] std::optional<std::size_t> trackNumbered(std::uint64_t number) const noexcept;
 
     /// By the effect's place, its track's by number, and identifier. Shared
     /// with the undo steps that move a setting with them.
@@ -70,25 +56,9 @@ public:
     std::vector<std::uint64_t> recalledSolos; ///< by track number
 
 private:
-    /// The tracks' numbers in one state of the song.
-    struct State {
-        std::uint64_t revision = 0;
-        std::vector<std::uint64_t> tracks;
-    };
-
     using QObject::QObject;
 
-    void open(const ScoreDocument& document);
-    void numberNew(std::size_t from, std::size_t count);
-    void keepState();
-
-    std::uint64_t song_ = 0;     // ScoreDocument::documentNumber() it was kept for
-    std::uint64_t revision_ = 0; // the state of the song `tracks_` is of
-    std::vector<std::uint64_t> tracks_;
-    std::uint64_t lastNumber_ = 0;
-    // The states on both sides of each edit that moved tracks, which undo and
-    // redo return to.
-    std::vector<State> states_;
+    std::uint64_t song_ = 0; // ScoreDocument::documentNumber() it was kept for
 };
 
 } // namespace ghostnote::app

@@ -23,6 +23,7 @@
 #include <ghostnote/core/song_with_rig.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "failure_text.hpp"
 #include "general_midi.hpp"
 #include "included_sound.hpp"
 #include "recording_controller.hpp"
@@ -596,8 +597,8 @@ AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& s
         auditionedNext_ = (auditionedNext_ + 1) % auditioned_.size();
         return heard;
     } catch (const std::exception& error) {
-        dropAudition(
-            tr("The rig cannot be heard on this track: %1").arg(QString::fromUtf8(error.what())));
+        dropAudition(tr("The rig cannot be heard on this track: %1")
+                         .arg(ghostnote::app::failureText(error)));
         return nullptr;
     }
 }

@@ -14,7 +14,7 @@ ListView {
     model: editor.groups.length
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: Scroll {}
     PlainLabel {
         anchors.centerIn: parent
         visible: root.count === 0

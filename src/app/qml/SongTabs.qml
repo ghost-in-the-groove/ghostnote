@@ -28,6 +28,10 @@ Rectangle {
         spacing: 2
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.horizontal: Scroll {
+            implicitHeight: 3
+            padding: 0
+        }
         model: root.songs
         currentIndex: root.songs.currentIndex
         highlightFollowsCurrentItem: false

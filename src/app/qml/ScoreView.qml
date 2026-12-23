@@ -125,7 +125,7 @@ Item {
     /// The drag under way over the score, one at a time: the item that carries
     /// it, from beginDrag() to endDrag(). Its cancel() lets go of it without
     /// changing the song, whatever the pointer does until it is pressed again:
-    /// Escape, another song and another drag that starts all end it there.
+    /// Escape, an undo or a redo, another song and another drag all end it there.
     property Item activeDrag: null
     /// The song it drags, still that one while another takes its place.
     property ScoreDocument dragSong: null
@@ -834,14 +834,17 @@ Item {
         }
     }
 
-    // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
-    // a drag with Escape, and brings the caret into view after what they did.
+    // Every drag over the score: Escape, an undo and a redo let go of it.
+    HeldDrag {
+        held: root.activeDrag !== null
+        history: root.document
+        onEscaped: root.activeDrag?.cancel()
+        onStepping: root.activeDrag?.cancel()
+    }
+
+    // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view brings the
+    // caret into view after what they did.
     Keys.onPressed: event => {
-        if (activeDrag && event.key === Qt.Key_Escape) {
-            activeDrag.cancel();
-            event.accepted = true;
-            return;
-        }
         if (event.key === Qt.Key_Escape)
             noteHandles.release();
         if (root.notesByClick && event.key === Qt.Key_Escape) {
@@ -1786,7 +1789,7 @@ Item {
                                         preventStealing: true
                                         cursorShape: dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                         onPressed: mouse => {
-                                            root.forceActiveFocus(); // Escape's
+                                            root.forceActiveFocus();
                                             delta = Qt.point(0, 0);
                                             start = mapToItem(paper, mouse.x, mouse.y);
                                             root.beginDrag(handle);

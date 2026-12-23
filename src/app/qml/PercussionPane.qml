@@ -51,6 +51,10 @@ Item {
             clip: true
             contentWidth: toolbar.width
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.horizontal: Scroll {
+                implicitHeight: 3
+                padding: 0
+            }
 
             Row {
                 id: toolbar

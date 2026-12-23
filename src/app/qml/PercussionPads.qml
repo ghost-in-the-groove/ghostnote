@@ -17,7 +17,7 @@ GridView {
         const used = editor.strokes.filter(row => row.used);
         return used.length ? used : editor.strokes.filter(row => defaults.includes(row.code));
     }
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: Scroll {}
     delegate: Item {
         id: pad
         required property var modelData

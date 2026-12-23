@@ -19,6 +19,7 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlComponent>
@@ -41,6 +42,14 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+// What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers modifiers, const QString& text,
+                                    bool autorepeat, ushort count);
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k,
+                                               Qt::KeyboardModifiers mods, const QString& text,
+                                               bool autorep, ushort count);
 
 namespace {
 
@@ -545,7 +554,18 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
         CHECK(editSpy.count == 0);
         CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
 
-        sendKey(rig.window, Qt::Key_Escape);
+        // As a key typed, the window's shortcuts first: what gives a drag up
+        // is one of them.
+        rig.window.requestActivate();
+        REQUIRE(settle([&] { return QGuiApplication::focusWindow() == &rig.window; }));
+        if (!qt_sendShortcutOverrideEvent(&rig.window, 0, Qt::Key_Escape, Qt::NoModifier, {}, false,
+                                          1)) {
+            qt_handleKeyEvent(&rig.window, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, {},
+                              false, 1);
+        }
+        qt_handleKeyEvent(&rig.window, QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier, {},
+                          false, 1);
+        QCoreApplication::processEvents();
         QMouseEvent release(QEvent::MouseButtonRelease, dragEnd, dragEnd, QPointF(), Qt::LeftButton,
                             Qt::NoButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&rig.window, &release);

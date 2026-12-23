@@ -434,6 +434,9 @@ Item {
                                                          section.modelData.parameters.length))
                             columnSpacing: 6
                             rowSpacing: 8
+                            // A name on two lines keeps its dial and value in
+                            // line with its neighbours'.
+                            verticalItemAlignment: root.inspector ? Grid.AlignBottom : Grid.AlignTop
 
                             Repeater {
                                 model: section.modelData.parameters
@@ -481,6 +484,8 @@ Item {
                                                 anchors.centerIn: parent
                                                 width: Math.min(implicitWidth, parent.width)
                                                 text: control.modelData.name
+                                                wraps: root.inspector
+                                                fontSize: root.inspector ? Theme.fontCaption : Theme.fontBody
                                                 on: parent.on
                                                 onClicked: root.editor.commit(control.modelData.place,
                                                                               on ? 0 : 1)

@@ -13182,10 +13182,6 @@
         <translation>No se pudieron cargar algunos archivos de plantillas personales:</translation>
     </message>
     <message>
-        <source>%1 (%2): %3</source>
-        <translation>%1 (%2): %3</translation>
-    </message>
-    <message>
         <source>Personal</source>
         <translation>Personal</translation>
     </message>
@@ -13280,6 +13276,10 @@
     <message>
         <source>Open song: %1</source>
         <translation>Canción abierta: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
     <message numerus="yes">
         <source>%n track(s)</source>

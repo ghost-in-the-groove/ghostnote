@@ -13,7 +13,7 @@ ListView {
     clip: true
     reuseItems: true
     spacing: Theme.scaled(15)
-    ScrollBar.vertical: ScrollBar {
+    ScrollBar.vertical: Scroll {
         id: scroll
         objectName: "chatScroll"
         onPressedChanged: if (!pressed) thread.following = thread.atYEnd

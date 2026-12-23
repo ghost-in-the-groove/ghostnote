@@ -79,10 +79,7 @@ Popup {
             clip: true
             model: root.entries
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            FocusFollower {
-                view: list
-            }
+            ScrollBar.vertical: Scroll {}
             delegate: AbstractButton {
                 id: option
                 required property int index

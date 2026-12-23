@@ -519,12 +519,15 @@ public:
             xml.text("instrument-name", name);
             xml.close("score-instrument");
         };
-        const auto midi = [&](int number, int channel, int program, std::optional<int> key) {
+        const auto midi = [&](int number, int channel, std::optional<int> program,
+                              std::optional<int> key) {
             xml.start("midi-instrument");
             xml.attribute("id", std::format("{}-I{}", id_, number));
             xml.endOpen();
             xml.number("midi-channel", channel);
-            xml.number("midi-program", program + 1);
+            if (program) {
+                xml.number("midi-program", *program + 1);
+            }
             if (key) {
                 xml.number("midi-unpitched", *key + 1);
             }
@@ -539,7 +542,6 @@ public:
             }
             xml.close("midi-instrument");
         };
-        const int program = core::clampMidi(track_.instrument().midiProgram);
         if (percussion_ && !drumKeys_.empty()) {
             for (const int key : drumKeys_) {
                 instrument(key + 1, drumName(key));
@@ -549,7 +551,7 @@ public:
             }
         } else {
             instrument(1, track_.instrument().name);
-            midi(1, percussion_ ? 10 : channel_, percussion_ ? 0 : program, std::nullopt);
+            midi(1, percussion_ ? 10 : channel_, partProgram(), std::nullopt);
         }
         xml.close("score-part");
     }
@@ -584,7 +586,7 @@ private:
         }
         int offset = instrument.writtenOffset;
         const Clef clef = track_.staff(0).clef();
-        if (clef == Clef::Treble8vb || clef == Clef::Bass8vb) {
+        if (core::hasOctave(clef)) {
             offset -= core::kSemitonesPerOctave; // the octave clef holds that octave (ADR-0008)
         }
         constexpr int kMaxSemitones = 59; // what <octave-change> -4..4 can carry
@@ -651,13 +653,19 @@ private:
             percussionClef = percussionClef || track_.staff(s).clef() == Clef::Percussion;
             fretted = fretted || track_.staff(s).isFretted();
         }
-        if ((percussion_ && !drumKeys_.empty()) || percussionClef) {
-            return InstrumentKind::Percussion;
+        return detail::kindOfPart((percussion_ && !drumKeys_.empty()) || percussionClef,
+                                  fretted && !percussion_, track_.staffCount(), partProgram());
+    }
+
+    /// The MIDI program the part is written with. An instrument that is no
+    /// keyboard and has the first piano's, as one read from a part without a
+    /// program, is written without it: with it, it would come back as a piano.
+    [[nodiscard]] std::optional<int> partProgram() const {
+        const int program = percussion_ ? 0 : core::clampMidi(track_.instrument().midiProgram);
+        if (program == 0 && track_.instrument().kind == InstrumentKind::Pitched) {
+            return std::nullopt;
         }
-        if (fretted && !percussion_) {
-            return InstrumentKind::Fretted;
-        }
-        return track_.staffCount() >= 2 ? InstrumentKind::Keyboard : InstrumentKind::Pitched;
+        return program;
     }
 
     /// The written key that the importer turns back into `concert`.
@@ -994,7 +1002,10 @@ private:
         if (s >= staffCount_) {
             sign("TAB", 5, 0);
         } else {
-            switch (track_.staff(static_cast<std::size_t>(s)).clefAt(m)) {
+            const Staff& staff = track_.staff(static_cast<std::size_t>(s));
+            // The octave its own clef stands for, in every clef (ADR-0087).
+            const int octave = core::hasOctave(staff.clef()) ? -1 : 0;
+            switch (staff.clefAt(m)) {
             case Clef::Treble:
                 sign("G", 2, 0);
                 break;
@@ -1008,10 +1019,10 @@ private:
                 sign("F", 4, -1);
                 break;
             case Clef::Alto:
-                sign("C", 3, 0);
+                sign("C", 3, octave);
                 break;
             case Clef::Tenor:
-                sign("C", 4, 0);
+                sign("C", 4, octave);
                 break;
             case Clef::Percussion:
                 sign("percussion", 0, 0);
@@ -2060,7 +2071,10 @@ private:
             warn("wah marks on hi-hats dropped", place.measure);
             wah = false;
         }
-        const bool technical = tapped || golpe || wah ||
+        // A half-open hat sounds the open one's key: its mark tells them apart.
+        constexpr int kHalfOpenHat = 92;
+        const bool halfOpen = percussion_ && core::drumId(note) == kHalfOpenHat;
+        const bool technical = tapped || golpe || wah || halfOpen ||
                                (firstNote && beatFx.pickStroke != PickStroke::None) ||
                                fx.sticking != core::Sticking::None || fx.legatoFromPrevious ||
                                legatoStart.has_value() || (note.position && !percussion_) ||
@@ -2130,6 +2144,9 @@ private:
                 if (wah) {
                     // "o" and "+" as brass mutes are written (ADR-0429).
                     xml.empty(beatFx.wah == Wah::Open ? "open" : "stopped");
+                }
+                if (halfOpen) {
+                    xml.empty("half-muted");
                 }
                 if (fx.legatoFromPrevious) {
                     const bool pull =

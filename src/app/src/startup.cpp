@@ -1284,8 +1284,8 @@ void Startup::queueChosenKeys() {
     });
 }
 
-// The Tab key goes round the controls the window shows, each once, in the
-// order a person reads them (ADR-0235): the command bar, the song string, the
+// The Tab key goes round the controls the window shows, each once and in
+// sight, in the order a person reads them (ADR-0235): the command bar, the song string, the
 // tool row, the note effects, the score, the song panel and the status bar,
 // then the score again. Shift+Tab goes round the other way. Where the system's
 // Tab reaches only text (macOS, until its keyboard navigation is turned on),
@@ -1354,6 +1354,10 @@ void Startup::queueTabOrder() {
                 }
                 if (inPopup(stop)) {
                     return QStringLiteral("%1 from %2 went into a popup").arg(key, from);
+                }
+                if (const QQuickItem* view = viewHiding(stop); view != nullptr) {
+                    return QStringLiteral("%1 from %2 went out of sight, to %3 in %4")
+                        .arg(key, from, describeControl(stop), describeControl(view));
                 }
                 stops.append(stop);
             }

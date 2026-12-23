@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+
 #include "channel_mix.hpp"
 #include "effect_chain_editor.hpp"
 #include "mix_console.hpp"
 #include "mix_lane_item.hpp"
+#include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QString>
+#include <QStringList>
 #include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <memory>
 
 TEST_CASE("Mix console writes a gesture on the selected track in one step", "[app][effects]") {
     ghostnote::app::testing::SongToEdit song("band.gp");
@@ -154,6 +163,39 @@ TEST_CASE("Mix console transfers and bypasses a chain in single undo steps", "[a
     desk.bypass(0, false);
     CHECK(score.song()->track(0).effects()[0].bypassed);
     CHECK_FALSE(score.song()->track(0).effects()[1].bypassed);
+}
+
+TEST_CASE("Mix console pastes an effect's changes only where the song still reaches",
+          "[app][effects]") {
+    ghostnote::app::testing::SongToEdit song("new");
+    auto& score = song.score;
+    score.setMeasureCount(8);
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&score);
+    REQUIRE(editor.add(QStringLiteral("utility")));
+    const int id = editor.currentId();
+    const auto place = ghostnote::core::ChainPlace::ofTrack(0);
+    auto effects = score.song()->effects(place);
+    for (const std::size_t measure : {std::size_t{1}, std::size_t{6}}) {
+        effects.front().changes.push_back(
+            {.measure = measure, .offset = {}, .parameter = 0, .value = -6.0, .gradual = false});
+    }
+    REQUIRE(score.executeEdit(
+        std::make_unique<ghostnote::core::SetEffects>(place, effects, "Change effect")));
+    ghostnote::app::MixConsole desk;
+    desk.setDocument(&score);
+    desk.copyEffect(0, id);
+    score.setMeasureCount(4);
+    QStringList failures;
+    QObject::connect(&score, &ghostnote::app::ScoreDocument::editFailed,
+                     [&failures](const QString& message) { failures.append(message); });
+
+    REQUIRE(desk.pasteEffect(0));
+    CHECK(failures.isEmpty());
+    const auto pasted = score.song()->effects(place);
+    REQUIRE(pasted.size() == 2);
+    REQUIRE(pasted.back().changes.size() == 1);
+    CHECK(pasted.back().changes.front().measure == 1);
 }
 
 TEST_CASE("Mix console remembers the inserts that were off when it is made again",

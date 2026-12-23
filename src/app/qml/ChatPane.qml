@@ -147,10 +147,7 @@ Rectangle {
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 clip: true
-                ScrollBar.vertical: ScrollBar {}
-                FocusFollower {
-                    view: previous
-                }
+                ScrollBar.vertical: Scroll {}
                 Label {
                     anchors.centerIn: parent
                     visible: !previous.count
@@ -280,7 +277,7 @@ Rectangle {
                     clip: true
                     contentHeight: welcome.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: Scroll {}
                     ChatWelcome {
                         id: welcome
                         anchors.horizontalCenter: parent.horizontalCenter

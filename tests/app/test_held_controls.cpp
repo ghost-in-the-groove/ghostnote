@@ -11,6 +11,7 @@
 #include "rig_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbol_panel.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -52,6 +53,7 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::MeterHub;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::SymbolPanel;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 
@@ -403,4 +405,99 @@ TEST_CASE("held controls: an undo drops the send of the effects strip", "[app][e
     CHECK(score.song()->track(0).sends().reverb == Approx(0.6));
     CHECK(score.canRedo());
     CHECK(settle([&] { return fader->property("value").toDouble() == Approx(0.6); }));
+}
+
+TEST_CASE("held controls: Escape gives the song panel's pan back", "[app][mix]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    MeterHub hub;
+    score.setTrackMix(0, 0.5, 0.25, false, false);
+    const auto edited = score.song()->track(0).mix();
+
+    Stage stage;
+    stage.show("SongPane",
+               {{QStringLiteral("document"), QVariant::fromValue(&score)},
+                {QStringLiteral("meters"), QVariant::fromValue(&hub)},
+                {QStringLiteral("tab"), 1},
+                {QStringLiteral("width"), 320.0},
+                {QStringLiteral("height"), 900.0}},
+               320, 900);
+    QQuickItem* pan = nullptr;
+    REQUIRE(settle([&] {
+        pan = shownItem(stage.root, QStringLiteral("songTrackPan"));
+        return pan != nullptr && pan->width() > 20 && pan->height() > 0;
+    }));
+    const QPointF start = middleOf(pan);
+
+    stage.mouse(QEvent::MouseButtonPress, start);
+    stage.mouse(QEvent::MouseMove, start + QPointF(30, 0));
+    REQUIRE(pan->property("value").toDouble() != Approx(edited.pan));
+    stage.key(Qt::Key_Escape);
+    CHECK(pan->property("value").toDouble() == Approx(edited.pan));
+    stage.mouse(QEvent::MouseMove, start + QPointF(50, 0));
+    stage.mouse(QEvent::MouseButtonRelease, start + QPointF(50, 0));
+    CHECK(score.song()->track(0).mix() == edited);
+}
+
+TEST_CASE("held controls: Escape or an undo drops a point of a bend's curve", "[app][symbols]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    SymbolPanel panel;
+    panel.setDocument(&score);
+    panel.setEditor(&song.editor);
+    score.typeDigit(5);
+    REQUIRE(song.laidOut());
+    const QString bend = QStringLiteral("bend");
+    panel.apply(bend, bend, 200);
+    REQUIRE(song.laidOut());
+    const QVariantList applied = panel.curve(bend);
+    REQUIRE(applied.size() > 1);
+
+    Stage stage;
+    stage.show("CurveEditor",
+               {{QStringLiteral("panel"), QVariant::fromValue(&panel)},
+                {QStringLiteral("symbol"), QVariant::fromValue(panel.symbol(bend))},
+                {QStringLiteral("width"), 300.0}},
+               320, 300);
+    QQuickItem* point = nullptr;
+    REQUIRE(settle([&] {
+        point = shownItem(stage.root, QStringLiteral("curvePoint-1"));
+        return point != nullptr && point->width() > 0;
+    }));
+    const QPointF start = middleOf(point);
+
+    stage.mouse(QEvent::MouseButtonPress, start);
+    stage.mouse(QEvent::MouseMove, start + QPointF(8, 20));
+    stage.mouse(QEvent::MouseMove, start + QPointF(24, 34));
+    stage.key(Qt::Key_Escape);
+    stage.mouse(QEvent::MouseMove, start + QPointF(30, 40));
+    stage.mouse(QEvent::MouseButtonRelease, start + QPointF(30, 40));
+    REQUIRE(song.laidOut());
+    CHECK(panel.curve(bend) == applied);
+
+    // A second step, to be undone under the hand.
+    stage.time += 2000; // no double click of the two presses
+    stage.mouse(QEvent::MouseButtonPress, start);
+    stage.mouse(QEvent::MouseMove, start + QPointF(8, 20));
+    stage.mouse(QEvent::MouseButtonRelease, start + QPointF(24, 34));
+    REQUIRE(song.laidOut());
+    const QVariantList dragged = panel.curve(bend);
+    REQUIRE(dragged != applied);
+    stage.time += 2000;
+    REQUIRE(settle([&] {
+        point = shownItem(stage.root, QStringLiteral("curvePoint-1"));
+        return point != nullptr;
+    }));
+    const QPointF moved = middleOf(point);
+    stage.mouse(QEvent::MouseButtonPress, moved);
+    stage.mouse(QEvent::MouseMove, moved - QPointF(16, 30));
+    score.undo();
+    REQUIRE(song.laidOut());
+    stage.mouse(QEvent::MouseButtonRelease, moved - QPointF(16, 30));
+    REQUIRE(song.laidOut());
+    CHECK(panel.curve(bend) == applied);
+    CHECK(score.canRedo());
+    score.redo();
+    REQUIRE(song.laidOut());
+    CHECK(panel.curve(bend) == dragged);
 }

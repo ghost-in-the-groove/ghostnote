@@ -128,6 +128,11 @@ Item {
         MixerMenu {}
     }
 
+    HeldDrag {
+        held: drag.pressed && !drag.canceledByKey
+        onEscaped: drag.cancelDrag()
+    }
+
     Timer {
         id: clickTimer
 
@@ -174,14 +179,6 @@ Item {
         Keys.onEnterPressed: event => {
             event.accepted = true;
             root.openEntry();
-        }
-        Keys.onEscapePressed: event => {
-            if (drag.pressed) {
-                drag.cancelDrag();
-                event.accepted = true;
-            } else {
-                event.accepted = false;
-            }
         }
         Keys.onPressed: event => {
             if (event.key === Qt.Key_F2) {

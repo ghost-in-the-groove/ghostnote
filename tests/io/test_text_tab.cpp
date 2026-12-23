@@ -251,7 +251,8 @@ TEST_CASE("Text tab: repeats from |* and *| and from x2 after a bar", "[io][text
 
 TEST_CASE("Text tab: a repeat count one space or none after the last bar line is read",
           "[io][texttab]") {
-    for (const char* mark : {" x4", "x4", " (x4)", " 4x", " x4 softly"}) {
+    for (const char* mark : {" x4", "x4", " (x4)", " 4x", " x4 softly", " x 4", "x 4", " (x 4)",
+                             " 4 times", " x 4 softly"}) {
         const ImportResult result = parse(std::string("e|*-0-0-0-0-*|") + mark +
                                           "\n"
                                           "B|*-0-0-0-0-*|\n"

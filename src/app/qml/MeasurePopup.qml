@@ -658,9 +658,6 @@ Sheet {
             clip: contentHeight > height
 
             ScrollBar.vertical: Scroll {}
-            FocusFollower {
-                view: scroller
-            }
 
             ColumnLayout {
                 id: fields

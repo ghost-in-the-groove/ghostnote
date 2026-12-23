@@ -138,7 +138,7 @@ ColumnLayout {
         clip: true
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll {}
         model: {
             const query = search.text.trim().toLowerCase();
             return root.editor.strokes.filter(row => {

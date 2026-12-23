@@ -57,7 +57,6 @@
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
-#include "song_memory.hpp"
 #include "track_icons.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
@@ -109,10 +108,6 @@ struct ScoreLayout {
     /// The voices of the tracks shown that do not fill their measure.
     std::shared_ptr<const std::vector<core::Issue>> measureIssues;
     int track = 0;
-    /// How each track of the song showed, by index (ADR-0418).
-    std::vector<notation::TrackView> views;
-    /// How each track draws rhythm on tablature, by index (SE-21).
-    std::vector<notation::TabRhythm> tabRhythms;
     bool continuous = false; ///< the pages are strips of one endless page
     /// How the symbols were drawn (ADR-0476).
     notation::SymbolDrawings drawings;
@@ -281,14 +276,16 @@ bool hasTablatureTrack(const core::Song& song, std::size_t t) {
     return notation::hasTablature(song, track);
 }
 
-// How each track of `song` shows when it opens (ADR-0418): notation above
+// How track `t` of `song` shows when it opens (ADR-0418): notation above
 // tablature for a track with a tuning, notation for the others.
+notation::TrackView openingView(const core::Song& song, std::size_t t) {
+    return hasTablatureTrack(song, t) ? notation::TrackView::Both : notation::TrackView::Standard;
+}
+
 std::vector<notation::TrackView> openingViews(const core::Song& song) {
     std::vector<notation::TrackView> views(song.trackCount(), notation::TrackView::Standard);
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        if (hasTablatureTrack(song, t)) {
-            views[t] = notation::TrackView::Both;
-        }
+        views[t] = openingView(song, t);
     }
     return views;
 }
@@ -323,8 +320,6 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
     ScoreLayout result;
     result.song = song;
     result.track = track;
-    result.views = views;
-    result.tabRhythms = tabRhythms;
     result.continuous = continuous;
     result.drawings = drawings;
     const notation::EngravingFont* font = musicMetrics();
@@ -722,11 +717,9 @@ ScoreDocument::ScoreDocument(QObject* parent)
         }
     });
     connect(this, &ScoreDocument::songChanged, this, &ScoreDocument::customVelocityChanged);
-    connect(this, &ScoreDocument::caretChanged, this, &ScoreDocument::customVelocityChanged);
-    connect(this, &ScoreDocument::selectionChanged, this, &ScoreDocument::customVelocityChanged);
+    connect(this, &ScoreDocument::editPlaceChanged, this, &ScoreDocument::customVelocityChanged);
     connect(this, &ScoreDocument::songChanged, this, &ScoreDocument::customTimingChanged);
-    connect(this, &ScoreDocument::caretChanged, this, &ScoreDocument::customTimingChanged);
-    connect(this, &ScoreDocument::selectionChanged, this, &ScoreDocument::customTimingChanged);
+    connect(this, &ScoreDocument::editPlaceChanged, this, &ScoreDocument::customTimingChanged);
     // The measures played and their times change far less often than the
     // notes do: whoever draws them hears of it only then.
     connect(this, &ScoreDocument::sequenceChanged, this, [this] {
@@ -946,7 +939,7 @@ void ScoreDocument::setTrack(int track) {
     // the track it is on now are still to come.
     relayout();
     if (session_.caret() != before) {
-        emit caretChanged();
+        caretMoved();
     }
     if (clearedRoll) {
         selectionMoved();
@@ -1014,12 +1007,13 @@ void ScoreDocument::setTrackVisible(int track, bool visible) {
             }
         }
         track_ = kAllTracks;
+        keepHidden();
         tracksOf_.reset();
         clampCaret();
         emit trackChanged();
         emit trackVisibilityChanged();
         if (session_.caret() != before) {
-            emit caretChanged();
+            caretMoved();
         }
         relayout();
         return;
@@ -1038,11 +1032,12 @@ void ScoreDocument::setTrackVisible(int track, bool visible) {
     } else {
         std::erase(hiddenTracks_, idx);
     }
+    keepHidden();
     tracksOf_.reset();
     clampCaret();
     emit trackVisibilityChanged();
     if (session_.caret() != before) {
-        emit caretChanged();
+        caretMoved();
     }
     relayout();
 }
@@ -1057,6 +1052,7 @@ void ScoreDocument::showAllTracks() {
     }
     if (track_ != kAllTracks) {
         hiddenTracks_.clear();
+        keepHidden();
         setTrack(kAllTracks);
         return;
     }
@@ -1064,6 +1060,7 @@ void ScoreDocument::showAllTracks() {
         return;
     }
     hiddenTracks_.clear();
+    keepHidden();
     tracksOf_.reset();
     clampCaret();
     emit trackVisibilityChanged();
@@ -1091,6 +1088,7 @@ std::vector<std::size_t> ScoreDocument::visibleTrackIndices(const core::Song& so
 bool ScoreDocument::followMoves(const core::Changes& changes) {
     const core::IndexMove& tracks = changes.tracks;
     const std::size_t count = states_.song()->trackCount();
+    numbers_.follow(tracks, count, document_->revision(), document_->oldestRevision());
     const auto follow = [&tracks](int track, bool& landed) {
         return track < 0
                    ? track
@@ -1100,57 +1098,8 @@ bool ScoreDocument::followMoves(const core::Changes& changes) {
     bool moved = shown != track_ || tracks.moves();
     track_ = shown;
     lastSingleTrack_ = follow(lastSingleTrack_, lastSingleLanded_);
-    // A hidden track removed is hidden no longer; the others follow, and stay
-    // inside the song after a move not known.
-    std::size_t kept = 0;
-    for (const std::size_t hidden : hiddenTracks_) {
-        const std::optional<std::size_t> now = tracks.follow(hidden);
-        if (now && *now < count) {
-            hiddenTracks_[kept++] = *now;
-        }
-    }
-    moved = moved || kept != hiddenTracks_.size();
-    hiddenTracks_.resize(kept);
-    // Each view follows its track (ADR-0418); a track new to the song shows
-    // as it would in a song just opened, unless an initial view was chosen for it.
-    std::vector<notation::TrackView> views = openingViews(*states_.song());
-    for (std::size_t t = 0; t < trackViews_.size(); ++t) {
-        const std::optional<std::size_t> now = tracks.follow(t);
-        if (now && *now < count) {
-            views[*now] = trackViews_[t];
-        }
-    }
-    if (changes.tracks.kind == core::IndexMove::Kind::Inserted && changes.tracks.count == 1 &&
-        changes.tracks.at < count) {
-        const std::uint64_t rev = document_ ? document_->revision() : 0;
-        if (pendingAddedView_) {
-            views[changes.tracks.at] = *pendingAddedView_;
-            if (rev != 0) {
-                std::erase_if(addedTrackViews_,
-                              [rev](const auto& item) { return item.first == rev; });
-                addedTrackViews_.emplace_back(rev, *pendingAddedView_);
-            }
-            pendingAddedView_.reset();
-        } else if (rev != 0) {
-            const auto found = std::ranges::find(
-                addedTrackViews_, rev, &std::pair<std::uint64_t, notation::TrackView>::first);
-            if (found != addedTrackViews_.end()) {
-                views[changes.tracks.at] = found->second;
-            }
-        }
-    }
-    trackViews_ = std::move(views);
-    std::vector<notation::TabRhythm> tabRhythms = openingTabRhythms(*states_.song());
-    for (std::size_t t = 0; t < trackTabRhythms_.size(); ++t) {
-        const std::optional<std::size_t> now = tracks.follow(t);
-        if (now && *now < count) {
-            tabRhythms[*now] = trackTabRhythms_[t];
-        }
-    }
-    trackTabRhythms_ = std::move(tabRhythms);
-    if (count > 0 && hiddenTracks_.size() >= count) {
-        hiddenTracks_.clear();
-        moved = true;
+    if (tracks.moves()) {
+        showMovedTracks(tracks);
     }
     const int last = std::max(0, static_cast<int>(count) - 1);
     if (track_ > last) {
@@ -1160,6 +1109,76 @@ bool ScoreDocument::followMoves(const core::Changes& changes) {
     lastSingleTrack_ = std::clamp(lastSingleTrack_, 0, last);
 
     return moved;
+}
+
+void ScoreDocument::showMovedTracks(const core::IndexMove& tracks) {
+    const core::Song& song = *states_.song();
+    const std::size_t count = song.trackCount();
+    // A track new to the song shows as in a song just opened, or as chosen when
+    // it was added; after a move not known, as the one in its place did.
+    bool added = false;
+    bool stayed = false;
+    bool stayedHidden = true; // every track that was there before is hidden
+    for (std::size_t t = 0; t < count; ++t) {
+        const auto [entry, fresh] = shown_.try_emplace(numbers_.of(t));
+        TrackShown& shown = entry->second;
+        if (!fresh) {
+            stayed = true;
+            stayedHidden = stayedHidden && shown.hidden;
+            continue;
+        }
+        added = true;
+        if (tracks.kind == core::IndexMove::Kind::Unknown && t < trackViews_.size()) {
+            shown = {.view = trackViews_[t],
+                     .rhythm = trackTabRhythms_[t],
+                     .hidden = std::ranges::binary_search(hiddenTracks_, t)};
+        } else {
+            shown.view = pendingAddedView_ ? *pendingAddedView_ : openingView(song, t);
+        }
+    }
+    pendingAddedView_.reset();
+    // Tracks all hidden are shown for want of another: a new one beside them
+    // leaves them shown.
+    const bool unhide = added && stayed && stayedHidden;
+
+    std::vector<std::size_t> hidden;
+    std::vector<notation::TrackView> views;
+    std::vector<notation::TabRhythm> rhythms;
+    views.reserve(count);
+    rhythms.reserve(count);
+    for (std::size_t t = 0; t < count; ++t) {
+        TrackShown& shown = shownOf(t);
+        shown.hidden = shown.hidden && !unhide;
+        if (shown.hidden) {
+            hidden.push_back(t);
+        }
+        views.push_back(shown.view);
+        rhythms.push_back(shown.rhythm);
+    }
+    if (hidden.size() >= count) {
+        hidden.clear(); // one track at least is shown
+    }
+    hiddenTracks_ = std::move(hidden);
+    trackViews_ = std::move(views);
+    trackTabRhythms_ = std::move(rhythms);
+}
+
+void ScoreDocument::openShown() {
+    const core::Song& song = *states_.song();
+    numbers_.open(song.trackCount(), document_->revision());
+    hiddenTracks_.clear();
+    trackViews_ = openingViews(song);
+    trackTabRhythms_ = openingTabRhythms(song);
+    shown_.clear();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        shownOf(t).view = trackViews_[t];
+    }
+}
+
+void ScoreDocument::keepHidden() {
+    for (std::size_t t = 0; t < states_.song()->trackCount(); ++t) {
+        shownOf(t).hidden = std::ranges::binary_search(hiddenTracks_, t);
+    }
 }
 
 ScoreDocument::View ScoreDocument::view() const {
@@ -1182,6 +1201,9 @@ void ScoreDocument::setView(View view) {
         return;
     }
     std::ranges::fill(trackViews_, each);
+    for (std::size_t t = 0; t < trackViews_.size(); ++t) {
+        shownOf(t).view = each;
+    }
     emit viewChanged();
     relayout();
 }
@@ -1220,6 +1242,7 @@ void ScoreDocument::setTrackView(int track, View view) {
         return;
     }
     shown = notationView(view);
+    shownOf(static_cast<std::size_t>(track)).view = shown;
     emit viewChanged();
     relayout();
 }
@@ -1244,6 +1267,9 @@ void ScoreDocument::setTabRhythm(TabRhythm rhythm) {
         return;
     }
     std::ranges::fill(trackTabRhythms_, each);
+    for (std::size_t t = 0; t < trackTabRhythms_.size(); ++t) {
+        shownOf(t).rhythm = each;
+    }
     emit tabRhythmChanged();
     relayout();
 }
@@ -1282,6 +1308,7 @@ void ScoreDocument::setTrackTabRhythm(int track, TabRhythm rhythm) {
         return;
     }
     chosen = notationTabRhythm(rhythm);
+    shownOf(static_cast<std::size_t>(track)).rhythm = chosen;
     emit tabRhythmChanged();
     relayout();
 }
@@ -1754,6 +1781,11 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
             states_.replace(layout.song, document_->revision());
             ++documentsMade_;
             recordingLocation_.reset();
+            const std::vector<notation::TrackView> viewsBefore = trackViews_;
+            const std::vector<notation::TabRhythm> rhythmsBefore = trackTabRhythms_;
+            openShown();
+            viewMoved = trackViews_ != viewsBefore;
+            tabRhythmMoved = trackTabRhythms_ != rhythmsBefore;
             startSession(static_cast<std::size_t>(std::max(0, layout.track)));
             emit historyChanged();
         }
@@ -1771,7 +1803,6 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
         if (newSong) {
             preview_.reset();
             triedOver_.reset();
-            hiddenTracks_.clear();
             lastSingleTrack_ = std::max(0, layout.track);
             trackLanded_ = lastSingleLanded_ = false;
             tracksOf_.reset();
@@ -1793,14 +1824,6 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
         if (layout.track != track_) {
             track_ = layout.track;
             trackMoved = true;
-        }
-        if (layout.views != trackViews_) {
-            trackViews_ = layout.views;
-            viewMoved = true;
-        }
-        if (layout.tabRhythms != trackTabRhythms_) {
-            trackTabRhythms_ = layout.tabRhythms;
-            tabRhythmMoved = true;
         }
     }
     // The pages shown until now are still held, so no new page has the address
@@ -2456,14 +2479,11 @@ void ScoreDocument::startSong(core::Song song) {
     track_ = 0;
     lastSingleTrack_ = 0;
     trackLanded_ = lastSingleLanded_ = false;
-    hiddenTracks_.clear();
+    openShown();
     tracksOf_.reset();
     startSession(0);
     clampCaret(); // the session hears which track is shown
-    trackViews_ = openingViews(*states_.song());
-    trackTabRhythms_ = openingTabRhythms(*states_.song());
     pendingAddedView_.reset();
-    addedTrackViews_.clear();
     preview_.reset();
     triedOver_.reset();
     emit songReplaced();
@@ -4442,8 +4462,6 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command, EditRun* run
         run->measures = document_->lastChanges().measures;
     }
     readings_.discardHistory(document_->oldestRevision(), parent);
-    const std::uint64_t oldest = document_->oldestRevision();
-    std::erase_if(addedTrackViews_, [oldest](const auto& item) { return item.first < oldest; });
     const bool chosen = hasRollSelection();
     session_.songChanged(document_->song(), document_->lastChanges());
     edited();
@@ -4463,22 +4481,27 @@ void ScoreDocument::edited() {
     // notation leaves the sequence or the pages following the song (ADR-0284).
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
-    SongMemory::follow(*this, changes.tracks, document_->oldestRevision());
-    const std::vector<notation::TrackView> viewsBefore = trackViews_;
-    const std::vector<notation::TabRhythm> rhythmsBefore = trackTabRhythms_;
+    // What each track shows moves only when the tracks do.
+    const bool tracksMoved = changes.tracks.moves();
+    std::vector<notation::TrackView> viewsBefore;
+    std::vector<notation::TabRhythm> rhythmsBefore;
+    if (tracksMoved) {
+        viewsBefore = trackViews_;
+        rhythmsBefore = trackTabRhythms_;
+    }
     if (followMoves(changes)) {
         tracksOf_.reset();
         emit trackChanged();
         emit trackVisibilityChanged();
     }
-    if (trackViews_ != viewsBefore) {
+    if (tracksMoved && trackViews_ != viewsBefore) {
         emit viewChanged();
     }
-    if (trackTabRhythms_ != rhythmsBefore) {
+    if (tracksMoved && trackTabRhythms_ != rhythmsBefore) {
         emit tabRhythmChanged();
     }
     clampCaret();
-    emit caretChanged();
+    caretMoved();
     emit songChanged();
     emit historyChanged();
     syncRecordingState();
@@ -6123,9 +6146,15 @@ QVariantList ScoreDocument::gapMarks(int index) const {
     return marks;
 }
 
+void ScoreDocument::caretMoved() {
+    emit caretChanged();
+    emit editPlaceChanged();
+}
+
 void ScoreDocument::selectionMoved() {
     ++selectionRevision_;
     emit selectionChanged();
+    emit editPlaceChanged();
 }
 
 void ScoreDocument::extendSelection(int measures) {
@@ -7055,6 +7084,9 @@ void ScoreDocument::paste(bool insert) {
             session_.paste(*document_, insert ? core::PasteMode::Insert : core::PasteMode::Replace);
     } catch (const std::out_of_range&) {
         emit editFailed(tr("The song has fewer tracks than were copied."));
+        return;
+    } catch (const core::UnplayableNote& error) {
+        emit editFailed(failureText(error)); // which note fits no string there
         return;
     } catch (const std::invalid_argument&) {
         emit editFailed(tr("Those measures do not fit this track."));

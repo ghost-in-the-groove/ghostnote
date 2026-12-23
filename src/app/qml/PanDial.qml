@@ -254,4 +254,13 @@ Fader {
             root.commit(0);
         }
     }
+
+    // The end of the drag then keeps nothing, and playback hears the song's pan.
+    HeldDrag {
+        held: drag.pressed && !drag.cancelled
+        onEscaped: {
+            drag.cancelled = true;
+            root.preview(drag.origin);
+        }
+    }
 }

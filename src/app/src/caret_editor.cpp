@@ -71,9 +71,8 @@ void CaretEditor::setDocument(ScoreDocument* document) {
     if (document_) {
         // The document says so when the caret moves and when the song under
         // it changes: either way, what is at the caret may be something else.
-        connect(document_, &ScoreDocument::caretChanged, this, &CaretEditor::caretChanged);
         // With notes chosen, what they have is told instead.
-        connect(document_, &ScoreDocument::selectionChanged, this, &CaretEditor::caretChanged);
+        connect(document_, &ScoreDocument::editPlaceChanged, this, &CaretEditor::caretChanged);
     }
     emit documentChanged();
     emit caretChanged();

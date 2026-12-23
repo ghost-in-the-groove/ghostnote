@@ -154,9 +154,6 @@ AppDialog {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Scroll {}
-        FocusFollower {
-            view: viewport
-        }
 
         GridLayout {
             id: form

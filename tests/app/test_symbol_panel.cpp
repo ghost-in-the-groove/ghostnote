@@ -103,6 +103,24 @@ TEST_CASE("symbol panel: the note, what it has and the edits follow the caret") 
     CHECK(bend.amount() == 300);
 }
 
+TEST_CASE("symbol panel: a move of the caret is looked at once") {
+    Panel test;
+    int read = 0;
+    int told = 0;
+    QObject::connect(&test.panel, &SymbolPanel::refreshed, [&read] { ++read; });
+    QObject::connect(&test.song.editor, &CaretEditor::caretChanged, [&told] { ++told; });
+    test.song.score.moveCaret(ScoreDocument::CaretMove::StringUp);
+    CHECK(read == 1);
+    CHECK(told == 1);
+    // Choosing measures moves nothing, and is told as well.
+    test.song.score.selectAll();
+    CHECK(read == 2);
+    CHECK(told == 2);
+    test.song.score.clearSelection();
+    CHECK(read == 3);
+    CHECK(told == 3);
+}
+
 TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
     Panel test;
     ScoreDocument& score = test.song.score;

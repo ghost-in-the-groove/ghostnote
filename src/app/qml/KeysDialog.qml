@@ -188,9 +188,6 @@ AppDialog {
             model: root.rows
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
-            FocusFollower {
-                view: list
-            }
             section.property: "group"
             section.delegate: Label {
                 required property string section

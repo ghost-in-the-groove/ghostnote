@@ -122,8 +122,7 @@ void NoteSymbols::setDocument(ScoreDocument* document) {
     document_ = document;
     if (document_) {
         // Said when the caret moves and when the song under it changes.
-        connect(document_, &ScoreDocument::caretChanged, this, &NoteSymbols::refresh);
-        connect(document_, &ScoreDocument::selectionChanged, this, &NoteSymbols::refresh);
+        connect(document_, &ScoreDocument::editPlaceChanged, this, &NoteSymbols::refresh);
     }
     emit documentChanged();
     refresh();

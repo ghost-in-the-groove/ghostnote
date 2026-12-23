@@ -202,9 +202,6 @@ Popup {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
-            FocusFollower {
-                view: scroller
-            }
             ColumnLayout {
                 id: options
                 width: scroller.width - (scroller.contentHeight > scroller.height + 1 ? 10 : 0)

@@ -28,6 +28,7 @@
 #include <vector>
 
 namespace core = ghostnote::core;
+using ghostnote::io::exportMusicXml;
 using ghostnote::io::importMusicXml;
 using ghostnote::io::importMusicXmlBytes;
 using ghostnote::io::importMusicXmlFile;
@@ -1097,6 +1098,27 @@ TEST_CASE("MusicXML: drum notes use the General MIDI keys of their instruments",
     CHECK(keys(3) == std::vector<int>{38});
 }
 
+TEST_CASE("MusicXML: a part with a piano's sound is a keyboard on one staff too", "[musicxml]") {
+    const auto kindOf = [](std::string_view program) {
+        const std::string text = std::format(
+            R"(<?xml version="1.0"?><score-partwise version="4.0"><part-list>)"
+            R"(<score-part id="P1"><part-name>Melody</part-name>)"
+            R"(<midi-instrument id="P1-I1">{}</midi-instrument></score-part></part-list>)"
+            R"(<part id="P1"><measure number="1"><note><rest/><duration>4</duration>)"
+            R"(<type>whole</type></note></measure></part></score-partwise>)",
+            program);
+        const core::Song read = parse(text).song;
+        // Written and read again, it is the same.
+        CHECK(parse(exportMusicXml(read).data).song.track(0).instrument() ==
+              read.track(0).instrument());
+        return read.track(0).instrument().kind;
+    };
+    CHECK(kindOf("<midi-program>1</midi-program>") == core::InstrumentKind::Keyboard);
+    CHECK(kindOf("<midi-program>74</midi-program>") == core::InstrumentKind::Pitched);
+    // Nothing says what plays it.
+    CHECK(kindOf("") == core::InstrumentKind::Pitched);
+}
+
 TEST_CASE("MusicXML: transposing parts keep sounding pitch, concert key and written offset",
           "[musicxml]") {
     const ImportResult result = load("transposing.musicxml");
@@ -1573,6 +1595,26 @@ TEST_CASE("MusicXML: clef changes keep the staff's octave and its percussion", "
     result = part(octaveTreble, "<clef><sign>F</sign><line>4</line></clef>");
     CHECK(result.song.track(0).staff(0).measure(1).clef == core::Clef::Bass8vb);
     CHECK(hasWarning(result, "clef octave changes dropped", "measure 2"));
+
+    // The same of a C clef, which a tenor clef with an 8 under it is not.
+    result = part(octaveTreble, "<clef><sign>C</sign><line>4</line></clef>");
+    CHECK(result.song.track(0).staff(0).measure(1).clef == core::Clef::Tenor);
+    CHECK(hasWarning(result, "clef octave changes dropped", "measure 2"));
+    result = part("<clef><sign>C</sign><line>4</line>"
+                  "<clef-octave-change>-1</clef-octave-change></clef>",
+                  octaveBass);
+    CHECK(result.warnings.empty());
+    CHECK(result.song.track(0).instrument().writtenOffset == 12);
+    CHECK(result.song.track(0).staff(0).clef() == core::Clef::Tenor);
+    CHECK(result.song.track(0).staff(0).measure(1).clef == core::Clef::Bass);
+
+    // Both staves of a part are written in one octave, the first one's.
+    result = part("<staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef>"
+                  "<clef number=\"2\"><sign>F</sign><line>4</line>"
+                  "<clef-octave-change>-1</clef-octave-change></clef>",
+                  "");
+    CHECK(result.song.track(0).staff(1).clef() == core::Clef::Bass);
+    CHECK(hasWarning(result, "clef octave changes dropped", ""));
 
     // Percussion clefs do not change.
     result =

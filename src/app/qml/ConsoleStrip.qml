@@ -89,7 +89,7 @@ Rectangle {
     function revealInsert(item: Item) {
         Qt.callLater(() => {
             if (item && sideOpen)
-                rack.contentY = Math.max(0, Math.min(item.y, rack.contentHeight - rack.height));
+                rackBar.show(item);
         });
     }
     // Written into the automation while it is armed, kept in the mix otherwise.
@@ -284,7 +284,11 @@ Rectangle {
                 }
             }
         }
-        ScrollBar.vertical: ScrollBar { width: 4 }
+        ScrollBar.vertical: Scroll {
+            id: rackBar
+            implicitWidth: 4
+            padding: 0
+        }
     }
     Grid {
         id: sends

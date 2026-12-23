@@ -330,7 +330,7 @@ ComboBox {
             currentIndex: root.highlightedIndex
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: Scroll {}
+            ScrollBar.vertical: Scroll { follows: false }
         }
 
         background: Rectangle {

@@ -486,6 +486,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/mix_console.cpp
     src/song_memory.hpp
     src/song_memory.cpp
+    src/track_numbers.hpp
+    src/track_numbers.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp

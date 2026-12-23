@@ -22,6 +22,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "symbols_on.hpp"
+#include "track_numbers.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QList>
@@ -587,7 +588,7 @@ TEST_CASE("editing: each track shows as notation, tablature or both of its own (
     score.undo();
     REQUIRE(trackName(editing, 1) == "B");
     CHECK(score.trackView(1) == View::Tablature);
-    CHECK(score.trackView(0) == View::Both); // put back as a track just added shows
+    CHECK(score.trackView(0) == View::Both); // put back as it showed
 
     // A track added shows as a new song's would.
     score.addTrack(QStringLiteral("electric-guitar"));
@@ -600,6 +601,127 @@ TEST_CASE("editing: each track shows as notation, tablature or both of its own (
     }
     CHECK(score.view() == View::Standard);
     CHECK_FALSE(score.mixedViews());
+}
+
+TEST_CASE("editing: a track removed and brought back by undo shows as it did (ADR-0418)") {
+    using View = ScoreDocument::View;
+    using TabRhythm = ScoreDocument::TabRhythm;
+    Editing editing;
+    nameThreeTracks(editing);
+    ScoreDocument& score = editing.score;
+    score.setTrack(ScoreDocument::kAllTracks);
+    score.setTrackView(1, View::Tablature);
+    score.setTrackTabRhythm(1, TabRhythm::TabRhythmHide);
+    score.setTrackVisible(1, false);
+
+    score.removeTrack(1);
+    REQUIRE(trackName(editing, 1) == "C");
+    CHECK(score.trackView(1) == View::Both);
+    CHECK(score.trackVisible(1));
+
+    int views = 0;
+    int rhythms = 0;
+    QObject::connect(&score, &ScoreDocument::viewChanged, [&views] { ++views; });
+    QObject::connect(&score, &ScoreDocument::tabRhythmChanged, [&rhythms] { ++rhythms; });
+    score.undo();
+    REQUIRE(trackName(editing, 1) == "B");
+    CHECK(views == 1);
+    CHECK(rhythms == 1);
+    CHECK(score.trackView(1) == View::Tablature);
+    CHECK(score.trackTabRhythm(1) == TabRhythm::TabRhythmHide);
+    CHECK_FALSE(score.trackVisible(1));
+    CHECK(score.trackVisible(0));
+    CHECK(score.trackVisible(2));
+
+    // Again, after a redo took it away once more.
+    score.redo();
+    CHECK(score.trackVisible(1));
+    score.undo();
+    CHECK(score.trackView(1) == View::Tablature);
+    CHECK_FALSE(score.trackVisible(1));
+}
+
+TEST_CASE("editing: a track has its number again when a step of several edits is undone") {
+    using ghostnote::core::IndexMove;
+    ghostnote::app::TrackNumbers numbers;
+    numbers.open(3, 4);
+    const std::uint64_t second = numbers.of(1);
+    const std::uint64_t third = numbers.of(2);
+    // A chat's reply changes notes (5), removes a track (6) and adds one at the
+    // end (7): one step, from 4 to 7.
+    numbers.follow({}, 3, 5, 0);
+    numbers.follow(IndexMove::removed(1, 1), 2, 6, 0);
+    numbers.follow(IndexMove::inserted(2, 1), 3, 7, 0);
+    CHECK(numbers.of(1) == third);
+    CHECK_FALSE(numbers.at(second).has_value());
+    const std::uint64_t added = numbers.of(2);
+
+    numbers.follow(IndexMove::unknown(), 3, 4, 0);
+    CHECK(numbers.at(second) == 1);
+    CHECK(numbers.at(third) == 2);
+    numbers.follow(IndexMove::unknown(), 3, 7, 0);
+    CHECK(numbers.at(third) == 1);
+    CHECK(numbers.at(added) == 2);
+
+    // Undone and followed by another edit, the states between are gone.
+    numbers.follow(IndexMove::unknown(), 3, 4, 0);
+    numbers.follow({}, 3, 8, 0);
+    numbers.follow(IndexMove::removed(0, 1), 2, 9, 0);
+    CHECK(numbers.at(second) == 0);
+    numbers.follow(IndexMove::inserted(0, 1), 3, 8, 0);
+    CHECK(numbers.at(second) == 1);
+}
+
+TEST_CASE("editing: a track added with a view keeps the one chosen since through undo and redo") {
+    using View = ScoreDocument::View;
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addConfiguredTrack(QStringLiteral("electric-guitar"),
+                             {{QStringLiteral("view"), static_cast<int>(View::Tablature)}});
+    REQUIRE(score.trackView(1) == View::Tablature);
+    score.setTrackView(1, View::Standard);
+
+    score.undo();
+    REQUIRE(score.song()->trackCount() == 1);
+    score.redo();
+    REQUIRE(score.song()->trackCount() == 2);
+    CHECK(score.trackView(1) == View::Standard);
+}
+
+TEST_CASE("editing: a hidden track left alone shows, and hides again when the other is back") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    score.setTrackVisible(0, false);
+
+    score.removeTrack(1);
+    CHECK(score.trackVisible(0)); // the only track of the song
+    score.undo();
+    CHECK_FALSE(score.trackVisible(0));
+    CHECK(score.trackVisible(1));
+
+    // A new track beside it, after it was shown for want of another, leaves it shown.
+    score.redo();
+    score.addTrack(QStringLiteral("electric-guitar"));
+    CHECK(score.trackVisible(0));
+    CHECK(score.trackVisible(1));
+}
+
+TEST_CASE("editing: another song opens its tracks as new ones, whatever the one before hid") {
+    using View = ScoreDocument::View;
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    score.setTrackView(0, View::Tablature);
+    score.setTrackVisible(1, false);
+
+    score.newSong(QStringLiteral("electric-guitar"));
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    CHECK(score.trackView(0) == View::Both);
+    CHECK(score.trackVisible(1));
 }
 
 TEST_CASE("editing: a track without tablature does not make the views differ (ADR-0418)") {
@@ -857,6 +979,21 @@ TEST_CASE("editing: a paste that cannot be says why and leaves the song and the 
     CHECK(editing.failures == QStringList{QStringLiteral("Those measures do not fit this track.")});
     CHECK(editing.score.song() == before);
     CHECK_FALSE(editing.score.hasSelection());
+}
+
+TEST_CASE("editing: a paste with a note no string there can play says which note") {
+    Editing editing;
+    editing.move(Move::StringUp, 6); // the highest string
+    editing.score.typeDigit(1);
+    editing.score.typeDigit(9); // higher than a bass reaches
+    editing.score.copy();
+    editing.score.addTrack(QStringLiteral("electric-bass"));
+
+    editing.score.paste(false);
+    REQUIRE(editing.failures.size() == 1);
+    CHECK(
+        editing.failures.front().startsWith(QStringLiteral("Measure 1: no free string can play")));
+    CHECK(editing.beats(0, 0, 1).empty());
 }
 
 TEST_CASE("editing: transposing moves the notes of the selection, or of the caret's measure") {

@@ -397,7 +397,8 @@ Item {
         anchors.bottomMargin: root.masterHost ? timelineLoader.item?.scrollHeight ?? 0
                                               : root.masterAbove ? 0 : root.masterHeight
         clip: true
-        cacheBuffer: 0
+        // Tab reaches the row past the edge, which has to be made.
+        cacheBuffer: root.rowHeight
         boundsBehavior: Flickable.StopAtBounds
         model: root.document ? root.document.trackList : null
 

@@ -115,7 +115,7 @@ ColumnLayout {
         clip: true
         reuseItems: true
         model: root.matches
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll {}
         delegate: RowLayout {
             id: row
             required property var modelData

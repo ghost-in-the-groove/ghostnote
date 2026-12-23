@@ -728,7 +728,7 @@ Popup {
             // used again rather than be made anew.
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: Scroll {}
+            ScrollBar.vertical: Scroll { follows: false }
 
             delegate: CommandRow {
                 current: index === root.current

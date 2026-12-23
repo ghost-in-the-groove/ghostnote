@@ -1095,6 +1095,34 @@ TEST_CASE("MusicXML export: clef changes come back on their staves", "[musicxml]
     requireSame(expected, roundTrip(song));
 }
 
+TEST_CASE("MusicXML export: a guitar keeps its octave in a C clef", "[musicxml][export][clef]") {
+    // The C clefs have no form with an 8 under it, and their notes are written
+    // an octave up all the same.
+    core::Song song;
+    song.appendMeasures(3);
+    const std::size_t g =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    core::Staff& staff = song.track(g).staff(0);
+    for (std::size_t m = 0; m < 3; ++m) {
+        staff.measure(m).voices[0].beats = {
+            beatOf(core::Duration(core::NoteValue::Whole),
+                   {core::Note{.pitch = core::Pitch::fromMidi(60),
+                               .position = core::FretPosition{.string = 2, .fret = 1}}})};
+    }
+    staff.measure(1).clef = core::Clef::Tenor;
+    const auto exported = exportMusicXml(song);
+    CHECK(exported.warnings.empty());
+    CHECK(exported.data.find("<transpose>") == std::string::npos);
+    requireSame(song, roundTrip(song));
+
+    // From the first measure, no other clef says so.
+    staff.measure(0).clef = core::Clef::Alto;
+    const core::Song back = roundTrip(song);
+    CHECK(back.track(g).instrument().writtenOffset == 12);
+    CHECK(back.track(g).staff(0).clefAt(0) == core::Clef::Alto);
+    CHECK(back.track(g).staff(0).clefAt(2) == core::Clef::Tenor);
+}
+
 TEST_CASE("MusicXML export: tuning changes come back on their measures",
           "[musicxml][export][tuning]") {
     // ADR-0201: a measure that retunes the strings writes the tuning in its

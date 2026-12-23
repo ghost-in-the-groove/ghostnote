@@ -537,9 +537,10 @@ FocusScope {
                 onWidthChanged: Qt.callLater(root.reveal)
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
-                cacheBuffer: 0
+                // Tab reaches the strip past the edge, which has to be made.
+                cacheBuffer: root.pitch
                 reuseItems: true
-                ScrollBar.horizontal: ScrollBar {}
+                ScrollBar.horizontal: Scroll {}
                 delegate: ConsoleStrip {
                     required property int modelData
                     channel: modelData

@@ -885,7 +885,8 @@ Rectangle {
                         width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
-                        tip: qsTr("Choose a rig")
+                        // A long name is cut: the tip says it whole.
+                        tip: Accessible.name
                         Accessible.name: root.rig.hasRig
                                          ? qsTr("Rig %1, choose another").arg(root.rig.rigName)
                                          : qsTr("Choose a rig")
@@ -2086,6 +2087,10 @@ Rectangle {
                 contentWidth: foldedChipRow.width
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
+                ScrollBar.horizontal: Scroll {
+                    implicitHeight: 3
+                    padding: 0
+                }
 
                 Row {
                     id: foldedChipRow
@@ -2146,7 +2151,6 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             ScrollBar.vertical: Scroll {}
-            FocusFollower { view: lanesView }
 
             // Ctrl and the wheel zoom; Shift and the wheel, or a sideways
             // wheel, scroll the time. The wheel alone scrolls the lanes.

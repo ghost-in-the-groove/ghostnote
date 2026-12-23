@@ -287,7 +287,7 @@ FocusScope {
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Rigs")
 
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll {}
 
         Keys.onUpPressed: session.step(-1)
         Keys.onDownPressed: session.step(1)

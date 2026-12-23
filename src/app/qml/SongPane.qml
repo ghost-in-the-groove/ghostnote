@@ -660,17 +660,8 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
 
-                ScrollBar.vertical: Scroll {}
-
-                /// Scrolls so that all of `item` shows.
-                function reveal(item: Item) {
-                    const top = item.mapToItem(trackFlick.contentItem, 0, 0).y;
-                    const bottom = top + item.height + 12;
-                    if (bottom > contentY + height) {
-                        contentY = Math.min(top - 12, bottom - height);
-                    } else if (top < contentY) {
-                        contentY = Math.max(0, top - 12);
-                    }
+                ScrollBar.vertical: Scroll {
+                    id: trackBar
                 }
 
                 ColumnLayout {
@@ -982,7 +973,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: item ? item.implicitHeight : 0
                         active: trackPanel.tuningOpen
-                        onLoaded: Qt.callLater(() => trackFlick.reveal(tuning))
+                        onLoaded: Qt.callLater(() => trackBar.show(tuning))
 
                         sourceComponent: TuningFields {
                             objectName: "tuningFields"

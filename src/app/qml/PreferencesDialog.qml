@@ -590,7 +590,7 @@ AppDialog {
             target.forceActiveFocus(Qt.TabFocusReason);
         // The whole row, not only the control the keyboard went to.
         if (row)
-            Qt.callLater(() => pageFollower.show(row));
+            Qt.callLater(() => pageBar.show(row));
     }
 
     property int appearanceTab: 0
@@ -1194,9 +1194,6 @@ AppDialog {
                 model: prefSearch
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
-                FocusFollower {
-                    view: searchResultsList
-                }
 
                 delegate: Rectangle {
                     id: resultDelegate
@@ -1380,9 +1377,6 @@ AppDialog {
                 currentIndex: root.currentCategory
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
-                FocusFollower {
-                    view: categoryList
-                }
 
                 Keys.onShortcutOverride: event => {
                     if (event.modifiers === Qt.NoModifier
@@ -1502,12 +1496,7 @@ AppDialog {
                 contentWidth: width
                 contentHeight: pageColumn.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll {}
-                FocusFollower {
-                    id: pageFollower
-
-                    view: pageFlickable
-                }
+                ScrollBar.vertical: Scroll { id: pageBar }
 
                 ColumnLayout {
                     id: pageColumn

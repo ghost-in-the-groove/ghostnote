@@ -54,7 +54,7 @@ line; neighbouring bar columns are one bar line (a double bar when there is
 no repeat). `*` or `:` beside one makes it a repeat: after it a start, before
 it an end played twice. "x2", "x4", "(x3)" or "2x" after a bar line, on a
 string line or the line over or under the staff, is how many times the
-repeat closing there plays; with no start written since the repeat before,
+repeat closing there plays, "x 4" and "4 times" too; with no start written since the repeat before,
 it starts at the staff's first measure, or after that repeat, said. Music
 before the first bar line or after the last, when there are dashes or frets,
 is a measure too. Labels of different widths are lined up by where each

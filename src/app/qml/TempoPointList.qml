@@ -72,10 +72,7 @@ ColumnLayout {
         Layout.minimumHeight: Theme.control + 8
         clip: true
         model: visible ? root.map : null
-        ScrollBar.vertical: ScrollBar {}
-        FocusFollower {
-            view: table
-        }
+        ScrollBar.vertical: Scroll {}
         delegate: Rectangle {
             id: row
 

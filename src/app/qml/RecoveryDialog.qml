@@ -101,9 +101,6 @@ AppDialog {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
-            FocusFollower {
-                view: rows
-            }
 
             ColumnLayout {
                 id: list

@@ -333,9 +333,9 @@ FocusScope {
         text: root.compact && (root.held || root.hovered || root.activeFocus) ? root.valueText
                                                                               : (root.parameter.name ?? "")
         elide: Text.ElideRight
-        // Under a compact knob a name takes a second line, and a word too long
-        // even for the smallest size is broken rather than cut.
-        wrapMode: root.compact ? Text.Wrap : Text.NoWrap
+        // In a narrow column a name takes a second line, and a word too long
+        // even for a compact knob's smallest size is broken rather than cut.
+        wrapMode: Text.Wrap
         maximumLineCount: 2
         lineHeight: root.compact ? 0.85 : 1
         font: root.compact ? Theme.figures(root.nameSize) : Theme.figuresCaption

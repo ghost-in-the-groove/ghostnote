@@ -201,10 +201,7 @@ Sheet {
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: width
             contentHeight: choices.implicitHeight
-            ScrollBar.vertical: ScrollBar {}
-            FocusFollower {
-                view: suggestions
-            }
+            ScrollBar.vertical: Scroll {}
 
             Flow {
                 id: choices

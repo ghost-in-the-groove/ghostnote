@@ -17,8 +17,11 @@ AbstractButton {
     /// has little room.
     property int fontSize: Theme.fontBody
     property int sidePadding: 10
+    /// Words wider than the chip take a second line, for a chip held to a
+    /// column.
+    property bool wraps: false
 
-    implicitHeight: 26
+    implicitHeight: wraps && label.implicitWidth > width ? Math.ceil(2.7 * fontSize) + 8 : 26
     implicitWidth: Math.ceil(label.implicitWidth) + 2 * sidePadding
     // Tab reaches it (ADR-0235); a click leaves the keyboard where it was.
     focusPolicy: Qt.TabFocus
@@ -35,6 +38,8 @@ AbstractButton {
         text: root.text
         font.pixelSize: root.fontSize
         elide: Text.ElideRight
+        wrapMode: root.wraps ? Text.Wrap : Text.NoWrap
+        maximumLineCount: 2
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         color: root.onNight ? (root.on ? Theme.night : Theme.pearl)

@@ -207,9 +207,6 @@ AppDialog {
             model: root.pedal.macros
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
-            FocusFollower {
-                view: macroList
-            }
 
             delegate: ColumnLayout {
                 id: macro

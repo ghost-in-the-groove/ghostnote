@@ -550,7 +550,13 @@ TEST_CASE(
               .toBool());
     CHECK(b.browser->setTags(row, QStringLiteral("lead"), QStringLiteral("high")));
     CHECK(text(*b.browser->list(), row, RigBrowserList::StyleRole) == QStringLiteral("lead"));
+    // The rig heard says its new name.
+    b.browser->setCurrent(row);
+    b.browser->hearNow();
+    REQUIRE_FALSE(b.browser->heard().isEmpty());
     CHECK(b.browser->rename(row, QStringLiteral("Renamed")));
+    CHECK(b.browser->heard() == QStringLiteral("Renamed"));
+    b.browser->setCurrent(-1);
     row = static_cast<int>(names(*b.browser->list()).indexOf(QStringLiteral("Renamed")));
     REQUIRE(row >= 0);
     const QString renamed = b.browser->list()->fileAt(row);

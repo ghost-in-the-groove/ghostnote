@@ -514,7 +514,7 @@ private:
     /// the caret is on a track at all.
     [[nodiscard]] std::optional<Shown> shownNow(bool& onTrack);
     /// The number of the track at `track` that lasts while the song is open
-    /// (SongMemory::trackNumber()); 0 for none.
+    /// (ScoreDocument::trackNumbers()); 0 for none.
     [[nodiscard]] std::uint64_t trackNumber(int track) const;
     /// The rig of the track in force at measure `measure`.
     [[nodiscard]] static const core::Rig* inForceAt(const core::Track& held, std::size_t measure);

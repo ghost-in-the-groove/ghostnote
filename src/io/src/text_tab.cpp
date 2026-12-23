@@ -125,10 +125,21 @@ std::optional<std::pair<Letter, std::size_t>> letterAt(std::string_view text, st
     return std::pair(letter, length);
 }
 
-// "x2", "x 4", "2x", "(x3)": how many times a passage is played.
+// A word and the column it starts at.
+struct Token {
+    std::size_t column = 0;
+    std::string_view text{};
+};
+
+// How many times a passage is played, as "x2", "2x", "(x3)", "x 4" and "4 times"
+// say.
 std::optional<int> timesOf(std::string_view token) {
     std::string text = lowercase(token);
-    std::erase_if(text, [](char c) { return c == '(' || c == ')'; });
+    std::erase_if(text, [](char c) { return c == '(' || c == ')' || c == ' '; });
+    if (text.ends_with("times")) {
+        text.resize(text.size() - 4); // "4t", read as "4x"
+        text.back() = 'x';
+    }
     if (text.size() < 2 || text.size() > 4) {
         return std::nullopt;
     }
@@ -145,6 +156,33 @@ std::optional<int> timesOf(std::string_view token) {
     }
     const int times = std::stoi(std::string(digits));
     return times >= 2 && times <= 255 ? std::optional(times) : std::nullopt;
+}
+
+// The words of a line; how many times to play is one of them, "x 4" too.
+std::vector<Token> tokensOf(std::string_view line) {
+    std::vector<Token> tokens;
+    std::size_t i = 0;
+    while (i < line.size()) {
+        if (line[i] == ' ' || line[i] == '\t' || line[i] == '|') {
+            ++i;
+            continue;
+        }
+        const std::size_t start = i;
+        while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '|') {
+            ++i;
+        }
+        if (!tokens.empty() && (isDigit(line[start]) || lowerOf(line[start]) == 't') &&
+            tokens.back().column + tokens.back().text.size() + 1 == start) {
+            const std::size_t before = tokens.back().column;
+            const std::string_view both = line.substr(before, i - before);
+            if (timesOf(both) && !timesOf(tokens.back().text)) {
+                tokens.back().text = both;
+                continue;
+            }
+        }
+        tokens.push_back(Token{start, line.substr(start, i - start)});
+    }
+    return tokens;
 }
 
 // One line of a staff: a string, its label and where its music is.
@@ -164,7 +202,7 @@ bool staffMark(char c) noexcept {
 bool trailingText(std::string_view music, std::size_t bar) {
     const std::string_view after = music.substr(bar + 1);
     const std::string_view text = trimmed(after);
-    if (timesOf(text.substr(0, text.find(' ')))) {
+    if (const auto words = tokensOf(text); !words.empty() && timesOf(words.front().text)) {
         return true;
     }
     const auto isLetter = [](char c) {
@@ -497,29 +535,6 @@ std::optional<core::Duration> rhythmLetter(std::string_view token) {
         return std::nullopt;
     }
     return core::Duration(static_cast<core::NoteValue>(value + 1), static_cast<int>(dots));
-}
-
-// A word and the column it starts at.
-struct Token {
-    std::size_t column = 0;
-    std::string_view text{};
-};
-
-std::vector<Token> tokensOf(std::string_view line) {
-    std::vector<Token> tokens;
-    std::size_t i = 0;
-    while (i < line.size()) {
-        if (line[i] == ' ' || line[i] == '\t' || line[i] == '|') {
-            ++i;
-            continue;
-        }
-        const std::size_t start = i;
-        while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '|') {
-            ++i;
-        }
-        tokens.push_back(Token{start, line.substr(start, i - start)});
-    }
-    return tokens;
 }
 
 bool chordName(std::string_view token) {

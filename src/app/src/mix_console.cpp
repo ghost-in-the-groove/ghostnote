@@ -103,6 +103,13 @@ bool MixConsole::pasteEffect(int channel) {
     const auto id = core::nextEffectId(chain);
     chain.push_back(copied);
     chain.back().id = id;
+    // Changes of measures removed since it was copied, or past the end of one
+    // now shorter, stay behind.
+    const core::Song& song = *document_->editedSong();
+    std::erase_if(chain.back().changes, [&song](const core::EffectChange& change) {
+        return change.measure >= song.measureCount() ||
+               change.offset >= song.measureHeader(change.measure).timeSignature.measureLength();
+    });
     return document_->executeEdit(std::make_unique<core::SetEffects>(
         *place, std::move(chain), std::string(core::edit_names::kAddEffect)));
 }
@@ -189,10 +196,10 @@ void MixConsole::bypass(int channel, bool bypassed) {
         return;
     }
     // A round trip through chain bypass preserves individually muted inserts.
-    auto& song = SongMemory::of(*document_);
-    auto& memory = song.offInserts;
+    auto& memory = SongMemory::of(*document_).offInserts;
     const std::int64_t key =
-        place->track ? static_cast<std::int64_t>(song.trackNumber(*place->track)) : channel;
+        place->track ? static_cast<std::int64_t>(document_->trackNumbers().of(*place->track))
+                     : channel;
     if (bypassed) {
         auto& off = memory[key];
         off.clear();
@@ -252,13 +259,13 @@ bool MixConsole::toggleSolos() {
     std::vector<std::uint64_t> active;
     for (std::size_t i = 0; i < song.trackCount(); ++i) {
         if (song.track(i).mix().solo) {
-            active.push_back(memory.trackNumber(i));
+            active.push_back(document_->trackNumbers().of(i));
         }
     }
     const bool recall = active.empty();
     Edits edits;
     for (const std::uint64_t number : recall ? memory.recalledSolos : active) {
-        const std::optional<std::size_t> track = memory.trackNumbered(number);
+        const std::optional<std::size_t> track = document_->trackNumbers().at(number);
         if (!track) {
             continue; // removed since
         }

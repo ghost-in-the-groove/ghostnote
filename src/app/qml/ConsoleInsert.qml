@@ -191,6 +191,10 @@ Item {
         sourceComponent: Flickable {
             contentWidth: knobs.width
             clip: true
+            ScrollBar.horizontal: Scroll {
+                implicitHeight: 4
+                padding: 0
+            }
             MacroKnobs {
                 id: knobs
                 editor: root.desk.editor

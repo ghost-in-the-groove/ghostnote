@@ -17,6 +17,8 @@ Column {
     /// The chord of the score, and when it sounds while it is dragged.
     readonly property var written: panel.revision >= 0 ? panel.spread(symbol.id) : ({})
     property var drawn: null
+    /// Whether the chord or an end of it is under the hand.
+    readonly property bool held: mouse.held !== ""
     readonly property bool chord: written.notes !== undefined
     readonly property bool active: chord && written.on
     readonly property var notes: chord ? written.notes : []
@@ -114,14 +116,7 @@ Column {
         Accessible.name: qsTr("How long the chord takes")
         Accessible.description: root.says
 
-        // While it is dragged, Escape is the drag's: not the popup's to close.
-        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && mouse.held !== ""
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape && mouse.held !== "") {
-                mouse.letGo();
-                event.accepted = true;
-                return;
-            }
             const longer = event.key === Qt.Key_Right || event.key === Qt.Key_Up;
             if (!longer && event.key !== Qt.Key_Left && event.key !== Qt.Key_Down)
                 return;
@@ -316,6 +311,13 @@ Column {
             function letGo() {
                 held = "";
                 root.drawn = null;
+            }
+
+            HeldDrag {
+                held: root.held
+                history: root.panel.document
+                onEscaped: mouse.letGo()
+                onStepping: mouse.letGo()
             }
         }
     }

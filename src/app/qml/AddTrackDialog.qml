@@ -728,9 +728,6 @@ AppDialog {
                 model: root.sidebarCategories
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
-                FocusFollower {
-                    view: categoryList
-                }
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Up)
@@ -870,9 +867,6 @@ AppDialog {
                     model: root.displayedRows
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: Scroll {}
-                    FocusFollower {
-                        view: resultList
-                    }
 
                     delegate: Item {
                         id: rowDelegate
@@ -1208,9 +1202,6 @@ AppDialog {
                     contentHeight: configColumn.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: Scroll {}
-                    FocusFollower {
-                        view: configView
-                    }
 
                     ColumnLayout {
                         id: configColumn

@@ -327,6 +327,9 @@ private:
     };
     static constexpr std::size_t kMostRecent = 6;
 
+    /// What the places of the notes chosen have, by core::EffectScope, each
+    /// read when first asked for.
+    using ChosenSymbols = std::array<std::optional<std::vector<CaretSymbols>>, 4>;
     /// The song when the caret has a place in it, else null.
     [[nodiscard]] const core::Song* song() const;
     /// Where the panel is: the caret, or with notes chosen elsewhere the first
@@ -344,9 +347,10 @@ private:
     [[nodiscard]] CaretSymbols::Mark sharedMark(Symbol symbol, const CaretSymbols& here) const;
     /// Why `form` of `symbol` can go on none of the places an edit of it goes
     /// to, "" when it can on one; `here` reads notePlace(). The others are only
-    /// looked at when that one cannot have it, and only a few of them.
-    [[nodiscard]] QString refusalFor(Symbol symbol, std::string_view form,
-                                     const CaretSymbols& here) const;
+    /// looked at when that one cannot have it, and only a few of them; `read`
+    /// keeps them for the next form asked about while nothing changes.
+    [[nodiscard]] QString refusalFor(Symbol symbol, std::string_view form, const CaretSymbols& here,
+                                     ChosenSymbols& read) const;
     [[nodiscard]] int amountFor(Symbol symbol) const;
     void refresh();
     void describePlayer(SymbolPlayer player);

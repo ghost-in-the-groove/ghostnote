@@ -613,6 +613,52 @@ TEST_CASE("Layout issues: dots and parentheses clear the noteheads another voice
     CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
 }
 
+TEST_CASE("Layout issues: the note a bend goes to clears the other voice's notes",
+          "[notation][issues]") {
+    // G bent to A, or to G sharp, with a voice under it on that A, on the
+    // notehead a second away that flips, or on dots.
+    const auto song = [](int cents, int other, Duration length) {
+        Beat bent{.duration = Duration(NoteValue::Quarter), .notes = {fretted(2, 8)}};
+        bent.notes[0].effects.bend = ghostnote::core::BendCurve::bend(cents);
+        return oneMeasure({{bent}, {Beat{.duration = length, .notes = {fretted(3, other)}}}});
+    };
+    for (const int cents : {100, 200}) {
+        for (const int other : {10, 12, 14, 15}) {
+            for (const Duration length :
+                 {Duration(NoteValue::Quarter), Duration(NoteValue::Half, 1),
+                  Duration(NoteValue::Whole)}) {
+                CAPTURE(cents, other);
+                const Song written = song(cents, other, length);
+                CHECK(countOf(written, StaffView::Standard, Role::Bend) >= 1);
+                CHECK(overlapsIn(written, StaffView::Standard).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("Layout issues: a breath mark comes after the dots and notes of the other voice",
+          "[notation][issues]") {
+    using ghostnote::core::Breath;
+    // Two notes a step apart over a dotted one, which puts its dot past the
+    // notehead that flips; and voices a step apart, one beside the other.
+    const Duration dotted(NoteValue::Quarter, 1);
+    for (const Breath mark : {Breath::Comma, Breath::Caesura}) {
+        CAPTURE(static_cast<int>(mark));
+        const Beat pair{.duration = dotted, .notes = {fretted(2, 5), fretted(1, 1)}};
+        Beat over{.duration = dotted, .notes = {fretted(1, 3)}};
+        over.effects.breath = mark;
+        CHECK(overlapsIn(oneMeasure({{pair}, {over}}), StaffView::Standard).empty());
+        CHECK(overlapsIn(oneMeasure({{over}, {pair}}), StaffView::Standard).empty());
+
+        const Beat apart{.duration = Duration(NoteValue::Quarter),
+                         .notes = {fretted(2, 0), fretted(1, 0)}};
+        Beat between{.duration = Duration(NoteValue::Quarter), .notes = {fretted(2, 3)}};
+        between.effects.breath = mark;
+        CHECK(overlapsIn(oneMeasure({{between}, {apart}}), StaffView::Standard).empty());
+        CHECK(overlapsIn(oneMeasure({{apart}, {between}}), StaffView::Standard).empty());
+    }
+}
+
 TEST_CASE("Layout issues: a drum's crosses keep off the round noteheads beside them",
           "[notation][issues]") {
     // The high tom is a step from the ride, and the mid tom from the high one.

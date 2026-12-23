@@ -103,7 +103,7 @@ Menu {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
-        ScrollBar.vertical: Scroll {}
+        ScrollBar.vertical: Scroll { follows: false }
     }
 
     enter: Transition {

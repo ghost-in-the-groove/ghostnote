@@ -12,7 +12,7 @@ Fader {
     property string popupObjectName: "trackVolumePopup"
     property string percentObjectName: "trackVolumePercent"
     property string percentAccessibleName: qsTr("Track volume (%)")
-    value: drag.pressed ? drag.shown : stored
+    value: drag.pressed && !drag.cancelled ? drag.shown : stored
 
     stepSize: 0.01
     ToolTip.visible: !entry.visible && (drag.pressed || hovered || visualFocus)
@@ -57,14 +57,16 @@ Fader {
         property real origin
         property real start
         property bool dragged
+        property bool cancelled: false
         onPressed: mouse => {
+            cancelled = false;
             origin = root.stored;
             shown = origin;
             start = mouse.x;
             dragged = false;
         }
         onPositionChanged: mouse => {
-            if (!pressed || (!dragged && Math.abs(mouse.x - start) < 2))
+            if (!pressed || cancelled || (!dragged && Math.abs(mouse.x - start) < 2))
                 return;
             dragged = true;
             const x = (mouse.x - root.handle.width / 2) / Math.max(1, width - root.handle.width);
@@ -72,13 +74,24 @@ Fader {
             root.preview(shown);
         }
         onReleased: {
+            if (cancelled)
+                return;
             if (dragged)
                 root.commit(shown);
             else
                 entry.open();
         }
         onCanceled: {
-            root.preview(origin);
+            if (!cancelled)
+                root.preview(origin);
+        }
+    }
+
+    HeldDrag {
+        held: drag.pressed && !drag.cancelled
+        onEscaped: {
+            drag.cancelled = true;
+            root.preview(drag.origin);
         }
     }
 

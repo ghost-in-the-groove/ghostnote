@@ -1568,11 +1568,12 @@ private:
                 }
                 const Place end = endOfTransition(track, table, nextFor(table.voice));
                 if (end == at) {
-                    warnings_.add(track.name,
-                                  parameter == core::MixParameter::ReverbSend
-                                      ? "gradual send changes written as sudden ones"
-                                      : "gradual volume and pan changes written as sudden ones",
-                                  table.measure);
+                    warnings_.add(
+                        track.name,
+                        parameter == core::MixParameter::ReverbSend
+                            ? LossPhrase{"gradual send changes written as sudden ones"}
+                            : LossPhrase{"gradual volume and pan changes written as sudden ones"},
+                        table.measure);
                     changes.push_back(sudden);
                     continue;
                 }
@@ -1924,7 +1925,7 @@ ImportResult readGuitarProBinary(std::span<const std::uint8_t> bytes, const Impo
     Warnings warnings;
     ImportResult result;
     result.song = BinaryReader(bytes, warnings, budget).read();
-    result.warnings = warnings.lines();
+    result.warnings = warnings.losses();
     return result;
 }
 

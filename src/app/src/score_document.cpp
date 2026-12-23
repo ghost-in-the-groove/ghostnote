@@ -381,9 +381,7 @@ ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, 
         result.source = source;
         result.opened = true;
         result.sequence = std::move(sequence);
-        for (const std::string& warning : opened->warnings) {
-            result.warnings.append(qstring(warning));
-        }
+        result.warnings = lossTexts(opened->warnings);
     } catch (const std::exception& error) {
         result.error = failureText(error);
     }
@@ -2321,9 +2319,7 @@ void ScoreDocument::readAgain(const QVariantMap& chosen) {
                 return reading;
             }
             reading.song = std::make_shared<core::Song>(std::move(read->song));
-            for (const std::string& warning : read->warnings) {
-                reading.warnings.append(qstring(warning));
-            }
+            reading.warnings = lossTexts(read->warnings);
             return reading;
         },
         [this](const TextReading& reading) { readAgainDone(reading); },
@@ -4143,8 +4139,8 @@ void ScoreDocument::exportSong(
         return;
     }
     struct Written {
-        std::vector<std::string> leftOut; // what the format left out
-        QString error;                    // why nothing was written
+        std::vector<core::Loss> leftOut; // what the format left out
+        QString error;                   // why nothing was written
     };
     // The song shown is shared with the worker, not copied (edited() makes a
     // new one for the next edit). io writes the file whole or not at all:
@@ -4179,14 +4175,10 @@ void ScoreDocument::exportFailed(const QString& local, const std::exception_ptr&
     emit exportFinished(QUrl::fromLocalFile(local), false);
 }
 
-void ScoreDocument::reportExport(const QString& local, const std::vector<std::string>& warnings,
+void ScoreDocument::reportExport(const QString& local, const std::vector<core::Loss>& warnings,
                                  const QString& format) {
     const QString name = QFileInfo(local).fileName();
-    QStringList details;
-    details.reserve(static_cast<qsizetype>(warnings.size()));
-    for (const std::string& warning : warnings) {
-        details.append(qstring(warning));
-    }
+    const QStringList details = lossTexts(warnings);
     emit report(details.isEmpty()
                     ? tr("Exported %1.").arg(name)
                     : tr("Exported %1. %2 left out %n thing(s).", "", int(details.size()))

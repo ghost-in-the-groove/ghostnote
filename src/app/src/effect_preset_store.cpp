@@ -101,7 +101,7 @@ void EffectPresetStore::ensureListed() {
                     .preset = {},
                     .problem = file.unreadable
                                    ? failureText(io::FormatError{file.problem, file.kind})
-                                   : textOf(file.problem)};
+                                   : lossTexts(file.warnings).join(QStringLiteral("; "))};
         if (!file.unreadable) {
             entry.preset = std::make_shared<const core::PresetFile>(std::move(file.preset));
         }

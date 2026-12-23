@@ -283,7 +283,7 @@ TEST_CASE("Guitar Pro 6: a drum note naming a kit element sounds that piece's Ge
     const auto imported =
         importGuitarPro(fileSystem({{"score.gpif", drumScore({{0, 0}, {17, 0}, {12, 3}})}}));
     REQUIRE(imported.has_value());
-    CHECK(imported->warnings ==
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
           std::vector<std::string>{
               "Drums: drum notes of unknown kit elements dropped (2 times, first in measure 1)"});
     const core::Beat& beat = imported->song.track(0).staff(0).measure(0).voices[0].beats[0];

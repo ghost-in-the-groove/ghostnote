@@ -10,13 +10,13 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/io/loss.hpp>
 
 #include "key_index.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -32,50 +32,38 @@ class Warnings {
 public:
     static constexpr std::size_t kMaxEntries = 1000;
 
-    /// Where the first instance of a warning happened (0-based index).
-    struct Location {
-        enum class Kind : std::uint8_t { None, Measure, Line, Track };
-
-        Kind kind = Kind::None;
-        std::size_t index = 0;
-
-        [[nodiscard]] static constexpr Location none() noexcept { return {}; }
-        [[nodiscard]] static constexpr Location atMeasure(std::size_t measure) noexcept {
-            return {.kind = Kind::Measure, .index = measure};
-        }
-        [[nodiscard]] static constexpr Location atLine(std::size_t line) noexcept {
-            return {.kind = Kind::Line, .index = line};
-        }
-        [[nodiscard]] static constexpr Location atTrack(std::size_t track) noexcept {
-            return {.kind = Kind::Track, .index = track};
-        }
-    };
+    using Location = core::LossPlace;
 
     /// `who` is a part or track name, empty for the whole score; `location` is
     /// where it first happened.
-    void add(std::string_view who, std::string_view what, Location location) {
-        addEntry(who, what, location, 1);
+    void add(std::string_view who, LossPhrase what, Location location) {
+        addEntry(who, what.text(), {}, location, 1);
     }
 
     /// `who` is a part or track name, empty for the whole score; `measure` is 0-based,
     /// nullopt for problems of the file rather than of a measure.
-    void add(std::string_view who, std::string_view what,
+    void add(std::string_view who, LossPhrase what,
              std::optional<std::size_t> measure = std::nullopt) {
         add(who, what, measure ? Location::atMeasure(*measure) : Location::none());
     }
 
+    /// add() with the values that go in the phrase's `{}`.
+    void addWith(std::string_view who, LossPhrase what, const std::vector<std::string>& args,
+                 Location location = {}) {
+        addEntry(who, what.text(), args, location, 1);
+    }
+
     /// Adds `count` occurrences at `location` in O(1).
-    void addMany(std::string_view who, std::string_view what, Location location,
-                 std::size_t count) {
+    void addMany(std::string_view who, LossPhrase what, Location location, std::size_t count) {
         if (count > 0) {
-            addEntry(who, what, location, count);
+            addEntry(who, what.text(), {}, location, count);
         }
     }
 
     /// Adds `other`'s entries after these (parts are merged in score order), as if
-    /// they had been added here: a line already present counts them instead.
+    /// they had been added here: an entry already present counts them instead.
     void append(const Warnings& other) {
-        for (const Entry& entry : other.entries_) {
+        for (const core::Loss& entry : other.entries_) {
             appendEntry(entry);
         }
         suppressed_ += other.suppressed_;
@@ -89,14 +77,13 @@ public:
         struct Ref {
             std::size_t measure;
             std::size_t part;
-            const Entry* entry;
+            const core::Loss* entry;
         };
         std::vector<Ref> refs;
         for (std::size_t p = 0; p < parts.size(); ++p) {
-            for (const Entry& entry : parts[p].entries_) {
-                const std::size_t measure = entry.location.kind == Location::Kind::Measure
-                                                ? entry.location.index
-                                                : SIZE_MAX;
+            for (const core::Loss& entry : parts[p].entries_) {
+                const std::size_t measure =
+                    entry.first.kind == Location::Kind::Measure ? entry.first.index : SIZE_MAX;
                 refs.push_back(Ref{measure, p, &entry});
             }
         }
@@ -114,69 +101,42 @@ public:
     [[nodiscard]] std::size_t entryCount() const noexcept { return entries_.size(); }
     [[nodiscard]] std::size_t suppressedCount() const noexcept { return suppressed_; }
 
-    /// "Part: feature (measure N)" or "Part: feature (K times, first in measure N)";
-    /// likewise for line/track locations, or without a location: "Part: feature" or
-    /// "Part: feature (K times)".
-    [[nodiscard]] std::vector<std::string> lines() const {
-        std::vector<std::string> result;
+    /// What was added, one entry per (part, feature, values), then how many
+    /// more the cap left out.
+    [[nodiscard]] std::vector<core::Loss> losses() const {
+        std::vector<core::Loss> result;
         result.reserve(entries_.size() + (suppressed_ > 0 ? 1U : 0U));
-        for (const Entry& entry : entries_) {
-            std::string where;
-            switch (entry.location.kind) {
-            case Location::Kind::None:
-                if (entry.count > 1) {
-                    where = std::format(" ({} times)", entry.count);
-                }
-                break;
-            case Location::Kind::Measure:
-                where = entry.count == 1 ? std::format(" (measure {})", entry.location.index + 1)
-                                         : std::format(" ({} times, first in measure {})",
-                                                       entry.count, entry.location.index + 1);
-                break;
-            case Location::Kind::Line:
-                where = entry.count == 1 ? std::format(" (line {})", entry.location.index + 1)
-                                         : std::format(" ({} times, first on line {})", entry.count,
-                                                       entry.location.index + 1);
-                break;
-            case Location::Kind::Track:
-                where = entry.count == 1 ? std::format(" (track {})", entry.location.index + 1)
-                                         : std::format(" ({} times, first in track {})",
-                                                       entry.count, entry.location.index + 1);
-                break;
-            }
-            result.push_back(entry.who.empty()
-                                 ? std::format("{}{}", entry.what, where)
-                                 : std::format("{}: {}{}", entry.who, entry.what, where));
-        }
-        if (suppressed_ > 0) {
-            result.push_back(suppressed_ == 1
-                                 ? std::string("1 more warning dropped")
-                                 : std::format("{} more warnings dropped", suppressed_));
+        result.insert(result.end(), entries_.begin(), entries_.end());
+        if (suppressed_ == 1) {
+            result.push_back(lossOf("1 more warning dropped"));
+        } else if (suppressed_ > 1) {
+            result.push_back(lossOf("{} more warnings dropped", {std::to_string(suppressed_)}));
         }
         return result;
     }
 
 private:
-    struct Entry {
-        std::string who;
-        std::string what;
-        Location location{};
-        std::size_t count = 0;
-    };
-
-    [[nodiscard]] static std::size_t hashKey(std::string_view who, std::string_view what) noexcept {
-        return hashCombine(hashText(who), hashText(what));
+    [[nodiscard]] static std::size_t hashKey(std::string_view who, std::string_view what,
+                                             std::span<const std::string> args) noexcept {
+        std::size_t hash = hashCombine(hashText(who), hashText(what));
+        for (const std::string& arg : args) {
+            hash = hashCombine(hash, hashText(arg));
+        }
+        return hash;
     }
 
-    void appendEntry(const Entry& entry) {
-        addEntry(entry.who, entry.what, entry.location, entry.count);
+    void appendEntry(const core::Loss& entry) {
+        addEntry(entry.who, entry.what, entry.args, entry.first, entry.count);
     }
 
-    void addEntry(std::string_view who, std::string_view what, Location location,
-                  std::size_t count) {
+    void addEntry(std::string_view who, std::string_view what, std::span<const std::string> args,
+                  Location location, std::size_t count) {
         const std::size_t found = index_.find(
-            entries_.size(), [&] { return hashKey(who, what); },
-            [&](std::size_t i) { return entries_[i].who == who && entries_[i].what == what; });
+            entries_.size(), [&] { return hashKey(who, what, args); },
+            [&](std::size_t i) {
+                return entries_[i].who == who && entries_[i].what == what &&
+                       std::ranges::equal(entries_[i].args, args);
+            });
         if (found != KeyIndex::kNotFound) {
             entries_[found].count += count;
             return;
@@ -185,12 +145,17 @@ private:
             suppressed_ += count;
             return;
         }
-        entries_.push_back(Entry{std::string(who), std::string(what), location, count});
-        index_.record(entries_.size(),
-                      [&](std::size_t i) { return hashKey(entries_[i].who, entries_[i].what); });
+        entries_.push_back(core::Loss{.who = std::string(who),
+                                      .what = what,
+                                      .args = {args.begin(), args.end()},
+                                      .first = location,
+                                      .count = count});
+        index_.record(entries_.size(), [&](std::size_t i) {
+            return hashKey(entries_[i].who, entries_[i].what, entries_[i].args);
+        });
     }
 
-    std::vector<Entry> entries_;
+    std::vector<core::Loss> entries_;
     KeyIndex index_;
     std::size_t suppressed_ = 0;
 };
@@ -289,7 +254,7 @@ inline void reportEffectsDropped(const core::Song& song, Warnings& warnings) {
     for (const core::Bus bus : core::enumValues<core::Bus>()) {
         const std::vector<core::Effect>& chain = song.effects(core::ChainPlace::ofBus(bus));
         if (std::ranges::any_of(chain, core::changesSound)) {
-            warnings.add({}, std::format("{} effects dropped", core::nameOf(bus)));
+            warnings.addWith({}, "{} effects dropped", {std::string(core::nameOf(bus))});
         }
     }
 }

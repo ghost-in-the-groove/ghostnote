@@ -125,6 +125,10 @@ writes songs.
 
 ### Command line
 
+- `move-voice` onto a voice that has notes fails with `refused: voice-taken`, in `edit`,
+  in the tool server and in the chat, instead of answering that all went well.
+- `render --issues` also finds rests, dots, signatures, repeats, endings, tempos,
+  sections, names and numbers drawn over something else, as the status bar does.
 - new refuses --measures, --time, --key and --tempo with --template instead of ignoring
   them.
 - render, render-audio, render-tone, rig-save and preset-save no longer replace a file
@@ -162,6 +166,9 @@ writes songs.
 
 ### Files
 
+- The Spanish window says in Spanish what an import or an export lost.
+- A MIDI file with a channel for each string keeps the changes of volume, pan, reverb
+  and sound made before a string first sounds, instead of starting the song with them.
 - The question before removing or replacing a template shows its buttons whole.
 - Exporting a wah mark on a hi-hat to MusicXML no longer opens or closes the hi-hat; the
   mark is dropped and said so.
@@ -274,6 +281,13 @@ writes songs.
 
 ### Notation
 
+- A line's measure number goes over a palm mute, a jump or any other mark that starts
+  where it does.
+- The parentheses of a ghost note go outside the note beside it, and a drum's crosses no
+  longer run into the round noteheads next to them.
+- Notes of two voices whose stems point the same way (the first and the third, or the
+  second and the fourth) stand beside one another instead of one over the other, and the
+  accidentals of three voices keep apart.
 - With several notes chosen, the symbols panel offers every symbol that one of them can
   have.
 - A section's name wider than a short system is no longer cut while the page holds it.
@@ -607,6 +621,10 @@ writes songs.
 
 ### Editing
 
+- Moving a voice onto one whose rests carry chord names, texts, lyrics or other marks is
+  refused, as onto one with notes, instead of losing them.
+- A rest put inside a held note has the rest of the note struck after it, where it was
+  left tied to nothing.
 - Moving a voice onto one that has notes of its own in the measure is refused, with what
   to do instead, and no longer erases them.
 - Durations, dots, tuplets and deleting a beat now change every note chosen, not only

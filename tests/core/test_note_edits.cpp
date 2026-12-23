@@ -350,6 +350,13 @@ TEST_CASE("Note edits: a note is struck when the one it was tied to goes", "[cor
     doc.undo();
     CHECK(deleteNote(doc.song(), Caret{.beat = 2}, 1).refused == Refusal::NothingAtCaret);
 
+    // A rest put inside it: struck after the rest, as loud, and held on.
+    run(doc, insertRest(doc.song(), Caret{.beat = 2}, kQuarter));
+    CHECK(noteOf(doc.song(), 0, 3, 0).effects == NoteEffects{.dynamic = Dynamic::FF});
+    CHECK(noteOf(doc.song(), 1, 0, 0).effects.tiedFromPrevious);
+    doc.undo();
+    CHECK(doc.song() == song);
+
     // A beat gone: the note after it, held from before the beat, still is.
     Song close = withPreset("piano", 1);
     const Note c4 = pitched(Step::C, 4);

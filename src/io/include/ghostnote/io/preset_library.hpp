@@ -53,6 +53,8 @@ struct FolderPreset {
     /// Why it could not be read, or what was left out of it; empty when
     /// nothing was.
     std::string problem{};
+    /// What was left out of a readable one, as facts.
+    std::vector<Loss> warnings{};
     /// It could not be read at all.
     bool unreadable = false;
     /// What kind of problem keeps an unreadable one from being read.

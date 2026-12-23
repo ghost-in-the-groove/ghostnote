@@ -162,13 +162,11 @@ QVariantMap viewHintsToMap(const core::TemplateViewHints& hints) {
     return map;
 }
 
-// Each sound `missing` said once in the interface's language, in place of the
-// line core leaves for it.
-void wordMissingSounds(QStringList& warnings, const std::vector<std::string>& missing) {
+// Each sound `missing` said once, among the lines core may already have for it.
+void addMissingSounds(QStringList& warnings, const std::vector<std::string>& missing) {
     for (const std::string& sound : missing) {
-        const QString name = QString::fromStdString(sound);
-        warnings.removeAll(QStringLiteral("Missing optional sound: %1").arg(name));
-        const QString line = SongTemplateChooser::tr("Missing optional sound: %1").arg(name);
+        const QString line =
+            lossText(core::Loss{.what = core::kMissingSoundPhrase, .args = {sound}});
         if (!warnings.contains(line)) {
             warnings.append(line);
         }
@@ -176,7 +174,7 @@ void wordMissingSounds(QStringList& warnings, const std::vector<std::string>& mi
 }
 
 QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
-                         const std::vector<std::string>& warnings = {}) {
+                         const std::vector<core::Loss>& warnings = {}) {
     QStringList tracks = toQStringList(summary.trackNames);
 
     QVariantList sections;
@@ -190,8 +188,8 @@ QVariantMap summaryToMap(const core::BuiltInTemplateSummary& summary,
     }
 
     QStringList missingSounds = toQStringList(summary.missingSounds);
-    QStringList warningList = toQStringList(warnings);
-    wordMissingSounds(warningList, summary.missingSounds);
+    QStringList warningList = lossTexts(warnings);
+    addMissingSounds(warningList, summary.missingSounds);
 
     QVariantMap map;
     map.insert(QStringLiteral("id"), QString::fromStdString(summary.id));
@@ -537,8 +535,8 @@ QVariantMap SongTemplateChooser::instantiateSummary(const QString& templateId) {
     QStringList warnings;
     if (const std::optional<core::PersonalTemplateEntry> personal =
             library_.findPersonalById(utf8Id)) {
-        warnings = toQStringList(personal->warnings);
-        wordMissingSounds(warnings, personal->tmpl.missingSounds);
+        warnings = lossTexts(personal->warnings);
+        addMissingSounds(warnings, personal->tmpl.missingSounds);
     }
 
     setFeedback({}, {}, warnings);
@@ -752,7 +750,7 @@ bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
 
     library_ = std::move(candidate);
     const QString savedId = QString::fromStdString(tmpl.id);
-    setFeedback({}, message, toQStringList(result.entry->warnings), {}, savedId);
+    setFeedback({}, message, lossTexts(result.entry->warnings), {}, savedId);
     emit templatesChanged();
     emit selectionChanged();
     return true;

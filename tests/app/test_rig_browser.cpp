@@ -623,15 +623,14 @@ TEST_CASE(
     CHECK(b.editor.notice().isEmpty());
 
     using ghostnote::app::RigBrowser;
-    CHECK(RigBrowser::translated(QStringLiteral("cannot open x.ghostrig: nope")) ==
+    using Problem = ghostnote::io::RigLibraryProblem;
+    CHECK(RigBrowser::translated(Problem::Open) ==
           QCoreApplication::translate("ghostnote::app::RigBrowser",
                                       "Could not open the rig's file."));
-    CHECK(RigBrowser::translated(QStringLiteral("the index is not JSON"))
-              .contains(QStringLiteral("damaged")));
-    CHECK(RigBrowser::translated(QStringLiteral("something else entirely")) ==
+    CHECK(RigBrowser::translated(Problem::DamagedIndex).contains(QStringLiteral("damaged")));
+    CHECK(RigBrowser::translated(Problem::Other) ==
           QCoreApplication::translate("ghostnote::app::RigBrowser",
                                       "Something went wrong with your rigs."));
-    CHECK(RigBrowser::translated({}).isEmpty());
 }
 
 TEST_CASE("rig browser: Listen says why a track cannot be listened to", "[app][rig]") {

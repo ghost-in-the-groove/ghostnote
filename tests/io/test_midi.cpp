@@ -474,7 +474,7 @@ TEST_CASE("MIDI export picks a division that keeps every tuplet exact", "[io][mi
     beats.push_back(noteBeat(Duration(NoteValue::Quarter, 0, Tuplet(13, 8)), 64));
     const auto rounded = exportMidi(song);
     CHECK(division(rounded.data) == 960);
-    CHECK(rounded.warnings ==
+    CHECK(ghostnote::core::toStrings(rounded.warnings) ==
           std::vector<std::string>{"times rounded to 960 ticks per quarter note"});
 }
 
@@ -593,7 +593,7 @@ TEST_CASE("MIDI export lists what MIDI cannot hold", "[io][midi]") {
         "Banjo", Instrument{.name = "Banjo", .kind = InstrumentKind::Fretted, .midiProgram = 105},
         {Staff{}}));
     const auto result = exportMidi(song);
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "song info other than the title and copyright dropped",
               "tempos in beat units other than the quarter note written in quarter notes "
@@ -614,7 +614,7 @@ TEST_CASE("MIDI export reports a tempo change at the very start", "[io][midi]") 
     song.measureHeader(0).tempoChanges.push_back(
         TempoChange{.offset = Fraction(0), .tempo = Tempo(70)});
     const auto result = exportMidi(song);
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "a tempo change at the start replaces the start tempo (measure 1)"});
     const auto imported = importMidi(bytesOf(result.data));
@@ -728,7 +728,8 @@ TEST_CASE("MIDI export writes repeats and jumps as they are played", "[io][midi]
     staff.measure(3).voices[0].beats = {noteBeat(Duration(NoteValue::Half, 1), 65)};
 
     const auto result = exportMidi(song);
-    CHECK(result.warnings == std::vector<std::string>{"repeats and jumps written as played"});
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
+          std::vector<std::string>{"repeats and jumps written as played"});
     const auto imported = importMidi(bytesOf(result.data));
     REQUIRE(imported.has_value());
     const Song& played = imported->song;
@@ -767,7 +768,8 @@ TEST_CASE("MIDI export keeps the timing of a gradual tempo change over a repeat"
     song.measureHeader(1).repeatStart = true;
     song.measureHeader(2).repeatTimes = 2;
     const auto result = exportMidi(song);
-    CHECK(result.warnings == std::vector<std::string>{"repeats and jumps written as played"});
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
+          std::vector<std::string>{"repeats and jumps written as played"});
     const auto imported = importMidi(bytesOf(result.data));
     REQUIRE(imported.has_value());
     const Song& played = imported->song;
@@ -967,7 +969,7 @@ TEST_CASE("MIDI import clamps a tempo out of range and says so, as every format 
     REQUIRE(imported->song.measureCount() == 2);
     CHECK(imported->song.measureHeader(1).tempoChanges ==
           std::vector{TempoChange{.tempo = Tempo(Tempo::kMaxBpm)}});
-    CHECK(std::ranges::count(imported->warnings,
+    CHECK(std::ranges::count(ghostnote::core::toStrings(imported->warnings),
                              "tempos outside 10-999 bpm clamped (2 times, first in measure 1)") ==
           1);
 }
@@ -1687,7 +1689,7 @@ TEST_CASE("MIDI export writes strings on one channel when MIDI's channels run ou
     song.track(3).staff(0).measure(0).voices[0].beats = {noteBeat(Duration(NoteValue::Whole), 60)};
 
     const ExportResult result = exportMidi(song, kStringChannels);
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{
               "Guitar 3: strings share one channel: MIDI's channels are all taken",
               "Guitar 3: fret positions dropped (measure 1)"});
@@ -1781,13 +1783,42 @@ TEST_CASE("MIDI export writes sound changes as program changes, and reads them b
     // One at the very start is read back as the instrument's.
     song.setMixChanges(0, {{.parameter = MixParameter::Program, .value = 4}});
     const auto atStart = exportMidi(song);
-    CHECK(atStart.warnings ==
+    CHECK(ghostnote::core::toStrings(atStart.warnings) ==
           std::vector<std::string>{
               "Piano: a sound change at the start replaces the track's sound (measure 1)"});
     const auto back = importMidi(bytesOf(atStart.data));
     REQUIRE(back.has_value());
     CHECK(back->song.track(0).instrument().midiProgram == 4);
     CHECK(back->song.track(0).mixChanges().empty());
+}
+
+TEST_CASE("MIDI export a channel a string: a change before a string first sounds is read back",
+          "[io][midi]") {
+    // Every string's channel is told of the change, those still silent as if
+    // they started with it: the guitar starts as its first string does.
+    using ghostnote::core::MixChange;
+    using ghostnote::core::MixParameter;
+    Song song;
+    song.appendMeasures(3);
+    const std::size_t b = song.addTrack(presetTrack("electric-bass"));
+    Staff& bass = song.track(b).staff(0);
+    const int program = song.track(b).instrument().midiProgram;
+    for (std::size_t m = 0; m < 3; ++m) {
+        bass.measure(m).voices[0].beats = {Beat{.duration = Duration(NoteValue::Whole),
+                                                .notes = {bass.frettedNote(m == 0 ? 4 : 1, 2)}}};
+    }
+    const std::vector<MixChange> changes{
+        {.measure = 1, .parameter = MixParameter::Program, .value = 38},
+        {.measure = 2, .parameter = MixParameter::Pan, .value = -1.0}};
+    song.setMixChanges(b, changes);
+
+    const auto imported = importMidi(bytesOf(exportMidi(song, kStringChannels).data));
+    REQUIRE(imported.has_value());
+    REQUIRE(imported->song.trackCount() == 1);
+    const Track& back = imported->song.track(0);
+    CHECK(back.instrument().midiProgram == program);
+    CHECK(back.mixChanges() == changes);
+    CHECK(back.staff(0).measure(1).voices[0] == bass.measure(1).voices[0]);
 }
 
 TEST_CASE("MIDI export writes mix changes as controllers, and reads them back", "[io][midi]") {
@@ -1834,8 +1865,8 @@ TEST_CASE("MIDI export writes volume and pan, and reads them back", "[io][midi]"
     song.track(0).setMix(TrackMix{.volume = 1.0, .pan = -1.0});
     song.track(1).setMix(TrackMix{.volume = 0.0, .pan = 1.0, .mute = true});
     const auto exported = exportMidi(song);
-    CHECK(std::ranges::find(exported.warnings, "Electric Bass: mute and solo dropped") !=
-          exported.warnings.end());
+    CHECK(std::ranges::contains(ghostnote::core::toStrings(exported.warnings),
+                                "Electric Bass: mute and solo dropped"));
     const auto imported = importMidi(bytesOf(exported.data));
     REQUIRE(imported.has_value());
     REQUIRE(imported->song.trackCount() == 3);
@@ -1874,7 +1905,7 @@ TEST_CASE("MIDI import lists what the model cannot hold", "[io][midi]") {
     };
     const auto imported = importMidi(bytesOf(smf(1, 480, {events})));
     REQUIRE(imported.has_value());
-    CHECK(imported->warnings ==
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
           std::vector<std::string>{"pitch bends dropped",
                                    "notes without a note-off end with their track",
                                    "Drums: instrument changes dropped (measure 1)"});
@@ -2013,7 +2044,7 @@ TEST_CASE("MIDI import counts a warning of tracks with the same name once", "[io
         INFO("threads " << threads);
         const auto imported = importMidi(data, MidiOptions{.threads = threads});
         REQUIRE(imported.has_value());
-        CHECK(imported->warnings ==
+        CHECK(ghostnote::core::toStrings(imported->warnings) ==
               std::vector<std::string>{
                   "Lead: notes overlapping more than four voices shortened (2 times)"});
     }
@@ -2059,7 +2090,8 @@ TEST_CASE("MIDI import puts lyric events on the notes they start with", "[io][mi
     };
     const auto imported = importMidi(bytesOf(smf(1, 480, {events})));
     REQUIRE(imported.has_value());
-    CHECK(imported->warnings == std::vector<std::string>{"lyrics off the notes dropped"});
+    CHECK(ghostnote::core::toStrings(imported->warnings) ==
+          std::vector<std::string>{"lyrics off the notes dropped"});
     const auto& staff = imported->song.track(0).staff(0);
     CHECK(lyricsOf(staff.measure(0).voices[0]) ==
           std::vector<std::string>{"Twin-", "kle", "lit-", "tle"});
@@ -2107,7 +2139,7 @@ TEST_CASE("MIDI export sings each pass of a repeat with its verse", "[io][midi][
     song.measureHeader(0).repeatTimes = 2;
 
     const auto result = exportMidi(song);
-    CHECK(result.warnings ==
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
           std::vector<std::string>{"repeats and jumps written as played",
                                    "Piano: verses no repeat sings dropped (measure 2)",
                                    "Piano: lyric extenders dropped"});
@@ -2205,7 +2237,7 @@ TEST_CASE("MIDI export names stored system and page breaks as left out", "[io][m
     layouts[3].breakBefore = ghostnote::core::Break::Keep;
     song.setMeasureLayouts(ghostnote::core::LayoutScope::ofTrack(0),
                            ghostnote::core::MeasureLayouts(layouts));
-    const std::vector<std::string> warnings = exportMidi(song).warnings;
+    const std::vector<std::string> warnings = ghostnote::core::toStrings(exportMidi(song).warnings);
     CHECK(std::ranges::count(warnings, std::string("system and page breaks dropped (measure 3)")) ==
           1);
     CHECK(std::ranges::count(warnings, std::string("Electric Guitar: system and page breaks "
@@ -2213,7 +2245,7 @@ TEST_CASE("MIDI export names stored system and page breaks as left out", "[io][m
     // Without them, nothing is said.
     song.setMeasureLayouts(LayoutScope::song(), MeasureLayouts());
     song.setMeasureLayouts(LayoutScope::ofTrack(0), MeasureLayouts());
-    for (const std::string& warning : exportMidi(song).warnings) {
+    for (const std::string& warning : ghostnote::core::toStrings(exportMidi(song).warnings)) {
         CHECK(warning.find("breaks") == std::string::npos);
     }
 }
@@ -2327,8 +2359,8 @@ TEST_CASE("MIDI export and re-import preserve per-note velocity values and offse
 
     // Single-channel export and per-string channel export both emit exact NoteOn velocities.
     const ExportResult plain = exportMidi(song);
-    CHECK(std::ranges::find(plain.warnings, "Electric Guitar: bends dropped (measure 1)") !=
-          plain.warnings.end());
+    CHECK(std::ranges::contains(ghostnote::core::toStrings(plain.warnings),
+                                "Electric Guitar: bends dropped (measure 1)"));
     const std::vector<Message> plainMessages = messagesOf(plain.data);
     std::vector<std::pair<int, int>> pianoVels;
     for (const Message& m : plainMessages) {

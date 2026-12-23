@@ -5,12 +5,15 @@
 // the rest in failure_words.cpp, which the models below it use.
 #pragma once
 
+#include <ghostnote/core/loss.hpp>
 #include <ghostnote/core/personal_library.hpp>
 
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <exception>
+#include <span>
 #include <string_view>
 
 namespace ghostnote::io {
@@ -49,5 +52,11 @@ enum class Attempt : std::uint8_t {
 /// shown only for an entry it found not valid.
 [[nodiscard]] QString failureText(core::PersonalLibraryError error, const QString& name,
                                   std::string_view words);
+
+/// What a file lost, in the interface's language: each phrase and the words of
+/// core that go in it, English for one with no translation. Names of tracks and
+/// files stay as they are.
+[[nodiscard]] QString lossText(const core::Loss& loss);
+[[nodiscard]] QStringList lossTexts(std::span<const core::Loss> losses);
 
 } // namespace ghostnote::app

@@ -151,8 +151,8 @@ std::expected<core::Song, Failure> openSong(const std::string& file) {
         return std::unexpected(
             Failure{.message = std::format("{}: {}", file, opened.error().message)});
     }
-    for (const std::string& warning : opened->warnings) {
-        std::cerr << std::format("warning: {}: {}\n", file, warning);
+    for (const io::Loss& warning : opened->warnings) {
+        std::cerr << std::format("warning: {}: {}\n", file, toString(warning));
     }
     return std::move(opened->song);
 }

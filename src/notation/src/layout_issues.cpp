@@ -40,6 +40,14 @@ constexpr std::array kMarks{Role::Technique, Role::Articulation, Role::Dynamic, 
                             Role::Fingering, Role::PalmMute,     Role::LetRing,   Role::Harmonic,
                             Role::Stroke,    Role::Whammy,       Role::OctaveLine};
 
+// What else is written on the staff and over it, which keeps off those marks,
+// the notes and one another as well.
+constexpr std::array kSigns{Role::Clef,     Role::KeySignature, Role::TimeSignature, Role::Rest,
+                            Role::Dot,      Role::Parenthesis,  Role::Tuplet,        Role::Lyric,
+                            Role::Pedal,    Role::Repeat,       Role::Volta,         Role::Tempo,
+                            Role::Section,  Role::Tuning,       Role::Sound,         Role::Rig,
+                            Role::Snapshot, Role::TrackName,    Role::MeasureNumber};
+
 constexpr Pairs kPairs = [] {
     Pairs pairs;
     for (std::size_t i = 0; i < kMarks.size(); ++i) {
@@ -49,12 +57,26 @@ constexpr Pairs kPairs = [] {
         pairs.add(kMarks[i], Role::Notehead);
         pairs.add(kMarks[i], Role::FretNumber);
     }
+    for (std::size_t i = 0; i < kSigns.size(); ++i) {
+        for (std::size_t j = i; j < kSigns.size(); ++j) {
+            // Two ghost notes of a chord have theirs closer than they are high.
+            if (kSigns[i] != Role::Parenthesis || kSigns[j] != Role::Parenthesis) {
+                pairs.add(kSigns[i], kSigns[j]);
+            }
+        }
+        for (const Role mark : kMarks) {
+            pairs.add(kSigns[i], mark);
+        }
+        pairs.add(kSigns[i], Role::Notehead);
+        pairs.add(kSigns[i], Role::Accidental);
+        pairs.add(kSigns[i], Role::FretNumber);
+    }
     pairs.add(Role::Notehead, Role::Notehead);
     pairs.add(Role::Notehead, Role::Accidental);
     pairs.add(Role::Accidental, Role::Accidental);
     pairs.add(Role::FretNumber, Role::FretNumber);
-    pairs.add(Role::Lyric, Role::Lyric);
-    pairs.add(Role::Lyric, Role::Dynamic);
+    // Only a system taller than its page reaches the notice at its foot.
+    pairs.add(Role::Credit, Role::Credit);
     return pairs;
 }();
 

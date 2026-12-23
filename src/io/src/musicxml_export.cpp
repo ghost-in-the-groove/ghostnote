@@ -497,10 +497,9 @@ public:
         }
         const InstrumentKind readBack = kindReadBack();
         if (readBack != track_.instrument().kind && song_.measureCount() > 0) {
-            warnings_.add(track_.name(),
-                          std::format("{} instrument read back as {}",
-                                      nameOf(track_.instrument().kind), nameOf(readBack)),
-                          0);
+            warnings_.addWith(
+                track_.name(), "{} instrument read back as {}",
+                {std::string(nameOf(track_.instrument().kind)), std::string(nameOf(readBack))}, 0);
         }
     }
 
@@ -568,7 +567,7 @@ public:
 
 private:
     // Notes of the TAB copy repeat the standard staff: report them once.
-    void warn(std::string_view what, std::size_t measure) {
+    void warn(LossPhrase what, std::size_t measure) {
         if (!tabPass_) {
             warnings_.add(track_.name(), what, measure);
         }
@@ -2563,7 +2562,7 @@ struct Document {
     std::string text;
     std::size_t head = 0;
     std::vector<std::string> parts;
-    std::vector<std::string> warnings;
+    std::vector<Loss> warnings;
 
     /// The document in reading order, without joining it.
     [[nodiscard]] std::vector<std::string_view> pieces() const {
@@ -2678,7 +2677,7 @@ Document writeDocument(const Song& original, const MusicXmlExportOptions& option
     for (const PartWriter& part : parts) {
         scoreWarnings.append(part.warnings());
     }
-    document.warnings = scoreWarnings.lines();
+    document.warnings = scoreWarnings.losses();
     return document;
 }
 
@@ -2701,8 +2700,8 @@ ExportResult exportMusicXml(const Song& song, const MusicXmlExportOptions& optio
     return result;
 }
 
-std::vector<std::string> exportMusicXmlFile(const Song& song, const std::filesystem::path& path,
-                                            const MusicXmlExportOptions& options) {
+std::vector<Loss> exportMusicXmlFile(const Song& song, const std::filesystem::path& path,
+                                     const MusicXmlExportOptions& options) {
     MusicXmlExportOptions chosen = options;
     chosen.compressed = lowercase(files::utf8(path.extension())) == ".mxl";
     if (chosen.compressed) {

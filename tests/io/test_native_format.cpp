@@ -405,7 +405,7 @@ TEST_CASE("A song saved by a newer Ghostnote opens with a warning", "[io][native
     REQUIRE(newer.has_value());
     CHECK(newer->song.info().title == "T");
     REQUIRE(newer->warnings.size() == 1);
-    CHECK(newer->warnings[0] ==
+    CHECK(toString(newer->warnings[0]) ==
           std::format("saved by Ghostnote 99.0.0, newer than this one ({}): what it added is not "
                       "shown, and saving here leaves it out",
                       core::version()));

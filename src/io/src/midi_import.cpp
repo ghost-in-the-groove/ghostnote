@@ -105,7 +105,8 @@ struct Source {
     std::vector<RawNote> notes{};
     std::vector<SungSyllable> lyrics{};   // by start
     std::vector<Pedalling> pedals{};      // by tick
-    std::vector<MixControl> mix{};        // later volume, pan, reverb send and program, by tick
+    std::vector<MixControl> before{};     // volume, pan, reverb send and program before that note
+    std::vector<MixControl> mix{};        // those after it, by tick
     std::optional<core::Tuning> tuning{}; // a guitar's channels, one a string
     int capo = 0;
     std::vector<std::pair<std::int64_t, core::Tuning>> retunings{}; // by tick
@@ -340,6 +341,61 @@ struct Strung {
     int first = 0;
 };
 
+// The last value `controls`, by tick, set `parameter` to up to `tick`.
+std::optional<int> settingAt(const std::vector<MixControl>& controls, core::MixParameter parameter,
+                             std::int64_t tick) {
+    std::optional<int> value;
+    for (const MixControl& control : controls) {
+        if (control.tick > tick) {
+            break;
+        }
+        if (control.parameter == parameter) {
+            value = control.value;
+        }
+    }
+    return value;
+}
+
+// Where the first note of `source` starts, past every tick without notes.
+std::int64_t startOf(const Source& source) {
+    return source.notes.empty() ? std::numeric_limits<std::int64_t>::max()
+                                : source.notes.front().start;
+}
+
+// What the strings of `run` are set to when the first of them sounds. A change
+// made later is sent to all of them, and a string still silent then has it
+// before its own first note (`own`): that counts only when no string was set
+// before.
+std::optional<int> settingOfStrings(const std::vector<Source>& sources,
+                                    std::span<const std::size_t> run, core::MixParameter parameter,
+                                    std::optional<int> Source::* own) {
+    std::int64_t start = std::numeric_limits<std::int64_t>::max();
+    for (const std::size_t s : run) {
+        start = std::min(start, startOf(sources[s]));
+    }
+    for (const std::size_t s : run) {
+        if (const std::optional<int> value = settingAt(sources[s].before, parameter, start)) {
+            return value;
+        }
+    }
+    for (const std::size_t s : run) {
+        if (sources[s].*own) {
+            return sources[s].*own;
+        }
+    }
+    return std::nullopt;
+}
+
+// Whether two channels have different programs once both have sounded.
+bool programsDiffer(const Source& a, const Source& b) {
+    const std::int64_t both = std::max(startOf(a), startOf(b));
+    const auto programOf = [both](const Source& source) {
+        const std::optional<int> later = settingAt(source.mix, core::MixParameter::Program, both);
+        return later ? later : source.program;
+    };
+    return a.program && b.program && programOf(a) != programOf(b);
+}
+
 // Finds the tuning in which every channel's notes lie on its string, the
 // first channel string 1 or a lower one: of those that fit, the one whose
 // strings' lowest notes are played lowest on the neck, the first tried of
@@ -347,12 +403,8 @@ struct Strung {
 // sounding one note at a time.
 std::optional<Strung> strungAs(const std::vector<Source>& sources, std::span<const std::size_t> run,
                                int division) {
-    std::optional<int> program;
-    for (const std::size_t s : run) {
-        if (sources[s].program) {
-            program = sources[s].program;
-        }
-    }
+    const std::optional<int> program =
+        settingOfStrings(sources, run, core::MixParameter::Program, &Source::program);
     if (program && (*program < 24 || *program > 39)) {
         return std::nullopt; // no guitar's or bass's program
     }
@@ -410,7 +462,15 @@ std::optional<Strung> strungAs(const std::vector<Source>& sources, std::span<con
 // there.
 Source joinStrings(std::vector<Source>& sources, std::span<const std::size_t> run,
                    const Strung& strung) {
-    Source joined{.channel = sources[run.front()].channel, .tuning = strung.tuning};
+    const auto setting = [&](core::MixParameter parameter, std::optional<int> Source::* own) {
+        return settingOfStrings(sources, run, parameter, own);
+    };
+    Source joined{.channel = sources[run.front()].channel,
+                  .program = setting(core::MixParameter::Program, &Source::program),
+                  .volume = setting(core::MixParameter::Volume, &Source::volume),
+                  .pan = setting(core::MixParameter::Pan, &Source::pan),
+                  .reverb = setting(core::MixParameter::ReverbSend, &Source::reverb),
+                  .tuning = strung.tuning};
     std::size_t notes = 0;
     for (const std::size_t s : run) {
         notes += sources[s].notes.size();
@@ -422,18 +482,6 @@ Source joinStrings(std::vector<Source>& sources, std::span<const std::size_t> ru
         for (RawNote note : source.notes) {
             note.string = string;
             joined.notes.push_back(note);
-        }
-        if (!joined.program) {
-            joined.program = source.program;
-        }
-        if (!joined.volume) {
-            joined.volume = source.volume;
-        }
-        if (!joined.pan) {
-            joined.pan = source.pan;
-        }
-        if (!joined.reverb) {
-            joined.reverb = source.reverb;
         }
         joined.chorus = joined.chorus || source.chorus;
         std::ranges::move(source.lyrics, std::back_inserter(joined.lyrics));
@@ -485,20 +533,20 @@ void readStrings(std::vector<Source>& sources, std::size_t first,
     // Runs of channels side by side, each with at most one program.
     std::vector<std::span<const std::size_t>> runs;
     std::size_t start = 0;
-    std::optional<int> program;
+    const Source* programmed = nullptr; // the last of the run with a program
     for (std::size_t i = 0; i < pitched.size(); ++i) {
         const Source& source = sources[pitched[i]];
         const bool apart =
             i > start &&
             (source.channel != nextPitchedChannel(sources[pitched[i - 1]].channel) ||
-             (named.empty() && program && source.program && *source.program != *program));
+             (named.empty() && programmed != nullptr && programsDiffer(*programmed, source)));
         if (apart) {
             runs.emplace_back(pitched.data() + start, i - start);
             start = i;
-            program.reset();
+            programmed = nullptr;
         }
         if (source.program) {
-            program = source.program;
+            programmed = &source;
         }
     }
     if (start < pitched.size()) {
@@ -575,12 +623,9 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         // Attacks waiting for their note-off, per channel and key (oldest first).
         std::vector<std::vector<std::pair<std::int64_t, int>>> sounding(16 * 128);
         bool hasChannelEvents = false;
-        // Volume and pan per channel, as set before its first note; they go to
-        // the channel's source, if it gets one.
-        std::array<std::optional<int>, 16> volumeOf{};
-        std::array<std::optional<int>, 16> panOf{};
-        // The reverb send (controller 91) in force per channel, from the start.
-        std::array<std::optional<int>, 16> reverbOf{};
+        // The volume, pan, reverb send and program per channel before its first
+        // note; they go to the channel's source, if it gets one.
+        std::array<std::vector<MixControl>, 16> beforeOf{};
         std::array<bool, 16> chorusOf{};
         std::array<bool, 16> started{};
         // The sustain pedal per channel: where it went down while it is down.
@@ -597,6 +642,12 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                 out.sources.push_back(Source{.channel = channel});
             }
             return out.sources[*index];
+        };
+        // Where a volume, pan, send or program of `channel` goes now: what it
+        // starts with, or its changes once it has sounded.
+        const auto controlled = [&](int channel) -> std::vector<MixControl>& {
+            const auto c = static_cast<std::size_t>(channel);
+            return started[c] ? source(channel).mix : beforeOf[c];
         };
         for (const MidiEvent& event : track.events) {
             if (event.status == detail::kMetaEvent) {
@@ -632,39 +683,24 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
             } else if (kind == detail::kProgramChange) {
                 // The last program before the channel's first note is its
                 // instrument's; later ones change its sound (ADR-0208).
-                Source& s = source(channel);
-                if (!started[static_cast<std::size_t>(channel)]) {
-                    s.program = event.data[0];
-                } else {
-                    s.mix.push_back({.tick = event.tick,
-                                     .parameter = core::MixParameter::Program,
-                                     .value = event.data[0]});
-                }
+                (void)source(channel);
+                controlled(channel).push_back({.tick = event.tick,
+                                               .parameter = core::MixParameter::Program,
+                                               .value = event.data[0]});
             } else if (kind == detail::kController && (event.data[0] == 7 || event.data[0] == 10)) {
-                auto& setting =
-                    (event.data[0] == 7 ? volumeOf : panOf)[static_cast<std::size_t>(channel)];
-                if (!started[static_cast<std::size_t>(channel)]) {
-                    setting = event.data[1];
-                } else {
-                    source(channel).mix.push_back({.tick = event.tick,
-                                                   .parameter = event.data[0] == 7
-                                                                    ? core::MixParameter::Volume
-                                                                    : core::MixParameter::Pan,
-                                                   .value = event.data[1]});
-                }
+                controlled(channel).push_back({.tick = event.tick,
+                                               .parameter = event.data[0] == 7
+                                                                ? core::MixParameter::Volume
+                                                                : core::MixParameter::Pan,
+                                               .value = event.data[1]});
             } else if (kind == detail::kController && event.data[0] == 91) {
                 // The reverb send. Before the channel's first note it is the
                 // track's send; set later it is a change of the send during
                 // the song, which core settles as it does a volume's
                 // (ADR-0347, ADR-0456).
-                const auto c = static_cast<std::size_t>(channel);
-                if (!started[c]) {
-                    reverbOf[c] = event.data[1];
-                } else {
-                    source(channel).mix.push_back({.tick = event.tick,
-                                                   .parameter = core::MixParameter::ReverbSend,
-                                                   .value = event.data[1]});
-                }
+                controlled(channel).push_back({.tick = event.tick,
+                                               .parameter = core::MixParameter::ReverbSend,
+                                               .value = event.data[1]});
             } else if (kind == detail::kController && event.data[0] == 93) {
                 chorusOf[static_cast<std::size_t>(channel)] =
                     chorusOf[static_cast<std::size_t>(channel)] || event.data[1] > 0;
@@ -702,9 +738,14 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         for (std::size_t channel = 0; channel < sourceOf.size(); ++channel) {
             if (sourceOf[channel]) {
                 Source& s = out.sources[*sourceOf[channel]];
-                s.volume = volumeOf[channel];
-                s.pan = panOf[channel];
-                s.reverb = reverbOf[channel];
+                s.before = std::move(beforeOf[channel]);
+                const auto last = [&s](core::MixParameter parameter) {
+                    return settingAt(s.before, parameter, std::numeric_limits<std::int64_t>::max());
+                };
+                s.program = last(core::MixParameter::Program);
+                s.volume = last(core::MixParameter::Volume);
+                s.pan = last(core::MixParameter::Pan);
+                s.reverb = last(core::MixParameter::ReverbSend);
                 s.chorus = chorusOf[channel];
                 if (downOf[channel] && effectiveTrackEnd > *downOf[channel]) { // down to the end
                     pedalsOf[channel].push_back(
@@ -2360,7 +2401,7 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
         }
     }
     detail::addReverbForSends(song);
-    result.warnings = warnings.lines();
+    result.warnings = warnings.losses();
     return result;
 }
 

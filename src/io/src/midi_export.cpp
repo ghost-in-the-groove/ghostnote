@@ -575,7 +575,7 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
             for (const core::Voice& voice : staff.measure(m).voices) {
                 for (const Beat& beat : voice.beats) {
                     const core::BeatEffects& be = beat.effects;
-                    const auto drop = [&](bool present, std::string_view what) {
+                    const auto drop = [&](bool present, LossPhrase what) {
                         if (present) {
                             warnings.add(who, what, m);
                         }
@@ -1589,8 +1589,8 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
         out, channels, edges, [](const StringEdge& edge) { return edge.value + 8192; }, false);
     out.end = std::max(out.end, maxEndTick);
     if (beyond) {
-        warnings.add(song.track(t).name(),
-                     std::format("pitch bends beyond {} semitones cut there", kBendRange));
+        warnings.addWith(song.track(t).name(), "pitch bends beyond {} semitones cut there",
+                         {std::format("{}", kBendRange)});
     }
 }
 
@@ -1883,8 +1883,8 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
         warnings.add("", "hammer-ons and pull-offs struck again: no pitch events given");
     }
     if (!timing.exact) {
-        warnings.add("",
-                     std::format("times rounded to {} ticks per quarter note", timing.division));
+        warnings.addWith("", "times rounded to {} ticks per quarter note",
+                         {std::format("{}", timing.division)});
     }
 
     std::vector<std::string> bodies(trackCount + 1);
@@ -2043,9 +2043,9 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
         // Strings read back as a fretted track, whatever the program.
         if (const core::InstrumentKind back = detail::kindForProgram(program, percussion);
             back != instrument.kind && !strung[t]) {
-            trackWarnings[t].add(track.name(),
-                                 std::format("{} instrument read back as {}",
-                                             kindName(instrument.kind), kindName(back)));
+            trackWarnings[t].addWith(
+                track.name(), "{} instrument read back as {}",
+                {std::string(kindName(instrument.kind)), std::string(kindName(back))});
         }
         const auto byTick = [](const MidiEvent& a, const MidiEvent& b) {
             return a.tick < b.tick;
@@ -2092,9 +2092,8 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
                 true, articulate);
             out.end = std::max(out.end, strings->endTick);
             if (strings->beyond) {
-                trackWarnings[t].add(
-                    track.name(),
-                    std::format("pitch bends beyond {} semitones cut there", kBendRange));
+                trackWarnings[t].addWith(track.name(), "pitch bends beyond {} semitones cut there",
+                                         {std::format("{}", kBendRange)});
             }
         } else if (sounds) {
             addPlayedNotes(
@@ -2151,11 +2150,11 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
             !chain.front().bypassed && chain.front().values == defaults.values &&
             chain.front().changes.empty();
         if (!importedReverb && std::ranges::any_of(chain, core::changesSound)) {
-            warnings.add("", std::format("{} effects dropped", core::nameOf(bus)));
+            warnings.addWith("", "{} effects dropped", {std::string(core::nameOf(bus))});
         }
     }
     return ExportResult{.data = detail::writeSmf(1, timing.division, bodies),
-                        .warnings = warnings.lines()};
+                        .warnings = warnings.losses()};
 }
 
 } // namespace
@@ -2175,27 +2174,27 @@ ExportResult exportMidiAsPlayed(const Song& song, std::span<const core::Performe
     return writeMidi(song, options, &performance, pitch);
 }
 
-std::vector<std::string> exportMidiFile(const Song& song, const std::filesystem::path& path,
-                                        const MidiOptions& options) {
+std::vector<Loss> exportMidiFile(const Song& song, const std::filesystem::path& path,
+                                 const MidiOptions& options) {
     ExportResult result = exportMidi(song, options);
     detail::writeFileAtomically(path, result.data);
     return std::move(result.warnings);
 }
 
-std::vector<std::string> exportMidiAsPlayedFile(const Song& song,
-                                                std::span<const core::PerformedNote> performance,
-                                                const std::filesystem::path& path,
-                                                const MidiOptions& options) {
+std::vector<Loss> exportMidiAsPlayedFile(const Song& song,
+                                         std::span<const core::PerformedNote> performance,
+                                         const std::filesystem::path& path,
+                                         const MidiOptions& options) {
     ExportResult result = exportMidiAsPlayed(song, performance, options);
     detail::writeFileAtomically(path, result.data);
     return std::move(result.warnings);
 }
 
-std::vector<std::string> exportMidiAsPlayedFile(const Song& song,
-                                                std::span<const core::PerformedNote> performance,
-                                                std::span<const core::PerformedPitch> pitch,
-                                                const std::filesystem::path& path,
-                                                const MidiOptions& options) {
+std::vector<Loss> exportMidiAsPlayedFile(const Song& song,
+                                         std::span<const core::PerformedNote> performance,
+                                         std::span<const core::PerformedPitch> pitch,
+                                         const std::filesystem::path& path,
+                                         const MidiOptions& options) {
     ExportResult result = exportMidiAsPlayed(song, performance, pitch, options);
     detail::writeFileAtomically(path, result.data);
     return std::move(result.warnings);

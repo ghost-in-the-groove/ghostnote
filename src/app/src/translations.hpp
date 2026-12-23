@@ -27,6 +27,9 @@ namespace ghostnote::app {
 /// Localized undo/redo label for `name` (falling back to `name` if unlisted).
 [[nodiscard]] QString translateEditName(std::string_view name);
 
+/// Every phrase a file's losses are worded with, as lupdate reads them.
+[[nodiscard]] std::span<const char* const> lossTranslations() noexcept;
+
 /// Every built-in tuning preset translation keyed by Tuning::presetNames().
 [[nodiscard]] std::span<const Translation> tuningPresetTranslations() noexcept;
 

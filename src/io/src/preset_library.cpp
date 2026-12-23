@@ -137,9 +137,11 @@ std::expected<std::vector<FolderPreset>, std::string> listPresetFolder(const fs:
             preset.unreadable = true;
         } else {
             preset.preset = std::move(read->preset);
-            for (const std::string& warning : read->warnings) {
-                preset.problem += preset.problem.empty() ? warning : "; " + warning;
+            for (const Loss& warning : read->warnings) {
+                preset.problem += preset.problem.empty() ? "" : "; ";
+                preset.problem += toString(warning);
             }
+            preset.warnings = std::move(read->warnings);
         }
         listed.push_back(std::move(preset));
     }

@@ -108,8 +108,10 @@ TEST_CASE("native effects: what this Ghostnote does not know is left out and sai
     CHECK(chain[0].values[UtilityParameter::kGain] == -2.0);
     CHECK(read->song.effects(ChainPlace::ofBus(Bus::Master)).size() == 1);
     REQUIRE(read->warnings.size() == 2);
-    CHECK(read->warnings[0] == "an effect this Ghostnote does not know left out: reverberator");
-    CHECK(read->warnings[1] == "a utility parameter this Ghostnote does not know left out: tilt");
+    CHECK(toString(read->warnings[0]) ==
+          "an effect this Ghostnote does not know left out: reverberator");
+    CHECK(toString(read->warnings[1]) ==
+          "a utility parameter this Ghostnote does not know left out: tilt");
 }
 
 TEST_CASE("native effects: values out of range fail where they are", "[io][native][effects]") {
@@ -177,7 +179,7 @@ TEST_CASE("native effects: an eq's choice this Ghostnote does not know is left a
     CHECK(core::eqBand(chain[0].values, 0).gain == 3.0);
     CHECK(core::eqBand(chain[0].values, 1).shape == core::EqShape::Notch);
     REQUIRE(read->warnings.size() == 1);
-    CHECK(read->warnings[0] ==
+    CHECK(toString(read->warnings[0]) ==
           "a choice this Ghostnote does not know left at its default: eq band0-shape tilt");
 
     const auto failure = songFromJson(withEffects(R"("effects":[{"kind":"eq","band0-shape":1}],)"));
@@ -283,9 +285,9 @@ TEST_CASE("native effects: a change this Ghostnote does not know is left out and
     CHECK(chain[0].changes[0].value == 2.0);
     CHECK(chain[0].changes[1].value == static_cast<double>(core::EqShape::LowShelf));
     REQUIRE(read->warnings.size() == 2);
-    CHECK(read->warnings[0] ==
+    CHECK(toString(read->warnings[0]) ==
           "a change of a eq parameter this Ghostnote does not know left out: band0-tilt");
-    CHECK(read->warnings[1] ==
+    CHECK(toString(read->warnings[1]) ==
           "a change to a choice this Ghostnote does not know left out: eq band0-shape tilt");
 }
 
@@ -370,7 +372,7 @@ TEST_CASE("native effects: a saturation survives a round trip, choices by name",
     CHECK(chain[0].values[SaturationParameter::kOversampling] == 0.0);
     CHECK(chain[0].values[SaturationParameter::kDrive] == 6.0);
     REQUIRE(read->warnings.size() == 1);
-    CHECK(read->warnings[0] ==
+    CHECK(toString(read->warnings[0]) ==
           "a choice this Ghostnote does not know left at its default: saturation oversampling 16x");
 }
 
@@ -414,7 +416,7 @@ TEST_CASE("native effects: a reverb survives a round trip, choices and note valu
     CHECK(chain[0].values[ReverbParameter::kPreDelayNote] == 0.0);
     CHECK(chain[0].values[ReverbParameter::kDecay] == 2.0);
     REQUIRE(read->warnings.size() == 1);
-    CHECK(read->warnings[0] ==
+    CHECK(toString(read->warnings[0]) ==
           "a choice this Ghostnote does not know left at its default: reverb pre-delay-note 1/3");
 }
 
@@ -456,7 +458,7 @@ TEST_CASE("native effects: a delay survives a round trip, its mode and note by n
     CHECK(chain[0].values[DelayParameter::kMode] == 0.0);
     CHECK(chain[0].values[DelayParameter::kFeedback] == 20.0);
     REQUIRE(read->warnings.size() == 1);
-    CHECK(read->warnings[0] ==
+    CHECK(toString(read->warnings[0]) ==
           "a choice this Ghostnote does not know left at its default: delay mode tape");
 }
 

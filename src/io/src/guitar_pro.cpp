@@ -2450,7 +2450,7 @@ private:
     void readMasterEffects(Song& song) {
         auto studio = detail::masterChain(root_.child("MasterTrack").child("RSE").child("Master"));
         for (const auto& id : studio.dropped) {
-            warnings_.add({}, std::format("master effect {} dropped", id));
+            warnings_.addWith({}, "master effect {} dropped", {std::format("{}", id)});
         }
         if (studio.rig) {
             applyStudio(song, core::ChainPlace::ofBus(core::Bus::Master), *studio.rig);
@@ -2647,13 +2647,14 @@ private:
             for (const std::string& id : sound.dropped) {
                 if (std::ranges::find(told, id) == told.end()) {
                     told.push_back(id);
-                    warnings_.add(song.track(index).name(), std::format("effect {} dropped", id));
+                    warnings_.addWith(song.track(index).name(), "effect {} dropped",
+                                      {std::format("{}", id)});
                 }
             }
         }
         if (beyond) {
-            warnings_.add(song.track(index).name(),
-                          std::format("sounds beyond the {}th rig dropped", core::kMaxRigs));
+            warnings_.addWith(song.track(index).name(), "sounds beyond the {}th rig dropped",
+                              {std::to_string(core::kMaxRigs)});
         }
         if (sounds.size() == 1 && sounds.front().second.studioOnly) {
             applyStudio(song, core::ChainPlace::ofTrack(index), *sounds.front().second.rig);
@@ -3034,7 +3035,7 @@ std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::s
     Warnings warnings;
     ImportResult result;
     result.song = GpifReader(root, fullScoreParts(parts), warnings).read(options.threads);
-    result.warnings = warnings.lines();
+    result.warnings = warnings.losses();
     if (path && zip &&
         (root.child("BackingTrack") || root.child("MasterTrack").child("BackingTrack") ||
          root.child("Assets"))) {

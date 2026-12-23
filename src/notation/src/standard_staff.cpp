@@ -81,8 +81,11 @@ constexpr double kSlideOff = 1.2;
 constexpr double kSlideDrop = 0.75;
 constexpr double kSlideBreak = 0.75;
 constexpr double kSlideThickness = 0.12;
-constexpr double kGraceSlideGap = 0.9;    // between a grace note sliding to its chord and the chord
-constexpr double kParenthesisGap = 0.08;  // between a ghost note's notehead and its parentheses
+constexpr double kGraceSlideGap = 0.9;   // between a grace note sliding to its chord and the chord
+constexpr double kParenthesisGap = 0.08; // between a ghost note's notehead and its parentheses
+constexpr int kSideReach =
+    2; // steps from a notehead at which another meets its parentheses or dots
+constexpr double kVoiceGap = 0.25;        // beside the notes of a voice with stems the same way
 constexpr double kClefChangeScale = 0.75; // a clef change against the line's clef (ADR-0087)
 constexpr double kClefChangeGap = 0.5;    // between a clef change and the barline after it
 constexpr double kArticulationGap = 0.3;  // between a notehead and its articulation
@@ -358,6 +361,7 @@ struct Head {
     std::optional<Glyph> accidental;
     double accidentalX = 0.0; // accidental origin, from the chord's x
     double dx = 0.0;          // notehead origin, from the chord's x
+    int place = 0;            // columns of noteheads between it and the stem's own
     const core::Note* note = nullptr;
     bool ghost = false; // drawn between parentheses (ADR-0099)
     // The finger of a fretting hand, small left of the notehead (ADR-0093).
@@ -382,6 +386,8 @@ struct Chord {
     // Beside the noteheads, the room the parentheses of its ghost notes take
     // on each side, gap included; 0 without ghost notes (ADR-0099).
     double ghostPad = 0.0;
+    // As far beside them go its dots, past the parentheses of another voice.
+    double dotPad = 0.0;
     double left = 0.0; // ink extents from the chord's x
     double right = 0.0;
     // From its column's x: a lower voice's chord moved beside an upper one's
@@ -525,6 +531,7 @@ struct Column {
 // accidentals it stands in, from the right.
 struct HeldAccidental {
     Head* head = nullptr;
+    double shift = 0.0; // of its chord
     std::size_t column = 0;
 };
 
@@ -1134,46 +1141,123 @@ private:
         });
     }
 
-    // Moves the chords of lower voices in `column` beside the chords of upper
-    // voices their notes would collide with, stacks the accidentals of the
-    // chords that stay as one chord's, and widens the column's ink.
-    void separateVoices(Column& column) {
-        // Each lower chord that moves, beside each upper chord it moves for.
-        std::array<std::pair<std::size_t, std::size_t>, 16> beside{};
-        std::size_t besides = 0;
-        for (const std::size_t l : column.chords) {
-            Chord& lower = chords_[l];
-            if (lower.rest || lower.stemUp || lower.heads.empty()) {
-                continue;
+    // Whether `chord`, at `shift` from the column of `other`, would have its
+    // noteheads, parentheses or dots drawn over those of `other`. A notehead
+    // both share, with the same alteration and dots, is one.
+    [[nodiscard]] bool meets(const Chord& other, const Chord& chord, double shift) const {
+        struct Span {
+            double left = 0.0;
+            double right = 0.0;
+            [[nodiscard]] bool over(const Span& to) const {
+                return left < to.right - kEpsilon && to.left < right - kEpsilon;
             }
-            for (const std::size_t u : column.chords) {
-                const Chord& upper = chords_[u];
-                if (upper.voice == lower.voice || upper.rest || !upper.stemUp ||
-                    upper.heads.empty()) {
+        };
+        const auto headAt = [this](const Head& head, double at) {
+            const BoundingBox& box = metrics(head.glyph).box;
+            return Span{at + head.dx + box.southWest.x, at + head.dx + box.northEast.x};
+        };
+        // What a chord has on each side of its noteheads.
+        const auto sidesMeet = [this](const Chord& of, double at, const Span& head) {
+            const Span before{at + of.headLeft - of.ghostPad, at + of.headLeft};
+            const Span after{at + of.headRight, at + headsEnd(of)};
+            return before.over(head) || after.over(head);
+        };
+        for (const Head& mine : chord.heads) {
+            for (const Head& theirs : other.heads) {
+                const int steps = std::abs(mine.step - theirs.step);
+                if (steps > kSideReach) {
                     continue;
                 }
-                const double needed = voiceShift(upper, lower);
-                if (needed > 0.0 && besides < beside.size()) {
-                    lower.shift = std::max(lower.shift, needed);
-                    beside[besides++] = {l, u};
+                const Span me = headAt(mine, shift);
+                const Span them = headAt(theirs, other.shift);
+                const bool shared = steps == 0 && mine.glyph == theirs.glyph &&
+                                    mine.alter == theirs.alter && mine.ghost == theirs.ghost &&
+                                    chord.duration.dots() == other.duration.dots() &&
+                                    std::abs(me.left - them.left) < kEpsilon;
+                if ((steps <= 1 && !shared && me.over(them)) || sidesMeet(other, other.shift, me) ||
+                    sidesMeet(chord, shift, them)) {
+                    return true;
                 }
             }
         }
-        const bool stacked = stackAccidentals(column);
+        return false;
+    }
+
+    // Where the parentheses and dots right of a chord's noteheads end, from
+    // its x.
+    [[nodiscard]] double headsEnd(const Chord& chord) const {
+        const int count = chord.duration.dots();
+        return chord.headRight + chord.ghostPad + (count > 0 ? dotsWidth(count) + kDotGap : 0.0);
+    }
+
+    // Moves the chords in `column` whose notes would collide with those of a
+    // voice before beside them: the first voice with stems down for the first
+    // with stems up, then the other voices for all before them. Stacks the
+    // accidentals of the chords that stay as one chord's, and widens the
+    // column's ink.
+    void separateVoices(Column& column) {
+        std::array<std::size_t, core::Measure::kMaxVoices> notes{}; // chords with notes, placed
+        std::size_t count = 0;
+        std::size_t up = chords_.size(); // the first chord with its stem up, and down
+        std::size_t down = chords_.size();
+        for (const std::size_t c : column.chords) {
+            const Chord& chord = chords_[c];
+            if (chord.rest || chord.heads.empty() || count == notes.size()) {
+                continue;
+            }
+            notes[count++] = c;
+            std::size_t& first = chord.stemUp ? up : down;
+            first = std::min(first, c);
+        }
+        // Each chord that moves, beside each chord it moves for.
+        std::array<std::pair<std::size_t, std::size_t>, 16> beside{};
+        std::size_t besides = 0;
+        const bool pair = up < chords_.size() && down < chords_.size();
+        if (pair) {
+            const double needed = voiceShift(chords_[up], chords_[down]);
+            if (needed > 0.0) {
+                chords_[down].shift = needed;
+                beside[besides++] = {down, up};
+            }
+        }
+        const auto before = [&](std::size_t c) {
+            return c == up || (pair && c == down);
+        };
+        std::stable_partition(notes.begin(), notes.begin() + static_cast<std::ptrdiff_t>(count),
+                              before);
+        for (std::size_t i = pair ? 2 : 1; i < count; ++i) {
+            Chord& chord = chords_[notes[i]];
+            for (std::size_t j = 0; j < i;) {
+                const Chord& other = chords_[notes[j]];
+                if (!meets(other, chord, chord.shift)) {
+                    ++j;
+                    continue;
+                }
+                chord.shift =
+                    other.shift + headsEnd(other) + kVoiceGap - (chord.headLeft - chord.ghostPad);
+                if (besides < beside.size()) {
+                    beside[besides++] = {notes[i], notes[j]};
+                }
+                j = 0; // and clear of the others where it is now
+            }
+        }
+        // Of three voices or more, one stack for them all.
+        const bool together = count > 2 && besides > 0;
+        const bool stacked = stackAccidentals(column, together);
         // The accidentals of a chord that moved go left of the ink of the
         // chords it moved beside, accidentals stacked above included. Two
         // alterations of one note stand in the order of their noteheads, so
         // there those of the chord that stayed go left of its own.
-        for (std::size_t b = 0; b < besides;) {
+        for (std::size_t b = 0; b < besides && !together;) {
             const std::size_t l = beside[b].first;
             const std::size_t from = b;
             Chord& lower = chords_[l];
             double clear = std::numeric_limits<double>::max();
             for (; b < besides && beside[b].first == l; ++b) {
                 const Chord& upper = chords_[beside[b].second];
-                clear =
-                    std::min(clear, alteredUnison(upper, lower) ? upper.headLeft - upper.ghostPad
-                                                                : upper.left);
+                clear = std::min(clear, upper.shift + (alteredUnison(upper, lower)
+                                                           ? upper.headLeft - upper.ghostPad
+                                                           : upper.left));
             }
             accidentalsLeftOf(lower, clear);
             for (std::size_t k = from; k < b; ++k) {
@@ -1183,7 +1267,11 @@ private:
                 }
             }
         }
-        if (besides == 0 && !stacked) {
+        bool dotted = false;
+        for (std::size_t i = 0; i < count; ++i) {
+            dotted = dotsPastParentheses(column, chords_[notes[i]]) || dotted;
+        }
+        if (besides == 0 && !stacked && !dotted) {
             return;
         }
         column.left = std::numeric_limits<double>::max();
@@ -1192,6 +1280,37 @@ private:
             column.left = std::min(column.left, chords_[c].shift + chords_[c].left);
             column.right = std::max(column.right, chords_[c].shift + chords_[c].right);
         }
+    }
+
+    // Puts the dots of `chord` right of the parentheses another voice has at
+    // their height beside the same noteheads. Returns whether they moved.
+    bool dotsPastParentheses(const Column& column, Chord& chord) const {
+        if (chord.duration.dots() == 0) {
+            return false;
+        }
+        // A dot is level with its note or a step off it, and parentheses reach
+        // two steps over and under theirs.
+        const auto beside = [&chord](const Chord& other) {
+            return std::ranges::any_of(other.heads, [&chord](const Head& ghost) {
+                return ghost.ghost && std::ranges::any_of(chord.heads, [&ghost](const Head& head) {
+                           return std::abs(head.step - ghost.step) <= 3;
+                       });
+            });
+        };
+        for (const std::size_t c : column.chords) {
+            const Chord& other = chords_[c];
+            if (other.ghostPad > 0.0 && other.voice != chord.voice &&
+                std::abs(other.shift - chord.shift) < kEpsilon && beside(other)) {
+                chord.dotPad =
+                    std::max(chord.dotPad, other.headRight + other.ghostPad - chord.headRight);
+            }
+        }
+        if (chord.dotPad <= chord.ghostPad) {
+            return false;
+        }
+        chord.right = std::max(chord.right,
+                               chord.headRight + chord.dotPad + dotsWidth(chord.duration.dots()));
+        return true;
     }
 
     // The accidentals of a chord (and the fingerings and grace notes left of
@@ -1245,13 +1364,17 @@ private:
     // unison's accidental, the same on both notes, is drawn once there. What
     // was left of a chord's accidentals goes left of them all, so that the
     // grace notes or fingerings of one voice never sit on the accidentals of
-    // another. Returns whether there were accidentals and chords of two voices.
-    bool stackAccidentals(Column& column) {
+    // another. With `moved`, those of the chords that moved beside them too.
+    // Returns whether there were accidentals and chords of two voices.
+    bool stackAccidentals(Column& column, bool moved) {
+        const auto leftOut = [moved](const Chord& chord) {
+            return (chord.shift != 0.0 && !moved) || chord.rest || chord.heads.empty();
+        };
         std::size_t stay = 0;
         std::size_t holders = 0;
         for (const std::size_t c : column.chords) {
             const Chord& chord = chords_[c];
-            if (chord.shift != 0.0 || chord.rest || chord.heads.empty()) {
+            if (leftOut(chord)) {
                 continue;
             }
             ++stay;
@@ -1270,18 +1393,20 @@ private:
         std::size_t staying = 0;
         for (const std::size_t c : column.chords) {
             Chord& chord = chords_[c];
-            if (chord.shift != 0.0 || chord.rest || chord.heads.empty()) {
+            if (leftOut(chord)) {
                 continue;
             }
-            edge = std::min(edge, chord.headLeft - chord.ghostPad);
+            edge = std::min(edge, chord.shift + chord.headLeft - chord.ghostPad);
             before[std::min(staying++, before.size() - 1)] = accidentalsLeft(chord);
             for (Head& head : chord.heads) {
                 if (head.accidental) {
-                    held.push_back(HeldAccidental{.head = &head});
+                    held.push_back(HeldAccidental{.head = &head, .shift = chord.shift});
                 }
             }
         }
-        std::ranges::stable_sort(held, {}, [](const HeldAccidental& h) { return h.head->step; });
+        // Two alterations of one note stand in the order of their noteheads.
+        std::ranges::stable_sort(
+            held, {}, [](const HeldAccidental& h) { return std::pair(h.head->step, -h.shift); });
         for (std::size_t i = 0; i < held.size(); ++i) {
             const Head& head = *held[i].head;
             // Whether an accidental placed before this one in column `c` passes `test`.
@@ -1315,8 +1440,8 @@ private:
         }
         for (const HeldAccidental& accidental : held) {
             Head& head = *accidental.head;
-            head.accidentalX =
-                columns[accidental.column] - metrics(*head.accidental).box.northEast.x;
+            head.accidentalX = columns[accidental.column] -
+                               metrics(*head.accidental).box.northEast.x - accidental.shift;
         }
         const double left = right + kAccidentalColumnGap; // of them all
         // What each chord had left of its own accidentals (fingerings, room
@@ -1325,11 +1450,11 @@ private:
         staying = 0;
         for (const std::size_t c : column.chords) {
             Chord& chord = chords_[c];
-            if (chord.shift != 0.0 || chord.rest || chord.heads.empty()) {
+            if (leftOut(chord)) {
                 continue;
             }
             const double was = before[std::min(staying++, before.size() - 1)];
-            const double by = std::min(0.0, left - was);
+            const double by = std::min(0.0, left - chord.shift - was);
             if (chord.left < was && by < 0.0) {
                 for (Head& head : chord.heads) {
                     if (head.fingering) {
@@ -1615,11 +1740,13 @@ private:
         const bool up = voiceUp_[chord.voice];
         y += up ? -kVoiceRestShift : kVoiceRestShift;
         const BoundingBox& box = metrics(rest).box;
+        const double right =
+            left + box.width() + (chord.measureRest ? 0.0 : dotsWidth(chord.duration.dots()));
         for (bool moved = true; moved;) {
             moved = false;
             for (const Chord& other : chords_) {
                 const std::optional<Extents> taken =
-                    besideRest(chord, other, left - kRestClear, left + box.width() + kRestClear);
+                    besideRest(chord, other, left - kRestClear, right + kRestClear);
                 if (!taken) {
                     continue;
                 }
@@ -1710,22 +1837,53 @@ private:
         const auto fromStem = [&](std::size_t i) -> Head& {
             return heads[chord.stemUp ? count - 1 - i : i];
         };
-        std::array<int, 2> before{0, 0}; // the places of the two heads before
+        // The places of the three heads before: two alterations on each of two
+        // steps are the most that stand beside one another.
+        std::array<int, 3> before{};
+        int places = 0;
         for (std::size_t i = 0; i < count; ++i) {
-            int place = 0;
-            const auto taken = [&](std::size_t back) {
-                return i >= back && before[back - 1] == place &&
-                       std::abs(fromStem(i - back).step - fromStem(i).step) <= 1;
+            Head& head = fromStem(i);
+            const auto taken = [&](int place) {
+                for (std::size_t back = 1; back <= std::min(i, before.size()); ++back) {
+                    if (before[back - 1] == place &&
+                        std::abs(fromStem(i - back).step - head.step) <= 1) {
+                        return true;
+                    }
+                }
+                return false;
             };
-            while (taken(1) || taken(2)) {
+            int place = 0;
+            while (taken(place)) {
                 ++place;
             }
-            Head& head = fromStem(i);
+            head.place = place;
+            places = std::max(places, place);
             head.dx = place == 0 ? 0.0
                                  : flipOffset(head) + std::copysign(widthOf(head.glyph),
                                                                     chord.stemUp ? 1.0 : -1.0) *
                                                           (place - 1);
-            before = {place, before[0]};
+            before = {place, before[0], before[1]};
+        }
+        // Noteheads of several widths, as a drum's crosses among round ones:
+        // one that moved clears those it is beside, not one as wide as itself.
+        for (int place = 1; place <= places; ++place) {
+            for (Head& head : heads) {
+                if (head.place != place) {
+                    continue;
+                }
+                const BoundingBox& box = metrics(head.glyph).box;
+                for (const Head& other : heads) {
+                    if (other.place >= place || other.glyph == head.glyph ||
+                        std::abs(other.step - head.step) > 1) {
+                        continue;
+                    }
+                    const BoundingBox& near = metrics(other.glyph).box;
+                    head.dx = chord.stemUp ? std::max(head.dx, other.dx + near.northEast.x -
+                                                                   stemWidth - box.southWest.x)
+                                           : std::min(head.dx, other.dx + near.southWest.x +
+                                                                   stemWidth - box.northEast.x);
+                }
+            }
         }
         chord.headLeft = std::numeric_limits<double>::max();
         chord.headRight = std::numeric_limits<double>::lowest();
@@ -2007,19 +2165,32 @@ private:
         return left - (edge + kFingeringGap);
     }
 
-    // The parentheses round the notehead of a ghost note (ADR-0099), its
-    // chord at x, at `scale` of their size.
-    void parentheses(const Head& head, double x, double scale) {
-        const BoundingBox& box = metrics(head.glyph).box;
+    // The parentheses round `head`, the notehead of a ghost note of `chord`
+    // (ADR-0099), the chord at x, at `scale` of their size: outside the
+    // notehead beside it when the chord has one at their height.
+    void parentheses(const Chord& chord, const Head& head, double x, double scale) {
+        double left = head.dx + metrics(head.glyph).box.southWest.x;
+        double right = head.dx + metrics(head.glyph).box.northEast.x;
+        for (const Head& other : chord.heads) {
+            if (std::abs(other.step - head.step) > kSideReach) {
+                continue;
+            }
+            const BoundingBox& box = metrics(other.glyph).box;
+            if (other.dx < head.dx) {
+                left = std::min(left, other.dx + box.southWest.x);
+            } else if (other.dx > head.dx) {
+                right = std::max(right, other.dx + box.northEast.x);
+            }
+        }
         const BoundingBox& opening = metrics(Glyph::NoteheadParenthesisLeft).box;
         const BoundingBox& closing = metrics(Glyph::NoteheadParenthesisRight).box;
         const double y = yOf(head.step);
         glyph(Glyph::NoteheadParenthesisLeft,
-              x + (head.dx + box.southWest.x - kParenthesisGap - opening.northEast.x) * scale, y,
-              Role::Parenthesis, scale);
+              x + (left - kParenthesisGap - opening.northEast.x) * scale, y, Role::Parenthesis,
+              scale);
         glyph(Glyph::NoteheadParenthesisRight,
-              x + (head.dx + box.northEast.x + kParenthesisGap - closing.southWest.x) * scale, y,
-              Role::Parenthesis, scale);
+              x + (right + kParenthesisGap - closing.southWest.x) * scale, y, Role::Parenthesis,
+              scale);
     }
 
     void draw(Chord& chord) {
@@ -2045,7 +2216,7 @@ private:
             glyph(head.glyph, x + head.dx, yOf(head.step), Role::Notehead);
             ink(metrics(head.glyph).box, yOf(head.step));
             if (head.ghost) {
-                parentheses(head, x, 1.0);
+                parentheses(chord, head, x, 1.0);
                 ink(metrics(Glyph::NoteheadParenthesisLeft).box, yOf(head.step));
             }
             if (head.accidental) {
@@ -2069,7 +2240,8 @@ private:
                 dotYs.push_back(dotY);
             }
         }
-        dots(x + chord.headRight + chord.ghostPad, dotYs, chord.duration.dots());
+        dots(x + chord.headRight + std::max(chord.ghostPad, chord.dotPad), dotYs,
+             chord.duration.dots());
         ledgerLines(chord, x);
         if (!hasStem(chord.duration.value())) {
             // Tremolo slashes where its stem would be.
@@ -2205,7 +2377,7 @@ private:
             for (const Head& head : grace.heads) {
                 glyph(head.glyph, x + head.dx * kScale, yOf(head.step), Role::Notehead, kScale);
                 if (head.ghost) {
-                    parentheses(head, x, kScale);
+                    parentheses(grace, head, x, kScale);
                 }
                 if (head.accidental) {
                     glyph(*head.accidental, x + head.accidentalX * kScale, yOf(head.step),

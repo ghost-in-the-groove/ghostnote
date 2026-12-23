@@ -183,10 +183,10 @@ TEST_CASE("native assets: a file that cannot be read stays in the song without i
     const auto read = io::readNative(archiveOf(entries));
     REQUIRE(read.has_value());
     REQUIRE(read->warnings.size() == warnings);
-    CHECK(read->warnings.back().find("tracks[0].rigs[0].blocks[") == 0);
-    CHECK(read->warnings.back().find(why) != std::string::npos);
-    CHECK(read->warnings.back().find(firstMissing ? "the file Close (" : "the file Far (") !=
-          std::string::npos);
+    CHECK(toString(read->warnings.back()).find("tracks[0].rigs[0].blocks[") == 0);
+    CHECK(toString(read->warnings.back()).find(why) != std::string::npos);
+    CHECK(toString(read->warnings.back())
+              .find(firstMissing ? "the file Close (" : "the file Far (") != std::string::npos);
 
     // In its place, with all that is said of it; the blocks' own switches as
     // the player left them.
@@ -334,7 +334,7 @@ TEST_CASE("native assets: a list that does not hold loses no file", "[io][native
     REQUIRE(read.has_value());
     REQUIRE(read->warnings.size() == warnings);
     if (warnings > 0) {
-        CHECK(read->warnings[0].find(warning) != std::string::npos);
+        CHECK(toString(read->warnings[0]).find(warning) != std::string::npos);
     }
     const core::AssetRef& file = blockOf(read->song, 0).files.at(0);
     CHECK_FALSE(file->missing());
@@ -358,7 +358,7 @@ TEST_CASE("native assets: a list of nothing but problems tells a few", "[io][nat
     const auto read = io::readSongJson(json);
     REQUIRE(read.has_value());
     CHECK(read->warnings.size() == 8 + 1 + 3);
-    CHECK(read->warnings[8].find("4992 more") != std::string::npos);
+    CHECK(toString(read->warnings[8]).find("4992 more") != std::string::npos);
 }
 
 TEST_CASE("native assets: a hash in a block that is not one fails where it is",
@@ -511,7 +511,7 @@ TEST_CASE("native assets: a built-in cabinet this version has not is missing",
         const auto read = io::readNative(archiveOf(entries));
         REQUIRE(read.has_value());
         REQUIRE(read->warnings.size() == 2);
-        CHECK(read->warnings.front().find("9x99-closed is not in this version") !=
+        CHECK(toString(read->warnings.front()).find("9x99-closed is not in this version") !=
               std::string::npos);
         const core::AssetRef& file = blockOf(read->song, 0).files.at(0);
         CHECK(file->missing());

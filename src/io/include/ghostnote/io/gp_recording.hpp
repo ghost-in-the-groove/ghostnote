@@ -45,7 +45,7 @@ struct GpRecordingInfo {
     bool enabled = true;
     std::vector<GpSyncPoint> syncPoints{};
     std::vector<std::uint8_t> embeddedAudioBytes{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
 
     friend bool operator==(const GpRecordingInfo&, const GpRecordingInfo&) = default;
 };

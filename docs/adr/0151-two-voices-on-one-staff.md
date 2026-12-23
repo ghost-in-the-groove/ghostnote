@@ -71,5 +71,9 @@ resolution"):
   crossed) is treated as a second.
 - Grace notes of the chord that moves move with it and may stand over the
   upper chord's noteheads; not handled yet.
-- Three or four voices are handled pairwise, upper against lower; two voices
-  with stems in the same direction are not moved.
+- Three or four voices (amended 2026-12-23): the first chord with its stem up
+  and the first with its stem down are placed as above. Each of the others then
+  moves right of whichever chord already placed its noteheads, parentheses or
+  dots would be drawn over, a little further than a second within a chord, so
+  that two stems the same way are not read as one chord. The accidentals of
+  such a column are all in one stack, left of every chord.

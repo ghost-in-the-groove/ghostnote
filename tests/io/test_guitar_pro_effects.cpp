@@ -35,7 +35,7 @@ ImportResult load(const std::string& name) {
 }
 
 bool has(const ImportResult& result, const std::string& line) {
-    return std::ranges::find(result.warnings, line) != result.warnings.end();
+    return std::ranges::contains(ghostnote::core::toStrings(result.warnings), line);
 }
 
 TEST_CASE("GP reference: a GP5 instrument number and named effect survive import") {

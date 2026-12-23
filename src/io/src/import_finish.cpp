@@ -144,10 +144,13 @@ bool repairTrackRigs(core::Song& song, std::size_t index) {
 
 } // namespace
 
-void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings) {
+void repairInvalidUtf8(core::Song& song, std::vector<Loss>& warnings) {
     // The warnings so far name tracks as the file did.
-    for (std::string& warning : warnings) {
-        sanitizeUtf8InPlace(warning);
+    for (Loss& warning : warnings) {
+        sanitizeUtf8InPlace(warning.who);
+        for (std::string& arg : warning.args) {
+            sanitizeUtf8InPlace(arg);
+        }
     }
     bool repaired = false;
     for (const core::Credit credit : core::enumValues<core::Credit>()) {
@@ -219,7 +222,7 @@ void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings) {
         }
     }
     if (repaired) {
-        warnings.emplace_back("replaced invalid UTF-8 bytes in text");
+        warnings.push_back(lossOf("replaced invalid UTF-8 bytes in text"));
     }
 }
 

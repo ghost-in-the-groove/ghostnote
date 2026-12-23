@@ -113,8 +113,14 @@ void appendUnique(std::vector<std::string>& out, std::string value) {
     }
 }
 
+void appendUnique(std::vector<Loss>& out, Loss value) {
+    if (std::ranges::find(out, value) == out.end()) {
+        out.push_back(std::move(value));
+    }
+}
+
 void sanitizeMissingRigAssets(core::Song& song, std::vector<std::string>& missingSounds,
-                              std::vector<std::string>& warnings) {
+                              std::vector<Loss>& warnings) {
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const core::Track& track = song.track(t);
         if (track.rigs().empty()) {
@@ -139,7 +145,8 @@ void sanitizeMissingRigAssets(core::Song& song, std::vector<std::string>& missin
                                 ? std::string(assetName)
                                 : std::format("{} / {}: {}", track.name(), rig.name, assetName);
                         appendUnique(missingSounds, label);
-                        appendUnique(warnings, "Missing optional sound: " + label);
+                        appendUnique(warnings,
+                                     Loss{.what = core::kMissingSoundPhrase, .args = {label}});
                         block.effect.bypassed = true;
                         changed = true;
                     } else if (asset) {
@@ -334,7 +341,7 @@ parseSongTemplateJson(std::string_view json) {
     }
 
     std::vector<std::string> missingSounds;
-    std::vector<std::string> warnings;
+    std::vector<Loss> warnings;
     if (yyjson_val* missingVal = yyjson_obj_get(root, "missingSounds")) {
         if (!yyjson_is_arr(missingVal)) {
             return std::unexpected(makeProblem(TemplateFileProblemKind::DamagedData,
@@ -348,7 +355,7 @@ parseSongTemplateJson(std::string_view json) {
                                 "Song template 'missingSounds' entries must be strings."));
             }
             std::string label(yyjson_get_str(item), yyjson_get_len(item));
-            appendUnique(warnings, "Missing optional sound: " + label);
+            appendUnique(warnings, Loss{.what = core::kMissingSoundPhrase, .args = {label}});
             appendUnique(missingSounds, std::move(label));
         }
     }
@@ -375,7 +382,7 @@ parseSongTemplateJson(std::string_view json) {
     }
 
     core::Song song = std::move(imported->song);
-    for (std::string& warning : imported->warnings) {
+    for (Loss& warning : imported->warnings) {
         appendUnique(warnings, std::move(warning));
     }
     sanitizeMissingRigAssets(song, missingSounds, warnings);

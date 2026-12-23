@@ -68,7 +68,7 @@ openNative(const std::filesystem::path& path);
 /// read, which stays in its block without its bytes, ADR-0447).
 struct RigImport {
     core::Rig rig{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
     /// Whether something was left out on reading, so that writing the rig over
     /// its file would lose it. A missing file is not: it is written as it was.
     bool leftOut = false;
@@ -112,7 +112,7 @@ inline constexpr std::size_t kMaxPresetFileBytes = 1024 * 1024;
 /// does not know.
 struct PresetImport {
     core::PresetFile preset{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
     /// Whether something was left out on reading, so that writing the preset
     /// over its file would lose it.
     bool leftOut = false;

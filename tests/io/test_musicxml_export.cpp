@@ -71,12 +71,12 @@ ImportResult reimport(const ExportResult& exported) {
 /// Exports, imports back and checks that nothing was reported on the way.
 core::Song roundTrip(const core::Song& song, const MusicXmlExportOptions& options = {}) {
     const ExportResult exported = exportMusicXml(song, options);
-    for (const std::string& warning : exported.warnings) {
+    for (const std::string& warning : ghostnote::core::toStrings(exported.warnings)) {
         UNSCOPED_INFO("export warning: " << warning);
     }
     CHECK(exported.warnings.empty());
     ImportResult back = reimport(exported);
-    for (const std::string& warning : back.warnings) {
+    for (const std::string& warning : ghostnote::core::toStrings(back.warnings)) {
         UNSCOPED_INFO("import warning: " << warning);
     }
     CHECK(back.warnings.empty());
@@ -826,7 +826,8 @@ TEST_CASE("MusicXML export: a wah mark on a hi-hat is dropped and does not chang
         hit(42, core::Wah::Open), hit(46, core::Wah::Closed), hit(38, core::Wah::Open),
         hit(38, core::Wah::None)};
     const ExportResult exported = exportMusicXml(song);
-    CHECK(hasWarning(exported.warnings, "wah marks on hi-hats dropped"));
+    CHECK(
+        hasWarning(ghostnote::core::toStrings(exported.warnings), "wah marks on hi-hats dropped"));
     const ImportResult back = reimport(exported);
     const auto& beats = back.song.track(0).staff(0).measure(0).voices[0].beats;
     REQUIRE(beats.size() == 4);
@@ -909,7 +910,7 @@ TEST_CASE("MusicXML export: trills come back, with an accidental mark for an unu
     beats[3] = beatOf(quarter, {trilled("C5", -2)});
     beats[3].notes[0].effects.trill.speed = core::NoteValue::Sixteenth;
     const auto warned = exportMusicXml(song);
-    CHECK(hasWarning(warned.warnings,
+    CHECK(hasWarning(ghostnote::core::toStrings(warned.warnings),
                      "trills to a lower note written as trills to the next step up"));
 
     // An alto sax is written a major sixth up, in A major for C major: a
@@ -1238,7 +1239,7 @@ TEST_CASE("MusicXML export: a written-out simile uses the destination tuning",
         staff.measure(1).tuning = SharedOptional<Tuning>(Tuning::standardGuitar());
         const auto exported = exportMusicXml(song);
         REQUIRE(exported.warnings.size() == 1);
-        CHECK(exported.warnings[0].find("fret positions") != std::string::npos);
+        CHECK(toString(exported.warnings[0]).find("fret positions") != std::string::npos);
         const auto imported = reimport(exported);
         CHECK(imported.warnings.empty());
         CHECK(imported.song.track(0).staff(0).measure(1).repeat == MeasureRepeat::One);
@@ -1259,7 +1260,7 @@ TEST_CASE("MusicXML export: a guitar's measure repeat covers its TAB staff; one 
     guitar.measure(2).repeat = core::MeasureRepeat::One;
 
     const auto exported = exportMusicXml(song);
-    CHECK(exported.warnings ==
+    CHECK(ghostnote::core::toStrings(exported.warnings) ==
           std::vector<std::string>{std::format("{}: measure repeats that do not count dropped "
                                                "(measure 1)",
                                                song.track(g).name())});
@@ -1611,7 +1612,7 @@ TEST_CASE("MusicXML export: the mix is written as each instrument's MIDI volume 
         ++volumes;
     }
     CHECK(volumes == 3);
-    CHECK(exported.warnings ==
+    CHECK(ghostnote::core::toStrings(exported.warnings) ==
           std::vector<std::string>{"Piano: mute and solo dropped", "Drums: mute and solo dropped"});
 
     const ImportResult back = reimport(exported);
@@ -1678,7 +1679,7 @@ TEST_CASE("MusicXML export: gradual mix changes become sudden, one at the start 
                            {.measure = 1, .value = 0.9}});
 
     const ExportResult exported = exportMusicXml(song);
-    CHECK(exported.warnings ==
+    CHECK(ghostnote::core::toStrings(exported.warnings) ==
           std::vector<std::string>{
               "Piano: a volume or pan change at the start replaces the start mix (measure 1)",
               "Piano: gradual volume and pan changes written as sudden ones (measure 1)"});
@@ -1716,7 +1717,7 @@ TEST_CASE("MusicXML export: a track's sound changes are its MIDI instrument's pr
 
     song.setMixChanges(0, {{.parameter = MixParameter::Program, .value = 4}});
     const ExportResult atStart = exportMusicXml(song);
-    CHECK(atStart.warnings ==
+    CHECK(ghostnote::core::toStrings(atStart.warnings) ==
           std::vector<std::string>{
               "Piano: a sound change at the start replaces the track's sound (measure 1)"});
     const ImportResult started = reimport(atStart);
@@ -1762,7 +1763,7 @@ TEST_CASE("MusicXML export: what MusicXML cannot hold is reported and changed pr
     staff.measure(0).voices[1].beats = {beatOf(Duration(NoteValue::Whole), {louder})};
 
     const ExportResult exported = exportMusicXml(song);
-    const auto& warnings = exported.warnings;
+    const std::vector<std::string> warnings = ghostnote::core::toStrings(exported.warnings);
     CHECK(hasWarning(warnings, "Electric Guitar: let ring dropped (measure 1)"));
     CHECK(hasWarning(warnings, "whammy bar dropped"));
     CHECK_FALSE(hasWarning(warnings, "gradual")); // with no tempo after it, nothing to write
@@ -1910,13 +1911,15 @@ TEST_CASE("MusicXML export: songs without tracks or measures", "[musicxml][expor
     core::Song measuresOnly;
     measuresOnly.appendMeasures(3);
     const ExportResult noTracks = exportMusicXml(measuresOnly);
-    CHECK(hasWarning(noTracks.warnings, "songs without tracks keep no measures"));
+    CHECK(hasWarning(ghostnote::core::toStrings(noTracks.warnings),
+                     "songs without tracks keep no measures"));
 
     // Staves, clefs and tunings live in the measures' attributes.
     core::Song tracksOnly;
     tracksOnly.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("piano")));
     const ExportResult noMeasures = exportMusicXml(tracksOnly);
-    CHECK(hasWarning(noMeasures.warnings, "songs without measures keep only track names"));
+    CHECK(hasWarning(ghostnote::core::toStrings(noMeasures.warnings),
+                     "songs without measures keep only track names"));
     const ImportResult back = reimport(noMeasures);
     REQUIRE(back.song.trackCount() == 1);
     CHECK(back.song.track(0).name() == "Piano");
@@ -1938,7 +1941,8 @@ TEST_CASE("MusicXML export: stored system and page breaks are named as left out"
     layouts[1].breakBefore = core::Break::Page;
     layouts[3].breakBefore = core::Break::Keep;
     song.setMeasureLayouts(core::LayoutScope::ofTrack(0), core::MeasureLayouts(layouts));
-    const std::vector<std::string> warnings = exportMusicXml(song).warnings;
+    const std::vector<std::string> warnings =
+        ghostnote::core::toStrings(exportMusicXml(song).warnings);
     CHECK(std::ranges::count(warnings, std::string("system and page breaks dropped (measure 3)")) ==
           1);
     CHECK(std::ranges::count(warnings, std::string("Electric Guitar: system and page breaks "
@@ -1946,7 +1950,7 @@ TEST_CASE("MusicXML export: stored system and page breaks are named as left out"
     // Without them, nothing is said.
     song.setMeasureLayouts(LayoutScope::song(), MeasureLayouts());
     song.setMeasureLayouts(LayoutScope::ofTrack(0), MeasureLayouts());
-    for (const std::string& warning : exportMusicXml(song).warnings) {
+    for (const std::string& warning : ghostnote::core::toStrings(exportMusicXml(song).warnings)) {
         CHECK(warning.find("breaks") == std::string::npos);
     }
 }
@@ -2019,7 +2023,8 @@ TEST_CASE("MusicXML export: per-note velocity writes dynamics only when custom a
     // The file has no velocity relative to the dynamic: it is written as fixed.
     const ExportResult exported = exportMusicXml(song);
     REQUIRE(exported.warnings.size() == 1);
-    CHECK(exported.warnings.front().find("relative to the dynamics") != std::string::npos);
+    CHECK(toString(exported.warnings.front()).find("relative to the dynamics") !=
+          std::string::npos);
     CHECK(exported.data.find("<note dynamics=") != std::string::npos);
 
     const ImportResult back = reimport(exported);

@@ -5,6 +5,10 @@
 #include <QCoreApplication>
 #include <QtLogging>
 
+#include <cstddef>
+#include <string>
+#include <vector>
+
 namespace ghostnote::app {
 
 namespace {
@@ -17,7 +21,57 @@ QString utf8(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
+constexpr const char* kLossContext = "ghostnote::app::Losses";
+
+std::string lossWords(std::string_view source) {
+    return QCoreApplication::translate(kLossContext, std::string(source).c_str()).toStdString();
+}
+
+// The values of `loss` as the player reads them: those that are words of the
+// program (a bus, a kind of instrument, a field of a file) translated, the rest
+// as they are, as a name or a number must stay.
+std::vector<std::string> lossArgs(const core::Loss& loss) {
+    std::vector<std::string> args = loss.args;
+    if (loss.what == "{} effects dropped" || loss.what == "{} instrument read back as {}") {
+        for (std::string& arg : args) {
+            arg = lossWords(arg);
+        }
+    } else if (loss.what == "a file's {} longer than {} bytes cut" && !args.empty()) {
+        args.front() = lossWords(args.front());
+    } else if (loss.what == "{} lines with no blank line between read as staves of {} lines" &&
+               args.size() == 2) {
+        // "6 and 4": the sizes of the staves.
+        std::string& sizes = args.back();
+        if (const std::size_t at = sizes.rfind(" and "); at != std::string::npos) {
+            sizes.replace(at, 5, " " + lossWords("and") + " ");
+        }
+    }
+    return args;
+}
+
 } // namespace
+
+QString lossText(const core::Loss& loss) {
+    QString text;
+    if (!loss.who.empty()) {
+        text = utf8(loss.who) + QStringLiteral(": ");
+    }
+    text += utf8(core::fillPhrase(lossWords(loss.what), lossArgs(loss)));
+    const core::LossWhere where = core::whereOf(loss);
+    if (!where.phrase.empty()) {
+        text += utf8(core::fillPhrase(lossWords(where.phrase), where.args));
+    }
+    return text;
+}
+
+QStringList lossTexts(std::span<const core::Loss> losses) {
+    QStringList texts;
+    texts.reserve(static_cast<qsizetype>(losses.size()));
+    for (const core::Loss& loss : losses) {
+        texts.append(lossText(loss));
+    }
+    return texts;
+}
 
 QString failureText(const io::FormatError& failure) {
     qInfo("%s", failure.message.c_str());

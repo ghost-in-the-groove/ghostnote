@@ -3,6 +3,7 @@
 #pragma once
 
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/io/loss.hpp>
 
 #include <cstdint>
 #include <string>
@@ -39,8 +40,8 @@ struct FormatError {
 /// A song read from a foreign format, with what could not be represented.
 struct ImportResult {
     core::Song song{};
-    /// One line per dropped feature, e.g. "Piano: bends dropped (measure 2)".
-    std::vector<std::string> warnings{};
+    /// One entry per dropped feature, e.g. "Piano: bends dropped (measure 2)".
+    std::vector<Loss> warnings{};
 };
 
 /// A file written from a song in a foreign format, with what that format could
@@ -48,8 +49,8 @@ struct ImportResult {
 struct ExportResult {
     /// The file's content (text or binary).
     std::string data{};
-    /// One line per changed or dropped feature, e.g. "Guitar: let ring dropped (measure 3)".
-    std::vector<std::string> warnings{};
+    /// One entry per changed or dropped feature, e.g. "Guitar: let ring dropped (measure 3)".
+    std::vector<Loss> warnings{};
 };
 
 } // namespace ghostnote::io

@@ -874,11 +874,22 @@ Entry deleteBeat(const Song& song, const Caret& at) {
 
 Entry insertRest(const Song& song, const Caret& at, Duration duration) {
     const Caret caret = clampCaret(song, at);
-    Measure content = measureAt(song, caret);
-    std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
+    const TieChains chains(song, song.track(caret.track).staff(caret.staff), caret.voice);
+    EditedMeasures edited(song, caret);
+    std::vector<Beat>& beats = edited.beats(caret.measure);
+    if (caret.beat < beats.size()) {
+        // The rest ends what was held into the beat it goes before.
+        for (std::size_t n = 0; n < beats[caret.beat].notes.size(); ++n) {
+            const auto before =
+                chains.previous({.measure = caret.measure, .beat = caret.beat, .note = n});
+            if (before) {
+                handOnTheAttack(edited, chains, *before);
+            }
+        }
+    }
     beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
                  Beat{.duration = duration});
-    return replace(caret, std::move(content), std::string(edit_names::kInsertRest));
+    return std::move(edited).entry(caret, edit_names::kInsertRest);
 }
 
 Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bool toggle) {
@@ -2170,7 +2181,11 @@ Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice, std::s
     if (content.voices[fromVoice].isEmpty()) {
         return unchanged(caret);
     }
-    if (!std::ranges::all_of(content.voices[toVoice].beats, &Beat::isRest)) {
+    // A chord name, a text or a fermata on a rest is written there too.
+    const auto bareRest = [](const Beat& beat) {
+        return beat == Beat{.duration = beat.duration};
+    };
+    if (!std::ranges::all_of(content.voices[toVoice].beats, bareRest)) {
         return refuse(caret, Refusal::VoiceTaken);
     }
     content.voices[toVoice] = std::move(content.voices[fromVoice]);

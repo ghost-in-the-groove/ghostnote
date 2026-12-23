@@ -67,9 +67,9 @@ const core::Note& noteAt(const ImportResult& result, std::size_t measure, std::s
 }
 
 bool warned(const ImportResult& result, std::string_view text) {
-    return std::ranges::any_of(result.warnings, [text](const std::string& warning) {
-        return warning.find(text) != std::string::npos;
-    });
+    return std::ranges::any_of(
+        ghostnote::core::toStrings(result.warnings),
+        [text](const std::string& warning) { return warning.find(text) != std::string::npos; });
 }
 
 std::string readText(const std::filesystem::path& path) {

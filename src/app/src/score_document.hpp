@@ -1502,7 +1502,7 @@ private:
             write);
     /// Tells that `local` was exported, and what its format left out.
     void exportFailed(const QString& local, const std::exception_ptr& failure);
-    void reportExport(const QString& local, const std::vector<std::string>& warnings,
+    void reportExport(const QString& local, const std::vector<core::Loss>& warnings,
                       const QString& format);
     /// Tells what the audio export into `name` wrote.
     void reportAudio(const QString& name, const audio::ExportResult& written);

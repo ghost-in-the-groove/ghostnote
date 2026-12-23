@@ -879,6 +879,13 @@ TEST_CASE("Entry: swapVoices, moveVoice and clearVoice edit one measure and undo
 
     // A voice with notes of its own is not written over.
     CHECK(moveVoice(doc.song(), at(0, 0), 0, 1).refused == Refusal::VoiceTaken);
+    // Nor is one whose rests hold a chord name, as a chord sheet's do.
+    Song named = doc.song();
+    named.track(0).staff(0).measure(0).voices[3].beats = {
+        Beat{.duration = kHalf, .text = SharedOptional<std::string>(std::string("N.C."))}};
+    CHECK(moveVoice(named, at(0, 0), 0, 3).refused == Refusal::VoiceTaken);
+    named.track(0).staff(0).measure(0).voices[3].beats = {Beat{.duration = kHalf}};
+    CHECK(moveVoice(named, at(0, 0), 0, 3).command != nullptr);
 
     // Move voice 2 -> voice 3 follows caret when caret is on voice 2.
     CHECK(moveVoice(doc.song(), at(0, 0), 2, 0).command == nullptr);

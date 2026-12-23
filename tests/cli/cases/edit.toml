@@ -393,6 +393,12 @@ stderr = 'pitch: not a note name \(C to B\): H'
 # Drum entry (ADR-0035): a bass drum, a closed hi-hat and a snare on the first
 # beat, the hi-hat toggled off from its lane, then a snare on the second beat.
 [[case]]
+name = 'edit_refuses_a_voice_taken'
+run = 'edit "add-track electric-guitar" "append-measures 1" "write 0 0 4 3:5 3:5 3:5 3:5 | 2 1:5 1:7" "move-voice 2 1"'
+exit = 1
+stderr = 'refused: voice-taken'
+
+[[case]]
 name = 'edit_types_drums'
 run = '--json edit --out {out}/cli-drums.ghost "add-track drum-kit" "append-measures 1" "caret 0 0 0" "drum 36" "drum 42" "drum 38" "caret 0 0 0 2" drum right "drum 38"'
 json_has = '{"caret":{"track":0,"staff":0,"measure":0,"voice":0,"beat":1,"string":8,"freeSlot":false}}'

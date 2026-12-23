@@ -1093,10 +1093,12 @@ RoundTrip viaMidi(const Song& song, bool stringChannels) {
     auto back = ghostnote::io::importMidi(bytesOf(exported.data), options);
     if (!back) {
         return {.back = std::nullopt,
-                .warnings = std::move(exported.warnings),
+                .warnings = ghostnote::core::toStrings(exported.warnings),
                 .failure = back.error().message};
     }
-    return {.back = std::move(back->song), .warnings = std::move(exported.warnings), .failure = {}};
+    return {.back = std::move(back->song),
+            .warnings = ghostnote::core::toStrings(exported.warnings),
+            .failure = {}};
 }
 
 RoundTrip viaMusicXml(const Song& song) {
@@ -1104,10 +1106,12 @@ RoundTrip viaMusicXml(const Song& song) {
     auto back = ghostnote::io::importMusicXmlBytes(bytesOf(exported.data));
     if (!back) {
         return {.back = std::nullopt,
-                .warnings = std::move(exported.warnings),
+                .warnings = ghostnote::core::toStrings(exported.warnings),
                 .failure = back.error().message};
     }
-    return {.back = std::move(back->song), .warnings = std::move(exported.warnings), .failure = {}};
+    return {.back = std::move(back->song),
+            .warnings = ghostnote::core::toStrings(exported.warnings),
+            .failure = {}};
 }
 
 RoundTrip viaMidiChannels(const Song& song) {

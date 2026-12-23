@@ -276,10 +276,10 @@ int runNew(bool json, const NewOptions& options) {
     return kExitOk;
 }
 
-void writeWarnings(JsonWriter& json, const std::vector<std::string>& warnings) {
+void writeWarnings(JsonWriter& json, const std::vector<io::Loss>& warnings) {
     json.key("warnings").beginArray();
-    for (const std::string& warning : warnings) {
-        json.value(warning);
+    for (const io::Loss& warning : warnings) {
+        json.value(toString(warning));
     }
     json.endArray();
 }
@@ -310,8 +310,8 @@ int runDump(bool json, const std::string& file) {
     } else {
         std::cout << file << '\n';
         printSongText(song);
-        for (const std::string& warning : opened->warnings) {
-            std::cout << "warning: " << warning << '\n';
+        for (const io::Loss& warning : opened->warnings) {
+            std::cout << "warning: " << toString(warning) << '\n';
         }
     }
     return kExitOk;
@@ -414,8 +414,8 @@ int runImport(bool json, const ImportOptions& options) {
             format->format == io::SongFormat::TextTab ? "text tablature" : format->name;
         std::cout << std::format("imported {} ({})\n", options.file, label);
         printSongText(song);
-        for (const std::string& warning : imported->warnings) {
-            std::cout << "warning: " << warning << '\n';
+        for (const io::Loss& warning : imported->warnings) {
+            std::cout << "warning: " << toString(warning) << '\n';
         }
         if (!options.out.empty()) {
             std::cout << std::format("saved {}\n", options.out);
@@ -500,7 +500,7 @@ int runExport(bool json, const ExportOptions& options) {
     if (const auto refused = refusedOutput(out, options.force, options.file)) {
         return fail(*refused);
     }
-    std::vector<std::string> warnings;
+    std::vector<io::Loss> warnings;
     try {
         io::MidiOptions midiOptions{.stringChannels = options.stringChannels};
         if (!libraries.empty()) {
@@ -545,8 +545,8 @@ int runExport(bool json, const ExportOptions& options) {
                                  : compressed ? "compressed MusicXML"
                                               : "MusicXML",
                                  bytes);
-        for (const std::string& warning : warnings) {
-            std::cout << "warning: " << warning << '\n';
+        for (const io::Loss& warning : warnings) {
+            std::cout << "warning: " << toString(warning) << '\n';
         }
     }
     return kExitOk;

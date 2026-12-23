@@ -538,8 +538,8 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         if (!imported) {
             std::cerr << std::format("warning: {}: {}\n", songFile, imported.error().message);
         } else if (*imported) {
-            for (const std::string& warning : (*imported)->warnings) {
-                std::cerr << std::format("warning: {}: {}\n", songFile, warning);
+            for (const io::Loss& warning : (*imported)->warnings) {
+                std::cerr << std::format("warning: {}: {}\n", songFile, toString(warning));
             }
             gpInfo = std::move(**imported);
         }
@@ -1092,8 +1092,8 @@ std::expected<core::Rig, Failure> auditionedRig(const std::string& named) {
         return std::unexpected(
             Failure{.message = std::format("{}: {}", files::utf8(path), read.error().message)});
     }
-    for (const std::string& warning : read->warnings) {
-        std::cerr << std::format("warning: {}: {}\n", files::utf8(path), warning);
+    for (const io::Loss& warning : read->warnings) {
+        std::cerr << std::format("warning: {}: {}\n", files::utf8(path), toString(warning));
     }
     return std::move(read->rig);
 }

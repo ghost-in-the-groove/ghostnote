@@ -182,7 +182,7 @@ enum class PitchMode : std::uint8_t {
 [[nodiscard]] Entry deleteBeat(const Song& song, const Caret& caret);
 
 /// Insert: a rest of `duration` before the caret's beat (or on the free slot);
-/// the caret goes to it.
+/// the caret goes to it. A note held into that beat is struck after the rest.
 [[nodiscard]] Entry insertRest(const Song& song, const Caret& caret, Duration duration);
 
 /// Drum entry (ADR-0035): toggles the kit piece of the caret's lane on its beat.
@@ -548,8 +548,9 @@ struct EffectRun {
 /// Moves all beats from `fromVoice` into `toVoice` (0-based) in the caret's
 /// measure and clears `fromVoice`, moving the caret to `toVoice` if it was on
 /// `fromVoice`. No-op when `fromVoice` is empty or equal to `toVoice`. Refused
-/// when `toVoice` has notes there (VoiceTaken), which swapVoices() keeps. Throws
-/// std::out_of_range on invalid voice.
+/// when `toVoice` has notes there, or rests with something written on them
+/// (VoiceTaken), which swapVoices() keeps. Throws std::out_of_range on invalid
+/// voice.
 [[nodiscard]] Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice,
                               std::size_t toVoice);
 

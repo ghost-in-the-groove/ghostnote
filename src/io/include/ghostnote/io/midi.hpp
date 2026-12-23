@@ -63,8 +63,8 @@ importMidiFile(const std::filesystem::path& path, const MidiOptions& options = {
 
 /// Writes a .mid file atomically and returns the warnings. Throws
 /// std::runtime_error (with the path) on I/O failure.
-std::vector<std::string> exportMidiFile(const core::Song& song, const std::filesystem::path& path,
-                                        const MidiOptions& options = {});
+std::vector<Loss> exportMidiFile(const core::Song& song, const std::filesystem::path& path,
+                                 const MidiOptions& options = {});
 
 /// Writes the song as a DAW would play it (ADR-0440): the same file as
 /// exportMidi(), conductor track and mix included, but each track's notes are
@@ -96,16 +96,16 @@ std::vector<std::string> exportMidiFile(const core::Song& song, const std::files
 
 /// Writes the export as it sounds to a .mid file atomically and returns the
 /// warnings. Throws std::runtime_error (with the path) on I/O failure.
-std::vector<std::string> exportMidiAsPlayedFile(const core::Song& song,
-                                                std::span<const core::PerformedNote> performance,
-                                                const std::filesystem::path& path,
-                                                const MidiOptions& options = {});
+std::vector<Loss> exportMidiAsPlayedFile(const core::Song& song,
+                                         std::span<const core::PerformedNote> performance,
+                                         const std::filesystem::path& path,
+                                         const MidiOptions& options = {});
 
 /// The same with the pitch events of the overload of exportMidiAsPlayed().
-std::vector<std::string> exportMidiAsPlayedFile(const core::Song& song,
-                                                std::span<const core::PerformedNote> performance,
-                                                std::span<const core::PerformedPitch> pitch,
-                                                const std::filesystem::path& path,
-                                                const MidiOptions& options = {});
+std::vector<Loss> exportMidiAsPlayedFile(const core::Song& song,
+                                         std::span<const core::PerformedNote> performance,
+                                         std::span<const core::PerformedPitch> pitch,
+                                         const std::filesystem::path& path,
+                                         const MidiOptions& options = {});
 
 } // namespace ghostnote::io

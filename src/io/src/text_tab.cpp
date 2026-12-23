@@ -2118,11 +2118,8 @@ void Reader::readRun(std::size_t first, std::size_t count) {
     for (const std::size_t part : parts) {
         readBlock(line, part, line == first ? notes : rhythm, run);
         if (line == first) {
-            warnings_.add({},
-                          std::format("{} lines with no blank line between read as staves of {} "
-                                      "lines",
-                                      count, sizes),
-                          run.start);
+            warnings_.addWith({}, "{} lines with no blank line between read as staves of {} lines",
+                              {std::to_string(count), sizes}, run.start);
         }
         line += part;
     }
@@ -2151,8 +2148,8 @@ std::expected<ImportResult, FormatError> Reader::read() {
             readRun(i, count);
             ++staves;
         } else if (count >= 2) {
-            warnings_.add({}, std::format("{} lines of tablature read as text, not a staff", count),
-                          detail::Warnings::Location::atLine(i));
+            warnings_.addWith({}, "{} lines of tablature read as text, not a staff",
+                              {std::to_string(count)}, detail::Warnings::Location::atLine(i));
         }
         i += count;
     }
@@ -2192,7 +2189,7 @@ std::expected<ImportResult, FormatError> Reader::read() {
             staff.measure(m) = std::move(data.measures[m]);
         }
     }
-    result.warnings = warnings_.lines();
+    result.warnings = warnings_.losses();
     return result;
 }
 

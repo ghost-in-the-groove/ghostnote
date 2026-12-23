@@ -219,8 +219,8 @@ std::expected<std::vector<Song>, std::string> openSources(const std::vector<std:
         if (!result) {
             return std::unexpected(std::format("{}: {}", files[i], result.error().message));
         }
-        for (const std::string& warning : result->warnings) {
-            std::cerr << std::format("warning: {}: {}\n", files[i], warning);
+        for (const io::Loss& warning : result->warnings) {
+            std::cerr << std::format("warning: {}: {}\n", files[i], toString(warning));
         }
         songs.push_back(std::move(result->song));
     }
@@ -239,8 +239,8 @@ int runEdit(bool json, const EditOptions& options) {
         }
         // On stderr, which leaves --json's output alone: what a newer Ghostnote
         // added is lost when the song is saved here (ADR-0139).
-        for (const std::string& warning : loaded->warnings) {
-            std::cerr << std::format("warning: {}: {}\n", options.in, warning);
+        for (const io::Loss& warning : loaded->warnings) {
+            std::cerr << std::format("warning: {}: {}\n", options.in, toString(warning));
         }
         doc = Document(std::move(loaded->song));
     }

@@ -75,7 +75,7 @@ TEST_CASE("Import finish: foreign readers repair invalid UTF-8 bytes with one wa
         const auto imported = ghostnote::io::importMusicXml(xml);
         REQUIRE(imported.has_value());
         CHECK(imported->song.track(0).name() == "Lead \xEF\xBF\xBD Guitar");
-        CHECK(hasUtf8Warning(imported->warnings));
+        CHECK(hasUtf8Warning(ghostnote::core::toStrings(imported->warnings)));
         CHECK(ghostnote::core::malformation(imported->song) == std::nullopt);
 
         const auto roundTrip =
@@ -91,7 +91,7 @@ TEST_CASE("Import finish: foreign readers repair invalid UTF-8 bytes with one wa
         const auto imported = ghostnote::io::importMidi(buildSingleTrackSmf(trackName));
         REQUIRE(imported.has_value());
         CHECK(imported->song.track(0).name() == "Bass \xEF\xBF\xBD Track");
-        CHECK(hasUtf8Warning(imported->warnings));
+        CHECK(hasUtf8Warning(ghostnote::core::toStrings(imported->warnings)));
         CHECK(ghostnote::core::malformation(imported->song) == std::nullopt);
     }
 
@@ -111,7 +111,7 @@ TEST_CASE("Import finish: foreign readers repair invalid UTF-8 bytes with one wa
         const auto imported = ghostnote::io::importTextTab(tab);
         REQUIRE(imported.has_value());
         CHECK(imported->song.info().title == "Song \xEF\xBF\xBD");
-        CHECK(hasUtf8Warning(imported->warnings));
+        CHECK(hasUtf8Warning(ghostnote::core::toStrings(imported->warnings)));
         CHECK(ghostnote::core::malformation(imported->song) == std::nullopt);
     }
 }
@@ -133,7 +133,7 @@ TEST_CASE("Import finish: valid UTF-8 omits warning and native format still refu
 
     const auto imported = ghostnote::io::importMusicXml(cleanXml);
     REQUIRE(imported.has_value());
-    CHECK_FALSE(hasUtf8Warning(imported->warnings));
+    CHECK_FALSE(hasUtf8Warning(ghostnote::core::toStrings(imported->warnings)));
 
     std::string badJson = R"({"format":"ghostnote","formatVersion":1,"info":{"title":")";
     badJson.push_back(static_cast<char>(0xFF));
@@ -143,9 +143,12 @@ TEST_CASE("Import finish: valid UTF-8 omits warning and native format still refu
 
 TEST_CASE("Import finish: warnings that name a track are repaired with it", "[io][utf8]") {
     ghostnote::io::ImportResult result;
-    result.warnings.emplace_back("Guitar \xED: instrument changes dropped (measure 1)");
+    result.warnings.push_back({.who = "Guitar \xED",
+                               .what = "instrument changes dropped",
+                               .first = ghostnote::core::LossPlace::atMeasure(0)});
     ghostnote::io::detail::repairInvalidUtf8(result.song, result.warnings);
-    CHECK(result.warnings.front() == "Guitar \xEF\xBF\xBD: instrument changes dropped (measure 1)");
+    CHECK(toString(result.warnings.front()) ==
+          "Guitar \xEF\xBF\xBD: instrument changes dropped (measure 1)");
 }
 
 TEST_CASE("Import finish: repairing an instrument's name keeps the rest of its track",
@@ -207,6 +210,6 @@ TEST_CASE("Import finish: a drum name cut inside a character can still be saved"
     REQUIRE(kit);
     REQUIRE_FALSE(kit->sources.empty());
     CHECK(kit->sources[0].piece == std::string(255, 'a') + "\xEF\xBF\xBD");
-    CHECK(hasUtf8Warning(imported->warnings));
+    CHECK(hasUtf8Warning(ghostnote::core::toStrings(imported->warnings)));
     CHECK(ghostnote::io::decodeNative(ghostnote::io::encodeNative(imported->song)).has_value());
 }

@@ -39,6 +39,7 @@ using core::Fraction;
 
 constexpr double kMeasureNumberSize = 1.5; // font size of a system's first measure number
 constexpr double kMeasureNumberY = -2.0;   // its baseline, above the clef
+constexpr double kMeasureNumberGap = 0.3;  // between it and a mark it goes over or beside
 constexpr double kTrackNameSize = 1.9;     // font size of the track names of the first system
 constexpr double kTrackNameGap = 1.0;      // between a track name and its staves
 constexpr double kVoltaLowest = -3.0;      // the bracket of an alternate ending at least this high
@@ -1204,6 +1205,39 @@ void measureRange(const core::Song& song, std::span<const StaffSelection> staves
     }
 }
 
+// Raises `number`, a system's measure number, until it is clear of what the
+// system has where it stands.
+void raiseOverInk(TextItem& number, const DisplayList& system, const EngravingFont& font) {
+    for (bool raised = true; raised;) {
+        raised = false;
+        const Rect box = textInk(number);
+        const double right = box.x + box.width + kMeasureNumberGap;
+        double top = box.y;
+        const auto over = [&](const Rect& ink) {
+            if (ink.x < right && ink.x + ink.width > box.x && ink.y < box.y + box.height &&
+                ink.y + ink.height > box.y) {
+                top = std::min(top, ink.y);
+                raised = true;
+            }
+        };
+        for (const GlyphItem& glyph : system.glyphs) {
+            over(itemInk(glyph, font));
+        }
+        for (const TextItem& text : system.texts) {
+            over(itemInk(text));
+        }
+        for (const LineItem& line : system.lines) {
+            over(itemInk(line));
+        }
+        for (const CurveItem& curve : system.curves) {
+            over(itemInk(curve));
+        }
+        if (raised) {
+            number.origin.y = top - kMeasureNumberGap;
+        }
+    }
+}
+
 } // namespace
 
 std::vector<std::unique_ptr<StaffWriter>> makeWriters(const core::Song& song,
@@ -1400,6 +1434,7 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
         number.face = TextFace::Italic;
         number.role = Role::MeasureNumber;
         number.measure = static_cast<std::uint32_t>(first);
+        raiseOverInk(number, system, font);
         system.top = std::min(system.top, number.origin.y - kTextAscent * kMeasureNumberSize);
         system.texts.push_back(std::move(number));
     }

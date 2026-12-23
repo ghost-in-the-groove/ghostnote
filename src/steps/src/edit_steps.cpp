@@ -749,8 +749,8 @@ core::PresetFile presetFileOf(const Step& step, std::size_t first) {
         throw std::runtime_error(
             std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
-    for (const std::string& warning : read->warnings) {
-        step.warn(warning);
+    for (const ghostnote::io::Loss& warning : read->warnings) {
+        step.warn(toString(warning));
     }
     return std::move(read->preset);
 }
@@ -1737,8 +1737,8 @@ core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form)
         throw std::runtime_error(
             std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
-    for (const std::string& warning : read->warnings) {
-        step.warn(warning);
+    for (const ghostnote::io::Loss& warning : read->warnings) {
+        step.warn(toString(warning));
     }
     return std::move(read->rig);
 }
@@ -2759,8 +2759,10 @@ void moveVoiceStep(Document& doc, EditSession& session, const Step& step) {
     requireCaret(song, session);
     const int from = parseVoiceNumber(step, 1, "move-voice");
     const int to = parseVoiceNumber(step, 2, "move-voice");
-    (void)session.enter(doc, moveVoice(song, session.caret(), static_cast<std::size_t>(from - 1),
-                                       static_cast<std::size_t>(to - 1)));
+    enterAtCaret(doc, session,
+                 moveVoice(song, session.caret(), static_cast<std::size_t>(from - 1),
+                           static_cast<std::size_t>(to - 1)),
+                 step);
 }
 
 // clear-voice: clears all beats of the caret's voice in its measure

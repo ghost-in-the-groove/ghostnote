@@ -276,9 +276,12 @@ TEST_CASE("console: an insert is dragged past the one after it", "[app][effects]
     Desk desk;
     REQUIRE(desk.chain.add(QStringLiteral("compressor")));
     REQUIRE(desk.chain.add(QStringLiteral("saturation")));
+    // Made, and put one under the other.
     REQUIRE(settle([&] {
+        const QQuickItem* first = shownItem(desk.console, QStringLiteral("consoleInsert0_0"));
         const QQuickItem* second = shownItem(desk.console, QStringLiteral("consoleInsert0_1"));
-        return second != nullptr && second->isVisible() && second->width() > 20;
+        return first != nullptr && second != nullptr && second->width() > 20 &&
+               within(second, 0.5, 0.0).y() > within(first, 0.5, 1.0).y();
     }));
     const QPointF from = within(desk.item("consoleInsert0_0"), 0.5, 0.5);
     const QPointF to = within(desk.item("consoleInsert0_1"), 0.5, 0.8);

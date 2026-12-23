@@ -527,8 +527,8 @@ beat `caretAt()` picks, with the centre of its notehead as `[x, y]`;
 `written` is `null` on tablature, on a drum staff and away from the music.
 `--issues` adds `"issues": [{"kind", "page", "measure", "roles", "box"}]`: what
 the layout could not keep (ADR-0150). An `overlap` names the two roles whose
-ink goes into each other (noteheads, accidentals, fret numbers, syllables,
-chord names, dynamics) from the left, and the box they share; a
+ink goes into each other (notes, the marks round them, rests, dots, signatures,
+repeats, tempos, names, numbers) from the left, and the box they share; a
 `measureTooWide` (only on pages) has no roles and the part of its system past
 the right margin as its box; a `keepBroken` (only on pages) is a system that
 starts at a measure kept with the one before (ADR-0152), its box the system's

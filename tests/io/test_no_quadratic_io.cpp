@@ -154,8 +154,8 @@ TEST_CASE("SEC-6: Warnings deduplicate by key, keep lines in location, and cap e
                          detail::Warnings::Location::atLine(i + 4));
         }
         for (std::size_t i = 0; i < kDistinct; ++i) {
-            warnings.add("Track", std::format("warning {}", i),
-                         detail::Warnings::Location::atTrack(i));
+            warnings.addWith("Track", "effect {} dropped", {std::to_string(i)},
+                             detail::Warnings::Location::atTrack(i));
         }
     });
     INFO("Warnings 30k adds took " << duration.count() << " ms");
@@ -163,22 +163,23 @@ TEST_CASE("SEC-6: Warnings deduplicate by key, keep lines in location, and cap e
     CHECK(warnings.entryCount() == detail::Warnings::kMaxEntries);
     CHECK(warnings.suppressedCount() == kDistinct - (detail::Warnings::kMaxEntries - 1));
 
-    const std::vector<std::string> lines = warnings.lines();
+    const std::vector<std::string> lines = ghostnote::core::toStrings(warnings.losses());
     REQUIRE(lines.size() == detail::Warnings::kMaxEntries + 1);
     CHECK(lines.front() == "Lead: tuning not understood (20000 times, first on line 5)");
-    CHECK(lines[1] == "Track: warning 0 (track 1)");
+    CHECK(lines[1] == "Track: effect 0 dropped (track 1)");
     CHECK(lines.back() ==
           std::format("{} more warnings dropped", kDistinct - (detail::Warnings::kMaxEntries - 1)));
 
     // Merging across parts preserves suppression counts, measure order, and location formatting.
     detail::Warnings a;
-    a.add("PartA", "first measure issue", detail::Warnings::Location::atMeasure(4));
-    a.addMany("PartA", "ignored zero", detail::Warnings::Location::none(), 0);
-    a.addMany("PartA", "repeated plain", detail::Warnings::Location::none(), 3);
+    a.add("PartA", "bends dropped", detail::Warnings::Location::atMeasure(4));
+    a.addMany("PartA", "vibrato dropped", detail::Warnings::Location::none(), 0);
+    a.addMany("PartA", "slides dropped", detail::Warnings::Location::none(), 3);
     detail::Warnings b;
-    b.add("PartB", "earlier measure issue", detail::Warnings::Location::atMeasure(1));
+    b.add("PartB", "trills dropped", detail::Warnings::Location::atMeasure(1));
     for (std::size_t i = 0; i < detail::Warnings::kMaxEntries + 5; ++i) {
-        b.add("PartB", std::format("bulk {}", i), detail::Warnings::Location::atLine(i));
+        b.addWith("PartB", "effect {} dropped", {std::to_string(i)},
+                  detail::Warnings::Location::atLine(i));
     }
     CHECK(b.suppressedCount() == 6);
 
@@ -187,9 +188,9 @@ TEST_CASE("SEC-6: Warnings deduplicate by key, keep lines in location, and cap e
     merged.appendByMeasure(parts);
     CHECK(merged.entryCount() == detail::Warnings::kMaxEntries);
     CHECK(merged.suppressedCount() == 8);
-    const std::vector<std::string> mergedLines = merged.lines();
-    CHECK(mergedLines.front() == "PartB: earlier measure issue (measure 2)");
-    CHECK(mergedLines[1] == "PartA: first measure issue (measure 5)");
+    const std::vector<std::string> mergedLines = ghostnote::core::toStrings(merged.losses());
+    CHECK(mergedLines.front() == "PartB: trills dropped (measure 2)");
+    CHECK(mergedLines[1] == "PartA: bends dropped (measure 5)");
     CHECK(mergedLines.back() == "8 more warnings dropped");
 }
 
@@ -397,9 +398,9 @@ TEST_CASE("SEC-6: Guitar Pro 7 automations, chords, fermatas, and lyric lines sc
     CHECK(bar1Beats[0].effects.fermata == core::Fermata::Normal);
     REQUIRE(bar1Beats[0].lyrics);
     CHECK(bar1Beats[0].lyrics->size() == core::kMaxVerses);
-    CHECK(std::ranges::any_of(imported->warnings, [](const std::string& w) {
-        return w.contains("verses after the 16th dropped");
-    }));
+    CHECK(std::ranges::any_of(
+        ghostnote::core::toStrings(imported->warnings),
+        [](const std::string& w) { return w.contains("verses after the 16th dropped"); }));
 
     // Also verify beat-level dispatched <Lyrics> with > 16 <Line>s is capped cleanly.
     std::string beatLyricsXml = "<GPIF><Score><Title>SEC6-BeatLyrics</Title></Score>"
@@ -424,9 +425,10 @@ TEST_CASE("SEC-6: Guitar Pro 7 automations, chords, fermatas, and lyric lines sc
     REQUIRE(beatLyricsResult->song.track(0).staff(0).measure(0).voices[0].beats[0].lyrics);
     CHECK(beatLyricsResult->song.track(0).staff(0).measure(0).voices[0].beats[0].lyrics->size() ==
           core::kMaxVerses);
-    CHECK(std::ranges::any_of(beatLyricsResult->warnings, [](const std::string& w) {
-        return w.contains("verses after the 16th dropped (measure 1)");
-    }));
+    CHECK(std::ranges::any_of(ghostnote::core::toStrings(beatLyricsResult->warnings),
+                              [](const std::string& w) {
+                                  return w.contains("verses after the 16th dropped (measure 1)");
+                              }));
 }
 
 TEST_CASE("SEC-6: Text tablature cursors and warning grouping scale linearly",
@@ -504,13 +506,15 @@ TEST_CASE("SEC-6: Text tablature cursors and warning grouping scale linearly",
     REQUIRE(noisyResult.has_value());
     CHECK(noisyDuration < std::chrono::seconds(5));
     CHECK(noisyResult->warnings.size() < 10);
-    CHECK(std::ranges::any_of(noisyResult->warnings, [](const std::string& w) {
-        return w.contains("tuning not understood (6000 times, first on line");
-    }));
-    CHECK(std::ranges::any_of(noisyResult->warnings, [](const std::string& w) {
-        return w.contains(
-            "2 lines of tablature read as text, not a staff (6000 times, first on line");
-    }));
+    CHECK(std::ranges::any_of(
+        ghostnote::core::toStrings(noisyResult->warnings), [](const std::string& w) {
+            return w.contains("tuning not understood (6000 times, first on line");
+        }));
+    CHECK(std::ranges::any_of(
+        ghostnote::core::toStrings(noisyResult->warnings), [](const std::string& w) {
+            return w.contains(
+                "2 lines of tablature read as text, not a staff (6000 times, first on line");
+        }));
 
     // 3) Single measure with 1,024 beats, rhythm letters, and chord names exercises inner cursors.
     std::string singleChords = "  ";
@@ -566,7 +570,7 @@ TEST_CASE("SEC-6: MIDI missing end-of-track and thousands of lyric events scale 
     REQUIRE(imported.has_value());
     CHECK(duration < std::chrono::seconds(3));
     CHECK(
-        imported->warnings ==
+        ghostnote::core::toStrings(imported->warnings) ==
         std::vector<std::string>{"track has no end-of-track event (120 times, first in track 1)"});
 
     // Thousands of notes paired with thousands of lyric meta-events (assignLyrics KeyIndex).
@@ -590,7 +594,8 @@ TEST_CASE("SEC-6: MIDI missing end-of-track and thousands of lyric events scale 
     INFO("MIDI 4k notes + 4.4k lyrics took " << lyricDuration.count() << " ms");
     REQUIRE(lyricImported.has_value());
     CHECK(lyricDuration < std::chrono::seconds(6));
-    CHECK(std::ranges::any_of(lyricImported->warnings, [](const std::string& w) {
-        return w.contains("lyrics sharing a note dropped (400 times)");
-    }));
+    CHECK(std::ranges::any_of(ghostnote::core::toStrings(lyricImported->warnings),
+                              [](const std::string& w) {
+                                  return w.contains("lyrics sharing a note dropped (400 times)");
+                              }));
 }

@@ -1685,10 +1685,8 @@ QVariantMap RigEditor::chooseRigFile(const QString& path) {
     }
     QString message;
     if (!opened->warnings.empty()) {
-        message =
-            tr("The file opened with warnings; the first: %1")
-                .arg(QString::fromUtf8(opened->warnings.front().data(),
-                                       static_cast<qsizetype>(opened->warnings.front().size())));
+        message = tr("The file opened with warnings; the first: %1")
+                      .arg(lossText(opened->warnings.front()));
     }
     const std::optional<std::size_t> lost = chooseRig(std::move(opened->rig));
     if (!lost) {

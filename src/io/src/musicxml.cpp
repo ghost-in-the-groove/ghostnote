@@ -1282,9 +1282,7 @@ public:
     [[nodiscard]] std::vector<std::vector<Measure>>& measures() noexcept { return measures_; }
 
 private:
-    void warn(std::string_view what, std::size_t measure) {
-        warnings_.add(info_.name, what, measure);
-    }
+    void warn(LossPhrase what, std::size_t measure) { warnings_.add(info_.name, what, measure); }
 
     [[nodiscard]] Fraction divisionsToWholes(std::int64_t divisions) const {
         return Fraction(divisions, 4 * divisions_);
@@ -2663,8 +2661,9 @@ private:
                         ? fingerOfText(text, layout_.instrument.kind == InstrumentKind::Fretted)
                         : pluckOfText(text);
                 if (!finger || (fingering ? fingered : plucked)) {
-                    warn(fingering ? "fingerings other than one finger dropped"
-                                   : "plucking fingers other than p, i, m, a and c dropped",
+                    warn(fingering
+                             ? LossPhrase{"fingerings other than one finger dropped"}
+                             : LossPhrase{"plucking fingers other than p, i, m, a and c dropped"},
                          index);
                 } else if (fingering) {
                     fx.fingering = *finger;
@@ -3843,7 +3842,7 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
         }
         detail::settleMix(song, track, reader->mixChanges(), merged);
     }
-    return Imported(ImportResult{.song = std::move(song), .warnings = merged.lines()});
+    return Imported(ImportResult{.song = std::move(song), .warnings = merged.losses()});
 }
 
 /// The score inside a compressed .mxl archive.

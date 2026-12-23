@@ -89,7 +89,7 @@ void checkNative(const Song& song) {
 // Through MusicXML and back, with what it warned of.
 Song throughMusicXml(const Song& song, const std::vector<std::string>& warnings) {
     const auto exported = exportMusicXml(song);
-    CHECK(exported.warnings == warnings);
+    CHECK(ghostnote::core::toStrings(exported.warnings) == warnings);
     auto back = importMusicXml(exported.data);
     REQUIRE(back.has_value());
     CHECK(back->warnings.empty());

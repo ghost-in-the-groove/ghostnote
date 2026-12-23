@@ -24,6 +24,8 @@ class PercussionEditor : public QObject {
     Q_PROPERTY(QStringList families READ families NOTIFY familiesChanged)
     Q_PROPERTY(QVariantList strokes READ strokes NOTIFY kitChanged)
     Q_PROPERTY(QVariantList active READ active NOTIFY hitsChanged)
+    Q_PROPERTY(QVariantList pattern READ pattern NOTIFY patternChanged)
+    Q_PROPERTY(int currentStep READ currentStep NOTIFY currentStepChanged)
     Q_PROPERTY(QVariantList choices READ choices NOTIFY laneChanged)
     Q_PROPERTY(bool brushes READ brushes NOTIFY kitChanged)
     Q_PROPERTY(bool padsFirst READ padsFirst NOTIFY kitChanged)
@@ -41,6 +43,9 @@ public:
     QStringList families() const { return families_; }
     QVariantList strokes() const { return strokes_; }
     QVariantList active() const { return active_; }
+    QVariantList pattern() const { return pattern_; }
+    int currentStep() const { return currentStep_; }
+    Q_INVOKABLE void goToStep(int index);
     QVariantList choices() const;
     bool brushes() const { return shape_ && shape_->brushes; }
     bool padsFirst() const { return shape_ && shape_->padsFirst; }
@@ -59,6 +64,8 @@ signals:
     void familiesChanged();
     void laneChanged();
     void hitsChanged();
+    void patternChanged();
+    void currentStepChanged();
     void positionChanged();
 
 private:
@@ -77,6 +84,15 @@ private:
     void listGroups(const core::DrumUsage& usage, const core::DrumKit* kit);
     void refreshCaret();
     void lightHits();
+    void updatePattern(const core::Track* current);
+    // Cache one voice of the current bar. Moving the playhead inside the
+    // visible page only changes currentStep, never the delegates.
+    bool patternDirty_ = true;
+    core::Caret patternAt_{};
+    std::size_t written_ = 0;
+    std::vector<double> starts_;
+    QVariantList pattern_;
+    int currentStep_ = -1;
     core::DrumIndex index_;
     QPointer<ScoreDocument> document_;
     int track_ = -1;

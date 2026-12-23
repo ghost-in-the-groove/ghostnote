@@ -278,6 +278,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
     qml/PercussionPane.qml
+    qml/PercussionControls.qml
+    qml/PercussionStage.qml
+    qml/PercussionInspector.qml
+    qml/PercussionPattern.qml
+    qml/StrokeDiagram.qml
+    qml/StrokeButton.qml
+    qml/DrumTarget.qml
     qml/PercussionKit.qml
     qml/PercussionMixer.qml
     qml/PercussionMap.qml
@@ -677,6 +684,17 @@ qt_add_resources(ghostnote_app_qml "instrument_icons"
   PREFIX "/instruments"
   BASE "${CMAKE_CURRENT_SOURCE_DIR}/icons/instruments"
   FILES ${instrument_icons})
+
+qt_add_resources(ghostnote_app_qml "percussion_art"
+  PREFIX "/percussion"
+  BASE "${CMAKE_CURRENT_SOURCE_DIR}/art/percussion"
+  OPTIONS --no-compress
+  FILES
+    art/percussion/kit.png
+    art/percussion/progressive.png
+    art/percussion/electronic.png
+    art/percussion/studio.jpg
+    art/percussion/stage.jpg)
 
 # The fonts scores are painted with, built into the library uncompressed so that
 # the app and the tests find them wherever they run and read them directly from

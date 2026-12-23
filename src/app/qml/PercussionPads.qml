@@ -8,6 +8,7 @@ GridView {
 
     objectName: "percussionPads"
     required property PercussionEditor editor
+    property int flashed: -1
     signal strike(int code, int piece)
     readonly property var defaults: [36, 38, 42, 46, 44, 49, 51, 53, 50, 47, 43, 57, 63, 64, 60, 61]
     cellWidth: width / Math.max(1, Math.min(8, Math.floor(width / 116)))
@@ -29,7 +30,8 @@ GridView {
 
         AbstractButton {
             id: control
-            readonly property bool lit: pads.editor.active.includes(pad.modelData.code)
+            readonly property bool lit: pads.flashed === pad.modelData.code
+                || pads.editor.active.includes(pad.modelData.code)
             anchors.fill: parent
             anchors.margins: 3
             text: pad.modelData.name

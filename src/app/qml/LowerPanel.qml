@@ -1433,6 +1433,14 @@ Rectangle {
                 }
             }
 
+            Item {
+                id: percussionTools
+                visible: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
+                anchors.verticalCenter: parent.verticalCenter
+                width: childrenRect.width
+                height: Theme.toolSmall
+            }
+
             Row {
                 visible: root.activeTab === "instrument" && !instrumentEditor.caretOnDrums
                 spacing: 4
@@ -1956,6 +1964,7 @@ Rectangle {
         active: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
         visible: active
         sourceComponent: PercussionPane {
+            toolbarHost: percussionTools
             document: root.document
             position: root.playing && root.cursorSeconds >= 0 ? root.cursorSeconds * root.cursorSpeed : -1
             onAudition: midi => root.noteAuditionRequested(midi)

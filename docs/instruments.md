@@ -110,11 +110,24 @@ own name, program, clef, tuning and written offset untouched.
   2 for side stick and 3 for rimshot. Ride offers bow, edge, bell and choke.
   A number replaces the hand stroke, keeping the other instruments on the
   beat. Enter toggles the current lane. Delete removes its hit.
-- Press 0 or use Kit to open percussion. Kit shows the drum set with the
-  other strokes in use beside it. Pads opens first for hand percussion.
-  Map searches by family, source name, stroke or number. Type the full
-  stroke number and press Enter to toggle it. Assign source changes the
-  interpretation of that source throughout the track.
+- Press 0 to open Map. In the Percussion tab, choose Drum kit, then Acoustic,
+  Electronic or Progressive. The acoustic and electronic kits keep all 18
+  pieces in the same positions, including the pedals. The electronic snare
+  and toms use shallow mesh pads. Changing the view preserves the track's
+  sounds and assignments. Pads opens first for hand percussion. The piece
+  picker also lists sounds outside the pictured kit. Choose illustrations,
+  a list or a strip below the kit.
+- Click to audition. Turn on Edit to toggle the stroke at the caret. The
+  headphones always preview. On the ride, strike the bell, bow or edge.
+  The hi-hat controls include its separate foot pedal (P). While the panel
+  has focus, use the keys shown beside the strokes.
+- The pattern follows the active voice, one measure at a time, in pages of
+  up to 16 written beats. Click a beat to move the caret or, with Edit on,
+  toggle the selected stroke there. A plus marks space to append a beat.
+  Playback lights the kit and locks out writing.
+- Map searches by family, source name, stroke or number. Type the full
+  stroke number and press Enter to audition it or toggle it with Edit on.
+  Assign source changes the interpretation of that source throughout the track.
 - Mix provides mute, solo, volume and pan per group. Brushes soften the
   built-in snare. Extract previews the voices, hits and measures that will
   move to a new adjacent track. Shared effects will process each part

@@ -551,7 +551,14 @@ run with `python scripts/ghostnote.py bench`.
 
 ## Percussion (ADR-0458)
 
-`PercussionPane` shares a `PercussionEditor` between Kit, Pads, Map and Mix. It follows the active score and playback. See [the instrument guide](../../docs/instruments.md#drum-kit-and-percussion) for the numbered strokes and family extraction.
+`PercussionPane` shares a `PercussionEditor` between Kit, Pads, Map and Mix.
+`LowerPanel` hosts the controls in its tab row. The three kit illustrations
+in `art/percussion` are original renders with separate room backgrounds.
+`PercussionKit` scales each render and its hit regions together. The inspector
+reads the same stroke identities for audition, editing and playback. Its pattern
+caches the current voice's beat starts and exposes up to 16 beats at a time.
+See [the instrument guide](../../docs/instruments.md#drum-kit-and-percussion)
+for the numbered strokes and family extraction.
 
 ## Score editing
 

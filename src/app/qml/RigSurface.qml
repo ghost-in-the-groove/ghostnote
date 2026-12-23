@@ -325,7 +325,7 @@ FocusScope {
     }
     Image {
         visible: root.grid
-        source: "../rig/grid.svg"
+        source: "../rig/grid.png"
         fillMode: Image.Tile
         readonly property real pitch: 24 * root.zoom
         x: (root.panX % pitch) - pitch * 1.5

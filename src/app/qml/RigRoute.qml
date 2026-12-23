@@ -63,7 +63,7 @@ Rectangle {
         opacity: root.editor.direct ? 0.44 : 1
         Image {
             anchors.fill: parent
-            source: "../rig/grid.svg"
+            source: "../rig/grid.png"
             sourceSize: Qt.size(18, 18)
             fillMode: Image.Tile
         }

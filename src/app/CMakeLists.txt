@@ -418,7 +418,7 @@ qt_add_qml_module(ghostnote_app_qml
     rig/forge-off.png
     rig/forge-on.png
     rig/forge.png
-    rig/grid.svg
+    rig/grid.png
     rig/jack.png
     rig/modern-dial.png
     rig/modern-off.png

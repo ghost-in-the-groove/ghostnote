@@ -703,7 +703,7 @@ void markSections(DisplayList& system, const core::Song& song, std::span<const M
         const double right = left + width;
         const auto line = static_cast<std::size_t>(
             std::ranges::find_if(lineEnds,
-                                 [left](double end) { return end + kSectionGap <= left; }) -
+                                 [left](double lineEnd) { return lineEnd + kSectionGap <= left; }) -
             lineEnds.begin());
         if (line == lineEnds.size()) {
             lineEnds.push_back(right);

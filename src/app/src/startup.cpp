@@ -3695,7 +3695,7 @@ void Startup::queueLowerPanel() {
         }
         auto* row = findItem(window_->contentItem(), QStringLiteral("lowerToolRow"));
         if (row != nullptr) {
-            polishShown(row);
+            polishShown(row->parentItem() != nullptr ? row->parentItem() : row);
         }
         auto* picker = findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
         auto* detach = findItem(window_->contentItem(), QStringLiteral("lowerDetach"));

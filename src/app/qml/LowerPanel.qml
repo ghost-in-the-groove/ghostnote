@@ -831,7 +831,7 @@ Rectangle {
         /// a chooser that follows the tabs (the rig's name, the chain's
         /// picker), past its divider.
         readonly property real chooserRoom: width - windowTools.width - 2
-                                            - (effectsTab.x + effectsTab.width + 10) - 8 - 15
+                                            - (effectsTab.x + effectsTab.width + 17) - 4
 
         SidewaysWheel { view: toolRow }
 
@@ -997,7 +997,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         // 180 px when there is room, less beside the window's
                         // own buttons in a narrow panel.
-                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom
+                        implicitWidth: Math.max(0, Math.min(180, toolRow.chooserRoom
                             - (previousPart.visible ? previousPart.width + nextPart.width + 12 : 0)))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false

@@ -186,7 +186,8 @@ TEST_CASE("Keyboard: a dialog opened from the command palette has it, and Escape
     type(app.window, Qt::Key_PageDown);
     CHECK(lines->property("contentY").toReal() > top + 0.5 * lines->height());
     type(app.window, Qt::Key_PageUp);
-    CHECK(lines->property("contentY").toReal() == top);
+    CHECK(lines->property("atYBeginning").toBool());
+    CHECK(lines->property("contentY").toReal() == lines->property("originY").toReal());
 
     type(app.window, Qt::Key_7, Qt::NoModifier, QStringLiteral("7"));
     CHECK(app.score->undoName() == undo);

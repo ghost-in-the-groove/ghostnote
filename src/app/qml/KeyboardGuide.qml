@@ -59,8 +59,11 @@ AppDialog {
             if (by === undefined || event.modifiers & ~Qt.KeypadModifier)
                 return;
             event.accepted = true;
-            list.contentY = Math.max(list.originY, Math.min(list.contentY + by, list.originY
-                                                            + Math.max(0, list.contentHeight - list.height)));
+            if (event.key === Qt.Key_Home || (by < 0 && list.contentY + by <= list.originY))
+                list.positionViewAtBeginning();
+            else
+                list.contentY = Math.max(list.originY, Math.min(list.contentY + by, list.originY
+                                                                + Math.max(0, list.contentHeight - list.height)));
         }
 
         RowLayout {

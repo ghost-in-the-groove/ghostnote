@@ -22,6 +22,9 @@ Item {
 
     required property EffectEditor editor
     property bool inspector: false
+    /// It is in a sheet of its own, which its header closes (EffectSheet).
+    property bool inSheet: false
+    signal closed()
     /// The track's hue, or the accent on a bus.
     property color tint: Theme.accent
     /// What the knobs are drawn in: faint while the effect is off.
@@ -45,6 +48,8 @@ Item {
         width: parent.width
         editor: root.editor
         tint: root.tint
+        inSheet: root.inSheet
+        onClosed: root.closed()
     }
 
     /// What is left under the header.

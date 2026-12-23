@@ -114,7 +114,17 @@ Rectangle {
         }
     }
 
-    readonly property int smallest: Theme.panelRow + Theme.ruler + foldedStrip.height + 56
+    /// The Effects tab folds to one line, without a row of tools over it
+    /// (ADR-0484); the others keep their ruler and a small lane.
+    readonly property int smallest: activeTab === "effects" && atBottom && docked
+                                    ? Theme.scaled(48) : Theme.panelRow + Theme.ruler + foldedStrip.height + 56
+    readonly property bool lined: activeTab === "effects" && atBottom && docked && height < overLine
+    /// Where the line ends: nothing shows well between it and this.
+    readonly property int overLine: Theme.scaled(88)
+    /// `wanted` as a hand on the edge leaves it: a line, or higher than one.
+    function settled(wanted: real): int {
+        return activeTab === "effects" && docked && wanted < overLine ? smallest : Math.round(wanted);
+    }
 
     property bool notesFolded: false
     property int notesGridDen: 0
@@ -290,7 +300,10 @@ Rectangle {
         }
 
         property string glyph: PanelNames.icon(panel)
-        readonly property bool showLabel: tabButton.active || root.width >= 520
+        // The effects have tools of their own after the tabs: with little width
+        // the others keep their icons alone sooner.
+        readonly property bool showLabel: tabButton.active
+                                          || root.width >= (root.activeTab === "effects" ? Theme.scaled(800) : 520)
         readonly property bool showIcon: !showLabel || root.width >= 680
         // Leave room for the choosers after the tabs in a narrow panel.
         implicitWidth: showLabel ? tabContent.implicitWidth + (root.width < 680 ? 8 : 14)
@@ -660,8 +673,9 @@ Rectangle {
         activeFocusOnTab: true
         Accessible.role: Accessible.Slider
         Accessible.name: qsTr("Height of the lower panel")
-        Keys.onUpPressed: root.heightChosen(root.height + 16)
-        Keys.onDownPressed: root.heightChosen(root.height - 16)
+        // Up from a line goes to the lowest it takes after it.
+        Keys.onUpPressed: root.heightChosen(root.lined ? root.overLine : root.height + 16)
+        Keys.onDownPressed: root.heightChosen(root.settled(root.height - 16))
 
         Rectangle {
             anchors.centerIn: parent
@@ -688,7 +702,7 @@ Rectangle {
             }
             onPositionChanged: mouse => {
                 if (pressed)
-                    root.heightChosen(Math.round(heightAtPress
+                    root.heightChosen(root.settled(heightAtPress
                                                  - (mapToItem(null, mouse.x, mouse.y).y
                                                     - pressedAt)));
             }
@@ -808,8 +822,8 @@ Rectangle {
         width: parent.width
         height: 1
         color: Theme.line
-        visible: root.activeTab === "tracks" || root.activeTab === "instrument"
-                 || root.activeTab === "rig" || root.activeTab === "effects"
+        visible: !root.lined && (root.activeTab === "tracks" || root.activeTab === "instrument"
+                 || root.activeTab === "rig" || root.activeTab === "effects")
     }
 
     // The tool row: what the panel shows, then its zoom and its lanes. In a
@@ -830,6 +844,7 @@ Rectangle {
         }
 
         objectName: "lowerToolRow"
+        visible: !root.lined
         y: 1
         width: Math.max(0, panelButtons.x - (masterTools.visible ? masterTools.width + 2 : 0))
         height: Theme.panelRow - 1
@@ -961,8 +976,8 @@ Rectangle {
                 }
             }
 
-            // Which chain the strip shows: the caret's track's, a bus's or
-            // the master's; made only while the Effects tab shows.
+            // The Effects tab's two views and, while one track shows, which:
+            // the caret's, a bus or the master. Made only while the tab shows.
             Loader {
                 anchors.verticalCenter: parent.verticalCenter
                 active: root.activeTab === "effects" && root.effects !== null
@@ -970,20 +985,11 @@ Rectangle {
                 sourceComponent: Row {
                     spacing: 6
 
-                    Rectangle {
+                    EffectsBar {
+                        id: effectsViews
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 1
-                        height: 14
-                        color: Theme.line
-                    }
-                    ConsoleButton {
-                        id: previousPart
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: toolRow.chooserRoom >= 174 && effectsPaneLoader.item?.mode === 0
-                        path: Icons.chevronRight
-                        contentItem.rotation: 180
-                        hint: qsTr("Previous track (←)")
-                        onClicked: effectsPaneLoader.item.walk(-1)
+                        desk: effectsPaneLoader.item
+                        worded: root.width >= Theme.scaled(1080)
                     }
                     Picker {
                         id: chainPicker
@@ -1001,11 +1007,11 @@ Rectangle {
                         }
 
                         objectName: "lowerEffectsChain"
+                        visible: !(effectsPaneLoader.item?.named ?? true)
                         anchors.verticalCenter: parent.verticalCenter
                         // 180 px when there is room, less beside the window's
                         // own buttons in a narrow panel.
-                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom
-                            - (previousPart.visible ? previousPart.width + nextPart.width + 12 : 0)))
+                        implicitWidth: Math.max(0, Math.min(180, toolRow.chooserRoom - effectsViews.width - 6))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall
@@ -1019,14 +1025,6 @@ Rectangle {
                             root.effects.chain = chains[index];
                         }
                         Accessible.name: qsTr("Chain of effects")
-                    }
-                    ConsoleButton {
-                        id: nextPart
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: previousPart.visible
-                        path: Icons.chevronRight
-                        hint: qsTr("Next track (→)")
-                        onClicked: effectsPaneLoader.item.walk(1)
                     }
                 }
             }
@@ -1102,6 +1100,18 @@ Rectangle {
             anchors.rightMargin: 2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
+
+            Loader {
+                active: root.activeTab === "effects" && root.effects !== null
+                visible: active
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: EffectsBar {
+                    objectName: "effectsTools"
+                    desk: effectsPaneLoader.item
+                    trailing: true
+                    worded: root.width >= Theme.scaled(1060)
+                }
+            }
 
             Row {
                 visible: root.activeTab === "piano-roll"
@@ -1882,6 +1892,7 @@ Rectangle {
     Row {
         id: panelButtons
 
+        visible: !root.lined
         anchors.right: parent.right
         anchors.rightMargin: 6
         anchors.verticalCenter: toolRow.verticalCenter
@@ -2023,7 +2034,7 @@ Rectangle {
         id: effectsPaneLoader
 
         objectName: "effectsPaneLoader"
-        y: Theme.panelRow
+        y: root.lined ? 0 : Theme.panelRow
         width: parent.width
         height: Math.max(0, parent.height - y)
         active: root.activeTab === "effects" && root.effects !== null

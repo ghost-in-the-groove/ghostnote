@@ -159,7 +159,9 @@ TEST_CASE("Mix console recalls solos and finds constant and automated sends", "[
     hand.setChannel(0);
     hand.setLinked({0, 1});
     hand.commit(QStringLiteral("solo"), 1.0);
+    CHECK(desk.soloing());
     REQUIRE(desk.toggleSolos());
+    CHECK_FALSE(desk.soloing());
     CHECK_FALSE(score.song()->track(0).mix().solo);
     CHECK_FALSE(score.song()->track(1).mix().solo);
     REQUIRE(desk.toggleSolos());
@@ -172,9 +174,10 @@ TEST_CASE("Mix console recalls solos and finds constant and automated sends", "[
     hand.setChannel(1);
     hand.commit(QStringLiteral("delay"), 0.0);
     score.setMixPoint(1, QStringLiteral("delay-send"), 0, 0, 1, 0.6, false);
-    CHECK(desk.senders(-2).contains(0));
-    CHECK(desk.senders(-2).contains(1));
-    CHECK(desk.senders(-3).isEmpty());
+    // A send that only moves counts as much as the one the mix holds.
+    CHECK(desk.sendsTo(-2).value(0).toDouble() == 0.4);
+    CHECK(desk.sendsTo(-2).value(1).toDouble() == 0.6);
+    CHECK(desk.sendsTo(-3).isEmpty());
 }
 
 TEST_CASE("Mix console transfers and bypasses a chain in single undo steps", "[app][effects]") {

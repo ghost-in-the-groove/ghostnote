@@ -305,7 +305,9 @@ QColor LevelMeterItem::colourOf(MeterInk ink) const {
 
 // ---- A gain reduction ------------------------------------------------------
 
-ReductionMeterItem::ReductionMeterItem(QQuickItem* parent) : MeterItem(parent) {}
+ReductionMeterItem::ReductionMeterItem(QQuickItem* parent) : MeterItem(parent) {
+    connect(this, &ReductionMeterItem::lineChanged, this, &QQuickItem::update);
+}
 
 void ReductionMeterItem::setEffectId(int id) {
     if (id != effectId_) {
@@ -342,7 +344,8 @@ void ReductionMeterItem::take(const MeterLevels* levels, bool numbers) {
 }
 
 MeterShapes ReductionMeterItem::shapes(double ratio) const {
-    return MeterBars::reduction(shown(), width(), height(), ratio);
+    return line_ ? MeterBars::reductionLine(shown(), width(), height(), ratio)
+                 : MeterBars::reduction(shown(), width(), height(), ratio);
 }
 
 TrackPeakItem::TrackPeakItem(QQuickItem* parent) : MeterItem(parent) {

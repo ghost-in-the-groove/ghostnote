@@ -4,6 +4,10 @@ import QtQuick.Controls
 import Ghostnote.App
 import QtCore
 
+// The Effects tab (ADR-0484): every channel of the song side by side, each with
+// its effects, its sends and its mix, and the chosen effect in an inspector
+// beside them; or one track at a time with its whole chain. How the room is
+// shared out is the plan's (ConsolePlan), so that every column lines up.
 FocusScope {
     id: root
     required property var panel
@@ -13,17 +17,31 @@ FocusScope {
     property string rigName
     signal rigRequested()
 
+    /// What the player chose: 0 the console, 1 one track. A panel too narrow
+    /// for the console shows the track whatever it says.
     property int mode: 0
+    readonly property bool canDesk: width >= Theme.scaled(620)
+    /// The panel is folded to a line, whichever its view.
+    readonly property bool lined: height > 0 && height < Theme.scaled(64)
+    readonly property bool desked: mode === 0 && canDesk && !lined
+    /// The channels are in it, to go from one to another.
+    readonly property bool named: desked || (single.item?.named ?? false)
     property bool effectsShown: true
     property bool sendsShown: true
     property bool mixShown: true
     property bool inspecting: false
+    readonly property bool inspectorShown: desked && plan.inspector > 0
     signal clearPeaks()
-    property int inspectorWidth: Theme.scaled(324)
+    /// The inspector's width as it was dragged, 0 for the one that suits the room.
+    property int inspectorWidth: 0
     property bool automating: false
-    property bool pinBuses: true
-    property bool pinMaster: true
-    property int density: 0
+    /// Every effect is passed by, to compare (AudioController.dry).
+    readonly property bool dry: meters?.transport?.dry ?? false
+    // Comparing ends with the panel: out of sight, nothing would say it is on.
+    Component.onDestruction: {
+        if (dry)
+            meters.transport.dry = false;
+    }
     property var linked: []
     property var order: []
     property var hidden: []
@@ -31,28 +49,30 @@ FocusScope {
     // Keep view state outside the recycled delegates. Zero folds all inserts in a rack.
     property var sideTracks: []
     property var sideEffects: ({})
-    readonly property real sideWidth: Math.max(0, Math.min(2 * pitch, strips.width - pitch))
-    readonly property bool sidesVisible: effectsShown && (mixShown || sendsShown) && sideWidth >= Theme.scaled(114)
+    readonly property bool sidesVisible: desked && effectsShown && !plan.low
     readonly property bool currentSide: sidesVisible && sideTracks.includes(channel)
     readonly property alias backend: mixer
+    readonly property ConsolePlan plan: ConsolePlan {
+        document: root.editor.document
+        channels: root.desked ? root.tracks.concat(root.buses) : []
+        beside: root.sideTracks
+        width: root.width
+        height: Math.max(0, root.height - lane.height)
+        scale: Theme.interfaceScale / 100
+        effects: root.effectsShown
+        sends: root.sendsShown
+        mix: root.mixShown
+        inspecting: root.inspecting
+        inspectorWidth: root.inspectorWidth
+    }
     readonly property var names: editor.document ? editor.document.trackNames : []
     readonly property var colours: editor.document ? editor.document.trackColours : []
     readonly property int count: names.length
     readonly property int channel: editor.chain === "track" ? Math.max(0, editor.track)
                                    : editor.chain === "reverb" ? -1 : editor.chain === "delay" ? -2 : -3
-    readonly property int pitch: Theme.scaled([96, 82, 118][density])
-    readonly property bool pinned: pinBuses && bank.width >= pitch * 6
-    readonly property bool fixedMaster: pinMaster && bank.width >= pitch * 4
-    readonly property var fixedChannels: (pinned ? [-1, -2] : []).concat(fixedMaster ? [-3] : [])
-    readonly property var tracks: {
-        const list = (order.length === count ? order : Array.from({length: count}, (_, i) => i))
-                      .filter(i => !hidden.includes(i));
-        return list.concat(pinned ? [] : [-1, -2], fixedMaster ? [] : [-3]);
-    }
-    readonly property bool narrow: width < Theme.scaled(1130)
-    readonly property bool overlay: width < inspectorWidth + 3 * pitch
-    readonly property bool compact: bank.height < Theme.scaled(210)
-    readonly property int toolHeight: Theme.toolSmall + 6
+    readonly property var buses: [-1, -2, -3]
+    readonly property var tracks: (order.length === count ? order : Array.from({length: count}, (_, i) => i))
+                                  .filter(i => !hidden.includes(i))
     /// Has the keyboard when what had it in the panel goes (WindowKeyboard): the
     /// panel's keys go on working, and nothing typed lands in the score.
     readonly property Item keyboardRest: rest
@@ -60,6 +80,41 @@ FocusScope {
 
     Item { id: rest }
 
+    // The panel's four heights: a line, low, medium and high.
+    readonly property var heights: [48, 138, 300, 470]
+    readonly property bool resizes: panel.atBottom && panel.docked
+    readonly property int heightStep: {
+        const tall = panel.height * 100 / Theme.interfaceScale;
+        return tall < 88 ? 0 : tall < 220 ? 1 : tall < 400 ? 2 : 3;
+    }
+    function stepHeight(delta: int) {
+        const next = Math.max(0, Math.min(heights.length - 1, heightStep + delta));
+        panel.heightChosen(Theme.scaled(heights[next]));
+    }
+
+    FontMetrics {
+        id: nameRuler
+        font.pixelSize: Theme.fontSmall
+        font.weight: Font.DemiBold
+    }
+    /// A name in the room there is: whole, with its first word cut to a letter,
+    /// or without its middle, for what tells two tracks apart is often the end.
+    function shortName(name: string, room: real): string {
+        const fits = text => nameRuler.advanceWidth(text) <= room;
+        if (fits(name))
+            return name;
+        const words = name.split(" ");
+        const initial = name.replace(/^(\S)\S+ /, "$1. ");
+        if (fits(initial) || words.length < 2)
+            return initial;
+        const last = words[words.length - 1];
+        for (let n = 4; n > 0; --n) {
+            const text = name.slice(0, n).trim() + "…" + last;
+            if (fits(text))
+                return text;
+        }
+        return fits(last) ? last : initial;
+    }
     function nameOf(n: int): string {
         return n >= 0 ? names[n] ?? trackName : n === -1 ? qsTr("Reverb") : n === -2 ? qsTr("Delay") : qsTr("Master");
     }
@@ -94,11 +149,9 @@ FocusScope {
             editor.document.focusTrack(n);
             if (following)
                 editor.pinnedTrack = -1;
-            if (panel.atBottom && panel.docked && panel.height >= Theme.scaled(465))
-                panel.heightChosen(Theme.scaled(420));
             panel.revealPartRequested();
         }
-        forceActiveFocus(Qt.MouseFocusReason);
+        rest.forceActiveFocus(Qt.MouseFocusReason);
         Qt.callLater(reveal);
     }
     function walk(delta: int) {
@@ -117,21 +170,14 @@ FocusScope {
         if (close) {
             sideTracks = sideTracks.filter(t => t !== n);
         } else {
-            if (overlay)
-                inspecting = false;
-            if (!effectsShown || (!mixShown && !sendsShown))
-                sideTracks = [];
             effectsShown = true;
-            if (!mixShown && !sendsShown)
-                mixShown = true;
-            if (panel.atBottom && panel.docked && panel.height < Theme.scaled(360))
-                panel.heightChosen(Theme.scaled(420));
+            makeRoom();
             if (!sideTracks.includes(n))
                 sideTracks = sideTracks.concat(n);
             if (editor.document.caretTrack === n)
                 panel.revealPartRequested();
         }
-        forceActiveFocus(Qt.ShortcutFocusReason);
+        rest.forceActiveFocus(Qt.ShortcutFocusReason);
         Qt.callLater(reveal);
     }
     function setSideEffect(n: int, id: int) {
@@ -139,46 +185,134 @@ FocusScope {
         next[n] = id;
         sideEffects = next;
     }
+    /// How an effect is called where there is little room.
+    function briefOf(kind: string, name: string): string {
+        return ({
+            eq: "EQ", compressor: qsTr("Comp"), saturation: qsTr("Sat"),
+            limiter: qsTr("Lim"), "transient-shaper": qsTr("Trans"), multiband: qsTr("Multi"),
+            reverb: qsTr("Reverb"), delay: qsTr("Delay"), utility: qsTr("Util"),
+            overdrive: qsTr("Drive"), distortion: qsTr("Dist"), cabinet: qsTr("Cab"),
+            tremolo: qsTr("Trem"), flanger: qsTr("Flang"), octaver: qsTr("Oct"),
+            volume: qsTr("Vol"), rotary: qsTr("Rotor")
+        })[kind] ?? name;
+    }
+    /// The Track view always has an effect chosen: the one wide in its chain.
+    function settle() {
+        if (!desked && editor.count > 0 && editor.open < 0)
+            openCurrent();
+    }
+    // Once what changed has settled. A timer and no callLater(): that one would
+    // still call a console that went meanwhile.
+    Timer {
+        id: settling
+        interval: 0
+        onTriggered: root.settle()
+    }
+    function openSheet() {
+        settle();
+        if (editor.open < 0)
+            return;
+        sheet.active = true;
+        sheet.item.open();
+    }
+    function stepTile(to: int) {
+        single.item?.step(to);
+    }
+    function effectMenu(at: int, from: Item) {
+        editor.current = at;
+        openCurrent();
+        tileMenu.active = true;
+        tileMenu.item.at = at;
+        if (from)
+            tileMenu.item.popup(from, 0, from.height + 2);
+        else
+            tileMenu.item.popup();
+    }
+    function channelMenu(from: Item) {
+        channelsMenu.active = true;
+        channelsMenu.item.from = from;
+        channelsMenu.item.popup(from, 0, from.height + 2);
+    }
     function openCurrent() {
         if (editor.count && editor.current < 0)
             editor.current = 0;
         editor.openId = editor.currentId;
     }
+    /// A low panel has no room for an inspector, a chain beside its column or a
+    /// lane: it goes up to medium.
     function makeRoom() {
-        if (panel.atBottom && panel.docked && panel.height < Theme.scaled(270))
-            panel.heightChosen(Theme.scaled(400));
+        if (resizes && panel.height < Theme.scaled(292))
+            panel.heightChosen(Theme.scaled(300));
     }
+    /// The effect at `row` of channel `n`, in the inspector.
     function inspect(n: int, row: int) {
-        makeRoom();
         select(n);
         editor.current = row;
         openCurrent();
+        if (!canDesk || width < Theme.scaled(900)) {
+            openInTrack(n, row);
+            return;
+        }
+        mode = 0;
         inspecting = true;
+        makeRoom();
+    }
+    /// A double click on a channel: its inspector, on the effect it had.
+    function inspectChannel(n: int) {
+        const at = n === channel ? Math.max(0, editor.current) : 0;
+        chooseTrack(n);
+        inspect(n, at);
+    }
+    /// A click on an insert: the inspector shows it, or goes when it already did.
+    function openInsert(n: int, row: int, from: Item) {
+        const showing = inspectorShown && channel === n && editor.open === row;
+        select(n);
+        editor.current = row;
+        openCurrent();
+        if (plan.canInspect)
+            inspecting = !showing;
+        else
+            openInTrack(n, row);
+    }
+    /// The effect at `row` of channel `n` with its whole chain.
+    function openInTrack(n: int, row: int) {
+        select(n);
+        editor.current = row;
+        mode = 1;
+        openCurrent();
+    }
+    function toggleInspector() {
+        if (inspecting && !plan.canInspect) {
+            makeRoom();
+            return;
+        }
+        inspecting = !inspecting;
+        if (inspecting)
+            makeRoom();
     }
     function changeMode(next: int) {
         mode = next;
-        if (next === 1)
-            editor.openId = 0;
-        else if (next === 2 || inspecting)
+        if (next === 1 || inspecting)
             openCurrent();
+        else
+            editor.openId = 0;
     }
     function dropInsert(src: var, destination: int, slot: int) {
         // The edit can remove the dragged delegate. Let Qt finish the drop first.
         Qt.callLater(mixer.transfer, src.origin, src.identity, destination, slot, src.copying);
     }
     function showAdded(row: int) {
-        if (currentSide) {
-            editor.current = row;
+        editor.current = row;
+        if (currentSide)
             setSideEffect(channel, editor.currentId);
-            if (inspecting)
-                openCurrent();
-        } else {
-            inspect(channel, row);
-        }
+        if (plan.canInspect)
+            inspecting = true;
+        openCurrent();
     }
-    function addAt(n: int, button: Item) {
+    function addAt(n: int, button: Item, slot = -1) {
         select(n);
-        addMenu.popup(button, 0, button.height);
+        addMenu.active = true;
+        addMenu.item.openFor(button, slot);
     }
     function automate(n: int, field: string, effect = 0) {
         select(n);
@@ -198,10 +332,28 @@ FocusScope {
         if (lane.item)
             lane.item.dropControl();
     }
-    function findChannels(bus: int) {
-        finder.source = bus;
-        finder.channels = bus === -1 || bus === -2 ? mixer.senders(bus)
-            : Array.from({length: count}, (_, i) => i).concat([-1, -2, -3]);
+    function showInputs(bus: int, from: Item) {
+        inputs.active = true;
+        inputs.item.openFor(bus, from);
+    }
+    /// The whole chain of a column that has no height for it.
+    function showChain(strip: Item, from: Item) {
+        select(strip.channel);
+        chains.active = true;
+        chains.item.openFor(strip, from);
+    }
+    function stripMenu(n: int, from: Item) {
+        select(n);
+        columnMenu.active = true;
+        columnMenu.item.channel = n;
+        columnMenu.item.from = from;
+        if (from)
+            columnMenu.item.popup(from, 0, from.height);
+        else
+            columnMenu.item.popup();
+    }
+    function findChannels() {
+        finder.channels = Array.from({length: count}, (_, i) => i).concat(buses);
         search.clear();
         finder.open();
     }
@@ -225,9 +377,10 @@ FocusScope {
     }
     function reveal() {
         const i = tracks.indexOf(channel);
-        if (strips.item && i >= 0 && strips.item.count > i) {
-            strips.item.forceLayout();
-            strips.item.positionViewAtIndex(i, ListView.Contain);
+        const strips = bank.item?.strips ?? null;
+        if (strips && i >= 0 && strips.count > i) {
+            strips.forceLayout();
+            strips.positionViewAtIndex(i, ListView.Contain);
         }
     }
     // How the console shows a song stays with it (SongMemory): it is there
@@ -252,6 +405,7 @@ FocusScope {
                             linked: linked, sides: sideTracks, sideEffects: sideEffects});
     }
     onModeChanged: keepView()
+    onDeskedChanged: settling.restart()
     onOrderChanged: keepView()
     onHiddenChanged: keepView()
     onLinkedChanged: keepView()
@@ -262,7 +416,6 @@ FocusScope {
         Qt.callLater(reveal);
     }
     onTracksChanged: Qt.callLater(reveal)
-    onSideWidthChanged: Qt.callLater(reveal)
     onSideTracksChanged: {
         keepView();
         Qt.callLater(reveal);
@@ -275,34 +428,34 @@ FocusScope {
     onInspectingChanged: {
         if (inspecting && editor.open < 0)
             openCurrent();
-        else if (!inspecting && mode === 0)
+        else if (!inspecting && desked && expanded === 0)
             editor.openId = 0;
         Qt.callLater(reveal);
     }
     Component.onCompleted: {
         const kept = restoreView();
         // An effect asked for from elsewhere shows, whatever showed before.
-        const fits = kept.channel === channel && (kept.mode === (editor.open >= 0 ? 2 : 1) || kept.mode === 0);
-        if (fits)
-            mode = kept.mode;
-        else if (editor.chain !== "track" && editor.open < 0)
-            mode = 1;
-        if (mode === 0 && editor.open >= 0)
+        if (kept.channel === channel && kept.mode !== undefined)
+            mode = kept.mode === 0 ? 0 : 1;
+        if (editor.open >= 0 && desked)
             inspecting = true;
+        settling.restart();
         if (channel >= 0 && panel.docked && panel.atBottom)
             panel.revealPartRequested();
     }
     Connections {
         target: root.editor
         ignoreUnknownSignals: true
-        function onChainRequested() { root.changeMode(1); }
-        function onInspectorRequested() {
-            if (root.mode === 0 && root.editor.open >= 0)
-                root.inspect(root.channel, root.editor.open);
+        function onOpenChanged() { settling.restart(); }
+        function onCountChanged() { settling.restart(); }
+        function onChainChanged() { settling.restart(); }
+        function onChainRequested() {
+            if (!root.canDesk)
+                root.changeMode(1);
         }
-        function onOpenChanged() {
-            if (root.mode !== 0)
-                root.mode = root.editor.open < 0 ? 1 : 2;
+        function onInspectorRequested() {
+            if (root.editor.open >= 0)
+                root.inspect(root.channel, root.editor.open);
         }
     }
     Connections {
@@ -346,223 +499,75 @@ FocusScope {
             property bool inserts: true
             property bool sends: true
             property bool mix: true
-            property bool pinned: true
-            property bool master: true
-            property int size: 0
-            property int side: 324
+            property bool inspecting: false
+            property int inspector: 0
             property string layout: ""
         }
         onLoaded: {
             root.effectsShown = item.inserts;
             root.sendsShown = item.sends;
-            root.mixShown = item.mix;
-            root.pinBuses = item.pinned;
-            root.pinMaster = item.master;
-            root.density = Math.max(0, Math.min(2, item.size));
-            root.inspectorWidth = Math.max(260, Math.min(560, item.side));
+            root.mixShown = item.mix || (!item.inserts && !item.sends);
+            root.inspecting = item.inspecting;
+            root.inspectorWidth = Math.max(0, Math.min(1200, item.inspector));
             item.inserts = Qt.binding(() => root.effectsShown);
             item.sends = Qt.binding(() => root.sendsShown);
             item.mix = Qt.binding(() => root.mixShown);
-            item.pinned = Qt.binding(() => root.pinBuses);
-            item.master = Qt.binding(() => root.pinMaster);
-            item.size = Qt.binding(() => root.density);
-            item.side = Qt.binding(() => root.inspectorWidth);
+            item.inspecting = Qt.binding(() => root.inspecting);
+            item.inspector = Qt.binding(() => root.inspectorWidth);
         }
     }
     Keys.onPressed: event => {
         if (Window.window?.activeFocusItem instanceof TextInput)
             return;
         if (event.key === Qt.Key_C && event.modifiers === (Qt.ControlModifier | Qt.AltModifier)) {
-            findChannels(0);
+            findChannels();
             event.accepted = true;
             return;
         }
         if (event.modifiers)
             return;
-        if (mode === 0 && event.key === Qt.Key_R && channel >= 0) {
+        if (desked && event.key === Qt.Key_R && channel >= 0) {
             if (!event.isAutoRepeat)
                 toggleSide(channel);
-        } else if (mode === 0 && event.key === Qt.Key_Escape && currentSide) {
+        } else if (desked && event.key === Qt.Key_Escape && currentSide) {
             toggleSide(channel);
-        } else if (mode === 0 && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+        } else if (desked && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
             walk(event.key === Qt.Key_Left ? -1 : 1);
-        } else if (event.key === Qt.Key_I && mode === 0) {
-            if (!inspecting)
-                makeRoom();
-            inspecting = !inspecting;
-        } else if (event.key === Qt.Key_A && mode === 0 && channel >= 0 && count) {
+        } else if (event.key === Qt.Key_I && desked) {
+            toggleInspector();
+        } else if (event.key === Qt.Key_A && desked && channel >= 0 && count) {
             automating = !automating;
-        } else if (mode === 0 && channel >= 0 && (event.key === Qt.Key_M || event.key === Qt.Key_S)) {
+        } else if (desked && channel >= 0 && (event.key === Qt.Key_M || event.key === Qt.Key_S)) {
             selectedMix.toggle(event.key === Qt.Key_M ? "mute" : "solo");
-        } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_3 && (event.key !== Qt.Key_3 || editor.count)) {
+        } else if (event.key === Qt.Key_1 || event.key === Qt.Key_2) {
             changeMode(event.key - Qt.Key_1);
         } else {
             return;
         }
         event.accepted = true;
     }
-    Flickable {
-        id: toolbar
-        width: parent.width
-        height: root.toolHeight
-        contentWidth: Math.max(width, left.width + right.width + 16)
-        contentHeight: height
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.HorizontalFlick
-        clip: true
-        // As the row of tabs above: a bar says that there is more, and the
-        // wheel goes to it.
-        ScrollBar.horizontal: Scroll {
-            implicitHeight: 4
-            padding: 0
-        }
-        SidewaysWheel { view: toolbar }
-        Row {
-            id: left
-            x: 4
-            y: 3
-            spacing: 3
-            Repeater {
-                model: [qsTr("Console"), qsTr("Chain"), qsTr("Editor")]
-                ConsoleButton {
-                    required property int index
-                    required property string modelData
-                    text: !root.narrow || root.mode === index ? modelData : ""
-                    hint: modelData
-                    path: [Icons.effectSliders, Icons.rig, Icons.knob][index]
-                    checked: root.mode === index
-                    enabled: index !== 2 || root.editor.count > 0
-                    onClicked: root.changeMode(index)
-                }
-            }
-            Rectangle { width: 1; height: Theme.toolSmall; color: Theme.line }
-            Repeater {
-                model: root.mode === 0 ? [qsTr("Effects"), qsTr("Sends"), qsTr("Mix")] : []
-                ConsoleButton {
-                    required property int index
-                    required property string modelData
-                    path: [Icons.knob, Icons.rigOutput, Icons.effectSliders][index]
-                    text: root.narrow ? "" : modelData
-                    hint: modelData
-                    checked: [root.effectsShown, root.sendsShown, root.mixShown][index]
-                    enabled: !checked || Number(root.effectsShown) + Number(root.sendsShown) + Number(root.mixShown) > 1
-                    onClicked: {
-                        if (index === 0)
-                            root.effectsShown = !root.effectsShown;
-                        if (index === 1)
-                            root.sendsShown = !root.sendsShown;
-                        if (index === 2)
-                            root.mixShown = !root.mixShown;
-                    }
-                }
-            }
-            ConsoleButton {
-                objectName: "consoleSideToggle"
-                visible: root.mode === 0
-                enabled: root.channel >= 0 && root.count > 0
-                path: Icons.panelRight
-                checked: root.currentSide
-                text: enabled ? (root.narrow ? "" : qsTr("Side") + " ")
-                      + String(root.channel + 1).padStart(2, "0") + "  R" : ""
-                hint: enabled ? qsTr("Side effects rack for %1 (R)").arg(root.nameOf(root.channel))
-                              : qsTr("Choose a track to open its effects")
-                onClicked: root.toggleSide(root.channel)
-            }
-            ConsoleButton {
-                objectName: "consoleAutomationToggle"
-                visible: root.mode === 0
-                path: Icons.lanes
-                text: root.narrow ? "" : hint
-                hint: qsTr("Automation")
-                checked: root.automating
-                enabled: root.channel >= 0 && root.count > 0
-                onClicked: root.automating = !root.automating
-            }
-        }
-        Row {
-            id: right
-            x: toolbar.contentWidth - width - 4
-            y: 3
-            spacing: 3
-            ConsoleButton {
-                visible: root.mode === 0
-                path: Icons.search
-                hint: qsTr("Find channel (Ctrl+Alt+C)")
-                onClicked: root.findChannels(0)
-            }
-            ConsoleButton {
-                visible: root.mode === 0
-                path: Icons.trackDensity
-                hint: qsTr("Arrange channels")
-                onClicked: arrange.popup(this, 0, height)
-            }
-            ConsoleButton {
-                visible: root.mode === 0
-                enabled: root.editor.ready
-                path: Icons.open
-                text: root.width > Theme.scaled(1440) ? hint : ""
-                hint: qsTr("Chain presets")
-                onClicked: presets.open()
-                EffectPresetPopup {
-                    id: presets
-                    y: parent.height
-                    chainEditor: root.editor
-                }
-            }
-            ConsoleButton {
-                objectName: "consoleInspectorToggle"
-                visible: root.mode === 0
-                checked: root.inspecting
-                text: root.narrow ? "" : qsTr("Inspector")
-                hint: qsTr("Inspector (I)")
-                path: Icons.panelRight
-                onClicked: {
-                    if (!root.inspecting)
-                        root.makeRoom();
-                    root.inspecting = !root.inspecting;
-                }
-            }
-            Repeater {
-                model: root.panel.atBottom && root.panel.docked ? [qsTr("Compact"), qsTr("Normal"), qsTr("Expanded")] : []
-                ConsoleButton {
-                    required property int index
-                    required property string modelData
-                    path: [Icons.roomLess, Icons.panelBottom, Icons.roomMore][index]
-                    hint: modelData
-                    checked: index === (root.panel.height < 270 ? 0 : root.panel.height < 465 ? 1 : 2)
-                    onClicked: {
-                        if (index === 0) {
-                            root.inspecting = false;
-                            root.automating = false;
-                        }
-                        root.panel.heightChosen(Theme.scaled([240, 420, 580][index]));
-                    }
-                }
-            }
-        }
-    }
-
     Loader {
         id: lane
-        y: toolbar.height
-        width: bank.width
-        height: active ? Math.min(Theme.scaled(138), (root.height - y) * 0.46) : 0
-        active: root.mode === 0 && root.automating && root.channel >= 0 && root.count > 0
+        width: root.width - root.plan.inspector
+        height: active ? Math.min(Theme.scaled(138), root.height * 0.46) : 0
+        active: root.desked && root.automating && root.channel >= 0 && root.count > 0
         sourceComponent: ConsoleAutomation { desk: root }
     }
-    Item {
+    Loader {
         id: bank
-        y: lane.y + lane.height
-        width: root.width - (root.overlay ? 0 : inspector.width)
+        y: lane.height
+        width: root.width - root.plan.inspector
         height: Math.max(0, root.height - y)
-        visible: root.mode === 0
-        Loader {
-            id: strips
-            width: parent.width - buses.width
-            height: parent.height
-            active: bank.visible
-            sourceComponent: ListView {
+        active: root.desked
+        sourceComponent: Rectangle {
+            readonly property alias strips: list
+            readonly property int tall: height - root.plan.mapHeight
+            color: Theme.bar
+            ListView {
                 id: list
+                objectName: "consoleTracks"
+                width: Math.min(contentWidth, parent.width - buses.width)
+                height: parent.tall
                 model: root.tracks
                 orientation: ListView.Horizontal
                 keyNavigationEnabled: false
@@ -570,13 +575,12 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 // Tab reaches the strip past the edge, which has to be made.
-                cacheBuffer: root.pitch
+                cacheBuffer: root.plan.columnWidth
                 reuseItems: true
-                ScrollBar.horizontal: Scroll {}
+                SidewaysWheel { view: list }
                 delegate: ConsoleStrip {
                     required property int modelData
                     channel: modelData
-                    width: root.pitch + (sideOpen ? root.sideWidth : 0)
                     height: list.height
                     desk: root
                     ListView.onPooled: live = false
@@ -584,19 +588,36 @@ FocusScope {
                 }
                 Component.onCompleted: Qt.callLater(root.reveal)
             }
-        }
-        Row {
-            id: buses
-            anchors.right: parent.right
-            height: parent.height
-            Repeater {
-                model: bank.visible ? root.fixedChannels : []
-                ConsoleStrip {
-                    required property int modelData
-                    channel: modelData
+            Rectangle {
+                x: list.width
+                visible: x < buses.x
+                width: 1
+                height: list.height
+                color: Theme.line
+            }
+            Loader {
+                y: list.height
+                width: list.width
+                height: root.plan.mapHeight
+                active: height > 0
+                sourceComponent: ConsoleMap {
                     desk: root
-                    width: root.pitch
-                    height: bank.height
+                    view: list
+                }
+            }
+            // The returns and the master, always in sight at the right.
+            Row {
+                id: buses
+                anchors.right: parent.right
+                height: parent.tall
+                Repeater {
+                    model: root.buses
+                    ConsoleStrip {
+                        required property int modelData
+                        channel: modelData
+                        desk: root
+                        height: buses.height
+                    }
                 }
             }
         }
@@ -604,131 +625,198 @@ FocusScope {
     Loader {
         id: inspector
         anchors.right: parent.right
-        y: toolbar.height
-        width: active ? Math.min(root.width, root.inspectorWidth) : 0
-        height: Math.max(0, root.height - y)
-        active: root.mode === 0 && root.inspecting
+        width: root.plan.inspector
+        height: root.height
+        active: root.inspectorShown
         sourceComponent: ConsoleInspector { desk: root }
     }
     Loader {
-        y: toolbar.height
-        width: parent.width
-        height: Math.max(0, parent.height - y)
-        active: root.mode !== 0
-        sourceComponent: EffectChain {
+        id: single
+        anchors.fill: parent
+        active: !root.desked
+        sourceComponent: TrackView {
             objectName: "effectStrip"
-            editor: root.editor
-            meters: root.meters
-            trackName: root.nameOf(root.channel)
+            desk: root
             rigName: root.editor.track === root.editor.document.caretTrack ? root.rigName : ""
             onRigRequested: root.rigRequested()
         }
     }
 
-    AppMenu {
-        id: addMenu
-        AppMenuItem {
-            text: qsTr("Paste effect")
-            enabled: mixer.canPaste && !root.editor.full
-            onTriggered: {
-                if (mixer.pasteEffect(root.channel))
-                    root.showAdded(root.editor.count - 1);
+    Loader {
+        id: inputs
+        active: false
+        sourceComponent: ConsoleInputs { desk: root }
+    }
+    Loader {
+        id: chains
+        active: false
+        sourceComponent: ConsoleChainList { desk: root }
+    }
+    Loader {
+        id: columnMenu
+        active: false
+        sourceComponent: AppMenu {
+            id: column
+            property int channel: 0
+            property Item from: null
+            AppMenuItem {
+                text: qsTr("Open its inspector")
+                onTriggered: root.inspectChannel(column.channel)
             }
-        }
-        Instantiator {
-            model: root.editor.kinds
-            delegate: AppMenuItem {
-                required property var modelData
-                text: modelData.name
+            AppMenuItem {
+                text: qsTr("Open in Track view")
+                onTriggered: root.openInTrack(column.channel, 0)
+            }
+            AppMenuItem {
+                text: qsTr("Add an effect…")
                 enabled: !root.editor.full
-                onTriggered: {
-                    if (root.editor.add(modelData.kind))
-                        root.showAdded(root.editor.current);
-                }
+                onTriggered: root.addAt(column.channel, column.from ?? root)
             }
-            onObjectAdded: (index, object) => addMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => addMenu.removeItem(object)
+            AppMenuItem {
+                text: qsTr("Chain presets…")
+                onTriggered: root.showPresets(column.from ?? root)
+            }
+            AppMenuItem {
+                text: qsTr("Change icon…")
+                enabled: column.channel >= 0
+                onTriggered: root.editIcon(column.channel, column.from ?? root)
+            }
+            AppMenuItem {
+                text: qsTr("Hide %1").arg(root.nameOf(column.channel))
+                enabled: column.channel >= 0 && root.tracks.length > 1
+                onTriggered: root.hideChannel(column.channel)
+            }
         }
     }
-    AppMenu {
-        id: arrange
-        AppMenuItem {
-            text: qsTr("Fold all side racks")
-            enabled: root.sideTracks.length > 0
-            onTriggered: root.sideTracks = []
-        }
-        AppMenuItem {
-            text: qsTr("Previous track (←)")
-            onTriggered: root.walk(-1)
-        }
-        AppMenuItem {
-            text: qsTr("Next track (→)")
-            onTriggered: root.walk(1)
-        }
-        AppMenuItem {
-            text: qsTr("Reset all peaks")
-            onTriggered: root.clearPeaks()
-        }
-        AppMenuItem {
-            text: qsTr("Pin master")
-            chosen: root.pinMaster
-            onTriggered: root.pinMaster = !root.pinMaster
-        }
-        AppMenuItem {
-            text: qsTr("Pin returns")
-            chosen: root.pinBuses
-            onTriggered: root.pinBuses = !root.pinBuses
-        }
-        AppMenuItem {
-            text: qsTr("Channel width · %1").arg(root.pitch)
-            onTriggered: root.density = (root.density + 1) % 3
-        }
-        AppMenuItem {
-            text: qsTr("Move left")
-            enabled: root.tracks.indexOf(root.channel) > 0 && root.channel >= 0
-            onTriggered: root.moveChannel(-1)
-        }
-        AppMenuItem {
-            text: qsTr("Move right")
-            enabled: root.tracks.indexOf(root.channel) < root.count - root.hidden.length - 1 && root.channel >= 0
-            onTriggered: root.moveChannel(1)
-        }
-        AppMenuItem {
-            text: qsTr("Hide %1").arg(root.nameOf(root.channel))
-            enabled: root.channel >= 0 && root.count - root.hidden.length > 1
-            onTriggered: {
-                root.hidden = root.hidden.concat(root.channel);
-                root.select(root.tracks[0]);
+    EffectPresetPopup {
+        id: presets
+        chainEditor: root.editor
+    }
+    function showPresets(from: Item) {
+        presets.parent = from;
+        presets.y = from === root ? 0 : from.height;
+        presets.open();
+    }
+    function hideChannel(n: int) {
+        hidden = hidden.concat(n);
+        if (channel === n)
+            select(tracks[0]);
+    }
+
+    Loader {
+        id: addMenu
+        active: false
+        sourceComponent: EffectAddMenu { desk: root }
+    }
+    Loader {
+        id: tileMenu
+        active: false
+        sourceComponent: EffectMenu { desk: root }
+    }
+    Loader {
+        id: channelsMenu
+        active: false
+        sourceComponent: ChannelMenu { desk: root }
+    }
+    Loader {
+        id: sheet
+        active: false
+        sourceComponent: EffectSheet { desk: root }
+    }
+    /// What the columns show, and how they stand (the button View).
+    function showViewMenu(from: Item) {
+        views.active = true;
+        views.item.popup(from, 0, from.height);
+    }
+    Loader {
+        id: views
+        active: false
+        sourceComponent: AppMenu {
+            component Part: AppMenuItem {
+                property bool last: chosen && Number(root.effectsShown) + Number(root.sendsShown) + Number(root.mixShown) < 2
+                enabled: !last
             }
-        }
-        AppMenuItem {
-            text: qsTr("Show all in score order")
-            onTriggered: root.resetChannels()
-        }
-        AppMenuItem {
-            text: qsTr("Follow the score cursor")
-            chosen: root.editor.pinnedTrack < 0
-            onTriggered: {
-                root.editor.pinnedTrack = -1;
-                root.editor.chain = "track";
-                root.hidden = [];
+            Part {
+                text: qsTr("Effects")
+                chosen: root.effectsShown
+                onTriggered: root.effectsShown = !root.effectsShown
             }
-        }
-        AppMenuItem {
-            text: qsTr("Unlink channels")
-            enabled: root.linked.length > 0
-            onTriggered: root.linked = []
-        }
-        AppMenuItem {
-            text: qsTr("Channel layouts")
-            enabled: !!preferences.item
-            onTriggered: layouts.open()
+            Part {
+                text: qsTr("Sends")
+                chosen: root.sendsShown
+                onTriggered: root.sendsShown = !root.sendsShown
+            }
+            Part {
+                text: qsTr("Mix")
+                chosen: root.mixShown
+                onTriggered: root.mixShown = !root.mixShown
+            }
+            AppMenuItem {
+                objectName: "consoleAutomationToggle"
+                text: qsTr("Automation")
+                chosen: root.automating
+                enabled: root.channel >= 0 && root.count > 0
+                onTriggered: root.automating = !root.automating
+            }
+            AppMenuSeparator {}
+            AppMenuItem {
+                text: qsTr("Fold the chains beside")
+                enabled: root.sideTracks.length > 0
+                onTriggered: root.sideTracks = []
+            }
+            AppMenuItem {
+                text: qsTr("Turn off the peak lights")
+                onTriggered: root.clearPeaks()
+            }
+            AppMenuSeparator {}
+            AppMenuItem {
+                text: qsTr("Find a channel…")
+                onTriggered: root.findChannels()
+            }
+            AppMenuItem {
+                text: qsTr("Move %1 left").arg(root.nameOf(root.channel))
+                enabled: root.tracks.indexOf(root.channel) > 0
+                onTriggered: root.moveChannel(-1)
+            }
+            AppMenuItem {
+                text: qsTr("Move %1 right").arg(root.nameOf(root.channel))
+                enabled: root.channel >= 0 && root.tracks.indexOf(root.channel) < root.tracks.length - 1
+                onTriggered: root.moveChannel(1)
+            }
+            AppMenuItem {
+                text: qsTr("Hide %1").arg(root.nameOf(root.channel))
+                enabled: root.channel >= 0 && root.tracks.length > 1
+                onTriggered: root.hideChannel(root.channel)
+            }
+            AppMenuItem {
+                text: qsTr("Show all in score order")
+                enabled: root.hidden.length > 0 || root.order.length > 0
+                onTriggered: root.resetChannels()
+            }
+            AppMenuItem {
+                text: qsTr("Unlink channels")
+                enabled: root.linked.length > 0
+                onTriggered: root.linked = []
+            }
+            AppMenuItem {
+                text: qsTr("Follow the score cursor")
+                chosen: root.editor.pinnedTrack < 0
+                onTriggered: {
+                    root.editor.pinnedTrack = -1;
+                    root.editor.chain = "track";
+                    root.hidden = [];
+                }
+            }
+            AppMenuItem {
+                text: qsTr("Channel layouts…")
+                enabled: !!preferences.item
+                onTriggered: layouts.open()
+            }
         }
     }
 
     Popup {
         id: finder
-        property int source: 0
         property var channels: []
         anchors.centerIn: Overlay.overlay
         width: Math.min(344, root.width)
@@ -748,8 +836,7 @@ FocusScope {
             Field {
                 id: search
                 width: parent.width
-                placeholderText: finder.source === -1 || finder.source === -2
-                    ? qsTr("Inputs to %1").arg(root.nameOf(finder.source)) : qsTr("Channel name or number")
+                placeholderText: qsTr("Channel name or number")
                 Accessible.name: placeholderText
                 Keys.onDownPressed: matches.incrementCurrentIndex()
                 Keys.onUpPressed: matches.decrementCurrentIndex()
@@ -826,8 +913,7 @@ FocusScope {
                 return;
             const row = {title: name, tracks: Array.from(root.names), order: root.order, hidden: root.hidden,
                          effects: root.effectsShown, sends: root.sendsShown, mix: root.mixShown,
-                         density: root.density, inspector: root.inspecting, side: root.inspectorWidth,
-                         master: root.pinMaster, buses: root.pinBuses};
+                         inspector: root.inspecting, side: root.inspectorWidth};
             saved = [row].concat(saved.filter(entry => entry.title !== name));
             preferences.item.layout = JSON.stringify(saved);
             title.clear();
@@ -836,11 +922,8 @@ FocusScope {
             root.effectsShown = row.effects;
             root.sendsShown = row.sends;
             root.mixShown = row.mix;
-            root.density = row.density;
             root.inspectorWidth = row.side;
             root.inspecting = row.inspector;
-            root.pinMaster = row.master;
-            root.pinBuses = row.buses;
             root.resetChannels();
             if (JSON.stringify(row.tracks) === JSON.stringify(Array.from(root.names))) {
                 root.order = row.order;

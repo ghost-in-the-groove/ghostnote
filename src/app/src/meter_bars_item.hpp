@@ -175,6 +175,8 @@ class ReductionMeterItem : public MeterItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(ReductionMeter)
     Q_PROPERTY(int effectId READ effectId WRITE setEffectId NOTIFY effectIdChanged)
+    /// The deepest band alone, as a bare line from the right edge.
+    Q_PROPERTY(bool line MEMBER line_ NOTIFY lineChanged)
     /// The deepest band's reduction as it falls, in dB; 0 for none.
     Q_PROPERTY(double reduction READ reduction NOTIFY numbersChanged)
     /// How many bands it shows; 0 while the effect reduces nothing.
@@ -194,6 +196,7 @@ public:
 
 signals:
     void effectIdChanged();
+    void lineChanged();
 
 protected:
     void take(const MeterLevels* levels, bool numbers) override;
@@ -201,6 +204,7 @@ protected:
 
 private:
     int effectId_ = 0;
+    bool line_ = false;
     std::array<float, audio::kMeteredBands> shown_{};
     std::size_t count_ = 0;
     double reduction_ = 0.0;

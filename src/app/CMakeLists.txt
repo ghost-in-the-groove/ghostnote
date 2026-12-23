@@ -18,6 +18,8 @@ add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
   src/compressor_geometry.cpp
+  src/console_layout.cpp
+  src/track_layout.cpp
   src/saturation_geometry.cpp
   src/reverb_geometry.cpp
   src/delay_geometry.cpp
@@ -25,6 +27,8 @@ add_library(ghostnote_app_view STATIC
   src/multiband_geometry.cpp
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
+  src/effect_pages.cpp
+  src/effect_shape.cpp
   src/effect_view.cpp
   src/eq_geometry.cpp
   src/failure_text.hpp
@@ -310,7 +314,37 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ConsoleAutomation.qml
     qml/ConsoleInspector.qml
     qml/ConsoleInsert.qml
-    qml/EffectChain.qml
+    qml/ConsoleSend.qml
+    qml/ConsoleGlance.qml
+    qml/ConsoleInputs.qml
+    qml/ConsoleMap.qml
+    qml/ConsoleChainList.qml
+    qml/EffectsBar.qml
+    qml/EffectsEmpty.qml
+    qml/ChannelMenu.qml
+    qml/ConsoleChannel.qml
+    qml/ConsoleInput.qml
+    qml/ConsolePanBar.qml
+    qml/ConsoleSwitches.qml
+    qml/EffectAddMenu.qml
+    qml/EffectBar.qml
+    qml/EffectGrip.qml
+    qml/EffectMenu.qml
+    qml/EffectSheet.qml
+    qml/EffectTile.qml
+    qml/TrackJoint.qml
+    qml/TrackLine.qml
+    qml/TrackMixer.qml
+    qml/TrackMixerRow.qml
+    qml/TrackOutput.qml
+    qml/TrackView.qml
+    qml/EffectPane.qml
+    qml/EffectFace.qml
+    qml/EffectCell.qml
+    qml/EffectControls.qml
+    qml/EffectTabs.qml
+    qml/ConsoleLink.qml
+    qml/ShapeView.qml
     qml/EffectPresetPopup.qml
     qml/RigPane.qml
     qml/RigIcons.qml
@@ -477,6 +511,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/note_symbols.cpp
     src/decibel_scale_item.hpp
     src/decibel_scale_item.cpp
+    src/effect_shape_item.hpp
+    src/effect_shape_item.cpp
     src/effect_editor.hpp
     src/effect_editor.cpp
     src/effect_preset_store.hpp
@@ -485,6 +521,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/channel_mix.cpp
     src/mix_console.hpp
     src/mix_console.cpp
+    src/console_plan.hpp
+    src/console_plan.cpp
     src/song_memory.hpp
     src/song_memory.cpp
     src/track_numbers.hpp

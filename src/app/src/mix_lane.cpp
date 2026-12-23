@@ -9,6 +9,7 @@
 #include "notes_lane.hpp"
 #include "score_common.hpp"
 #include <QCoreApplication>
+#include <QLocale>
 
 #include <algorithm>
 #include <array>
@@ -738,6 +739,19 @@ QString formatEffectValue(const core::EffectParameter& spec, double value) {
     return trimNumber(v, 2);
 }
 
+QString withLocalDecimals(QString text) {
+    const QString sign = QLocale().decimalPoint();
+    if (sign == QLatin1String(".")) {
+        return text;
+    }
+    for (qsizetype i = text.size() - 2; i > 0; --i) {
+        if (text[i] == QLatin1Char('.') && text[i - 1].isDigit() && text[i + 1].isDigit()) {
+            text.replace(i, 1, sign);
+        }
+    }
+    return text;
+}
+
 std::optional<double> parseEffectValue(const core::EffectParameter& spec, const QString& text,
                                        const core::ValueReading& reading) {
     const QString typed = text.trimmed();
@@ -825,6 +839,12 @@ QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex) {
         return QStringLiteral("%1 %2").arg(groupPrefix, translateParamField(field));
     }
     return translateParamField(field);
+}
+
+QString formatEffectFieldName(core::EffectKind kind, std::size_t paramIndex) {
+    return paramIndex < core::effectParameters(kind).size()
+               ? translateParamField(paramField(kind, paramIndex))
+               : QString();
 }
 
 std::optional<std::size_t> hitMixLanePoint(const MixLaneGeometry& geometry, double x, double y,

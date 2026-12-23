@@ -211,3 +211,17 @@ TEST_CASE("Track level: a channel holds its peak across silence until reset", "[
     CHECK(left.held == -18.0);
     CHECK(left.level == -18.0);
 }
+
+TEST_CASE("Meter bars: a reduction as a line grows from the right edge", "[app][meters]") {
+    // The deepest band counts, and 16 dB fill it.
+    const std::array<float, 3> three{2.0f, 8.0f, std::nanf("")};
+    const MeterShapes line = MeterBars::reductionLine(three, 100.0, 2.0, 1.0);
+    REQUIRE(line.count == 1);
+    CHECK(line.rects[0].left == 50.0f);
+    CHECK(line.rects[0].right == 100.0f);
+    const std::array<float, 1> deep{40.0f};
+    CHECK(MeterBars::reductionLine(deep, 100.0, 2.0, 1.0).rects[0].left == 0.0f);
+    const std::array<float, 1> none{0.0f};
+    CHECK(MeterBars::reductionLine(none, 100.0, 2.0, 1.0).count == 0);
+    CHECK(MeterBars::reductionLine({}, 100.0, 2.0, 1.0).count == 0);
+}

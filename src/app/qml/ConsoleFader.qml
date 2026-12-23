@@ -3,6 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
 
+// The volume of a channel of the console with its level beside it: a fader that
+// stands, with its scale and its peak light, or lies down where there is little
+// height.
 Item {
     id: root
     required property var strip
@@ -16,8 +19,18 @@ Item {
     readonly property real level: bus ? hand.position(channel, strip.gain) : channel === -3
                                   ? audio?.masterVolume ?? unity : strip.mix.volume ?? unity
     readonly property real db: hand.decibels(channel, slider.value)
-    readonly property bool horizontal: strip.tiny || height < 55
-    readonly property int inset: strip.tiny && channel >= 0 ? 37 : 0
+    property bool lying: false
+    /// Lying, the whole bar: its level in it, a line for the hand, the number
+    /// after it. For a row of the mixer, not for a column.
+    property bool flat: false
+    property int numberWidth: Theme.scaled(38)
+    /// How much higher than the bar its number stands, for a bar under a name.
+    property int numberLift: 0
+    readonly property bool horizontal: lying || flat
+    readonly property string words: !isFinite(db) ? "−∞"
+        : (Math.abs(db) < 0.05 ? 0 : db).toLocaleString(Qt.locale(), "f", 1).replace("-", "−")
+    /// Its number shows only under the hand.
+    readonly property bool bare: !flat && strip.tiny
 
     function commit(v: real) {
         if (bus)
@@ -31,10 +44,9 @@ Item {
     GestureSlider {
         id: slider
         objectName: "consoleVolume" + root.channel
-        x: root.horizontal ? root.inset : 0
-        y: root.horizontal ? Math.min(15, parent.height * 0.4) : 0
-        width: parent.width - (root.horizontal ? x : 22)
-        height: root.horizontal ? Math.max(0, parent.height - y - 10) : parent.height - 22
+        y: root.horizontal && !root.bare && !root.flat ? parent.height - height - 8 : 0
+        width: parent.width - (root.flat ? root.numberWidth : root.horizontal ? 0 : 22)
+        height: root.flat ? parent.height : root.horizontal ? (root.bare ? parent.height - 5 : Theme.scaled(14)) : parent.height - 22
         readonly property bool scaleShown: !root.horizontal && height >= 122 && width >= 50
         readonly property real rail: scaleShown ? Math.round(width * 0.23) : width / 2
         orientation: root.horizontal ? Qt.Horizontal : Qt.Vertical
@@ -42,6 +54,7 @@ Item {
         to: 1
         stepSize: 0.01
         focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
         Accessible.name: root.desk.nameOf(root.channel) + " · " + (root.bus ? qsTr("Utility gain") : qsTr("Volume"))
         stored: root.level
         document: root.hand.document
@@ -74,6 +87,14 @@ Item {
         }
         background: Item {
             Rectangle {
+                visible: root.flat
+                x: Math.round(root.unity * (slider.width - 3)) + 1
+                width: 1
+                height: parent.height
+                color: Theme.line
+            }
+            Rectangle {
+                visible: !root.flat
                 anchors.verticalCenter: parent.verticalCenter
                 x: root.horizontal ? 0 : slider.rail - width / 2
                 width: root.horizontal ? parent.width : 5
@@ -108,7 +129,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: Math.min(Theme.fontCaption, 10)
-                    color: modelData === 0 ? Theme.ink : Theme.inkSoft
+                    color: modelData === 0 ? Theme.ink : root.strip.lit ? Theme.inkSoft : Theme.faint
                     Rectangle {
                         width: Math.min(7, Math.max(0, parent.width - parent.implicitWidth - 3))
                         height: 1
@@ -119,18 +140,25 @@ Item {
             }
         }
         handle: Rectangle {
-            width: root.horizontal ? 6 : 20
-            height: root.horizontal ? Math.min(12, slider.height) : Math.min(24, slider.height / 2)
+            width: root.flat ? 3 : root.horizontal ? 7 : 20
+            height: root.flat ? slider.height : root.horizontal ? Math.min(13, slider.height) : Math.min(24, slider.height / 2)
             x: root.horizontal ? slider.visualPosition * (slider.width - width) : slider.rail - width / 2
             y: (root.horizontal ? 0.5 : slider.visualPosition) * (slider.height - height)
-            radius: 3
+            radius: root.flat ? 1 : 3
+            border.width: root.flat && !slider.visualFocus ? 0 : 1
             border.color: slider.visualFocus || slider.pressed ? root.strip.hue : Theme.faint
             gradient: Gradient {
                 GradientStop { position: 0; color: Theme.ink }
-                GradientStop { position: 0.5; color: Theme.faint }
-                GradientStop { position: 1; color: Theme.inkSoft }
+                GradientStop { position: 0.5; color: root.flat ? Theme.ink : Theme.faint }
+                GradientStop { position: 1; color: root.flat ? Theme.ink : Theme.inkSoft }
             }
-            Rectangle { anchors.centerIn: parent; width: parent.width - 2; height: 2; color: Theme.desk }
+            Rectangle {
+                visible: !root.flat
+                anchors.centerIn: parent
+                width: root.horizontal ? 1 : parent.width - 2
+                height: root.horizontal ? parent.height - 2 : 2
+                color: Theme.desk
+            }
         }
         TapHandler {
             acceptedButtons: Qt.RightButton
@@ -148,16 +176,19 @@ Item {
         width: root.horizontal ? bars.width : bars.height + 2
         height: root.horizontal ? bars.height : bars.width
         color: Theme.desk
-        radius: 2
+        radius: root.flat ? 4 : 2
+        z: root.flat ? -2 : 0
     }
     TrackPeak {
         id: bars
         rotation: root.horizontal ? 0 : -90
         anchors.centerIn: parent
-        anchors.horizontalCenterOffset: root.horizontal ? 0 : root.width / 2 - 11
-        anchors.verticalCenterOffset: root.horizontal ? root.height / 2 - 5 : -8
-        width: root.horizontal ? root.width : Math.max(0, slider.height - 6)
-        height: root.horizontal ? 7 : 13
+        z: root.flat ? -1 : 0
+        opacity: root.flat ? 0.55 : 1
+        anchors.horizontalCenterOffset: root.flat ? (slider.width - root.width) / 2 : root.horizontal ? 0 : root.width / 2 - 11
+        anchors.verticalCenterOffset: root.flat ? 0 : root.horizontal ? (root.height - height) / 2 : -8
+        width: root.flat ? slider.width : root.horizontal ? root.width : Math.max(0, slider.height - 6)
+        height: root.flat ? slider.height : root.horizontal ? (root.bare ? 4 : 6) : 13
         stereo: true
         hub: root.desk.meters
         point: root.strip.point
@@ -167,8 +198,32 @@ Item {
         warning: Theme.solo
         hot: Theme.danger
         marker: Theme.ink
+        // The mark at its end is what the keyboard reaches.
+        Accessible.ignored: true
+    }
+    TapHandler {
+        parent: bars
+        enabled: root.horizontal && !root.flat
+        onTapped: bars.clearPeak()
     }
     Rectangle {
+        visible: root.horizontal && bars.peak >= 0
+        anchors.left: bars.right
+        anchors.leftMargin: -2
+        anchors.verticalCenter: bars.verticalCenter
+        width: 3
+        height: bars.height
+        color: Theme.danger
+        border.color: activeFocus ? Theme.accentInk : color
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: peakMark.ToolTip.text
+        Accessible.onPressAction: bars.clearPeak()
+        Keys.onSpacePressed: bars.clearPeak()
+        Keys.onReturnPressed: bars.clearPeak()
+    }
+    Rectangle {
+        id: peakMark
         anchors.right: parent.right
         width: 20
         height: 5
@@ -192,11 +247,15 @@ Item {
     ConsoleButton {
         id: number
         anchors.right: parent.right
-        y: root.horizontal ? 0 : parent.height - height
-        width: parent.width - root.inset
-        height: root.horizontal ? 16 : 21
+        // Over the pan while the hand is on the fader, with no height of its own.
+        y: root.flat ? (parent.height - height - root.numberLift) / 2 : !root.horizontal ? parent.height - height : root.bare ? -height : 0
+        z: root.bare ? 3 : 0
+        visible: root.flat ? root.numberWidth > 0 : !root.bare || slider.hovered || slider.pressed || hovered || input.visible
+        width: root.flat ? root.numberWidth : parent.width
+        height: root.flat ? Math.max(parent.height, Theme.scaled(18)) : root.horizontal ? Theme.scaled(15) : 21
         small: true
-        text: (isFinite(root.db) ? root.db.toFixed(root.horizontal ? 0 : 1) : "−∞") + " dB"
+        textSize: Theme.fontSmall
+        text: root.words + (root.flat || (root.horizontal && root.strip.plan.narrow) ? "" : " dB")
         hint: slider.Accessible.name + " (dB)"
         onClicked: {
             input.ringed = number.visualFocus;
@@ -239,5 +298,12 @@ Item {
                     root.commit(root.hand.position(root.channel, d));
             }
         }
+    }
+    Rectangle {
+        anchors.fill: number
+        z: 2
+        visible: root.bare && number.visible
+        radius: 3
+        color: Theme.desk
     }
 }

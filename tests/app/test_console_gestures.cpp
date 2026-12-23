@@ -5,6 +5,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "channel_mix.hpp"
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
@@ -31,6 +32,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 
@@ -404,6 +406,199 @@ TEST_CASE("console: a double click on the number selects all of it", "[app][effe
     CHECK(field->property("selectedText").toString() == field->property("text").toString());
 }
 
+TEST_CASE("console: choosing a channel takes the keyboard from the last one's controls",
+          "[app][effects][mix]") {
+    Desk desk("band.gp");
+    QQuickItem* pan = desk.item("consolePan0");
+    pan->forceActiveFocus(Qt::MouseFocusReason);
+    REQUIRE(pan->hasActiveFocus());
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "chooseTrack", Q_ARG(int, 1),
+                                      Q_ARG(QVariant, false)));
+    CHECK_FALSE(pan->hasActiveFocus());
+    CHECK(desk.console->hasActiveFocus());
+    const double before = desk.score.song()->track(0).mix().pan;
+    desk.key(Qt::Key_Left);
+    CHECK(desk.score.caretTrack() == 0);
+    CHECK(desk.score.song()->track(0).mix().pan == before);
+}
+
+TEST_CASE("console: a double click on a channel opens its inspector", "[app][effects]") {
+    Desk desk("band.gp");
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(settle([&] { return desk.chain.count() == 1; }));
+    REQUIRE_FALSE(desk.console->property("inspecting").toBool());
+    desk.doubleClick(within(desk.item("consoleSelect0"), 0.4, 0.5));
+    CHECK(desk.console->property("inspecting").toBool());
+    CHECK(desk.console->property("channel").toInt() == 0);
+    CHECK(desk.chain.open() == 0);
+}
+
+TEST_CASE("track view: an undo drops what a track sends, turned from the return",
+          "[app][effects][mix]") {
+    Desk desk;
+    ghostnote::app::ChannelMix hand;
+    hand.setDocument(&desk.score);
+    hand.setChannel(0);
+    hand.commit(QStringLiteral("reverb"), 0.6);
+    hand.commit(QStringLiteral("reverb"), 0.35);
+    desk.chain.setChain(QStringLiteral("reverb"));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    QQuickItem* input = nullptr;
+    REQUIRE(settle([&] {
+        input = shownItem(desk.console, QStringLiteral("consoleInput0"));
+        return input != nullptr && input->width() > 100 &&
+               input->property("value").toDouble() == Approx(0.35);
+    }));
+    const QPointF start = within(input, 0.35, 0.5);
+
+    desk.mouse(QEvent::MouseButtonPress, start);
+    desk.mouse(QEvent::MouseMove, start + QPointF(30, 0));
+    desk.mouse(QEvent::MouseMove, start + QPointF(50, 0));
+    desk.score.undo();
+    desk.mouse(QEvent::MouseButtonRelease, start + QPointF(50, 0));
+    CHECK(desk.score.song()->track(0).sends().reverb == Approx(0.6));
+    CHECK(desk.score.canRedo());
+    CHECK(settle([&] { return input->property("value").toDouble() == Approx(0.6); }));
+
+    // Back on the track, its output shows what it sends.
+    desk.chain.setChain(QStringLiteral("track"));
+    CHECK(settle([&] {
+        auto* output = shownItem(desk.console, QStringLiteral("trackOutput"));
+        const auto* send =
+            output == nullptr ? nullptr : shownItem(output, QStringLiteral("consoleSend0_reverb"));
+        return send != nullptr && send->property("value").toDouble() == Approx(0.6);
+    }));
+}
+
+TEST_CASE("track view: a narrow panel keeps a channel's output, with effects or without",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.console->setWidth(500);
+    desk.console->setHeight(300);
+    const auto shows = [&](const char* name) {
+        return settle([&] {
+            const QQuickItem* found = shownItem(desk.console, QString::fromLatin1(name));
+            return found != nullptr && found->width() > 100;
+        });
+    };
+    CHECK(shows("effectsEmpty"));
+    CHECK(shows("consoleSend0_reverb"));
+
+    // A long chain is scrolled to the effect chosen, and a shorter one is not
+    // left past its end.
+    for (int count = 0; count < 5; ++count) {
+        REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    }
+    auto* cards = desk.item("effectCards");
+    desk.chain.setCurrent(4);
+    desk.chain.setOpenId(desk.chain.currentId());
+    CHECK(settle([&] { return cards->property("contentY").toDouble() > 100; }));
+    for (int count = 0; count < 5; ++count) {
+        desk.chain.remove(0);
+    }
+    CHECK(settle([&] {
+        return cards->property("contentY").toDouble() <=
+               std::max(0.0, cards->property("contentHeight").toDouble() - cards->height());
+    }));
+    CHECK(shows("consoleSend0_reverb"));
+
+    desk.chain.setChain(QStringLiteral("reverb"));
+    CHECK(shows("consoleInput0"));
+}
+
+TEST_CASE("track view: an effect is always chosen, and its bars turn it", "[app][effects]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("reverb")));
+    desk.chain.setCurrent(0);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 0);
+    QQuickItem* threshold = nullptr;
+    REQUIRE(settle([&] {
+        threshold = shownItem(desk.console, QStringLiteral("effectBar0"));
+        return threshold != nullptr && threshold->width() > 60;
+    }));
+    const auto value = [&desk] {
+        return desk.score.song()->track(0).effects().at(0).values.at(0);
+    };
+    // Where it stands once the tiles have taken their widths.
+    QPointF start;
+    REQUIRE(settle([&] {
+        threshold = shownItem(desk.console, QStringLiteral("effectBar0"));
+        const QPointF last = start;
+        start = threshold != nullptr ? within(threshold, 0.5, 0.5) : QPointF();
+        return !start.isNull() && start == last;
+    }));
+    CAPTURE(start.x(), start.y(), threshold->width(), threshold->height());
+    const double initial = value();
+    const QString before = desk.score.undoName();
+    desk.mouse(QEvent::MouseButtonPress, start);
+    desk.mouse(QEvent::MouseMove, start + QPointF(-20, 0));
+    desk.mouse(QEvent::MouseMove, start + QPointF(-40, 0));
+    CHECK(value() == initial); // heard, not written
+    desk.mouse(QEvent::MouseButtonRelease, start + QPointF(-40, 0));
+    CHECK(value() < initial);
+    desk.score.undo();
+    CHECK(value() == initial);
+    CHECK(desk.score.undoName() == before);
+
+    // Right goes to the next one, Delete takes it out, and the one left is chosen.
+    QQuickItem* card = desk.item("effectCard");
+    card->forceActiveFocus(Qt::TabFocusReason);
+    desk.key(Qt::Key_Right);
+    CHECK(desk.chain.open() == 1);
+    desk.key(Qt::Key_Delete);
+    CHECK(desk.chain.count() == 1);
+    CHECK(settle([&] { return desk.chain.open() == 0; }));
+}
+
+TEST_CASE("track view: an effect is found by what it does and goes where it was asked for",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("limiter")));
+    QObject* menu = nullptr;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "addAt", Q_ARG(int, 0),
+                                      Q_ARG(QQuickItem*, desk.console), Q_ARG(QVariant, 1)));
+    REQUIRE(settle([&] {
+        menu = desk.console->findChild<QObject*>(QStringLiteral("effectAddMenu"));
+        return menu != nullptr && menu->property("opened").toBool();
+    }));
+    auto* search = menu->findChild<QQuickItem*>(QStringLiteral("effectAddSearch"));
+    REQUIRE(search != nullptr);
+    REQUIRE(settle([&] { return search->hasActiveFocus(); }));
+    // By another word than its name.
+    search->setProperty("text", QStringLiteral("LESLIE"));
+    CHECK(menu->property("groups").value<QJSValue>().property("length").toInt() == 0);
+    search->setProperty("text", QStringLiteral("Échó"));
+    CHECK(menu->property("groups").value<QJSValue>().property("length").toInt() == 1);
+    search->setProperty("text", QStringLiteral("organ"));
+    desk.key(Qt::Key_Return);
+    const auto& chain = desk.score.song()->track(0).effects();
+    REQUIRE(chain.size() == 3);
+    CHECK(chain.at(1).kind == ghostnote::core::EffectKind::Rotary);
+}
+
+TEST_CASE("track view: the sheet of an effect closes without closing the effect",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(
+        settle([&] { return shownItem(desk.console, QStringLiteral("effectCard")) != nullptr; }));
+    desk.item("effectCard")->forceActiveFocus(Qt::TabFocusReason);
+    desk.key(Qt::Key_Return);
+    QObject* sheet = nullptr;
+    REQUIRE(settle([&] {
+        sheet = desk.console->findChild<QObject*>(QStringLiteral("effectSheet"));
+        return sheet != nullptr && sheet->property("opened").toBool();
+    }));
+    desk.key(Qt::Key_Escape);
+    CHECK(settle([&] { return !sheet->property("visible").toBool(); }));
+    CHECK(desk.chain.open() == 0);
+}
+
 TEST_CASE("Console gestures: how it was left stays with the song and its tracks",
           "[app][effects]") {
     Desk desk("band.gp");
@@ -435,12 +630,12 @@ TEST_CASE("Console gestures: how it was left stays with the song and its tracks"
     REQUIRE(QMetaObject::invokeMethod(desk.console, "toggleSide", Q_ARG(int, 1)));
     CHECK(list("sideTracks") == QList<int>{2, 1});
 
-    // An effect asked for from elsewhere opens, though the chain showed before.
+    // An effect asked for from elsewhere opens in the view that showed.
     REQUIRE(desk.chain.add(QStringLiteral("eq")));
     REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
     desk.chain.setProperty("openId", desk.chain.property("currentId"));
     desk.open();
-    CHECK(desk.console->property("mode").toInt() != 1);
+    CHECK(desk.console->property("mode").toInt() == 1);
     CHECK(desk.chain.property("open").toInt() >= 0);
     REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
     desk.open();

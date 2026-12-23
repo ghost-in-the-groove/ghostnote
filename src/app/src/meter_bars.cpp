@@ -121,6 +121,25 @@ MeterShapes MeterBars::reduction(std::span<const float> bands, double width, dou
     return shapes;
 }
 
+MeterShapes MeterBars::reductionLine(std::span<const float> bands, double width, double height,
+                                     double ratio) noexcept {
+    MeterShapes shapes;
+    if (width < 2.0 || height <= 0.0 || !(ratio > 0.0)) {
+        return shapes;
+    }
+    float deepest = 0.0f;
+    for (const float taken : bands) {
+        deepest = std::isnan(taken) ? deepest : std::max(deepest, taken);
+    }
+    const double share = std::min(1.0, static_cast<double>(deepest) / kReductionLine);
+    const float right = edge(width, ratio);
+    const float left = edge(width * (1.0 - share), ratio);
+    if (left < right) {
+        shapes.add(left, 0.0f, right, edge(height, ratio), MeterInk::Reduction);
+    }
+    return shapes;
+}
+
 void ChannelPeak::take(double sample, double seconds) noexcept {
     level = MeterBars::fall(level, sample, seconds);
     held = std::max(held, sample);

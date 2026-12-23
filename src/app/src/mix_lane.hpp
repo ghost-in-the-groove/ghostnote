@@ -110,6 +110,11 @@ struct MixLaneGeometry {
 [[nodiscard]] double effectLaneValue(const core::EffectParameter& spec, double y,
                                      double height) noexcept;
 
+/// `text`, a value formatEffectValue() wrote, with the decimal sign of the
+/// interface's language, as the mixer writes its own; parseEffectValue() reads
+/// either.
+[[nodiscard]] QString withLocalDecimals(QString text);
+
 /// Where `value` of `spec` stands along its travel, from 0 (its least) to 1
 /// (its most), as a lane and a knob show it: logarithmically for Hertz,
 /// Quality, Milliseconds and Seconds when `min > 0`, asymptotically for a
@@ -150,6 +155,9 @@ struct MixLaneGeometry {
 
 /// Display name of parameter `paramIndex` of `kind`.
 [[nodiscard]] QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex);
+
+/// The same without the band it is of: "Frequency", not "Band 2 Frequency".
+[[nodiscard]] QString formatEffectFieldName(core::EffectKind kind, std::size_t paramIndex);
 
 /// Whether the window names `kind`, each word of its parameters and each word
 /// its choices are written with itself,

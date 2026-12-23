@@ -80,6 +80,9 @@ class AudioController : public QObject {
     // A rig heard on a track before it is chosen (ADR-0441, section 4).
     Q_PROPERTY(bool auditioning READ auditioning NOTIFY auditionChanged)
     Q_PROPERTY(bool auditionHeard READ auditionHeard NOTIFY auditionChanged)
+    // The song without its tracks' effects and sends, to compare (ADR-0484);
+    // the song itself stays as it is, and so does what is exported.
+    Q_PROPERTY(bool dry READ dry WRITE setDry NOTIFY dryChanged)
     Q_PROPERTY(
         bool instrumentAuditioning READ instrumentAuditioning NOTIFY instrumentAuditionChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
@@ -432,6 +435,8 @@ public:
     [[nodiscard]] bool auditioning() const { return pendingAudition_ || audition_; }
     /// True once the player plays the audition asked for last.
     [[nodiscard]] bool auditionHeard() const { return audition_ && audition_ == auditionLoaded_; }
+    [[nodiscard]] bool dry() const { return dry_; }
+    void setDry(bool dry);
     /// The track being auditioned, or -1.
     [[nodiscard]] int auditionTrack() const;
     /// What auditionRig() was asked for last and not given up: the track, the
@@ -488,6 +493,7 @@ signals:
     void positionChanged();
     /// An audition was asked for, took effect, was heard or ended.
     void auditionChanged();
+    void dryChanged();
     /// The audition ended by itself, and `why`.
     void auditionLost(const QString& why);
     void instrumentAuditionChanged();
@@ -541,11 +547,15 @@ private:
     /// Gives the players the timings as they are now.
     void handTimings();
     /// What the player is to play for `song`: `song` itself, or its audition's
-    /// song (core::songWithRig(), kept for the last two songs asked about);
-    /// null, ending the audition, when it cannot be had.
+    /// song (core::songWithRig()), without its effects while `dry_`
+    /// (core::songWithoutEffects()); both kept for the last two songs asked
+    /// about. Null, ending the audition, when it cannot be had.
     [[nodiscard]] std::shared_ptr<const ghostnote::core::Song>
     heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
               const std::shared_ptr<const Audition>& audition);
+    [[nodiscard]] std::shared_ptr<const ghostnote::core::Song>
+    auditionedSong(const std::shared_ptr<const ghostnote::core::Song>& song,
+                   const std::shared_ptr<const Audition>& audition);
     void applyAudition();
     /// The song a knob of the audited track is held in, where the player's rig
     /// for it is the audition's: null unless the audition is loaded, `knob`
@@ -672,6 +682,14 @@ private:
     };
     std::array<Auditioned, 2> auditioned_;
     std::size_t auditionedNext_ = 0;
+    bool dry_ = false;
+    /// The songs without their effects, for the last two songs asked about.
+    struct Dried {
+        std::shared_ptr<const ghostnote::core::Song> from;
+        std::shared_ptr<const ghostnote::core::Song> song;
+    };
+    std::array<Dried, 2> dried_;
+    std::size_t driedNext_ = 0;
     /// The song a knob held while the audition plays is looked up in
     /// (auditionHoldSong()): for the song and the audition loaded, with
     /// whether the audition's rig is the song's with other values.

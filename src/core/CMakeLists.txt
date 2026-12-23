@@ -103,6 +103,7 @@ add_library(ghostnote_core STATIC
   src/song_template.cpp
   src/song_templates.cpp
   src/song_with_rig.cpp
+  src/song_without_effects.cpp
   src/tempo.cpp
   src/tempo_changes.cpp
   src/tempo_edit.cpp

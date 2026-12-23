@@ -83,6 +83,9 @@ class EffectEditor : public QAbstractListModel {
     /// format's), `min`, `max`, `initial`, `choices` (as the window writes
     /// them) and `steps` (the values a switch or a choice has; 0 for others).
     Q_PROPERTY(QVariantList openSections READ openSections NOTIFY openChanged)
+    /// Its controls in pages of two rows (ADR-0484): `title` (empty for the
+    /// first), `group` (an equaliser's band, else -1) and how many `rows`.
+    Q_PROPERTY(QVariantList openPages READ openPages NOTIFY openChanged)
     /// Its values in the order of its kind's parameters, as the song holds
     /// them.
     Q_PROPERTY(QVariantList openValues READ openValues NOTIFY openValuesChanged)
@@ -163,6 +166,12 @@ public:
     [[nodiscard]] QString openKind() const;
     [[nodiscard]] QString openName() const;
     [[nodiscard]] QVariantList openSections() const { return openSections_; }
+    [[nodiscard]] QVariantList openPages() const;
+    /// The rows of page `page` of openPages, each a list of parameters as
+    /// openSections gives them.
+    Q_INVOKABLE [[nodiscard]] QVariantList pageRows(int page) const;
+    /// Whether everything on page `page` is at its defaults.
+    Q_INVOKABLE [[nodiscard]] bool pageAtDefaults(int page) const;
     [[nodiscard]] QVariantList openValues() const { return openValues_; }
     [[nodiscard]] bool openBypassed() const;
     [[nodiscard]] QVariantList openMacros() const;
@@ -343,6 +352,9 @@ public:
     /// changed. An editor whose effects sit outside a chain has no edit of
     /// that shape and changes nothing.
     virtual bool editOpen(const OpenEdit& make);
+    /// Several values of the open effect set as one undo step, wherever it
+    /// sits: a handle that moves two. Returns whether the song changed.
+    bool changeOpen(std::span<const core::ParameterValue> values);
     /// What a display of an equaliser changes in a band (ADR-0424).
     struct BandEdit {
         enum class Kind : std::uint8_t { Add, Change, Remove };
@@ -536,6 +548,7 @@ private:
     QVariantList openMarks_;
     std::optional<core::EffectKind> openKind_;
     QVariantList openSections_;
+    mutable QVariantList openPages_; // made the first time something asks
     QVariantList openValues_;
     bool openBypassed_ = false;
     double openWhole_ = 0.0; // the seconds a whole note lasts, for a delay or a reverb

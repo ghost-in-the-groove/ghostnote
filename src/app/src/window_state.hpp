@@ -137,6 +137,9 @@ public:
     /// be, as the preferences table declares them (preferences.hpp).
     static constexpr int kLowerPanelHeight = preferences::get("lowerPanelHeight").defaultNumber;
     static constexpr int kLowestPanel = preferences::get("lowerPanelHeight").low;
+    /// The least of a tab with a ruler and lanes, which stays that high while
+    /// the Effects tab folds to a line (ADR-0484).
+    static constexpr int kLowestLanes = 120;
     static constexpr int kHighestPanel = preferences::get("lowerPanelHeight").high;
     /// Compact default track row height, and bounds.
     static constexpr int kTracksRowHeight = preferences::get("tracksRowHeight").defaultNumber;

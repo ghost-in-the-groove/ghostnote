@@ -18,15 +18,25 @@ Item {
     required property EffectEditor editor
     /// The track's hue, or the accent on a bus.
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
     /// Not used: a reverb's view has no live level, but every view takes the
     /// window's meters and the chain's point alike.
     property MeterHub meters: null
     property string chainPoint
 
-    readonly property int levelRoom: 34
-    readonly property int headRoom: 24
+    readonly property int levelRoom: compact ? 0 : 34
+    readonly property int headRoom: compact ? 0 : 24
     readonly property int footRoom: 18
-    readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18)
+    /// Compact: the seconds under the drawing, where it is tall enough.
+    readonly property int stripRoom: compact && height > 90 ? 16 : 0
+    readonly property real plotHeight: Math.max(0, compact ? height - stripRoom
+                                                          : height - headRoom - footRoom - 18)
     readonly property var handleNames: [qsTr("Decay"), qsTr("Low decay"), qsTr("High decay"),
                                         qsTr("Low crossover"), qsTr("High crossover")]
     readonly property var handleLetters: [qsTr("D", "decay handle"), qsTr("L", "low decay handle"),
@@ -34,13 +44,23 @@ Item {
     readonly property color lineColour: root.editor.openBypassed ? Theme.faint : root.tint
 
     function seconds(value) {
-        return value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toFixed(2);
+        return value >= 10 ? value.toLocaleString(Qt.locale(), "f", 0) : value >= 1 ? value.toLocaleString(Qt.locale(), "f", 1) : value.toLocaleString(Qt.locale(), "f", 2);
     }
     function timeText(value) {
         return value < 1 ? Math.round(value * 1000) + " ms" : root.seconds(value) + " s";
     }
     function hertzText(value) {
         return value >= 1000 ? (value / 1000) + "k" : String(value);
+    }
+
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
     }
 
     implicitHeight: 200
@@ -61,6 +81,7 @@ Item {
     // ---- The decay by frequency ---------------------------------------------------------
     Text {
         objectName: "reverbDecayCaption"
+        visible: !root.compact
         x: decayDisplay.x
         y: 2
         height: root.headRoom - 4
@@ -75,7 +96,7 @@ Item {
     }
 
     Repeater {
-        model: [0.1, 1, 10]
+        model: root.compact ? [] : [0.1, 1, 10]
 
         delegate: Text {
             required property var modelData
@@ -92,7 +113,7 @@ Item {
     }
 
     Repeater {
-        model: [100, 1000, 10000]
+        model: root.compact ? [] : [100, 1000, 10000]
 
         delegate: Text {
             required property var modelData
@@ -108,6 +129,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: decayDisplay.x
         y: decayDisplay.y
         width: decayDisplay.width
@@ -125,7 +147,7 @@ Item {
         x: root.levelRoom
         y: root.headRoom
         height: Math.max(0, root.plotHeight)
-        width: Math.max(0, root.width * 0.5 - root.levelRoom - 8)
+        width: Math.max(0, root.compact ? root.width : root.width * 0.5 - root.levelRoom - 8)
         editor: rev
         grid: Theme.line
         curve: root.lineColour
@@ -161,19 +183,31 @@ Item {
                     return rev.yOf(index);
                 }
 
+                readonly property int place: rev.parameterOf(index)
+                opacity: enabled ? 1 : 0
+                readonly property bool lit: root.litHandle === place
+                readonly property bool touched: area.pressed || area.containsMouse
+                onTouchedChanged: root.point(place, touched)
+
                 objectName: "reverbHandle" + index
                 visible: rev.active
                 enabled: rev.active
-                x: shareX * decayDisplay.width - width / 2
-                y: Math.max(-height / 2, Math.min(decayDisplay.height - height / 2,
-                                                  shareY * decayDisplay.height - height / 2))
+                x: root.compact ? root.within(shareX * decayDisplay.width - width / 2, 0,
+                                              decayDisplay.width - width)
+                                : shareX * decayDisplay.width - width / 2
+                y: {
+                    // The full view lets half of it past an edge.
+                    const past = root.compact ? 0 : height / 2;
+                    return root.within(shareY * decayDisplay.height - height / 2, -past,
+                                       decayDisplay.height - height + past);
+                }
                 width: 16
                 height: 16
                 radius: crossing ? 3 : 8
                 z: 2
-                color: area.pressed ? root.tint : Theme.surface
+                color: lit ? Theme.ink : area.pressed ? root.tint : Theme.surface
                 border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
                 activeFocusOnTab: rev.active
                 Accessible.role: Accessible.Slider
                 Accessible.name: qsTr("%1, %2").arg(root.handleNames[index]).arg(valueText)
@@ -187,15 +221,24 @@ Item {
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
-                    color: area.pressed ? Theme.accentText : root.tint
+                    color: grab.lit ? Theme.surface : area.pressed ? Theme.accentText : root.tint
                     Accessible.ignored: true
                 }
 
                 // Its value beside it while it is held or pointed at.
                 Rectangle {
                     visible: area.pressed || area.containsMouse || grab.activeFocus
-                    x: grab.x + grab.width + width + 4 > decayDisplay.width ? -width - 4 : grab.width + 4
-                    y: grab.y < height ? grab.height : -height
+                    x: {
+                        const side = grab.x + grab.width + width + 4 > decayDisplay.width
+                                     ? -width - 4 : grab.width + 4;
+                        return root.compact
+                               ? root.within(side, -grab.x, decayDisplay.width - grab.x - width) : side;
+                    }
+                    y: {
+                        const side = grab.y < height ? grab.height : -height;
+                        return root.compact
+                               ? root.within(side, -grab.y, decayDisplay.height - grab.y - height) : side;
+                    }
                     width: readout.implicitWidth + 10
                     height: readout.implicitHeight + 4
                     radius: Theme.radiusSmall
@@ -274,6 +317,7 @@ Item {
     // ---- The tail ----------------------------------------------------------------------------
     Text {
         objectName: "reverbTailCaption"
+        visible: !root.compact
         x: tailDisplay.x
         y: 2
         height: root.headRoom - 4
@@ -288,7 +332,7 @@ Item {
     }
 
     Repeater {
-        model: [0, -20, -40, -60]
+        model: root.compact ? [] : [0, -20, -40, -60]
 
         delegate: Text {
             required property var modelData
@@ -305,7 +349,7 @@ Item {
     }
 
     Repeater {
-        model: 6
+        model: root.compact ? 0 : 6
 
         delegate: Text {
             required property int index
@@ -327,6 +371,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: tailDisplay.x
         y: tailDisplay.y
         width: tailDisplay.width
@@ -341,6 +386,7 @@ Item {
         id: tailDisplay
 
         objectName: "reverbTail"
+        visible: !root.compact
         x: decayDisplay.x + decayDisplay.width + 52
         y: root.headRoom
         width: Math.max(0, root.width - x - 14)
@@ -365,6 +411,7 @@ Item {
         id: legend
 
         objectName: "reverbLegend"
+        visible: !root.compact
         // Under the tail; in a narrow view it starts further left, so that it
         // ends inside it.
         x: Math.min(tailDisplay.x, Math.max(0, root.width - width - 8))
@@ -372,7 +419,7 @@ Item {
         spacing: 10
 
         Repeater {
-            model: [{ "name": qsTr("Lows"), "hz": "100", "thick": 1.25, "opacity": 0.6 },
+            model: root.compact ? [] : [{ "name": qsTr("Lows"), "hz": "100", "thick": 1.25, "opacity": 0.6 },
                     { "name": qsTr("Mids"), "hz": "1k", "thick": 2.25, "opacity": 1.0 },
                     { "name": qsTr("Highs"), "hz": "8k", "thick": 1.25, "opacity": 0.6 }]
 
@@ -409,13 +456,18 @@ Item {
 
     Text {
         objectName: "reverbCaption"
+        visible: !root.compact || root.stripRoom > 0
         x: decayDisplay.x
-        y: decayDisplay.y + decayDisplay.height + 14
-        width: Math.max(0, legend.x - x - 8)
+        y: decayDisplay.y + decayDisplay.height + (root.compact ? 1 : 14)
+        width: Math.max(0, root.compact ? root.width : legend.x - x - 8)
+        horizontalAlignment: root.compact ? Text.AlignHCenter : Text.AlignLeft
         elide: Text.ElideRight
         text: {
             if (rev.version < 0)
                 return "";
+            // Compact: the lows', the middle's and the highs' seconds alone.
+            if (root.compact)
+                return [0, 1, 2].map(band => root.timeText(rev.bandSeconds(band))).join("   ");
             return rev.preDelaySynced ? qsTr("Pre-delay %1, following the tempo").arg(root.timeText(rev.preDelay))
                                       : qsTr("Pre-delay %1").arg(root.timeText(rev.preDelay));
         }

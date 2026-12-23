@@ -12,7 +12,8 @@ Item {
     property bool narrow: false
 
     readonly property var rows: panel.rows
-    readonly property real cell: Math.max(24, Math.min(38, (width - 26) / 11)) * Theme.scaled(100) / 100
+    /// The longest row, the bends with the whammy bar, has twelve signs.
+    readonly property real cell: Math.max(24, Math.min(38, (width - 26) / 12)) * Theme.scaled(100) / 100
     readonly property int headings: rows.filter(row => row.opens).length
     /// How tall a row is: up to 42, no less than a finger needs.
     readonly property real tall: Math.max(Theme.scaled(25),
@@ -21,7 +22,8 @@ Item {
 
     signal chosen(PanelSymbolState symbol, string form, int amount, Item over)
     signal unfold(PanelSymbolState symbol, Item over)
-    /// `text` is what a cell without a symbol does.
+    /// `text` is what the cell does, with its key (KeyMap.tip()) when it is not a
+    /// symbol's.
     signal rested(Item over, PanelSymbolState symbol, string form, int amount, string text)
     signal passed(Item over)
 
@@ -73,7 +75,8 @@ Item {
                 root.chosen(symbol, form, amount, cell);
         }
         function tell() {
-            root.rested(cell, kind === "more" ? null : symbol, form, amount, says);
+            root.rested(cell, kind === "more" ? null : symbol, form, amount,
+                        KeyMap.tip(says, kind === "semitone" ? KeyNames.native(step > 0 ? "Alt+Up" : "Alt+Down") : ""));
         }
         onHoveredChanged: hovered ? tell() : root.passed(cell)
         onVisualFocusChanged: visualFocus ? tell() : root.passed(cell)

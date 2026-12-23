@@ -194,6 +194,10 @@ int PanelSymbolState::effect() const {
     return entry_.effect ? static_cast<int>(*entry_.effect) : -1;
 }
 
+QString PanelSymbolState::usualForm() const {
+    return latin(entry_.forms[entry_.usual].id);
+}
+
 QString PanelSymbolState::label() const {
     if (state_.form.isEmpty() || entry_.forms.size() < 2) {
         return name();

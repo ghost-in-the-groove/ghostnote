@@ -10,7 +10,7 @@ Column {
 
     required property SymbolPanel panel
     required property string text
-    property var keyOf: symbol => ""
+    property var keyOf: (symbol, form, amount) => ""
     /// The row Enter puts on.
     property int cursor: 0
 
@@ -81,6 +81,7 @@ Column {
             readonly property string refusal: root.panel.revision >= 0
                                               ? root.panel.refusal(symbol.id, modelData.form) : ""
             readonly property string formName: symbol.formName(modelData.form)
+            readonly property string key: root.keyOf(symbol, modelData.form, modelData.amount)
             readonly property color paper: pointed || active
                                            ? Qt.tint(Theme.surface, Qt.alpha(Theme.accentInk, 0.15))
                                            : Theme.surface
@@ -159,7 +160,7 @@ Column {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.pointed ? qsTranslate("EffectsPalette", "Enter")
-                                      : row.symbol.form === "" ? root.keyOf(row.symbol) : ""
+                                      : row.symbol.form === "" && row.key.length === 1 ? row.key : ""
                 }
             }
         }

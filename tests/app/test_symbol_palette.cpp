@@ -2,6 +2,7 @@
 // The side panel of symbols as the window shows it: its three views, what it
 // says of the caret's note, the search, the forms, the curve and its widths.
 #include "accessible_controls.hpp"
+#include "key_map.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
 #include <QCoreApplication>
@@ -227,6 +228,67 @@ TEST_CASE("symbol palette: the symbol the pointer rests on is told, straight fro
     CHECK(over("symbol-bend") == test.panel->symbol(QStringLiteral("bend")));
     CHECK(over("symbol-vibrato") == test.panel->symbol(QStringLiteral("vibrato")));
     CHECK(over("symbol-bend") == test.panel->symbol(QStringLiteral("bend")));
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: a symbol says its key, the one of a command that does the same too") {
+    Palette test;
+    const auto over = [&](const char* name) {
+        QQuickItem* cell = test.at(name);
+        test.mouse(QEvent::MouseMove, cell->mapToScene({cell->width() / 2, cell->height() / 2}));
+        test.settle();
+        return test.at("symbolTip")->property("key").toString();
+    };
+    test.panel->setView(QStringLiteral("all"));
+    test.settle();
+    CHECK(over("all-chord-on") == KeyMap().labels()[QStringLiteral("edit.chord")].toString());
+    CHECK_FALSE(over("all-chord-on").isEmpty());
+    CHECK(over("all-vibrato-slight") == QStringLiteral("V"));
+    // Its key puts on the usual form, not this one.
+    CHECK(over("all-vibrato-wide").isEmpty());
+    // Its longest row is one line at the panel's own width.
+    CHECK(test.at("all-whammy-vibrato")->mapToScene({}).y() ==
+          test.at("all-bend-bend")->mapToScene({}).y());
+    // What is no symbol says what it does, and its key.
+    CHECK(over("allUp") == KeyMap().label(QStringLiteral("Alt+Up")));
+    CHECK(test.has("symbolTip"));
+    CHECK(over("all-jump").isEmpty());
+    CHECK(test.has("symbolTip"));
+    // A card has its name, and its key when it is one letter: only a longer one
+    // is said there.
+    test.panel->setView(QStringLiteral("cards"));
+    test.settle();
+    over("symbol-vibrato");
+    CHECK_FALSE(test.has("symbolTip"));
+    QQuickItem* list = test.at("symbolList");
+    // Twice: what is told of the symbol under the list takes room from it.
+    for (int i = 0; i < 2; ++i) {
+        list->setProperty("contentY", list->property("contentHeight").toDouble() - list->height());
+        test.settle();
+        over("symbol-system-break");
+    }
+    CHECK(over("symbol-system-break") ==
+          KeyMap().labels()[QStringLiteral("layout.systemBreak")].toString());
+    CHECK(test.has("symbolTip"));
+    list->setProperty("contentY", 0);
+    test.settle();
+    CHECK_FALSE(test.has("symbolTip"));
+    test.quiet();
+}
+
+TEST_CASE("symbol palette: closed down to a strip, the name shows beside its symbol") {
+    Palette test(48);
+    for (const char* name : {"strip-palm-mute", "strip-let-ring"}) {
+        INFO(name);
+        const QQuickItem* sign = test.at(name);
+        const QPointF middle = sign->mapToScene({sign->width() / 2, sign->height() / 2});
+        test.mouse(QEvent::MouseMove, middle);
+        test.settle();
+        const QQuickItem* tip = test.at("symbolTip");
+        REQUIRE(tip->isVisible());
+        CHECK(tip->mapToScene({}).x() > sign->mapToScene({sign->width(), 0}).x());
+        CHECK(std::abs(tip->mapToScene({0, tip->height() / 2}).y() - middle.y()) < 1.0);
+    }
     test.quiet();
 }
 

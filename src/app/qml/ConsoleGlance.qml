@@ -25,8 +25,13 @@ ConsoleButton {
     }
     Component.onCompleted: update()
     onClicked: root.desk.showInputs(root.strip.channel, root)
+    onVisibleChanged: {
+        if (visible)
+            update();
+    }
     Connections {
         target: root.desk.backend
+        enabled: root.visible
         function onChanged() { root.update(); }
     }
     contentItem: Item {

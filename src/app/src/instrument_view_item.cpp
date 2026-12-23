@@ -79,7 +79,7 @@ std::atomic<int> instrumentViewPaints{0};
 
 } // namespace
 
-InstrumentView::InstrumentView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+InstrumentView::InstrumentView(QQuickItem* parent) : PaintedItem(parent) {
     setAntialiasing(true);
     setClip(true);
     setAcceptHoverEvents(true);
@@ -251,7 +251,7 @@ int InstrumentView::paints() {
 }
 
 void InstrumentView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    PaintedItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         rebuildGeometry();
         if (width() > 0.0 && height() > 0.0) {
@@ -261,7 +261,7 @@ void InstrumentView::geometryChange(const QRectF& newGeometry, const QRectF& old
 }
 
 void InstrumentView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    PaintedItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged && value.boolValue) {
         update();
     }
@@ -278,7 +278,7 @@ void InstrumentView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 
 void InstrumentView::mousePressEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        PaintedItem::mousePressEvent(event);
         return;
     }
     forceActiveFocus(Qt::MouseFocusReason);

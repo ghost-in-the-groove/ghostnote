@@ -561,6 +561,38 @@ Rectangle {
                 group = at;
             }
 
+            // The groups out of sight and the pictures take the panel's new
+            // width once its edge rests, a group a tick, and what is seen stays
+            // where it is meanwhile.
+            Timer {
+                id: settling
+
+                property Item seen: null
+                property real seenAt: 0
+
+                interval: 90
+                onTriggered: {
+                    seen = null;
+                    for (let i = 0; i < sections.count && !seen; ++i)
+                        seen = sections.itemAt(i)?.inSight ? sections.itemAt(i) : null;
+                    seenAt = seen?.y ?? 0;
+                    for (let i = 0; i < sections.count; ++i) {
+                        if (sections.itemAt(i)?.settle()) {
+                            interval = 15;
+                            start();
+                            return;
+                        }
+                    }
+                }
+            }
+            Connections {
+                target: settling.running ? settling.seen : null
+
+                function onYChanged() {
+                    flick.contentY += settling.seen.y - settling.seenAt;
+                    settling.seenAt = settling.seen.y;
+                }
+            }
             // ---- The symbols --------------------------------------------------
             Flickable {
                 id: flick
@@ -753,10 +785,11 @@ Rectangle {
                                     sight: flick.height
                                     rows: symbols.view === "list"
                                     narrow: root.narrow
-                                    columns: rows ? (root.width >= Theme.scaled(440) ? 2 : 1)
-                                                  : Math.max(2, Math.min(5, Math.floor((root.width - 27)
-                                                                                       / Theme.scaled(97))))
                                     unfolded: body.unfolded
+                                    onWaiting: {
+                                        settling.interval = 90;
+                                        settling.restart();
+                                    }
                                     onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, amount > 0)
                                     onUnfold: (symbol, over) => body.unfold(symbol, over)
                                     onMenuRequested: (symbol, over) => body.unfold(symbol, over)

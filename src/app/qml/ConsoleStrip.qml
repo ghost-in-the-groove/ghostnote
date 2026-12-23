@@ -154,8 +154,14 @@ Rectangle {
         target: root.plan
         function onChanged() { root.fitChain(); }
     }
+    // Out of sight it reads nothing, and what changed as it shows.
+    onVisibleChanged: {
+        if (visible)
+            updateChannel();
+    }
     Connections {
         target: root.desk.backend
+        enabled: root.visible
         function onChanged() { root.updateChannel(); }
     }
     Connections {
@@ -316,7 +322,7 @@ Rectangle {
             spacing: root.plan.icons ? 1 : root.sideOpen ? 2 : 0
             Repeater {
                 id: stackedInserts
-                model: rack.visible ? rows : []
+                model: root.desk.effectsShown ? rows : []
                 ConsoleInsert {
                     required property int index
                     required property int effectId
@@ -414,7 +420,7 @@ Rectangle {
         visible: height > 0
         opacity: root.quiet ? 0.42 : 1
         Repeater {
-            model: root.track && sends.visible ? ["reverb", "delay"] : []
+            model: root.track && sends.height > 0 ? ["reverb", "delay"] : []
             ConsoleSend {
                 required property int index
                 strip: root
@@ -427,7 +433,7 @@ Rectangle {
         }
         // What comes into a return, at a glance.
         Loader {
-            active: !root.track && root.channel !== -3 && sends.visible
+            active: !root.track && root.channel !== -3 && sends.height > 0
             anchors.fill: parent
             sourceComponent: ConsoleGlance { strip: root }
         }
@@ -444,7 +450,7 @@ Rectangle {
             id: balance
             width: parent.width
             height: !root.track ? 0 : Theme.scaled(root.tiny ? 14 : 35)
-            active: root.track && mixing.visible
+            active: root.track && mixing.height > 0
             opacity: root.quiet ? 0.42 : 1
             sourceComponent: ConsolePan { strip: root }
         }

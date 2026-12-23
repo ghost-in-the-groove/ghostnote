@@ -277,7 +277,10 @@ QtObject {
         return effects[kind] ?? knob;
     }
 
+    // The paths are long and asked for every track at each edit: each is brought
+    // over from C++ once.
+    readonly property var instruments: ({})
     function instrument(name: string): string {
-        return TrackIcons.path(name);
+        return instruments[name] ?? (instruments[name] = TrackIcons.path(name));
     }
 }

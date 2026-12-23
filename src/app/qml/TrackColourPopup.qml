@@ -26,10 +26,13 @@ Sheet {
     readonly property var palette: palettes[Math.min(paletteIndex, palettes.length - 1)] ?? ({})
     readonly property color current: document.trackColours[track] ?? "transparent"
     readonly property string trackName: document.trackNames[track] ?? ""
-    // The colours the song's other tracks have, each once.
+    // The colours the song's other tracks have, each once; none while it is
+    // closed, which every edit of a track would make again.
     readonly property var songColours: {
         const seen = new Set();
         const list = [];
+        if (!visible)
+            return list;
         const stored = document.trackColours;
         for (let t = 0; t < stored.length; ++t) {
             const hex = stored[t].toString();

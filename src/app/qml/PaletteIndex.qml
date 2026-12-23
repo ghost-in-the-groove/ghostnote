@@ -32,17 +32,17 @@ Rectangle {
                                                   tab.x + tab.width / 2 - strip.width / 2));
     }
 
-    // The names on lines no wider than `room`.
+    // The names, each with the width it takes, on lines no wider than `room`.
     function broken(all: var, room: real): var {
         const lines = [[]];
         let used = 0;
         for (const tab of all) {
-            if (used > 0 && used + gap + tab.implicitWidth > room) {
+            if (used > 0 && used + gap + tab.wide > room) {
                 lines.push([]);
                 used = 0;
             }
             lines[lines.length - 1].push(tab);
-            used += (used > 0 ? gap : 0) + tab.implicitWidth;
+            used += (used > 0 ? gap : 0) + tab.wide;
         }
         return lines;
     }
@@ -54,7 +54,7 @@ Rectangle {
             const tab = tabs.itemAt(i);
             if (!tab)
                 return;
-            all.push(tab);
+            all.push({item: tab, wide: tab.implicitWidth});
         }
         let lines = narrow ? [all] : broken(all, room);
         for (let less = room - 8; lines.length > 1 && less > room / 2; less -= 8) {
@@ -66,14 +66,14 @@ Rectangle {
         let y = 0;
         let right = 0;
         for (const line of lines) {
-            const taken = line.reduce((sum, tab) => sum + tab.implicitWidth, gap * (line.length - 1));
+            const taken = line.reduce((sum, tab) => sum + tab.wide, gap * (line.length - 1));
             const spare = narrow ? 0 : Math.max(0, room - taken) / Math.max(1, line.length);
             let x = 0;
             for (const tab of line) {
-                tab.x = x;
-                tab.y = y;
-                tab.width = tab.implicitWidth + spare;
-                x += tab.width + gap;
+                tab.item.x = x;
+                tab.item.y = y;
+                tab.item.width = tab.wide + spare;
+                x += tab.wide + spare + gap;
             }
             right = Math.max(right, x);
             y += Theme.scaled(26) + gap;

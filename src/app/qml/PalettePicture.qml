@@ -16,13 +16,23 @@ Item {
     property color staff: Theme.faint
     property color mark: Theme.ink
     property real signSide: Theme.scaled(24)
+    /// The size it is painted at, scaled to its own: painting takes long, and
+    /// one held while a panel's edge moves is painted once.
+    property size drawn: Qt.size(width, height)
 
-    implicitHeight: Math.round(width * 6.4 / 11)
+    implicitHeight: heightFor(width)
+
+    function heightFor(wide: real): real {
+        return Math.round(wide * 6.4 / 11);
+    }
 
     PanelSample {
         id: sample
 
-        anchors.fill: parent
+        width: root.drawn.width
+        height: root.drawn.height
+        scale: width > 0 ? root.width / width : 1
+        transformOrigin: Item.TopLeft
         visible: draws(root.symbol)
         symbol: root.symbol
         form: root.form

@@ -267,7 +267,35 @@ Rectangle {
             masterPopup.close();
         }
     }
+    // The two panes with a row or a column for each track take the longest to
+    // make: made when first shown and then kept, so that going back is at once.
+    // `ahead`, in steps between frames, as the pointer rests on the tab: a click
+    // finds it made, or makes what is left.
+    function makePane(tab: string, ahead: bool) {
+        const loader = tab === "tracks" ? tracksPaneLoader
+                     : tab === "effects" && effects ? effectsPaneLoader : null;
+        if (!loader || (ahead && loader.active))
+            return;
+        loader.asynchronous = ahead;
+        loader.active = true;
+    }
+    Timer {
+        id: resting
+
+        property string tab
+
+        interval: 80
+        onTriggered: root.makePane(tab, true)
+    }
+    onEffectsChanged: makePane(activeTab, false)
+    // One kept out of sight would be made again for another song: it goes, until
+    // it is shown.
+    onDocumentChanged: {
+        tracksPaneLoader.active = activeTab === "tracks";
+        effectsPaneLoader.active = activeTab === "effects" && effects !== null;
+    }
     onActiveTabChanged: {
+        makePane(activeTab, false);
         if (activeTab !== "piano-roll") {
             quantizePopup.close();
             humanizePopup.close();
@@ -284,6 +312,7 @@ Rectangle {
     onRecordingControllerChanged: syncRecordingBinding()
     onRecordingLaneItemChanged: syncRecordingBinding()
     Component.onCompleted: {
+        makePane(activeTab, false);
         focusCaret();
         syncRecordingBinding();
     }
@@ -343,6 +372,14 @@ Rectangle {
         property string panel
 
         visible: root.tabs.includes(panel)
+        onHoveredChanged: {
+            if (hovered) {
+                resting.tab = panel;
+                resting.restart();
+            } else if (resting.tab === panel) {
+                resting.stop();
+            }
+        }
         Keys.onPressed: event => {
             if (root.docked && (event.key === Qt.Key_Menu
                     || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
@@ -2204,8 +2241,8 @@ Rectangle {
         y: Theme.panelRow
         width: parent.width
         height: Math.max(0, parent.height - y)
-        active: root.activeTab === "tracks"
-        visible: active
+        active: false
+        visible: root.activeTab === "tracks"
         sourceComponent: TracksPane {
             objectName: "tracksPane"
             masterAbove: root.masterPosition === "top"
@@ -2301,7 +2338,7 @@ Rectangle {
     }
 
     // The chain of effects of the caret's track, a bus or the master, shown
-    // under the Effects tab (ADR-0413); made only while the tab shows.
+    // under the Effects tab (ADR-0413); made when the tab first shows.
     Loader {
         id: effectsPaneLoader
 
@@ -2309,8 +2346,8 @@ Rectangle {
         y: root.lined ? 0 : Theme.panelRow
         width: parent.width
         height: Math.max(0, parent.height - y)
-        active: root.activeTab === "effects" && root.effects !== null
-        visible: active
+        active: false
+        visible: root.activeTab === "effects"
         sourceComponent: EffectsConsole {
             objectName: "effectsConsole"
             panel: root

@@ -13,6 +13,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QVariant>
 #include <QtQml/qqml.h>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -527,6 +528,16 @@ TEST_CASE("symbol palette: every view, width and instrument fits and is accessib
     }
     Palette test(width);
     test.panel->setView(QString::fromUtf8(view));
+    // The groups out of sight take a new width once it rests, one after another.
+    const std::function<bool(QQuickItem*)> settled = [&](QQuickItem* item) {
+        const QList<QQuickItem*> children = item->childItems();
+        const auto follows = [item](const char* width) {
+            const QVariant made = item->property(width);
+            return !made.isValid() || made.toReal() == item->width();
+        };
+        return follows("laidWidth") && follows("drawnFor") &&
+               std::ranges::all_of(children, settled);
+    };
     // Nothing a pointer reaches is cut by the panel's right edge.
     const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
         if (!item->isVisible()) {
@@ -546,6 +557,10 @@ TEST_CASE("symbol palette: every view, width and instrument fits and is accessib
         INFO(width << " " << view << " " << preset);
         test.song.score.newSong(QString::fromUtf8(preset));
         test.settle();
+        for (int tries = 0; tries < 200 && !settled(test.palette); ++tries) {
+            test.settle(20);
+        }
+        test.settle(); // and they are placed with the next frame
         AccessibleControls controls;
         controls.walk(test.window.contentItem());
         INFO(controls.problems().join(QStringLiteral("\n")).toStdString());

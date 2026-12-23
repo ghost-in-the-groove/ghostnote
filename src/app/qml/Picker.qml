@@ -326,7 +326,8 @@ ComboBox {
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight
-            model: root.delegateModel
+            // Its choices are made as it opens: a closed one costs a song shown nothing.
+            model: choices.visible ? root.delegateModel : null
             currentIndex: root.highlightedIndex
             boundsBehavior: Flickable.StopAtBounds
 

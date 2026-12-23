@@ -13,11 +13,11 @@
 #include "lane_item.hpp"
 #include "lower_panel.hpp"
 #include "notes_lane.hpp"
+#include "painted_item.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointF>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QRectF>
 #include <QVariantList>
 #include <QVariantMap>
@@ -489,7 +489,7 @@ private:
 };
 
 /// Left keyboard / drum piece header aligned 1:1 with `NotesLaneView`.
-class PitchHeaderView : public QQuickPaintedItem {
+class PitchHeaderView : public PaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(PitchHeaderView)
     Q_PROPERTY(ghostnote::app::NotesLaneView* notesLane READ notesLane WRITE setNotesLane NOTIFY

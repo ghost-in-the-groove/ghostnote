@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "key_map.hpp"
 
+#include "key_names.hpp"
 #include "keyboard_guide.hpp"
 #include "score_key_rules.hpp"
 #include <QKeyCombination>
@@ -543,11 +544,10 @@ QString KeyMap::label(const QString& key) const {
     const QKeySequence sequence(key, QKeySequence::PortableText);
     // Shift with Tab arrives as Backtab: written as the keys pressed.
     if (sequence.count() == 1 && sequence[0].key() == Qt::Key_Backtab) {
-        return QKeySequence(QKeyCombination(sequence[0].keyboardModifiers() | Qt::ShiftModifier,
-                                            Qt::Key_Tab))
-            .toString(QKeySequence::NativeText);
+        return nativeKeys(QKeySequence(
+            QKeyCombination(sequence[0].keyboardModifiers() | Qt::ShiftModifier, Qt::Key_Tab)));
     }
-    return sequence.toString(QKeySequence::NativeText);
+    return nativeKeys(sequence);
 }
 
 QString KeyMap::tip(const QString& text, const QString& keys) const {

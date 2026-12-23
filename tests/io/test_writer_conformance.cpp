@@ -1234,7 +1234,6 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "named loop",
           "volume change",
           "pan change",
-          "program change",
           "reverb-send change",
           "gradual volume change",
           "staff clef",

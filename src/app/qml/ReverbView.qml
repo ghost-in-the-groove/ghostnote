@@ -53,6 +53,10 @@ Item {
         objectName: "reverbEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: rev.held
+        onEscaped: rev.cancel()
+    }
 
     // ---- The decay by frequency ---------------------------------------------------------
     Text {
@@ -250,12 +254,6 @@ Item {
                 Keys.onPressed: event => {
                     const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
                     switch (event.key) {
-                    case Qt.Key_Escape:
-                        // A drag given back; with none, the key is not ours.
-                        if (!rev.held)
-                            return;
-                        rev.cancel();
-                        break;
                     case Qt.Key_Left:
                     case Qt.Key_Down:
                         rev.nudge(grab.index, -1, fine);

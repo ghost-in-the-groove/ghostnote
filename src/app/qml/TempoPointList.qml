@@ -73,6 +73,9 @@ ColumnLayout {
         clip: true
         model: visible ? root.map : null
         ScrollBar.vertical: ScrollBar {}
+        FocusFollower {
+            view: table
+        }
         delegate: Rectangle {
             id: row
 

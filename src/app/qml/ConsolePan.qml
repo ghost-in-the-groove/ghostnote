@@ -32,7 +32,10 @@ Item {
             root.desk.writeControl(root.channel, "pan", at, false);
         }
         onKept: at => root.strip.change("pan", at)
-        onDropped: root.strip.hand.cancel()
+        onDropped: {
+            root.strip.hand.cancel();
+            root.desk.dropControl();
+        }
         onReset: root.strip.change("pan", 0)
         Connections {
             target: root.strip.hand

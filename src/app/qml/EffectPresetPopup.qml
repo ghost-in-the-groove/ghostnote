@@ -62,6 +62,7 @@ Popup {
         const removed = chainMode ? chainEditor.removeChainPreset(row) : editor.removePreset(row);
         if (removed)
             refresh();
+        search.forceActiveFocus();
     }
     function saveAs() {
         const name = nameField.text.trim();
@@ -83,9 +84,16 @@ Popup {
         const saved = chainMode ? chainEditor.saveChainPresetAs(nameField.text, tagsField.text)
                                 : editor.savePresetAs(nameField.text, tagsField.text);
         if (saved) {
-            saving = false;
+            stopSaving();
             refresh();
+        } else {
+            nameField.forceActiveFocus();
         }
+    }
+    // The fields go: the keyboard goes back to the search, over the list.
+    function stopSaving() {
+        saving = false;
+        search.forceActiveFocus();
     }
 
     objectName: "effectPresetPopup"
@@ -160,6 +168,8 @@ Popup {
                 objectName: "presetAskDialog"
                 parent: Overlay.overlay
                 anchors.centerIn: parent
+                // A fixed width: the buttons and the words would size each other.
+                width: Theme.scaled(308) + leftPadding + rightPadding
                 title: replacing ? qsTr("Replace preset") : qsTr("Delete preset")
                 standardButtons: Dialog.Ok | Dialog.Cancel
                 onAccepted: replacing ? root.saveNow() : root.removeNow(row)
@@ -172,13 +182,13 @@ Popup {
                 contentItem: Column {
                     spacing: 10
                     PreviewCard {
-                        width: Theme.scaled(308)
+                        width: ask.availableWidth
                         title: ask.presetName
                         icon: ask.replacing ? Icons.save : Icons.trash
                         tint: Theme.dangerInk
                     }
                     PlainLabel {
-                        width: Theme.scaled(308)
+                        width: ask.availableWidth
                         wrapMode: Text.Wrap
                         text: ask.replacing
                               ? qsTr("You already have a preset of that name. Its file is written over. This cannot be undone.")
@@ -425,10 +435,7 @@ Popup {
 
                 TextButton {
                     text: qsTr("Cancel")
-                    onClicked: {
-                        root.saving = false;
-                        search.forceActiveFocus();
-                    }
+                    onClicked: root.stopSaving()
                 }
                 TextButton {
                     objectName: "presetSaveConfirm"

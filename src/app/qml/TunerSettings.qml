@@ -202,6 +202,9 @@ Popup {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
+            FocusFollower {
+                view: scroller
+            }
             ColumnLayout {
                 id: options
                 width: scroller.width - (scroller.contentHeight > scroller.height + 1 ? 10 : 0)
@@ -299,7 +302,6 @@ Popup {
                         value: root.draftA4
                         Accessible.name: qsTr("Reference A4")
                         textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                        valueFromText: (text, locale) => parseInt(text)
                         onValueModified: root.draftA4 = value
                     }
                 }

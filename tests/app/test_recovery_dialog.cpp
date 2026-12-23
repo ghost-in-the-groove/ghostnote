@@ -70,3 +70,44 @@ TEST_CASE("Recovery dialog: a damaged copy is told as one that can only be disca
     CHECK(dialog->property("problem").toString().contains(QStringLiteral("damaged")));
     CHECK(dialog->property("count").toInt() == 1);
 }
+
+TEST_CASE("Recovery dialog: more copies than there is room for scroll above its foot",
+          "[app][recovery]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString folder = dir.filePath(QStringLiteral("recovery"));
+    constexpr int kCopies = 14;
+    for (int i = 0; i < kCopies; ++i) {
+        ghostnote::app::RecoveryStore writer(folder);
+        ghostnote::core::Song song;
+        song.addTrack(ghostnote::core::Track::fromPreset(
+            *ghostnote::core::findInstrumentPreset("electric-guitar")));
+        song.appendMeasures(1);
+        REQUIRE(writer.write(song, {}, QStringLiteral("Riff"), writer.removals()));
+    }
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({
+        {QStringLiteral("rememberSettings"), false},
+        {QStringLiteral("windowStateFile"), dir.filePath(QStringLiteral("window.ini"))},
+        {QStringLiteral("recoveryFolder"), folder},
+    });
+    engine.loadFromModule("Ghostnote.App", "Main");
+    REQUIRE_FALSE(engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    REQUIRE(window);
+    window->resize(1100, 700);
+    QObject* dialog = nullptr;
+    QObject* rows = nullptr;
+    REQUIRE(waitFor([&] {
+        dialog = window->findChild<QObject*>(QStringLiteral("recoveryDialog"));
+        if (dialog == nullptr || dialog->property("count").toInt() != kCopies) {
+            return false;
+        }
+        rows = dialog->findChild<QObject*>(QStringLiteral("recoveryRows"));
+        return rows != nullptr && dialog->property("opened").toBool() && window->height() == 700 &&
+               rows->property("height").toDouble() > 0.0;
+    }));
+    CHECK(waitFor([&] { return dialog->property("height").toDouble() <= 700.0 - 48.0; }));
+    CHECK(rows->property("contentHeight").toDouble() > rows->property("height").toDouble());
+}

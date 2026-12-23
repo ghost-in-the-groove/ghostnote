@@ -605,6 +605,103 @@ TEST_CASE("Keyboard: a modal dialog keeps it from what is under it", "[app][keyb
     CHECK_FALSE(tiny.home->hasActiveFocus());
 }
 
+TEST_CASE("Keyboard: a panel keeps it when what had it there goes", "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            id: window
+            width: 600
+            height: 400
+            visible: true
+            Item { id: under; objectName: "home"; width: 300; height: 400 }
+            FocusScope {
+                id: panel
+                objectName: "panel"
+                property bool shown: true
+                property int cards: 2
+                property bool aside: true
+                readonly property Item keyboardRest: rest
+                x: 300
+                width: 300
+                height: 400
+                Item { id: rest; objectName: "rest" }
+                Loader {
+                    active: panel.shown
+                    sourceComponent: Item { objectName: "view"; width: 10; height: 10 }
+                }
+                ListView {
+                    y: 100
+                    width: 300
+                    height: 100
+                    model: panel.cards
+                    delegate: Item {
+                        required property int index
+                        objectName: "card" + index
+                        width: 300
+                        height: 20
+                    }
+                }
+                Item { objectName: "aside"; visible: panel.aside; width: 10; height: 10 }
+            }
+            WindowKeyboard {
+                overlay: window.Overlay.overlay
+                home: under
+            }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    auto* panel = window->findChild<QQuickItem*>(QStringLiteral("panel"));
+    const auto* rest = window->findChild<QQuickItem*>(QStringLiteral("rest"));
+    auto* home = window->findChild<QQuickItem*>(QStringLiteral("home"));
+    REQUIRE(panel != nullptr);
+    REQUIRE(rest != nullptr);
+    REQUIRE(home != nullptr);
+
+    const auto inPanel = [](auto self, QQuickItem* from, const QString& name) -> QQuickItem* {
+        for (QQuickItem* child : from->childItems()) {
+            if (child->objectName() == name) {
+                return child;
+            }
+            if (QQuickItem* found = self(self, child, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    };
+    struct Leaving {
+        const char* item;
+        const char* property;
+        QVariant gone;
+    };
+    for (const Leaving& leaving : {Leaving{.item = "view", .property = "shown", .gone = false},
+                                   Leaving{.item = "card1", .property = "cards", .gone = 0},
+                                   Leaving{.item = "aside", .property = "aside", .gone = false}}) {
+        INFO(leaving.item);
+        QQuickItem* holder = inPanel(inPanel, panel, QString::fromLatin1(leaving.item));
+        REQUIRE(holder != nullptr);
+        holder->forceActiveFocus();
+        letPopupsFinish();
+        REQUIRE(holder->hasActiveFocus());
+        REQUIRE(panel->setProperty(leaving.property, leaving.gone));
+        letPopupsFinish();
+        INFO("the keyboard is with " << holderIn(window));
+        CHECK(rest->hasActiveFocus());
+    }
+    // With the panel itself gone, the window's home has it.
+    panel->setVisible(false);
+    CHECK(settle([home] { return home->hasActiveFocus(); }));
+}
+
 TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",
           "[app][keyboard]") {
     const SmallWindow tiny;

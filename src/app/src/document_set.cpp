@@ -250,6 +250,12 @@ void DocumentSet::close(int index) {
     if (entries_.size() == 1) {
         add(); // the empty song left in its place
     }
+    // Closing a song stops its export (ADR-0250), which nothing shows from now.
+    if (*audioExporter_ == closing) {
+        closing->stopAudioExport();
+        audioExporter_->clear();
+        emit audioExporterChanged();
+    }
     ScoreDocument* const shown = current();
     const std::size_t shownAt = current_;
     beginRemoveRows({}, index, index);
@@ -383,11 +389,19 @@ void DocumentSet::setRecoveryFolder(const QString& folder) {
     emit recoveryFolderChanged();
 }
 
+ScoreDocument* DocumentSet::audioExporter() const {
+    ScoreDocument* const exporter = audioExporter_->data();
+    return exporter != nullptr && exporter->audioExporting() ? exporter : nullptr;
+}
+
 ScoreDocument* DocumentSet::add() {
     auto* document = new ScoreDocument(this);
     // Handed to QML by at() and current, and deleted by close() only.
     QQmlEngine::setObjectOwnership(document, QQmlEngine::CppOwnership);
     document->shareClipboard(clipboard_);
+    document->shareAudioExport(audioExporter_);
+    connect(document, &ScoreDocument::audioExportChanged, this,
+            &DocumentSet::audioExporterChanged);
     document->setRecoveryFolder(recoveryFolder_);
     connect(document, &ScoreDocument::songChanged, this,
             [this, document] { rowChanged(document, {TitleRole}); });

@@ -13,6 +13,7 @@
 #include "effect_view.hpp"
 #include "failure_text.hpp"
 #include "mix_lane.hpp"
+#include "song_memory.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -97,6 +98,9 @@ void EffectChainEditor::setPinnedTrack(int track) {
     }
     endChainPresetPreview();
     pinnedTrack_ = track;
+    pinnedNumber_ = document_ && track >= 0
+                        ? SongMemory::of(*document_).trackNumber(static_cast<std::size_t>(track))
+                        : 0;
     sync();
     emit pinnedTrackChanged();
 }
@@ -151,11 +155,17 @@ const std::vector<core::Effect>* EffectChainEditor::effects() const {
 }
 
 void EffectChainEditor::sync() {
-    if (pinnedTrack_ >= 0 &&
-        (!document_ || !document_->editedSong() ||
-         static_cast<std::size_t>(pinnedTrack_) >= document_->editedSong()->trackCount())) {
-        pinnedTrack_ = -1;
-        emit pinnedTrackChanged();
+    if (pinnedTrack_ >= 0) {
+        // The track pinned, wherever the tracks around it left it.
+        const std::optional<std::size_t> at =
+            document_ && document_->editedSong() != nullptr
+                ? SongMemory::of(*document_).trackNumbered(pinnedNumber_)
+                : std::nullopt;
+        const int now = at ? static_cast<int>(*at) : -1;
+        if (now != pinnedTrack_) {
+            pinnedTrack_ = now;
+            emit pinnedTrackChanged();
+        }
     }
     const std::optional<core::ChainPlace> place = placeNow();
     std::vector<Row> rows;
@@ -284,15 +294,20 @@ bool EffectChainEditor::previewChainPreset(int row) {
         endChainPresetPreview();
         return false;
     }
-    for (std::size_t e = 0; e < chain->size(); ++e) {
-        const core::EffectId id = (*chain)[e].id;
+    auto wanted = preset->effects.begin();
+    for (const core::Effect& effect : *chain) {
+        if (core::isReturnFader(effect)) {
+            continue; // the return's level, which a preset leaves alone
+        }
+        const core::EffectId id = effect.id;
         auto heard =
             std::ranges::find_if(chainHeard_, [id](const auto& each) { return each.first == id; });
         if (heard == chainHeard_.end()) {
             chainHeard_.emplace_back(id, std::vector<bool>{});
             heard = chainHeard_.end() - 1;
         }
-        hearValues(id, preset->effects[e].values, heard->second);
+        hearValues(id, wanted->values, heard->second);
+        ++wanted;
     }
     return true;
 }
@@ -331,7 +346,7 @@ bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& ta
     if (chain == nullptr) {
         return false;
     }
-    if (chain->empty()) {
+    if (std::ranges::all_of(*chain, core::isReturnFader)) {
         emit presetFailed(tr("A chain with no effect makes no preset."));
         return false;
     }
@@ -404,8 +419,10 @@ QString EffectChainEditor::presetPlace() const {
     if (!place_) {
         return {};
     }
-    return place_->track ? QStringLiteral("track:%1").arg(*place_->track)
-                         : QString::fromUtf8(core::nameOf(place_->bus));
+    return place_->track && document_
+               ? QStringLiteral("track:%1")
+                     .arg(SongMemory::of(*document_).trackNumber(*place_->track))
+               : QString::fromUtf8(core::nameOf(place_->bus));
 }
 
 bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {

@@ -65,20 +65,12 @@ Item {
     }
 
     // The frequencies under the piano.
-    Repeater {
-        model: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
-
-        delegate: Text {
-            required property var modelData
-
-            x: plot.x + eq.xOf(modelData) * plot.width - width / 2
-            y: piano.y + piano.height + 1
-            text: eq.frequencyText(modelData)
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
-            Accessible.ignored: true
-        }
+    AxisMarks {
+        x: plot.x
+        y: piano.y + piano.height + 1
+        width: plot.width
+        marks: [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
+                   hz => ({ "share": eq.xOf(hz), "text": eq.frequencyText(hz) }))
     }
 
     Rectangle {
@@ -193,6 +185,13 @@ Item {
                 room.adding = -1;
             }
             onExited: eq.hover(0, 0, false)
+            HeldDrag {
+                held: room.adding >= 0
+                onEscaped: {
+                    eq.cancel(room.adding);
+                    room.adding = -1;
+                }
+            }
         }
 
         // Where a press would add a band.
@@ -363,6 +362,10 @@ Item {
                         if (mouse.button === Qt.LeftButton)
                             eq.remove(node.band);
                     }
+                }
+                HeldDrag {
+                    held: node.held
+                    onEscaped: eq.cancel(node.band)
                 }
 
                 WheelHandler {

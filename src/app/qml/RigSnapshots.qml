@@ -47,6 +47,13 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Snapshots")
 
+    // Scrolls the strip as little as shows the whole of `chip`. The strip's, not
+    // the chip's: it is asked for later too, when the chip may be gone.
+    function showChip(chip: Item) {
+        if (chip && chip.parent === slots)
+            strip.contentX = Math.max(0, Math.min(chip.x, Math.max(strip.contentX, chip.x + chip.width - strip.width)));
+    }
+
     component Scene: AbstractButton {
         id: scene
         required property bool on
@@ -57,18 +64,14 @@ Item {
         ToolTip.text: tip
         ToolTip.visible: hovered && !root.popupOpen
         ToolTip.delay: Theme.tipDelay
-        /// Scrolls the strip as little as shows the whole chip.
-        function reveal() {
-            strip.contentX = Math.max(0, Math.min(x, Math.max(strip.contentX, x + width - strip.width)));
-        }
-        /// The same for the chip shown, once the row has placed it.
+        /// Shows the chip of the snapshot heard, once the row has placed it.
         function follow() {
             if (scene.on)
-                Qt.callLater(reveal);
+                Qt.callLater(root.showChip, scene);
         }
         onActiveFocusChanged: {
             if (activeFocus)
-                reveal();
+                root.showChip(scene);
         }
         onOnChanged: follow()
         onXChanged: follow()
@@ -148,12 +151,16 @@ Item {
                     onClicked: root.editor.pickSnapshot(-1)
                 }
                 Repeater {
-                    model: root.editor.snapshots
+                    // By their number: the one picked keeps its chip, and the
+                    // keyboard.
+                    model: root.editor.snapshots.length
 
                     delegate: Scene {
                         id: chip
 
-                        required property var modelData
+                        required property int index
+                        readonly property var modelData: root.editor.snapshots[index]
+                                                         ?? ({slot: -1, name: "", shown: false, playing: false})
 
                         objectName: "snapshotChip"
                         text: modelData.name

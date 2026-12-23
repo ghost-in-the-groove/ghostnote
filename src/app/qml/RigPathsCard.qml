@@ -25,6 +25,11 @@ Rectangle {
     /// A full view is open: the stretch is one row of small cards.
     property bool viewing: false
 
+    // The cards go by their number, so that a block turned off or on keeps its
+    // card, and the keyboard; what a card shows as the stretch shrinks.
+    readonly property var none: ({row: -1, effectId: 0, kind: "", name: "", bypassed: false})
+    readonly property var all: viewing ? routers.concat(...paths) : []
+
     readonly property int miniGap: 6
     readonly property int headHeight: 30
     readonly property int rowHeight: viewing ? 34
@@ -76,13 +81,13 @@ Rectangle {
         spacing: card.miniGap
 
         Repeater {
-            model: card.routers
+            model: card.routers.length
 
             delegate: RigMiniCard {
-                required property var modelData
+                required property int index
 
                 editor: card.editor
-                block: modelData
+                block: card.routers[index] ?? card.none
                 tint: card.tint
                 baseWidth: 150
                 implicitHeight: card.headHeight - 6
@@ -98,30 +103,31 @@ Rectangle {
         spacing: card.miniGap
 
         Repeater {
-            model: card.paths
+            model: card.paths.length
 
             delegate: Row {
                 id: path
 
-                required property var modelData
+                required property int index
+                readonly property var blocks: card.paths[index] ?? []
 
                 spacing: card.miniGap
 
                 Repeater {
-                    model: path.modelData
+                    model: path.blocks.length
 
                     delegate: RigMiniCard {
-                        required property var modelData
+                        required property int index
 
                         editor: card.editor
-                        block: modelData
+                        block: path.blocks[index] ?? card.none
                         tint: card.tint
                         implicitHeight: card.rowHeight
                     }
                 }
                 // A path that goes by with no block.
                 PlainLabel {
-                    visible: path.modelData.length === 0
+                    visible: path.blocks.length === 0
                     height: card.rowHeight
                     verticalAlignment: Text.AlignVCenter
                     text: qsTr("Straight through")
@@ -141,13 +147,13 @@ Rectangle {
         spacing: card.miniGap
 
         Repeater {
-            model: card.viewing ? card.routers.concat(...card.paths) : []
+            model: card.all.length
 
             delegate: RigMiniCard {
-                required property var modelData
+                required property int index
 
                 editor: card.editor
-                block: modelData
+                block: card.all[index] ?? card.none
                 tint: card.tint
                 baseWidth: 150
                 showCost: false

@@ -48,6 +48,10 @@ Item {
         objectName: "delayEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: del.held
+        onEscaped: del.cancel()
+    }
 
     // ---- The repeats --------------------------------------------------------------------
     Text {
@@ -267,12 +271,6 @@ Item {
                 Keys.onPressed: event => {
                     const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
                     switch (event.key) {
-                    case Qt.Key_Escape:
-                        // A drag given back; with none, the key is not ours.
-                        if (!del.held)
-                            return;
-                        del.cancel();
-                        break;
                     case Qt.Key_Left:
                     case Qt.Key_Down:
                         del.nudge(grab.index, -1, fine);

@@ -244,12 +244,17 @@ Sheet {
             event.accepted = true;
         }
         Flickable {
+            id: page
+
             anchors.fill: parent
             contentHeight: layout.implicitHeight
             contentWidth: width
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
+            FocusFollower {
+                view: page
+            }
             ColumnLayout {
                 id: layout
 

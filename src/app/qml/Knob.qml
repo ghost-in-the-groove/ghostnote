@@ -292,22 +292,15 @@ FocusScope {
     // While a gesture is going on: Escape lets it go without keeping it, and
     // so does an undo or a redo to a drag; what the wheel or the keys turned
     // is kept before either, so that it is what an undo takes back.
-    Loader {
-        active: root.held
-        sourceComponent: Item {
-            Shortcut {
-                sequence: "Escape"
-                onActivated: root.cancel()
-            }
-            Connections {
-                target: root.editor
-                function onHistoryStepping() {
-                    if (dial.dragging)
-                        root.cancel();
-                    else
-                        root.keep();
-                }
-            }
+    HeldDrag {
+        held: root.held
+        history: root.editor
+        onEscaped: root.cancel()
+        onStepping: {
+            if (dial.dragging)
+                root.cancel();
+            else
+                root.keep();
         }
     }
 

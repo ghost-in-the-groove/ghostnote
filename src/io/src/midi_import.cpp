@@ -364,8 +364,8 @@ std::int64_t startOf(const Source& source) {
 
 // What the strings of `run` are set to when the first of them sounds. A change
 // made later is sent to all of them, and a string still silent then has it
-// before its own first note (`own`): that counts only when no string was set
-// before.
+// before its own first note (`own`): that counts only when none was set before
+// and none that sounded was told of a change.
 std::optional<int> settingOfStrings(const std::vector<Source>& sources,
                                     std::span<const std::size_t> run, core::MixParameter parameter,
                                     std::optional<int> Source::* own) {
@@ -378,12 +378,16 @@ std::optional<int> settingOfStrings(const std::vector<Source>& sources,
             return value;
         }
     }
+    std::optional<int> late;
     for (const std::size_t s : run) {
-        if (sources[s].*own) {
-            return sources[s].*own;
+        if (std::ranges::contains(sources[s].mix, parameter, &MixControl::parameter)) {
+            return std::nullopt;
+        }
+        if (!late) {
+            late = sources[s].*own;
         }
     }
-    return std::nullopt;
+    return late;
 }
 
 // Whether two channels have different programs once both have sounded.

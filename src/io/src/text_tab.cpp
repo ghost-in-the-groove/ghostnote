@@ -2119,7 +2119,8 @@ void Reader::readRun(std::size_t first, std::size_t count) {
         readBlock(line, part, line == first ? notes : rhythm, run);
         if (line == first) {
             warnings_.addWith({}, "{} lines with no blank line between read as staves of {} lines",
-                              {std::to_string(count), sizes}, run.start);
+                              {std::to_string(count), sizes},
+                              detail::Warnings::Location::atMeasure(run.start));
         }
         line += part;
     }

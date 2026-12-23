@@ -572,21 +572,6 @@ AppDialog {
         return null;
     }
 
-    function ensureVisibleInPage(item) {
-        if (!item || !pageFlickable)
-            return;
-        const pos = item.mapToItem(pageColumn, 0, 0);
-        const top = pos.y;
-        const bottom = pos.y + item.height;
-        const viewTop = pageFlickable.contentY;
-        const viewBottom = viewTop + pageFlickable.height;
-        const maxScroll = Math.max(0, pageFlickable.contentHeight - pageFlickable.height);
-        if (top < viewTop)
-            pageFlickable.contentY = Math.max(0, top - 8);
-        else if (bottom > viewBottom)
-            pageFlickable.contentY = Math.min(maxScroll, bottom - pageFlickable.height + 8);
-    }
-
     function applyPendingPreferenceFocus() {
         const prefId = pendingFocusPrefId;
         if (prefId.length === 0)
@@ -603,8 +588,9 @@ AppDialog {
         const target = findFocusableTarget(control) ?? findFocusableTarget(row);
         if (target)
             target.forceActiveFocus(Qt.TabFocusReason);
+        // The whole row, not only the control the keyboard went to.
         if (row)
-            Qt.callLater(() => ensureVisibleInPage(row));
+            Qt.callLater(() => pageFollower.show(row));
     }
 
     property int appearanceTab: 0
@@ -858,10 +844,7 @@ AppDialog {
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1
         implicitHeight: Math.max(root.rowHeight, rowColumn.implicitHeight + 4)
-        onActiveFocusChanged: if (activeFocus) {
-            describe();
-            root.ensureVisibleInPage(prefRow);
-        }
+        onActiveFocusChanged: if (activeFocus) describe()
 
         HoverHandler {
             id: rowHover
@@ -1205,11 +1188,15 @@ AppDialog {
                 anchors.fill: parent
                 visible: prefSearch.count > 0
                 clip: true
-                cacheBuffer: 0
+                // A row or two past the view, for Tab to go on to.
+                cacheBuffer: Theme.scaled(120)
                 spacing: 6
                 model: prefSearch
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    view: searchResultsList
+                }
 
                 delegate: Rectangle {
                     id: resultDelegate
@@ -1245,10 +1232,8 @@ AppDialog {
                     Accessible.selected: selected
 
                     onActiveFocusChanged: {
-                        if (activeFocus) {
+                        if (activeFocus)
                             root.currentSearchResult = index;
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                        }
                     }
 
                     Keys.onUpPressed: event => {
@@ -1395,6 +1380,9 @@ AppDialog {
                 currentIndex: root.currentCategory
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    view: categoryList
+                }
 
                 Keys.onShortcutOverride: event => {
                     if (event.modifiers === Qt.NoModifier
@@ -1436,11 +1424,6 @@ AppDialog {
                     Accessible.role: Accessible.PageTab
                     Accessible.name: modelData.label
                     Accessible.checked: selected
-
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                    }
 
                     Keys.onSpacePressed: event => {
                         root.selectCategory(index);
@@ -1520,6 +1503,11 @@ AppDialog {
                 contentHeight: pageColumn.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    id: pageFollower
+
+                    view: pageFlickable
+                }
 
                 ColumnLayout {
                     id: pageColumn

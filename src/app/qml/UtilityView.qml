@@ -21,6 +21,10 @@ Item {
 
     readonly property int plotX: 12
     readonly property real plotWidth: Math.max(0, Math.min(width * 0.6, 520) - plotX)
+    /// The line the correlation's name takes for itself when it does not fit
+    /// between the two ends: the image above gives it the room.
+    readonly property real captionLine: opposed.width + named.implicitWidth + same.width + 16 > field.width
+                                        ? Math.ceil(named.implicitHeight) : 0
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
     }
@@ -34,6 +38,10 @@ Item {
 
         objectName: "utilityEditor"
         editor: root.editor
+    }
+    HeldDrag {
+        held: util.held >= 0
+        onEscaped: util.cancel(util.held)
     }
 
     // A handle on one of the displays, dragged across.
@@ -136,9 +144,6 @@ Item {
             case Qt.Key_Up:
                 handles.nudge(grip.which, 1, fine);
                 break;
-            case Qt.Key_Escape:
-                handles.cancel(grip.which);
-                break;
             default:
                 return;
             }
@@ -154,7 +159,7 @@ Item {
         x: root.plotX
         y: 20
         width: root.plotWidth
-        height: 40
+        height: 40 - root.captionLine
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Stereo image, width %1").arg(root.editor.formatValue(3, util.width))
 
@@ -263,6 +268,8 @@ Item {
         Accessible.description: qsTr("Opposed at the left, the same at the right")
     }
     Text {
+        id: opposed
+
         x: field.x
         y: field.y + field.height + 1
         text: qsTr("Opposed")
@@ -272,8 +279,12 @@ Item {
         Accessible.ignored: true
     }
     Text {
+        id: named
+
         x: field.x + (field.width - width) / 2
-        y: field.y + field.height + 1
+        y: field.y + field.height + 1 + root.captionLine
+        width: Math.min(implicitWidth, field.width)
+        elide: Text.ElideRight
         text: qsTr("Correlation, before and after")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
@@ -281,6 +292,8 @@ Item {
         Accessible.ignored: true
     }
     Text {
+        id: same
+
         x: field.x + field.width - width
         y: field.y + field.height + 1
         text: qsTr("The same")
@@ -296,7 +309,7 @@ Item {
 
         objectName: "utilityLows"
         x: image.x
-        y: field.y + field.height + 30
+        y: field.y + field.height + 30 + root.captionLine
         width: image.width
         height: 20
         Accessible.role: Accessible.Chart
@@ -332,20 +345,12 @@ Item {
             valueText: util.lows > 0 ? root.editor.formatValue(5, util.lows) : qsTr("off")
         }
     }
-    Repeater {
-        model: [20, 50, 100, 200, 500]
-
-        delegate: Text {
-            required property var modelData
-
-            x: lowsAxis.x + util.lowsShare(modelData) * lowsAxis.width - width / 2
-            y: lowsAxis.y + lowsAxis.height + 1
-            text: String(modelData)
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
-            Accessible.ignored: true
-        }
+    AxisMarks {
+        x: lowsAxis.x
+        y: lowsAxis.y + lowsAxis.height + 1
+        width: lowsAxis.width
+        marks: [20, 50, 100, 200, 500].map(
+                   hz => ({ "share": util.lowsShare(hz), "text": String(hz) }))
     }
     Text {
         x: lowsAxis.x

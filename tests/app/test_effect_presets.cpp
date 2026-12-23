@@ -5,6 +5,8 @@
 // "Apply preset"; the player's saved, written over and deleted; a whole chain
 // heard before it is chosen when it fits and chosen as one step; A/B kept by
 // the editor and forgotten with the song.
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/preset_file.hpp>
@@ -29,6 +31,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -400,4 +403,69 @@ TEST_CASE("effect presets: a chain preset heard when it fits, chosen as one step
     f.chain.remove(0);
     CHECK_FALSE(f.chain.saveChainPresetAs(QStringLiteral("Nothing"), {}));
     CHECK_FALSE(failure.isEmpty());
+}
+
+TEST_CASE("effect presets: a chain preset leaves a return's fader where it is",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    const ChainPlace reverb = ChainPlace::ofBus(ghostnote::core::Bus::Reverb);
+    Effect fader = Effect::of(EffectKind::Utility);
+    fader.id = ghostnote::core::kReturnFaderId;
+    fader.values[ghostnote::core::UtilityParameter::kGain] = -18.5;
+    f.chain.setChain(QStringLiteral("reverb"));
+    REQUIRE(score.executeEdit(std::make_unique<ghostnote::core::SetEffects>(
+        reverb, std::vector<Effect>{fader},
+        std::string(ghostnote::core::edit_names::kChangeEffect))));
+    // The level alone is no chain to keep.
+    CHECK_FALSE(f.chain.saveChainPresetAs(QStringLiteral("Level"), {}));
+
+    const int finish = rowTitled(f.chain.chainPresetList(), QStringLiteral("Master finish"));
+    REQUIRE(finish >= 0);
+    REQUIRE(f.chain.chooseChainPreset(finish));
+    const std::vector<Effect>& chain = score.song()->effects(reverb);
+    REQUIRE(chain.size() == 3);
+    CHECK(chain.back() == fader);
+
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("My return"), {}));
+    const auto kept = f.store.chainPresets(QStringLiteral("My return"));
+    REQUIRE(kept.size() == 1);
+    REQUIRE(kept.front().preset);
+    CHECK(kept.front().preset->effects.size() == 2);
+}
+
+TEST_CASE("effect presets: A/B stays with its track as tracks come and go",
+          "[app][effects][presets]") {
+    SongToEdit song{"band.gp"};
+    ScoreDocument& score = song.score;
+    REQUIRE(score.song()->trackCount() >= 2);
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    chain.setPinnedTrack(0);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const int first = chain.currentId();
+    chain.setOpenId(first);
+    chain.switchAB();
+    REQUIRE(chain.abSide() == QStringLiteral("B"));
+    chain.setPinnedTrack(1);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const int second = chain.currentId();
+    chain.setOpenId(second);
+    REQUIRE(chain.abSide() == QStringLiteral("A"));
+
+    score.removeTrack(0);
+    CHECK(chain.pinnedTrack() == 0);
+    chain.setOpenId(second);
+    CHECK(chain.abSide() == QStringLiteral("A"));
+    // The track back, its setting is there again; and gone once more, the
+    // other's is still its own.
+    score.undo();
+    CHECK(chain.pinnedTrack() == 1);
+    chain.setPinnedTrack(0);
+    chain.setOpenId(first);
+    CHECK(chain.abSide() == QStringLiteral("B"));
+    score.redo();
+    chain.setPinnedTrack(0);
+    chain.setOpenId(second);
+    CHECK(chain.abSide() == QStringLiteral("A"));
 }

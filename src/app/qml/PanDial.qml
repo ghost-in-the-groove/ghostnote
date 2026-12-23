@@ -17,14 +17,20 @@ Fader {
     property bool example: false
     property bool stacked: false
     readonly property bool linearDial: design === 3
-    function openMenu() {
-        if (!example)
-            menu.createObject(root, { dial: true }).popup();
+    /// Under it for the keyboard (`under`), at the pointer for the mouse.
+    function openMenu(under = false) {
+        if (example)
+            return;
+        const opened = menu.createObject(root, { dial: true });
+        if (under)
+            opened.popup(root, 0, root.height);
+        else
+            opened.popup();
     }
     Accessible.ignored: example && !enabled
     Keys.onPressed: event => {
         if (!example && event.key === Qt.Key_Menu) {
-            root.openMenu();
+            root.openMenu(true);
             event.accepted = true;
         }
     }

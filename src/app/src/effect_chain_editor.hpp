@@ -15,6 +15,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -170,6 +171,7 @@ private:
     // The effects a chain preset handed over, by identifier, and which values.
     std::vector<std::pair<core::EffectId, std::vector<bool>>> chainHeard_;
     int pinnedTrack_ = -1;
+    std::uint64_t pinnedNumber_ = 0; // SongMemory::trackNumber() of the track pinned
     QString chain_ = QStringLiteral("track");
     std::optional<core::ChainPlace> place_;
 };

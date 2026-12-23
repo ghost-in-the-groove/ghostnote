@@ -728,6 +728,9 @@ AppDialog {
                 model: root.sidebarCategories
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    view: categoryList
+                }
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Up)
@@ -781,11 +784,6 @@ AppDialog {
                         Accessible.role: Accessible.PageTab
                         Accessible.name: catWrap.modelData.label + ", " + catWrap.modelData.count
                         Accessible.checked: catWrap.selected
-
-                        onActiveFocusChanged: {
-                            if (activeFocus && catWrap.ListView.view)
-                                catWrap.ListView.view.positionViewAtIndex(catWrap.index, ListView.Contain);
-                        }
 
                         Keys.onSpacePressed: event => {
                             root.selectCategory(catWrap.modelData.id);
@@ -866,11 +864,15 @@ AppDialog {
                     anchors.fill: parent
                     visible: root.displayedRows.length > 0
                     clip: true
-                    cacheBuffer: 0
+                    // A row or two past the view, for Tab to go on to.
+                    cacheBuffer: Theme.scaled(100)
                     spacing: 4
                     model: root.displayedRows
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: Scroll {}
+                    FocusFollower {
+                        view: resultList
+                    }
 
                     delegate: Item {
                         id: rowDelegate
@@ -897,11 +899,8 @@ AppDialog {
                         Accessible.selected: selected
 
                         onActiveFocusChanged: {
-                            if (!isHeading && activeFocus) {
+                            if (!isHeading && activeFocus)
                                 root.selectRow(index);
-                                if (ListView.view)
-                                    ListView.view.positionViewAtIndex(index, ListView.Contain);
-                            }
                         }
 
                         Keys.onUpPressed: event => {
@@ -1200,6 +1199,8 @@ AppDialog {
                 }
 
                 Flickable {
+                    id: configView
+
                     anchors.fill: parent
                     visible: root.selectedEntry !== null
                     clip: true
@@ -1207,6 +1208,9 @@ AppDialog {
                     contentHeight: configColumn.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: Scroll {}
+                    FocusFollower {
+                        view: configView
+                    }
 
                     ColumnLayout {
                         id: configColumn

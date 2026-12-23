@@ -615,7 +615,6 @@ Rectangle {
                             to: 9999
                             value: root.document.measureCount
                             textFromValue: (value, locale) => qsTr("%n measure(s)", "", value)
-                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
                             onValueModified: root.document.setMeasureCount(value)
                         }
                     }

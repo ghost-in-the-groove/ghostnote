@@ -31,7 +31,7 @@ Sheet {
         open();
     }
 
-    width: Theme.scaled(364)
+    width: widthInside(Theme.scaled(364))
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onOpened: closeButton.forceActiveFocus(Qt.PopupFocusReason)

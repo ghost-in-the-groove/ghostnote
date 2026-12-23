@@ -42,7 +42,8 @@ Item {
         rowSpacing: 6
 
         Repeater {
-            model: root.editor.macros
+            // By their number: a macro turned keeps its knob, and the keyboard.
+            model: root.editor.macros.length
 
             // The rows take the tallest, a name of two lines.
             onItemAdded: (index, item) => root.knobHeight = Math.max(root.knobHeight, item.implicitHeight)
@@ -50,17 +51,18 @@ Item {
             delegate: Knob {
                 id: knob
 
-                required property var modelData
+                required property int index
+                readonly property var macro: root.editor.macros[index] ?? ({})
                 /// The pointer is over it, or the keyboard is on it.
                 readonly property bool pointed: knob.hovered || knob.activeFocus
 
                 objectName: "rigMacro"
                 compact: true
                 editor: root.editor
-                parameter: knob.modelData
-                value: knob.modelData.position ?? 0
+                parameter: knob.macro
+                value: knob.macro.position ?? 0
                 tint: root.tint
-                onPointedChanged: root.editor.lightRigMacro(knob.pointed ? knob.modelData.slot : -1)
+                onPointedChanged: root.editor.lightRigMacro(knob.pointed ? (knob.macro.slot ?? -1) : -1)
             }
         }
     }

@@ -28,7 +28,8 @@ Item {
     // Keep the fader and peak hold alive when the toolbar changes size.
     property Item masterHost: null
     property bool masterAbove: false
-    signal masterMenuRequested()
+    /// The master's menu, under `under` or, for none, at the pointer.
+    signal masterMenuRequested(Item under)
     signal seekRequested(real seconds)
 
     readonly property bool timeline: settings.timeline && width >= 460
@@ -225,7 +226,7 @@ Item {
 
         TapHandler {
             acceptedButtons: Qt.RightButton
-            onTapped: root.masterMenuRequested()
+            onTapped: root.masterMenuRequested(null)
         }
 
         z: 2
@@ -236,10 +237,10 @@ Item {
         border.color: Theme.accentInk
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Master")
-        Accessible.onPressAction: root.masterMenuRequested()
-        Keys.onMenuPressed: root.masterMenuRequested()
-        Keys.onSpacePressed: root.masterMenuRequested()
-        Keys.onReturnPressed: root.masterMenuRequested()
+        Accessible.onPressAction: root.masterMenuRequested(strip)
+        Keys.onMenuPressed: root.masterMenuRequested(strip)
+        Keys.onSpacePressed: root.masterMenuRequested(strip)
+        Keys.onReturnPressed: root.masterMenuRequested(strip)
 
         Rectangle {
             anchors.top: parent.top

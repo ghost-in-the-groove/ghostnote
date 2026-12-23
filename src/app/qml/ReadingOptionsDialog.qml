@@ -252,7 +252,7 @@ AppDialog {
             delegate: PlainLabel {
                 required property string modelData
 
-                width: ListView.view.width
+                width: ListView.view.width - 12
                 text: "• " + modelData
                 wrapMode: Text.Wrap
                 color: Theme.inkSoft

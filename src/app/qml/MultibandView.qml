@@ -61,6 +61,10 @@ Item {
         objectName: "multibandEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: mb.held >= 0
+        onEscaped: mb.cancel(mb.held)
+    }
 
     // The gains along the left edge.
     Repeater {
@@ -86,20 +90,12 @@ Item {
     }
 
     // The frequencies under the display.
-    Repeater {
-        model: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
-
-        delegate: Text {
-            required property var modelData
-
-            x: plot.x + mb.frequencyShare(modelData) * plot.width - width / 2
-            y: plot.y + plot.height + 2
-            text: root.frequencyLabel(modelData)
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
-            Accessible.ignored: true
-        }
+    AxisMarks {
+        x: plot.x
+        y: plot.y + plot.height + 2
+        width: plot.width
+        marks: [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
+                   hz => ({ "share": mb.frequencyShare(hz), "text": root.frequencyLabel(hz) }))
     }
 
     Rectangle {
@@ -372,9 +368,6 @@ Item {
                     case Qt.Key_Right:
                     case Qt.Key_Up:
                         mb.nudge(gainHandle.modelData, 1, fine);
-                        break;
-                    case Qt.Key_Escape:
-                        mb.cancel(gainHandle.modelData);
                         break;
                     default:
                         return;

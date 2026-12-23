@@ -15,11 +15,16 @@ Item {
     /// The window's meters; none, no meter shows.
     property MeterHub meters: null
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: rest
+
     /// The player asks for the track's chain of effects.
     signal effectsRequested()
 
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Rig")
+
+    Item { id: rest }
 
     // Whoever shows the tab takes the browser away with it: the rig heard in
     // place of the song's goes with the browser (RigBrowser).

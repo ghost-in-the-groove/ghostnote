@@ -22,7 +22,10 @@ namespace ghostnote::app {
 ///   2. the item that has it, when it can: shown, enabled and in the window. A
 ///      popup that ends its fade takes it from nothing that got it meanwhile;
 ///   3. the last item outside the popups that had it and still can;
-///   4. `home`.
+///   4. the `keyboardRest` of the panel that had it (an item of the panel, in
+///      a property of that name of the panel's root), so that a view that
+///      changes or a card that goes leaves the panel's keys at hand;
+///   5. `home`.
 /// So a popup never says who has the keyboard next: only what a person goes to
 /// takes it. It is looked at once, after what moved it, and never per frame.
 ///
@@ -85,6 +88,10 @@ private:
     void settleSoon();
     void settle();
     [[nodiscard]] bool canHave(const QQuickItem* item) const;
+    /// Whether it is one of the window's own, which hold all the others.
+    [[nodiscard]] bool isWindows(const QQuickItem* item) const;
+    /// The `keyboardRest` of the nearest panel around `item`, or null.
+    [[nodiscard]] static QQuickItem* restAround(const QQuickItem* item);
     /// The popup `item` is in, or null.
     [[nodiscard]] QQuickItem* popupOf(QQuickItem* item) const;
     /// Where `popup` is among the ones open, from the first opened; -1 when it
@@ -100,6 +107,8 @@ private:
     QPointer<QQuickItem> now_;
     /// The last one outside the popups that could have it.
     QPointer<QQuickItem> last_;
+    /// Where the panel that had it last, outside the popups, keeps it.
+    QPointer<QQuickItem> rest_;
     /// The one that had it as a popup finished closing, before Qt moved it.
     QPointer<QQuickItem> before_;
     /// The one of the two whose keys are watched, which has the keyboard; the

@@ -96,7 +96,7 @@ Sheet {
         }
     }
 
-    width: Theme.scaled(380)
+    width: widthInside(Theme.scaled(380))
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 

@@ -21,6 +21,7 @@
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
 #include "rig_costs.hpp"
+#include "song_memory.hpp"
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -213,8 +214,14 @@ QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
                : QString();
 }
 
+std::uint64_t RigEditor::trackNumber(int track) const {
+    return document_ && track >= 0
+               ? SongMemory::of(*document_).trackNumber(static_cast<std::size_t>(track))
+               : 0;
+}
+
 QString RigEditor::lookKey() const {
-    return QStringLiteral("%1/%2/%3").arg(songs_).arg(track()).arg(rigId());
+    return QStringLiteral("%1/%2/%3").arg(songs_).arg(trackNumber(track())).arg(rigId());
 }
 
 void RigEditor::keepLook(const QString& key, const QString& name, const QVariantMap& look) {
@@ -1904,7 +1911,9 @@ QString RigEditor::presetPlace() const {
     if (!shown_) {
         return {};
     }
-    QString place = QStringLiteral("rig:%1:%2").arg(shown_->track).arg(shown_->rig);
+    QString place = QStringLiteral("rig:%1:%2")
+                        .arg(trackNumber(static_cast<int>(shown_->track)))
+                        .arg(shown_->rig);
     if (snapshot_) {
         place += QStringLiteral(":%1").arg(static_cast<int>(*snapshot_));
     }

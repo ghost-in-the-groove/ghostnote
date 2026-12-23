@@ -48,6 +48,9 @@ Popup {
         ListView {
             id: services
             ScrollBar.vertical: ScrollBar {}
+            FocusFollower {
+                view: services
+            }
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

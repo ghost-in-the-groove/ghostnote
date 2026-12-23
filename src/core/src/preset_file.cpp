@@ -150,7 +150,9 @@ PresetFile chainPresetOf(std::span<const Effect> chain, std::string name,
         .name = std::move(name), .tags = std::move(tags), .effects = {}, .chain = true};
     preset.effects.reserve(chain.size());
     for (const Effect& effect : chain) {
-        preset.effects.push_back(presetEffect(effect, true));
+        if (!isReturnFader(effect)) {
+            preset.effects.push_back(presetEffect(effect, true));
+        }
     }
     checkPresetFile(preset);
     return preset;
@@ -192,7 +194,14 @@ std::unique_ptr<Command> applyChainPreset(const Song& song, ChainPlace place,
     if (!preset.chain) {
         throw std::invalid_argument("a preset of one effect opens into an effect, not a chain");
     }
-    const std::vector<Effect>& now = song.effects(place);
+    // A return's fader is no part of what the preset replaces: it stays, with
+    // its changes, after the preset's effects.
+    std::vector<Effect> now = song.effects(place);
+    std::optional<Effect> fader;
+    if (const auto at = std::ranges::find_if(now, isReturnFader); at != now.end()) {
+        fader = std::move(*at);
+        now.erase(at);
+    }
     const bool same = std::ranges::equal(now, preset.effects, [](const Effect& a, const Effect& b) {
         return a.kind == b.kind && a.bypassed == b.bypassed && a.values == b.values &&
                a.changes.empty();
@@ -202,16 +211,19 @@ std::unique_ptr<Command> applyChainPreset(const Song& song, ChainPlace place,
     }
     // New identifiers above the old ones: numbered over the old chain and the
     // new effects together.
-    std::vector<Effect> numbered = now;
-    numbered.reserve(now.size() + preset.effects.size());
+    const auto replaced = static_cast<std::ptrdiff_t>(now.size());
+    std::vector<Effect> numbered = std::move(now);
+    numbered.reserve(numbered.size() + preset.effects.size() + 1);
     for (const Effect& effect : preset.effects) {
         Effect added = presetEffect(effect, true);
         added.id = nextEffectId(numbered);
         numbered.push_back(std::move(added));
     }
-    std::vector<Effect> chain(
-        std::make_move_iterator(numbered.begin() + static_cast<std::ptrdiff_t>(now.size())),
-        std::make_move_iterator(numbered.end()));
+    if (fader) {
+        numbered.push_back(std::move(*fader));
+    }
+    std::vector<Effect> chain(std::make_move_iterator(numbered.begin() + replaced),
+                              std::make_move_iterator(numbered.end()));
     checkEffects(chain);
     for (const Effect& effect : chain) {
         if (onlyInRig(effect.kind)) {
@@ -225,9 +237,20 @@ std::unique_ptr<Command> applyChainPreset(const Song& song, ChainPlace place,
 }
 
 bool chainPresetFits(std::span<const Effect> chain, const PresetFile& preset) noexcept {
-    return preset.chain &&
-           std::ranges::equal(chain, preset.effects,
-                              [](const Effect& a, const Effect& b) { return a.kind == b.kind; });
+    if (!preset.chain) {
+        return false;
+    }
+    std::size_t matched = 0;
+    for (const Effect& effect : chain) {
+        if (isReturnFader(effect)) {
+            continue;
+        }
+        if (matched == preset.effects.size() || preset.effects[matched].kind != effect.kind) {
+            return false;
+        }
+        ++matched;
+    }
+    return matched == preset.effects.size();
 }
 
 bool presetFound(std::string_view name, std::span<const std::string> tags,

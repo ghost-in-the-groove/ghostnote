@@ -202,3 +202,49 @@ TEST_CASE("Mix console switches a return's inserts off and leaves its fader", "[
     CHECK(chain().back().bypassed);
     CHECK(hand.returnGain(ghostnote::app::ChannelMix::kReverbReturn) == -12.0);
 }
+
+TEST_CASE("Mix console keeps what it remembers of a track with it when another goes",
+          "[app][effects]") {
+    ghostnote::app::testing::SongToEdit song("band.gp");
+    auto& score = song.score;
+    REQUIRE(score.song()->trackCount() >= 2);
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&score);
+    editor.setPinnedTrack(1);
+    REQUIRE(editor.add(QStringLiteral("compressor")));
+    const int muted = editor.currentId();
+    REQUIRE(editor.add(QStringLiteral("eq")));
+    const int heard = editor.currentId();
+    ghostnote::app::MixConsole desk;
+    desk.setDocument(&score);
+    const auto off = [&score](std::size_t track, int id) {
+        const auto& chain = score.song()->track(track).effects();
+        const auto at =
+            ghostnote::core::effectIndexOf(chain, static_cast<ghostnote::core::EffectId>(id));
+        REQUIRE(at.has_value());
+        return chain[*at].bypassed;
+    };
+    editor.setBypassed(editor.count() - 2, true);
+    REQUIRE(off(1, muted));
+    desk.bypass(1, true);
+    ghostnote::app::ChannelMix hand;
+    hand.setDocument(&score);
+    hand.setChannel(1);
+    hand.commit(QStringLiteral("solo"), 1.0);
+    REQUIRE(score.song()->track(1).mix().solo);
+    REQUIRE(desk.toggleSolos());
+
+    score.removeTrack(0);
+    CHECK(editor.pinnedTrack() == 0);
+    desk.bypass(0, false);
+    CHECK(off(0, muted));
+    CHECK_FALSE(off(0, heard));
+    REQUIRE(desk.toggleSolos());
+    CHECK(score.song()->track(0).mix().solo);
+
+    // The track pinned removed: the editor is on the caret's again.
+    if (score.song()->trackCount() >= 2) {
+        score.removeTrack(0);
+        CHECK(editor.pinnedTrack() == -1);
+    }
+}

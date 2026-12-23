@@ -2,6 +2,7 @@
 // The mixing console under the hand: a drag, a click and a double click of a
 // fader or a pan are each one edit at most, and a value typed leaves the
 // keyboard on its fader. Mouse and keys are sent to the window.
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "effect_chain_editor.hpp"
@@ -30,7 +31,16 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <memory>
+
+// What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers modifiers, const QString& text,
+                                    bool autorepeat, ushort count);
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k,
+                                               Qt::KeyboardModifiers mods, const QString& text,
+                                               bool autorep, ushort count);
 
 namespace {
 
@@ -110,6 +120,7 @@ struct Desk {
         console->setParentItem(window.contentItem());
         window.show();
         window.requestActivate();
+        REQUIRE(settle([this] { return QGuiApplication::focusWindow() == &window; }));
         REQUIRE(settle([this] {
             const QQuickItem* fader = shownItem(console, QStringLiteral("consoleVolume0"));
             const QQuickItem* pan = shownItem(console, QStringLiteral("consolePan0"));
@@ -146,11 +157,15 @@ struct Desk {
         mouse(QEvent::MouseButtonDblClick, at);
         mouse(QEvent::MouseButtonRelease, at);
     }
-    void key(Qt::Key code, const QString& text = {}) {
-        QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, text);
-        QKeyEvent release(QEvent::KeyRelease, code, Qt::NoModifier, text);
-        QCoreApplication::sendEvent(&window, &press);
-        QCoreApplication::sendEvent(&window, &release);
+    void key(Qt::Key code, const QString& text = {},
+             Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        // What a gesture before left to delete, as the app's event loop does.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        // The window's shortcuts first, as for a key typed.
+        if (!qt_sendShortcutOverrideEvent(&window, 0, code, modifiers, text, false, 1)) {
+            qt_handleKeyEvent(&window, QEvent::KeyPress, code, modifiers, text, false, 1);
+        }
+        qt_handleKeyEvent(&window, QEvent::KeyRelease, code, modifiers, text, false, 1);
         QCoreApplication::processEvents();
     }
     /// Lets a click that could have been the first of two be kept.
@@ -215,6 +230,64 @@ TEST_CASE("console: an undo under the hand drops the drag and keeps the redo",
     CHECK(desk.score.song()->track(1).mix() == other);
     CHECK(desk.score.canRedo());
     CHECK(fader->property("value").toDouble() == Approx(first.volume));
+}
+
+TEST_CASE("console: Escape under the hand gives the fader and the pan back",
+          "[app][effects][mix]") {
+    Desk desk;
+    const auto initial = desk.mix();
+    for (const char* name : {"consoleVolume0", "consolePan0"}) {
+        CAPTURE(name);
+        QQuickItem* slider = desk.item(name);
+        const double shown = slider->property("value").toDouble();
+        const QPointF start = onHandle(slider);
+
+        desk.mouse(QEvent::MouseButtonPress, start);
+        desk.mouse(QEvent::MouseMove, start + QPointF(20, 30));
+        REQUIRE(slider->property("value").toDouble() != Approx(shown));
+        desk.key(Qt::Key_Escape);
+        CHECK(slider->property("value").toDouble() == Approx(shown));
+        desk.mouse(QEvent::MouseMove, start + QPointF(25, 50));
+        CHECK(slider->property("value").toDouble() == Approx(shown));
+        desk.mouse(QEvent::MouseButtonRelease, start + QPointF(25, 50));
+
+        CHECK(desk.mix() == initial);
+        CHECK_FALSE(desk.score.canUndo());
+        desk.time += 2000; // no double click of the two presses
+    }
+}
+
+TEST_CASE("console: an insert keeps the keyboard as its chain changes",
+          "[app][effects][keyboard]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("eq")));
+    QCoreApplication::processEvents();
+    QQuickItem* insert = desk.item("consoleInsert0_0");
+    // The switch before its name.
+    QQuickItem* power = insert->parentItem()->childItems().constFirst();
+    REQUIRE(power != insert);
+    power->forceActiveFocus(Qt::BacktabFocusReason);
+    REQUIRE(power->hasActiveFocus());
+    const auto off = [&desk](std::size_t row) {
+        return desk.score.song()->effects(ghostnote::core::ChainPlace::ofTrack(0)).at(row).bypassed;
+    };
+
+    desk.key(Qt::Key_Space, QStringLiteral(" "));
+    CHECK(off(0));
+    CHECK(power->hasActiveFocus());
+    desk.key(Qt::Key_Space, QStringLiteral(" "));
+    CHECK_FALSE(off(0));
+
+    // Another added, and this one moved behind it: the same insert, one row on.
+    REQUIRE(desk.chain.add(QStringLiteral("limiter")));
+    desk.chain.move(0, 1);
+    QCoreApplication::processEvents();
+    CHECK(power->hasActiveFocus());
+    CHECK(desk.item("consoleInsert0_1") == insert);
+    desk.key(Qt::Key_Space, QStringLiteral(" "));
+    CHECK_FALSE(off(0));
+    CHECK(off(1));
 }
 
 TEST_CASE("console: a click on a groove is one edit, a double click only the default",

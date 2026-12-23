@@ -13,6 +13,18 @@ writes songs.
 
 ### Interface
 
+- An audio export shows its progress and its Stop button whichever song is in front, and
+  a second one waits its turn to be asked for.
+- The list of a picker stays inside the window at its sides, without the tip of its own
+  name over it, and the lyrics, volume and symbol cards fit a narrow window.
+- In Keys, a combination that belongs to another command can be reassigned from the
+  keyboard.
+- "Save template" stays in sight at the foot of its dialog, and the scroll bar of the
+  mixer's appearance no longer lies over its options.
+- Passing through a number such as a repeat's "4 times" or the playback speed's "100 %"
+  with Tab, or clicking it and leaving, no longer changes it to the least it can be.
+- Dialogs, cards and lists scroll to what the keyboard moves to, so that Tab never lands
+  on something out of sight.
 - A long list that opens under a still pointer goes on from the choice it had.
 - The measure, text, chord, lyrics and symbol cards close with a click on the score.
 - Tab goes on to the next control from the fields of several lines.
@@ -922,6 +934,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- The recovery dialog scrolls when there are more copies than fit, and a long file name
+  gives way to the copy's date.
 - A name or text that is cut short shows whole in a tooltip when you point at it.
 - Pressing a field, such as the Song panel's Artist, while a card of the score is open
   no longer sends what is typed next to the score.

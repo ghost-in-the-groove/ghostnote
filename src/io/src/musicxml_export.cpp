@@ -499,7 +499,8 @@ public:
         if (readBack != track_.instrument().kind && song_.measureCount() > 0) {
             warnings_.addWith(
                 track_.name(), "{} instrument read back as {}",
-                {std::string(nameOf(track_.instrument().kind)), std::string(nameOf(readBack))}, 0);
+                {std::string(nameOf(track_.instrument().kind)), std::string(nameOf(readBack))},
+                detail::Warnings::Location::atMeasure(0));
         }
     }
 

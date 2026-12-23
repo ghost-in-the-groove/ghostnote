@@ -94,6 +94,9 @@ void WindowKeyboard::focusMoved() {
     if (!inPopup && canHave(now)) {
         last_ = now;
     }
+    if (!inPopup && now != nullptr && !isWindows(now)) {
+        rest_ = restAround(now);
+    }
     if (inPopup_ != inPopup) {
         inPopup_ = inPopup;
         emit inPopupChanged();
@@ -271,8 +274,11 @@ void WindowKeyboard::settle() {
     if (canHave(now_)) {
         return;
     }
-    if (QQuickItem* item = canHave(last_) ? last_.data() : home_.data(); canHave(item)) {
-        item->forceActiveFocus(Qt::OtherFocusReason);
+    for (QQuickItem* item : {last_.data(), rest_.data(), home_.data()}) {
+        if (canHave(item)) {
+            item->forceActiveFocus(Qt::OtherFocusReason);
+            return;
+        }
     }
 }
 
@@ -280,11 +286,29 @@ bool WindowKeyboard::canHave(const QQuickItem* item) const {
     if (item == nullptr || item->window() != window_ || !item->isVisible() || !item->isEnabled()) {
         return false;
     }
-    // Nobody's: the window's own items, and a Loader whose page is gone, which
-    // keeps the keyboard that page had.
-    return item != window_->contentItem() &&
-           item != window_->property("contentItem").value<QQuickItem*>() &&
-           !(item->inherits("QQuickLoader") && !item->property("active").toBool());
+    // Nobody's: the window's own items, and a Loader or a list left with the
+    // keyboard that what was in it had.
+    const bool loader = item->inherits("QQuickLoader");
+    if (isWindows(item) || (loader && !item->property("active").toBool())) {
+        return false;
+    }
+    return !(loader || (item->inherits("QQuickItemView") && !item->activeFocusOnTab())) ||
+           restAround(item) == nullptr;
+}
+
+bool WindowKeyboard::isWindows(const QQuickItem* item) const {
+    return item == window_->contentItem() ||
+           item == window_->property("contentItem").value<QQuickItem*>();
+}
+
+QQuickItem* WindowKeyboard::restAround(const QQuickItem* item) {
+    for (; item != nullptr; item = item->parentItem()) {
+        // No such property, or none given: an invalid or null value.
+        if (auto* rest = item->property("keyboardRest").value<QQuickItem*>(); rest != nullptr) {
+            return rest;
+        }
+    }
+    return nullptr;
 }
 
 QQuickItem* WindowKeyboard::popupOf(QQuickItem* item) const {

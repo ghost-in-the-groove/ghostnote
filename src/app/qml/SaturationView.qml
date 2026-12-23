@@ -72,6 +72,10 @@ Item {
         objectName: "saturationEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: sat.held
+        onEscaped: sat.cancel()
+    }
 
     // The splits of the bands, their gesture held as the multiband's are.
     SaturationSplitEditor {
@@ -80,6 +84,10 @@ Item {
         objectName: "saturationSplitEditor"
         editor: root.editor
         selected: sat.band
+    }
+    HeldDrag {
+        held: splits.held >= 0
+        onEscaped: splits.cancel(splits.held)
     }
 
     // ---- Which band the curve is of ----------------------------------------------------
@@ -334,12 +342,6 @@ Item {
             Keys.onPressed: event => {
                 const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
                 switch (event.key) {
-                case Qt.Key_Escape:
-                    // A drag given back; with none, the key is not ours.
-                    if (!sat.held)
-                        return;
-                    sat.cancel();
-                    break;
                 case Qt.Key_Left:
                 case Qt.Key_Down:
                     sat.nudge(-1, fine);
@@ -406,21 +408,11 @@ Item {
         Accessible.description: root.harmonicsText()
     }
 
-    Repeater {
-        model: root.harmonicNames
-
-        delegate: Text {
-            required property int index
-            required property string modelData
-
-            x: harmonics.x + (index + 0.5) * harmonics.width / 8 - width / 2
-            y: harmonics.y + harmonics.height + 1
-            text: modelData
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
-            Accessible.ignored: true
-        }
+    AxisMarks {
+        x: harmonics.x
+        y: harmonics.y + harmonics.height + 1
+        width: harmonics.width
+        marks: root.harmonicNames.map((name, at) => ({ "share": (at + 0.5) / 8, "text": name }))
     }
 
     // ---- The splits on the spectrum ---------------------------------------------------
@@ -561,20 +553,11 @@ Item {
         }
 
         // The frequencies under the display.
-        Repeater {
-            model: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
-
-            delegate: Text {
-                required property var modelData
-
-                x: splits.frequencyShare(modelData) * splitsPlot.width - width / 2
-                y: splitsPlot.height + 2
-                text: root.frequencyLabel(modelData)
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontCaption
-                color: Theme.inkSoft
-                Accessible.ignored: true
-            }
+        AxisMarks {
+            y: splitsPlot.height + 2
+            width: splitsPlot.width
+            marks: [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
+                       hz => ({ "share": splits.frequencyShare(hz), "text": root.frequencyLabel(hz) }))
         }
     }
 

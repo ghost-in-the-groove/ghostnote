@@ -512,7 +512,7 @@ Sheet {
         iconPath: Icons.close
     }
 
-    width: Math.max(0, Math.min(Theme.scaled(432), (parent?.width ?? 460) - 16))
+    width: widthInside(Theme.scaled(432))
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onOpened: {
@@ -658,6 +658,9 @@ Sheet {
             clip: contentHeight > height
 
             ScrollBar.vertical: Scroll {}
+            FocusFollower {
+                view: scroller
+            }
 
             ColumnLayout {
                 id: fields

@@ -57,12 +57,16 @@ AppDialog {
             onActivated: index => root.page = index
         }
 
+        FocusFollower {
+            view: scroll.contentItem as Flickable
+        }
         ScrollView {
             id: scroll
             Layout.fillHeight: true
             Layout.fillWidth: true
             clip: true
             contentWidth: availableWidth
+            rightPadding: 12 // the scroll bar's room
             ScrollBar.vertical: Scroll {}
 
             ColumnLayout {

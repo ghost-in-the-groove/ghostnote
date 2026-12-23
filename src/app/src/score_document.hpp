@@ -38,6 +38,7 @@
 #include <QColor>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -1020,6 +1021,9 @@ public:
     /// worker before it renders, for a song whose sounds are still being read:
     /// the export is under way meanwhile and can be stopped.
     void exportAudio(const QUrl& file, audio::ExportRequest request = {}, OpenSounds sounds = {});
+    /// Shares with the window's other songs which of them exports as audio:
+    /// one does at a time (ADR-0250).
+    void shareAudioExport(std::shared_ptr<QPointer<ScoreDocument>> exporter);
     /// Stops the audio export being rendered, after the second it is on, or
     /// before it starts when it waits behind another export.
     Q_INVOKABLE void stopAudioExport();
@@ -1498,7 +1502,7 @@ private:
     /// returns what `format` left out) on the export queue, then reports.
     void exportSong(
         const QString& local, const QString& format,
-        std::function<std::vector<std::string>(const core::Song&, const std::filesystem::path&)>
+        std::function<std::vector<core::Loss>(const core::Song&, const std::filesystem::path&)>
             write);
     /// Tells that `local` was exported, and what its format left out.
     void exportFailed(const QString& local, const std::exception_ptr& failure);
@@ -1737,6 +1741,9 @@ private:
     double audioExportShown_ = 0.0;
     bool audioExportStopShown_ = false; ///< the progress last told
     QTimer audioExportTimer_;           ///< reads its progress while it renders
+    /// The song of the window that exported as audio last, shared by them all;
+    /// null for a song of its own.
+    std::shared_ptr<QPointer<ScoreDocument>> audioExporter_;
     double viewCentre_ = -1.0;          ///< viewCentre()
     /// Saves run here, one at a time and in order; exports (PDF, MusicXML,
     /// MIDI, audio), one at a time, in the other. Destroyed with the document

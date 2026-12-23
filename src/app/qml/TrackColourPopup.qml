@@ -241,6 +241,8 @@ Sheet {
                 color: Theme.inkSoft
             }
             Flickable {
+                id: songView
+
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(96, songSwatches.implicitHeight)
                 contentHeight: songSwatches.implicitHeight
@@ -248,6 +250,9 @@ Sheet {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    view: songView
+                }
                 Flow {
                     id: songSwatches
 

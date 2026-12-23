@@ -3,6 +3,7 @@
 #include "rig_editor.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPointF>
 #include <QQmlComponent>
@@ -356,6 +357,16 @@ TEST_CASE_METHOD(RigSurface, "A rig file's card puts its fields one under anothe
         settle([&] { return at(licence).y() > at(author).y() && at(author).y() > at(name).y(); }));
     CHECK(at(author).x() == at(name).x());
     CHECK(at(author).x() + author->width() <= item->width());
+
+    // Escape gives back the name the song has, and then is not the field's.
+    window.requestActivate();
+    REQUIRE(settle([&] { return QGuiApplication::focusWindow() == &window; }));
+    name->forceActiveFocus();
+    REQUIRE(name->setProperty("text", QStringLiteral("Cabinet X")));
+    QKeyEvent first(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &first);
+    CHECK(name->property("text").toString() == QStringLiteral("Cabinet"));
+    CHECK(name->hasActiveFocus());
 }
 
 TEST_CASE_METHOD(RigSurface, "The snapshot shown and the store button stay in sight",

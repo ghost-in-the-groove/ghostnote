@@ -53,7 +53,12 @@ FocusScope {
     readonly property bool overlay: width < inspectorWidth + 3 * pitch
     readonly property bool compact: bank.height < Theme.scaled(210)
     readonly property int toolHeight: Theme.toolSmall + 6
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard): the
+    /// panel's keys go on working, and nothing typed lands in the score.
+    readonly property Item keyboardRest: rest
     clip: true
+
+    Item { id: rest }
 
     function nameOf(n: int): string {
         return n >= 0 ? names[n] ?? trackName : n === -1 ? qsTr("Reverb") : n === -2 ? qsTr("Delay") : qsTr("Master");
@@ -184,6 +189,11 @@ FocusScope {
         if (!lane.item || n !== channel || !lane.item.armed || !panel.playing)
             return false;
         return lane.item.writeControl(field, value, released);
+    }
+    // A control given up under the hand writes nothing into the automation.
+    function dropControl() {
+        if (lane.item)
+            lane.item.dropControl();
     }
     function findChannels(bus: int) {
         finder.source = bus;
@@ -359,7 +369,22 @@ FocusScope {
         contentWidth: Math.max(width, left.width + right.width + 16)
         contentHeight: height
         boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalFlick
         clip: true
+        // As the row of tabs above: a bar says that there is more, and a wheel
+        // turned either way goes to it.
+        ScrollBar.horizontal: Scroll {
+            implicitHeight: 4
+            padding: 0
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const turned = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                const last = Math.max(0, toolbar.contentWidth - toolbar.width);
+                toolbar.contentX = Math.max(0, Math.min(last, toolbar.contentX - turned / 2));
+            }
+        }
         Row {
             id: left
             x: 4

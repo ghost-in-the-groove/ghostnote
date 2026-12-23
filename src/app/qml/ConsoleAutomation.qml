@@ -46,6 +46,12 @@ Rectangle {
             lane.finishCapture();
         return true;
     }
+    function dropControl() {
+        if (writingControl) {
+            writingControl = false;
+            lane.cancelCapture();
+        }
+    }
     onArmedChanged: {
         if (!armed)
             writingControl = false;

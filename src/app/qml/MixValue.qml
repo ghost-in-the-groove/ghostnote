@@ -13,7 +13,9 @@ AbstractButton {
     property bool editing: false
     readonly property int number: Math.round(value * 100)
     signal commit(real amount)
-    signal menuRequested()
+    /// `byKey`: with the Menu key, so that a menu opens beside it and not at the
+    /// pointer.
+    signal menuRequested(bool byKey)
 
     function step(delta: real) {
         const next = Math.max(pan ? -100 : 0, Math.min(100, number + delta));
@@ -31,6 +33,14 @@ AbstractButton {
         input.selectWhole();
     }
 
+    // The keyboard goes back to the number, not with the field it was typed in.
+    function leave() {
+        const typing = input.activeFocus;
+        editing = false;
+        if (typing)
+            forceActiveFocus(Qt.OtherFocusReason);
+    }
+
     Accessible.role: Accessible.Button
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
@@ -42,7 +52,7 @@ AbstractButton {
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: root.pan ? qsTr("Pan: −100 left, 0 centre, 100 right") : qsTr("Volume (%)")
     onClicked: root.edit()
-    Keys.onMenuPressed: root.menuRequested()
+    Keys.onMenuPressed: root.menuRequested(true)
     // Enter that confirmed the number, or was pressed on it, stays here: the
     // fader or the row around it would open its own entry or its track.
     Keys.onReturnPressed: event => event.accepted = true
@@ -91,13 +101,13 @@ AbstractButton {
         font.pixelSize: Theme.fontCaption
         Accessible.name: root.pan ? qsTr("Pan") : qsTr("Volume (%)")
         validator: IntValidator { bottom: root.pan ? -100 : 0; top: 100 }
-        Keys.onEscapePressed: root.editing = false
+        Keys.onEscapePressed: root.leave()
         Keys.onUpPressed: root.step(1)
         Keys.onDownPressed: root.step(-1)
         onEditingFinished: {
             if (!root.editing)
                 return;
-            root.editing = false;
+            root.leave();
             if (acceptableInput)
                 root.commit(Number.fromLocaleString(Qt.locale(), text) / 100);
         }
@@ -108,7 +118,7 @@ AbstractButton {
     }
     TapHandler {
         acceptedButtons: Qt.RightButton
-        onTapped: root.menuRequested()
+        onTapped: root.menuRequested(false)
     }
     WheelHandler {
         target: null

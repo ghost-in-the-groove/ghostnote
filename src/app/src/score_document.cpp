@@ -57,6 +57,7 @@
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
+#include "song_memory.hpp"
 #include "track_icons.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
@@ -4131,7 +4132,7 @@ void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItS
 
 void ScoreDocument::exportSong(
     const QString& local, const QString& format,
-    std::function<std::vector<std::string>(const core::Song&, const std::filesystem::path&)>
+    std::function<std::vector<core::Loss>(const core::Song&, const std::filesystem::path&)>
         write) {
     if (!states_.song()) {
         failLater(&ScoreDocument::exportFinished, local,
@@ -4226,12 +4227,17 @@ void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request, 
                   tr("Could not export %1: %2").arg(local, tr("There is no song to export.")));
         return;
     }
-    if (audioExport_) {
+    // The song that is writing one, this or another of the window.
+    const ScoreDocument* busy = this;
+    if (!audioExport_ && audioExporter_) {
+        busy = audioExporter_->data();
+    }
+    if (busy != nullptr && busy->audioExporting()) {
         failLater(&ScoreDocument::exportFinished, local,
                   tr("Could not export %1: %2")
                       .arg(local, tr("%1 is being exported. Stop it first, or wait until it is "
                                      "written.")
-                                      .arg(audioExportName_)));
+                                      .arg(busy->audioExportName())));
         return;
     }
     request.out = std::filesystem::path(local.toStdU16String());
@@ -4242,6 +4248,9 @@ void ScoreDocument::exportAudio(const QUrl& file, audio::ExportRequest request, 
     audioExportShown_ = 0.0;
     audioExportStopShown_ = true;
     audioExportTimer_.start();
+    if (audioExporter_) {
+        *audioExporter_ = this;
+    }
     emit audioExportChanged();
     // The song shown is shared with the worker, not copied, as for the other
     // exports: edits made meanwhile are not in the file.
@@ -4320,6 +4329,10 @@ void ScoreDocument::reportAudio(const QString& name, const audio::ExportResult& 
     emit report(stems ? tr("Exported %n file(s), one a track.", "", static_cast<int>(names.size()))
                       : tr("Exported %1.").arg(name),
                 details);
+}
+
+void ScoreDocument::shareAudioExport(std::shared_ptr<QPointer<ScoreDocument>> exporter) {
+    audioExporter_ = std::move(exporter);
 }
 
 void ScoreDocument::stopAudioExport() {
@@ -4451,6 +4464,7 @@ void ScoreDocument::edited() {
     // notation leaves the sequence or the pages following the song (ADR-0284).
     states_.edit(std::make_shared<const core::Song>(document_->song()), document_->revision(),
                  changes);
+    SongMemory::follow(*this, changes.tracks, document_->oldestRevision());
     const std::vector<notation::TrackView> viewsBefore = trackViews_;
     const std::vector<notation::TabRhythm> rhythmsBefore = trackTabRhythms_;
     if (followMoves(changes)) {

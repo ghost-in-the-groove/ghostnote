@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Keeps what has the keyboard in view (ADR-0235). Declared in a Flickable, a
+// list or a grid, it scrolls the least that shows whole the item of its content
+// that takes the focus. Only a change of focus moves it: never the wheel or a
+// flick, nor a click on something already in view.
+import QtQuick
+import Ghostnote.App
+
+QtObject {
+    id: root
+
+    required property Flickable view
+    /// The room left between the item shown and the edge it was past.
+    property real margin: 8
+    /// The last one followed: a window that gets the keyboard back does not
+    /// scroll back to it.
+    property Item followed: null
+    // A ScrollView has no view until it has something to scroll.
+    readonly property bool watching: view?.visible ?? false
+    /// Whether the view makes its rows as they come into view.
+    readonly property bool makesRows: typeof view?.["forceLayout"] === "function"
+
+    onWatchingChanged: followed = null
+
+    property Connections keyboard: Connections {
+        target: root.watching ? root.view.Window.window : null
+        function onActiveFocusItemChanged() {
+            root.follow();
+        }
+    }
+    property Connections rows: Connections {
+        target: root.watching && root.makesRows ? root.view.contentItem : null
+        function onChildrenChanged() {
+            Qt.callLater(root.order);
+        }
+    }
+
+    function follow() {
+        const item = root.view.Window.activeFocusItem;
+        if (item && item !== root.followed) {
+            root.followed = item;
+            // A picker hands the keyboard back to where it was, which the
+            // player may have scrolled away from.
+            if (item["focusReason"] !== Qt.PopupFocusReason)
+                root.show(item);
+        }
+        root.order();
+    }
+
+    /// Lets Tab walk the rows in their order.
+    function order() {
+        if (root.makesRows && root.watching)
+            TabOrder.byPosition(root.view.contentItem);
+    }
+
+    /// Scrolls the least that shows `item` whole, when it is in the content.
+    function show(item: Item) {
+        const view = root.view;
+        const content = view.contentItem;
+        const box = item.mapToItem(content, 0, 0, item.width, item.height);
+        let at = item.parent;
+        for (; at && at !== content; at = at.parent) {
+            // A view within this one brings the item into its own room, which
+            // is what this one has to show.
+            if (at instanceof Flickable) {
+                const room = at.mapToItem(content, 0, 0, at.width, at.height);
+                box.height = Math.min(box.height, room.height);
+                box.y = Math.max(room.y, Math.min(box.y, room.y + room.height - box.height));
+            }
+        }
+        if (!at)
+            return;
+        if (view.contentHeight > view.height)
+            view.contentY = root.reached(view.contentY, view.height, box.y, box.height,
+                                         view.originY - view.topMargin,
+                                         view.originY + view.contentHeight + view.bottomMargin - view.height);
+        if (view.contentWidth > view.width)
+            view.contentX = root.reached(view.contentX, view.width, box.x, box.width,
+                                         view.originX - view.leftMargin,
+                                         view.originX + view.contentWidth + view.rightMargin - view.width);
+    }
+
+    /// Where a view at `at`, `size` long, goes to show what is `length` long
+    /// from `start`, without passing `least` and `most`.
+    function reached(at: real, size: real, start: real, length: real, least: real, most: real): real {
+        const end = start + length;
+        // Whole in view, or filling it: it stays.
+        if ((start >= at && end <= at + size) || (start <= at && end >= at + size))
+            return at;
+        // The start first, of one longer than the view.
+        const next = start < at ? start - root.margin
+                                : Math.min(end + root.margin - size, start - root.margin);
+        // A list only estimates how long it is.
+        return Math.max(least, Math.min(next, Math.max(most, end - size)));
+    }
+}

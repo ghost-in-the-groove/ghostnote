@@ -80,6 +80,9 @@ Popup {
             model: root.entries
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
+            FocusFollower {
+                view: list
+            }
             delegate: AbstractButton {
                 id: option
                 required property int index

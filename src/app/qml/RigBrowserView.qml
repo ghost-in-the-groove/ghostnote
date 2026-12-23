@@ -657,6 +657,8 @@ FocusScope {
             objectName: "rigRemoveDialog"
             parent: Overlay.overlay
             anchors.centerIn: parent
+            // A fixed width: the buttons and the words would size each other.
+            width: Theme.scaled(308) + leftPadding + rightPadding
             title: qsTr("Remove from my rigs…")
             standardButtons: Dialog.Ok | Dialog.Cancel
             onAccepted: session.removeRow(row)
@@ -669,13 +671,13 @@ FocusScope {
             contentItem: Column {
                 spacing: 10
                 PreviewCard {
-                    width: Theme.scaled(308)
+                    width: confirm.availableWidth
                     title: confirm.rigName
                     icon: Icons.trash
                     tint: Theme.dangerInk
                 }
                 PlainLabel {
-                    width: Theme.scaled(308)
+                    width: confirm.availableWidth
                     wrapMode: Text.Wrap
                     text: qsTr("Its file is deleted from your rigs folder. This cannot be undone.")
                     font.pixelSize: Theme.fontBody

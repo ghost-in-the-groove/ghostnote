@@ -513,6 +513,9 @@ private:
     /// kept or let go: none for a track with no rig. `onTrack` says whether
     /// the caret is on a track at all.
     [[nodiscard]] std::optional<Shown> shownNow(bool& onTrack);
+    /// The number of the track at `track` that lasts while the song is open
+    /// (SongMemory::trackNumber()); 0 for none.
+    [[nodiscard]] std::uint64_t trackNumber(int track) const;
     /// The rig of the track in force at measure `measure`.
     [[nodiscard]] static const core::Rig* inForceAt(const core::Track& held, std::size_t measure);
     /// The rig shown, as the song now holds it.

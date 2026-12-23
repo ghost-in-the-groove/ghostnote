@@ -31,6 +31,7 @@
 #include <QVariantMap>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
 #include <vector>
@@ -201,7 +202,9 @@ TEST_CASE("held controls: an undo drops a knob's drag and keeps what its keys tu
     chain.setDocument(&score);
     REQUIRE(chain.add(QStringLiteral("compressor")));
     chain.setOpenId(chain.currentId());
-    const auto values = [&score] { return score.song()->effects(ChainPlace::ofTrack(0))[0].values; };
+    const auto values = [&score] {
+        return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
+    };
     const std::vector<double> added = values();
     chain.commit(static_cast<int>(ghostnote::core::CompressorParameter::kThreshold), -12.0);
     int previewed = 0;
@@ -321,6 +324,48 @@ TEST_CASE("held controls: an undo or Escape drops a rig's dial", "[app][rig]") {
     stage.mouse(QEvent::MouseButtonRelease, start - QPointF(0, 40));
     CHECK(values() == loaded);
     CHECK(score.canRedo());
+}
+
+TEST_CASE("held controls: Escape gives a handle on an effect's curve back", "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    const bool equalizer = GENERATE(false, true);
+    CAPTURE(equalizer);
+    REQUIRE(chain.add(equalizer ? QStringLiteral("eq") : QStringLiteral("compressor")));
+    chain.setOpenId(chain.currentId());
+    const auto values = [&score] {
+        return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
+    };
+    const std::vector<double> added = values();
+
+    Stage stage;
+    stage.show("EffectView",
+               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                {QStringLiteral("width"), 900.0},
+                {QStringLiteral("height"), 520.0}},
+               900, 520);
+    // The threshold's handle, or the curve, where a press adds a band.
+    QQuickItem* handle = nullptr;
+    REQUIRE(settle([&] {
+        handle = shownItem(stage.root, equalizer ? QStringLiteral("eqRoom")
+                                                 : QStringLiteral("compressorThreshold"));
+        return handle != nullptr && handle->isVisible() && handle->width() > 0 &&
+               handle->height() > 0;
+    }));
+    const QPointF start = middleOf(handle);
+    int previewed = 0;
+    QObject::connect(&score, &ScoreDocument::effectPreviewed, [&previewed] { ++previewed; });
+
+    stage.mouse(QEvent::MouseButtonPress, start);
+    stage.mouse(QEvent::MouseMove, start + QPointF(-20, 30));
+    REQUIRE(previewed > 0);
+    stage.key(Qt::Key_Escape);
+    stage.mouse(QEvent::MouseMove, start + QPointF(-30, 40));
+    stage.mouse(QEvent::MouseButtonRelease, start + QPointF(-30, 40));
+    CHECK(values() == added);
+    CHECK(score.undoName() == ScoreDocument::tr("Add effect"));
 }
 
 TEST_CASE("held controls: an undo drops the send of the effects strip", "[app][effects][mix]") {

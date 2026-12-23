@@ -8,7 +8,8 @@ Sheet {
 
     required property bool dial
     objectName: dial ? "panSettings" : "volumeSettings"
-    width: Theme.scaled(350)
+    // Its content and the room of the scroll bar.
+    width: Theme.scaled(350) + 12
     height: Math.min(content.implicitHeight + topPadding + bottomPadding, Math.max(100, parent.Window.height - 16))
     margins: 8
     focus: true
@@ -23,15 +24,20 @@ Sheet {
     onClosed: destroy()
 
     contentItem: Flickable {
+        id: page
+
         contentWidth: width
         contentHeight: content.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Scroll {}
+        FocusFollower {
+            view: page
+        }
         Column {
             id: content
 
-            width: parent.width
+            width: parent.width - 12
             spacing: 12
             PlainLabel {
                 text: root.dial ? qsTr("Pan") : qsTr("Volume")

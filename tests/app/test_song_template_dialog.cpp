@@ -704,10 +704,13 @@ TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, 
         findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField"));
     QQuickItem* descField =
         findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateDescriptionField"));
-    QQuickItem* saveBtn = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateButton"));
+    // The button that saves is in the dialog's foot, where it shows in any
+    // window.
+    QQuickItem* saveBtn = findByObjectName(fx.dialogFooter, QStringLiteral("saveTemplateButton"));
     REQUIRE(nameField != nullptr);
     REQUIRE(descField != nullptr);
     REQUIRE(saveBtn != nullptr);
+    CHECK(saveBtn->property("text").toString() == QStringLiteral("Save template"));
     nameField->setProperty("text", QStringLiteral("Live Studio Rig"));
     descField->setProperty("text", QStringLiteral("Saved from dialog"));
     REQUIRE(QMetaObject::invokeMethod(saveBtn, "clicked"));
@@ -732,7 +735,7 @@ TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, 
         settle([&] { return fx.dialog->property("mode").toString() == QStringLiteral("save"); }));
     nameField = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField"));
     descField = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateDescriptionField"));
-    saveBtn = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateButton"));
+    saveBtn = findByObjectName(fx.dialogFooter, QStringLiteral("saveTemplateButton"));
     REQUIRE(nameField != nullptr);
     REQUIRE(descField != nullptr);
     REQUIRE(saveBtn != nullptr);

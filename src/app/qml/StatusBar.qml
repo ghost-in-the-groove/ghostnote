@@ -17,6 +17,8 @@ Rectangle {
     required property ScoreView view
     /// The transport, whose device times the song's rigs.
     property AudioController audio: null
+    /// The song whose audio export runs, shown or not; null when none does.
+    property ScoreDocument exporter: null
 
     /// A click on the changes made on import asks to read them.
     signal importWarningsRequested
@@ -259,7 +261,7 @@ Rectangle {
         }
         Note {
             objectName: "rigLoadNote"
-            visible: rigLoad.present && !root.document.audioExporting
+            visible: rigLoad.present && !root.exporter
             text: rigLoad.text
             color: rigLoad.warning ? Theme.dangerInk : Theme.inkSoft
             Accessible.role: Accessible.StaticText
@@ -274,14 +276,14 @@ Rectangle {
             }
         }
         Dot {
-            visible: rigLoad.present && !root.document.audioExporting
+            visible: rigLoad.present && !root.exporter
         }
 
         // Give the export the space normally used by page and song totals.
         Note {
             id: pageNumber
 
-            visible: !root.document.showsStrips && !root.document.audioExporting
+            visible: !root.document.showsStrips && !root.exporter
             text: qsTr("Page %1 of %2").arg(root.view.currentPage).arg(root.document.pageCount)
             Layout.minimumWidth: implicitWidth
         }
@@ -291,7 +293,7 @@ Rectangle {
         Note {
             id: measureTotal
 
-            visible: !root.document.audioExporting && (root.width >= 940 || !pageNumber.visible)
+            visible: !root.exporter && (root.width >= 940 || !pageNumber.visible)
             text: qsTr("%n measure(s)", "", root.document.measureCount)
             Layout.minimumWidth: implicitWidth
         }
@@ -299,7 +301,7 @@ Rectangle {
         // An audio export rendering on the worker (ADR-0250): how far it got,
         // and a button that stops it. Made only while there is one.
         Loader {
-            active: root.document.audioExporting
+            active: root.exporter !== null
             visible: active
             Layout.minimumWidth: implicitWidth
 
@@ -311,24 +313,24 @@ Rectangle {
                     width: Math.min(implicitWidth, root.width * 0.22)
                     elide: Text.ElideMiddle
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Exporting %1 · %2 %").arg(root.document.audioExportName)
-                                                       .arg(Math.floor(root.document.audioExportProgress * 100))
+                    text: qsTr("Exporting %1 · %2 %").arg(root.exporter?.audioExportName ?? "")
+                                                       .arg(Math.floor((root.exporter?.audioExportProgress ?? 0) * 100))
                 }
                 ProgressBar {
                     objectName: "audioExportProgress"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.width >= 940
                     width: 72
-                    value: root.document.audioExportProgress
+                    value: root.exporter?.audioExportProgress ?? 0
                     Accessible.name: qsTr("Audio export")
                 }
                 SmallTool {
                     objectName: "stopAudioExportButton"
-                    enabled: root.document.audioExportCanStop
+                    enabled: root.exporter?.audioExportCanStop ?? false
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.close
                     tip: qsTr("Stop exporting")
-                    onClicked: root.document.stopAudioExport()
+                    onClicked: root.exporter?.stopAudioExport()
                 }
             }
         }

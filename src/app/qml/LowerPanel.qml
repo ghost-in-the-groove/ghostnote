@@ -613,10 +613,6 @@ Rectangle {
                 stepSize: 5
                 Accessible.name: pctCtrl.title
                 textFromValue: (value, locale) => qsTr("%1 %").arg(value)
-                valueFromText: (text, locale) => {
-                    const parsed = parseInt(text.replace("%", "").trim(), 10);
-                    return isNaN(parsed) ? value : Math.max(0, Math.min(100, parsed));
-                }
                 validator: RegularExpressionValidator {
                     regularExpression: /[0-9]{0,3}\s*%?/
                 }
@@ -1893,7 +1889,12 @@ Rectangle {
             objectName: "tracksPane"
             masterAbove: root.masterPosition === "top"
             masterHost: masterTools.inlineMaster ? masterHeader : masterTools.asButton ? masterPopupHost : null
-            onMasterMenuRequested: masterMenu.popup()
+            onMasterMenuRequested: under => {
+                if (under)
+                    masterMenu.popup(under, 0, under.height);
+                else
+                    masterMenu.popup();
+            }
             position: root.cursorSeconds
             speed: root.cursorSpeed
             playing: root.playing
@@ -3398,10 +3399,6 @@ Rectangle {
                     enabled: root.recordingController !== null
                     Accessible.name: qsTr("Reference A4 (Hz)")
                     textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                    valueFromText: (text, locale) => {
-                        const parsed = parseInt(text.replace(/hz/i, "").trim(), 10);
-                        return isNaN(parsed) ? value : Math.max(415, Math.min(466, parsed));
-                    }
                     validator: RegularExpressionValidator {
                         regularExpression: /[0-9]{0,3}\s*([Hh][Zz])?/
                     }

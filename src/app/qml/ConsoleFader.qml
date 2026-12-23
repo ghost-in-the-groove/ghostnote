@@ -55,7 +55,10 @@ Item {
             }
         }
         onKept: at => root.commit(at)
-        onDropped: root.hand.cancel()
+        onDropped: {
+            root.hand.cancel();
+            root.desk.dropControl();
+        }
         onReset: {
             if (root.bus)
                 root.hand.commit("gain", 0);

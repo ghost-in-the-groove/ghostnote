@@ -158,6 +158,8 @@ ComboBox {
             color: Theme.ink
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
+            // The open list says the names: a tip would lie over it.
+            tells: !choices.visible
             onTruncatedChanged: root.nameCut = truncated
         }
     }
@@ -299,6 +301,10 @@ ComboBox {
                          root.Window.height - topMargin - bottomMargin)
         topMargin: 8
         bottomMargin: 8
+        // A list wider than its picker is kept inside the window at its sides
+        // too.
+        leftMargin: 8
+        rightMargin: 8
         padding: 5
 
         enter: Transition {

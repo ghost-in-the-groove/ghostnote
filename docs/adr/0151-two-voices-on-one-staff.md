@@ -69,8 +69,8 @@ resolution"):
   the lower one right of the dot, wider than engravers who let the dot touch
   it; an upper voice with a note a step under the lower voice's (voices
   crossed) is treated as a second.
-- Grace notes of the chord that moves move with it and may stand over the
-  upper chord's noteheads; not handled yet.
+- Fingerings and grace notes of the chord that moves go left of the upper
+  chord with its accidentals (amended 2026-12-23).
 - Three or four voices (amended 2026-12-23): the first chord with its stem up
   and the first with its stem down are placed as above. Each of the others then
   moves right of whichever chord already placed its noteheads, parentheses or

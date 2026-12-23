@@ -2,8 +2,9 @@
 // A slider whose gesture is one edit: what a drag, a click or a key moves is
 // heard as it moves and kept once, when the hand is off. A drag lasts as long
 // as the button is held, whatever keys are let go meanwhile; a click is kept
-// once it can no longer be the first of a double click; an undo or a redo asked
-// for under the hand drops the drag.
+// once it can no longer be the first of a double click; Escape, or an undo or a
+// redo asked for under the hand, drops the drag, and the slider shows the song's
+// value again while the button is still held.
 import QtQuick
 import QtQuick.Templates as T
 import Ghostnote.App
@@ -31,6 +32,8 @@ T.Slider {
     property real pending: NaN
     // This press keeps nothing.
     property bool stale: false
+    // The value as the press began, for one kept as the hand gives it.
+    property real began: 0
     // The press is the button's and has not become a drag.
     property bool clicking: false
 
@@ -54,14 +57,16 @@ T.Slider {
     }
 
     Binding on value {
-        when: !root.pressed && isNaN(root.pending)
+        when: (!root.pressed || root.stale) && isNaN(root.pending)
         value: root.stored
         restoreMode: Binding.RestoreNone
     }
 
     onMoved: {
-        if (stale)
+        if (stale) {
+            value = stored;
             return;
+        }
         if (keptLive) {
             kept(value);
             return;
@@ -75,6 +80,7 @@ T.Slider {
     onPressedChanged: {
         if (pressed) {
             stale = false;
+            began = stored;
             return;
         }
         if (clicking && !isNaN(pending))
@@ -103,6 +109,14 @@ T.Slider {
             keep();
     }
 
+    HeldDrag {
+        held: root.pressed && !root.stale
+        onEscaped: {
+            if (root.keptLive)
+                root.kept(root.began);
+            root.drop();
+        }
+    }
     PointHandler {
         id: pointer
         onActiveChanged: {

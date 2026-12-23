@@ -188,6 +188,9 @@ AppDialog {
             model: root.rows
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
+            FocusFollower {
+                view: list
+            }
             section.property: "group"
             section.delegate: Label {
                 required property string section
@@ -307,11 +310,14 @@ AppDialog {
                 color: root.refusal.length > 0 ? Theme.dangerInk : Theme.ink
             }
             TextButton {
+                id: giveButton
+
                 objectName: "keysGive"
                 visible: root.clash.length > 0
                 kind: "main"
                 text: qsTr("Reassign")
                 onClicked: root.give()
+                Keys.onEscapePressed: root.stopCatching()
             }
         }
 
@@ -330,6 +336,20 @@ AppDialog {
                 if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) {
                     root.stopCatching();
                     return;
+                }
+                // With the keys another command has named, Tab goes to the
+                // button that moves them and Enter presses it: neither is
+                // taken as the keys wanted.
+                if (root.clash.length > 0) {
+                    if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) {
+                        giveButton.forceActiveFocus(Qt.TabFocusReason);
+                        return;
+                    }
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                            && (event.modifiers & ~Qt.KeypadModifier) === 0) {
+                        root.give();
+                        return;
+                    }
                 }
                 const key = KeyMap.portable(event.key, event.modifiers);
                 if (key.length === 0)

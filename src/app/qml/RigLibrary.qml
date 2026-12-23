@@ -189,6 +189,9 @@ Popup {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
+            FocusFollower {
+                view: gallery
+            }
             model: root.visible ? root.entries : []
             delegate: AbstractButton {
                 id: tile

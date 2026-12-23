@@ -32,6 +32,7 @@ Rectangle {
     readonly property var switched: inserts.filter(e => !e.fader)
     readonly property bool allOff: switched.length > 0 && switched.every(e => e.off)
     property var mix: ({})
+    /// The chain's effects; `rows` has the same, one row each.
     property var inserts: []
     property real gain: 0
     /// What the hand does to this channel's mix (ChannelMix).
@@ -45,12 +46,45 @@ Rectangle {
             return;
         const next = desk.backend.inserts(channel);
         if (next.length !== inserts.length || next.some((e, i) => e.effectId !== inserts[i].effectId
-                || e.off !== inserts[i].off || e.kind !== inserts[i].kind))
+                || e.off !== inserts[i].off || e.kind !== inserts[i].kind)) {
             inserts = next;
+            syncRows(next);
+        }
         if (track)
             mix = desk.backend.channelMix(channel);
         else
             gain = channelMix.returnGain(channel);
+    }
+    // Only what changed: an insert that stays keeps the keyboard, the hand on
+    // it and its menu.
+    function syncRows(next: var) {
+        for (let i = rows.count - 1; i >= 0; --i) {
+            const id = rows.get(i).effectId;
+            if (!next.some(e => e.effectId === id))
+                rows.remove(i);
+        }
+        for (let i = 0; i < next.length; ++i) {
+            const row = {effectId: next[i].effectId, kind: next[i].kind, name: next[i].name, off: next[i].off};
+            let at = i;
+            while (at < rows.count && rows.get(at).effectId !== row.effectId)
+                ++at;
+            if (at === rows.count) {
+                rows.insert(i, row);
+            } else {
+                if (at !== i)
+                    rows.move(at, i, 1);
+                rows.set(i, row);
+            }
+        }
+    }
+    /// The keyboard to the insert at `row`, or the last one; with none, to the
+    /// panel.
+    function focusInsert(row: int) {
+        const item = stackedInserts.itemAt(Math.min(row, stackedInserts.count - 1));
+        if (item)
+            item.takeKeyboard();
+        else
+            desk.keyboardRest.forceActiveFocus();
     }
     function revealInsert(item: Item) {
         Qt.callLater(() => {
@@ -65,6 +99,7 @@ Rectangle {
         else
             channelMix.commit(field, value);
     }
+    ListModel { id: rows }
     ChannelMix {
         id: channelMix
         document: root.desk.editor.document
@@ -223,13 +258,17 @@ Rectangle {
                     onClicked: root.desk.addAt(root.channel, this)
                 }
                 Repeater {
-                    model: effects.visible ? root.inserts : []
+                    id: stackedInserts
+                    model: effects.visible ? rows : []
                     ConsoleInsert {
                         required property int index
-                        required property var modelData
+                        required property int effectId
+                        required property string kind
+                        required property string name
+                        required property bool off
                         strip: root
                         row: index
-                        effect: modelData
+                        effect: ({effectId: effectId, kind: kind, name: name, off: off})
                         width: effects.width
                     }
                 }
@@ -279,6 +318,7 @@ Rectangle {
                 ToolTip.text: title
                 onHeard: at => root.desk.writeControl(root.channel, modelData, at, false)
                 onKept: at => root.change(modelData, at)
+                onDropped: root.desk.dropControl()
                 onMenuRequested: root.desk.automate(root.channel, modelData + "-send")
                 Connections {
                     target: channelMix

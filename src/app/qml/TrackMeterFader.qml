@@ -68,9 +68,15 @@ Item {
         entry.open();
     }
 
-    function openMenu() {
-        if (!root.example)
-            menu.createObject(root, { dial: false }).popup();
+    /// Under it for the keyboard (`under`), at the pointer for the mouse.
+    function openMenu(under = false) {
+        if (root.example)
+            return;
+        const opened = menu.createObject(root, { dial: false });
+        if (under)
+            opened.popup(root, 0, root.height);
+        else
+            opened.popup();
     }
 
     function commitStep(next: real) {
@@ -113,7 +119,7 @@ Item {
             root.openEntry();
         } else if (!root.example && event.key === Qt.Key_Menu) {
             event.accepted = true;
-            root.openMenu();
+            root.openMenu(true);
         }
     }
 
@@ -195,7 +201,7 @@ Item {
                 root.commitStep(slider.value - root.stepSize * 10);
             } else if (!root.example && event.key === Qt.Key_Menu) {
                 event.accepted = true;
-                root.openMenu();
+                root.openMenu(true);
             }
         }
 
@@ -563,7 +569,7 @@ Item {
         value: root.value
         tint: root.tint
         onCommit: v => root.commitStep(v)
-        onMenuRequested: root.openMenu()
+        onMenuRequested: byKey => root.openMenu(byKey)
     }
 
     AbstractButton {

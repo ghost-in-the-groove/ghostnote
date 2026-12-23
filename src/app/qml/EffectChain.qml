@@ -187,9 +187,11 @@ Item {
                     value = Qt.binding(() => sends.sent);
                 stale = false;
             }
-            Connections {
-                target: root.editor
-                function onHistoryStepping() { sendFader.stale = sendFader.pressed; }
+            HeldDrag {
+                held: sendFader.pressed && !sendFader.stale
+                history: root.editor
+                onEscaped: sendFader.stale = true
+                onStepping: sendFader.stale = true
             }
         }
         PlainLabel {

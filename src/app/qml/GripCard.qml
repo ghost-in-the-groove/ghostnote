@@ -92,6 +92,9 @@ Sheet {
                 valueFromText: (text, locale) => {
                     try {
                         const number = Number.fromLocaleString(locale, text.replace("%", "").trim());
+                        // Nothing typed leaves it as it is.
+                        if (isNaN(number))
+                            return value;
                         return Math.round(root.room ? number * 4 : number);
                     } catch (error) {
                         return value;

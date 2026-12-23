@@ -162,9 +162,6 @@ Rectangle {
         case Qt.Key_Up:
             root.handles.nudge(root.handle, 1, fine);
             break;
-        case Qt.Key_Escape:
-            root.handles.cancel(root.handle);
-            break;
         case Qt.Key_Return:
         case Qt.Key_Enter:
             root.typing = true;

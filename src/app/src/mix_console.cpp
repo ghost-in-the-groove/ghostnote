@@ -10,6 +10,7 @@
 #include "track_icons.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -188,9 +189,12 @@ void MixConsole::bypass(int channel, bool bypassed) {
         return;
     }
     // A round trip through chain bypass preserves individually muted inserts.
-    auto& memory = SongMemory::of(*document_).offInserts;
+    auto& song = SongMemory::of(*document_);
+    auto& memory = song.offInserts;
+    const std::int64_t key =
+        place->track ? static_cast<std::int64_t>(song.trackNumber(*place->track)) : channel;
     if (bypassed) {
-        auto& off = memory[channel];
+        auto& off = memory[key];
         off.clear();
         for (auto& e : effects) {
             if (faderOfReturn(*place, e)) {
@@ -202,14 +206,14 @@ void MixConsole::bypass(int channel, bool bypassed) {
             e.bypassed = true;
         }
     } else {
-        const auto mask = memory.find(channel);
+        const auto mask = memory.find(key);
         for (auto& e : effects) {
             if (!faderOfReturn(*place, e)) {
                 e.bypassed = mask != memory.end() &&
                              std::ranges::find(mask->second, e.id) != mask->second.end();
             }
         }
-        memory.erase(channel);
+        memory.erase(key);
     }
     document_->executeEdit(std::make_unique<core::SetEffects>(
         *place, std::move(effects),
@@ -244,29 +248,28 @@ bool MixConsole::toggleSolos() {
         return false;
     }
     const auto& song = *document_->editedSong();
-    const auto count = song.trackCount();
-    std::vector<std::size_t> active;
-    for (std::size_t i = 0; i < count; ++i) {
+    auto& memory = SongMemory::of(*document_);
+    std::vector<std::uint64_t> active;
+    for (std::size_t i = 0; i < song.trackCount(); ++i) {
         if (song.track(i).mix().solo) {
-            active.push_back(i);
+            active.push_back(memory.trackNumber(i));
         }
     }
-    auto& memory = SongMemory::of(*document_);
     const bool recall = active.empty();
-    if (recall && (memory.recalledTracks != count || memory.recalledSolos.empty())) {
-        return false;
-    }
     Edits edits;
-    for (const auto track : recall ? memory.recalledSolos : active) {
-        auto updated = song.track(track).mix();
+    for (const std::uint64_t number : recall ? memory.recalledSolos : active) {
+        const std::optional<std::size_t> track = memory.trackNumbered(number);
+        if (!track) {
+            continue; // removed since
+        }
+        auto updated = song.track(*track).mix();
         updated.solo = recall;
-        edits.push_back(core::changeTrackMix(song, track, updated));
+        edits.push_back(core::changeTrackMix(song, *track, updated));
     }
     if (!commit(*document_, std::move(edits), core::edit_names::kChangeMix)) {
         return false;
     }
     memory.recalledSolos = std::move(active);
-    memory.recalledTracks = count;
     return true;
 }
 } // namespace ghostnote::app

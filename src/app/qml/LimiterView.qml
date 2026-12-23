@@ -19,7 +19,8 @@ Item {
     property color tint: Theme.accent
 
     readonly property int levelRoom: 28
-    readonly property int captionRoom: 18
+    /// Under the history: the legend and the caption, whichever takes more lines.
+    readonly property int captionRoom: Math.max(18, 4 + Math.ceil(Math.max(legend.height, caption.height)))
     readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
     /// The point inside the chain (or the rig) at the open limiter.
     function pointAt(side) {
@@ -43,6 +44,10 @@ Item {
 
         objectName: "limiterEditor"
         editor: root.editor
+    }
+    HeldDrag {
+        held: lim.held >= 0
+        onEscaped: lim.cancel(lim.held)
     }
 
     // ---- The levels scrolling past ----------------------------------------------
@@ -192,9 +197,6 @@ Item {
             case Qt.Key_Up:
                 lim.nudge(LimiterEditor.Ceiling, 1, fine);
                 break;
-            case Qt.Key_Escape:
-                lim.cancel(LimiterEditor.Ceiling);
-                break;
             default:
                 return;
             }
@@ -202,40 +204,17 @@ Item {
         }
     }
 
-    // The legend under the history.
-    Row {
+    // The legend under the history, on as many lines as it takes there.
+    PlotLegend {
+        id: legend
+
         x: history.x
         y: history.y + history.height + 4
-        spacing: 12
-
-        Repeater {
-            model: [{ "name": qsTr("Before"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
-                    { "name": qsTr("Out"), "colour": root.tint },
-                    { "name": qsTr("Reduction"), "colour": Theme.warning },
-                    { "name": qsTr("Ceiling"), "colour": Theme.ink }]
-
-            delegate: Row {
-                required property var modelData
-
-                spacing: 4
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 8
-                    height: 8
-                    radius: 2
-                    color: parent.modelData.colour
-                    Accessible.ignored: true
-                }
-                Text {
-                    text: parent.modelData.name
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    Accessible.ignored: true
-                }
-            }
-        }
+        width: history.width
+        entries: [{ "name": qsTr("Before"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
+                  { "name": qsTr("Out"), "colour": root.tint },
+                  { "name": qsTr("Reduction"), "colour": Theme.warning },
+                  { "name": qsTr("Ceiling"), "colour": Theme.ink }]
     }
 
     // ---- The numbers ------------------------------------------------------------------
@@ -307,10 +286,14 @@ Item {
 
     // Whether what comes out holds under the ceiling, in words.
     Text {
+        id: caption
+
         objectName: "limiterCaption"
         x: readouts.x
         y: history.y + history.height + 4
         width: readouts.width
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         text: !isFinite(numbers.truePeak) ? qsTr("Play to read the peaks")
               : root.overCeiling ? qsTr("The true peak is over the ceiling")

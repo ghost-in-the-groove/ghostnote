@@ -551,6 +551,29 @@ TEST_CASE("Layout issues: voices with stems the same way stand beside one anothe
     CHECK(overlapsIn(cluster, StaffView::Standard).empty());
 }
 
+TEST_CASE("Layout issues: fingerings and grace notes of a voice that moved clear the other's notes",
+          "[notation][issues][voices]") {
+    // The lower voice is a second under the upper one, so it moves right.
+    Beat lower = whole({"C5"});
+    lower.notes[0].effects.fingering = ghostnote::core::Finger::Middle;
+    CHECK(overlapsIn(oneMeasure({{whole({"D5"})}, {lower}}), StaffView::Standard).empty());
+    CHECK(overlapsIn(oneMeasure({{whole({"D5"})}, {lower}, {whole({"E5"})}}), StaffView::Standard)
+              .empty());
+    // A third apart, each with its finger, neither chord moves.
+    Beat upper = whole({"D5"});
+    upper.notes[0].effects.fingering = ghostnote::core::Finger::Ring;
+    lower = whole({"B4"});
+    lower.notes[0].effects.fingering = ghostnote::core::Finger::Index;
+    CHECK(countOf(oneMeasure({{upper}, {lower}}), StaffView::Standard, Role::Fingering) == 2);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+    lower = whole({"C5"});
+    const auto pitch = Pitch::parse("D5");
+    REQUIRE(pitch.has_value());
+    lower.graces.push_back(
+        Grace{.duration = Duration(NoteValue::Eighth), .notes = {Note{.pitch = *pitch}}});
+    CHECK(overlapsIn(oneMeasure({{whole({"D5"})}, {lower}}), StaffView::Standard).empty());
+}
+
 TEST_CASE("Layout issues: two alterations on two neighbouring steps are four places",
           "[notation][issues]") {
     const Song song = oneMeasure({{whole({"D4", "Db4", "E4", "Eb4"})}});
@@ -572,6 +595,21 @@ TEST_CASE("Layout issues: the parentheses of a ghost note go outside the note be
     upper.notes[0].effects.ghost = true;
     Beat lower = whole({"G4"});
     lower.duration = Duration(NoteValue::Half, 1);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: dots and parentheses clear the noteheads another voice flipped",
+          "[notation][issues][voices]") {
+    // The upper voice's second flips its upper note to the right of its stem,
+    // where the dot of the lower voice's note would be.
+    Beat upper = whole({"D5", "E5"});
+    upper.duration = Duration(NoteValue::Quarter);
+    Beat lower = whole({"B4"});
+    lower.duration = Duration(NoteValue::Half, 1);
+    CHECK(countOf(oneMeasure({{upper}, {lower}}), StaffView::Standard, Role::Dot) == 1);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+    lower.notes[0].effects.ghost = true;
+    CHECK(countOf(oneMeasure({{upper}, {lower}}), StaffView::Standard, Role::Parenthesis) == 2);
     CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
 }
 

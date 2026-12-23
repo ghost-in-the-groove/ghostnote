@@ -216,7 +216,7 @@ GridLayout {
                         tint: root.hue
                         value: volume.value
                         onCommit: v => volume.commitStep(v)
-                        onMenuRequested: volume.openMenu()
+                        onMenuRequested: byKey => volume.openMenu(byKey)
                     }
                 }
             }
@@ -316,7 +316,7 @@ GridLayout {
                     tint: root.hue
                     value: panDial.value
                     onCommit: v => panDial.commit(v)
-                    onMenuRequested: panDial.openMenu()
+                    onMenuRequested: byKey => panDial.openMenu(byKey)
                 }
             }
             AutomationDot {
@@ -349,7 +349,7 @@ GridLayout {
                     Layout.preferredWidth: 36
                     Layout.preferredHeight: 24
                     onCommit: v => panDial.commit(v)
-                    onMenuRequested: panDial.openMenu()
+                    onMenuRequested: byKey => panDial.openMenu(byKey)
                 }
             }
         }

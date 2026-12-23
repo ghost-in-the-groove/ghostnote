@@ -1129,3 +1129,21 @@ TEST_CASE("rig editor: a block left on B says so while another one is open", "[a
     w.editor.switchAB();
     CHECK_FALSE(w.editor.isOnB(first));
 }
+
+TEST_CASE("rig editor: what a view keeps of a rig stays with its track", "[app][rig]") {
+    SongToEdit song("band.gp");
+    REQUIRE(song.score.song()->trackCount() >= 2);
+    RigEditor editor;
+    editor.setDocument(&song.score);
+    song.score.setCaretTrack(0);
+    const QString other = editor.lookKey();
+    song.score.setCaretTrack(1);
+    const QString own = editor.lookKey();
+    REQUIRE(own != other);
+    song.score.removeTrack(0);
+    REQUIRE(song.score.caretTrack() == 0);
+    CHECK(editor.lookKey() == own);
+    song.score.undo();
+    song.score.setCaretTrack(0);
+    CHECK(editor.lookKey() == other);
+}

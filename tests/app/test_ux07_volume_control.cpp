@@ -898,7 +898,7 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
     SignalCounter edits(&rig.score, &ScoreDocument::songChanged);
     SignalCounter audio(&rig.score, &ScoreDocument::mixPreviewed);
     for (auto* control : {volume, pan}) {
-        REQUIRE(QMetaObject::invokeMethod(control, "openMenu"));
+        REQUIRE(QMetaObject::invokeMethod(control, "openMenu", Q_ARG(QVariant, false)));
         auto* sheet = control->findChild<QObject*>(
             control == volume ? QStringLiteral("volumeSettings") : QStringLiteral("panSettings"));
         REQUIRE(sheet);

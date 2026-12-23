@@ -117,7 +117,6 @@ AppDialog {
         readonly property real unit: Math.pow(10, decimals)
 
         Layout.alignment: Qt.AlignRight
-        onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
         from: Math.round(least * unit)
         to: Math.round(most * unit)
         stepSize: Math.max(1, Math.round(step * unit))
@@ -125,7 +124,9 @@ AppDialog {
         textFromValue: (value, locale) => Number(value / unit).toLocaleString(locale, "f", decimals)
         valueFromText: (text, locale) => {
             try {
-                return Math.round(Number.fromLocaleString(locale, text) * unit);
+                // Nothing typed leaves it as it is.
+                const number = Number.fromLocaleString(locale, text);
+                return isNaN(number) ? value : Math.round(number * unit);
             } catch (error) {
                 return value;
             }
@@ -153,12 +154,8 @@ AppDialog {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Scroll {}
-
-        function reveal(top: real, itemHeight: real) {
-            if (top < contentY)
-                contentY = top;
-            else if (top + itemHeight > contentY + height)
-                contentY = top + itemHeight - height;
+        FocusFollower {
+            view: viewport
         }
 
         GridLayout {
@@ -276,7 +273,6 @@ AppDialog {
             }
             PopupComboBox {
                 id: formatPicker
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 objectName: "audioFormatPicker"
                 Layout.alignment: Qt.AlignRight
                 popupWidthLimit: Theme.scaled(202)
@@ -305,7 +301,6 @@ AppDialog {
             }
             PopupComboBox {
                 id: rangePicker
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 objectName: "audioRangePicker"
                 Layout.alignment: Qt.AlignRight
                 popupWidthLimit: Theme.scaled(202)
@@ -321,8 +316,6 @@ AppDialog {
             }
             PopupComboBox {
                 id: sampleRate
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
-
                 objectName: "audioRatePicker"
                 Layout.alignment: Qt.AlignRight
                 popupWidthLimit: Theme.scaled(202)
@@ -337,7 +330,6 @@ AppDialog {
                 text: qsTr("Tracks")
             }
             Chip {
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 Layout.alignment: Qt.AlignRight
                 objectName: "audioStemsChip"
                 text: qsTr("A file each")
@@ -350,7 +342,6 @@ AppDialog {
                 text: qsTr("Master")
             }
             Chip {
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 Layout.alignment: Qt.AlignRight
                 objectName: "audioMasterChip"
                 text: qsTr("Through the limiter")
@@ -363,7 +354,6 @@ AppDialog {
                 text: qsTr("Normalise")
             }
             PopupComboBox {
-                onActiveFocusChanged: if (activeFocus) viewport.reveal(y, height)
                 readonly property var kinds: ["off", "peak", "loudness"]
 
                 objectName: "audioNormalisePicker"

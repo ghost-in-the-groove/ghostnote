@@ -14,6 +14,7 @@
 #include "rig_strip.hpp"
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QMetaObject>
 #include <QStringList>
 
 #include <algorithm>
@@ -209,6 +210,28 @@ std::optional<RigFiles::Open> RigFiles::openBlock() const {
         return std::nullopt;
     }
     return Open{.track = track, .rig = rig, .block = block};
+}
+
+std::optional<RigFiles::Shown> RigFiles::blockNow() const {
+    const std::optional<Open> open = openBlock();
+    if (!open) {
+        return std::nullopt;
+    }
+    return Shown{.document = document_,
+                 .track = open->track,
+                 .rig = open->rig->id,
+                 .block = open->block->id,
+                 .files = open->block->files};
+}
+
+void RigFiles::followOpen() {
+    std::optional<Shown> now = blockNow();
+    if (shown_ && !leaving_ && (!now || !now->sameBlock(*shown_))) {
+        leaving_ = true;
+        emit leaving();
+        leaving_ = false;
+    }
+    shown_ = std::move(now);
 }
 
 // ---- What the open block shows -------------------------------------------------
@@ -467,6 +490,7 @@ void RigFiles::refreshMissingNames() {
 
 void RigFiles::refresh() {
     refreshMissingNames();
+    followOpen();
     const std::optional<Open> open = openBlock();
     if (!open) {
         closeView();
@@ -835,11 +859,35 @@ void RigFiles::dismissNotice() {
 }
 
 bool RigFiles::describe(int slot, const QString& field, const QString& text) {
-    const std::optional<Open> open = openBlock();
-    if (!open || slot < 0 || static_cast<std::size_t>(slot) >= open->block->files.size()) {
+    if (!shown_) {
         return false;
     }
-    core::AssetAbout about = open->block->files[static_cast<std::size_t>(slot)]->about();
+    if (const std::optional<Shown> now = blockNow(); now && now->sameBlock(*shown_)) {
+        return describeFile(*shown_, slot, field, text);
+    }
+    // The editor is on its way to another block: not in the middle of it.
+    QMetaObject::invokeMethod(
+        this,
+        [this, shown = *shown_, slot, field, text] { describeFile(shown, slot, field, text); },
+        Qt::QueuedConnection);
+    return true;
+}
+
+bool RigFiles::describeFile(const Shown& shown, int slot, const QString& field,
+                            const QString& text) {
+    const core::Song* held = shown.document ? shown.document->editedSong() : nullptr;
+    const auto at = static_cast<std::size_t>(std::max(0, slot));
+    if (held == nullptr || slot < 0 || at >= shown.files.size() ||
+        shown.track >= held->trackCount()) {
+        return false;
+    }
+    const core::Rig* rig = core::findRig(held->track(shown.track).rigs(), shown.rig);
+    const core::RigBlock* block = rig != nullptr ? rig->find(shown.block) : nullptr;
+    // The very file that was shown, not one put in its place since.
+    if (block == nullptr || at >= block->files.size() || block->files[at] != shown.files[at]) {
+        return false;
+    }
+    core::AssetAbout about = block->files[at]->about();
     const std::string cut(core::assetText(text.trimmed().toStdString()));
     if (field == QLatin1String("name")) {
         about.name = cut;
@@ -851,8 +899,9 @@ bool RigFiles::describe(int slot, const QString& field, const QString& text) {
         return false;
     }
     try {
-        return run(core::describeRigBlockFile(*song(), open->track, open->rig->id, open->block->id,
-                                              static_cast<std::size_t>(slot), std::move(about)));
+        std::unique_ptr<core::Command> command = core::describeRigBlockFile(
+            *held, shown.track, shown.rig, shown.block, at, std::move(about));
+        return command && shown.document->executeEdit(std::move(command));
     } catch (const std::exception& refused) {
         setNotice(failureText(refused));
         return false;

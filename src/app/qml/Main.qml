@@ -2042,7 +2042,7 @@ ApplicationWindow {
                             // One at a time: the status bar stops the one rendered.
                             text: qsTr("Export as audio (%1)").arg(window.audioFormatName(audio.audioFormat))
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Wait for the current export or stop it.")
-                            enabled: window.hasScore && !score.audioExporting
+                            enabled: window.hasScore && !documents.audioExporter
                             onTriggered: audio.exportAudioNow()
                         }
                         AppMenuItem {
@@ -2051,7 +2051,7 @@ ApplicationWindow {
                             // chain, normalising.
                             text: qsTr("Export as audio…")
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Wait for the current export or stop it.")
-                            enabled: window.hasScore && !score.audioExporting
+                            enabled: window.hasScore && !documents.audioExporter
                             onTriggered: window.exportAudio()
                         }
                     }
@@ -5075,6 +5075,7 @@ ApplicationWindow {
         objectName: "statusBar"
         visible: window.hasScore
         document: score
+        exporter: documents.audioExporter
         editor: caretEditor
         view: scoreView
         audio: audio

@@ -55,6 +55,10 @@ Item {
         objectName: "compressorEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: comp.held >= 0
+        onEscaped: comp.cancel(comp.held)
+    }
 
     // ---- The levels scrolling past ----------------------------------------------
     Repeater {
@@ -136,40 +140,14 @@ Item {
     }
 
     // The legend under the history.
-    Row {
+    PlotLegend {
         id: legend
 
         x: history.x
         y: history.y + history.height + 4
-        spacing: 12
-
-        Repeater {
-            model: [{ "name": qsTr("In"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
-                    { "name": qsTr("Out"), "colour": root.tint },
-                    { "name": qsTr("Reduction"), "colour": Theme.warning }]
-
-            delegate: Row {
-                required property var modelData
-
-                spacing: 4
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 8
-                    height: 8
-                    radius: 2
-                    color: parent.modelData.colour
-                    Accessible.ignored: true
-                }
-                Text {
-                    text: parent.modelData.name
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    Accessible.ignored: true
-                }
-            }
-        }
+        entries: [{ "name": qsTr("In"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
+                  { "name": qsTr("Out"), "colour": root.tint },
+                  { "name": qsTr("Reduction"), "colour": Theme.warning }]
     }
 
     // ---- The transfer curve ----------------------------------------------------------
@@ -376,7 +354,7 @@ Item {
         objectName: "compressorCaption"
         // Beside the legend's last word at most, which longer words (a
         // translation's) push past the curve's left edge in a narrow view.
-        x: Math.max(transfer.x, legend.x + legend.width + 12)
+        x: Math.max(transfer.x, legend.x + legend.width)
         y: transfer.y + transfer.height + 14
         width: Math.max(0, root.width - x - 8)
         wrapMode: Text.WordWrap

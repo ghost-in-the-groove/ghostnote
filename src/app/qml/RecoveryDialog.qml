@@ -65,12 +65,14 @@ AppDialog {
     standardButtons: Dialog.Close
     onClosed: confirmingFile = ""
 
-    ColumnLayout {
-        width: root.availableWidth
+    height: Math.min(implicitHeight, parent.height - 48)
+
+    contentItem: ColumnLayout {
         spacing: 12
 
         Label {
             Layout.fillWidth: true
+            Layout.minimumHeight: implicitHeight
             text: qsTr("Recover opens a new tab. Close keeps the copies for next time.")
             wrapMode: Text.Wrap
             color: Theme.inkSoft
@@ -79,67 +81,108 @@ AppDialog {
         Label {
             visible: root.problem.length > 0
             Layout.fillWidth: true
+            Layout.minimumHeight: implicitHeight
             wrapMode: Text.Wrap
             color: Theme.dangerInk
             text: root.problem
             Accessible.role: Accessible.AlertMessage
         }
 
-        Repeater {
-            model: root.copies
+        // As many copies as there is room for; the others scroll.
+        Flickable {
+            id: rows
 
-            delegate: RowLayout {
-                id: row
+            objectName: "recoveryRows"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredHeight: list.implicitHeight
+            contentWidth: width
+            contentHeight: list.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: Scroll {}
+            FocusFollower {
+                view: rows
+            }
 
-                required property var modelData
-                required property int index
-                readonly property bool confirming: root.confirmingFile === modelData.file
+            ColumnLayout {
+                id: list
 
-                Layout.fillWidth: true
-                spacing: 8
+                width: rows.width - (rows.contentHeight > rows.height ? 12 : 0)
+                spacing: 12
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
+                Repeater {
+                    model: root.copies
 
-                    PlainLabel {
+                    delegate: RowLayout {
+                        id: row
+
+                        required property var modelData
+                        required property int index
+                        readonly property bool confirming: root.confirmingFile === modelData.file
+
                         Layout.fillWidth: true
-                        text: row.modelData.title
-                        font.weight: Font.DemiBold
-                        color: row.confirming ? Theme.dangerInk : Theme.ink
-                        elide: Text.ElideRight
-                    }
-                    PlainLabel {
-                        Layout.fillWidth: true
-                        text: {
-                            const source = row.modelData.source.toString();
-                            const file = source.length > 0
-                                    ? decodeURIComponent(source.substring(source.lastIndexOf("/") + 1))
-                                    : qsTr("Never saved");
-                            return file + " · " + row.modelData.written.toLocaleString(Qt.locale(), Locale.ShortFormat);
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: row.modelData.title
+                                font.weight: Font.DemiBold
+                                color: row.confirming ? Theme.dangerInk : Theme.ink
+                                elide: Text.ElideRight
+                            }
+                            // A long file name gives way to when the copy was written.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: implicitWidth
+                                    text: {
+                                        const source = row.modelData.source.toString();
+                                        return source.length > 0
+                                                ? decodeURIComponent(source.substring(source.lastIndexOf("/") + 1))
+                                                : qsTr("Never saved");
+                                    }
+                                    elide: Text.ElideMiddle
+                                    color: Theme.inkSoft
+                                    font.pixelSize: Theme.fontSmall
+                                }
+                                PlainLabel {
+                                    Layout.minimumWidth: implicitWidth
+                                    text: " · " + row.modelData.written.toLocaleString(Qt.locale(), Locale.ShortFormat)
+                                    color: Theme.inkSoft
+                                    font.pixelSize: Theme.fontSmall
+                                }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+                            }
+                            Label {
+                                visible: row.confirming
+                                text: qsTr("Permanently delete this copy?")
+                                color: Theme.dangerInk
+                                font.pixelSize: Theme.fontSmall
+                            }
                         }
-                        elide: Text.ElideRight
-                        color: Theme.inkSoft
-                        font.pixelSize: Theme.fontSmall
+                        TextButton {
+                            kind: row.confirming ? "plain" : "danger"
+                            text: row.confirming ? qsTr("Cancel") : qsTr("Discard copy")
+                            enabled: root.pendingFile.length === 0
+                            onClicked: root.confirmingFile = row.confirming ? "" : row.modelData.file
+                        }
+                        TextButton {
+                            kind: row.confirming ? "danger" : "main"
+                            text: row.confirming ? qsTr("Delete") : qsTr("Recover")
+                            enabled: root.pendingFile.length === 0
+                            onClicked: row.confirming ? root.discard(row.index) : root.recover(row.index)
+                        }
                     }
-                    Label {
-                        visible: row.confirming
-                        text: qsTr("Permanently delete this copy?")
-                        color: Theme.dangerInk
-                        font.pixelSize: Theme.fontSmall
-                    }
-                }
-                TextButton {
-                    kind: row.confirming ? "plain" : "danger"
-                    text: row.confirming ? qsTr("Cancel") : qsTr("Discard copy")
-                    enabled: root.pendingFile.length === 0
-                    onClicked: root.confirmingFile = row.confirming ? "" : row.modelData.file
-                }
-                TextButton {
-                    kind: row.confirming ? "danger" : "main"
-                    text: row.confirming ? qsTr("Delete") : qsTr("Recover")
-                    enabled: root.pendingFile.length === 0
-                    onClicked: row.confirming ? root.discard(row.index) : root.recover(row.index)
                 }
             }
         }

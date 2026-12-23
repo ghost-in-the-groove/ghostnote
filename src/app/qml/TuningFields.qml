@@ -98,10 +98,7 @@ ColumnLayout {
             to: 24
             value: root.capo
             textFromValue: (value, locale) => value === 0 ? qsTr("None") : qsTr("Fret %1").arg(value)
-            valueFromText: (text, locale) => {
-                const digits = text.replace(/[^0-9]/g, "");
-                return digits === "" ? 0 : parseInt(digits);
-            }
+            valueFromText: (text, locale) => text.trim() === qsTr("None") ? 0 : capoField.numberIn(text, locale)
             onValueModified: {
                 root.apply(root.notes, value);
                 value = Qt.binding(() => root.capo);

@@ -148,6 +148,9 @@ Rectangle {
                 Layout.fillWidth: true
                 clip: true
                 ScrollBar.vertical: ScrollBar {}
+                FocusFollower {
+                    view: previous
+                }
                 Label {
                     anchors.centerIn: parent
                     visible: !previous.count

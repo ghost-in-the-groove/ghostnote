@@ -174,6 +174,9 @@ Sheet {
             contentHeight: Math.max(height, 388)
             ScrollBar.vertical: ScrollBar {}
             ScrollBar.horizontal: ScrollBar {}
+            FocusFollower {
+                view: pane
+            }
 
             RowLayout {
                 width: pane.contentWidth
@@ -370,12 +373,17 @@ Sheet {
                         }
                     }
                     ListView {
+                        id: saved
+
                         visible: root.mode === 3
                         Layout.fillHeight: true
                         Layout.fillWidth: true
                         clip: true
                         spacing: 6
                         model: library.favourites
+                        FocusFollower {
+                            view: saved
+                        }
                         Caption {
                             visible: !library.favourites.length
                             text: qsTr("Save a position to find it here.")
@@ -479,6 +487,9 @@ Sheet {
                             Keys.onUpPressed: positions.selectPrevious()
                             Keys.onDownPressed: positions.selectNext()
                             ScrollBar.vertical: Scroll {}
+                            FocusFollower {
+                                view: cards
+                            }
                             Caption {
                                 anchors.centerIn: parent
                                 visible: !root.ready

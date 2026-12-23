@@ -186,6 +186,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Scroll.qml
     qml/Field.qml
     qml/Stepper.qml
+    qml/FocusFollower.qml
     qml/TempoStepper.qml
     qml/Fader.qml
     qml/Chip.qml
@@ -300,6 +301,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ConsoleStrip.qml
     qml/ConsoleSlider.qml
     qml/GestureSlider.qml
+    qml/HeldDrag.qml
     qml/ConsolePan.qml
     qml/ConsoleSideRack.qml
     qml/ConsoleFader.qml
@@ -336,7 +338,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MeterStrip.qml
     qml/EffectView.qml
     qml/CompressorView.qml
+    qml/AxisMarks.qml
     qml/CrossoverHandle.qml
+    qml/PlotLegend.qml
     qml/SaturationView.qml
     qml/ReverbView.qml
     qml/DelayView.qml
@@ -623,7 +627,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/picker_choice.hpp
     src/picker_choice.cpp
     src/window_keyboard.hpp
-    src/window_keyboard.cpp)
+    src/window_keyboard.cpp
+    src/tab_order.hpp)
 
 # The generated QML type registration includes each QML_ELEMENT header by its
 # bare file name, so the directory holding those headers must be on the path.

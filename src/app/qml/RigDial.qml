@@ -252,18 +252,11 @@ Item {
         onWheel: wheel => root.step(wheel.angleDelta.y > 0 ? 0.01 : -0.01)
     }
     // While a drag turns it: Escape, an undo or a redo gives it up.
-    Loader {
-        active: root.turning
-        sourceComponent: Item {
-            Shortcut {
-                sequence: "Escape"
-                onActivated: root.cancel()
-            }
-            Connections {
-                target: root.editor
-                function onHistoryStepping() { root.cancel(); }
-            }
-        }
+    HeldDrag {
+        held: root.turning
+        history: root.editor
+        onEscaped: root.cancel()
+        onStepping: root.cancel()
     }
     Component.onDestruction: {
         if (drag.pressed)

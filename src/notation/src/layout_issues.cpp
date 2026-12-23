@@ -118,6 +118,9 @@ constexpr double kStrokeStep = 0.25;
 // system would otherwise all be open at once).
 constexpr double kBand = 2.0;
 
+// Two voices reach one place by different sums.
+constexpr double kSamePlace = 1e-6;
+
 constexpr std::uint32_t kNoGlyph = std::numeric_limits<std::uint32_t>::max();
 
 // The ink of one item in one band, and what tells two drawings of one glyph
@@ -344,7 +347,9 @@ private:
             return;
         }
         // One glyph drawn twice in one place, as a notehead two voices share.
-        if (left.glyph == right.glyph && left.glyph != kNoGlyph && left.origin == right.origin) {
+        if (left.glyph == right.glyph && left.glyph != kNoGlyph &&
+            std::abs(left.origin.x - right.origin.x) < kSamePlace &&
+            std::abs(left.origin.y - right.origin.y) < kSamePlace) {
             return;
         }
         // The waves of a trill, each drawn into the next as one line.

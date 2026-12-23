@@ -119,6 +119,15 @@ AppDialog {
         return false;
     }
 
+    function nameSaveButton() {
+        const button = root.standardButton(Dialog.Apply);
+        if (!button)
+            return;
+        button.objectName = "saveTemplateButton";
+        button.text = qsTr("Save template");
+        button.enabled = Qt.binding(() => root.chooser.hasSourceSong);
+    }
+
     function selectIndex(targetIndex) {
         const items = root.chooser.templates;
         if (!items || items.length === 0)
@@ -136,7 +145,11 @@ AppDialog {
 
     objectName: "songTemplateDialog"
     title: root.mode === "save" ? qsTr("Save song as template") : qsTr("Song templates")
-    standardButtons: root.mode === "save" ? Dialog.Cancel : (Dialog.Ok | Dialog.Cancel)
+    // Saving has Apply, which leaves the dialog open: it may have to ask before
+    // it replaces a template.
+    standardButtons: root.mode === "save" ? (Dialog.Apply | Dialog.Cancel) : (Dialog.Ok | Dialog.Cancel)
+    onStandardButtonsChanged: root.nameSaveButton()
+    onApplied: root.attemptSaveFromSong(false)
     width: Math.min(820, parent ? parent.width - 48 : 820)
     height: Math.min(620, parent ? parent.height - 48 : 620)
 
@@ -146,6 +159,7 @@ AppDialog {
     }
 
     onAboutToShow: {
+        root.nameSaveButton();
         root.renaming = false;
         root.confirmingDelete = false;
         root.confirmingReplace = false;
@@ -280,6 +294,9 @@ AppDialog {
                 }
 
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    view: templateList
+                }
 
                 delegate: Item {
                     id: row
@@ -439,6 +456,9 @@ AppDialog {
                 }
 
                 ScrollBar.vertical: Scroll {}
+                FocusFollower {
+                    view: details
+                }
 
                 ColumnLayout {
                     id: detailsColumn
@@ -852,6 +872,8 @@ AppDialog {
 
         // Save-as-template mode: IT-10 choices, name, live preview and overwrite confirmation.
         Flickable {
+            id: saveView
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.mode === "save"
@@ -859,7 +881,19 @@ AppDialog {
             contentHeight: saveColumn.implicitHeight
             clip: true
 
+            // The question of replacing a template comes below the rest, and
+            // the button that asks it is not in this page: bring it into view.
+            function showQuestion() {
+                if (root.confirmingSaveOverwrite)
+                    contentY = Math.max(0, contentHeight - height);
+            }
+
+            onContentHeightChanged: Qt.callLater(showQuestion)
+
             ScrollBar.vertical: Scroll {}
+            FocusFollower {
+                view: saveView
+            }
 
             ColumnLayout {
                 id: saveColumn
@@ -1075,18 +1109,6 @@ AppDialog {
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        TextButton {
-                            objectName: "saveTemplateButton"
-                            kind: "main"
-                            text: qsTr("Save template")
-                            onClicked: root.attemptSaveFromSong(false)
                         }
                     }
 

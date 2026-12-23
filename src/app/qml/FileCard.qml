@@ -148,10 +148,10 @@ Rectangle {
 
             Repeater {
                 model: [
-                    { "field": "name", "title": qsTr("Name"), "value": card.file.name, "empty": "" },
-                    { "field": "author", "title": qsTr("Author"), "value": card.file.author,
+                    { "field": "name", "title": qsTr("Name"), "empty": "" },
+                    { "field": "author", "title": qsTr("Author"),
                       "empty": qsTr("Not stated") },
-                    { "field": "licence", "title": qsTr("Licence"), "value": card.file.licence,
+                    { "field": "licence", "title": qsTr("Licence"),
                       "empty": qsTr("Licence not stated") }
                 ]
 
@@ -159,7 +159,10 @@ Rectangle {
                     id: line
 
                     required property var modelData
+                    /// What the song has.
+                    readonly property string stored: card.file[modelData.field] ?? ""
 
+                    onStoredChanged: entry.text = stored
                     width: parent.width
                     height: Theme.control
 
@@ -178,15 +181,29 @@ Rectangle {
                         x: 74
                         width: parent.width - 74
                         anchors.verticalCenter: parent.verticalCenter
-                        text: line.modelData.value
+                        text: line.stored
                         placeholderText: line.modelData.empty
                         maximumLength: 1000
                         Accessible.name: line.modelData.title
                         Accessible.description: line.modelData.field === "licence" && text.length === 0
                                                 ? line.modelData.empty : ""
-                        onEditingFinished: {
-                            if (text.trim() !== line.modelData.value) {
+                        function keep() {
+                            if (text.trim() !== line.stored)
                                 card.files.describe(card.slot, line.modelData.field, text);
+                        }
+                        onEditingFinished: keep()
+                        // What was typed is given up; with nothing typed the
+                        // key is not the field's.
+                        Keys.onEscapePressed: event => {
+                            event.accepted = text !== line.stored;
+                            text = line.stored;
+                        }
+                        // Another block or song: what was typed is of this one.
+                        Connections {
+                            target: card.files
+                            function onLeaving() {
+                                entry.keep();
+                                entry.text = line.stored;
                             }
                         }
                     }

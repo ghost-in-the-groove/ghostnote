@@ -57,7 +57,7 @@ Sheet {
             root.close();
     }
 
-    width: 420
+    width: widthInside(420)
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 

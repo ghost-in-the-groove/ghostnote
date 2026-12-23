@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "technique_rows.hpp"
 
-#include "ink.hpp"
+#include <ghostnote/notation/display_geometry.hpp>
 
 #include <algorithm>
 #include <array>
@@ -348,7 +348,7 @@ void TechniqueRows::barVibrato(core::Vibrato vibrato, const MarkPlace& place) {
 double TechniqueRows::barName(const MarkPlace& place, double baseline) {
     const double width = textWidth("w/bar", kWhammyNameSize, TextFace::Bold);
     const double left = std::max(0.0, place.centre - width - kWhammyNameGap);
-    const double height = baseline + kWhammyNameSize * detail::kTextAscent;
+    const double height = baseline + kWhammyNameSize * kTextAscent;
     const double over = stepOver(Row::Whammy, left, left + width, height);
     text(Row::Whammy, "w/bar", {left, -over - baseline}, kWhammyNameSize, place, TextAlign::Left,
          TextFace::Bold);

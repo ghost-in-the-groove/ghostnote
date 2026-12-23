@@ -223,6 +223,7 @@ Popup {
                     x: 8
                     width: parent.width - 16
                     y: 121
+                    tells: root.page !== 3
                     text: tile.modelData.hint
                     font.pixelSize: Theme.fontSmall
                     color: RigIcons.silver

@@ -140,11 +140,17 @@ Item {
         if (activeDrag === item)
             activeDrag = null;
     }
-    /// What `loader` makes, made now if it has not been yet: the popups over
-    /// the score are made the first time they open (START-1).
+    /// What `loader` makes, to open it, made now if it has not been yet: the
+    /// popups over the score are made the first time they open (START-1). They
+    /// are about its caret, so the score has the keyboard before them, and
+    /// again as they close unless something else was pressed (ADR-0482).
     function made(loader: Loader): QtObject {
         loader.active = true;
-        return loader.status === Loader.Ready ? loader.item : null;
+        if (loader.status !== Loader.Ready)
+            return null;
+        if (!loader.item.visible)
+            root.forceActiveFocus();
+        return loader.item;
     }
     /// Opens the card of `grip` (ScoreDocument::caretGrips()) at x, y.
     function openGripCard(grip, x: real, y: real) {
@@ -2633,7 +2639,7 @@ Item {
         active: false
         sourceComponent: NoteOptions {
             document: root.document
-            onClosed: root.forceActiveFocus()
+            editor: root.editor
         }
     }
 
@@ -2647,7 +2653,6 @@ Item {
         sourceComponent: SectionPassageDialog {
             objectName: "nameSectionDialog"
             document: root.document
-            onClosed: root.forceActiveFocus()
         }
     }
 
@@ -2662,7 +2667,6 @@ Item {
             objectName: "measureBatchDialog"
             document: root.document
             onBatchApplied: root.reveal()
-            onClosed: root.forceActiveFocus()
         }
     }
 
@@ -2680,7 +2684,6 @@ Item {
 
             document: root.document
             editor: root.editor
-            onClosed: root.forceActiveFocus()
             // It knows its height once it shows: kept inside the view then.
             onOpened: root.keepInside(measurePopup)
             onHeightChanged: {
@@ -2711,7 +2714,6 @@ Item {
             y: under + implicitHeight <= root.height - 8 ? under
                                                          : Math.max(8, Math.min(root.height - implicitHeight - 8,
                                                                                 over - implicitHeight))
-            onClosed: root.forceActiveFocus()
             onSettingsRequested: symbol => root.symbolSettingsRequested(symbol)
         }
     }
@@ -2724,7 +2726,6 @@ Item {
             editor: root.editor
             sound: root.chordAudio
             remember: root.rememberChords
-            onClosed: root.forceActiveFocus()
         }
     }
 
@@ -2751,10 +2752,6 @@ Item {
             current: root.editor.caretChord
             onOpening: offered = root.editor.songChords()
             onApplied: words => root.editor.setChordSymbol(words)
-            onClosed: {
-                if (!explorerLoader.item?.visible)
-                    root.forceActiveFocus();
-            }
             onOpened: root.keepInside(chordPopup)
             onHeightChanged: {
                 if (visible)
@@ -2780,7 +2777,6 @@ Item {
             current: root.editor.caretText
             onOpening: offered = root.editor.songTexts()
             onApplied: words => root.editor.setBeatText(words)
-            onClosed: root.forceActiveFocus()
             onOpened: root.keepInside(textPopup)
             onHeightChanged: {
                 if (visible)
@@ -2800,7 +2796,6 @@ Item {
             parent: root
 
             document: root.document
-            onClosed: root.forceActiveFocus()
         }
     }
 
@@ -2815,7 +2810,6 @@ Item {
             parent: root
 
             document: root.document
-            onClosed: root.forceActiveFocus()
             onOpened: root.keepInside(mixPopup)
             onHeightChanged: {
                 if (visible)
@@ -2836,7 +2830,6 @@ Item {
 
             document: root.document
             editor: root.editor
-            onClosed: root.forceActiveFocus()
             onOpened: root.keepInside(lyricsPopup)
             onHeightChanged: {
                 if (visible)
@@ -2873,7 +2866,6 @@ Item {
                 root.document.setCredit(key, value.text);
                 close();
             }
-            onClosed: root.forceActiveFocus()
             contentItem: Item {
                 Label {
                     id: caption

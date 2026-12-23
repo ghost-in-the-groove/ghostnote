@@ -494,9 +494,8 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
                        "will not change.")));
     checkAccessibleClean(fx.window);
     // What it asks is brought into view.
-    auto* details = fx.dialogContent->findChild<QQuickItem*>(QStringLiteral("songTemplateDetails"));
-    auto* asked =
-        fx.dialogContent->findChild<QQuickItem*>(QStringLiteral("templateRemoveConfirmation"));
+    auto* details = fx.dialog->findChild<QQuickItem*>(QStringLiteral("songTemplateDetails"));
+    auto* asked = fx.dialog->findChild<QQuickItem*>(QStringLiteral("templateRemoveConfirmation"));
     REQUIRE(details != nullptr);
     REQUIRE(asked != nullptr);
     CHECK(settle([&] {

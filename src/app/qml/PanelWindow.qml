@@ -19,12 +19,7 @@ Window {
     readonly property bool hasKeyboard: activeFocusItem !== null
     /// Whether a popup of its own has the keyboard, which holds the commands'
     /// keys as a popup of the main window does.
-    readonly property bool popupHasKeyboard: {
-        let item = root.activeFocusItem;
-        while (item && item !== root.Overlay.overlay)
-            item = item.parent;
-        return !!item;
-    }
+    readonly property bool popupHasKeyboard: windowKeyboard.inPopup
     /// Where the panel's item goes.
     readonly property Item slot: slotItem
     /// Its size and its centre on the desktop the first time it opens.
@@ -74,6 +69,13 @@ Window {
             root.layout.hide(root.panel);
     }
 
+    WindowKeyboard {
+        id: windowKeyboard
+
+        overlay: root.Overlay.overlay
+        home: slotItem
+    }
+
     Rectangle {
         id: header
 
@@ -82,7 +84,7 @@ Window {
         height: Theme.panelRow
         color: Theme.bar
 
-        Label {
+        PlainLabel {
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.right: backButton.left

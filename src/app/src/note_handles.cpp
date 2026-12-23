@@ -2,6 +2,7 @@
 #include "note_handles.hpp"
 
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/symbol_colours.hpp>
@@ -33,19 +34,10 @@ constexpr double kSemitone = 0.8;
 // How far up the next width of a vibrato is.
 constexpr double kWidth = 1.3;
 
-// Whether a note stands at the caret, on its string where there are strings.
+// Whether the caret is on a note.
 bool onNote(const Song& song, const Caret& at) {
-    if (!core::hasCaret(song) || core::clampCaret(song, at) != at) {
-        return false;
-    }
-    const auto& beats =
-        song.track(at.track).staff(at.staff).measure(at.measure).voices.at(at.voice).beats;
-    return at.beat < beats.size() && std::ranges::any_of(
-                                         beats[at.beat].notes,
-                                         [&at](const core::Note& note) {
-                                             return !note.position ||
-                                                    note.position->string == at.string;
-                                         });
+    return core::hasCaret(song) && core::clampCaret(song, at) == at &&
+           core::noteAtCaret(song, at) != nullptr;
 }
 
 // How many beats of the caret's voice go from `first` to `last`, both counted.

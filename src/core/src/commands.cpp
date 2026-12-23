@@ -8,6 +8,7 @@
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/core/well_formed.hpp>
 
+#include "beat_parts.hpp"
 #include "held_bytes.hpp"
 
 #include <algorithm>
@@ -72,115 +73,6 @@ void RemoveTrack::revert(Song& song) {
 
 namespace {
 
-// Whether beats `a` and `b` play the same: they differ at most in what does
-// not sound, chord symbols, beat texts, lyrics and room (measure.hpp).
-bool soundTheSame(const Beat& a, const Beat& b) {
-    if (a == b) {
-        return true;
-    }
-    Beat x = a;
-    Beat y = b;
-    for (Beat* beat : {&x, &y}) {
-        beat->room = 0;
-        beat->chord.reset();
-        beat->text.reset();
-        beat->lyrics.reset();
-    }
-    return x == y;
-}
-
-// Whether measures `a` and `b` play the same. Only beats that differ are
-// copied, to be compared without what does not sound.
-bool soundTheSame(const Measure& a, const Measure& b) {
-    if (a.clef != b.clef || a.repeat != b.repeat) {
-        return false;
-    }
-    for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
-        const std::vector<Beat>& x = a.voices[v].beats;
-        const std::vector<Beat>& y = b.voices[v].beats;
-        if (x.size() != y.size()) {
-            return false;
-        }
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!soundTheSame(x[i], y[i])) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-// Whether note effects `a` and `b` draw the same notation: everything except
-// per-note velocity and played timing overrides (ADR-0303, ADR-0306).
-bool notationTheSame(const NoteEffects& a, const NoteEffects& b) noexcept {
-    if (a == b) {
-        return true;
-    }
-    NoteEffects drawn = b;
-    drawn.velocity = a.velocity;
-    drawn.timing = a.timing;
-    return a == drawn;
-}
-
-bool notationTheSame(const Note& a, const Note& b) noexcept {
-    return a.pitch == b.pitch && a.position == b.position &&
-           a.drumArticulation == b.drumArticulation && notationTheSame(a.effects, b.effects);
-}
-
-bool notationTheSame(const std::vector<Note>& a, const std::vector<Note>& b) noexcept {
-    if (a.size() != b.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        if (!notationTheSame(a[i], b[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool notationTheSame(const Grace& a, const Grace& b) noexcept {
-    return a.duration == b.duration && a.onBeat == b.onBeat && notationTheSame(a.notes, b.notes);
-}
-
-bool notationTheSame(const Beat& a, const Beat& b) {
-    if (a == b) {
-        return true;
-    }
-    if (a.duration != b.duration || a.room != b.room || a.effects != b.effects ||
-        a.chord != b.chord || a.text != b.text || a.lyrics != b.lyrics ||
-        !notationTheSame(a.notes, b.notes) || a.graces.size() != b.graces.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.graces.size(); ++i) {
-        if (!notationTheSame(a.graces[i], b.graces[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-// Whether measures `a` and `b` draw the same notation: they differ at most in
-// per-note velocity and played timing overrides.
-bool notationTheSame(const Measure& a, const Measure& b) {
-    if (a.tuning != b.tuning || a.clef != b.clef || a.repeat != b.repeat) {
-        return false;
-    }
-    for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
-        const std::vector<Beat>& x = a.voices[v].beats;
-        const std::vector<Beat>& y = b.voices[v].beats;
-        if (x.size() != y.size()) {
-            return false;
-        }
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!notationTheSame(x[i], y[i])) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 // `header` with the signs and the jump of `marks`.
 MeasureHeader withNavigation(MeasureHeader header, const NavigationMarks& marks) {
     for (const NavigationSign sign : enumValues<NavigationSign>()) {
@@ -198,12 +90,12 @@ void ReplaceMeasure::apply(Song& song) {
         const Measure& target =
             std::as_const(song).track(track_).staff(staff_).measure(measure_); // throws first
         if (soundChange_ == SoundChange::Unknown) {
-            soundChange_ = soundTheSame(target, content_.get()) ? SoundChange::Unchanged
-                                                                : SoundChange::Changed;
+            soundChange_ = detail::heardTheSame(target, content_.get()) ? SoundChange::Unchanged
+                                                                        : SoundChange::Changed;
         }
         if (layoutChange_ == LayoutChange::Unknown) {
-            layoutChange_ = notationTheSame(target, content_.get()) ? LayoutChange::Unchanged
-                                                                    : LayoutChange::Changed;
+            layoutChange_ = detail::drawnTheSame(target, content_.get()) ? LayoutChange::Unchanged
+                                                                         : LayoutChange::Changed;
         }
     }
     swapWith(song);

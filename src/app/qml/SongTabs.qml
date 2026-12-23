@@ -52,13 +52,6 @@ Rectangle {
             onClicked: root.songs.currentIndex = index
             Accessible.role: Accessible.PageTab
             Accessible.name: title
-            ToolTip.visible: hovered && name.truncated
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: title
-            onHoveredChanged: {
-                if (hovered && name.truncated && ToolTip.toolTip && ToolTip.toolTip.contentItem)
-                    ToolTip.toolTip.contentItem.textFormat = Text.PlainText;
-            }
 
             background: Rectangle {
                 radius: Theme.radiusSmall
@@ -76,7 +69,8 @@ Rectangle {
                     anchors.leftMargin: 10
                     anchors.right: closeButton.left
                     anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: parent.height
+                    verticalAlignment: Text.AlignVCenter
                     // A dot for unsaved changes, as in the window's title.
                     text: (tab.modified ? "• " : "") + tab.title
                     elide: Text.ElideRight

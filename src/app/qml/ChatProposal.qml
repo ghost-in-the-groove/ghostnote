@@ -91,10 +91,9 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.scaled(8)
         spacing: Theme.scaled(6)
-        Label {
+        PlainLabel {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            textFormat: Text.PlainText
             color: Theme.ink
             font.bold: true
             text: card.available ? card.passage.track + " · " + Math.round(card.passage.tempo) + " BPM" : ""

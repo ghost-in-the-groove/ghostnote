@@ -2,6 +2,7 @@
 #include "symbol_catalogue.hpp"
 
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/percussion.hpp>
@@ -175,12 +176,6 @@ int strokeOf(Symbol symbol, std::string_view form, int piece) {
     return piece;
 }
 
-bool isOnLane(const core::Note& note, int lane) {
-    const auto pieces = core::drumPieces();
-    const auto at = static_cast<std::size_t>(lane - 1);
-    return at < pieces.size() && core::drumLaneKey(note) == pieces[at].key;
-}
-
 QString said(const char* text) {
     return symbolText(text);
 }
@@ -325,14 +320,7 @@ CaretSymbols::CaretSymbols(const Song& song, const Caret& caret, core::LayoutSco
         return;
     }
     beat_ = &beats[caret_.beat];
-    const auto& notes = beat_->notes;
-    const auto found = std::ranges::find_if(notes, [this](const core::Note& note) {
-        if (fretted_) {
-            return note.position && note.position->string == caret_.string;
-        }
-        return player_ != SymbolPlayer::Drums || isOnLane(note, caret_.string);
-    });
-    note_ = found == notes.end() ? nullptr : &*found;
+    note_ = core::noteAtCaret(song_, caret_);
     noteEffects_ = core::noteEffectsAt(song_, caret_);
     beatEffects_ = core::beatEffectsAt(song_, caret_);
     before_ = neighbour(false);
@@ -359,15 +347,7 @@ CaretSymbols::Near CaretSymbols::neighbour(bool after) const {
     } else {
         near.caret.beat = after ? caret_.beat + 1 : caret_.beat - 1;
     }
-    const auto& notes = near.beat->notes;
-    if (!fretted_) {
-        near.note = notes.empty() ? nullptr : &notes.front();
-        return near;
-    }
-    const auto found = std::ranges::find_if(notes, [this](const core::Note& note) {
-        return note.position && note.position->string == caret_.string;
-    });
-    near.note = found == notes.end() ? nullptr : &*found;
+    near.note = core::noteAtCaret(song_, near.caret);
     return near;
 }
 

@@ -2223,7 +2223,7 @@ Rectangle {
                             height: laneRow.kind === "notes" ? 26 : parent.height
                             color: Theme.bar
 
-                            Label {
+                            PlainLabel {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
                                 anchors.right: laneNames.scaled ? parent.right
@@ -2245,13 +2245,6 @@ Rectangle {
                                 elide: Text.ElideRight
                                 font.pixelSize: Theme.fontSmall
                                 color: Theme.inkSoft
-
-                                HoverHandler {
-                                    id: laneNameHover
-                                }
-                                ToolTip.visible: laneNameHover.hovered && truncated
-                                ToolTip.delay: Theme.tipDelay
-                                ToolTip.text: laneRow.name
                             }
                             IconButton {
                                 id: hideButton

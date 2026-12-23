@@ -126,7 +126,8 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// Sound unchanged when the measures differ only in what does not sound:
-    /// chord symbols, beat texts, lyrics and room. Notation unchanged when
+    /// chord symbols, beat texts, lyrics, room, slurs, octave lines, golpes,
+    /// fingerings and stickings. Notation unchanged when
     /// they differ only in playback-only overrides: per-note velocity and
     /// played timing.
     [[nodiscard]] Changes changes() const noexcept override {

@@ -265,6 +265,144 @@ TEST_CASE("Note groups: a golpe goes with its beat onto a chord", "[core][note-g
     CHECK(beats[1].effects.strumStyle == StrumStyle::Arpeggio);
 }
 
+// A half note at the end of the first of two measures, whose end is marked: a
+// slide to the next note, a breath and a fermata.
+Song endedNote() {
+    Song song = withPreset("electric-guitar", 3);
+    Note struck = song.track(0).staff(0).frettedNote(3, 5);
+    struck.effects.slideOut = SlideOut::Shift;
+    struck.effects.staccato = true;
+    struck.effects.bend = BendCurve::bend(100);
+    beatsOf(song, 0) = {play(kHalf, {}), Beat{.duration = kHalf, .notes = {struck}}};
+    beatsOf(song, 0)[1].effects.breath = Breath::Comma;
+    beatsOf(song, 0)[1].effects.fermata = Fermata::Normal;
+    beatsOf(song, 0)[1].effects.strum = Strum::Down;
+    Note next = song.track(0).staff(0).frettedNote(3, 7);
+    next.effects.legatoFromPrevious = true;
+    beatsOf(song, 1) = {play(kHalf, {}), Beat{.duration = kHalf, .notes = {next}}};
+    return song;
+}
+
+TEST_CASE("Note groups: a note lengthened over a barline ends where its last part does",
+          "[core][note-groups]") {
+    const Song song = endedNote();
+    const std::array note{at(0, 1)};
+    Document doc(song);
+    run(doc, resizeNotes(doc.song(), note, Fraction(1, 2)));
+    const Staff& staff = doc.song().track(0).staff(0);
+    const Beat& head = staff.measure(0).voices[0].beats.at(1);
+    const Beat& tail = staff.measure(1).voices[0].beats.at(0);
+    REQUIRE(tail.notes.size() == 1);
+    CHECK(tail.notes[0].effects.tiedFromPrevious);
+    CHECK(tail.notes[0].effects.slideOut == SlideOut::Shift);
+    CHECK(tail.effects.breath == Breath::Comma);
+    CHECK(tail.effects.fermata == Fermata::Normal);
+    CHECK(head.notes[0].effects.slideOut == SlideOut::None);
+    CHECK(head.effects.breath == Breath::None);
+    CHECK(head.effects.fermata == Fermata::None);
+    // What is of the attack stays there.
+    CHECK(head.notes[0].effects.staccato);
+    CHECK_FALSE(head.notes[0].effects.bend.isEmpty());
+    CHECK(head.effects.strum == Strum::Down);
+    CHECK_FALSE(tail.notes[0].effects.staccato);
+    CHECK(tail.notes[0].effects.bend.isEmpty());
+    CHECK(tail.effects.strum == Strum::None);
+    // The hammer-on is right after the slide.
+    CHECK(staff.measure(1).voices[0].beats.at(1) ==
+          song.track(0).staff(0).measure(1).voices[0].beats.at(1));
+
+    // Made as short as it was, the marks are back on it.
+    run(doc, resizeNotes(doc.song(), note, Fraction(-1, 2)));
+    CHECK(doc.song().track(0).staff(0).measure(0) == song.track(0).staff(0).measure(0));
+    CHECK(written(doc.song(), 1) == written(song, 1));
+}
+
+TEST_CASE("Note groups: a note moved over a barline ends where its last part does",
+          "[core][note-groups]") {
+    const std::array note{at(0, 1)};
+    Document doc(endedNote());
+    run(doc, moveNotes(doc.song(), note, Fraction(1, 4), 0));
+    CHECK(written(doc.song(), 0) == "2:- 4:- 4:60");
+    CHECK(written(doc.song(), 1) == "4:~60 4:- 2:62");
+    {
+        const Staff& staff = doc.song().track(0).staff(0);
+        const Beat& head = staff.measure(0).voices[0].beats.back();
+        const Beat& tail = staff.measure(1).voices[0].beats.front();
+        CHECK(head.notes[0].effects.slideOut == SlideOut::None);
+        CHECK(head.effects.breath == Breath::None);
+        CHECK(head.effects.strum == Strum::Down);
+        CHECK(tail.notes[0].effects.slideOut == SlideOut::Shift);
+        CHECK(tail.effects.breath == Breath::Comma);
+        CHECK(tail.effects.strum == Strum::None);
+    }
+    // And back in one part, from its parts.
+    const std::array tied{at(1, 0)};
+    run(doc, moveNotes(doc.song(), tied, Fraction(-1, 4), 0));
+    const Beat& whole = doc.song().track(0).staff(0).measure(0).voices[0].beats.back();
+    CHECK(whole.duration == kHalf);
+    CHECK(whole.notes[0].effects.slideOut == SlideOut::Shift);
+    CHECK(whole.effects.breath == Breath::Comma);
+    CHECK(doc.song().track(0).staff(0).measure(1).voices[0].beats.front().effects.breath ==
+          Breath::None);
+}
+
+TEST_CASE("Note groups: a note of a chord takes its own end, and the chord keeps the breath",
+          "[core][note-groups]") {
+    Song song = withPreset("piano", 2);
+    beatsOf(song, 0) = {play(kHalf, {}), play(kHalf, {64, 60})};
+    beatsOf(song, 0)[1].notes[0].effects.slideOut = SlideOut::Downwards;
+    beatsOf(song, 0)[1].notes[1].effects.slideOut = SlideOut::Upwards;
+    beatsOf(song, 0)[1].effects.breath = Breath::Caesura;
+    const std::array upper{at(0, 1, 0)};
+    {
+        Document doc(song);
+        run(doc, resizeNotes(doc.song(), upper, Fraction(1, 4)));
+        const Staff& staff = doc.song().track(0).staff(0);
+        const Beat& chord = staff.measure(0).voices[0].beats.at(1);
+        const Beat& tail = staff.measure(1).voices[0].beats.at(0);
+        CHECK(chord.notes.at(0).effects.slideOut == SlideOut::None);
+        CHECK(chord.notes.at(1).effects.slideOut == SlideOut::Upwards);
+        CHECK(chord.effects.breath == Breath::Caesura);
+        CHECK(tail.notes.at(0).effects.slideOut == SlideOut::Downwards);
+        CHECK(tail.effects.breath == Breath::None);
+    }
+    // Shortened, it ends first; the other holds on to the breath.
+    Document doc(song);
+    run(doc, resizeNotes(doc.song(), upper, Fraction(-1, 4)));
+    CHECK(written(doc.song(), 0) == "2:- 4:64+60 4:~60");
+    const std::vector<Beat>& beats = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(beats[1].notes.at(0).effects.slideOut == SlideOut::Downwards);
+    CHECK(beats[1].notes.at(1).effects.slideOut == SlideOut::None);
+    CHECK(beats[1].effects.breath == Breath::None);
+    CHECK(beats[2].notes.at(0).effects.slideOut == SlideOut::Upwards);
+    CHECK(beats[2].effects.breath == Breath::Caesura);
+}
+
+TEST_CASE("Note groups: a chord moved over a barline takes its breath to its last part",
+          "[core][note-groups]") {
+    Song song = withPreset("piano", 2);
+    beatsOf(song, 0) = {play(kHalf, {}), play(kHalf, {64, 60})};
+    beatsOf(song, 0)[1].effects.breath = Breath::Comma;
+    beatsOf(song, 0)[1].effects.stress = Stress::Sforzando;
+    const std::array both{at(0, 1, 0), at(0, 1, 1)};
+    Document doc(song);
+    run(doc, moveNotes(doc.song(), both, Fraction(1, 4), 0));
+    const auto beatAt = [&doc](std::size_t measure, std::size_t beat) {
+        return doc.song().track(0).staff(0).measure(measure).voices[0].beats.at(beat);
+    };
+    CHECK(written(doc.song(), 1).starts_with("4:~64+~60"));
+    CHECK(beatAt(0, 2).effects.breath == Breath::None);
+    CHECK(beatAt(0, 2).effects.stress == Stress::Sforzando);
+    CHECK(beatAt(1, 0).effects.breath == Breath::Comma);
+    CHECK(beatAt(1, 0).effects.stress == Stress::None);
+
+    // Tied chords bring it from their last part.
+    const std::array tied{at(1, 0, 0), at(1, 0, 1)};
+    run(doc, moveNotes(doc.song(), tied, Fraction(-1, 4), 0));
+    CHECK(beatAt(0, 1).effects.breath == Breath::Comma);
+    CHECK(beatAt(1, 0).effects.breath == Breath::None);
+}
+
 TEST_CASE("Note groups: lengthening takes the last first and follows the beats it moves",
           "[core][note-groups]") {
     Song song = withPreset("piano", 1);

@@ -1506,26 +1506,6 @@
         <translation>Golpe de batería en el carril</translation>
     </message>
     <message>
-        <source>Bend %1</source>
-        <translation>Bend %1</translation>
-    </message>
-    <message>
-        <source>Dynamic %1</source>
-        <translation>Dinámica %1</translation>
-    </message>
-    <message>
-        <source>Whammy bar %1</source>
-        <translation>Palanca de trémolo %1</translation>
-    </message>
-    <message>
-        <source>Repeat previous measure</source>
-        <translation>Repetir el compás anterior</translation>
-    </message>
-    <message>
-        <source>Repeat two previous measures</source>
-        <translation>Repetir los dos compases anteriores</translation>
-    </message>
-    <message>
         <source>Go to</source>
         <translation>Ir a</translation>
     </message>
@@ -2483,6 +2463,14 @@
     <message>
         <source>Put every value back to its default</source>
         <translation>Devuelve cada valor a su valor predeterminado</translation>
+    </message>
+    <message>
+        <source>More actions for %1</source>
+        <translation>Más acciones para %1</translation>
+    </message>
+    <message>
+        <source>Presets…</source>
+        <translation>Preajustes…</translation>
     </message>
     <message>
         <source>Close %1</source>
@@ -11846,6 +11834,70 @@
         <translation>Mezcla</translation>
     </message>
     <message>
+        <source>Int. 1</source>
+        <translation>Int. 1</translation>
+    </message>
+    <message>
+        <source>Int. 2</source>
+        <translation>Int. 2</translation>
+    </message>
+    <message>
+        <source>Lvl. 1</source>
+        <translation>Niv. 1</translation>
+    </message>
+    <message>
+        <source>Lvl. 2</source>
+        <translation>Niv. 2</translation>
+    </message>
+    <message>
+        <source>Pan 1</source>
+        <translation>Pan 1</translation>
+    </message>
+    <message>
+        <source>Pan 2</source>
+        <translation>Pan 2</translation>
+    </message>
+    <message>
+        <source>Hyst.</source>
+        <translation>Hist.</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Ret.</translation>
+    </message>
+    <message>
+        <source>Rate</source>
+        <translation>Vel.</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Prof.</translation>
+    </message>
+    <message>
+        <source>Pos.</source>
+        <translation>Pos.</translation>
+    </message>
+    <message>
+        <source>Res.</source>
+        <translation>Res.</translation>
+    </message>
+    <message>
+        <source>Slow</source>
+        <translation>Lenta</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Rápida</translation>
+    </message>
+    <message>
+        <source>Sus.</source>
+        <translation>Sost.</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ancho</translation>
+    </message>
+    <message>
         <source>Controlled by a rig macro</source>
         <translation>Lo controla una macro del rig</translation>
     </message>
@@ -19664,6 +19716,133 @@
     <message>
         <source>The unreadable tunings file was kept as %1.</source>
         <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::PresetTag</name>
+    <message>
+        <source>attack</source>
+        <translation>ataque</translation>
+    </message>
+    <message>
+        <source>bass</source>
+        <translation>bajo</translation>
+    </message>
+    <message>
+        <source>bite</source>
+        <translation>mordida</translation>
+    </message>
+    <message>
+        <source>bus</source>
+        <translation>bus</translation>
+    </message>
+    <message>
+        <source>check</source>
+        <translation>prueba</translation>
+    </message>
+    <message>
+        <source>clean</source>
+        <translation>limpio</translation>
+    </message>
+    <message>
+        <source>crush</source>
+        <translation>reducción de bits</translation>
+    </message>
+    <message>
+        <source>default</source>
+        <translation>por defecto</translation>
+    </message>
+    <message>
+        <source>drums</source>
+        <translation>batería</translation>
+    </message>
+    <message>
+        <source>gentle</source>
+        <translation>suave</translation>
+    </message>
+    <message>
+        <source>guitar</source>
+        <translation>guitarra</translation>
+    </message>
+    <message>
+        <source>harsh</source>
+        <translation>áspero</translation>
+    </message>
+    <message>
+        <source>highs</source>
+        <translation>agudos</translation>
+    </message>
+    <message>
+        <source>lead</source>
+        <translation>solista</translation>
+    </message>
+    <message>
+        <source>level</source>
+        <translation>nivel</translation>
+    </message>
+    <message>
+        <source>lo-fi</source>
+        <translation>lo-fi</translation>
+    </message>
+    <message>
+        <source>loud</source>
+        <translation>fuerte</translation>
+    </message>
+    <message>
+        <source>lows</source>
+        <translation>graves</translation>
+    </message>
+    <message>
+        <source>master</source>
+        <translation>máster</translation>
+    </message>
+    <message>
+        <source>mono</source>
+        <translation>mono</translation>
+    </message>
+    <message>
+        <source>punch</source>
+        <translation>pegada</translation>
+    </message>
+    <message>
+        <source>room</source>
+        <translation>sala</translation>
+    </message>
+    <message>
+        <source>safe</source>
+        <translation>seguro</translation>
+    </message>
+    <message>
+        <source>space</source>
+        <translation>espacio</translation>
+    </message>
+    <message>
+        <source>stereo</source>
+        <translation>estéreo</translation>
+    </message>
+    <message>
+        <source>sustain</source>
+        <translation>sostenimiento</translation>
+    </message>
+    <message>
+        <source>tape</source>
+        <translation>cinta</translation>
+    </message>
+    <message>
+        <source>tight</source>
+        <translation>compacto</translation>
+    </message>
+    <message>
+        <source>tube</source>
+        <translation>válvula</translation>
+    </message>
+    <message>
+        <source>warm</source>
+        <translation>cálido</translation>
+    </message>
+    <message>
+        <source>wide</source>
+        <translation>amplio</translation>
     </message>
 </context>
 <context>

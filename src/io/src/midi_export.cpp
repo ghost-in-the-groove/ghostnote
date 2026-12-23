@@ -1540,9 +1540,11 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
                 custom && hasNext ? std::min(end, playedTicks[mine[j + 1]].start) : end;
             const double perTick = tempos.secondsPerTick(start);
             const core::BeatEffects& beat = core::beatOf(song, note).effects;
-            core::pitchLine(effects, beat.whammyBar, beat.barVibrato,
-                            static_cast<double>(end - start) * perTick,
-                            core::slideOutCents(effects.slideOut, note.key, next), times, line);
+            core::pitchLine(
+                effects, beat.whammyBar, beat.barVibrato,
+                static_cast<double>(end - start) * perTick,
+                core::slideOutCents(core::endMarksOf(song, note).slideOut, note.key, next), times,
+                line);
             const int opening = line.empty() ? 0 : bendValue(line.front().cents, beyond);
             const auto key = static_cast<std::int8_t>(note.key);
             if (opening != bend) {

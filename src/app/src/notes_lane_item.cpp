@@ -2,8 +2,10 @@
 #include "notes_lane_item.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
@@ -130,20 +132,34 @@ core::Fraction writtenOffsetOfBar(const core::Song& song, const NoteBar& bar) no
     return bar.beat < vo.beats.size() ? vo.startOf(bar.beat) : core::Fraction{};
 }
 
-int resolvedCaretString(const core::Song& song, const NoteBar& bar) noexcept {
-    int stringArg = static_cast<int>(bar.string);
-    if (stringArg <= 0) {
-        stringArg = 1;
-        if (bar.track < song.trackCount() &&
-            song.track(bar.track).instrument().kind == core::InstrumentKind::Percussion) {
-            const auto pieces = core::drumPieces();
-            const auto found = std::ranges::find(pieces, bar.key, &core::DrumPiece::key);
-            if (found != pieces.end()) {
-                stringArg = static_cast<int>(found - pieces.begin()) + 1;
+/// The string, or the drum lane, the caret goes to on `bar`: that of its note.
+int resolvedCaretString(const core::Song& song, const NoteBar& bar) {
+    if (bar.string > 0) {
+        return bar.string;
+    }
+    core::RollNoteRef ref = bar.ref();
+    if (ref.track < song.trackCount() && ref.staff < song.track(ref.track).staffCount() &&
+        ref.measure < song.measureCount()) {
+        ref.measure = core::repeatSource(song, song.track(ref.track).staff(ref.staff), ref.measure);
+    }
+    if (bar.grace) {
+        ref.note = 0; // of the beat it leads into
+    }
+    if (core::noteAt(song, ref) == nullptr) {
+        return 1;
+    }
+    if (!bar.grace) {
+        return core::caretOn(song, ref).string;
+    }
+    const core::Measure& measure = song.track(ref.track).staff(ref.staff).measure(ref.measure);
+    for (const core::Grace& grace : measure.voices[ref.voice].beats[ref.beat].graces) {
+        for (const core::Note& note : grace.notes) {
+            if (note.pitch.midiNumber() == bar.key) {
+                return std::max(core::drumLane(note), 1);
             }
         }
     }
-    return stringArg;
+    return 1;
 }
 
 QFont fittedFont(QFont base, double rowHeight) {
@@ -530,45 +546,26 @@ std::optional<int> NotesLaneView::caretFocusKey() const {
         return std::nullopt;
     }
     const core::Song& song = *document_->song();
-    const core::Caret caret = document_->caret();
-    if (caret.track >= song.trackCount()) {
+    if (!core::hasCaret(song)) {
         return std::nullopt;
     }
-    const core::Track& trackObj = song.track(caret.track);
-    if (caret.staff >= trackObj.staffCount() || caret.measure >= song.measureCount() ||
-        caret.voice >= core::Measure::kMaxVoices) {
-        return std::nullopt;
+    core::Caret caret = core::clampCaret(song, document_->caret());
+    const core::Staff& staff = song.track(caret.track).staff(caret.staff);
+    caret.measure = core::repeatSource(song, staff, caret.measure);
+    if (const core::Note* note = core::noteAtCaret(song, caret)) {
+        return note->pitch.midiNumber();
     }
-    const core::Staff& staffObj = trackObj.staff(caret.staff);
-    if (caret.measure >= staffObj.measureCount()) {
-        return std::nullopt;
-    }
-    if (staffObj.clef() == core::Clef::Percussion) {
-        const auto pieces = core::drumPieces();
-        if (caret.string >= 1 && caret.string <= static_cast<int>(pieces.size())) {
-            const int key = pieces[static_cast<std::size_t>(caret.string - 1)].key;
-            if (std::ranges::any_of(rows_, [key](const PitchRow& row) { return row.key == key; })) {
-                return key;
-            }
+    if (staff.clef() == core::Clef::Percussion) {
+        const int key = core::drumLaneKeyAt(caret.string);
+        if (std::ranges::any_of(rows_, [key](const PitchRow& row) { return row.key == key; })) {
+            return key;
         }
     }
-    const core::Voice& voiceObj =
-        staffObj.measure(core::repeatSource(song, staffObj, caret.measure)).voices[caret.voice];
-    if (caret.beat >= voiceObj.beats.size()) {
+    const std::vector<core::Beat>& beats = staff.measure(caret.measure).voices[caret.voice].beats;
+    if (caret.beat >= beats.size() || beats[caret.beat].isRest()) {
         return std::nullopt;
     }
-    const core::Beat& beatObj = voiceObj.beats[caret.beat];
-    if (beatObj.notes.empty()) {
-        return std::nullopt;
-    }
-    if (staffObj.isFretted()) {
-        for (const core::Note& note : beatObj.notes) {
-            if (note.position && note.position->string == caret.string) {
-                return note.pitch.midiNumber();
-            }
-        }
-    }
-    return beatObj.notes.front().pitch.midiNumber();
+    return beats[caret.beat].notes.front().pitch.midiNumber();
 }
 
 void NotesLaneView::invalidateRows() {

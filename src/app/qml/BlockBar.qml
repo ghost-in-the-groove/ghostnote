@@ -380,9 +380,6 @@ Rectangle {
                     font.pixelSize: Theme.fontBody
                     color: Theme.ink
                     Accessible.ignored: true
-                    ToolTip.visible: chipHover.hovered && truncated
-                    ToolTip.delay: Theme.tipDelay
-                    ToolTip.text: chip.modelData.name
                 }
                 Icon {
                     id: starIcon

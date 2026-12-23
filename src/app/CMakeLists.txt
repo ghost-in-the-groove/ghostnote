@@ -362,6 +362,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml
+    qml/CutTip.qml
     qml/SongTabs.qml
     qml/SongTemplateDialog.qml
     qml/ProgramMenu.qml
@@ -615,7 +616,9 @@ qt_add_qml_module(ghostnote_app_qml
     src/song_profile.hpp
     src/song_profile.cpp
     src/tempo_map_view.hpp
-    src/tempo_map_view.cpp)
+    src/tempo_map_view.cpp
+    src/window_keyboard.hpp
+    src/window_keyboard.cpp)
 
 # The generated QML type registration includes each QML_ELEMENT header by its
 # bare file name, so the directory holding those headers must be on the path.

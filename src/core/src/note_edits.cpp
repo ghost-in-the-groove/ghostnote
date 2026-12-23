@@ -201,14 +201,4 @@ Interval writtenInterval(int offset) noexcept {
                     .semitones = offset};
 }
 
-BeatEffects restEffects(const BeatEffects& effects) {
-    return BeatEffects{.hairpin = effects.hairpin,
-                       .fermata = effects.fermata,
-                       .slur = effects.slur,
-                       .ottava = effects.ottava,
-                       .pedal = effects.pedal,
-                       .wah = effects.wah,
-                       .pizzicato = effects.pizzicato};
-}
-
 } // namespace ghostnote::core::detail

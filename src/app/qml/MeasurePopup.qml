@@ -251,7 +251,7 @@ Sheet {
     }
 
     // The name before a field, in the one column all of them share.
-    component FieldLabel: Label {
+    component FieldLabel: PlainLabel {
         Layout.preferredWidth: root.labelWidth
         Layout.maximumWidth: root.labelWidth
         Layout.alignment: Qt.AlignVCenter
@@ -312,6 +312,7 @@ Sheet {
                 }
 
                 PlainLabel {
+                    tells: symbolChip.tip.length === 0
                     text: symbolChip.text
                     font.pixelSize: symbolChip.fontSize
                     elide: Text.ElideRight
@@ -363,7 +364,7 @@ Sheet {
                     Layout.alignment: Qt.AlignVCenter
                 }
 
-                Label {
+                PlainLabel {
                     Layout.fillWidth: true
                     text: group.title
                     font.pixelSize: Theme.fontSmall
@@ -451,7 +452,7 @@ Sheet {
                     Layout.leftMargin: 4
                     spacing: 0
 
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: part.title
                         font.pixelSize: Theme.fontSmall
@@ -534,7 +535,7 @@ Sheet {
                 Layout.fillWidth: true
                 spacing: 1
 
-                Label {
+                PlainLabel {
                     objectName: "measurePopupTitle"
                     Layout.fillWidth: true
                     text: qsTr("Measure %1").arg(root.document.caretMeasure + 1)
@@ -809,7 +810,7 @@ Sheet {
                                 model: root.clefNames
                                 currentIndex: root.editor.caretClef
                                 onActivated: index => root.editor.setClef(index)
-                                ToolTip.visible: hovered && !popup.visible
+                                ToolTip.visible: hovered && !popup.visible && !nameCut
                                 ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("The clef of this staff from this measure on")
                             }
@@ -841,7 +842,7 @@ Sheet {
                                 notes: root.tuning.notes ?? ""
                                 fixedStrings: true
                                 onSelected: tuning => confirmation.request(tuning, 0, root.keepFrets)
-                                ToolTip.visible: hovered && !popup.visible
+                                ToolTip.visible: hovered && !popup.visible && !nameCut
                                 ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("The tuning of this staff from this measure on")
                             }
@@ -925,7 +926,7 @@ Sheet {
                                 currentIndex: root.document.caretTripletFeel
                                 onActivated: index => root.document.setTripletFeelFrom(
                                                  root.document.caretMeasure, index)
-                                ToolTip.visible: hovered && !popup.visible
+                                ToolTip.visible: hovered && !popup.visible && !nameCut
                                 ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("Play pairs of eighths or sixteenths long and short, as in a shuffle")
                             }

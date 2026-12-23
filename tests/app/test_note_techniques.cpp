@@ -9,6 +9,7 @@
 #include "notes_in_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QPointF>
 #include <QQuickItem>
 #include <QString>
@@ -19,8 +20,10 @@
 namespace {
 
 using ghostnote::app::NoteHandles;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::takeSymbol;
 using ghostnote::app::testing::ViewWithSettings;
 using ghostnote::app::testing::writeNotes;
 using ghostnote::core::BendForm;
@@ -74,23 +77,26 @@ TEST_CASE("Note techniques: a drag says what it does and does it in one step", "
     NoteHandles note;
     note.setDocument(&song.score);
 
-    song.editor.setBend(static_cast<int>(BendForm::BendRelease), 200);
+    putSymbol(song.score, "bend", "release", 200);
+    const auto bend = [&song] {
+        return ghostnote::core::bendAtCaret(*song.score.editedSong(), song.score.caret());
+    };
     REQUIRE(song.laidOut());
     note.hold();
     REQUIRE(note.handles().size() == 1);
     CHECK(kindOf(note, 0) == QStringLiteral("bend"));
     const QPointF top = placeOf(note, 0);
     CHECK(labelOf(note.drag(0, top - QPointF(0, 0.8), false)) == QStringLiteral("Bend 1½"));
-    CHECK(song.editor.caretBendCents() == 200); // only said so far
+    CHECK(bend().maxCents() == 200); // only said so far
     note.drag(0, top + QPointF(0, 0.8), true);
-    CHECK(song.editor.caretBendCents() == 100);
-    CHECK(song.editor.caretBendForm() == static_cast<int>(BendForm::BendRelease));
+    CHECK(bend().maxCents() == 100);
+    CHECK(ghostnote::core::bendForm(bend()) == BendForm::BendRelease);
     song.score.undo();
-    CHECK(song.editor.caretBendCents() == 200);
+    CHECK(bend().maxCents() == 200);
     CHECK(note.drag(4, top, false).isEmpty());
 
     // A vibrato, wider and then none.
-    song.editor.setBend(0, 0);
+    takeSymbol(song.score, "bend");
     song.editor.setVibrato(1);
     REQUIRE(song.laidOut());
     note.hold();

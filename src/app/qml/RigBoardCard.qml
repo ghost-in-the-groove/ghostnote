@@ -114,13 +114,6 @@ Rectangle {
         font.weight: Font.DemiBold
         color: card.bypassed ? Theme.inkSoft : Theme.ink
         Accessible.ignored: true
-
-        HoverHandler {
-            id: nameHover
-        }
-        ToolTip.visible: nameHover.hovered && truncated
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: card.name
     }
     // The switch: the block heard, or passed by. A click turns it; the keyboard's
     // Space does the same from the board, so this is no stop of Tab.
@@ -144,6 +137,11 @@ Rectangle {
     PlainLabel {
         id: stateLabel
 
+        // A loud block's cost has a tip that explains it.
+        readonly property bool explains: !card.missing && !card.bypassed && card.costLoud
+                                         && card.costTip.length > 0
+
+        tells: !explains
         visible: card.isBlock
         x: 42
         y: card.height - height - 7
@@ -164,8 +162,7 @@ Rectangle {
         HoverHandler {
             id: costHover
         }
-        ToolTip.visible: costHover.hovered && !card.missing && !card.bypassed && card.costLoud
-                         && card.costTip.length > 0
+        ToolTip.visible: costHover.hovered && stateLabel.explains
         ToolTip.delay: Theme.tipDelay
         ToolTip.text: card.costTip
     }

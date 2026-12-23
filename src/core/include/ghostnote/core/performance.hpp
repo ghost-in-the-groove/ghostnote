@@ -2,6 +2,7 @@
 // The notes of a song as they sound: absolute times, ties joined.
 #pragma once
 
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/names.hpp>
 
@@ -208,5 +209,20 @@ void applyTripletFeel(const Song& song, std::span<SoundingNote> notes);
 /// The note `sounding` strikes: a note of its beat or of one of the beat's
 /// grace notes.
 [[nodiscard]] const Note& noteOf(const Song& song, const SoundingNote& sounding);
+
+/// What happens as a note ends: a slide off it or to the next, and the breath
+/// after its beat.
+struct EndMarks {
+    SlideOut slideOut = SlideOut::None;
+    Breath breath = Breath::None;
+
+    friend bool operator==(const EndMarks&, const EndMarks&) = default;
+};
+
+/// The marks that end the note `sounding` strikes. A chain sounds with its
+/// head's effects (ADR-0394) but for these, which are written on the last of
+/// the notes tied on: the last there is of each counts, wherever it is. A
+/// grace note has a slide of its own and no breath.
+[[nodiscard]] EndMarks endMarksOf(const Song& song, const SoundingNote& sounding);
 
 } // namespace ghostnote::core

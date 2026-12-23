@@ -2,6 +2,8 @@
 // The score's own keys (ADR-0032, ADR-0050, ADR-0202): each rule through
 // ScoreKeys, without a window, against the same edit made through the
 // document's interface; the keyboard guide and KeyMap against the rules.
+#include <ghostnote/core/piano_roll.hpp>
+
 #include "caret_editor.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
@@ -16,6 +18,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <utility>
@@ -208,6 +211,8 @@ TEST_CASE("score keys: a key that edits a note edits every note selected", "[app
         {"Ctrl+Alt+Up", Qt::Key_Up, kCtrl | kAlt,
          [](ScoreDocument& s) { s.transposeSelection(12); }},
         {"Ctrl+Down", Qt::Key_Down, kCtrl, [](ScoreDocument& s) { s.shiftRollString(false); }},
+        {"+", Qt::Key_Plus, kNone, [](ScoreDocument& s) { s.resizeRollSelectionBy(1); }},
+        {"-", Qt::Key_Minus, kNone, [](ScoreDocument& s) { s.resizeRollSelectionBy(-1); }},
     };
     // Two notes in the first measure, both selected.
     const auto chosen = [](Pressed& p) {
@@ -232,6 +237,25 @@ TEST_CASE("score keys: a key that edits a note edits every note selected", "[app
         CHECK(*pressed.song.score.song() == *twin.song.score.song());
         CHECK(pressed.song.score.rollSelection() == twin.song.score.rollSelection());
     }
+
+    // An effect goes on both when one of them has it already.
+    Pressed mixed("new");
+    chosen(mixed);
+    const auto muted = [&mixed] {
+        const auto& notes = mixed.song.score.rollSelection();
+        return std::ranges::count_if(notes, [&mixed](const ghostnote::core::RollNoteRef& note) {
+            return ghostnote::core::noteAt(*mixed.song.score.song(), note)->effects.palmMute;
+        });
+    };
+    const auto both = mixed.song.score.rollSelection();
+    mixed.song.score.setRollSelection({both.front()});
+    CHECK(mixed.press(Qt::Key_P, kNone, "p"));
+    mixed.song.score.setRollSelection(both);
+    REQUIRE(muted() == 1);
+    CHECK(mixed.press(Qt::Key_P, kNone, "p"));
+    CHECK(muted() == 2);
+    CHECK(mixed.press(Qt::Key_P, kNone, "p"));
+    CHECK(muted() == 0);
 
     // Escape lets the notes go, and changes nothing else.
     Pressed p("new");

@@ -45,6 +45,7 @@
 #include "saturation_editor.hpp"
 #include "saturation_split_editor.hpp"
 #include "score_page.hpp"
+#include "symbol_panel.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
 #include "track_card.hpp"
@@ -5495,7 +5496,7 @@ void Startup::queueLyricsPopup() {
 
 // The note effects palette open at the caret (`--effects`, ADR-0109) lights
 // the tiles of what the caret's note has: staccato, a wide vibrato, a
-// diminuendo and a strum set on a note typed there, out again once undone.
+// diminuendo and a long fermata put on a note typed there, out again once undone.
 // The effects themselves are checked in tests/app/test_caret_editor.cpp
 // (ADR-0181).
 void Startup::queueEffectsPalette() {
@@ -5528,14 +5529,20 @@ void Startup::queueEffectsPalette() {
         }
         return true;
     });
-    steps_.emplace_back([this, state] {
+    steps_.emplace_back([this, state, check] {
         if (!state->litBefore) {
+            return false;
+        }
+        auto* const symbols = effectsPanel_->findChild<SymbolPanel*>();
+        check(symbols != nullptr, "the palette has no symbols");
+        if (symbols == nullptr) {
+            state->litBefore.reset();
             return false;
         }
         editor_->toggleEffect(kStaccato);
         editor_->setVibrato(static_cast<int>(core::Vibrato::Wide));
-        editor_->setHairpin(static_cast<int>(core::Hairpin::Diminuendo));
-        editor_->setStrum(1);
+        symbols->apply(QStringLiteral("diminuendo"), QStringLiteral("on"));
+        symbols->apply(QStringLiteral("fermata"), QStringLiteral("long"));
         return true;
     });
     steps_.emplace_back([this, state, lit, tip, check] {
@@ -5549,8 +5556,8 @@ void Startup::queueEffectsPalette() {
                                 .arg(editor_->effectKey(kStaccato))) == staccato,
               "the staccato tile is not lit as the note is");
         check(tips.contains(tip("Wide vibrato")) && tips.contains(tip("Diminuendo")) &&
-                  tips.contains(editor_->caretFretted() ? tip("Strum down") : tip("Roll upwards")),
-              "the tiles of the vibrato, the hairpin and the strum are not lit");
+                  tips.contains(tip("Long fermata")),
+              "the tiles of the vibrato, the hairpin and the fermata are not lit");
         for (int i = 0; i < 8 && score_->modified() && score_->canUndo(); ++i) {
             score_->undo();
         }
@@ -5679,8 +5686,7 @@ void Startup::queueCommands() {
         check(state->commandPalette->property("commandCount").toInt() > 150,
               "it offers fewer commands than the window has");
         typeText(QStringLiteral("palm"));
-        check(chosen() == QStringLiteral("effect.%1").arg(kPalmMute),
-              "palm did not find palm mute");
+        check(chosen() == QStringLiteral("symbol.palm-mute.on"), "palm did not find palm mute");
         pressKey(Qt::Key_Return);
         return true;
     });
@@ -5692,7 +5698,7 @@ void Startup::queueCommands() {
               "Enter did not palm mute the caret's note");
         check(!state->commandPalette->property("opened").toBool(), "Enter did not close it");
         pressKey(Qt::Key_E, Qt::ControlModifier);
-        check(shows() && chosen() == QStringLiteral("effect.%1").arg(kPalmMute),
+        check(shows() && chosen() == QStringLiteral("symbol.palm-mute.on"),
               "it did not open on the command used last");
         pressKey(Qt::Key_Return);
         return true;

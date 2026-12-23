@@ -1730,6 +1730,29 @@ run = 'edit "add-track piano" "append-measures 1" "roll-remove 0 0 0 0"'
 exit = 1
 stderr = 'refused: nothing-at-caret'
 
+# What ends a note is on the last of its tied parts, what strikes it on the
+# first (ADR-0407): lengthened and moved over a barline.
+[[case]]
+name = 'edit_lengthened_over_a_barline_moves_the_end'
+run = 'edit --out {out}/cli-roll-end.ghost "add-track electric-guitar" "append-measures 2" "write 0 0 4 r r r 3:5/ss[breath=comma]" "roll-length 0 0 3 0 2"'
+makes = 'cli-roll-end.ghost'
+
+[[case]]
+name = 'read_lengthened_over_a_barline'
+run = 'read {out}/cli-roll-end.ghost'
+stdout = '3:5/(t/ss|ss/t)\[breath=comma\]'
+absent = '3:5(/ss)?\[breath=comma\]'
+
+[[case]]
+name = 'edit_moved_over_a_barline_moves_the_end'
+run = 'edit --out {out}/cli-roll-move-end.ghost "add-track electric-guitar" "append-measures 2" "write 0 0 2 r 3:5/ss[breath=comma,strum=down]" "roll-move 0 0 1 0 0 3/4 60"'
+makes = 'cli-roll-move-end.ghost'
+
+[[case]]
+name = 'read_moved_over_a_barline'
+run = 'read {out}/cli-roll-move-end.ghost'
+stdout = ['3:5\[strum=down\]', '3:5/(t/ss|ss/t)\[breath=comma\]']
+
 [[case]]
 name = 'edit_shift_string_refuses_no_string'
 run = 'edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 1" "fret 0" "shift-string up"'

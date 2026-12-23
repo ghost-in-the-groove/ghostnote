@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "symbol_panel.hpp"
 
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
-#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/tuning.hpp>
 
-#include "failure_text.hpp"
 #include "panel_sample.hpp"
 #include "score_common.hpp"
 #include <QLocale>
@@ -73,6 +72,81 @@ QString notFor(SymbolPlayer player) {
 
 QString latin(std::string_view text) {
     return QString::fromLatin1(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+// Whether the window opens a dialog for `symbol` (SymbolPanel::requested()).
+bool opensDialog(Symbol symbol) {
+    switch (symbol) {
+    case Symbol::Text:
+    case Symbol::Lyrics:
+    case Symbol::Chord:
+    case Symbol::Measure:
+    case Symbol::Section:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// `symbol` as the first player who has it calls it, and all who have it, in a
+// sentence.
+struct Elsewhere {
+    SymbolEntry entry;
+    QString says;
+};
+std::optional<Elsewhere> elsewhere(Symbol symbol) {
+    QStringList players;
+    std::optional<SymbolEntry> entry;
+    for (std::size_t i = 0; i < kSymbolPlayerCount; ++i) {
+        const auto player = static_cast<SymbolPlayer>(i);
+        if (hasSymbol(player, symbol, false)) {
+            players.append(playerName(player));
+            if (!entry) {
+                entry = symbolEntry(symbol, player);
+            }
+        }
+    }
+    if (!entry) {
+        return std::nullopt;
+    }
+    return Elsewhere{
+        .entry = *entry,
+        .says = SymbolPanel::tr("It is for: %1.").arg(QLocale().createSeparatedList(players))};
+}
+
+// The words that find `form` of `entry` besides its name: in the language of
+// the window, in English where that is another, and the letters it is written
+// with ("P.M.").
+QString searchWords(const SymbolEntry& entry, const SymbolForm& form) {
+    QString words = symbolText(entry.name) + u' ' + symbolText(form.words);
+    for (const char* const source : {entry.name, form.name, form.words}) {
+        if (const QString english = QString::fromUtf8(source); english != symbolText(source)) {
+            words += u' ' + english;
+        }
+    }
+    const std::string_view sign = form.sign;
+    if (sign.starts_with("l:") || sign.starts_with("t:") || sign.starts_with("e:")) {
+        words += u' ' + QString::fromUtf8(sign.data() + 2, static_cast<qsizetype>(sign.size() - 2));
+    }
+    return words;
+}
+
+// What `form` of a symbol goes on with several notes chosen.
+core::EffectScope effectScope(const SymbolEntry& entry, std::string_view form) {
+    switch (entry.symbol) {
+    case Symbol::Slur:
+        return core::EffectScope::Join;
+    case Symbol::Crescendo:
+    case Symbol::Diminuendo:
+    case Symbol::Ottava:
+        return core::EffectScope::Line;
+    case Symbol::Pedal: // changed at each, or held down from the first to the last
+        return form == "change" ? core::EffectScope::Beat : core::EffectScope::Line;
+    case Symbol::Dynamic:
+        return core::EffectScope::Beat;
+    default:
+        return entry.scope == SymbolScope::Note ? core::EffectScope::Note : core::EffectScope::Beat;
+    }
 }
 
 } // namespace
@@ -315,19 +389,36 @@ std::optional<CaretSymbols> SymbolPanel::caretSymbols() const {
                                                          document_->shownScope());
 }
 
-bool SymbolPanel::everywhere(Symbol symbol, std::string_view form, int amount) const {
-    if (state(symbol).entry().scope == SymbolScope::Measure) {
-        return true;
+std::vector<core::Caret> SymbolPanel::places(Symbol symbol, std::string_view form) const {
+    const SymbolEntry& entry = state(symbol).entry();
+    return entry.scope == SymbolScope::Measure
+               ? std::vector{notePlace()}
+               : document_->session().places(*song(), effectScope(entry, form));
+}
+
+CaretSymbols::Mark SymbolPanel::sharedMark(Symbol symbol, const CaretSymbols& here) const {
+    const CaretSymbols::Mark mark = here.mark(symbol);
+    const SymbolEntry& entry = state(symbol).entry();
+    // The last of the notes joined has no slur of its own.
+    const bool joins = effectScope(entry, mark.form) == core::EffectScope::Join;
+    if (document_->rollSelectionCount() < 2 || entry.scope == SymbolScope::Measure ||
+        (!mark && !joins)) {
+        return mark;
     }
-    const core::Song& song = *this->song();
-    return std::ranges::all_of(document_->rollSelection(), [&](const core::RollNoteRef& note) {
-        if (core::noteAt(song, note) == nullptr) {
-            return true;
+    std::optional<CaretSymbols::Mark> shared;
+    for (const core::Caret& at : places(symbol, mark.form)) {
+        const CaretSymbols::Mark other =
+            CaretSymbols(*song(), at, document_->shownScope()).mark(symbol);
+        if (!other || (shared && other.form != shared->form)) {
+            return {};
         }
-        const CaretSymbols::Mark mark =
-            CaretSymbols(song, core::caretOn(song, note), document_->shownScope()).mark(symbol);
-        return mark.form == form && (amount == 0 || amount == mark.amount);
-    });
+        if (!shared) {
+            shared = other;
+        } else if (other.amount != shared->amount) {
+            shared->amount = 0;
+        }
+    }
+    return shared.value_or(mark);
 }
 
 int SymbolPanel::amountFor(Symbol symbol) const {
@@ -422,20 +513,9 @@ void SymbolPanel::readPlace(const CaretSymbols& caret, At& at) const {
     const core::Caret where = notePlace();
     const core::Staff& staff = song.track(where.track).staff(where.staff);
     const auto& beats = staff.measure(where.measure).voices.at(where.voice).beats;
-    const core::Note* note = nullptr;
-    if (where.beat < beats.size()) {
-        for (const core::Note& candidate : beats[where.beat].notes) {
-            const bool here =
-                staff.isFretted() ? candidate.position && candidate.position->string == where.string
-                : caret.player() == SymbolPlayer::Drums
-                    ? core::drumLaneKey(candidate) ==
-                          core::drumPieces()[static_cast<std::size_t>(where.string - 1)].key
-                    : true;
-            if (here) {
-                note = &candidate; // the highest, on a staff without strings
-            }
-        }
-    }
+    // The highest, on a staff without strings.
+    const std::vector<core::RollNoteRef> here = core::notesAtCaret(song, where);
+    const core::Note* note = here.empty() ? nullptr : core::noteAt(song, here.back());
     if (staff.isFretted()) {
         at.place = note != nullptr ? tr("string %1, fret %2")
                                          .arg(where.string)
@@ -556,21 +636,35 @@ QString SymbolPanel::replaced(const QString& id, const QString& form) const {
     return gone ? state(gone->symbol).formName(latin(gone->form)) : QString();
 }
 
-void SymbolPanel::enter(
-    SymbolScope scope,
-    const std::function<core::Entry(const core::Song&, const core::Caret&)>& make) {
-    // The notes chosen each take it, or their beats.
-    if (editor_ && (scope == SymbolScope::Note ||
-                    (scope == SymbolScope::Beat && document_->rollSelectionCount() > 1))) {
-        editor_->changeNoteEffects(make);
-        return;
+std::optional<bool> SymbolPanel::change(Symbol symbol, std::string_view form,
+                                        const core::PlaceTest& has, const core::PlaceEdit& put,
+                                        const core::PlaceEdit& take) {
+    QString why; // the first place that cannot have it
+    const auto allowed = [&](const core::Song& song, const core::Caret& at) {
+        QString reason = CaretSymbols(song, at, document_->shownScope()).refusal(symbol, form);
+        if (reason.isEmpty()) {
+            return put(song, at);
+        }
+        why = why.isEmpty() ? std::move(reason) : why;
+        return core::Entry{.command = nullptr, .caret = at};
+    };
+    bool on = true;
+    const bool changed = document_->change([&](const core::Song& song) {
+        core::PlaceToggle toggled =
+            core::togglePlaces(song, places(symbol, form), has, allowed, take);
+        on = toggled.on;
+        if (!why.isEmpty()) {
+            toggled.entry.refused.reset(); // told below, with what it needs
+        }
+        return std::move(toggled.entry);
+    });
+    if (!changed) {
+        if (!why.isEmpty()) {
+            document_->refuse(why);
+        }
+        return std::nullopt;
     }
-    document_->endTyping();
-    try {
-        document_->enter(make(*song(), notePlace()));
-    } catch (const std::exception& error) {
-        document_->refuse(failureText(error));
-    }
+    return on;
 }
 
 void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool keep) {
@@ -580,6 +674,7 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
         return;
     }
     const PanelSymbolState& symbol = state(*named);
+    const SymbolEntry& entry = symbol.entry();
     const std::string asked = form.toStdString();
     if (symbol.isAction()) {
         if (const QString why = caret->refusal(*named, asked); !why.isEmpty()) {
@@ -589,38 +684,58 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
         act(*named);
         return;
     }
-    if (!symbol.entry().formNamed(asked)) {
+    if (asked.empty() ? entry.amounts.empty() || amount <= 0 : !entry.formNamed(asked)) {
         return;
     }
-    const CaretSymbols::Mark mark = caret->mark(*named);
-    if (mark.form == asked && (amount == 0 || amount == mark.amount) &&
-        everywhere(*named, asked, amount)) {
-        if (!keep && *named != Symbol::Dynamic) {
-            remove(id);
+    // The form for a note that has `mark`: the one asked for or, for an amount
+    // alone, the one it has.
+    const auto formOn = [&](const CaretSymbols::Mark& mark) -> std::string_view {
+        if (!asked.empty()) {
+            return asked;
         }
-        return;
-    }
-    // Several notes chosen each take it or not.
-    const bool one = document_->rollSelectionCount() <= 1;
-    if (const QString why = one ? caret->refusal(*named, asked) : QString(); !why.isEmpty()) {
-        document_->refuse(why);
-        return;
-    }
-    const QString gone = replaced(id, form);
-    const int cents = amount > 0 ? amount : mark.amount > 0 ? mark.amount : amountFor(*named);
-    if (symbol.goesFar(form)) {
-        amounts_[static_cast<std::size_t>(*named)] = cents;
-    }
-    const auto make = [symbol = *named, asked, cents, scope = document_->shownScope()](
-                          const core::Song& song, const core::Caret& at) {
-        return CaretSymbols(song, at, scope).put(symbol, asked, cents);
+        return mark && symbol.goesFar(latin(mark.form)) ? mark.form : entry.forms[entry.usual].id;
     };
-    enter(symbol.entry().scope, make);
-    used(*named);
-    QString name = symbol.formName(form);
-    if (symbol.goesFar(form)) {
+    // Told once the note is read again, when it is something else.
+    const CaretSymbols::Mark before = caret->mark(*named);
+    const QString chosen = latin(formOn(before));
+    const QString gone = replaced(id, chosen);
+    const QString label = symbol.label();
+    const int usual = amountFor(*named);
+    const core::LayoutScope scope = document_->shownScope();
+    const auto has = [&](const core::Song& song, const core::Caret& at) {
+        const CaretSymbols::Mark mark = CaretSymbols(song, at, scope).mark(*named);
+        return mark.form == formOn(mark) && (amount == 0 || amount == mark.amount);
+    };
+    // As far as asked, as the one there goes or as the last did.
+    const auto put = [&](const core::Song& song, const core::Caret& at) {
+        const CaretSymbols symbols(song, at, scope);
+        const CaretSymbols::Mark there = symbols.mark(*named);
+        return symbols.put(*named, formOn(there),
+                           amount > 0         ? amount
+                           : there.amount > 0 ? there.amount
+                                              : usual);
+    };
+    core::PlaceEdit take;
+    if (!keep && *named != Symbol::Dynamic) {
+        take = [&](const core::Song& song, const core::Caret& at) {
+            return CaretSymbols(song, at, scope).remove(*named);
+        };
+    }
+    const std::optional<bool> on = change(*named, formOn(before), has, put, take);
+    if (!on) {
+        return;
+    }
+    if (!*on) {
+        emit said(tr("“%1” removed.").arg(label));
+        return;
+    }
+    const int cents = amount > 0 ? amount : before.amount > 0 ? before.amount : usual;
+    QString name = symbol.formName(chosen);
+    if (symbol.goesFar(chosen)) {
+        amounts_[static_cast<std::size_t>(*named)] = cents;
         name += u' ' + symbol.amountText(cents);
     }
+    used(*named);
     emit said(gone.isEmpty() ? tr("“%1” added.").arg(name)
                              : tr("“%1” added in place of “%2”.").arg(name, gone));
 }
@@ -633,12 +748,16 @@ void SymbolPanel::remove(const QString& id) {
     }
     const PanelSymbolState& symbol = state(*named);
     const QString name = symbol.label();
-    const auto make = [symbol = *named, scope = document_->shownScope()](const core::Song& song,
-                                                                         const core::Caret& at) {
-        return CaretSymbols(song, at, scope).remove(symbol);
-    };
-    enter(symbol.entry().scope, make);
-    emit said(tr("“%1” removed.").arg(name));
+    const bool changed = document_->change([&](const core::Song& song) {
+        return core::editPlaces(
+            song, places(*named, caret->mark(*named).form),
+            [&](const core::Song& working, const core::Caret& at) {
+                return CaretSymbols(working, at, document_->shownScope()).remove(*named);
+            });
+    });
+    if (changed) {
+        emit said(tr("“%1” removed.").arg(name));
+    }
 }
 
 QVariantList SymbolPanel::curve(const QString& id) const {
@@ -664,11 +783,6 @@ void SymbolPanel::setCurve(const QString& id, const QVariantList& points) {
     if (!named || !caret || !state(*named).hasCurve()) {
         return;
     }
-    const PanelSymbolState& symbol = state(*named);
-    if (const QString why = caret->refusal(*named, symbol.shown().toStdString()); !why.isEmpty()) {
-        document_->refuse(why);
-        return;
-    }
     core::BendCurve curve;
     try {
         std::vector<core::BendPoint> drawn;
@@ -681,15 +795,20 @@ void SymbolPanel::setCurve(const QString& id, const QVariantList& points) {
     } catch (const std::invalid_argument&) {
         return;
     }
-    if (curve.maxCents() == 0 || (caret->mark(*named) && curve == caret->curve(*named, {}, 0))) {
+    if (curve.maxCents() == 0) {
         return;
     }
-    const auto make = [symbol = *named, curve, scope = document_->shownScope()](
-                          const core::Song& song, const core::Caret& at) {
-        return CaretSymbols(song, at, scope).putCurve(symbol, curve);
+    const core::LayoutScope scope = document_->shownScope();
+    const auto has = [&](const core::Song& song, const core::Caret& at) {
+        const CaretSymbols symbols(song, at, scope);
+        return symbols.mark(*named) && curve == symbols.curve(*named, {}, 0);
     };
-    enter(symbol.entry().scope, make);
-    used(*named);
+    const auto put = [&](const core::Song& song, const core::Caret& at) {
+        return CaretSymbols(song, at, scope).putCurve(*named, curve);
+    };
+    if (change(*named, state(*named).shown().toStdString(), has, put, {})) {
+        used(*named);
+    }
 }
 
 QVariantMap SymbolPanel::spread(const QString& id) const {
@@ -721,19 +840,18 @@ void SymbolPanel::setSpread(const QString& id, int ticks, int before) {
         return;
     }
     const std::string form = state(*named).shown().toStdString();
-    if (const QString why = caret->refusal(*named, form); !why.isEmpty()) {
-        document_->refuse(why);
-        return;
-    }
     const core::StrumTiming timing{
         .ticks = static_cast<std::uint16_t>(std::clamp(ticks, 1, core::StrumTiming::kMaxTicks)),
         .before = static_cast<std::uint8_t>(std::clamp(before, 0, 100))};
-    enter(state(*named).entry().scope,
-          [symbol = *named, form, timing, scope = document_->shownScope()](const core::Song& song,
-                                                                           const core::Caret& at) {
-              return CaretSymbols(song, at, scope).putSpread(symbol, form, timing);
-          });
-    used(*named);
+    const auto put = [&](const core::Song& song, const core::Caret& at) {
+        return CaretSymbols(song, at, document_->shownScope()).putSpread(*named, form, timing);
+    };
+    const auto never = [](const core::Song&, const core::Caret&) {
+        return false;
+    };
+    if (change(*named, form, never, put, {})) {
+        used(*named);
+    }
 }
 
 bool SymbolPanel::canHear(const QString& id) const {
@@ -826,12 +944,7 @@ void SymbolPanel::act(Symbol symbol) {
 }
 
 void SymbolPanel::shift(int semitones) {
-    if (!document_ || !editor_) {
-        return;
-    }
-    if (document_->hasSelection()) {
-        document_->transposeSelection(semitones);
-    } else {
+    if (editor_) {
         editor_->shiftPitch(semitones);
     }
 }
@@ -893,28 +1006,99 @@ QVariantList SymbolPanel::foreign(const QString& text) const {
     }
     QVariantList found;
     for (const Symbol symbol : search_->foreign(text)) {
-        QStringList players;
-        std::optional<SymbolEntry> entry;
-        for (std::size_t i = 0; i < kSymbolPlayerCount; ++i) {
-            const auto player = static_cast<SymbolPlayer>(i);
-            if (hasSymbol(player, symbol, false)) {
-                players.append(playerName(player));
-                if (!entry) {
-                    entry = symbolEntry(symbol, player);
-                }
-            }
+        if (const std::optional<Elsewhere> other = elsewhere(symbol)) {
+            const SymbolEntry& entry = other->entry;
+            found.append(QVariantMap{
+                {QStringLiteral("name"), symbolText(entry.name)},
+                {QStringLiteral("sign"), QString::fromUtf8(entry.forms[entry.usual].sign)},
+                {QStringLiteral("says"), notFor(*player_) + u' ' + other->says}});
         }
-        if (!entry) {
-            continue;
-        }
-        found.append(QVariantMap{
-            {QStringLiteral("name"), symbolText(entry->name)},
-            {QStringLiteral("sign"), QString::fromUtf8(entry->forms[entry->usual].sign)},
-            {QStringLiteral("says"),
-             notFor(*player_) + u' ' +
-                 tr("It is for: %1.").arg(QLocale().createSeparatedList(players))}});
     }
     return found;
+}
+
+QVariantList SymbolPanel::commands() const {
+    QVariantList all;
+    const std::optional<CaretSymbols> caret = caretSymbols();
+    const bool several = caret && document_->rollSelectionCount() > 1;
+    const auto list = [&](Symbol which, const QString& where) {
+        const PanelSymbolState& symbol = state(which);
+        const SymbolEntry& entry = symbol.entry();
+        const CaretSymbols::Mark mark = caret ? sharedMark(which, *caret) : CaretSymbols::Mark{};
+        const QString group =
+            entry.forms.size() > 1 ? where + QStringLiteral(" › ") + symbol.name() : where;
+        // What only some of the notes chosen cannot have goes on the others:
+        // apply() says why when none can.
+        const bool one =
+            !several || entry.scope == SymbolScope::Measure || entry.scope == SymbolScope::Action;
+        const auto add = [&](const QString& name, const QString& words, const QString& keys,
+                             std::string_view form, int amount, bool on) {
+            const QString named = amount > 0 ? QString::number(amount) : latin(form);
+            all.append(QVariantMap{{QStringLiteral("id"), symbol.id() + u'.' + named},
+                                   {QStringLiteral("name"), name},
+                                   {QStringLiteral("group"), group},
+                                   {QStringLiteral("words"), words},
+                                   {QStringLiteral("keys"), keys},
+                                   {QStringLiteral("on"), on},
+                                   {QStringLiteral("refusal"),
+                                    caret && one && !on ? caret->refusal(which, form) : QString()},
+                                   {QStringLiteral("symbol"), symbol.id()},
+                                   {QStringLiteral("form"), latin(form)},
+                                   {QStringLiteral("amount"), amount}});
+        };
+        for (std::size_t i = 0; i < entry.forms.size(); ++i) {
+            const SymbolForm& form = entry.forms[i];
+            if (std::string_view(form.id) == "custom") {
+                continue; // drawn, not chosen
+            }
+            add(symbolText(form.name), searchWords(entry, form),
+                i == entry.usual ? CaretEditor::effectKey(symbol.effect()) : QString(), form.id, 0,
+                mark.form == form.id);
+        }
+        const SymbolForm& usual = entry.forms[entry.usual];
+        for (const int amount : entry.amounts) {
+            add(symbol.name() + u' ' + symbol.amountText(amount),
+                searchWords(entry, usual) + u' ' + CaretEditor::bendAmount(amount), {}, {}, amount,
+                mark.amount == amount && symbol.goesFar(latin(mark.form)));
+        }
+    };
+    for (const SymbolGroup& group : symbolSet(*player_).groups) {
+        for (const Symbol symbol : group.symbols) {
+            if (!opensDialog(symbol)) {
+                list(symbol, symbolText(group.shortName));
+            }
+        }
+    }
+    const QString seldom = tr("Seldom used here");
+    for (const Symbol symbol : symbolSet(*player_).rare) {
+        list(symbol, seldom);
+    }
+    for (const PanelSymbolState* symbol : states_) {
+        const Symbol which = symbol->symbol();
+        if (opensDialog(which) || hasSymbol(*player_, which)) {
+            continue;
+        }
+        if (caret && caret->mark(which)) {
+            list(which, seldom); // a file brought it: to be taken off
+        } else if (const std::optional<Elsewhere> other = elsewhere(which)) {
+            QStringList words;
+            for (const SymbolForm& form : other->entry.forms) {
+                words.append(symbolText(form.name));
+                words.append(searchWords(other->entry, form));
+            }
+            all.append(QVariantMap{{QStringLiteral("id"), symbol->id()},
+                                   {QStringLiteral("name"), symbolText(other->entry.name)},
+                                   {QStringLiteral("group"), QString()},
+                                   {QStringLiteral("words"), words.join(u' ')},
+                                   {QStringLiteral("keys"), QString()},
+                                   {QStringLiteral("on"), false},
+                                   {QStringLiteral("refusal"), other->says},
+                                   {QStringLiteral("symbol"), symbol->id()},
+                                   {QStringLiteral("form"), QString()},
+                                   {QStringLiteral("amount"), 0}});
+        }
+    }
+    return all;
 }
 
 } // namespace ghostnote::app

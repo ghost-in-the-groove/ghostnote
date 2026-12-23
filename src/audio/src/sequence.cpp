@@ -327,6 +327,7 @@ struct Articulation {
     core::NoteTiming timingOverride{};
     Attack pick = Attack::Auto;
     core::BassTechnique bass = core::BassTechnique::None; // of its beat, graces included
+    core::EndMarks end{}; // of the last note tied on, not of `effects` or `beat`
 };
 
 // How long a note of written length `length` sounds: a quarter of it
@@ -347,11 +348,11 @@ Fraction articulatedLength(const Fraction& length, const Articulation& articulat
 // (ADR-0095).
 Fraction heldLength(const Fraction& length, const Articulation& articulation) {
     const Fraction held = articulatedLength(length, articulation);
-    if (articulation.beat == nullptr || articulation.beat->breath == core::Breath::None) {
+    if (articulation.end.breath == core::Breath::None) {
         return held;
     }
     const Fraction cut =
-        articulation.beat->breath == core::Breath::Caesura ? Fraction(1, 8) : Fraction(1, 16);
+        articulation.end.breath == core::Breath::Caesura ? Fraction(1, 8) : Fraction(1, 16);
     return std::max(held - cut, held / Fraction(2));
 }
 
@@ -588,21 +589,25 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     static const core::BeatEffects kGraceBeat{};
     const core::BeatEffects& beatEffects = sounding.grace == 0 ? beat.effects : kGraceBeat;
     const core::NoteEffects& effects = note.effects;
-    Articulation result{.key = sounding.key,
-                        .velocity = sounding.velocity,
-                        .staccato = effects.staccato,
-                        .staccatissimo = effects.staccatissimo,
-                        .tenuto = effects.tenuto,
-                        .letRing = effects.letRing && !effects.timing.hasPlayedLength(),
-                        .string = note.position ? note.position->string : 0,
-                        .effects = &effects,
-                        .beat = &beatEffects,
-                        .measure =
-                            core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
-                        .velocityOverride = effects.velocity,
-                        .timingOverride = effects.timing,
-                        .pick = strokeOf(beatEffects, effects),
-                        .bass = beat.effects.bassTechnique};
+    // Most notes have none tied on: no chain to walk for what ends them.
+    const bool tiedOn = !beat.graces.empty() || sounding.length > beat.duration.length();
+    Articulation result{
+        .key = sounding.key,
+        .velocity = sounding.velocity,
+        .staccato = effects.staccato,
+        .staccatissimo = effects.staccatissimo,
+        .tenuto = effects.tenuto,
+        .letRing = effects.letRing && !effects.timing.hasPlayedLength(),
+        .string = note.position ? note.position->string : 0,
+        .effects = &effects,
+        .beat = &beatEffects,
+        .measure = core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
+        .velocityOverride = effects.velocity,
+        .timingOverride = effects.timing,
+        .pick = strokeOf(beatEffects, effects),
+        .bass = beat.effects.bassTechnique,
+        .end = tiedOn ? core::endMarksOf(song, sounding)
+                      : core::EndMarks{.slideOut = effects.slideOut, .breath = beatEffects.breath}};
     if (effects.accent == core::Accent::Accent) {
         result.velocity += kDynamicStep;
     } else if (effects.accent == core::Accent::Marcato) {
@@ -659,7 +664,7 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     result.key = harmonicKey(note, sounding.key);
     result.moves = !effects.bend.isEmpty() || !beatEffects.whammyBar.isEmpty() ||
                    effects.slideIn != core::SlideIn::None ||
-                   effects.slideOut != core::SlideOut::None || effects.legatoFromPrevious ||
+                   result.end.slideOut != core::SlideOut::None || effects.legatoFromPrevious ||
                    effects.vibrato != core::Vibrato::None ||
                    beatEffects.barVibrato != core::Vibrato::None;
     if (effects.deadNote || beatEffects.pickScrape != core::PickScrape::None) {
@@ -1545,7 +1550,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 attackBefore[p] = q; // the same note struck again: not joined, not slid to
                 continue;
             }
-            const core::SlideOut slide = articulations[writtenAs[q]].effects->slideOut;
+            const core::SlideOut slide = articulations[writtenAs[q]].end.slideOut;
             if (slide == core::SlideOut::Shift || slide == core::SlideOut::Legato) {
                 slideTo[q] = note.key;
             }
@@ -1676,7 +1681,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     continue;
                 }
                 const double slideOut =
-                    core::slideOutCents(articulation.effects->slideOut, note.key, slideTo[p]);
+                    core::slideOutCents(articulation.end.slideOut, note.key, slideTo[p]);
                 const Span span =
                     tremolo ? spans[p] : Span{.start = note.start, .end = writtenEnds[p]};
                 if (readsBar[t] != 0 && !articulation.beat->whammyBar.isEmpty() &&

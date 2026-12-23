@@ -31,6 +31,7 @@ AbstractButton {
     contentItem: PlainLabel {
         id: label
 
+        tells: root.tip.length === 0
         text: root.text
         font.pixelSize: root.fontSize
         elide: Text.ElideRight

@@ -63,7 +63,7 @@ AppDialog {
     }
     onAccepted: document.setLayoutSettings(draft)
 
-    component SettingLabel: Label {
+    component SettingLabel: PlainLabel {
         Layout.fillWidth: true
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -232,7 +232,7 @@ AppDialog {
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                     }
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: qsTr("%1 × %2 mm").arg((layoutPreview.paperWidth - 2 * layoutPreview.margin)
                                                         .toLocaleString(locale, "f", 1))

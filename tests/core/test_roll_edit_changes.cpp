@@ -317,3 +317,20 @@ TEST_CASE("CommandGroup: combines LayoutChange::Unchanged and mixed ReplaceMeasu
     doc.undo();
     CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
 }
+
+TEST_CASE("Roll edit changes: a sticking is drawn and does not sound", "[core][changes]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("drum-kit")));
+    Measure content = song.track(0).staff(0).measure(0);
+    content.voices[0].beats = {Beat{.duration = Duration(NoteValue::Whole),
+                                    .notes = {Note{.pitch = Pitch::fromMidi(38)}}}};
+    song.track(0).staff(0).measure(0) = content;
+    Document doc(std::move(song));
+
+    content.voices[0].beats[0].notes[0].effects.sticking = Sticking::Left;
+    doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, content, "Edit"));
+    CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+    doc.undo();
+    CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+}

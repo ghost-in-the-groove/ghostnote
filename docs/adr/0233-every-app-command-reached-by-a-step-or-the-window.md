@@ -17,7 +17,8 @@ places to go), and some menu items have no id at all.
 1. **A table in `ghostnote_cli_steps`** (`app_commands.cpp`) lists every
    command of the app: the menus' ids in their order, the menu items without
    one as `menu: ` and where they are, then the palette's own ids, a family
-   that the palette builds from a prefix and a name as `effect.*`. Each is
+   that the palette builds from a prefix and a name as `entry.value.*`, and the
+   forms of a symbol as `symbol.slide.*` (ADR-0477). Each is
    done by steps, named by their forms (`paste <m> [track <t>] insert`;
    `time <m> <N/D>, key <m> <key>, ...` for the measure's dialog), or needs
    the window, for one of five reasons: `playing`, `view`, `files`,

@@ -32,7 +32,7 @@ ColumnLayout {
 
     spacing: 6
 
-    component FieldLabel: Label {
+    component FieldLabel: PlainLabel {
         Layout.preferredWidth: 70
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft

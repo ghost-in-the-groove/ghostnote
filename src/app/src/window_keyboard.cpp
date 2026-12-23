@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "window_keyboard.hpp"
+
+#include <QGuiApplication>
+#include <QList>
+#include <QMetaObject>
+#include <QVariant>
+#include <QWindow>
+
+#include <algorithm>
+#include <iterator>
+#include <utility>
+
+namespace ghostnote::app {
+
+namespace {
+
+// Whether `popup` takes the keyboard as it opens: a tooltip does not.
+bool takesKeyboard(const QObject* popup) {
+    return popup->property("focus").toBool();
+}
+
+} // namespace
+
+WindowKeyboard::WindowKeyboard(QObject* parent) : QObject(parent) {}
+
+void WindowKeyboard::setOverlay(QQuickItem* overlay) {
+    if (overlay_ == overlay) {
+        return;
+    }
+    if (overlay_ != nullptr) {
+        disconnect(overlay_.data(), nullptr, this, nullptr);
+    }
+    if (window_ != nullptr) {
+        disconnect(window_.data(), nullptr, this, nullptr);
+    }
+    overlay_ = overlay;
+    window_ = overlay != nullptr ? overlay->window() : nullptr;
+    if (window_ != nullptr) {
+        connect(overlay, &QQuickItem::childrenChanged, this, &WindowKeyboard::popupsChanged);
+        connect(window_, &QQuickWindow::activeFocusItemChanged, this, &WindowKeyboard::focusMoved);
+    }
+    popupsChanged();
+    focusMoved();
+    emit overlayChanged();
+}
+
+void WindowKeyboard::setHome(QQuickItem* home) {
+    if (home_ == home) {
+        return;
+    }
+    home_ = home;
+    settleSoon();
+    emit homeChanged();
+}
+
+void WindowKeyboard::focusMoved() {
+    QQuickItem* now = window_ != nullptr ? window_->activeFocusItem() : nullptr;
+    if (now_ != now) {
+        if (now_ != nullptr) {
+            disconnect(now_.data(), &QQuickItem::visibleChanged, this, nullptr);
+        }
+        now_ = now;
+        if (now != nullptr) {
+            // Hidden, it would go on taking what is typed.
+            connect(now, &QQuickItem::visibleChanged, this, &WindowKeyboard::settleSoon);
+        }
+    }
+    const bool inPopup = popupOf(now) != nullptr;
+    // At once, as a card opens in the same move that gives the score the
+    // keyboard before it.
+    if (!inPopup && canHave(now)) {
+        last_ = now;
+    }
+    if (inPopup_ != inPopup) {
+        inPopup_ = inPopup;
+        emit inPopupChanged();
+    }
+    settleSoon();
+}
+
+// A popup is put in the overlay before it says that it opens, and taken out of
+// it as it finishes closing, just before Qt gives the keyboard back to the item
+// that had it when the popup opened, whatever has it by then.
+void WindowKeyboard::popupsChanged() {
+    const QList<QQuickItem*> shown =
+        overlay_ != nullptr ? overlay_->childItems() : QList<QQuickItem*>();
+    bool moves = false;
+    std::erase_if(popups_, [&shown, &moves](const Popup& popup) {
+        const bool gone = !shown.contains(popup.item);
+        moves = moves || (gone && popup.takes);
+        return gone;
+    });
+    if (moves && before_ == nullptr) {
+        before_ = now_;
+        settleSoon();
+    }
+    for (QQuickItem* item : shown) {
+        const QObject* popup = item->parent();
+        // What darkens the window behind a modal popup is there too.
+        if (popup == nullptr || popup->metaObject()->indexOfSignal("aboutToHide()") < 0 ||
+            std::ranges::any_of(popups_,
+                                [item](const Popup& known) { return known.item == item; })) {
+            continue;
+        }
+        popups_.push_back({.item = item, .takes = takesKeyboard(popup), .leaving = false});
+        connect(popup, SIGNAL(aboutToShow()), this, SLOT(popupOpens()), Qt::UniqueConnection);
+        connect(popup, SIGNAL(aboutToHide()), this, SLOT(popupLeaves()), Qt::UniqueConnection);
+    }
+}
+
+void WindowKeyboard::popupOpens() {
+    const QObject* popup = sender();
+    const auto at = std::ranges::find_if(
+        popups_, [popup](const Popup& open) { return open.item->parent() == popup; });
+    if (at == popups_.end()) {
+        return;
+    }
+    at->takes = takesKeyboard(popup);
+    at->leaving = false;
+    opened_ = opened_ || at->takes;
+    std::rotate(at, std::next(at), popups_.end());
+    settleSoon();
+}
+
+void WindowKeyboard::popupLeaves() {
+    const QObject* popup = sender();
+    const auto at = std::ranges::find_if(
+        popups_, [popup](const Popup& open) { return open.item->parent() == popup; });
+    if (at != popups_.end()) {
+        at->leaving = true;
+        settleSoon();
+    }
+}
+
+// After what is going on has ended: a popup that closes and the item pressed
+// then, or the dialog its command opens, are one move of the keyboard.
+void WindowKeyboard::settleSoon() {
+    if (queued_) {
+        return;
+    }
+    queued_ = true;
+    QMetaObject::invokeMethod(this, &WindowKeyboard::settle, Qt::QueuedConnection);
+}
+
+void WindowKeyboard::settle() {
+    queued_ = false;
+    const bool opened = std::exchange(opened_, false);
+    const QPointer<QQuickItem> before = std::exchange(before_, nullptr);
+    if (window_ == nullptr) {
+        return;
+    }
+    if (now_ == nullptr) {
+        // A command run from a panel's own window opened something here.
+        if (opened && panelHasKeyboard()) {
+            window_->requestActivate();
+        }
+        return;
+    }
+    const int popup = openAt(popupOf(now_));
+    const int popupBefore = canHave(before) ? openAt(popupOf(before)) : -1;
+    const auto modal =
+        std::ranges::find_if(popups_.rbegin(), popups_.rend(), [](const Popup& open) {
+            return open.takes && !open.leaving && open.item->parent()->property("modal").toBool();
+        });
+    const int least = modal != popups_.rend() ? openAt(modal->item) : -1;
+    if (popup < least) {
+        QQuickItem* item = popupBefore >= least ? before.data() : modal->item;
+        item->forceActiveFocus(Qt::PopupFocusReason);
+        return;
+    }
+    // What was gone to while the popup faded keeps it, in a popup or not.
+    if (popup < 0 && now_ != before && canHave(before) &&
+        (popupBefore >= 0 || popupOf(before) == nullptr)) {
+        before->forceActiveFocus(Qt::PopupFocusReason);
+        return;
+    }
+    if (canHave(now_)) {
+        return;
+    }
+    if (QQuickItem* item = canHave(last_) ? last_.data() : home_.data(); canHave(item)) {
+        item->forceActiveFocus(Qt::OtherFocusReason);
+    }
+}
+
+bool WindowKeyboard::canHave(const QQuickItem* item) const {
+    if (item == nullptr || item->window() != window_ || !item->isVisible() || !item->isEnabled()) {
+        return false;
+    }
+    // Nobody's: the window's own items, and a Loader whose page is gone, which
+    // keeps the keyboard that page had.
+    return item != window_->contentItem() &&
+           item != window_->property("contentItem").value<QQuickItem*>() &&
+           !(item->inherits("QQuickLoader") && !item->property("active").toBool());
+}
+
+QQuickItem* WindowKeyboard::popupOf(QQuickItem* item) const {
+    if (overlay_ == nullptr) {
+        return nullptr;
+    }
+    while (item != nullptr && item->parentItem() != overlay_) {
+        item = item->parentItem();
+    }
+    return item;
+}
+
+int WindowKeyboard::openAt(const QQuickItem* popup) const {
+    const auto at =
+        std::ranges::find_if(popups_, [popup](const Popup& open) { return open.item == popup; });
+    return at != popups_.end() && !at->leaving
+               ? static_cast<int>(std::ranges::distance(popups_.begin(), at))
+               : -1;
+}
+
+bool WindowKeyboard::panelHasKeyboard() const {
+    const QWindow* window = QGuiApplication::focusWindow();
+    while (window != nullptr && window != window_.data()) {
+        window = window->transientParent();
+    }
+    return window != nullptr && QGuiApplication::focusWindow() != window_.data();
+}
+
+} // namespace ghostnote::app

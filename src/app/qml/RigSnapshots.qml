@@ -61,6 +61,7 @@ Item {
         height: 30
         width: Math.min(140, Math.max(60, Math.ceil(contentItem.implicitWidth) + 32))
         contentItem: PlainLabel {
+            tells: false
             text: scene.text
             color: scene.on ? "#0e1a18" : RigIcons.silver
             font.pixelSize: Theme.fontBody

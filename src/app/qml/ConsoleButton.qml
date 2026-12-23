@@ -55,6 +55,7 @@ AbstractButton {
             }
             PlainLabel {
                 id: label
+                tells: root.hint.length === 0
                 visible: root.text.length > 0
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, Math.max(0, root.width - (root.path ? 24 : 4)))

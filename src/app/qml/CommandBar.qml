@@ -217,13 +217,13 @@ Rectangle {
                                               : commandsButton.hovered ? Theme.pearl
                                                                        : Theme.pearlSoft
                 }
-                Label {
+                PlainLabel {
                     x: searchIcon.x + searchIcon.width + 8
                     width: Math.max(0, (keyCap.visible ? keyCap.x - 12 : parent.width - 6) - x)
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.showSearchLabel
+                    tells: false
                     text: qsTr("Find a command")
-                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: Theme.fontSmall
                     color: commandsButton.hovered || root.commandsShown ? Theme.pearl

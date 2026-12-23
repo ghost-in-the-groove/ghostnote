@@ -16,6 +16,7 @@
 #include "lower_panel.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -67,6 +68,7 @@ using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
 using ghostnote::app::VelocityLineDraft;
 using ghostnote::app::VelocityStalk;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Accent;
@@ -972,7 +974,7 @@ TEST_CASE("DynamicsLaneView: empty-space and Shift-drag velocity line drawing", 
     doc.typeDigit(5);
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     doc.typeDigit(7);
-    loaded.editor.toggleGraceNote();
+    putSymbol(doc, "grace", "before");
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     doc.typeDigit(9);
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);

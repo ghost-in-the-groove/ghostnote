@@ -168,13 +168,6 @@ Rectangle {
         font.pixelSize: Theme.fontBody
         font.weight: Font.DemiBold
         color: card.bypassed ? Theme.inkSoft : Theme.ink
-
-        HoverHandler {
-            id: nameHover
-        }
-        ToolTip.visible: nameHover.hovered && truncated
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: card.name
     }
     IconButton {
         id: moreButton
@@ -247,6 +240,7 @@ Rectangle {
         id: cost
 
         objectName: "effectCost"
+        tells: card.costTip.length === 0
         visible: !card.viewing && card.costText.length > 0
         anchors.right: openButton.left
         anchors.rightMargin: 6

@@ -127,7 +127,7 @@ Sheet {
     contentItem: ColumnLayout {
         spacing: 10
 
-        Label {
+        PlainLabel {
             Layout.fillWidth: true
             text: qsTr("Track colour")
             font.pixelSize: Theme.fontBody

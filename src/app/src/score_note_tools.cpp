@@ -5,6 +5,7 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/notation/caret.hpp>
@@ -217,16 +218,15 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
                        staff.clefAt(ref.measure) == core::Clef::Percussion;
     if (vertical && !copy) {
         const int steps = static_cast<int>(std::lround((from.y() - to.y()) / note->space));
-        if (drums) {
-            const auto kit = core::drumPieces();
-            const auto found = std::ranges::find(kit, key, &core::DrumPiece::key);
-            const auto lane = (found - kit.begin()) - steps;
-            if (found == kit.end() || lane < 0 || static_cast<std::size_t>(lane) >= kit.size()) {
+        if (!drums) {
+            key += steps;
+        } else if (steps != 0) {
+            // From the lane of its stroke, which the key it sounds may not be.
+            const int lane = core::drumLane(beat.notes[ref.note]);
+            key = lane > 0 ? core::drumLaneKeyAt(lane - steps) : 0;
+            if (key == 0) {
                 return reject(tr("Choose a lane in the drum kit."));
             }
-            key = kit[static_cast<std::size_t>(lane)].key;
-        } else {
-            key += steps;
         }
     } else {
         auto current = document->caret();

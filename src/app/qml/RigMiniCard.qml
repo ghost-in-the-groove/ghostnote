@@ -92,18 +92,12 @@ Rectangle {
         font.weight: Font.DemiBold
         color: card.block.bypassed ? Theme.inkSoft : Theme.ink
         Accessible.ignored: true
-
-        HoverHandler {
-            id: nameHover
-        }
-        ToolTip.visible: nameHover.hovered && truncated
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: card.block.name
     }
     PlainLabel {
         id: costLabel
 
         objectName: "rigMiniCost"
+        tells: card.costTip.length === 0
         visible: card.costText.length > 0
         anchors.right: clipLight.visible ? clipLight.left : openButton.left
         anchors.rightMargin: 4

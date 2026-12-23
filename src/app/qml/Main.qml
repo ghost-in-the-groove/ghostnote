@@ -585,39 +585,9 @@ ApplicationWindow {
         readonly property bool inPanelPopup: panel?.popupHasKeyboard ?? false
     }
 
-    /// Brings the keyboard here from a panel's own window when a command run
-    /// there opened something here that takes it: a dialog, the palette.
-    function takeKeyboard() {
-        if (!keyboard.panel)
-            return;
-        const popups = window.Overlay.overlay.children;
-        for (let at = 0; at < popups.length; ++at) {
-            if (popups[at].focus) {
-                window.requestActivate();
-                return;
-            }
-        }
-    }
-
-    /// Gives the score the keyboard that nothing has. A dialog opened from a
-    /// submenu gives it back, as it closes, to an item of a menu gone by then,
-    /// and so to nothing; one opened here from a panel's own window had none to
-    /// give back; a page made only while it is open, like the browser of rigs,
-    /// leaves it in its empty Loader; and a panel closed keeps it in the field
-    /// it hides, which would go on taking what is typed.
-    function keepKeyboard() {
-        const item = window.activeFocusItem;
-        const nothing = item !== null && (item.parent === null || item === window.contentItem || !item.visible
-                                          || item instanceof Loader && !item.active);
-        if (nothing && scoreView.visible && scoreView.enabled)
-            scoreView.forceActiveFocus(Qt.OtherFocusReason);
-    }
-    onActiveFocusItemChanged: Qt.callLater(window.keepKeyboard)
-    Connections {
-        target: window.activeFocusItem
-        function onVisibleChanged() {
-            Qt.callLater(window.keepKeyboard);
-        }
+    WindowKeyboard {
+        overlay: window.Overlay.overlay
+        home: scoreView
     }
 
     /// The items of the menu bar's menus and of their submenus that name a
@@ -4268,7 +4238,7 @@ ApplicationWindow {
                 Picker {
                     id: trackPicker
                     editableIcons: true
-                    ToolTip.visible: hovered && !popup.visible
+                    ToolTip.visible: hovered && !popup.visible && !nameCut
                     ToolTip.text: qsTr("Right-click to change the track icon")
                     ToolTip.delay: Theme.tipDelay
                     TrackIconPicker {
@@ -5161,11 +5131,7 @@ ApplicationWindow {
 
             sequences: KeyMap.sequences[modelData.command] ?? []
             enabled: modelData.enabled && modelData.shown && !keyboard.inPanelPopup
-            onActivated: {
-                modelData.triggered();
-                if (keyboard.panel)
-                    Qt.callLater(window.takeKeyboard);
-            }
+            onActivated: modelData.triggered()
         }
     }
 }

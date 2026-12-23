@@ -80,7 +80,7 @@ ColumnLayout {
             }
         }
 
-        Label {
+        PlainLabel {
             Layout.fillWidth: true
             text: fieldLabel.text
             font.pixelSize: Theme.fontSmall

@@ -159,7 +159,7 @@ Rectangle {
                     ItemDelegate {
                         Layout.fillWidth: true
                         text: parent.modelData
-                        contentItem: Label { text: parent.text; textFormat: Text.PlainText; elide: Text.ElideRight }
+                        contentItem: PlainLabel { text: parent.text; elide: Text.ElideRight }
                         onClicked: {
                             pane.showOutside = false;
                             controller.openHistory(parent.index);
@@ -393,6 +393,7 @@ Rectangle {
                             PlainLabel {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
+                                tells: false
                                 text: context.text
                                 elide: Text.ElideMiddle
                                 font.pixelSize: Theme.fontBody
@@ -532,6 +533,7 @@ Rectangle {
                             PlainLabel {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
+                                tells: false
                                 text: service.text
                                 color: service.configured ? Theme.ink : Theme.accentInk
                                 font.weight: Font.DemiBold

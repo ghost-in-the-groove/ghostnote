@@ -208,7 +208,7 @@ MouseArea {
                         pageBreak: pageChoice.highlighted && splitAfter > 0
                     }
                     RowLayout {
-                        Label {
+                        PlainLabel {
                             Layout.fillWidth: true
                             color: Theme.ink
                             font.weight: Font.DemiBold

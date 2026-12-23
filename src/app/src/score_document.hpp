@@ -1092,7 +1092,9 @@ public:
     /// no tuplet when it already is that one or `actual` is 0. The caret's
     /// beat takes it, as setInputValue().
     Q_INVOKABLE void setInputTuplet(int actual);
-    /// The next longer or shorter note value, as setInputValue().
+    /// The next longer or shorter note value, as setInputValue(); with several
+    /// notes chosen, each of them as much longer or shorter from its own length
+    /// (resizeRollSelectionBy()).
     Q_INVOKABLE void longerDuration();
     Q_INVOKABLE void shorterDuration();
 
@@ -1199,7 +1201,6 @@ public:
                           const std::optional<core::RollNoteRef>& anchor = std::nullopt);
     /// Read once when opening a note menu. Never change selection to obtain a sample.
     Q_INVOKABLE QVariantMap selectedNotePreview() const;
-    Q_INVOKABLE void editPickedNote(const QString& property, int value = 0);
     Q_INVOKABLE void clearRollSelection();
     Q_INVOKABLE void selectRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, bool extendSelection = false,
@@ -1342,6 +1343,12 @@ public:
     /// one refused is told in words through editFailed(). Returns whether it
     /// was taken.
     bool takeNotes(core::NoteGroupEdit edit);
+
+    /// Makes the edit `make` answers for the song, one that moves no note: the
+    /// caret and what is selected stay. One refused, or that throws, is told
+    /// through editFailed() unless `sayRefusal` is false. Returns whether the
+    /// song changed.
+    bool change(const std::function<core::Entry(const core::Song&)>& make, bool sayRefusal = true);
 
     /// Runs `command`, one of core's edits of the song, as one undo step and
     /// shows what it did; an edit that fails is told through editFailed().
@@ -1502,12 +1509,7 @@ private:
     void resetRollNoteTimings(std::span<const core::RollNoteRef> refs);
     [[nodiscard]] std::vector<core::RollNoteRef>
     resolveRollTargets(bool* fromCaret = nullptr) const;
-    /// Makes the edit `build(song)` answers, which moves no note: the selection
-    /// stays. `sayRefusal` tells one refused through editFailed(). Returns
-    /// whether the song changed.
-    template <typename Build>
-    bool applyRollEdit(Build&& build, bool sayRefusal = true);
-    /// applyRollEdit() of `build(song, notes)` for resolveRollTargets().
+    /// change() of `build(song, notes)` for resolveRollTargets().
     template <typename Build>
     void applyToRollTargets(Build&& build);
     template <typename Transform>

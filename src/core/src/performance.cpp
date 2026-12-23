@@ -399,6 +399,32 @@ const Note& noteOf(const Song& song, const SoundingNote& sounding) {
     return notes.at(sounding.note);
 }
 
+EndMarks endMarksOf(const Song& song, const SoundingNote& sounding) {
+    if (sounding.grace != 0) {
+        return {.slideOut = noteOf(song, sounding).effects.slideOut};
+    }
+    const Staff& staff = song.track(sounding.track).staff(sounding.staff);
+    const TieChains chains(song, staff, sounding.voice, TieReading::Sounding);
+    EndMarks marks;
+    for (std::optional<TiePlace> at =
+             TiePlace{.measure = sounding.measure, .beat = sounding.beat, .note = sounding.note};
+         at; at = chains.next(*at)) {
+        const Note* note = chains.noteAt(*at);
+        if (note == nullptr) {
+            break;
+        }
+        if (note->effects.slideOut != SlideOut::None) {
+            marks.slideOut = note->effects.slideOut;
+        }
+        const Measure& measure = staff.measure(repeatSource(song, staff, at->measure));
+        if (const Breath breath = measure.voices[sounding.voice].beats[at->beat].effects.breath;
+            breath != Breath::None) {
+            marks.breath = breath;
+        }
+    }
+    return marks;
+}
+
 Fraction playedOffset(const Song& song, std::size_t measure, const Fraction& offset) {
     const MeasureHeader& header = song.measureHeader(measure);
     return swung(header.tripletFeel, offset, header.timeSignature.measureLength());

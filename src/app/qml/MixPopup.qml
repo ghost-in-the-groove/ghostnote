@@ -43,7 +43,7 @@ Sheet {
         Layout.fillWidth: true
         spacing: 6
 
-        Label {
+        PlainLabel {
             Layout.preferredWidth: 72
             text: line.name
             font.pixelSize: Theme.fontSmall
@@ -110,7 +110,7 @@ Sheet {
                 Layout.fillWidth: true
                 spacing: 0
 
-                Label {
+                PlainLabel {
                     Layout.fillWidth: true
                     text: qsTr("Volume and pan")
                     font.pixelSize: Theme.fontBody

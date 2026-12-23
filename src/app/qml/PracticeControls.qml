@@ -26,7 +26,7 @@ RowLayout {
     spacing: 2
 
     // A setting of the speed trainer: its name, and a number to step or type.
-    component TrainerLabel: Label {
+    component TrainerLabel: PlainLabel {
         Layout.fillWidth: true
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -304,7 +304,7 @@ RowLayout {
                     Layout.fillWidth: true
                     spacing: 2
 
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: ActionLabels.playbackSpeed
                         elide: Text.ElideRight
@@ -373,7 +373,7 @@ RowLayout {
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: Theme.scaled(10)
-                        Label {
+                        PlainLabel {
                             Layout.fillWidth: true
                             text: speedPreview.title
                             font.pixelSize: Theme.fontTitle

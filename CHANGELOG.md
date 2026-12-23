@@ -541,10 +541,22 @@ writes songs.
 
 ### Editing
 
+- The command palette lists every symbol of the panel beside the score by its forms,
+  says why one cannot go on the note, and replaces what clashes with it in one undo
+  step.
+- With several notes selected, every symbol, key, menu and command goes to all of them
+  as one undo step: an effect of a note to each note, a mark of a beat (strum, stroke,
+  fermata, dynamic, crescendo...) to each of their beats. It is taken off when all have
+  it.
+- + and - in the score make every selected note longer or shorter, each from its own
+  length, as in the piano roll.
+- A half-open hi-hat or a rimshot clicked behind the piano roll, or dragged on the
+  staff, goes from its own lane.
+- A note lengthened or moved over a barline has its breath, fermata and slide out at its
+  end, not in the middle of the held note.
 - Fixed a note lengthened up to a measure repeat going into it and taking its music
   away.
-- Making several notes longer or shorter with the keys steps each from its own length.
-  Fixed a short note beside a long one being cut to a 64th.
+- Fixed a short note beside a long one being cut to a 64th.
 - Fixed moving a tied note, or giving it another pitch, taking away the chord, the text
   and the lyrics of the beats it is tied to. Another pitch leaves the rhythm and
   everything else as it was; a note moved or lengthened over a rest with a chord symbol
@@ -785,6 +797,11 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- A name or text that is cut short shows whole in a tooltip when you point at it.
+- Pressing a field, such as the Song panel's Artist, while a card of the score is open
+  no longer sends what is typed next to the score.
+- With a panel in a window of its own, typing no longer goes on into a field that was
+  folded out of sight.
 - In a narrow window the Effects track picker, an effect's header, the compressor's
   level scale and the status bar no longer draw one thing over another: what does not
   fit is shortened or goes into a menu.

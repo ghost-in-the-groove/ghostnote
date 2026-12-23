@@ -269,19 +269,3 @@ TEST_CASE("Note edits: the written interval of a transposing instrument",
     CHECK(writtenInterval(14) == Interval{.steps = 8, .semitones = 14});  // tenor saxophone
     CHECK(inverse(writtenInterval(9)) == Interval{.steps = -5, .semitones = -9});
 }
-
-TEST_CASE("Note edits: what a rest keeps of a beat's effects", "[core][note-edits]") {
-    const BeatEffects full{.tremoloPicking = NoteValue::Sixteenth,
-                           .hairpin = Hairpin::Crescendo,
-                           .fermata = Fermata::Normal,
-                           .slur = true,
-                           .ottava = Ottava::Alta,
-                           .pedal = Pedal::Down};
-    const BeatEffects kept = restEffects(full);
-    CHECK_FALSE(kept.tremoloPicking.has_value());
-    CHECK(kept.hairpin == full.hairpin);
-    CHECK(kept.fermata == full.fermata);
-    CHECK(kept.slur == full.slur);
-    CHECK(kept.ottava == full.ottava);
-    CHECK(kept.pedal == full.pedal);
-}

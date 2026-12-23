@@ -222,7 +222,7 @@ AppDialog {
                     anchors.rightMargin: 4
                     spacing: 6
 
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: row.modelData.name
                         elide: Text.ElideRight

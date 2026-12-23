@@ -70,7 +70,7 @@ a long stretch. So:
 | Panel windows | `PanelWindow.qml` | A panel in a window of its own, above the main window and going with it, titled with the panel's name, with Back in the main window in its header; the main window's commands run with their keys in it. Closed, the panel goes back to its edge, hidden. It opens where it was last. |
 | Tuner | `TunerPane.qml` | Open with Ctrl+Shift+T. Read the note, frequency and signed cents on an arc, scale, ring or segmented display. A steady pitch gives a direction or a green check. Play the reference tone at top left and adjust A4 at top right by wheel or stepper. The strings follow the shown track until a tuning is picked. Select a string to lock it or turn Auto back on. Right-click a note to edit the local tuning, or the indicator, vibrating string or headstock for its options. The gear gives keyboard access to the same settings. The tuner grows from 320 to 440 px docked and places instrument and meter side by side in wide detached windows (ADR-0290). It listens only while open. Its header shows the level, and the device name, silence hint and input retry controls appear as applicable. |
 | Status bar | `StatusBar.qml` | The caret and insert mode at the left. One notice count opens a menu of import changes, measures that do not add up and layout issues. Only categories with notices appear. At the right, export progress takes the place of page and measure totals beside the view and zoom controls. Reading direction arranges the existing pages or continuous strips vertically or horizontally. The window remembers it. Paper orientation in Layout settings changes the printed page and is undoable. |
-| Command palette | `CommandPalette.qml`, `CommandRow.qml` | Every command by name, with its keys (Ctrl+E, ADR-0135): the menus' items, the entry tools, the note effects, the places to go and the tracks. It floats at the top of the window only while asked for, like a popup of the caret. Its button on the command bar is a field with its keys, lit while it shows; the row Enter runs wears a bar of the accent, and its foot shows the keys that work there and how many commands were found (ADR-0420). |
+| Command palette | `CommandPalette.qml`, `CommandRow.qml` | Every command by name, with its keys (Ctrl+E, ADR-0135): the menus' items, the entry tools, the symbols, the places to go and the tracks. It floats at the top of the window only while asked for, like a popup of the caret. Its button on the command bar is a field with its keys, lit while it shows; the row Enter runs wears a bar of the accent, and its foot shows the keys that work there and how many commands were found (ADR-0420). |
 | Keyboard guide | `KeyboardGuide.qml` | How a song is moved through, typed and played from the keys (Help ▸ Keyboard guide…, F1; ADR-0205): the score's own keys with what they do, the note effects with theirs, and the commands used most while typing with the keys the player gave them. |
 
 View ▸ Interface size adjusts shared text, icons and controls from 90% to 120%.
@@ -311,7 +311,12 @@ their Spanish equivalents.
 
 One look and one timing for every tip of the window, set in `ToolTipStyle.qml`
 (placed once in `Main.qml`); a control writes `ToolTip.visible`,
-`ToolTip.text` and `ToolTip.delay: Theme.tipDelay`.
+`ToolTip.text` and `ToolTip.delay: Theme.tipDelay`. A tip shows its text as
+plain characters, as it may name a file or a song.
+
+A name that is cut is never left unreadable: a `PlainLabel` writes its own tip.
+In a control with a tip of its own the label says `tells: false` where that tip
+holds the text; a `Picker` with one hides it while `nameCut`.
 
 - The surface of a floating thing: `Theme.surface`, a 1 px `Theme.line`
   border, `Theme.radiusSmall`, the soft shadow of `Elevation`, padding 10 by 6,
@@ -342,7 +347,7 @@ once, as the value under a pressed slider, sets its delay to 0.
 | `Field`, `Stepper`, `Fader` | A line of text, a number, a slider (`centred` for a pan, `tint` for a track's hue). |
 | `Chip` | A mark that is on or off, or one of a few words to pick. |
 | `KeyCap` | The keys of a command drawn as a key cap beside its name, where keys are a hint and not a control: the command palette's rows, its foot and its button (`night` on the command bar). |
-| `PlainLabel` | A label with `textFormat: Text.PlainText`, used wherever text comes from a file, the network or the player. |
+| `PlainLabel` | A label with `textFormat: Text.PlainText`, used wherever text comes from a file, the network or the player, and wherever a text may be cut (`elide`, which the guard refuses on a bare `Label`): a cut one tells itself whole in a tip, and holds nothing for it otherwise. |
 | `TextButton` | A button with words: `kind: "main"` once per dialog or pane, `"danger"` for what takes something away. |
 | `Sheet`, `AppDialog` | What floats over the score for the caret; a dialog that asks or tells. |
 | `AppMenuBar`, `AppMenu`, `AppMenuItem`, `AppMenuSeparator` | Menus. `command: "file.save"` names the item's command: the window runs it from the keys the key map gives it, and the item shows them the platform's way (ADR-0202); `chosen` marks the current choice or a switch that is on. |
@@ -369,6 +374,8 @@ Rules that keep the parts one family:
 - A tool of the score is reached by the Tab key but a click never takes the
   keyboard from the score (`focusPolicy: Qt.TabFocus`); the focus ring shows
   only for the keyboard.
+- A popup says nothing about the keyboard as it closes: the window gives it
+  back (`WindowKeyboard`, ADR-0482).
 - Every control has an accessible name (its words, or `Accessible.name` in
   `qsTr()`), a role (Qt's own controls have one; anything else clickable
   declares `Accessible.role`) and is reached by the Tab key; Space or Enter
@@ -386,8 +393,9 @@ Rules that keep the parts one family:
   onto a bar. Its menu item names it (`command`), which gives it keys the
   player can change; keys by default go into `KeyMap`'s table, never into a
   `Shortcut` or a key handler of their own. A menu's commands are in the command palette by themselves; a
-  command that lives on a tile or a tool gets a line in `CommandPalette.qml`
-  (ADR-0135). Hide a menu item with `shown`, not `visible`.
+  symbol is there from the catalogue (ADR-0477), and a command that lives on a
+  tool gets a line in `CommandPalette.qml` (ADR-0135). Hide a menu item with
+  `shown`, not `visible`.
 - A key the score reads itself (`ScoreView.qml`) gets a line in the keyboard
   guide (`keyboard_guide.cpp`) and a place among `KeyMap`'s keys of the
   score, so that no command can take it; the tests hold the guide to them

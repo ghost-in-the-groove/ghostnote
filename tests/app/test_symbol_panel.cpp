@@ -1,18 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The side panel's state over an open score: the note it is on, what that has,
 // and the edits its buttons make.
+#include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/tried_marks.hpp>
 
 #include "panel_sample.hpp"
 #include "songs_to_edit.hpp"
+#include "symbol_catalogue.hpp"
 #include "symbol_panel.hpp"
+#include <QCoreApplication>
 #include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QTranslator>
+#include <QVariantList>
+#include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 using namespace ghostnote::app;
@@ -34,6 +48,20 @@ struct Panel {
         PanelSymbolState* symbol = panel.symbol(QString::fromUtf8(id));
         REQUIRE(symbol != nullptr);
         return *symbol;
+    }
+    // What the command palette lists as `id`, empty when it does not.
+    [[nodiscard]] QVariantMap command(const char* id) const {
+        const QVariantList all = panel.commands();
+        const auto found = std::ranges::find_if(all, [id](const QVariant& each) {
+            return each.toMap().value(QStringLiteral("id")).toString() == QString::fromUtf8(id);
+        });
+        return found == all.end() ? QVariantMap{} : found->toMap();
+    }
+    [[nodiscard]] bool isOn(const char* id) const {
+        return command(id).value(QStringLiteral("on")).toBool();
+    }
+    [[nodiscard]] QString refusalOf(const char* id) const {
+        return command(id).value(QStringLiteral("refusal")).toString();
     }
 };
 
@@ -114,6 +142,80 @@ TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
     test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
     CHECK(muted() == QStringLiteral("xx-"));
     score.clearRollSelection();
+}
+
+TEST_CASE("symbol panel: a mark of the beats goes on every beat with a note chosen") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    SymbolPanel& panel = test.panel;
+    for (const int fret : {6, 6}) {
+        score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+        score.typeDigit(fret);
+    }
+    score.caretToMeasure(0);
+    REQUIRE(test.song.laidOut());
+    QStringList said;
+    QStringList refused;
+    QObject::connect(&panel, &SymbolPanel::said, [&said](const QString& text) { said += text; });
+    QObject::connect(&score, &ScoreDocument::editFailed,
+                     [&refused](const QString& text) { refused += text; });
+    const auto marks = [&score](const auto& has) {
+        QString all;
+        for (const ghostnote::core::Beat& beat :
+             score.editedSong()->track(0).staff(0).measure(0).voices[0].beats) {
+            all += has(beat.effects) ? u'x' : u'-';
+        }
+        return all;
+    };
+    using ghostnote::core::BeatEffects;
+    const auto stroke = [](const BeatEffects& beat) {
+        return beat.pickStroke != ghostnote::core::PickStroke::None;
+    };
+    const auto wedge = [](const BeatEffects& beat) {
+        return beat.hairpin != ghostnote::core::Hairpin::None;
+    };
+    const auto slur = [](const BeatEffects& beat) {
+        return beat.slur;
+    };
+    const auto click = [&panel](const char* id) {
+        panel.apply(QString::fromUtf8(id), panel.symbol(QString::fromUtf8(id))->shown());
+    };
+
+    // The first has it alone: the others take it before any loses it.
+    click("pick-stroke");
+    REQUIRE(marks(stroke) == QStringLiteral("x--"));
+    score.setRollSelection({{.beat = 0}, {.beat = 1}, {.beat = 2}});
+    said.clear();
+    click("pick-stroke");
+    CHECK(marks(stroke) == QStringLiteral("xxx"));
+    CHECK(said.size() == 1);
+    click("pick-stroke");
+    CHECK(marks(stroke) == QStringLiteral("---"));
+    score.undo();
+    score.undo();
+    CHECK(marks(stroke) == QStringLiteral("x--"));
+    score.setRollSelection({{.beat = 0}, {.beat = 1}, {.beat = 2}});
+
+    click("crescendo");
+    CHECK(marks(wedge) == QStringLiteral("xxx"));
+    // Every form of it, from the button that takes it off.
+    panel.remove(QStringLiteral("crescendo"));
+    CHECK(marks(wedge) == QStringLiteral("---"));
+    // Nothing follows the last note: a slur ends on it, and says no more.
+    click("slur");
+    CHECK(marks(slur) == QStringLiteral("xx-"));
+    CHECK(refused.isEmpty());
+
+    // Fret 6 has no natural harmonic: left out, and told when no note takes it.
+    said.clear();
+    panel.apply(QStringLiteral("harmonic"), QStringLiteral("natural"));
+    CHECK(said.size() == 1);
+    CHECK(refused.isEmpty());
+    score.setRollSelection({{.beat = 1}, {.beat = 2}});
+    said.clear();
+    panel.apply(QStringLiteral("harmonic"), QStringLiteral("natural"));
+    CHECK(said.isEmpty());
+    CHECK(refused.size() == 1);
 }
 
 TEST_CASE("symbol panel: what a click replaces is one undo step") {
@@ -323,4 +425,195 @@ TEST_CASE("symbol panel: what is shown before it is put on goes with an edit or 
     REQUIRE(test.song.laidOut());
     CHECK(score.tryingOut());
     CHECK(triedMarks(score) > 0);
+}
+
+TEST_CASE("symbol panel: its commands are the forms and the amounts of the catalogue") {
+    constexpr std::array kPresets{"electric-guitar", "electric-bass", "piano",   "violin",
+                                  "flute",           "voice",         "drum-kit"};
+    const std::size_t at = GENERATE(range(std::size_t{0}, std::size_t{7}));
+    const auto player = static_cast<SymbolPlayer>(at);
+    INFO(kPresets[at]);
+    Panel test;
+    test.song.score.newSong(QString::fromUtf8(kPresets[at]));
+    REQUIRE(test.song.laidOut());
+
+    // Less what the menus open a dialog for.
+    const auto listed = [](Symbol symbol) {
+        constexpr std::array kDialogs{Symbol::Text, Symbol::Lyrics, Symbol::Chord, Symbol::Measure,
+                                      Symbol::Section};
+        return std::ranges::find(kDialogs, symbol) == kDialogs.end();
+    };
+    QStringList expected;
+    const auto expect = [&](Symbol symbol) {
+        const SymbolEntry entry = symbolEntry(symbol, player);
+        const QString id = QString::fromUtf8(entry.id) + u'.';
+        for (const SymbolForm& form : entry.forms) {
+            if (std::string_view(form.id) != "custom") {
+                expected.append(id + QString::fromUtf8(form.id));
+            }
+        }
+        for (const int amount : entry.amounts) {
+            expected.append(id + QString::number(amount));
+        }
+    };
+    for (const SymbolGroup& group : symbolSet(player).groups) {
+        for (const Symbol symbol : group.symbols) {
+            if (listed(symbol)) {
+                expect(symbol);
+            }
+        }
+    }
+    for (const Symbol symbol : symbolSet(player).rare) {
+        expect(symbol);
+    }
+    const qsizetype offered = expected.size();
+    for (std::size_t i = 0; i < kSymbolCount; ++i) {
+        const auto symbol = static_cast<Symbol>(i);
+        if (listed(symbol) && !hasSymbol(player, symbol)) {
+            expected.append(QString::fromUtf8(symbolEntry(symbol, player).id));
+        }
+    }
+
+    const QVariantList all = test.panel.commands();
+    QStringList ids;
+    QStringList names;
+    for (const QVariant& each : all) {
+        const QVariantMap command = each.toMap();
+        const QString name = command.value(QStringLiteral("name")).toString();
+        INFO(name.toStdString());
+        CHECK_FALSE(name.isEmpty());
+        CHECK_FALSE(names.contains(name));
+        // One of another player's says whose it is.
+        if (ids.size() >= offered) {
+            CHECK(command.value(QStringLiteral("refusal"))
+                      .toString()
+                      .startsWith(QStringLiteral("It is for: ")));
+        } else {
+            CHECK_FALSE(command.value(QStringLiteral("group")).toString().isEmpty());
+        }
+        names.append(name);
+        ids.append(command.value(QStringLiteral("id")).toString());
+    }
+    CHECK(ids == expected);
+}
+
+TEST_CASE("symbol panel: a command says its key, whether it is on and why it cannot be") {
+    Panel test;
+    const auto keys = [&test](const char* id) {
+        return test.command(id).value(QStringLiteral("keys")).toString();
+    };
+    CHECK(keys("palm-mute.on") == QStringLiteral("P"));
+    CHECK(keys("slide.shift") == QStringLiteral("S"));
+    CHECK(keys("slide.legato").isEmpty());
+
+    // One note, the first of the song.
+    CHECK_FALSE(test.refusalOf("strum.down").isEmpty());
+    CHECK_FALSE(test.refusalOf("tie.on").isEmpty());
+    CHECK(test.refusalOf("harmonic.natural").isEmpty());
+    CHECK_FALSE(test.isOn("palm-mute.on"));
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(test.isOn("palm-mute.on"));
+    CHECK(test.refusalOf("palm-mute.on").isEmpty());
+
+    // What the measure has, too.
+    CHECK_FALSE(test.isOn("repeat-start.on"));
+    test.panel.apply(QStringLiteral("repeat-start"), QStringLiteral("on"));
+    CHECK(test.isOn("repeat-start.on"));
+
+    // A mark a file brought to a player who does not have it can be taken off.
+    CHECK(test.command("pedal.down").isEmpty());
+    test.panel.apply(QStringLiteral("pedal"), QStringLiteral("down"));
+    CHECK(test.isOn("pedal.down"));
+    CHECK(test.refusalOf("pedal.down").isEmpty());
+}
+
+TEST_CASE("symbol panel: a command is on when every note chosen has it") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    SymbolPanel& panel = test.panel;
+    panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    panel.apply(QStringLiteral("bend"), QStringLiteral("bend"), 100);
+    score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    score.typeDigit(6);
+    panel.apply(QStringLiteral("bend"), QStringLiteral("release"), 300);
+    CHECK_FALSE(test.refusalOf("harmonic.natural").isEmpty()); // none at fret 6
+    CHECK(test.isOn("bend.release"));
+    CHECK(test.isOn("bend.300"));
+
+    score.setRollSelection({{.beat = 0}, {.beat = 1}});
+    CHECK(test.refusalOf("harmonic.natural").isEmpty()); // the other takes it
+    CHECK_FALSE(test.isOn("palm-mute.on"));
+    CHECK_FALSE(test.isOn("bend.bend"));
+    CHECK_FALSE(test.isOn("bend.release"));
+    CHECK_FALSE(test.isOn("bend.300"));
+    panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(test.isOn("palm-mute.on"));
+
+    // An amount alone goes on the bend each one has.
+    panel.apply(QStringLiteral("bend"), QString(), 200, true);
+    const auto bendOf = [&score](std::size_t beat) {
+        return ghostnote::core::bendAtCaret(*score.editedSong(), {.beat = beat});
+    };
+    CHECK(ghostnote::core::bendForm(bendOf(0)) == ghostnote::core::BendForm::Bend);
+    CHECK(ghostnote::core::bendForm(bendOf(1)) == ghostnote::core::BendForm::BendRelease);
+    CHECK(bendOf(0).maxCents() == 200);
+    CHECK(bendOf(1).maxCents() == 200);
+}
+
+TEST_CASE("symbol panel: a bend and a dive go as far as the last one did") {
+    Panel test;
+    SymbolPanel& panel = test.panel;
+    const auto apply = [&panel](const char* id, const char* form, int amount = 0) {
+        panel.apply(QString::fromUtf8(id), QString::fromUtf8(form), amount, amount > 0);
+    };
+    const auto is = [&test](const char* id, const char* form, int amount) {
+        const PanelSymbolState& symbol = test.at(id);
+        return symbol.form() == QString::fromUtf8(form) && symbol.amount() == amount;
+    };
+
+    apply("bend", "bend");
+    CHECK(is("bend", "bend", 200)); // a full step until another is chosen
+    apply("bend", "bend");
+    CHECK(test.at("bend").form().isEmpty());
+    // An amount with no bend makes one, and is the next one's.
+    apply("bend", "", 300);
+    CHECK(is("bend", "bend", 300));
+    const QString undo = test.song.score.undoName();
+    apply("bend", "", 300);
+    CHECK(is("bend", "bend", 300)); // again it stays
+    CHECK(test.song.score.undoName() == undo);
+    panel.remove(QStringLiteral("bend"));
+    apply("bend", "release");
+    CHECK(is("bend", "release", 300));
+    // With a bend, a form keeps its amount and an amount keeps its form.
+    apply("bend", "", 100);
+    CHECK(is("bend", "release", 100));
+    apply("bend", "prebend");
+    CHECK(is("bend", "prebend", 100));
+
+    apply("whammy", "", 400);
+    CHECK(is("whammy", "dive", 400));
+    apply("whammy", "dive");
+    CHECK(test.at("whammy").form().isEmpty());
+    apply("whammy", "dip");
+    CHECK(is("whammy", "dip", 400));
+
+    // Only what goes some way has an amount.
+    apply("palm-mute", "", 100);
+    CHECK(test.at("palm-mute").form().isEmpty());
+}
+
+TEST_CASE("symbol panel: a command in Spanish is found by its English words and its letters") {
+    QTranslator spanish;
+    REQUIRE(spanish.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+    const Panel test;
+    const auto wordsOf = [&test](const char* id) {
+        return test.command(id).value(QStringLiteral("words")).toString();
+    };
+    CHECK(test.command("dead-note.on").value(QStringLiteral("name")).toString() !=
+          QStringLiteral("Dead note"));
+    CHECK(wordsOf("dead-note.on").contains(QStringLiteral("Dead note")));
+    CHECK(wordsOf("palm-mute.on").contains(QStringLiteral("P.M.")));
+    CHECK(wordsOf("bend.100").contains(QStringLiteral("1/2")));
 }

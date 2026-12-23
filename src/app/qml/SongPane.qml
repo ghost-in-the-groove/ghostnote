@@ -152,7 +152,7 @@ Rectangle {
             }
 
             contentItem: Item {
-                Label {
+                PlainLabel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - (dot.visible ? 30 : 18)
                     text: heading.text
@@ -188,7 +188,7 @@ Rectangle {
     }
 
     // The name before a field.
-    component FieldLabel: Label {
+    component FieldLabel: PlainLabel {
         Layout.preferredWidth: root.labelWidth
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -246,7 +246,7 @@ Rectangle {
 
         implicitHeight: 18
 
-        Label {
+        PlainLabel {
             id: laneName
 
             width: 58
@@ -383,7 +383,7 @@ Rectangle {
             Layout.rightMargin: 6
             Layout.preferredHeight: 40
 
-            Label {
+            PlainLabel {
                 Layout.fillWidth: true
                 text: PanelNames.title(root.tab === 1 ? "track" : "song")
                 font.pixelSize: Theme.fontBody

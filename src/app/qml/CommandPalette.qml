@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The command palette (ADR-0135): every command of the window, found by typing
 // a few letters of its name, and shown with its keys. It lists what the menus
-// hold, the entry tools and every note effect, and goes where a measure
+// hold, the entry tools and every symbol, and goes where a measure
 // number or a section's name says; "tempo 120" and "3/4" set the tempo and the
 // time signature at the caret's measure. The commands used last come first,
 // the latest chosen, so its keys and Enter repeat it.
@@ -218,11 +218,6 @@ Popup {
             playback.seek(seconds);
     }
 
-    readonly property var dynamicWords: ({
-            "ppp": "pianississimo", "pp": "pianissimo", "p": "piano", "mp": "mezzo-piano",
-            "mf": "mezzo-forte", "f": "forte", "ff": "fortissimo", "fff": "fortississimo"
-        })
-
     /// Every command the palette offers now, in the order it lists them.
     function gather() {
         symbols.following = true;
@@ -233,18 +228,16 @@ Popup {
                 menuCommands(menu, menu.title.replace("&", ""), true, all);
         }
         entryCommands(all);
-        effectCommands(all);
-        measureCommands(all);
+        symbolCommands(all);
         placeCommands(all);
         preferenceCommands(all);
         const help = menus.menuAt(menus.count - 1);
         if (help && help.objectName === "helpMenu")
             menuCommands(help, help.title.replace("&", ""), true, all);
-        // One command for a name: at the caret the first, which for an effect
-        // is the one with its key; elsewhere one in each group.
+        // One command for a name in each group.
         const seen = new Set();
         commands = all.filter(command => {
-            const key = (command.atCaret ? "" : command.group + "\u0001") + command.name;
+            const key = command.group + "\u0001" + command.name;
             if (seen.has(key))
                 return false;
             seen.add(key);
@@ -325,12 +318,7 @@ Popup {
                           () => editor.deleteAtCaret(), { keys: "Del", words: "remove erase" }));
         into.push(atCaret("entry.deleteBeat", group, qsTr("Delete the beat"),
                           () => editor.deleteBeat(), { keys: "Ctrl+Del", words: "remove erase" }));
-        const pitch = semitones => () => {
-            if (document.hasSelection)
-                document.transposeSelection(semitones);
-            else
-                editor.shiftPitch(semitones);
-        };
+        const pitch = semitones => () => editor.shiftPitch(semitones);
         into.push(atCaret("entry.up", group, qsTr("Raise a semitone"), pitch(1),
                           { keys: "Alt+Up", words: "pitch transpose sharp" }));
         into.push(atCaret("entry.down", group, qsTr("Lower a semitone"), pitch(-1),
@@ -349,235 +337,24 @@ Popup {
                           () => editor.toggleDrum(), { keys: "Return", words: "drums percussion" }));
     }
 
-    /// Every note effect of the palette at the left, in its groups.
-    function effectCommands(into) {
-        const fx = name => qsTranslate("EffectsPalette", name);
-        let group = fx("Note effects");
-        for (let effect = 0; effect < editor.effectCount; ++effect) {
-            const which = effect;
-            into.push(atCaret("effect." + effect, group, editor.effectName(effect),
-                              () => editor.toggleEffect(which), {
-                                  shownKeys: editor.effectKey(effect),
-                                  words: editor.effectWords(effect),
-                                  strings: editor.effectNeedsStrings(effect),
-                                  chosen: (editor.caretEffects & (1 << effect)) !== 0
-                              }));
+    /// Every symbol of the panel beside the score (ADR-0477), by its forms and by
+    /// how far it goes. An amount goes on the form the notes have, and chosen
+    /// again it stays.
+    function symbolCommands(into) {
+        const waits = caretNeeds(false);
+        for (const mark of symbols.commands()) {
+            const needs = waits || mark.refusal;
+            into.push(entry("symbol." + mark.id, mark.group, mark.name,
+                            () => symbols.apply(mark.symbol, mark.form, mark.amount,
+                                                mark.amount > 0), {
+                                shownKeys: mark.keys,
+                                words: mark.words,
+                                enabled: needs.length === 0,
+                                chosen: mark.on,
+                                needs: needs,
+                                atCaret: true
+                            }));
         }
-
-        group = fx("Bend");
-        const bendForms = [fx("Bend"), fx("Bend and release"), fx("Pre-bend"),
-                           fx("Pre-bend and release")];
-        bendForms.forEach((name, index) => {
-            const form = index + 1;
-            into.push(atCaret("bend.form." + form, group, name,
-                              () => editor.chooseBendForm(form),
-                              { strings: true, chosen: editor.caretBendForm === form,
-                                words: "bend" }));
-        });
-        for (const cents of [50, 100, 200, 300, 400]) {
-            const form = editor.caretBendForm;
-            into.push(atCaret("bend.amount." + cents, group,
-                              qsTr("Bend %1").arg(editor.bendAmount(cents)),
-                              () => editor.chooseBendAmount(cents), {
-                                  strings: true, words: "bend amount",
-                                  chosen: form > 0 && editor.caretBendCents === cents
-                              }));
-        }
-
-        group = fx("Slide");
-        for (const kind of [1, 2]) {
-            const on = editor.caretSlideIn === kind;
-            into.push(atCaret("slide.in." + kind, group, editor.slideInName(kind),
-                              () => editor.setSlideIn(on ? 0 : kind),
-                              { strings: true, chosen: on, words: "slide" }));
-        }
-        for (const kind of [1, 2, 3, 4]) {
-            const on = editor.caretSlideOut === kind;
-            into.push(atCaret("slide.out." + kind, group, editor.slideOutName(kind),
-                              () => editor.setSlideOut(on ? 0 : kind),
-                              { strings: true, chosen: on, words: "slide" }));
-        }
-
-        group = fx("Harmonic");
-        ["N.H.", "A.H.", "P.H.", "T.H.", "S.H."].forEach((sign, index) => {
-            const kind = index + 1;
-            const on = editor.caretHarmonic === kind;
-            into.push(atCaret("harmonic." + kind, group, editor.harmonicName(kind),
-                              () => editor.setHarmonic(on ? 0 : kind),
-                              { strings: true, chosen: on, words: sign + " harmonic" }));
-        });
-
-        group = fx("Vibrato, accent and ornaments");
-        const choice = (id, name, current, value, set, words) => {
-            const on = current === value;
-            into.push(atCaret(id, group, name, () => set(on ? 0 : value),
-                              { chosen: on, words: words }));
-        };
-        choice("vibrato.slight", fx("Slight vibrato"), editor.caretVibrato, 1,
-               value => editor.setVibrato(value), "vibrato");
-        choice("vibrato.wide", fx("Wide vibrato"), editor.caretVibrato, 2,
-               value => editor.setVibrato(value), "vibrato");
-        choice("accent.accent", fx("Accent"), editor.caretAccent, 1,
-               value => editor.setAccent(value), "accent >");
-        choice("accent.marcato", fx("Marcato"), editor.caretAccent, 2,
-               value => editor.setAccent(value), "accent ^ marcato");
-        into.push(atCaret("fingering", group, fx("Fingering: again for the next finger"),
-                          () => editor.nextFingering(),
-                          { chosen: editor.caretFingering !== 0, words: "fingering finger" }));
-        into.push(atCaret("pluck", group, fx("Plucking finger: again for the next one"),
-                          () => editor.nextPluck(), {
-                              strings: true, chosen: editor.caretPluck !== 0,
-                              words: "plucking finger p i m a"
-                          }));
-        into.push(atCaret("trill", group, fx("Trill"), () => editor.toggleTrill(),
-                          { chosen: editor.caretTrill !== 0, words: "tr trill" }));
-        choice("ornament.mordent", fx("Mordent"), editor.caretOrnament, 1,
-               value => editor.setOrnament(value), "mordent ornament");
-        choice("ornament.upper", fx("Upper mordent"), editor.caretOrnament, 2,
-               value => editor.setOrnament(value), "upper mordent ornament");
-        choice("ornament.turn", fx("Turn"), editor.caretOrnament, 3,
-               value => editor.setOrnament(value), "turn ornament");
-        choice("ornament.inverted", fx("Inverted turn"), editor.caretOrnament, 4,
-               value => editor.setOrnament(value), "inverted turn ornament");
-
-        group = fx("Dynamics");
-        for (let dynamic = 0; dynamic < 8; ++dynamic) {
-            const which = dynamic;
-            const sign = editor.dynamicName(dynamic);
-            into.push(atCaret("dynamic." + sign, group, qsTr("Dynamic %1").arg(sign),
-                              () => editor.setDynamic(which), {
-                                  chosen: editor.caretDynamic === dynamic,
-                                  words: sign + " " + (dynamicWords[sign] ?? "") + " dynamic"
-                              }));
-        }
-        choice("hairpin.crescendo", fx("Crescendo"), editor.caretHairpin, 1,
-               value => editor.setHairpin(value), "crescendo cresc hairpin <");
-        choice("hairpin.diminuendo", fx("Diminuendo"), editor.caretHairpin, 2,
-               value => editor.setHairpin(value), "diminuendo decrescendo dim hairpin >");
-
-        group = fx("Phrasing and lines");
-        into.push(atCaret("slur", group, fx("Slur to the next note"),
-                          () => editor.setSlur(!editor.caretSlur),
-                          { chosen: editor.caretSlur, words: "slur phrase legato" }));
-        into.push(atCaret("grace", group, fx("Grace note"), () => editor.toggleGraceNote(),
-                          { chosen: editor.caretGraceNotes > 0, words: "grace appoggiatura" }));
-        choice("fermata.short", fx("Short fermata"), editor.caretFermata, 1,
-               value => editor.setFermata(value), "fermata pause hold");
-        choice("fermata.normal", fx("Fermata"), editor.caretFermata, 2,
-               value => editor.setFermata(value), "fermata pause hold");
-        choice("fermata.long", fx("Long fermata"), editor.caretFermata, 3,
-               value => editor.setFermata(value), "fermata pause hold");
-        const ottava = editor.caretOttava;
-        into.push(atCaret("ottava.up", group, fx("Octave line up: 8va, again for 15ma"),
-                          () => editor.setOttava(ottava === 1 ? 3 : (ottava === 1 || ottava === 3
-                                                                      ? 0 : 1)),
-                          { chosen: ottava === 1 || ottava === 3, words: "8va 15ma ottava octave" }));
-        into.push(atCaret("ottava.down", group, fx("Octave line down: 8vb, again for 15mb"),
-                          () => editor.setOttava(ottava === 2 ? 4 : (ottava === 2 || ottava === 4
-                                                                      ? 0 : 2)),
-                          { chosen: ottava === 2 || ottava === 4, words: "8vb 15mb ottava octave" }));
-        into.push(atCaret("pedal", group, fx("Sustain pedal: again to change it"),
-                          () => editor.setPedal((editor.caretPedal + 1) % 3),
-                          { chosen: editor.caretPedal !== 0, words: "sustain pedal ped" }));
-        into.push(atCaret("breath", group, fx("Breath mark: again for a caesura"),
-                          () => editor.setBreath((editor.caretBreath + 1) % 3),
-                          { chosen: editor.caretBreath !== 0, words: "breath caesura comma" }));
-
-        group = fx("Beat");
-        choice("strum.down", editor.caretFretted ? fx("Strum down") : fx("Roll upwards"),
-               editor.caretStrum, 1, value => editor.setStrum(value), "strum rasgueado arpeggio roll");
-        choice("strum.up", editor.caretFretted ? fx("Strum up") : fx("Roll downwards"),
-               editor.caretStrum, 2, value => editor.setStrum(value), "strum rasgueado arpeggio roll");
-        choice("stroke.down", fx("Down stroke"), editor.caretPickStroke, 1,
-               value => editor.setPickStroke(value), "pick stroke downstroke picking");
-        choice("stroke.up", fx("Up stroke"), editor.caretPickStroke, 2,
-               value => editor.setPickStroke(value), "pick stroke upstroke picking");
-        choice("tremolo.8", fx("Tremolo picking in eighths"), editor.caretTremolo, 8,
-               value => editor.setTremolo(value), "tremolo picking");
-        choice("tremolo.16", fx("Tremolo picking in sixteenths"), editor.caretTremolo, 16,
-               value => editor.setTremolo(value), "tremolo picking");
-        choice("tremolo.32", fx("Tremolo picking in thirty-seconds"), editor.caretTremolo, 32,
-               value => editor.setTremolo(value), "tremolo picking");
-        choice("wah.open", fx("Wah open"), editor.caretWah, 1,
-               value => editor.setWah(value), "wah pedal open o");
-        choice("wah.closed", fx("Wah closed"), editor.caretWah, 2,
-               value => editor.setWah(value), "wah pedal closed +");
-        ["tapping T", "slap S", "pop P"].forEach((words, index) => {
-            const technique = index + 1;
-            const on = editor.caretBassTechnique === technique;
-            into.push(atCaret("bass." + technique, group, editor.bassTechniqueName(technique),
-                              () => editor.setBassTechnique(on ? 0 : technique),
-                              { strings: true, chosen: on, words: words + " bass" }));
-        });
-        // The marks the panel of symbols puts on as well (ADR-0478), those of
-        // whoever plays the track.
-        for (const [id, only] of [["arpeggio", ""], ["rasgueado", ""], ["pick-scrape", ""],
-                                  ["golpe", ""], ["tap", "left"], ["tremolo", "buzz"],
-                                  ["fade", ""], ["stress", ""], ["pizzicato", ""],
-                                  ["sticking", ""], ["whammy", "vibrato"]]) {
-            const symbol = symbols.offers(id) ? symbols.symbol(id) : null;
-            for (const form of symbol?.forms ?? []) {
-                if (only.length > 0 && form.id !== only)
-                    continue;
-                into.push(atCaret("symbol." + id + "." + form.id, group, form.name,
-                                  () => symbols.apply(id, form.id), {
-                                      chosen: symbol.form === form.id,
-                                      words: id + " " + symbol.formSign(form.id)
-                                  }));
-            }
-        }
-
-        group = fx("Whammy bar");
-        const diving = editor.caretWhammyCents < 0;
-        const depth = diving ? editor.caretWhammyCents : editor.whammyCents;
-        for (const form of [1, 2, 3, 4]) {
-            const on = diving && editor.caretWhammyForm === form;
-            into.push(atCaret("whammy.form." + form, group, editor.whammyName(form, depth),
-                              () => editor.chooseWhammyForm(form),
-                              { strings: true, chosen: on, words: "whammy bar tremolo arm dive" }));
-        }
-        for (const cents of [-100, -200, -300, -400, -600]) {
-            const form = editor.caretWhammyForm;
-            into.push(atCaret("whammy.amount." + cents, group,
-                              qsTr("Whammy bar %1").arg(editor.whammyAmount(cents)),
-                              () => editor.chooseWhammyAmount(cents), {
-                                  strings: true, words: "whammy bar dive depth",
-                                  chosen: form > 0 && editor.caretWhammyCents === cents
-                              }));
-        }
-    }
-
-    /// Measure and structure actions at the caret.
-    function measureCommands(into) {
-        const group = qsTranslate("EffectsPalette", "Measure and structure");
-        const repeats = document.caretRepeats;
-        const repeatStart = repeats.start === true;
-        const repeatEnd = (repeats.times ?? 0) >= 2;
-        const doubleBar = repeats.doubleBar === true;
-        into.push(atCaret("measure.insertAfter", group,
-                          qsTranslate("MeasurePopup", "Insert after"),
-                          () => document.insertMeasure(true),
-                          { words: "measure insert add after" }));
-        into.push(atCaret("measure.repeatStart", group,
-                          qsTranslate("EffectsPalette", "Repeat start"),
-                          () => document.setRepeats(document.caretMeasure, { start: !repeatStart }),
-                          { chosen: repeatStart, words: "repeat barline start" }));
-        into.push(atCaret("measure.repeatEnd", group,
-                          qsTranslate("EffectsPalette", "Repeat end"),
-                          () => document.setRepeats(document.caretMeasure, { times: repeatEnd ? 0 : 2 }),
-                          { chosen: repeatEnd, words: "repeat barline end" }));
-        into.push(atCaret("measure.doubleBar", group,
-                          qsTranslate("EffectsPalette", "Double barline"),
-                          () => document.setRepeats(document.caretMeasure, { doubleBar: !doubleBar }),
-                          { chosen: doubleBar, words: "double barline section" }));
-        into.push(atCaret("measure.repeat1", group,
-                          qsTr("Repeat previous measure"),
-                          () => editor.setMeasureRepeat(editor.caretRepeat === 1 ? 0 : 1),
-                          { chosen: editor.caretRepeat === 1, words: "repeat measure simile" }));
-        into.push(atCaret("measure.repeat2", group,
-                          qsTr("Repeat two previous measures"),
-                          () => editor.setMeasureRepeat(editor.caretRepeat === 2 ? 0 : 2),
-                          { chosen: editor.caretRepeat === 2, words: "repeat two measures simile" }));
     }
 
     /// Where to go: the first and the last measure, the measures beside the
@@ -1013,14 +790,13 @@ Popup {
             readonly property bool roomForStay: room >= baseLegend + legend.spacing
                                                 + stayKey.implicitWidth
 
-            Label {
+            PlainLabel {
                 objectName: "commandHint"
                 x: 16
                 width: foot.room
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.waiting
                 text: root.waiting ? root.chosenCommand.needs : ""
-                textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontSmall
                 color: Theme.ink

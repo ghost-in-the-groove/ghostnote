@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QObject>
+#include <QPointF>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -24,6 +25,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <string>
 
 Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
@@ -31,6 +33,9 @@ Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
                                     Qt::KeyboardModifiers modifiers, const QString& text,
                                     bool autorepeat, ushort count);
+Q_GUI_EXPORT void qt_handleMouseEvent(QWindow* window, const QPointF& local, const QPointF& global,
+                                      Qt::MouseButtons state, Qt::MouseButton button,
+                                      QEvent::Type type, Qt::KeyboardModifiers mods, int timestamp);
 
 namespace {
 
@@ -69,6 +74,16 @@ bool shown(const QObject* popup) {
 
 bool hasKeyboard(const QObject* popup) {
     return popup != nullptr && popup->property("activeFocus").toBool();
+}
+
+// Who has the keyboard, for what a failed check says.
+std::string holderIn(const QQuickWindow* window) {
+    const QQuickItem* item = window->activeFocusItem();
+    if (item == nullptr) {
+        return "nothing";
+    }
+    return item->objectName().isEmpty() ? item->metaObject()->className()
+                                        : item->objectName().toStdString();
 }
 
 bool focused(QWindow* window) {
@@ -266,6 +281,7 @@ TEST_CASE("Keyboard: a dialog keeps it when the card that opened it has faded ou
             TextInput { objectName: "under"; focus: true }
             Sheet { id: card; objectName: "card"; focus: true }
             AppDialog { id: dialog; objectName: "dialog"; title: "Dialog"; standardButtons: Dialog.Close }
+            WindowKeyboard { overlay: window.Overlay.overlay }
             function showCard() { card.open(); }
             function goOn() {
                 card.close();
@@ -296,4 +312,252 @@ TEST_CASE("Keyboard: a dialog keeps it when the card that opened it has faded ou
     type(window, Qt::Key_Escape);
     CHECK(settle([&] { return !shown(dialog); }));
     CHECK(settle([&] { return under->hasActiveFocus(); }));
+}
+
+namespace {
+
+// A small window with one of each kind of popup over an item that is its home,
+// as the score is the main window's, and a field beside it that can be hidden.
+struct SmallWindow {
+    QQmlEngine engine;
+    std::unique_ptr<QObject> object;
+    QQuickWindow* window = nullptr;
+    QQuickItem* home = nullptr;
+    QQuickItem* field = nullptr;
+
+    SmallWindow() {
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import Ghostnote.App
+            ApplicationWindow {
+                id: window
+                width: 600
+                height: 400
+                visible: true
+                Item { id: under; objectName: "home"; width: 300; height: 400 }
+                Item {
+                    objectName: "side"
+                    x: 300
+                    width: 300
+                    height: 400
+                    TextInput { objectName: "field"; y: 340; width: 300; height: 40 }
+                }
+                Sheet {
+                    objectName: "card"
+                    parent: under
+                    width: 100
+                    height: 100
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                }
+                Sheet { objectName: "note"; y: 120; width: 100; height: 60; focus: true }
+                AppDialog { objectName: "dialog"; title: "Dialog"; standardButtons: Dialog.Close }
+                AppMenu { objectName: "menu"; Action { text: "One" } }
+                WindowKeyboard {
+                    objectName: "keyboard"
+                    overlay: window.Overlay.overlay
+                    home: under
+                }
+            }
+        )",
+                          QUrl());
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        object.reset(component.create());
+        window = qobject_cast<QQuickWindow*>(object.get());
+        REQUIRE(window != nullptr);
+        home = window->findChild<QQuickItem*>(QStringLiteral("home"));
+        field = window->findChild<QQuickItem*>(QStringLiteral("field"));
+        REQUIRE(home != nullptr);
+        REQUIRE(field != nullptr);
+        REQUIRE(focused(window));
+    }
+
+    [[nodiscard]] QObject* popup(const char* name) const {
+        auto* found = window->findChild<QObject*>(QString::fromLatin1(name));
+        REQUIRE(found != nullptr);
+        return found;
+    }
+
+    // Opens it and waits until it has the keyboard.
+    [[nodiscard]] QObject* open(const char* name) const {
+        QObject* found = popup(name);
+        REQUIRE(QMetaObject::invokeMethod(found, "open"));
+        REQUIRE(
+            settle([found] { return found->property("opened").toBool() && hasKeyboard(found); }));
+        return found;
+    }
+};
+
+void press(QWindow* window, const QQuickItem* item) {
+    const QPointF at = item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0));
+    const QPointF global = window->mapToGlobal(at);
+    qt_handleMouseEvent(window, at, global, Qt::LeftButton, Qt::LeftButton,
+                        QEvent::MouseButtonPress, Qt::NoModifier, 0);
+    qt_handleMouseEvent(window, at, global, Qt::NoButton, Qt::LeftButton,
+                        QEvent::MouseButtonRelease, Qt::NoModifier, 0);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+}
+
+} // namespace
+
+TEST_CASE("Keyboard: a popup gives it back to what had it, however it closes", "[app][keyboard]") {
+    const SmallWindow tiny;
+    for (const char* name : {"card", "dialog", "menu"}) {
+        for (QQuickItem* holder : {tiny.home, tiny.field}) {
+            for (const bool escape : {true, false}) {
+                INFO(name << " over " << holder->objectName().toStdString()
+                          << (escape ? ", Escape" : ", closed by a command"));
+                holder->forceActiveFocus();
+                REQUIRE(settle([&] { return holder->hasActiveFocus(); }));
+                QObject* popup = tiny.open(name);
+                const auto* keyboard = tiny.popup("keyboard");
+                CHECK(keyboard->property("inPopup").toBool());
+                if (escape) {
+                    type(tiny.window, Qt::Key_Escape);
+                } else {
+                    REQUIRE(QMetaObject::invokeMethod(popup, "close"));
+                }
+                letPopupsFinish();
+                INFO("the keyboard is with " << holderIn(tiny.window));
+                CHECK_FALSE(shown(popup));
+                CHECK(holder->hasActiveFocus());
+                CHECK_FALSE(keyboard->property("inPopup").toBool());
+            }
+        }
+    }
+}
+
+TEST_CASE("Keyboard: a field pressed while a card or a menu is open keeps it", "[app][keyboard]") {
+    const SmallWindow tiny;
+    for (const char* name : {"card", "menu"}) {
+        INFO(name);
+        tiny.home->forceActiveFocus();
+        const QObject* popup = tiny.open(name);
+        press(tiny.window, tiny.field);
+        letPopupsFinish();
+        INFO("the keyboard is with " << holderIn(tiny.window));
+        CHECK_FALSE(shown(popup));
+        CHECK(tiny.field->hasActiveFocus());
+    }
+}
+
+TEST_CASE("Keyboard: a popup that fades out takes it from no other", "[app][keyboard]") {
+    const SmallWindow tiny;
+    tiny.home->forceActiveFocus();
+    QObject* card = tiny.open("card");
+    for (const char* next : {"note", "dialog"}) {
+        INFO(next);
+        REQUIRE(QMetaObject::invokeMethod(card, "close"));
+        QObject* other = tiny.popup(next);
+        REQUIRE(QMetaObject::invokeMethod(other, "open"));
+        letPopupsFinish();
+        INFO("the keyboard is with " << holderIn(tiny.window));
+        CHECK_FALSE(shown(card));
+        CHECK(hasKeyboard(other));
+        REQUIRE(QMetaObject::invokeMethod(other, "close"));
+        letPopupsFinish();
+        INFO("the keyboard is with " << holderIn(tiny.window));
+        CHECK(tiny.home->hasActiveFocus());
+        card = tiny.open("card");
+    }
+}
+
+TEST_CASE("Keyboard: a modal dialog keeps it from what is under it", "[app][keyboard]") {
+    const SmallWindow tiny;
+    tiny.field->forceActiveFocus();
+    const QObject* dialog = tiny.open("dialog");
+    tiny.home->forceActiveFocus();
+    CHECK(settle([&] { return hasKeyboard(dialog); }));
+    CHECK_FALSE(tiny.home->hasActiveFocus());
+}
+
+TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",
+          "[app][keyboard]") {
+    const SmallWindow tiny;
+    auto* side = tiny.window->findChild<QQuickItem*>(QStringLiteral("side"));
+    REQUIRE(side != nullptr);
+    tiny.field->forceActiveFocus();
+    letPopupsFinish();
+    side->setVisible(false);
+    CHECK(settle([&] { return tiny.home->hasActiveFocus(); }));
+    side->setVisible(true);
+
+    tiny.field->forceActiveFocus();
+    letPopupsFinish();
+    side->setEnabled(false);
+    CHECK(settle([&] { return tiny.home->hasActiveFocus(); }));
+
+    // Hidden while a popup has it, it is not given back.
+    side->setEnabled(true);
+    tiny.field->forceActiveFocus();
+    QObject* card = tiny.open("card");
+    side->setVisible(false);
+    REQUIRE(QMetaObject::invokeMethod(card, "close"));
+    CHECK(settle([&] { return tiny.home->hasActiveFocus(); }));
+}
+
+TEST_CASE("Keyboard: the score's cards leave it with a field gone to as they close",
+          "[app][keyboard]") {
+    const App app;
+    const QQuickItem* field = nullptr;
+    REQUIRE(settle([&] {
+        field = app.window->findChild<QQuickItem*>(QStringLiteral("findSymbol"));
+        return field != nullptr && field->isVisible();
+    }));
+    REQUIRE(QMetaObject::invokeMethod(app.window, "findSymbol"));
+    REQUIRE(settle([&] { return field->hasActiveFocus(); }));
+
+    app.view->forceActiveFocus();
+    REQUIRE(QMetaObject::invokeMethod(app.view, "openMeasurePopupAtCaret"));
+    QObject* card = app.named(QStringLiteral("measurePopup"));
+    REQUIRE(card != nullptr);
+    REQUIRE(settle([&] { return card->property("opened").toBool(); }));
+    CHECK(hasKeyboard(card));
+
+    REQUIRE(QMetaObject::invokeMethod(card, "close"));
+    REQUIRE(QMetaObject::invokeMethod(app.window, "findSymbol"));
+    letPopupsFinish();
+    INFO("the keyboard is with " << holderIn(app.window));
+    CHECK_FALSE(shown(card));
+    CHECK(field->hasActiveFocus());
+
+    // Opened from that field, the card gives it to the score, whose caret it is about.
+    REQUIRE(QMetaObject::invokeMethod(app.view, "openMeasurePopupAtCaret"));
+    REQUIRE(settle([&] { return hasKeyboard(card); }));
+    type(app.window, Qt::Key_Escape);
+    CHECK(settle([&] { return app.view->hasActiveFocus(); }));
+}
+
+TEST_CASE("Keyboard: a panel's own window takes it from what is hidden", "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import Ghostnote.App
+        PanelWindow {
+            panel: "song"
+            TextInput { objectName: "field"; y: 60; width: 200; height: 30 }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    auto* field = window->findChild<QQuickItem*>(QStringLiteral("field"));
+    const auto* slot = window->findChild<QQuickItem*>(QStringLiteral("panelWindowSlot"));
+    REQUIRE(field != nullptr);
+    REQUIRE(slot != nullptr);
+    field->forceActiveFocus();
+    letPopupsFinish();
+    REQUIRE(field->hasActiveFocus());
+
+    field->setVisible(false);
+    CHECK(settle([&] { return slot->hasActiveFocus(); }));
+    CHECK_FALSE(window->property("popupHasKeyboard").toBool());
 }

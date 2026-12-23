@@ -276,8 +276,6 @@ Item {
                                     }
                                 }
                                 PlainLabel {
-                                    id: levelWhyLabel
-
                                     objectName: "rigLevelWhy"
                                     visible: text.length > 0
                                     width: parent.width
@@ -287,13 +285,6 @@ Item {
                                     text: root.editor.costs.levelWhy
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.dangerInk
-
-                                    HoverHandler {
-                                        id: levelWhyHover
-                                    }
-                                    ToolTip.visible: levelWhyHover.hovered && levelWhyLabel.truncated
-                                    ToolTip.delay: Theme.tipDelay
-                                    ToolTip.text: levelWhyLabel.text
                                 }
                                 PlainLabel {
                                     objectName: "rigCostText"

@@ -95,7 +95,7 @@ AppDialog {
         loudness: -14.0
     }
 
-    component ChoiceLabel: Label {
+    component ChoiceLabel: PlainLabel {
         Layout.fillWidth: true
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -252,7 +252,7 @@ AppDialog {
                             color: Theme.accent
                         }
                     }
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: {
                             const format = root.formats[audioPreview.formatIndex].name;

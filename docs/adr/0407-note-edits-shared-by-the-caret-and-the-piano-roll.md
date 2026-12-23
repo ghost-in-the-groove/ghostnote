@@ -40,11 +40,29 @@ chain", once for both:
    it. The caret moves one string ("Change string"), the roll any number
    ("Move note to another string").
 3. **Front ends.** The caret resolves its beat and string to the notes its
-   edits reach (`isEffectTarget()`); the roll checks its address and names
+   edits reach (`caretReaches()`); the roll checks its address and names
    one note. Neither walks a chain or builds the commands any more.
 4. **Readings.** `struckDynamic()`, `dynamicInForce()`, `floorDiv()`,
-   `writtenInterval()`, `inverse()`, `restEffects()` and `noteOnString()` are
-   stated once here.
+   `writtenInterval()`, `inverse()` and `noteOnString()` are stated once here.
+5. **The members of a beat.** (Added 2026-12-23.) What a rest keeps, what a
+   tied part keeps, what a beat gives a chord it joins and what is drawn or
+   heard were five lists written by hand, and each mark added missed some. The
+   private `beat_parts.hpp` lists every member of `Beat`, `BeatEffects` and
+   `NoteEffects` once, with its class; a member without one does not compile.
+   A class says three things:
+   - whether the mark is of its **place** and stays when the notes go
+     (hairpin, fermata, slur, octave line, pedal, wah, pizzicato, chord symbol,
+     text, lyrics, room), or of the **notes** (all others);
+   - on which **parts** of a beat cut in tied parts it is. The first has what
+     is struck: attacks, bends, the whammy bar and fades, whose one curve or
+     sign is over the whole held note. The last has what ends: a slide out, a
+     breath, a fermata. Every part has what lasts: vibrato of the hand or the
+     bar, palm mute, let ring, tremolo, the dynamic, a hairpin, the pedal (a
+     change goes on as a pedal held);
+   - whether it is **drawn** and **heard**, for what an edit asks to be redone.
+
+   The operations (`partOf()`, `cutBeat()`, `makeRest()`, `take()`, `join()`,
+   `drawnTheSame()`, `heardTheSame()`) read the classes only.
 
 Which notes a selection or the caret reaches stays with the front ends; the
 drum staff question (clef only in the caret, clef or instrument in the roll)

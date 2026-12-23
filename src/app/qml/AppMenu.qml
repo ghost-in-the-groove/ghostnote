@@ -114,13 +114,6 @@ Menu {
     // keyboard from that one to the score.
     exit: null
 
-    // Opened by its Alt key from a panel's own window, it brings the keyboard
-    // to its window.
-    onOpened: {
-        if (!activeFocus && Application.state === Qt.ApplicationActive)
-            parent?.Window.window?.requestActivate();
-    }
-
     background: Rectangle {
         implicitWidth: 180
         radius: Theme.radiusCard

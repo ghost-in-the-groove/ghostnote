@@ -684,7 +684,7 @@ count, and a step's verb shows its section (`edit --help tempo-from`). With
 
 `app-commands` lists every command of the app (ADR-0233): the menus' ids,
 the menu items without one (`menu: Sound > Saved loops > a loop`) and the
-command palette's own (`effect.*` for a family), each with the steps that do
+command palette's own (`symbol.slide.*` for a family), each with the steps that do
 it (`edit.pasteAsNew  paste <m> [track <t>] insert`) or the reason it needs
 the window (`playing`, `view`, `files`, `settings`, `help`), and the
 `ghostnote-cli` command that does the same outside the window, if any. With

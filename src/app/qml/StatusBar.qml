@@ -211,13 +211,6 @@ Rectangle {
                                           Math.max(Theme.scaled(120),
                                                    Math.min(root.width * 0.5,
                                                             root.width / 2 - lowerPanelChevron.width / 2 - 20)))
-            ToolTip.visible: caretHover.hovered && truncated
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: text
-
-            HoverHandler {
-                id: caretHover
-            }
         }
         // Typing inserts beats instead of changing them.
         Label {
@@ -317,13 +310,6 @@ Rectangle {
                     objectName: "audioExportLabel"
                     width: Math.min(implicitWidth, root.width * 0.22)
                     elide: Text.ElideMiddle
-                    ToolTip.visible: exportHover.hovered && truncated
-                    ToolTip.delay: Theme.tipDelay
-                    ToolTip.text: text
-
-                    HoverHandler {
-                        id: exportHover
-                    }
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Exporting %1 · %2 %").arg(root.document.audioExportName)
                                                        .arg(Math.floor(root.document.audioExportProgress * 100))

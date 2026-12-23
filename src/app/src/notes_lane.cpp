@@ -280,11 +280,27 @@ bool clipPitchLine(std::span<const core::PitchPoint> line, double from, double t
     return true;
 }
 
-bool hasPitchMovement(const core::NoteEffects& effects,
-                      const core::BeatEffects& beatEffects) noexcept {
+// The slide at the end of the note `played`, written `struck`: the last note
+// tied on to it has it (core::endMarksOf()).
+core::SlideOut slideOutOf(const core::Song& song, std::span<const audio::PlayedMeasure> measures,
+                          const audio::PlayedNote& played, const core::Note& struck) {
+    if (played.grace != 0 || played.pass >= measures.size()) {
+        return struck.effects.slideOut;
+    }
+    return core::endMarksOf(song, {.track = played.track,
+                                   .staff = played.staff,
+                                   .voice = played.voice,
+                                   .beat = played.beat,
+                                   .note = played.note,
+                                   .measure = measures[played.pass].measure})
+        .slideOut;
+}
+
+bool hasPitchMovement(const core::NoteEffects& effects, const core::BeatEffects& beatEffects,
+                      core::SlideOut slideOut) noexcept {
     return !effects.bend.isEmpty() || !beatEffects.whammyBar.isEmpty() ||
            effects.vibrato != core::Vibrato::None || effects.slideIn != core::SlideIn::None ||
-           effects.slideOut != core::SlideOut::None;
+           slideOut != core::SlideOut::None;
 }
 
 bool hitsBar(const NoteBar& bar, double x, int targetRow) noexcept {
@@ -1230,15 +1246,18 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
             }
         }
 
+        const core::SlideOut slide = caretPercussion || written.note == nullptr
+                                         ? core::SlideOut::None
+                                         : slideOutOf(song, measures, note, *written.note);
         if (!caretPercussion && written.note != nullptr &&
-            hasPitchMovement(written.note->effects, *written.beatEffects)) {
+            hasPitchMovement(written.note->effects, *written.beatEffects, slide)) {
             const core::NoteEffects& effects = written.note->effects;
             int nextKey = -1;
-            if (note.string > 0 && (effects.slideOut == core::SlideOut::Shift ||
-                                    effects.slideOut == core::SlideOut::Legato)) {
+            if (note.string > 0 &&
+                (slide == core::SlideOut::Shift || slide == core::SlideOut::Legato)) {
                 nextKey = findNextKeyOnString(notes, strokeRun.second, note);
             }
-            const double slideOut = core::slideOutCents(effects.slideOut, note.key, nextKey);
+            const double slideOut = core::slideOutCents(slide, note.key, nextKey);
             const double spanStart = notes[strokeRun.first].start;
             const double lastEnd = notes[strokeRun.second].end;
             const double spanEnd =

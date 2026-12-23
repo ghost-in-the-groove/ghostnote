@@ -11,6 +11,7 @@
 #include "notes_in_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -38,6 +39,7 @@ namespace {
 using ghostnote::app::NoteSymbols;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::WindowState;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::app::testing::ViewWithSettings;
@@ -107,7 +109,10 @@ TEST_CASE("Symbol menu: what it says of the note and changes on it", "[app][symb
     symbols.remove();
 
     song.editor.setVibrato(1);
-    song.editor.setBend(static_cast<int>(BendForm::BendRelease), 200);
+    putSymbol(song.score, "bend", "release", 200);
+    const auto bend = [&song] {
+        return ghostnote::core::bendAtCaret(*song.score.editedSong(), song.score.caret());
+    };
     CHECK(symbols.symbols() == QStringList{QStringLiteral("vibrato"), QStringLiteral("bend")});
     CHECK(symbols.symbol() == QStringLiteral("vibrato"));
     CHECK(symbols.title() == QStringLiteral("Vibrato"));
@@ -125,13 +130,13 @@ TEST_CASE("Symbol menu: what it says of the note and changes on it", "[app][symb
     CHECK(choice(symbols, 0, 3).value(QStringLiteral("name")).toString() == QStringLiteral("1"));
     CHECK(isOn(symbols, 0, 3));
     symbols.choose(0, 0);
-    CHECK(song.editor.caretBendCents() == 50);
-    CHECK(song.editor.caretBendForm() == static_cast<int>(BendForm::BendRelease));
+    CHECK(bend().maxCents() == 50);
+    CHECK(ghostnote::core::bendForm(bend()) == BendForm::BendRelease);
     symbols.remove();
-    CHECK(song.editor.caretBendForm() == 0);
+    CHECK(bend().isEmpty());
     CHECK(symbols.symbol() == QStringLiteral("vibrato")); // the one left
     song.score.undo();
-    CHECK(song.editor.caretBendCents() == 50);
+    CHECK(bend().maxCents() == 50);
     CHECK(symbols.symbol() == QStringLiteral("bend"));
 
     // More than one accent may be on; one that is on goes off.
@@ -193,7 +198,7 @@ TEST_CASE("Symbol menu: a click on a mark finds the note it is written for", "[a
     SongToEdit song("new");
     writeNotes(song.score);
     song.score.caretToNote(0, 0, 0, 0, 2, 3);
-    song.editor.setBend(static_cast<int>(BendForm::Bend), 200);
+    putSymbol(song.score, "bend", "bend", 200);
     song.score.caretToNote(0, 0, 0, 0, 0, 3);
     REQUIRE(song.laidOut());
 

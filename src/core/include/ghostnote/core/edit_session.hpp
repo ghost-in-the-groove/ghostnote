@@ -7,6 +7,7 @@
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/duration.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
@@ -126,6 +127,12 @@ public:
     /// The notes selected, in the order of the song, each once; none while
     /// measures are.
     [[nodiscard]] const std::vector<RollNoteRef>& notes() const noexcept;
+
+    /// Where an effect that goes on `scope` goes: the notes() or their beats,
+    /// or the caret with none selected (effectPlaces()).
+    [[nodiscard]] std::vector<Caret> places(const Song& song, EffectScope scope) const {
+        return effectPlaces(song, caret_, notes(), scope);
+    }
 
     /// The one of notes() chosen last, which the keys go on from, and the one
     /// Shift selects from.

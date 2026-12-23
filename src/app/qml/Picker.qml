@@ -67,8 +67,12 @@ ComboBox {
         return index >= 0 && index < icons.length ? icons[index] : "";
     }
 
-    /// Too narrow for a name: the icon and the arrow, closer together.
-    readonly property bool compact: width < 64
+    /// The chosen one's name does not fit and says itself in a tip: a picker's
+    /// own tip gives way to it.
+    property bool nameCut: false
+    /// Too narrow for a name: the icon and the arrow, closer together. Only
+    /// where its width is not its own to choose.
+    property bool compact: width < 64
 
     implicitWidth: 160
     implicitHeight: Theme.control
@@ -146,6 +150,7 @@ ComboBox {
             color: Theme.ink
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
+            onTruncatedChanged: root.nameCut = truncated
         }
     }
 

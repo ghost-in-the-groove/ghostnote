@@ -1084,6 +1084,31 @@ TEST_CASE("Sequence: slides glide into, between and off notes", "[audio][sequenc
                              pitch(2.3, 57, 400, 0.2), joined(2.5, 57, 400), off(3.0, 57)});
 }
 
+TEST_CASE("Sequence: a tied note ends as its last part says", "[audio][sequence][pitch]") {
+    // The slide and the breath are written where the note ends; on the note
+    // struck they are played the same.
+    const auto played = [](std::size_t marked) {
+        Song song = guitarSong(2);
+        Note struck = fretted(song, 3, 2);
+        Note tied = struck;
+        tied.effects.tiedFromPrevious = true;
+        voice(song, 0) = {beat(NoteValue::Half), beat(NoteValue::Half, {struck})};
+        voice(song, 1) = {beat(NoteValue::Half, {tied}),
+                          beat(NoteValue::Half, {fretted(song, 3, 6)})};
+        if (marked < 2) {
+            Beat& end = marked == 0 ? voice(song, 0)[1] : voice(song, 1)[0];
+            end.notes[0].effects.slideOut = SlideOut::Shift;
+            end.effects.breath = ghostnote::core::Breath::Comma;
+        }
+        return eventsOf(Sequence(song));
+    };
+    // Struck at 1 s and held 2 s less a sixteenth, sliding over the last 0.2 s.
+    CHECK(played(1) == std::vector<Event>{on(1.0, 57), pitch(2.675, 57, 400, 0.2), off(2.875, 57),
+                                          on(3.0, 61), off(4.0, 61)});
+    CHECK(played(0) == played(1));
+    CHECK(played(2) == std::vector<Event>{on(1.0, 57), off(3.0, 57), on(3.0, 61), off(4.0, 61)});
+}
+
 TEST_CASE("Sequence: vibrato swings the pitch either side of the note",
           "[audio][sequence][pitch]") {
     Song song = guitarSong(1);

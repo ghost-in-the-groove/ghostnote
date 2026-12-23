@@ -20,6 +20,7 @@
 #include "page_bands.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QList>
@@ -52,6 +53,7 @@ namespace {
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::kSongsToEdit;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::Beat;
 using ghostnote::core::Caret;
@@ -1714,7 +1716,6 @@ TEST_CASE("editing: per-note velocity set, multi-note shift, custom check, and r
 
     Editing editing;
     ScoreDocument& score = editing.score;
-    CaretEditor& editor = editing.editor;
 
     int customVelocitySignals = 0;
     QObject::connect(&score, &ScoreDocument::customVelocityChanged,
@@ -1806,7 +1807,7 @@ TEST_CASE("editing: per-note velocity set, multi-note shift, custom check, and r
     score.setRollNoteVelocity(0, 0, 1, 0, 0, 0, 105);
     REQUIRE(editing.beats(0)[0].notes[0].position.has_value());
     score.caretToNote(0, 0, 0, 0, 0, editing.beats(0)[0].notes[0].position->string);
-    editor.toggleGraceNote();
+    putSymbol(score, "grace", "before");
     REQUIRE(!editing.beats(0)[0].graces.empty());
     // Give the grace note a custom velocity directly via Song batch, while measure 1 keeps custom
     // beat note velocity 105.
@@ -2000,8 +2001,6 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
 
     Editing editing;
     ScoreDocument& score = editing.score;
-    ghostnote::app::CaretEditor editor;
-    editor.setDocument(&score);
 
     int customTimingSignals = 0;
     QObject::connect(&score, &ScoreDocument::customTimingChanged, [&] { ++customTimingSignals; });
@@ -2102,7 +2101,7 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
     score.setRollNoteTiming(0, 0, 1, 0, 0, 0, 120, 400);
     REQUIRE(editing.beats(0)[1].notes[0].position.has_value());
     score.caretToNote(0, 0, 0, 0, 1, editing.beats(0)[1].notes[0].position->string);
-    editor.toggleGraceNote();
+    putSymbol(score, "grace", "before");
     REQUIRE(!editing.beats(0)[1].graces.empty());
     {
         ghostnote::core::Song working = *score.song();

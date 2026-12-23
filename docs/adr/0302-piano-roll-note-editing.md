@@ -69,6 +69,19 @@ shortcuts.
      (`toggleEffect()`, `setBend()`, and setters routed through
      `changeNoteEffects()`) to act on the notes selected when there are some,
      deduplicating unfretted chord beats so chord toggles never flip twice.
+     (Amended 2026-12-23: only the effects of a note followed the notes
+     selected, each note flipping its own way, and only from some of the
+     surfaces. Where an edit goes is core's answer now (`edit_places.hpp`), the
+     same from a key, the symbols panel, the command palette and a menu. An
+     effect of a note goes on each note, and one of a beat on each beat with a
+     selected note, once. A line over beats, such as a crescendo, an octave line
+     or the pedal, also covers the rests between two of them, and a slur ends on
+     the last. The group is turned on or off as a whole: off when every place
+     has the effect, on wherever it is missing otherwise, as one undo step. A
+     place that refuses is left out, and is told only when nothing changes. What
+     is written at one place, a chord symbol, a text, a lyric, a clef or a tempo,
+     stays at the caret. `+` and `-` in the score resize each selected note from
+     its own length, as in the roll.)
 3. **Toolless gestures, context menu, and shortcuts (`src/app/src/notes_lane_item.{hpp,cpp}`, `src/app/qml/LowerPanel.qml`, `src/app/qml/Main.qml`, `src/app/src/keyboard_guide.cpp`)**:
    - `NotesLaneView` accepts left and right mouse buttons and updates cursor
      shapes across empty cells, primary bodies (`OpenHandCursor` /

@@ -48,7 +48,7 @@ ColumnLayout {
         Layout.rightMargin: 36
         Repeater {
             model: [qsTr("Measure"), qsTr("Beat unit"), qsTr("BPM"), qsTr("Transition")]
-            Label {
+            PlainLabel {
                 required property string modelData
                 Layout.fillWidth: true
                 Layout.preferredWidth: 100

@@ -452,15 +452,6 @@ TEST_CASE("Section marks: a name that would run past the end of the system ends 
     const Box coda = sectionBox(fitting, 2);
     CHECK(coda.left >= measureBox(fitting, 2).x - kEpsilon);
     CHECK(coda.right < fitting.width);
-
-    // One wider than the whole system starts with it.
-    Song narrow = quarters(1);
-    narrow.measureHeader(0).section =
-        "A section whose name is far too long for a system of one measure of four quarter notes";
-    const DisplayList wide = layout(narrow);
-    REQUIRE(sectionBox(wide, 0).right > wide.width);
-    CHECK(sectionBox(wide, 0).left >= -0.2);
-    CHECK(sectionBox(wide, 0).left < 0.2);
 }
 
 TEST_CASE("notation.navigation: the two signs of a double segno are at one height wherever it is",

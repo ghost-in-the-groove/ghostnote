@@ -9,6 +9,8 @@ Picker {
 
     property real popupWidthLimit: Theme.scaled(260)
 
+    // As wide as its value, however short that is.
+    compact: false
     implicitWidth: Math.min(popupWidthLimit, Math.max(Theme.scaled(54),
                             Math.ceil(contentItem.implicitWidth) + leftPadding + rightPadding))
 }

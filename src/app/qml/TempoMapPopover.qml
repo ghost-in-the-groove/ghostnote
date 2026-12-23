@@ -156,7 +156,7 @@ Sheet {
         Accessible.name: heading + " " + bpm + " BPM"
         contentItem: Column {
             spacing: 1
-            Label {
+            PlainLabel {
                 width: parent.width
                 text: reading.heading
                 elide: Text.ElideRight
@@ -257,7 +257,7 @@ Sheet {
                 spacing: 6
                 RowLayout {
                     Layout.fillWidth: true
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: qsTr("Written tempo map")
                         font.pixelSize: Theme.fontTitle + 2
@@ -325,7 +325,7 @@ Sheet {
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: Theme.scaled(250)
                             Layout.fillWidth: true
-                            Label {
+                            PlainLabel {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 font.pixelSize: Theme.fontSmall

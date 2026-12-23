@@ -1987,8 +1987,10 @@ TEST_CASE("MusicXML export: per-note velocity writes dynamics only when custom a
             NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(v)});
     }
 
+    // The file has no velocity relative to the dynamic: it is written as fixed.
     const ExportResult exported = exportMusicXml(song);
-    CHECK(exported.warnings.empty());
+    REQUIRE(exported.warnings.size() == 1);
+    CHECK(exported.warnings.front().find("relative to the dynamics") != std::string::npos);
     CHECK(exported.data.find("<note dynamics=") != std::string::npos);
 
     const ImportResult back = reimport(exported);

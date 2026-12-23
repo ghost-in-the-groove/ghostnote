@@ -216,7 +216,7 @@ public:
     [[nodiscard]] core::Entry remove(Symbol symbol) const;
 
 private:
-    // A note near the caret's: on its string, or the lowest elsewhere.
+    // A note near the caret's: the one the caret would be on there.
     struct Near {
         core::Caret caret;
         const core::Note* note = nullptr;

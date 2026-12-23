@@ -71,11 +71,6 @@ namespace detail {
     return Interval{.steps = -interval.steps, .semitones = -interval.semitones};
 }
 
-/// What a rest keeps of `effects`: a hairpin, a fermata, a slur, an octave
-/// line and the pedal going on over it (ADR-0078, ADR-0085, ADR-0086,
-/// ADR-0089, ADR-0092).
-[[nodiscard]] BeatEffects restEffects(const BeatEffects& effects);
-
 /// No change, the caret at `caret`.
 [[nodiscard]] inline Entry unchanged(const Caret& caret) {
     return Entry{.command = nullptr, .caret = caret};

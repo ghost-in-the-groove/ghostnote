@@ -47,6 +47,7 @@ Rectangle {
                 spacing: 6
                 PlainLabel {
                     id: choiceText
+                    tells: false
                     width: Math.max(0, choice.width - 30)
                     height: parent.height
                     text: root.editor.rigName

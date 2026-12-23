@@ -542,6 +542,7 @@ Item {
 
                         PlainLabel {
                             objectName: "trackNameLabel"
+                            tells: false
                             width: parent.width
                             text: row.label
                             font.pixelSize: root.rowHeight < 36 ? Theme.fontSmall : Theme.fontBody

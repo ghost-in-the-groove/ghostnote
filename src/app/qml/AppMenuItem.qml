@@ -100,6 +100,7 @@ MenuItem {
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, parent.width)
+                tells: root.enabled || root.disabledReason.length === 0
                 text: root.text
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontBody

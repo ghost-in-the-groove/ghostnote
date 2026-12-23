@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
+#include "caret_editor.hpp"
 #include "score_note_tools.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -121,6 +125,8 @@ TEST_CASE("app.alt dragging empty space inserts a copy before the destination") 
 TEST_CASE("app.score properties change just the picked chord note") {
     using namespace ghostnote;
     app::ScoreDocument doc;
+    app::CaretEditor editor;
+    editor.setDocument(&doc);
     doc.newSong(QStringLiteral("electric-guitar"));
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
@@ -131,13 +137,13 @@ TEST_CASE("app.score properties change just the picked chord note") {
     const auto before = chord();
     REQUIRE(before.size() == 2);
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    doc.editPickedNote(QStringLiteral("staccato"));
+    editor.toggleEffect(static_cast<int>(core::NoteEffect::Staccato));
     CHECK(chord()[0].effects.staccato);
     CHECK(chord()[1] == before[1]);
     doc.undo();
     CHECK(chord() == before);
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    doc.editPickedNote(QStringLiteral("dynamic"), 6);
+    editor.setNoteDynamic(static_cast<int>(core::Dynamic::FF));
     CHECK(chord()[0].effects.dynamic == core::Dynamic::FF);
     CHECK(chord()[1] == before[1]);
 }
@@ -219,6 +225,31 @@ TEST_CASE("app.score horizontal drag may land on the beats the note leaves") {
     CHECK(beats()[0].notes.front().pitch.midiNumber() == 64);
 }
 
+TEST_CASE("app.a drum dragged up a line goes to the lane over that of its stroke") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("drum-kit"));
+    waitForPage(doc);
+    // A half-open hat: written with the closed one, it sounds the open one's key.
+    doc.moveCaret(app::ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(2);
+    waitForPage(doc);
+    const auto hit = [&] {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats.front().notes.at(0);
+    };
+    REQUIRE(core::drumLane(hit()) == 2);
+    REQUIRE(core::drumLaneOf(hit().pitch.midiNumber()) != 2);
+    const auto notes = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE_FALSE(notes.empty());
+    const QPointF from(notes.front().centre.x, notes.front().centre.y);
+    const QPointF up = from - QPointF(0, notes.front().space);
+    CHECK(tools.drag(&doc, 0, from, up, true, false).value(QStringLiteral("key")).toInt() ==
+          core::drumLaneKeyAt(1));
+    tools.drag(&doc, 0, from, up, true, true);
+    CHECK(core::drumLane(hit()) == 1);
+}
+
 TEST_CASE("app.dragging a note of the selection takes all of it, as the preview says") {
     using namespace ghostnote;
     app::ScoreDocument doc;
@@ -272,8 +303,10 @@ TEST_CASE("app.score copying a range inserts all its measures in one step") {
     doc.setMeasureCount(4);
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
+    app::CaretEditor editor;
+    editor.setDocument(&doc);
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    doc.editPickedNote(QStringLiteral("accent"));
+    editor.toggleEffect(static_cast<int>(core::NoteEffect::Accent));
     waitForPage(doc);
     const auto& song = *doc.editedSong();
     const auto before = song.track(0).staff(0).measure(0);

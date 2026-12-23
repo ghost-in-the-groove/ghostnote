@@ -275,13 +275,6 @@ Item {
             text: root.editor.costs.levelWhy
             font.pixelSize: Theme.fontCaption
             color: Theme.dangerInk
-
-            HoverHandler {
-                id: boardWhyHover
-            }
-            ToolTip.visible: boardWhyHover.hovered && boardWhyLabel.truncated
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: boardWhyLabel.text
         }
     }
 

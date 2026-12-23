@@ -1,0 +1,32 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="50" height="36" viewBox="-60 -18 50 36">
+  <defs>
+    <linearGradient id="shaft" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#4d4e5e"/>
+      <stop offset=".29" stop-color="#bcbbca"/>
+      <stop offset=".5" stop-color="#777887"/>
+      <stop offset=".82" stop-color="#414150"/>
+      <stop offset="1" stop-color="#92909e"/>
+    </linearGradient>
+    <linearGradient id="keyMetal" x1=".14" y1="0" x2=".85" y2="1">
+      <stop stop-color="#a4a4b2"/>
+      <stop offset=".16" stop-color="#717281"/>
+      <stop offset=".48" stop-color="#484959"/>
+      <stop offset=".85" stop-color="#333443"/>
+      <stop offset="1" stop-color="#727381"/>
+    </linearGradient>
+    <linearGradient id="edging" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#aaa8b6"/>
+      <stop offset=".34" stop-color="#666573"/>
+      <stop offset=".47" stop-color="#a1a0b0"/>
+      <stop offset=".75" stop-color="#474755"/>
+      <stop offset="1" stop-color="#777887"/>
+    </linearGradient>
+  </defs>
+  <path d="M-39-5H-11V5H-39Z" fill="url(#shaft)" stroke="#101016" stroke-width="1"/>
+  <rect x="-32" y="-8" width="6" height="16" rx="1" fill="url(#shaft)" stroke="#1b1b26"/>
+  <path d="M-37-9C-42-10-47-17-52-16Q-58-15-58 0T-52 16C-47 17-42 10-37 9Z" fill="url(#keyMetal)" stroke="url(#edging)" stroke-width="1.25"/>
+  <path d="M-55-11Q-54-16-50-14L-40-9" fill="none" stroke="#ffffff" opacity=".34"/>
+  <path d="M-53 14Q-51 15-48 13L-40 9" fill="none" stroke="#171725"/>
+  <rect x="-39" y="-10" width="4" height="20" rx="2" fill="url(#shaft)" stroke="#282938"/>
+</svg>

@@ -10,6 +10,24 @@ Item {
 
     implicitHeight: Theme.scaled(34)
 
+    // Keep the requested frequency while the output opens and A4 or the
+    // selected string may change. Ordinary song playback never starts this.
+    property real requestedHz: 0
+    readonly property real toneHz: requestedHz > 0 && playback && playback.playing ? requestedHz : 0
+    Connections {
+        target: root.playback
+        function onPlayingChanged() {
+            if (!root.playback.playing) root.requestedHz = 0;
+            else if (root.requestedHz > 0) toneEnd.restart();
+        }
+    }
+    Timer {
+        id: toneEnd
+        interval: 1500
+        onTriggered: root.requestedHz = 0
+    }
+    onVisibleChanged: if (!visible) requestedHz = 0
+
     component Chip: AbstractButton {
         id: chip
         height: root.height
@@ -32,13 +50,17 @@ Item {
         width: height
         text: qsTr("Play reference tone (%1 Hz)").arg(Number(root.tuner.targetHz).toLocaleString(Qt.locale(), "f", 1))
         enabled: !!root.playback
-        checked: !!root.playback && root.playback.playing
+        checked: root.toneHz > 0
         contentItem: Icon {
             path: Icons.referenceNote
             color: Theme.accentInk
         }
         padding: Theme.scaled(6)
-        onClicked: root.playback.playTestTone(root.tuner.targetHz, 1.5)
+        onClicked: {
+            root.requestedHz = root.tuner.targetHz;
+            root.playback.playTestTone(root.requestedHz, toneEnd.interval / 1000);
+            toneEnd.restart();
+        }
     }
 
     Chip {

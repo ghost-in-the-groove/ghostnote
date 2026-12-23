@@ -43,7 +43,7 @@ Item {
             id: number
             anchors.bottom: parent.bottom
             text: root.octave
-            font.pixelSize: Math.max(1, root.size * 0.45)
+            font.pixelSize: Math.max(1, root.size * (root.peg ? 0.53 : 0.45))
             font.weight: Font.Medium
             color: root.peg ? root.ink : Theme.inkSoft
         }

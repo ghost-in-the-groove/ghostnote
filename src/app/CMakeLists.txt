@@ -366,6 +366,11 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TempoPlot.qml
     qml/TempoPointList.qml
   RESOURCES
+    tuner/classic.svg
+    tuner/inline.svg
+    tuner/nut.svg
+    tuner/peg.svg
+    tuner/post.svg
     rig/american-dial.png
     rig/american-off.png
     rig/american-on.png

@@ -166,6 +166,7 @@ Rectangle {
             readonly property string place: symbols.place
             onPlaceChanged: shown = null
             property Item restingOn: null
+            /// Its name, and its key when there is one (KeyMap.tip()).
             property string restingText
             property var resting: ({})
 
@@ -203,11 +204,16 @@ Rectangle {
                 onTriggered: {
                     const at = body.resting;
                     if (!at.symbol) {
+                        body.restingText = at.text ?? "";
+                        body.restingOn = at.over ?? null;
                         symbols.endTryOut();
                         return;
                     }
                     body.show(at.symbol, at.form, at.amount);
-                    body.restingText = at.text;
+                    // A card has its name and a key of one letter, no longer one.
+                    const key = body.keyOf(at.symbol, at.form, at.amount);
+                    const name = at.text || (key.length > 1 ? at.symbol.formName(at.form) : "");
+                    body.restingText = name && KeyMap.tip(name, key);
                     body.restingOn = at.over;
                     symbols.tryOut(at.symbol.id, at.form, at.amount);
                 }
@@ -270,8 +276,13 @@ Rectangle {
                 field.forceActiveFocus(Qt.ShortcutFocusReason);
                 field.selectAll();
             }
-            function keyOf(symbol: PanelSymbolState): string {
-                return symbol && symbol.effect >= 0 ? root.editor.effectKey(symbol.effect) : "";
+            /// The key that puts `symbol` on in `form` or does what it does, ""
+            /// for none: only the usual form has one, without an amount.
+            function keyOf(symbol: PanelSymbolState, form: string, amount: int): string {
+                if (!symbol || form !== symbol.usualForm || amount > 0)
+                    return "";
+                return symbol.effect >= 0 ? root.editor.effectKey(symbol.effect)
+                                          : KeyMap.labels[symbol.command] ?? "";
             }
 
             // Where the keyboard was before the field took it: Escape gives it
@@ -735,7 +746,7 @@ Rectangle {
 
                                     width: browse.width
                                     panel: symbols
-                                    editor: root.editor
+                                    keyOf: body.keyOf
                                     group: modelData
                                     headingHeight: flick.headingHeight
                                     scrolled: flick.contentY - (parent?.y ?? 0)
@@ -800,29 +811,37 @@ Rectangle {
                 symbol: body.told
                 form: body.toldForm
                 amount: body.shown ? body.shownAmount : 0
-                key: body.keyOf(body.told)
+                key: body.keyOf(body.told, form, amount)
                 narrow: root.narrow
             }
 
-            // The name of a sign, where there is no room for it, once the
-            // pointer rests on it.
+            // The name of a sign and its key, where there is no room for them,
+            // once the pointer rests on it: under it, or beside the strip.
             Rectangle {
                 id: tip
 
-                readonly property Item over: (body.all && !body.looking) || root.strip ? body.restingOn : null
+                readonly property Item over: body.restingText.length > 0 && (!body.looking || root.strip)
+                                             ? body.restingOn : null
                 readonly property string why: over && body.resting.symbol
                                               ? symbols.refusal(body.resting.symbol.id, body.resting.form) : ""
-                readonly property point at: over ? over.mapToItem(body, 0, 0) : Qt.point(0, 0)
+                readonly property list<string> said: body.restingText.split("\u001f")
+                readonly property string key: said[1] ?? ""
+                // It goes with its symbol as the list scrolls, while that shows.
+                readonly property point at: over && flick.contentY > -1 ? over.mapToItem(parent, 0, 0) : Qt.point(0, 0)
+                readonly property bool inSight: !flick.visible
+                                                || (at.y < flick.y + flick.height
+                                                    && at.y + (over?.height ?? 0) > flick.y)
 
                 objectName: "symbolTip"
-                visible: over !== null && body.restingText.length > 0
+                visible: over !== null && inSight
                 parent: root.strip ? root.Overlay.overlay ?? body : body
                 z: 5
                 width: Math.min(words.implicitWidth, Theme.scaled(230)) + 16
                 height: words.implicitHeight + 6
-                x: over ? Math.max(6, Math.min(body.width - width - 6, at.x + (over.width - width) / 2)) : 0
-                y: over ? (at.y + over.height + 5 + height > body.height - 4 ? at.y - height - 5
-                                                                             : at.y + over.height + 5) : 0
+                x: !over ? 0 : root.strip ? at.x + over.width + 10
+                   : Math.max(6, Math.min(body.width - width - 6, at.x + (over.width - width) / 2))
+                y: !over ? 0 : root.strip ? at.y + (over.height - height) / 2
+                   : at.y + over.height + 5 + height > info.y - 4 ? at.y - height - 5 : at.y + over.height + 5
                 radius: Theme.radiusSmall
                 color: Theme.ink
                 Accessible.ignored: true
@@ -834,10 +853,18 @@ Rectangle {
                     y: 3
                     width: tip.width - 16
 
-                    PlainLabel {
-                        text: body.restingText
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.bar
+                    Row {
+                        spacing: 6
+
+                        PlainLabel {
+                            text: tip.said[0]
+                            font.pixelSize: Theme.fontBody
+                            color: Theme.bar
+                        }
+                        PaletteKey {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: tip.key
+                        }
                     }
                     PlainLabel {
                         width: Math.min(implicitWidth, Theme.scaled(230))

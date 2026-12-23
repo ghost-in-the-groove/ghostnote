@@ -10,7 +10,8 @@ Item {
     id: root
 
     required property SymbolPanel panel
-    required property CaretEditor editor
+    /// The key of a symbol in a form and an amount, "" for none.
+    required property var keyOf
     required property var group
     /// Its heading, which stays over the top of the list.
     required property real headingHeight
@@ -149,7 +150,7 @@ Item {
                                 required property PanelSymbolState modelData
 
                                 symbol: modelData
-                                key: symbol.effect >= 0 ? root.editor.effectKey(symbol.effect) : ""
+                                key: root.keyOf(symbol, symbol.usualForm, 0)
                                 row: root.rows
                                 unfolded: root.unfolded === symbol.id
                                 width: root.cardWidth

@@ -112,7 +112,8 @@ Item {
             anchors.bottom: root.row ? undefined : parent.bottom
             anchors.bottomMargin: 5
             anchors.verticalCenter: root.row ? parent.verticalCenter : undefined
-            text: root.key
+            // One of several keys is said where the pointer rests.
+            text: root.key.length === 1 ? root.key : ""
         }
 
         Rectangle {

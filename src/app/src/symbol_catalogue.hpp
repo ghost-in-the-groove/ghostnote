@@ -126,6 +126,7 @@ struct SymbolEntry {
     std::span<const int> amounts{};           ///< how far it goes, in cents, when it goes anywhere
     int amount = 0;                           ///< the amount offered first
     std::optional<core::NoteEffect> effect{}; ///< the one whose key puts it on
+    const char* command = "";                 ///< the window's that does the same (KeyMap)
 
     [[nodiscard]] std::optional<std::size_t> formNamed(std::string_view form) const noexcept;
 };

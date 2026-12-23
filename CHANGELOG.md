@@ -218,6 +218,8 @@ writes songs.
 - Find any symbol in the panel at the left (/) by its name, its sign or what it does. Each is drawn
   as the score writes it, says what it does, and says why it cannot go on a note or what it
   would replace.
+- Rest the pointer on a symbol of the panel to see its key: those of chords, text, lyrics,
+  measures and line breaks too, as you chose them.
 - See the symbols on cards, in a list or all at a glance, those of your instrument alone. Pin
   the ones you use, and close the panel down to a strip with them.
 - Draw a bend or a whammy bar dive as a curve over the note.

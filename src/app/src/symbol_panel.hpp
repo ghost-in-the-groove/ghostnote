@@ -45,6 +45,10 @@ class PanelSymbolState : public QObject {
     Q_PROPERTY(bool curve READ hasCurve CONSTANT)
     /// The effect whose key puts it on, as CaretEditor counts them, or -1.
     Q_PROPERTY(int effect READ effect CONSTANT)
+    /// The window's command that does the same, as KeyMap names it, or "".
+    Q_PROPERTY(QString command READ command CONSTANT)
+    /// The form its key puts on.
+    Q_PROPERTY(QString usualForm READ usualForm NOTIFY described)
     /// As the player of the track calls it.
     Q_PROPERTY(QString name READ name NOTIFY described)
     /// Its forms: `id`, `name`, `does` and `sign` (symbol_table.hpp).
@@ -78,6 +82,8 @@ public:
     [[nodiscard]] bool spreads() const;
     [[nodiscard]] bool hasCurve() const;
     [[nodiscard]] int effect() const;
+    [[nodiscard]] QString command() const { return QString::fromLatin1(entry_.command); }
+    [[nodiscard]] QString usualForm() const;
     [[nodiscard]] QString name() const { return symbolText(entry_.name); }
     [[nodiscard]] QVariantList forms() const { return forms_; }
     [[nodiscard]] QString form() const { return state_.form; }

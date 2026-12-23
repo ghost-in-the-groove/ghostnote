@@ -132,7 +132,8 @@ Rectangle {
         visible: root.symbol !== null
         spacing: 1
 
-        Row {
+        // The key and the star go under the name when a long key leaves it no room.
+        Flow {
             width: parent.width
             spacing: 5
 
@@ -140,7 +141,7 @@ Rectangle {
                 id: title
 
                 width: Math.min(implicitWidth, parent.width - star.width - 5
-                                - (cap.visible ? cap.width + 5 : 0))
+                                - (root.key.length === 1 ? cap.width + 5 : 0))
                 text: root.symbol ? root.symbol.formName(root.form)
                                     + (root.far > 0 ? " " + root.symbol.amountText(root.far) : "") : ""
                 font.pixelSize: Theme.scaled(14)
@@ -148,49 +149,53 @@ Rectangle {
                 wrapMode: Text.Wrap
                 color: Theme.ink
             }
-            PaletteKey {
-                id: cap
+            Row {
+                spacing: 5
 
-                anchors.verticalCenter: star.verticalCenter
-                text: root.key
-            }
-            AbstractButton {
-                id: star
+                PaletteKey {
+                    id: cap
 
-                objectName: "pinSymbol"
-                width: Theme.scaled(26)
-                height: Theme.scaled(22)
-                visible: root.symbol !== null && root.symbol.id !== "dynamic"
-                focusPolicy: Qt.TabFocus
-                hoverEnabled: true
-                Accessible.role: Accessible.CheckBox
-                Accessible.name: tip
-                Accessible.checked: root.pinned
-                readonly property string tip: root.pinned ? qsTranslate("EffectsPalette", "Unpin")
-                                                          : qsTranslate("EffectsPalette", "Pin to the top")
-                Keys.onReturnPressed: clicked()
-                Keys.onEnterPressed: clicked()
-                onClicked: root.panel.togglePinned(root.symbol.id)
-
-                HoverHandler { cursorShape: Qt.PointingHandCursor }
-
-                background: PaletteLit {
-                    hovered: star.hovered
-                    focused: star.visualFocus
+                    anchors.verticalCenter: star.verticalCenter
+                    text: root.key
                 }
-                contentItem: Item {
-                    Icon {
-                        anchors.centerIn: parent
-                        width: Theme.scaled(16)
-                        height: width
-                        path: Icons.star
-                        filled: root.pinned
-                        color: root.pinned ? Theme.accentInk : Theme.inkSoft
+                AbstractButton {
+                    id: star
+
+                    objectName: "pinSymbol"
+                    width: Theme.scaled(26)
+                    height: Theme.scaled(22)
+                    visible: root.symbol !== null && root.symbol.id !== "dynamic"
+                    focusPolicy: Qt.TabFocus
+                    hoverEnabled: true
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: tip
+                    Accessible.checked: root.pinned
+                    readonly property string tip: root.pinned ? qsTranslate("EffectsPalette", "Unpin")
+                                                              : qsTranslate("EffectsPalette", "Pin to the top")
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEnterPressed: clicked()
+                    onClicked: root.panel.togglePinned(root.symbol.id)
+
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                    background: PaletteLit {
+                        hovered: star.hovered
+                        focused: star.visualFocus
                     }
+                    contentItem: Item {
+                        Icon {
+                            anchors.centerIn: parent
+                            width: Theme.scaled(16)
+                            height: width
+                            path: Icons.star
+                            filled: root.pinned
+                            color: root.pinned ? Theme.accentInk : Theme.inkSoft
+                        }
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.delay: Theme.tipDelay
+                    ToolTip.text: tip
                 }
-                ToolTip.visible: hovered
-                ToolTip.delay: Theme.tipDelay
-                ToolTip.text: tip
             }
         }
         PlainLabel {

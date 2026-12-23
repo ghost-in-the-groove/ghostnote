@@ -6,6 +6,7 @@
 #include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/notation/symbol_note.hpp>
 
+#include "key_map.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_catalogue.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -96,6 +97,8 @@ TEST_CASE("symbol catalogue: each player is offered their own symbols, once each
             REQUIRE_FALSE(entry.forms.empty());
             CHECK(entry.usual < entry.forms.size());
             CHECK(symbolNamed(entry.id) == symbol);
+            const QString command = QString::fromLatin1(entry.command);
+            CHECK((command.isEmpty() || !KeyMap::defaultKeys(command).isEmpty()));
             std::set<std::string> ids;
             for (const SymbolForm& form : entry.forms) {
                 CHECK(ids.insert(form.id).second);

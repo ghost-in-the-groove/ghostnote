@@ -51,7 +51,7 @@ Column {
         }
         ToolTip.visible: hovered
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: tip
+        ToolTip.text: KeyMap.tip(tip, KeyNames.native(step > 0 ? "Alt+Up" : "Alt+Down"))
     }
 
     Item {

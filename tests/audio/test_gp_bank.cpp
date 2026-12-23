@@ -44,8 +44,9 @@ private:
     class Steady final : public audio::InstrumentSound {
     public:
         void noteOn(audio::NoteStrike /*note*/) noexcept override { ++held_; }
-        void noteOff(int /*key*/) noexcept override { held_ = std::max(held_ - 1, 0); }
-        void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
+        void noteOff(audio::NoteRef /*note*/) noexcept override { held_ = std::max(held_ - 1, 0); }
+        void glide(audio::NoteRef /*note*/, double /*cents*/,
+                   double /*seconds*/) noexcept override {}
         void releaseAll() noexcept override { held_ = 0; }
         void reset() noexcept override { held_ = 0; }
         void render(std::span<float> out) noexcept override {

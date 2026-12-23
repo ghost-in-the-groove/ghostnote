@@ -4,6 +4,7 @@
 // sound (ADR-0043), the notes a track holds (ADR-0222), and the mix.
 #pragma once
 
+#include <ghostnote/audio/note_table.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/fader_law.hpp>
@@ -12,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -315,7 +315,7 @@ void mixAlong(const LevelAt& levelAt, std::span<const float> track,
 class HeldNotes {
 public:
     /// Lets every note go: its sound was reset or released.
-    void clear() noexcept { held_.reset(); }
+    void clear() noexcept { held_.clear(); }
 
     /// The program in force from here on (ADR-0208).
     void setProgram(int program) noexcept {
@@ -328,28 +328,20 @@ public:
             setProgram(event.note.key);
             return;
         }
-        if (!core::isMidi(event.note.key)) {
+        if (event.kind == EventKind::NoteOn) {
+            held_.takeString(event.note, event.frame, [](NoteRef) {});
+            held_.add(event.note, event.frame, {.cents = 0, .program = program_});
             return;
         }
-        const auto key = static_cast<std::size_t>(event.note.key);
-        Note& note = notes_[key];
-        switch (event.kind) {
-        case EventKind::NoteOn:
-            held_.set(key);
-            note = {.strike = event.note, .cents = 0, .program = program_};
-            break;
-        case EventKind::NoteOff:
-            held_.reset(key);
-            break;
-        case EventKind::Legato:
-            note.strike.velocity = event.note.velocity;
-            note.cents = event.cents;
-            break;
-        case EventKind::Pitch:
-            note.cents = event.cents; // where it glides to: reached at once when struck
-            break;
-        case EventKind::Program:
-            break;
+        if (event.kind == EventKind::NoteOff) {
+            held_.drop(event.note);
+            return;
+        }
+        if (auto* const held = held_.find(event.note)) {
+            if (event.kind == EventKind::Legato) {
+                held->note.velocity = event.note.velocity;
+            }
+            held->value.cents = event.cents; // where it glides to: reached at once when struck
         }
     }
 
@@ -358,17 +350,13 @@ public:
     /// chooses the program in force.
     template <typename Sound>
     void strike(Sound& sound, bool programs) const noexcept {
-        for (std::size_t key = 0; key < kKeys; ++key) {
-            if (!held_.test(key)) {
-                continue;
-            }
-            const Note& note = notes_[key];
+        for (const auto& held : held_) {
             if (programs) {
-                sound.changeProgram(note.program);
+                sound.changeProgram(held.value.program);
             }
-            sound.noteOn(note.strike);
-            if (note.cents != 0) {
-                sound.glide(static_cast<int>(key), note.cents, 0.0);
+            sound.noteOn(held.note);
+            if (held.value.cents != 0) {
+                sound.glide(held.note, held.value.cents, 0.0);
             }
         }
         if (programs) {
@@ -377,16 +365,12 @@ public:
     }
 
 private:
-    static constexpr std::size_t kKeys = core::kMidiValues;
-
-    struct Note {
-        NoteStrike strike{};
+    struct Pitched {
         std::int16_t cents = 0;   ///< where its pitch was moved to, from its key
         std::uint8_t program = 0; ///< the program in force when it was struck
     };
 
-    std::bitset<kKeys> held_{};
-    std::array<Note, kKeys> notes_{};
+    NoteTable<Pitched> held_;
     std::uint8_t program_ = 0;
 };
 
@@ -427,13 +411,13 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
             synth.noteOn(event.note);
             break;
         case EventKind::NoteOff:
-            synth.noteOff(event.note.key);
+            synth.noteOff(event.note);
             break;
         case EventKind::Legato:
-            synth.legato(event.note.key, event.cents, event.note.velocity);
+            synth.legato(event.note, event.cents);
             break;
         case EventKind::Pitch:
-            synth.glide(event.note.key, event.cents, static_cast<double>(event.glide));
+            synth.glide(event.note, event.cents, static_cast<double>(event.glide));
             break;
         case EventKind::Program:
             synth.changeProgram(event.note.key);

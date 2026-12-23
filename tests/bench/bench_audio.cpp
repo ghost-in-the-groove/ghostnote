@@ -1794,9 +1794,9 @@ public:
         count_.peakVoices = std::max(count_.peakVoices, activeVoices());
         count_.peakHeld = std::max(count_.peakHeld, held_.count());
     }
-    void noteOff(int key) noexcept override {
-        WrappedSound::noteOff(key);
-        held_.reset(static_cast<std::size_t>(std::clamp(key, 0, 127)));
+    void noteOff(ghostnote::audio::NoteRef note) noexcept override {
+        WrappedSound::noteOff(note);
+        held_.reset(static_cast<std::size_t>(std::clamp(note.key, 0, 127)));
     }
     void releaseAll() noexcept override {
         WrappedSound::releaseAll();

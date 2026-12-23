@@ -314,6 +314,8 @@ writes songs.
   sound: `add-track midi-104` adds a sitar.
 - A harmonic written `hm=natural` or `hm=artificial`, without its fret, sounds as the
   harmonic step's instead of as a plain note.
+- `sequence --events` and `render-audio --events` say the string of each event of a track
+  that sounds one key on two strings at once.
 - `move-voice` onto a voice that has notes fails with `refused: voice-taken`, in `edit`,
   in the tool server and in the chat, instead of answering that all went well.
 - `render --issues` also finds rests, dots, signatures, repeats, endings, tempos,
@@ -648,6 +650,10 @@ writes songs.
 
 ### Playing
 
+- The same note on two strings of a guitar or a bass sounds on both: each is struck,
+  bent, joined and let go on its own, when one of them played for the two before.
+- A note held over the end of a loop no longer changes how a sampled instrument plays
+  the first notes of the next pass.
 - A lane of the lower panel shows at once what was automated in the console while it was
   hidden.
 - The console keeps its automation lane, side racks, hidden channels and channel order

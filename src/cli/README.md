@@ -1269,6 +1269,9 @@ and/or `"playedLength"`, and the text appends `(start +120)`, `(len 480)`, or
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on
 or pull-off), or the `cents` and `glide` seconds of a pitch change.
+In a track that sounds one key on two strings at once, where the key does not
+tell the two notes apart, each event also says its `string` (ADR-0486); so do
+those of `render-audio --events`.
 
 Run it with `python scripts/ghostnote.py cli -- <args>`. Conventions:
 

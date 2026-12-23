@@ -190,11 +190,17 @@ Five targets with different rules:
   sampler or a synthesizer starts from `InstrumentSound`, a sound heard through
   something from `WrappedSound`, and several sounds that share a track's notes
   from `SoundSet`, which is stereo when any of them is.
+  A strike keeps an identity from its attack to its release (`NoteStrike::id`,
+  ADR-0486), and what follows it names it by a `NoteRef`, so one key on two
+  strings is two notes. A bank makes each sound inside one of two adapters:
+  `soundByString()`, where striking a string ends what that string was playing,
+  or `soundByKey()`, for sounds that know a note by its key alone (SoundFonts,
+  pianos, percussion). Whoever holds notes holds them in a `NoteTable`.
   A track whose program changes during the song (ADR-0208) plays a set of
   the bank's sounds, one per program (`src/program_set.hpp`): playback turns
   the sequence's program points into `EventKind::Program` events, after the
   releases at their time and before the attacks, that choose the sound the
-  next notes are struck on (`TrackSound::changeProgram()`); a key's release
+  next notes are struck on (`TrackSound::changeProgram()`); a note's release
   goes to the sound that struck it, every sound renders, and a seek or a
   loop chooses the program in force where it lands. The player keeps the
   set while the programs stay the same;

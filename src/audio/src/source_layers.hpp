@@ -191,9 +191,10 @@ public:
     [[nodiscard]] bool fits(const TrackLayers& layers) const noexcept;
 
     void noteOn(NoteStrike note) noexcept override;
-    void noteOff(int key) noexcept override;
-    void glide(int key, double cents, double seconds) noexcept override;
-    void legato(int key, double cents, int velocity) noexcept override;
+    void noteOff(NoteRef note) noexcept override;
+    void takeString(NoteStrike next) noexcept override;
+    void glide(NoteRef note, double cents, double seconds) noexcept override;
+    void legato(NoteStrike note, double cents) noexcept override;
     void changeProgram(int program) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
@@ -235,7 +236,7 @@ private:
         double step = 0.0;
         std::int64_t left = 0;
     };
-    // The sequencer's glide of a key: from `from` to `to` cents over
+    // The sequencer's glide of a note: from `from` to `to` cents over
     // `length` frames from `start`.
     struct Bend {
         double from = 0.0;
@@ -252,15 +253,15 @@ private:
     // as the pedal stands at the end of the step (`atEnd`).
     [[nodiscard]] double rest(const Member& m, bool atEnd) const noexcept;
     [[nodiscard]] bool moving(const Member& m) const noexcept;
-    // Where the sequencer's glide of `key` has the pitch at `frame`.
-    [[nodiscard]] double bendAt(int key, std::int64_t frame) const noexcept;
+    // Where the sequencer's glide `bend` has the pitch at `frame`.
+    [[nodiscard]] static double bendAt(const Bend& bend, std::int64_t frame) noexcept;
     // Whether member `m` sounds at `frame`, and the next frame after it
     // where that changes, if any before `limit`.
     [[nodiscard]] static bool awakeAt(const Member& m, std::int64_t frame) noexcept;
     [[nodiscard]] static std::int64_t nextToggle(const Member& m, std::int64_t frame,
                                                  std::int64_t limit) noexcept;
-    // Strikes `key`, held, on member `m` as it sounds now.
-    void strike(Member& m, int key) noexcept;
+    // Strikes a note held on member `m` as it sounds now.
+    void strike(Member& m, const NoteTable<Bend>::Entry& held) noexcept;
     // Wakes or puts to sleep the members as they are at the current frame.
     void wake() noexcept;
     // At a step of the grid, or after a jump: the pedals' next values and
@@ -281,9 +282,7 @@ private:
     std::vector<std::atomic<double>> heldLevels_;
     std::vector<std::atomic<double>> heldHands_;
     std::vector<Gain> gains_;         // by rig then member
-    std::vector<Bend> bends_;         // by key
-    std::vector<std::uint8_t> held_;  // by key: whether its note is held
-    std::vector<NoteStrike> strikes_; // by key, for layers joining a held note
+    NoteTable<Bend> held_;            // for the pedals and the layers joining them
     std::vector<float> scratchLeft_;  // a grid's frames
     std::vector<float> scratchRight_; // a grid's frames, when stereo
     std::vector<float> gainFrames_;   // a grid's frames

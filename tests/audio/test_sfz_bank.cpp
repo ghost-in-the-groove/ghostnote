@@ -597,7 +597,7 @@ TEST_CASE("SFZ sampler: a hammer-on plays the library's legato regions", "[audio
     const auto sound = bank->sound(kGuitar, kRate);
     sound->noteOn({57, 100});
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(57), 0.003));
-    sound->legato(57, 200.0, 90);
+    sound->legato({57, 90}, 200.0);
     (void)render(*sound, 0.05); // the picked note fades out at once
     CHECK(sound->activeVoices() == 1);
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(59 + 12), 0.003));
@@ -616,7 +616,7 @@ TEST_CASE("SFZ sampler: with no legato samples a joined note is a glide", "[audi
     const auto sound = bank->sound(kGuitar, kRate);
     sound->noteOn({57, 100});
     (void)render(*sound, 0.1);
-    sound->legato(57, -200.0, 90);
+    sound->legato({57, 90}, -200.0);
     CHECK(sound->activeVoices() == 1);
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(55), 0.003));
 }
@@ -634,7 +634,7 @@ TEST_CASE("SFZ sampler: a hammer-on plays the keyswitch named for legato, for th
     const auto sound = bank->sound(kGuitar, kRate);
     sound->noteOn({57, 100});
     (void)render(*sound, 0.1);
-    sound->legato(57, 200.0, 90);
+    sound->legato({57, 90}, 200.0);
     (void)render(*sound, 0.05);
     CHECK_THAT(pitchOf(render(*sound, 0.2), kRate), WithinRel(keyFrequency(59 + 12), 0.003));
     // The track stays on its keyswitch: the next picked note sustains.
@@ -943,8 +943,8 @@ TEST_CASE("SFZ sampler: extreme pitch, loop settings and non-finite opcodes rend
             sound->glide(127, qnan, 0.1);
             sound->glide(127, pinf, qnan);
             sound->glide(127, 1e6, 0.0);
-            sound->legato(127, qnan, 100);
-            sound->legato(127, 1e6, 100);
+            sound->legato({127, 100}, qnan);
+            sound->legato({127, 100}, 1e6);
             std::vector<float> out(512, 0.0f);
             sound->render(out);
             CHECK(std::ranges::all_of(out, [](float s) { return std::isfinite(s); }));

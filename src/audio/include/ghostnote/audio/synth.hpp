@@ -2,8 +2,10 @@
 // The built-in synthesizer (ADR-0018).
 #pragma once
 
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/performance.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -67,21 +69,42 @@ enum class Touch : std::uint8_t {
 struct NoteStrike {
     constexpr NoteStrike() noexcept = default;
     constexpr NoteStrike(int struckKey, int struckVelocity, Touch how = Touch::Normal,
-                         int onString = 0, Stroke stroke = Attack::Auto) noexcept
-        : key(static_cast<std::int16_t>(struckKey)),
-          velocity(static_cast<std::int16_t>(struckVelocity)), touch(how),
-          string(static_cast<std::int8_t>(onString)), attack(stroke) {}
+                         int onString = 0, Stroke stroke = Attack::Auto, int onStaff = 0,
+                         std::uint16_t strikeId = 0) noexcept
+        : key(static_cast<std::int8_t>(core::isMidi(struckKey) ? struckKey : -1)),
+          velocity(static_cast<std::uint8_t>(std::clamp(struckVelocity, 0, 255))), touch(how),
+          string(static_cast<std::int8_t>(onString)), attack(stroke),
+          staff(static_cast<std::uint8_t>(onStaff)), id(strikeId) {}
 
-    std::int16_t key = 60;      ///< the MIDI key, 0-127
-    std::int16_t velocity = 80; ///< 1-127
+    std::int8_t key = 60;       ///< the MIDI key, 0-127; -1 for one outside them
+    std::uint8_t velocity = 80; ///< 1-127
     Touch touch = Touch::Normal;
     /// The string of the tablature, 1 the first; 0 leaves it to the instrument.
     std::int8_t string = 0;
     Stroke attack = Attack::Auto;
+    /// The staff of its track the string is on: each has strings of its own.
+    std::uint8_t staff = 0;
+    /// Which strike of its track this is (ADR-0486): never that of another
+    /// note still held. 0 for a note known by its key alone.
+    std::uint16_t id = 0;
 
     friend bool operator==(const NoteStrike&, const NoteStrike&) = default;
 };
 static_assert(sizeof(NoteStrike) == 8); // events and held notes hold one each
+
+/// A note already struck, as what follows it (its release, its glides) names
+/// it (ADR-0486): the key it was struck on and which strike it was. A key
+/// alone names the note struck with no identity.
+struct NoteRef {
+    constexpr NoteRef(int struckKey, std::uint16_t strikeId = 0) noexcept
+        : key(struckKey), id(strikeId) {}
+    constexpr NoteRef(const NoteStrike& note) noexcept : key(note.key), id(note.id) {}
+
+    int key;
+    std::uint16_t id;
+
+    friend bool operator==(const NoteRef&, const NoteRef&) = default;
+};
 
 /// The technique a library or a General MIDI program may have for a note struck
 /// so (ADR-0445): its touch, or for a note without one its slap, pop or tap.
@@ -120,16 +143,16 @@ public:
     /// Strikes a MIDI key (0-127) with a velocity (1-127) and a touch. When
     /// every voice sounds, the quietest released voice is taken, or else the
     /// oldest.
-    void noteOn(int key, int velocity, Touch touch = Touch::Normal) noexcept;
+    void noteOn(int key, int velocity, Touch touch = Touch::Normal, std::uint16_t id = 0) noexcept;
 
-    /// Releases every voice playing `key`. Drums ignore it and ring out.
-    void noteOff(int key) noexcept;
+    /// Releases every voice playing `note`. Drums ignore it and ring out.
+    void noteOff(NoteRef note) noexcept;
 
-    /// Moves the pitch of every voice still holding `key` to `cents` above
+    /// Moves the pitch of every voice still holding `note` to `cents` above
     /// the key (below when negative), in a straight line over `seconds`, or at
     /// once for 0: bends, slides, hammer-ons and vibrato (ADR-0023). A new
     /// note starts at its key. Drums ignore it.
-    void glide(int key, double cents, double seconds) noexcept;
+    void glide(NoteRef note, double cents, double seconds) noexcept;
 
     /// Releases every voice.
     void releaseAll() noexcept;

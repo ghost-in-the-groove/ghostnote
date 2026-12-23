@@ -29,6 +29,7 @@
 using Catch::Matchers::WithinAbs;
 using ghostnote::audio::builtinBank;
 using ghostnote::audio::InstrumentSound;
+using ghostnote::audio::NoteRef;
 using ghostnote::audio::NoteStrike;
 using ghostnote::audio::OfflineRenderer;
 using ghostnote::audio::Player;
@@ -69,8 +70,8 @@ class SteadySound final : public InstrumentSound {
 public:
     explicit SteadySound(std::atomic<std::int64_t>& rendered) : rendered_(rendered) {}
     void noteOn(NoteStrike /*note*/) noexcept override { ++held_; }
-    void noteOff(int /*key*/) noexcept override { held_ = std::max(held_ - 1, 0); }
-    void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
+    void noteOff(NoteRef /*note*/) noexcept override { held_ = std::max(held_ - 1, 0); }
+    void glide(NoteRef /*note*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void releaseAll() noexcept override { held_ = 0; }
     void reset() noexcept override { held_ = 0; }
     void render(std::span<float> out) noexcept override {

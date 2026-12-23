@@ -78,13 +78,15 @@ struct PlayedNote {
     friend bool operator==(const PlayedNote&, const PlayedNote&) = default;
 };
 
-/// NoteOff and NoteOn release and strike a key; Pitch moves the pitch of the
-/// voice struck as a key (ADR-0023).
+/// NoteOff and NoteOn release and strike a note; Pitch moves the pitch of the
+/// voice it struck (ADR-0023).
 enum class EventKind : std::uint8_t { NoteOff, NoteOn, Legato, Pitch, Program };
 
-/// What a synthesizer is told, track by track: a key struck again while it
-/// sounds is released and struck again, and released when the last of its
-/// notes ends. A Pitch event moves the voice struck as `key` to `cents` above
+/// What a synthesizer is told, track by track: a key struck again on its
+/// string while it sounds there is released and struck again, and released when
+/// the last of its notes ends. The same key on two strings is two notes, and
+/// every event says by `note.id` which strike it is about (ADR-0486); notes on
+/// no string share their keys. A Pitch event moves the voice struck as `key` to `cents` above
 /// that key over `glide` seconds (Synth::glide()): bends, slides and vibrato.
 /// A Legato event sounds the next note on the string of the voice struck as
 /// `key`, `cents` above that key, without picking it: a hammer-on, a pull-off
@@ -99,8 +101,9 @@ struct NoteEvent {
     std::size_t track = 0;
     float glide = 0.0f;     ///< Pitch: seconds to reach `cents`; 0 at once
     std::int16_t cents = 0; ///< Pitch: the offset to reach
-    /// The key every kind speaks of; for a NoteOn, all of how it is struck,
-    /// and for a Legato, the velocity of the note joined.
+    /// The key, the string and the strike every kind speaks of; for a NoteOn,
+    /// all of how it is struck, and for a Legato, the velocity of the note
+    /// joined.
     NoteStrike note{};
     EventKind kind = EventKind::NoteOn;
     friend bool operator==(const NoteEvent&, const NoteEvent&) = default;
@@ -230,8 +233,9 @@ public:
     /// Ordered by start, then track, staff, voice and key.
     [[nodiscard]] const std::vector<PlayedNote>& notes() const noexcept { return notes_; }
     /// The events of `track` (the metronome's on metronomeTrack()), ordered by
-    /// time, releases before attacks before pitch changes, then by key; none
-    /// for a track with none. What playback reads.
+    /// time, releases before attacks before pitch changes, then by key, then in
+    /// the order they were struck; none for a track with none. What playback
+    /// reads.
     [[nodiscard]] std::span<const NoteEvent> trackEvents(std::size_t track) const noexcept;
     /// How many events there are on every track.
     [[nodiscard]] std::size_t eventCount() const noexcept { return eventCount_; }

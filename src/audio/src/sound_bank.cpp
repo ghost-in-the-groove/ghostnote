@@ -43,11 +43,11 @@ public:
             }
             return;
         }
-        synth_.noteOn(note.key, note.velocity, note.touch);
+        synth_.noteOn(note.key, note.velocity, note.touch, note.id);
     }
-    void noteOff(int key) noexcept override { synth_.noteOff(key); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        synth_.glide(key, cents, seconds);
+    void noteOff(NoteRef note) noexcept override { synth_.noteOff(note); }
+    void glide(NoteRef note, double cents, double seconds) noexcept override {
+        synth_.glide(note, cents, seconds);
     }
     void releaseAll() noexcept override { synth_.releaseAll(); }
     void reset() noexcept override { synth_.reset(); }
@@ -73,7 +73,11 @@ public:
 
     [[nodiscard]] std::unique_ptr<TrackSound>
     make(const core::Instrument& instrument, double sampleRate, bool /*driven*/) const override {
-        return std::make_unique<BuiltinSound>(instrument, sampleRate);
+        auto sound = std::make_unique<BuiltinSound>(instrument, sampleRate);
+        const Timbre timbre = timbreFor(instrument);
+        const bool strings =
+            timbre == Timbre::Guitar || timbre == Timbre::Overdrive || timbre == Timbre::Bass;
+        return strings ? soundByString(std::move(sound)) : soundByKey(std::move(sound));
     }
 };
 

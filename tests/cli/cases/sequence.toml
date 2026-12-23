@@ -229,3 +229,25 @@ makes = 'cli-swung-triplet.ghost'
 name = 'sequence_swung_triplet'
 run = '--json sequence {out}/cli-swung-triplet.ghost --notes'
 stdout = '"start":0,"end":0\.1667,.*"start":0\.1667,"end":0\.3333,.*"start":0\.3333,"end":0\.5,'
+
+# One key on two strings at once is two notes, and only then do the events say
+# their strings (ADR-0486).
+[[case]]
+name = 'edit_unison'
+run = 'edit --out {out}/sequence-unison.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 1 1:0 | 1 2:5"'
+makes = ['sequence-unison.ghost']
+
+[[case]]
+name = 'sequence_unison'
+run = '--json sequence {out}/sequence-unison.ghost --events'
+stdout = '"kind":"on","track":0,"key":64,"string":1,.*"kind":"on","track":0,"key":64,"string":2,.*"kind":"off","track":0,"key":64,"string":1,.*"kind":"off","track":0,"key":64,"string":2,'
+
+[[case]]
+name = 'sequence_unison_text'
+run = 'sequence {out}/sequence-unison.ghost --events'
+stdout = 'on   track 0  key  64 string 1 velocity .*on   track 0  key  64 string 2 velocity '
+
+[[case]]
+name = 'sequence_no_unison'
+run = '--json sequence {corpus}/gp/guitar-techniques.gp --events'
+absent = '"string":'

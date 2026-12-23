@@ -763,6 +763,38 @@ std::string writtenText(const audio::PlayedNote& note) {
                                         : std::string());
 }
 
+// The tracks that sound one key on two strings at once (ADR-0486), whose
+// events say the string they are about: the key does not tell them apart.
+std::vector<bool> unisonTracks(const audio::Sequence& sequence) {
+    std::vector<bool> unisons(sequence.metronomeTrack() + 1);
+    for (std::size_t t = 0; t < unisons.size(); ++t) {
+        std::map<int, int> held;
+        for (const audio::NoteEvent& event : sequence.trackEvents(t)) {
+            if (event.kind == audio::EventKind::NoteOff) {
+                --held[event.note.key];
+            } else if (event.kind == audio::EventKind::NoteOn && ++held[event.note.key] > 1) {
+                unisons[t] = true;
+                break;
+            }
+        }
+    }
+    return unisons;
+}
+
+template <typename Event>
+bool tellsString(const std::vector<bool>& unisons, const Event& event) {
+    return event.track < unisons.size() && unisons[event.track] && event.note.string > 0;
+}
+
+// The key an event is about, and its string where the key says too little.
+template <typename Event>
+void writeEventKey(JsonWriter& json, const std::vector<bool>& unisons, const Event& event) {
+    json.field("key", int{event.note.key});
+    if (tellsString(unisons, event)) {
+        json.field("string", int{event.note.string});
+    }
+}
+
 // What an event does after its key: the velocity it strikes or releases
 // with, the offset a pitch event moves to and how long it takes, or the
 // offset and velocity of a note joined to the key.
@@ -773,9 +805,16 @@ void writeEvent(JsonWriter& json, const Event& event) {
     } else if (event.kind == audio::EventKind::Legato) {
         json.field("cents", event.cents).field("velocity", event.note.velocity);
     } else {
-        json.field("velocity", event.note.velocity);
+        json.field("velocity", int{event.note.velocity});
         writeTouch(json, event.note.touch);
     }
+}
+
+template <typename Event>
+std::string eventKeyText(const std::vector<bool>& unisons, const Event& event) {
+    return std::format("key {:3}{}", event.note.key,
+                       tellsString(unisons, event) ? std::format(" string {}", event.note.string)
+                                                   : std::string());
 }
 
 template <typename Event>
@@ -840,13 +879,14 @@ std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions&
         json.endArray();
     }
     if (options.events) {
+        const std::vector<bool> unisons = unisonTracks(sequence);
         json.key("events").beginArray();
         for (const audio::NoteEvent& event : sequence.events()) {
             json.beginObject()
                 .field("time", event.time)
                 .field("kind", kindName(event.kind))
-                .field("track", event.track)
-                .field("key", event.note.key);
+                .field("track", event.track);
+            writeEventKey(json, unisons, event);
             writeEvent(json, event);
             json.endObject();
         }
@@ -943,10 +983,11 @@ int runSequence(bool json, const SequenceOptions& options) {
         }
     }
     if (options.events) {
+        const std::vector<bool> unisons = unisonTracks(sequence);
         for (const audio::NoteEvent& event : sequence.events()) {
-            std::cout << std::format("{:9.3f} {:3}  track {}  key {:3} {}\n", event.time,
-                                     kindName(event.kind), event.track, event.note.key,
-                                     eventText(event));
+            std::cout << std::format("{:9.3f} {:3}  track {}  {} {}\n", event.time,
+                                     kindName(event.kind), event.track,
+                                     eventKeyText(unisons, event), eventText(event));
         }
     }
     return kExitOk;
@@ -1472,13 +1513,14 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         }
         out.endArray().field("eventCount", eventCount);
         if (options.events) {
+            const std::vector<bool> unisons = unisonTracks(sequence);
             out.key("events").beginArray();
             for (const audio::LoggedEvent& event : log) {
                 out.beginObject()
                     .field("frame", event.frame)
                     .field("kind", kindName(event.kind))
-                    .field("track", event.track)
-                    .field("key", event.note.key);
+                    .field("track", event.track);
+                writeEventKey(out, unisons, event);
                 writeEvent(out, event);
                 out.endObject();
             }
@@ -1544,10 +1586,11 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         }
     }
     if (options.events) {
+        const std::vector<bool> unisons = unisonTracks(sequence);
         for (const audio::LoggedEvent& event : log) {
-            std::cout << std::format("{:10} {:3}  track {}  key {:3} {}\n", event.frame,
-                                     kindName(event.kind), event.track, event.note.key,
-                                     eventText(event));
+            std::cout << std::format("{:10} {:3}  track {}  {} {}\n", event.frame,
+                                     kindName(event.kind), event.track,
+                                     eventKeyText(unisons, event), eventText(event));
         }
     }
     return kExitOk;

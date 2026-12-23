@@ -31,6 +31,7 @@
 #include "recording_lane_item.hpp"
 #include "score_common.hpp"
 #include "start_times.hpp"
+#include "track_sample.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -370,17 +371,12 @@ void AudioController::listOutputDevices() {
 // meanwhile starts, unless another device was chosen since.
 void AudioController::deviceOpened(const QString& error) {
     const int drum = std::exchange(pendingDrum_, -1);
-    const auto pendingInstrument = std::exchange(pendingInstrumentAudition_, std::nullopt);
     std::optional<ghostnote::app::Phrase> phrase = std::exchange(pendingPhrase_, std::nullopt);
     if (!error.isEmpty()) {
         setErrorMessage(tr("Audio device unavailable: %1").arg(error));
         playWhenOpen_ = false;
         playWhenLoaded_ = false;
-        if (instrumentAuditioning_) {
-            instrumentAuditioning_ = false;
-            instrumentAuditionTimer_.stop();
-            emit instrumentAuditionChanged();
-        }
+        stopInstrumentAudition();
         endListening(false);
         if (player_) {
             player_->pause();
@@ -397,12 +393,10 @@ void AudioController::deviceOpened(const QString& error) {
     if (playWhenOpen_) {
         playWhenOpen_ = false;
         togglePlayback();
-    } else if (pendingInstrument) {
-        startInstrumentAudition(pendingInstrument->instrument, pendingInstrument->midiKeys);
     } else if (drum >= 0) {
         auditionDrum(drum);
     } else if (phrase) {
-        playPhrase(*std::move(phrase));
+        startPhrase(*std::move(phrase));
     }
 }
 
@@ -2360,18 +2354,23 @@ void AudioController::auditionDrum(int id) {
 }
 
 void AudioController::playPhrase(ghostnote::app::Phrase phrase) {
+    stopInstrumentAudition();
+    startPhrase(std::move(phrase));
+}
+
+bool AudioController::startPhrase(ghostnote::app::Phrase phrase) {
     if (playingSong_ || !phrase.song || !document_ || !document_->editedSong()) {
-        return;
+        return false;
     }
     if (!device_.isReady()) {
         if (!device_.isOpening() && device_.isBusy()) {
-            return;
+            return false;
         }
         pendingPhrase_ = std::move(phrase);
         if (!device_.isOpening()) {
             device_.open();
         }
-        return;
+        return true;
     }
     if (!player_) {
         makePlayer();
@@ -2393,9 +2392,20 @@ void AudioController::playPhrase(ghostnote::app::Phrase phrase) {
         [this, rate](const std::shared_ptr<std::vector<float>>& made) {
             if (player_ && !playingSong_ && rate == device_.sampleRate()) {
                 player_->playPhrase(std::move(*made));
+                if (instrumentAuditioning_) {
+                    instrumentSounding_ = true;
+                    instrumentAuditionTimer_.start();
+                    emit instrumentAuditionChanged();
+                }
+            } else {
+                stopInstrumentAudition();
             }
         },
-        [this](std::exception_ptr error) { setErrorMessage(ghostnote::app::workerError(error)); });
+        [this](std::exception_ptr error) {
+            stopInstrumentAudition();
+            setErrorMessage(ghostnote::app::workerError(error));
+        });
+    return true;
 }
 
 void AudioController::auditionMidi(int midiKey) {
@@ -2407,105 +2417,36 @@ void AudioController::auditionMidi(int midiKey) {
     device_.playTone(hz, 0.18);
 }
 
-void AudioController::auditionInstrument(const QString& kind, int midiProgram,
-                                         const QString& tuningNotes) {
-    if (playingSong_) {
+void AudioController::auditionTrack(ghostnote::app::TrackDraft* draft) {
+    stopInstrumentAudition();
+    if (draft == nullptr || !draft->isReady()) {
         return;
     }
-    const auto parsedKind =
-        ghostnote::core::parseName<ghostnote::core::InstrumentKind>(kind.trimmed().toStdString());
-    const auto resolvedKind = parsedKind.value_or(ghostnote::core::InstrumentKind::Pitched);
-    const int program = ghostnote::core::clampMidi(midiProgram);
-    const ghostnote::core::Instrument instrument{
-        .name = {},
-        .kind = resolvedKind,
-        .midiProgram = program,
-        .writtenOffset = 0,
-    };
-
-    std::vector<int> midiKeys;
-    if (resolvedKind == ghostnote::core::InstrumentKind::Percussion) {
-        midiKeys = {36, 42, 38, 49};
-    } else if (resolvedKind == ghostnote::core::InstrumentKind::Fretted &&
-               !tuningNotes.trimmed().isEmpty()) {
-        if (const auto tuning =
-                ghostnote::core::Tuning::parse(tuningNotes.trimmed().toStdString())) {
-            midiKeys.reserve(static_cast<std::size_t>(tuning->stringCount()));
-            for (int s = tuning->stringCount(); s >= 1; --s) {
-                midiKeys.push_back(tuning->openString(s).midiNumber());
-            }
-        }
-    }
-    if (midiKeys.empty()) {
-        if (resolvedKind == ghostnote::core::InstrumentKind::Keyboard) {
-            midiKeys = {60, 64, 67, 72};
-        } else if (resolvedKind == ghostnote::core::InstrumentKind::Fretted) {
-            midiKeys = {40, 45, 50, 55, 59, 64};
-        } else if ((program >= 32 && program <= 39) || program == 42 || program == 43 ||
-                   program == 58) {
-            midiKeys = {48, 52, 55};
-        } else {
-            midiKeys = {60, 64, 67};
-        }
-    }
-
-    if (!instrumentAuditioning_) {
-        instrumentAuditioning_ = true;
-        emit instrumentAuditionChanged();
-    }
-    if (!device_.isReady()) {
-        if (!device_.isOpening() && device_.isBusy()) {
-            instrumentAuditioning_ = false;
-            emit instrumentAuditionChanged();
-            return;
-        }
-        pendingInstrumentAudition_ =
-            PendingInstrumentAudition{.instrument = instrument, .midiKeys = std::move(midiKeys)};
-        if (!device_.isOpening()) {
-            device_.open();
-        }
+    instrumentAuditioning_ = true;
+    if (!startPhrase(ghostnote::app::trackPhrase(draft->sound()))) {
+        instrumentAuditioning_ = false;
         return;
     }
-    startInstrumentAudition(instrument, midiKeys);
-}
-
-void AudioController::startInstrumentAudition(const ghostnote::core::Instrument& instrument,
-                                              std::span<const int> midiKeys) {
-    if (!device_.isReady() || playingSong_) {
-        stopInstrumentAudition();
-        return;
-    }
-    if (!player_) {
-        makePlayer();
-    }
-    player_->previewInstrument(instrument, midiKeys);
-    if (!instrumentAuditioning_) {
-        instrumentAuditioning_ = true;
-        emit instrumentAuditionChanged();
-    }
-    instrumentAuditionTimer_.start();
+    emit instrumentAuditionChanged();
 }
 
 void AudioController::stopInstrumentAudition() {
-    pendingInstrumentAudition_.reset();
+    if (!instrumentAuditioning_) {
+        return;
+    }
+    instrumentAuditioning_ = false;
     instrumentAuditionTimer_.stop();
-    if (player_) {
-        player_->stopInstrumentPreview();
+    pendingPhrase_.reset();
+    phrases_.drop();
+    if (std::exchange(instrumentSounding_, false) && player_) {
+        player_->playPhrase({});
     }
-    if (instrumentAuditioning_) {
-        instrumentAuditioning_ = false;
-        emit instrumentAuditionChanged();
-    }
+    emit instrumentAuditionChanged();
 }
 
 void AudioController::pollInstrumentAudition() {
-    if (device_.checkDisconnected() || playingSong_ || !player_ ||
-        !player_->isInstrumentPreviewActive()) {
-        instrumentAuditionTimer_.stop();
-        if (instrumentAuditioning_) {
-            instrumentAuditioning_ = false;
-            emit instrumentAuditionChanged();
-        }
+    if (device_.checkDisconnected() || playingSong_ || !player_ || !player_->isPhrasePlaying()) {
+        stopInstrumentAudition();
     }
 }
 
@@ -2535,9 +2476,7 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     };
 
     if (loading_) {
-        out.insert(QStringLiteral("message"),
-                   tr("Loading sound bank… You can add the track now; sound will be ready once "
-                      "loading finishes."));
+        out.insert(QStringLiteral("message"), tr("The sounds are still loading."));
         return out;
     }
 
@@ -2549,17 +2488,14 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
         out.insert(QStringLiteral("sourceName"), library.isEmpty() ? tr("Sound bank") : library);
         if (sound.missingSamples > 0) {
             out.insert(QStringLiteral("missing"), true);
-            out.insert(QStringLiteral("message"),
-                       tr("%n sample(s) of “%1” could not be read. You can still add the track and "
-                          "write notation.",
-                          "", static_cast<int>(sound.missingSamples))
-                           .arg(library));
+            out.insert(QStringLiteral("message"), tr("%n sample(s) of “%1” could not be read.", "",
+                                                     static_cast<int>(sound.missingSamples))
+                                                      .arg(library));
         } else if (sound.reason == ghostnote::audio::SoundReason::Nearest) {
             out.insert(QStringLiteral("missing"), true);
-            out.insert(QStringLiteral("message"),
-                       tr("“%1” is missing from %2; playback will fall back to “%3”. You can still "
-                          "add the track and write notation.")
-                           .arg(expectedName, library, resolved));
+            out.insert(
+                QStringLiteral("message"),
+                tr("%1 has no “%2”: “%3” plays instead.").arg(library, expectedName, resolved));
         }
         return out;
     }
@@ -2568,13 +2504,7 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     out.insert(QStringLiteral("usingBuiltin"), true);
     out.insert(QStringLiteral("sourceName"), tr("Built-in synthesizer"));
     out.insert(QStringLiteral("message"),
-               includedSoundFont_.isEmpty()
-                   ? tr("No SoundFont is loaded for “%1”; playback uses the built-in synthesizer. "
-                        "You can still add the track and write notation.")
-                         .arg(expectedName)
-                   : tr("No SoundFont is active for “%1”; playback uses the built-in synthesizer. "
-                        "You can still add the track and write notation.")
-                         .arg(expectedName));
+               tr("Without a SoundFont, the built-in synthesizer plays it."));
     return out;
 }
 

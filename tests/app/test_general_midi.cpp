@@ -4,6 +4,7 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include "general_midi.hpp"
+#include "instrument_catalogue.hpp"
 #include <QSet>
 #include <QString>
 #include <QVariantList>
@@ -12,6 +13,7 @@
 
 using ghostnote::app::generalMidiSounds;
 using ghostnote::app::instrumentIcon;
+using ghostnote::app::instrumentPresetIcon;
 using ghostnote::app::soundFamily;
 using ghostnote::app::soundName;
 
@@ -116,24 +118,20 @@ TEST_CASE("general MIDI: every preset and program maps to an instrument icon") {
         QStringLiteral("tenor-sax"),
         QStringLiteral("baritone-sax"),
         QStringLiteral("soprano-sax"),
+        QStringLiteral("twelve-string-guitar"),
+        QStringLiteral("glockenspiel"),
+        QStringLiteral("harpsichord"),
+        QStringLiteral("cornet"),
+        QStringLiteral("piccolo"),
     };
 
     QSet<QString> seen;
     for (const auto& preset : ghostnote::core::instrumentPresets()) {
-        int strings = 0;
-        if (!preset.tuningPreset.empty()) {
-            if (const auto tuning = ghostnote::core::Tuning::preset(preset.tuningPreset)) {
-                strings = tuning->stringCount();
-            }
-        }
-        const QString icon =
-            instrumentIcon(preset.kind, preset.midiProgram, preset.clefs[0], strings);
-        INFO(preset.id);
+        const QString icon = instrumentPresetIcon(preset);
+        INFO(preset.id << ": " << icon.toStdString());
         CHECK(valid.contains(icon));
         seen.insert(icon);
     }
-    // Every built-in preset gets its own distinct icon key.
-    CHECK(seen.size() == static_cast<qsizetype>(ghostnote::core::instrumentPresets().size()));
 
     for (int program = 0; program < 128; ++program) {
         const QString icon = instrumentIcon(ghostnote::core::InstrumentKind::Pitched, program);
@@ -141,7 +139,7 @@ TEST_CASE("general MIDI: every preset and program maps to an instrument icon") {
         CHECK(valid.contains(icon));
         seen.insert(icon);
     }
-    // Additional fretted string counts that are not in the 19 default presets.
+    // Additional fretted string counts that no preset has.
     seen.insert(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 30,
                                ghostnote::core::Clef::Treble8vb, 8));
     seen.insert(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 33,

@@ -87,6 +87,8 @@ struct Catalogue {
              u"acoustic_guitar_small"_s});
         add(u"classical-guitar"_s, u"guitars_acoustic/"_s,
             {u"guitar_headstock_classical_slotted"_s, u"acoustic_guitar_classical"_s});
+        add(u"twelve-string-guitar"_s, u"guitars_acoustic/"_s,
+            {u"acoustic_guitar_12_string"_s, u"guitar_headstock_12_string_slotted"_s});
         add(u"seven-string-guitar"_s, u"guitars_electric/"_s,
             QStringList{u"guitar_headstock_7_inline"_s, u"guitar_headstock_7_3x4"_s,
                         u"guitar_headstock_7_4x3"_s, u"guitar_headstock_7_curved"_s} +
@@ -103,7 +105,7 @@ struct Catalogue {
             QStringList{u"bass_headstock_6_3x3"_s} + bassBodies);
         add(u"fretless-bass"_s, u"basses/"_s, preferred(u"bass_headstock_2x2_modern"_s, bass));
         add(u"ukulele"_s, u"strings_folk/"_s, {u"ukulele_headstock_2x2"_s, u"ukulele_body"_s});
-        add(u"mandolin"_s, u"strings_folk/"_s, {u"mandolin"_s});
+        add(u"mandolin"_s, u"strings_folk/"_s, {u"mandolin"_s, u"bouzouki"_s, u"balalaika"_s});
         add(u"banjo"_s, u"strings_folk/"_s, {u"banjo"_s});
         add(u"lute"_s, u"strings_folk/"_s, {u"lute"_s});
         add(u"shamisen"_s, u"strings_folk/"_s, {u"shamisen"_s});
@@ -121,12 +123,14 @@ struct Catalogue {
         add(u"claves"_s, u"percussion/"_s, {u"claves"_s});
         add(u"cowbell"_s, u"percussion/"_s, {u"cowbell"_s});
         add(u"chromatic-percussion"_s, u"percussion/"_s, {u"xylophone"_s});
+        add(u"glockenspiel"_s, u"percussion/"_s, {u"glockenspiel"_s});
         add(u"vibraphone"_s, u"percussion/"_s, {u"vibraphone"_s});
         add(u"taiko"_s, u"percussion/"_s, {u"taiko_drum"_s});
         add(u"timpani"_s, u"percussion/"_s, {u"timpani"_s});
         add(u"kalimba"_s, u"percussion/"_s, {u"kalimba"_s});
         add(u"piano"_s, u"keys_synths/"_s,
             {u"piano_grand_top"_s, u"piano_grand_side"_s, u"piano_keys"_s, u"piano_upright"_s});
+        add(u"harpsichord"_s, u"keys_synths/"_s, {u"piano_grand_side"_s, u"piano_keys"_s});
         add(u"electric-piano"_s, u"keys_synths/"_s, {u"electric_piano"_s, u"piano_keys"_s});
         add(u"organ"_s, u"keys_synths/"_s, {u"organ"_s});
         add(u"harmonica"_s, u"woodwinds/"_s, {u"harmonica"_s});
@@ -145,11 +149,13 @@ struct Catalogue {
         add(u"string-ensemble"_s, u"strings_bowed/"_s, {u"string_ensemble"_s});
         add(u"french-horn"_s, u"brass/"_s, {u"french_horn"_s});
         add(u"trumpet"_s, u"brass/"_s, {u"trumpet"_s});
+        add(u"cornet"_s, u"brass/"_s, {u"cornet"_s, u"bugle"_s});
         add(u"tuba"_s, u"brass/"_s, {u"tuba"_s});
         add(u"trombone"_s, u"brass/"_s, {u"trombone"_s});
         add(u"brass-section"_s, u"brass/"_s,
             {u"brass_section_trumpet_trombone"_s, u"brass_section_sax_trombone"_s});
         add(u"flute"_s, u"woodwinds/"_s, {u"flute_keyed"_s, u"flute_transverse"_s});
+        add(u"piccolo"_s, u"woodwinds/"_s, {u"flute_transverse"_s, u"flute_keyed"_s});
         add(u"clarinet"_s, u"woodwinds/"_s, {u"clarinet"_s});
         add(u"bassoon"_s, u"woodwinds/"_s, {u"bassoon"_s});
         add(u"oboe"_s, u"woodwinds/"_s, {u"oboe"_s});

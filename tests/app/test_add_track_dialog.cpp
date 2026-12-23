@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Searchable Add track dialog (IT-02): opens via the shared edit.addTrack
-// command from the main menu, command palette, folded track list, detached
-// panel window, closed panel and empty track list; searches bilingual aliases;
-// filters families, favourites and recents; clears and cancels without creating
-// a track; guards double-clicks; removes creation from the right inspector.
+// The Add track window (IT-02, ADR-0485): opens from the main menu, the command
+// bar, the command palette, the folded track list, a detached panel and the
+// empty track list; searches in English and Spanish; keeps the usual ones;
+// cancels without a track; adds once however often it is asked; sets up what
+// the instrument has, shows it and plays it; adds one track after another.
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/block_timer.hpp>
 #include <ghostnote/audio/output_device.hpp>
@@ -14,6 +14,7 @@
 #include "panel_layout.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "track_draft.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -30,6 +31,7 @@
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -45,7 +47,13 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
+
+// What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers modifiers, const QString& text,
+                                    bool autorepeat, ushort count);
 
 Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
@@ -55,6 +63,7 @@ using ghostnote::app::AccessibleControls;
 using ghostnote::app::InstrumentChoices;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::TrackDraft;
 using ghostnote::app::testing::SongToEdit;
 
 QStringList& heardWarnings() {
@@ -134,6 +143,13 @@ void sendKey(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods = Qt:
     QKeyEvent release(QEvent::KeyRelease, key, mods);
     QCoreApplication::sendEvent(window, &press);
     QCoreApplication::sendEvent(window, &release);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+}
+
+/// As the platform tells it: shortcuts see it before the item with the focus.
+void pressShortcut(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods) {
+    qt_handleKeyEvent(window, QEvent::KeyPress, key, mods, {}, false, 1);
+    qt_handleKeyEvent(window, QEvent::KeyRelease, key, mods, {}, false, 1);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
@@ -235,6 +251,119 @@ private:
     std::atomic<ghostnote::audio::AudioSource*> source_{nullptr};
 };
 
+/// The window on a song of its own, as Main.qml makes it.
+struct AddTrackWindow {
+    explicit AddTrackWindow(AudioController* audio = nullptr, QSize size = {980, 740}) {
+        REQUIRE(dir.isValid());
+        window.resize(size);
+        window.show();
+        component.setData(R"(
+            import QtQuick
+            import Ghostnote.App
+            Item {
+                id: host
+                required property ScoreDocument document
+                property AudioController playback: null
+                required property string settingsFile
+                property int addedCount: 0
+                property int lastAddedTrack: -1
+                property alias dialog: dlg
+                anchors.fill: parent
+                AddTrackDialog {
+                    id: dlg
+                    parent: host
+                    anchors.centerIn: parent
+                    document: host.document
+                    playback: host.playback
+                    settingsFile: host.settingsFile
+                    remember: true
+                    onAdded: track => {
+                        host.addedCount += 1;
+                        host.lastAddedTrack = track;
+                    }
+                }
+            }
+        )",
+                          QUrl());
+        host = make(audio);
+        dialog = host->property("dialog").value<QObject*>();
+        REQUIRE(dialog != nullptr);
+        draft = dialog->property("track").value<TrackDraft*>();
+        choices = dialog->property("instrumentChoices").value<InstrumentChoices*>();
+        REQUIRE(draft != nullptr);
+        REQUIRE(choices != nullptr);
+    }
+
+    std::unique_ptr<QObject> make(AudioController* audio = nullptr) {
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        std::unique_ptr<QObject> made(component.createWithInitialProperties({
+            {QStringLiteral("document"), QVariant::fromValue(&song.score)},
+            {QStringLiteral("playback"), QVariant::fromValue(audio)},
+            {QStringLiteral("settingsFile"), dir.filePath(QStringLiteral("instruments.ini"))},
+        }));
+        auto* item = qobject_cast<QQuickItem*>(made.get());
+        REQUIRE(item != nullptr);
+        item->setParentItem(window.contentItem());
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        return made;
+    }
+
+    void open() {
+        REQUIRE(QMetaObject::invokeMethod(dialog, "open"));
+        REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+    }
+
+    QQuickItem* find(const char* name) {
+        return visualChild(window.contentItem(), QString::fromLatin1(name));
+    }
+    /// The item called `name`, once there is one shown.
+    QQuickItem* shown(const char* name) {
+        QQuickItem* item = nullptr;
+        INFO(name);
+        REQUIRE(settle([&] {
+            item = find(name);
+            return item != nullptr && item->isVisible();
+        }));
+        return item;
+    }
+    void click(const char* name) {
+        REQUIRE(QMetaObject::invokeMethod(shown(name), "clicked"));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    void type(const QString& text) {
+        shown("addTrackSearch")->setProperty("text", text);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    QString chosen() const { return dialog->property("selectedPresetId").toString(); }
+    QVariant told(int track, const char* key) const {
+        return song.score.tracks().at(track).toMap().value(QString::fromLatin1(key));
+    }
+
+    /// Every control has a name and the Tab key reaches it.
+    void checkControls() {
+        AccessibleControls controls;
+        controls.walk(window.contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+    }
+
+    QTemporaryDir dir;
+    SongToEdit song{"new"};
+    QQmlEngine engine;
+    QQuickWindow window;
+    QQmlComponent component{&engine};
+    std::unique_ptr<QObject> host;
+    QObject* dialog = nullptr;
+    TrackDraft* draft = nullptr;
+    InstrumentChoices* choices = nullptr;
+};
+
+void checkNoWarnings() {
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
 } // namespace
 
 TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and detached window; "
@@ -278,15 +407,24 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     QObject* dialog = nullptr;
     REQUIRE(waitForDialogOpen(window, dialog));
 
-    auto* searchField = visualChild(window->contentItem(), QStringLiteral("addTrackSearchField"));
+    auto* searchField = visualChild(window->contentItem(), QStringLiteral("addTrackSearch"));
     REQUIRE(searchField != nullptr);
     CHECK(settle([&] { return searchField->hasActiveFocus(); }));
 
-    auto* cancelBtn = visualChild(window->contentItem(), QStringLiteral("addTrackCancelButton"));
+    auto* cancelBtn = visualChild(window->contentItem(), QStringLiteral("addTrackCancel"));
     REQUIRE(cancelBtn != nullptr);
     REQUIRE(QMetaObject::invokeMethod(cancelBtn, "clicked"));
     REQUIRE(waitForDialogClose(dialog));
     CHECK(score->tracks().size() == 1);
+
+    // So does its button on the command bar.
+    auto* tool = visualChild(window->contentItem(), QStringLiteral("addTrackTool"));
+    REQUIRE(tool != nullptr);
+    CHECK(tool->isVisible());
+    REQUIRE(QMetaObject::invokeMethod(tool, "clicked"));
+    REQUIRE(waitForDialogOpen(window, dialog));
+    REQUIRE(QMetaObject::invokeMethod(dialog, "reject"));
+    REQUIRE(waitForDialogClose(dialog));
 
     // 2. Command palette search finds Add track and opens the dialog.
     auto* palette = window->findChild<QObject*>(QStringLiteral("commandPalette"));
@@ -503,237 +641,268 @@ TEST_CASE("TracksPane empty track list offers an accessible Add track CTA", "[ap
     CHECK(heardWarnings().isEmpty());
 }
 
-TEST_CASE("Add track dialog: bilingual search, empty state, keyboard, favourites, recents and "
-          "double-click guard",
+TEST_CASE("Add track dialog: finds by any name, keeps the usual ones and adds once",
           "[app][instrument]") {
     const WarningScope warnings;
-    const QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    const QString settingsPath = dir.filePath(QStringLiteral("instruments.ini"));
+    AddTrackWindow add;
+    add.open();
+    REQUIRE(settle([&] { return add.shown("addTrackSearch")->hasActiveFocus(); }));
+    // Something is chosen from the start.
+    CHECK(add.chosen() == QStringLiteral("electric-guitar"));
+    add.checkControls();
 
-    SongToEdit song("new");
-    REQUIRE(song.score.tracks().size() == 1);
+    // By an alias, in Spanish with accents or without, or by a tuning.
+    for (const auto& [text, preset] : {
+             std::pair{"nylon", "classical-guitar"},
+             std::pair{"bateria", "drum-kit"},
+             std::pair{"batería", "drum-kit"},
+             std::pair{"española", "classical-guitar"},
+             std::pair{"rhodes", "electric-piano"},
+             std::pair{"drop d", "electric-guitar"},
+         }) {
+        INFO(text);
+        add.type(QString::fromUtf8(text));
+        CHECK(add.chosen() == QString::fromLatin1(preset));
+    }
+    CHECK(add.draft->tuning() == QStringLiteral("D2 A2 D3 G3 B3 E4"));
+    add.checkControls();
 
-    QQmlEngine engine;
-    QQuickWindow window;
-    window.resize(900, 700);
-    window.show();
+    // Nothing found: nothing to add.
+    add.type(QStringLiteral("kazoo-orchestra"));
+    add.shown("addTrackNothing");
+    CHECK_FALSE(add.shown("addTrackAccept")->isEnabled());
+    CHECK_FALSE(add.shown("addTrackAddMore")->isEnabled());
+    sendKey(&add.window, Qt::Key_Return);
+    CHECK(add.dialog->property("opened").toBool());
+    CHECK(add.song.score.tracks().size() == 1);
+    add.checkControls();
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
-        import QtQuick
-        import Ghostnote.App
-        Item {
-            id: host
-            required property ScoreDocument document
-            required property string settingsFile
-            property int addedCount: 0
-            property int lastAddedTrack: -1
-            anchors.fill: parent
-            AddTrackDialog {
-                id: dlg
-                objectName: "addTrackDialog"
-                parent: host
-                anchors.centerIn: parent
-                document: host.document
-                settingsFile: host.settingsFile
-                remember: true
-                onAdded: track => {
-                    host.addedCount += 1;
-                    host.lastAddedTrack = track;
-                }
-            }
-            function openDialog() { dlg.open(); }
+    // Escape empties the search first; then it would close.
+    sendKey(&add.window, Qt::Key_Escape);
+    CHECK(add.shown("addTrackSearch")->property("text").toString().isEmpty());
+    CHECK(add.dialog->property("opened").toBool());
+    CHECK(add.shown("addTrackAccept")->isEnabled());
+
+    // The star keeps one among the usual ones, across windows.
+    add.type(QStringLiteral("marimba"));
+    REQUIRE(add.chosen() == QStringLiteral("marimba"));
+    add.click("addTrackStar-marimba");
+    CHECK(add.choices->isFavourite(QStringLiteral("marimba")));
+    add.click("addTrackSearchClear");
+    CHECK(add.chosen() == QStringLiteral("marimba"));
+
+    // The arrows go over the cards without leaving the search; Enter adds.
+    add.type(QStringLiteral("bajo"));
+    const QString first = add.chosen();
+    sendKey(&add.window, Qt::Key_Down);
+    const QString below = add.chosen();
+    CHECK(below != first);
+    CHECK(add.shown("addTrackSearch")->hasActiveFocus());
+    sendKey(&add.window, Qt::Key_Return);
+    REQUIRE(waitForDialogClose(add.dialog));
+    REQUIRE(add.song.score.tracks().size() == 2);
+    CHECK(add.host->property("lastAddedTrack").toInt() == 1);
+    CHECK(add.choices->recentIds().front() == below);
+
+    // A double click adds one, whatever comes while the window fades out.
+    add.open();
+    add.type(QStringLiteral("rhodes"));
+    sendDoubleClick(add.shown("addTrackCard-electric-piano"));
+    sendKey(&add.window, Qt::Key_Return);
+    REQUIRE(waitForDialogClose(add.dialog));
+    REQUIRE(add.song.score.tracks().size() == 3);
+    CHECK(add.host->property("addedCount").toInt() == 2);
+    CHECK(add.choices->recentIds().front() == QStringLiteral("electric-piano"));
+
+    const auto again = add.make();
+    const auto* kept = again->property("dialog")
+                           .value<QObject*>()
+                           ->property("instrumentChoices")
+                           .value<InstrumentChoices*>();
+    REQUIRE(kept != nullptr);
+    CHECK(kept->isFavourite(QStringLiteral("marimba")));
+    CHECK(kept->recentIds().front() == QStringLiteral("electric-piano"));
+    checkNoWarnings();
+}
+
+TEST_CASE("Add track dialog: every family, in windows large and small", "[app][instrument]") {
+    const WarningScope warnings;
+    for (const QSize size : {QSize(1400, 900), QSize(1100, 620), QSize(760, 480)}) {
+        INFO(size.width() << " x " << size.height());
+        AddTrackWindow add(nullptr, size);
+        add.open();
+        for (const QVariant& family : InstrumentChoices::families()) {
+            const QString id = family.toMap().value(QStringLiteral("id")).toString();
+            INFO(id.toStdString());
+            add.click(("addTrackFamily-" + id).toLatin1().constData());
+            const QVariantList entries = add.choices->entries(id);
+            REQUIRE_FALSE(entries.isEmpty());
+            CHECK(add.chosen() == entries.front().toMap().value(QStringLiteral("id")).toString());
+            CHECK(add.draft->isReady());
+            // All of it is inside the window.
+            const auto* accept = add.shown("addTrackAccept");
+            const QPointF corner = accept->mapToScene(QPointF(accept->width(), accept->height()));
+            CHECK(corner.x() <= size.width());
+            CHECK(corner.y() <= size.height());
+            CHECK(corner.y() <
+                  add.dialog->property("y").toReal() + add.dialog->property("height").toReal());
+            const auto* sample = add.shown("addTrackSample");
+            CHECK(sample->mapToScene(QPointF(0, sample->height())).y() <=
+                  accept->mapToScene(QPointF()).y());
+            add.checkControls();
         }
-    )",
-                      QUrl());
-    INFO(component.errorString().toStdString());
-    REQUIRE(component.isReady());
-
-    std::unique_ptr<QObject> host(component.createWithInitialProperties({
-        {QStringLiteral("document"), QVariant::fromValue(&song.score)},
-        {QStringLiteral("settingsFile"), settingsPath},
-    }));
-    auto* hostItem = qobject_cast<QQuickItem*>(host.get());
-    REQUIRE(hostItem != nullptr);
-    hostItem->setParentItem(window.contentItem());
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-
-    auto* dialog = host->findChild<QObject*>(QStringLiteral("addTrackDialog"));
-    REQUIRE(dialog != nullptr);
-
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-
-    auto* searchField = visualChild(window.contentItem(), QStringLiteral("addTrackSearchField"));
-    auto* searchClear = visualChild(window.contentItem(), QStringLiteral("addTrackSearchClear"));
-    auto* acceptBtn = visualChild(window.contentItem(), QStringLiteral("addTrackAcceptButton"));
-    auto* emptyPanel = visualChild(window.contentItem(), QStringLiteral("addTrackSearchEmpty"));
-    auto* emptyClearBtn =
-        visualChild(window.contentItem(), QStringLiteral("addTrackEmptyClearButton"));
-    REQUIRE(searchField != nullptr);
-    REQUIRE(searchClear != nullptr);
-    REQUIRE(acceptBtn != nullptr);
-    REQUIRE(emptyPanel != nullptr);
-    REQUIRE(emptyClearBtn != nullptr);
-    REQUIRE(settle([&] { return searchField->hasActiveFocus(); }));
-
-    // Accessible controls in browse mode.
-    {
-        AccessibleControls controls;
-        controls.walk(window.contentItem());
-        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
-        CHECK(controls.problems().isEmpty());
     }
+    checkNoWarnings();
+}
 
-    // 1. Search by English alias ("nylon" -> classical-guitar).
-    searchField->setProperty("text", QStringLiteral("nylon"));
+TEST_CASE("Add track dialog: one track after another, and back", "[app][instrument]") {
+    const WarningScope warnings;
+    AddTrackWindow add;
+    add.open();
+    CHECK(add.shown("addTrackCancel")->property("text").toString() == QStringLiteral("Cancel"));
+    add.type(QStringLiteral("violin"));
+    add.click("addTrackAddMore");
+    CHECK(add.dialog->property("opened").toBool());
+    CHECK(add.shown("addTrackCancel")->property("text").toString() == QStringLiteral("Done"));
+    REQUIRE(add.song.score.tracks().size() == 2);
+    // The next of the same instrument has a name and a colour of its own.
+    CHECK(add.draft->name() == add.told(1, "name").toString() + QStringLiteral(" 2"));
+    CHECK(add.draft->colour() != add.song.score.trackColours().at(1));
+    add.type(QStringLiteral("cello"));
+    pressShortcut(&add.window, Qt::Key_Return, Qt::ControlModifier);
+    REQUIRE(settle([&] { return add.song.score.tracks().size() == 3; }));
+    add.checkControls();
+
+    // Those just added go with a click; the others stay.
+    CHECK_FALSE(add.shown("addTrackAdded-0")->isEnabled());
+    add.click("addTrackAdded-1");
+    REQUIRE(add.song.score.tracks().size() == 2);
+    CHECK(add.told(1, "name").toString() == QStringLiteral("Cello"));
+    CHECK(add.dialog->property("addedHere").toInt() == 1);
+    add.click("addTrackCancel");
+    REQUIRE(waitForDialogClose(add.dialog));
+    CHECK(add.song.score.tracks().size() == 2);
+    checkNoWarnings();
+}
+
+TEST_CASE("Add track dialog: is heard and set up, and adds in one undo step", "[app][instrument]") {
+    const WarningScope warnings;
+    FakeAuditionDevice* device = nullptr;
+    AudioController audio([&device] {
+        auto made = std::make_unique<FakeAuditionDevice>();
+        device = made.get();
+        return made;
+    });
+    AddTrackWindow add(&audio);
+    auto& score = add.song.score;
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return !score.busy() && score.sequence() != nullptr; }));
+    audio.setDocument(&score);
+    audio.seek(0.75);
+    const QVariantList before = score.tracks();
+    const QString undo = score.undoName();
+
+    // Without a SoundFont it says what plays, and offers to load one.
+    add.open();
+    CHECK(add.shown("addTrackSoundNotice")
+              ->property("text")
+              .toString()
+              .contains(QStringLiteral("synthesizer")));
+    CHECK(add.shown("addTrackLoadSoundFont")->isVisible());
+    add.checkControls();
+
+    // Hearing it leaves the song and its position alone.
+    add.click("addTrackPlay");
+    CHECK(audio.instrumentAuditioning());
     REQUIRE(settle([&] {
-        return visualChild(window.contentItem(), QStringLiteral("addTrackRow-classical-guitar")) !=
-               nullptr;
+        return device != nullptr && device->hasSource() && device->renderBlocks(0.1) > 0.0f;
     }));
-    const QString nylonSelected = dialog->property("selectedPresetId").toString();
-    INFO("selectedPresetId=" << nylonSelected.toStdString() << " currentResultIndex="
-                             << dialog->property("currentResultIndex").toInt());
-    CHECK(nylonSelected == QStringLiteral("classical-guitar"));
+    CHECK(score.tracks() == before);
+    CHECK(score.undoName() == undo);
+    CHECK(audio.position() == 0.75);
+    CHECK_FALSE(audio.playingSong());
+    // Another instrument stops it, and so does closing.
+    add.type(QStringLiteral("6-string bass"));
+    REQUIRE(add.chosen() == QStringLiteral("six-string-bass"));
+    CHECK_FALSE(audio.instrumentAuditioning());
+    CHECK(add.draft->strings() == 6);
+    add.click("addTrackPlay");
+    CHECK(audio.instrumentAuditioning());
+    add.click("addTrackCancel");
+    REQUIRE(waitForDialogClose(add.dialog));
+    CHECK_FALSE(audio.instrumentAuditioning());
+    CHECK(score.tracks().size() == 1);
 
-    // Accessible controls in search mode.
-    {
-        AccessibleControls controls;
-        controls.walk(window.contentItem());
-        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
-        CHECK(controls.problems().isEmpty());
-    }
+    // A guitar with everything changed.
+    add.open();
+    add.type(QStringLiteral("electric guitar"));
+    REQUIRE(add.chosen() == QStringLiteral("electric-guitar"));
+    add.click("addTrackTuningPick");
+    auto* own = add.shown("addTrackOwnTuning");
+    own->setProperty("text", QStringLiteral("E2 A2"));
+    add.click("addTrackUseTuning");
+    CHECK_FALSE(add.shown("addTrackTuningProblem")->property("text").toString().isEmpty());
+    CHECK(add.draft->tuning() == QStringLiteral("E2 A2 D3 G3 B3 E4"));
+    add.checkControls();
+    add.click("addTrackTuning-guitar-drop-d");
+    CHECK(add.draft->tuning() == QStringLiteral("D2 A2 D3 G3 B3 E4"));
+    // A string is turned beside the staff.
+    CHECK(add.shown("addTrackString-6")->property("note").toString() == QStringLiteral("D2"));
+    add.shown("addTrackString-6")->forceActiveFocus();
+    sendKey(&add.window, Qt::Key_Down);
+    CHECK(add.draft->tuning().startsWith(QStringLiteral("C#2 A2")));
+    sendKey(&add.window, Qt::Key_Up);
+    CHECK(add.draft->tuning() == QStringLiteral("D2 A2 D3 G3 B3 E4"));
 
-    // 2. Search by Spanish alias with & without accents ("batería" / "bateria" -> drum-kit,
-    // "española" -> classical-guitar).
-    searchField->setProperty("text", QStringLiteral("bateria"));
-    REQUIRE(settle([&] {
-        return visualChild(window.contentItem(), QStringLiteral("addTrackRow-drum-kit")) != nullptr;
-    }));
-    searchField->setProperty("text", QStringLiteral("batería"));
-    REQUIRE(settle([&] {
-        return visualChild(window.contentItem(), QStringLiteral("addTrackRow-drum-kit")) != nullptr;
-    }));
-    searchField->setProperty("text", QStringLiteral("espanola"));
-    REQUIRE(settle([&] {
-        return visualChild(window.contentItem(), QStringLiteral("addTrackRow-classical-guitar")) !=
-               nullptr;
-    }));
+    add.click("addTrackLookButton");
+    add.checkControls();
+    add.click("addTrackColour-4");
+    add.click("addTrackDrawing-guitar_body_sg");
+    const QColor colour = add.draft->colour();
+    add.shown("addTrackName")->setProperty("text", QStringLiteral("Lead Guitar"));
+    REQUIRE(QMetaObject::invokeMethod(add.shown("addTrackName"), "textEdited"));
+    add.shown("addTrackShortName")->setProperty("text", QStringLiteral("Lead"));
+    REQUIRE(QMetaObject::invokeMethod(add.shown("addTrackShortName"), "textEdited"));
+    add.click("addTrackSoundPick");
+    add.checkControls();
+    add.draft->setProgram(29);
+    add.draft->setCapo(2);
+    add.click("addTrackAccept");
+    REQUIRE(waitForDialogClose(add.dialog));
+    REQUIRE(score.tracks().size() == 2);
+    const auto check = [&] {
+        CHECK(score.trackView(1) == ScoreDocument::View::Both);
+        CHECK(add.told(1, "name").toString() == QStringLiteral("Lead Guitar"));
+        CHECK(add.told(1, "program").toInt() == 29);
+        CHECK(add.told(1, "icon").toString() == QStringLiteral("guitar_body_sg"));
+        CHECK(add.told(1, "tuningPreset").toString() == QStringLiteral("guitar-drop-d"));
+        CHECK(score.trackColours().at(1) == colour);
+        CHECK(score.editedSong()->track(1).shortName() == "Lead");
+        CHECK(score.editedSong()->track(1).staff(0).capo() == 2);
+    };
+    check();
 
-    // 3. Useful empty search result + Clear search restores list without adding a track.
-    searchField->setProperty("text", QStringLiteral("kazoo-orchestra"));
-    REQUIRE(settle([&] { return emptyPanel->isVisible(); }));
-    CHECK_FALSE(acceptBtn->isEnabled());
+    // A drum kit has no sound, tuning or notation to choose.
+    add.open();
+    add.type(QStringLiteral("drum kit"));
+    REQUIRE(add.chosen() == QStringLiteral("drum-kit"));
+    add.shown("addTrackDrumSound");
+    CHECK_FALSE(add.find("addTrackSoundPick")->isVisible());
+    CHECK_FALSE(add.find("addTrackTuningPick")->isVisible());
+    CHECK_FALSE(add.find("addTrackView")->isVisible());
+    add.click("addTrackAccept");
+    REQUIRE(waitForDialogClose(add.dialog));
+    REQUIRE(score.tracks().size() == 3);
+    CHECK(add.told(2, "program").toInt() == -1);
 
-    // Accessible controls in empty search state.
-    {
-        AccessibleControls controls;
-        controls.walk(window.contentItem());
-        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
-        CHECK(controls.problems().isEmpty());
-    }
-
-    REQUIRE(QMetaObject::invokeMethod(emptyClearBtn, "clicked"));
-    REQUIRE(settle([&] {
-        return searchField->property("text").toString().isEmpty() && !emptyPanel->isVisible();
-    }));
-    CHECK(dialog->property("opened").toBool());
-    CHECK(song.score.tracks().size() == 1);
-
-    // 4. Clear button works without adding a track.
-    searchField->setProperty("text", QStringLiteral("piano"));
-    REQUIRE(settle([&] { return searchClear->isVisible(); }));
-    REQUIRE(QMetaObject::invokeMethod(searchClear, "clicked"));
-    REQUIRE(settle([&] { return searchField->property("text").toString().isEmpty(); }));
-    CHECK(song.score.tracks().size() == 1);
-
-    // 5. Star favourite ("piano") and add via keyboard navigation ("bajo" -> Down -> Enter).
-    auto* pianoStar = visualChild(window.contentItem(), QStringLiteral("addTrackStar-piano"));
-    if (pianoStar == nullptr) {
-        auto* kbCat =
-            visualChild(window.contentItem(), QStringLiteral("addTrackCategory-keyboards"));
-        REQUIRE(kbCat != nullptr);
-        REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategory",
-                                          Q_ARG(QString, QStringLiteral("keyboards"))));
-        REQUIRE(settle([&] {
-            pianoStar = visualChild(window.contentItem(), QStringLiteral("addTrackStar-piano"));
-            return pianoStar != nullptr;
-        }));
-    }
-    REQUIRE(QMetaObject::invokeMethod(pianoStar, "clicked"));
-    auto* choices = dialog->property("instrumentChoices").value<InstrumentChoices*>();
-    REQUIRE(choices != nullptr);
-    CHECK(choices->isFavourite(QStringLiteral("piano")));
-
-    searchField->forceActiveFocus();
-    searchField->setProperty("text", QStringLiteral("bajo"));
-    REQUIRE(settle([&] {
-        return visualChild(window.contentItem(), QStringLiteral("addTrackRow-electric-bass")) !=
-               nullptr;
-    }));
-    const QString firstMatch = dialog->property("selectedPresetId").toString();
-    sendKey(&window, Qt::Key_Down);
-    const QString secondMatch = dialog->property("selectedPresetId").toString();
-    CHECK(secondMatch != firstMatch);
-    sendKey(&window, Qt::Key_Return);
-    REQUIRE(waitForDialogClose(dialog));
-    REQUIRE(song.score.tracks().size() == 2);
-    CHECK(host->property("addedCount").toInt() == 1);
-    CHECK(host->property("lastAddedTrack").toInt() == 1);
-    CHECK(choices->recentIds().front() == secondMatch);
-
-    // 6. Double-click adds ONLY ONCE (and duplicate addPreset calls during close are ignored).
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-    searchField->setProperty("text", QStringLiteral("rhodes"));
-    QQuickItem* epRow = nullptr;
-    REQUIRE(settle([&] {
-        epRow = visualChild(window.contentItem(), QStringLiteral("addTrackRow-electric-piano"));
-        return epRow != nullptr && epRow->isVisible();
-    }));
-    auto* icon = visualChild(epRow, QStringLiteral("addTrackIcon-electric-piano"));
-    REQUIRE(icon != nullptr);
-    REQUIRE(QMetaObject::invokeMethod(icon, "clicked"));
-    QQuickItem* keys = nullptr;
-    REQUIRE(settle([&] {
-        keys = visualChild(window.contentItem(), QStringLiteral("trackIconChoice-piano_keys"));
-        return keys != nullptr && keys->isVisible();
-    }));
-    CHECK(visualChild(window.contentItem(), QStringLiteral("trackIconChoice-guitar_body_sg")) ==
-          nullptr);
-    REQUIRE(QMetaObject::invokeMethod(keys, "clicked"));
-    REQUIRE(
-        settle([&] { return icon->property("key").toString() == QStringLiteral("piano_keys"); }));
-    sendDoubleClick(epRow);
-    // Simulate any extra activation while closing.
-    REQUIRE(QMetaObject::invokeMethod(dialog, "addPreset",
-                                      Q_ARG(QString, QStringLiteral("electric-piano"))));
-    REQUIRE(waitForDialogClose(dialog));
-    REQUIRE(song.score.tracks().size() == 3);
-    CHECK(song.score.tracks().at(2).toMap().value(QStringLiteral("icon")).toString() ==
-          QStringLiteral("piano_keys"));
-    CHECK(host->property("addedCount").toInt() == 2);
-    CHECK(choices->recentIds().front() == QStringLiteral("electric-piano"));
-
-    // 7. Persistence across dialog instances: fresh dialog reads favourites & recents from INI.
-    std::unique_ptr<QObject> reloadedHost(component.createWithInitialProperties({
-        {QStringLiteral("document"), QVariant::fromValue(&song.score)},
-        {QStringLiteral("settingsFile"), settingsPath},
-    }));
-    auto* reloadedItem = qobject_cast<QQuickItem*>(reloadedHost.get());
-    REQUIRE(reloadedItem != nullptr);
-    reloadedItem->setParentItem(window.contentItem());
-    auto* reloadedDialog = reloadedHost->findChild<QObject*>(QStringLiteral("addTrackDialog"));
-    REQUIRE(reloadedDialog != nullptr);
-    auto* reloadedChoices =
-        reloadedDialog->property("instrumentChoices").value<InstrumentChoices*>();
-    REQUIRE(reloadedChoices != nullptr);
-    CHECK(reloadedChoices->isFavourite(QStringLiteral("piano")));
-    CHECK(reloadedChoices->recentIds().front() == QStringLiteral("electric-piano"));
-
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    score.undo();
+    CHECK(score.tracks().size() == 2);
+    score.undo();
+    CHECK(score.tracks().size() == 1);
+    score.redo();
+    REQUIRE(score.tracks().size() == 2);
+    check();
+    checkNoWarnings();
 }
 
 TEST_CASE("Side docks: restored widths leave room for the score", "[app][panels]") {
@@ -764,329 +933,6 @@ TEST_CASE("Side docks: restored widths leave room for the score", "[app][panels]
     panels->song()->setWidth(0);
     CHECK(left->width() == 300);
     CHECK(settle([&] { return right->width() == 320; }));
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
-}
-
-TEST_CASE("Add track dialog: audition, setup, missing-sound notice, compatible tuning, and "
-          "atomic undo/redo (IT-03)",
-          "[app][instrument]") {
-    const WarningScope warnings;
-    const QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    const QString settingsPath = dir.filePath(QStringLiteral("instruments.ini"));
-
-    SongToEdit song("new");
-    REQUIRE(song.score.tracks().size() == 1);
-    REQUIRE(song.score.pageCount() > 0);
-    song.score.typeDigit(5);
-    REQUIRE(settle([&] { return !song.score.busy() && song.score.sequence() != nullptr; }));
-
-    FakeAuditionDevice* rawDevice = nullptr;
-    AudioController audio([&rawDevice] {
-        auto dev = std::make_unique<FakeAuditionDevice>();
-        rawDevice = dev.get();
-        return dev;
-    });
-    audio.setDocument(&song.score);
-    audio.seek(0.75);
-    const double initialPosition = audio.position();
-    CHECK(initialPosition == 0.75);
-    const QVariantList tracksBefore = song.score.tracks();
-    const bool modifiedBefore = song.score.modified();
-
-    QQmlEngine engine;
-    QQuickWindow window;
-    window.resize(980, 740);
-    window.show();
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
-        import QtQuick
-        import Ghostnote.App
-        Item {
-            id: host
-            required property ScoreDocument document
-            required property AudioController playback
-            required property string settingsFile
-            property int addedCount: 0
-            property int lastAddedTrack: -1
-            anchors.fill: parent
-            AddTrackDialog {
-                id: dlg
-                objectName: "addTrackDialog"
-                parent: host
-                anchors.centerIn: parent
-                document: host.document
-                playback: host.playback
-                settingsFile: host.settingsFile
-                remember: true
-                onAdded: track => {
-                    host.addedCount += 1;
-                    host.lastAddedTrack = track;
-                }
-            }
-            function openDialog() { dlg.open(); }
-        }
-    )",
-                      QUrl());
-    INFO(component.errorString().toStdString());
-    REQUIRE(component.isReady());
-
-    std::unique_ptr<QObject> host(component.createWithInitialProperties({
-        {QStringLiteral("document"), QVariant::fromValue(&song.score)},
-        {QStringLiteral("playback"), QVariant::fromValue(&audio)},
-        {QStringLiteral("settingsFile"), settingsPath},
-    }));
-    auto* hostItem = qobject_cast<QQuickItem*>(host.get());
-    REQUIRE(hostItem != nullptr);
-    hostItem->setParentItem(window.contentItem());
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-
-    auto* dialog = host->findChild<QObject*>(QStringLiteral("addTrackDialog"));
-    REQUIRE(dialog != nullptr);
-
-    // 1. Opening leaves the song and playback position alone, and populates IT-01 defaults.
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-    CHECK(song.score.tracks() == tracksBefore);
-    CHECK(song.score.modified() == modifiedBefore);
-    CHECK(audio.position() == initialPosition);
-    CHECK_FALSE(audio.playingSong());
-
-    auto* searchField = visualChild(window.contentItem(), QStringLiteral("addTrackSearchField"));
-    auto* auditionBtn = visualChild(window.contentItem(), QStringLiteral("addTrackAuditionButton"));
-    auto* soundNotice = visualChild(window.contentItem(), QStringLiteral("addTrackSoundNotice"));
-    auto* nameField = visualChild(window.contentItem(), QStringLiteral("addTrackNameField"));
-    auto* soundPicker = visualChild(window.contentItem(), QStringLiteral("addTrackSoundPicker"));
-    auto* percussionLabel =
-        visualChild(window.contentItem(), QStringLiteral("addTrackPercussionSound"));
-    auto* viewSelector = visualChild(window.contentItem(), QStringLiteral("addTrackViewSelector"));
-    auto* iconPicker = visualChild(window.contentItem(), QStringLiteral("addTrackIconPicker"));
-    auto* colourBtn = visualChild(window.contentItem(), QStringLiteral("addTrackColourButton"));
-    auto* tuningPicker = visualChild(window.contentItem(), QStringLiteral("addTrackTuningPicker"));
-    auto* tuningError = visualChild(window.contentItem(), QStringLiteral("addTrackTuningError"));
-    auto* acceptBtn = visualChild(window.contentItem(), QStringLiteral("addTrackAcceptButton"));
-    REQUIRE(searchField != nullptr);
-    REQUIRE(auditionBtn != nullptr);
-    REQUIRE(soundNotice != nullptr);
-    REQUIRE(nameField != nullptr);
-    REQUIRE(soundPicker != nullptr);
-    REQUIRE(percussionLabel != nullptr);
-    REQUIRE(viewSelector != nullptr);
-    REQUIRE(iconPicker != nullptr);
-    REQUIRE(colourBtn != nullptr);
-    REQUIRE(tuningPicker != nullptr);
-    REQUIRE(tuningError != nullptr);
-    REQUIRE(acceptBtn != nullptr);
-
-    // Accessible controls in configuration mode.
-    {
-        AccessibleControls controls;
-        controls.walk(window.contentItem());
-        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
-        CHECK(controls.problems().isEmpty());
-    }
-
-    // Without a loaded SoundFont, the missing/fallback sound notice is explained without blocking
-    // Add.
-    CHECK(soundNotice->isVisible());
-    CHECK(acceptBtn->isEnabled());
-
-    // 2. Audition plays audio without changing song or playback position, and stops on new
-    // selection or dialog close.
-    REQUIRE(QMetaObject::invokeMethod(auditionBtn, "clicked"));
-    REQUIRE(settle([&] {
-        return rawDevice != nullptr && rawDevice->hasSource() && audio.instrumentAuditioning();
-    }));
-    const float peak = rawDevice->renderBlocks(0.15);
-    CHECK(peak > 0.0f);
-    CHECK(rawDevice->activeBlocks() > 0);
-    CHECK(song.score.tracks() == tracksBefore);
-    CHECK(song.score.modified() == modifiedBefore);
-    CHECK(audio.position() == initialPosition);
-    CHECK_FALSE(audio.playingSong());
-
-    // Selecting a new preset stops the previous preview and switches defaults.
-    searchField->setProperty("text", QStringLiteral("6-string bass"));
-    REQUIRE(settle([&] {
-        return dialog->property("selectedPresetId").toString() == QStringLiteral("six-string-bass");
-    }));
-    CHECK_FALSE(audio.instrumentAuditioning());
-    CHECK(dialog->property("draftTuningFamily").toString() == QStringLiteral("bass"));
-    CHECK(dialog->property("draftStringCount").toInt() == 6);
-    // 6-string bass compatible tunings put bass-6 first, not 6-string guitar tunings.
-    const QVariantList bass6Choices = tuningPicker->property("choices").toList();
-    REQUIRE_FALSE(bass6Choices.isEmpty());
-    CHECK(bass6Choices.front().toMap().value(QStringLiteral("id")).toString() ==
-          QStringLiteral("bass-6"));
-
-    // Start audition again and close the dialog: preview stops immediately.
-    REQUIRE(QMetaObject::invokeMethod(auditionBtn, "clicked"));
-    REQUIRE(settle([&] { return audio.instrumentAuditioning(); }));
-    REQUIRE(QMetaObject::invokeMethod(dialog, "reject"));
-    REQUIRE(waitForDialogClose(dialog));
-    CHECK_FALSE(audio.instrumentAuditioning());
-    CHECK(song.score.tracks().size() == 1);
-    CHECK(audio.position() == initialPosition);
-
-    // 3. Configure and add a guitar in tab & notation (custom name, sound, view, icon, colour,
-    // tuning).
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-    searchField->setProperty("text", QStringLiteral("electric guitar"));
-    REQUIRE(settle([&] {
-        return dialog->property("selectedPresetId").toString() == QStringLiteral("electric-guitar");
-    }));
-    CHECK(dialog->property("draftView").toInt() == static_cast<int>(ScoreDocument::View::Both));
-    CHECK(dialog->property("draftTuningPreset").toString() == QStringLiteral("guitar"));
-
-    // Invalid custom tuning shows an error without corrupting the valid tuning.
-    REQUIRE(
-        QMetaObject::invokeMethod(dialog, "chooseTuning", Q_ARG(QString, QStringLiteral("E2 A2"))));
-    CHECK(tuningError->isVisible());
-    CHECK(dialog->property("draftTuningPreset").toString() == QStringLiteral("guitar"));
-    // It scrolls into view, whatever the column of details showed.
-    const QQuickItem* column = tuningError->parentItem();
-    while (column != nullptr && !column->inherits("QQuickFlickable")) {
-        column = column->parentItem();
-    }
-    REQUIRE(column != nullptr);
-    CHECK(column->property("contentHeight").toDouble() > column->height());
-    CHECK(settle([&] {
-        const double top = tuningError->mapToItem(column, QPointF(0, 0)).y();
-        return top >= 0.0 && top + tuningError->height() <= column->height() + 0.5;
-    }));
-
-    // Valid compatible tuning clears the error.
-    REQUIRE(QMetaObject::invokeMethod(dialog, "chooseTuning",
-                                      Q_ARG(QString, QStringLiteral("guitar-drop-d"))));
-    CHECK_FALSE(tuningError->isVisible());
-    CHECK(dialog->property("draftTuningPreset").toString() == QStringLiteral("guitar-drop-d"));
-    CHECK(dialog->property("draftTuningNotes").toString() == QStringLiteral("D2 A2 D3 G3 B3 E4"));
-
-    dialog->setProperty("draftName", QStringLiteral("Lead Guitar"));
-    dialog->setProperty("draftProgram", 29); // Overdriven Guitar
-    dialog->setProperty("draftView", static_cast<int>(ScoreDocument::View::Both));
-    dialog->setProperty("draftIcon", QStringLiteral("distortion-guitar"));
-    dialog->setProperty("draftColour", QColor(QStringLiteral("#ff5500")));
-
-    REQUIRE(QMetaObject::invokeMethod(acceptBtn, "clicked"));
-    REQUIRE(waitForDialogClose(dialog));
-    REQUIRE(song.score.tracks().size() == 2);
-    CHECK(song.score.trackView(1) == ScoreDocument::View::Both);
-    {
-        const QVariantMap t1 = song.score.tracks()[1].toMap();
-        CHECK(t1.value(QStringLiteral("name")).toString() == QStringLiteral("Lead Guitar"));
-        CHECK(t1.value(QStringLiteral("program")).toInt() == 29);
-        CHECK(t1.value(QStringLiteral("icon")).toString() == QStringLiteral("distortion-guitar"));
-        CHECK(t1.value(QStringLiteral("tuningPreset")).toString() ==
-              QStringLiteral("guitar-drop-d"));
-        CHECK(song.score.trackColours()[1] == QColor(QStringLiteral("#ff5500")));
-    }
-
-    // 4. Add a bass (tablature-only view, drop-D bass tuning, custom colour & name).
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-    searchField->setProperty("text", QStringLiteral("electric bass"));
-    REQUIRE(settle([&] {
-        return dialog->property("selectedPresetId").toString() == QStringLiteral("electric-bass");
-    }));
-    REQUIRE(QMetaObject::invokeMethod(dialog, "chooseTuning",
-                                      Q_ARG(QString, QStringLiteral("bass-drop-d"))));
-    dialog->setProperty("draftName", QStringLiteral("Drop Bass"));
-    dialog->setProperty("draftView", static_cast<int>(ScoreDocument::View::Tablature));
-    dialog->setProperty("draftColour", QColor(QStringLiteral("#2277aa")));
-    REQUIRE(QMetaObject::invokeMethod(acceptBtn, "clicked"));
-    REQUIRE(waitForDialogClose(dialog));
-    REQUIRE(song.score.tracks().size() == 3);
-    CHECK(song.score.trackView(2) == ScoreDocument::View::Tablature);
-    CHECK(song.score.tracks()[2].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Drop Bass"));
-    CHECK(song.score.tracks()[2].toMap().value(QStringLiteral("tuningPreset")).toString() ==
-          QStringLiteral("bass-drop-d"));
-    CHECK(song.score.trackColours()[2] == QColor(QStringLiteral("#2277aa")));
-
-    // 5. Add a piano (non-fretted -> standard notation only, custom icon & name).
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-    searchField->setProperty("text", QStringLiteral("piano"));
-    REQUIRE(settle([&] {
-        return dialog->property("selectedPresetId").toString() == QStringLiteral("piano");
-    }));
-    CHECK_FALSE(tuningPicker->isVisible());
-    CHECK(dialog->property("draftView").toInt() == static_cast<int>(ScoreDocument::View::Standard));
-    dialog->setProperty("draftName", QStringLiteral("Keys"));
-    dialog->setProperty("draftIcon", QStringLiteral("electric-piano"));
-    dialog->setProperty("draftColour", QColor(QStringLiteral("#aa33cc")));
-    REQUIRE(QMetaObject::invokeMethod(acceptBtn, "clicked"));
-    REQUIRE(waitForDialogClose(dialog));
-    REQUIRE(song.score.tracks().size() == 4);
-    CHECK(song.score.trackView(3) == ScoreDocument::View::Standard);
-    CHECK(song.score.tracks()[3].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Keys"));
-    CHECK(song.score.tracks()[3].toMap().value(QStringLiteral("icon")).toString() ==
-          QStringLiteral("electric-piano"));
-    CHECK(song.score.tracks()[3].toMap().value(QStringLiteral("program")).toInt() == 0);
-
-    // 6. Add a drum kit (percussion sound label shown, sound picker hidden).
-    REQUIRE(QMetaObject::invokeMethod(host.get(), "openDialog"));
-    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
-    searchField->setProperty("text", QStringLiteral("drum kit"));
-    REQUIRE(settle([&] {
-        return dialog->property("selectedPresetId").toString() == QStringLiteral("drum-kit");
-    }));
-    CHECK_FALSE(soundPicker->isVisible());
-    CHECK(percussionLabel->isVisible());
-    dialog->setProperty("draftName", QStringLiteral("Rock Kit"));
-    REQUIRE(QMetaObject::invokeMethod(acceptBtn, "clicked"));
-    REQUIRE(waitForDialogClose(dialog));
-    REQUIRE(song.score.tracks().size() == 5);
-    CHECK(song.score.tracks()[4].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Rock Kit"));
-    CHECK(song.score.tracks()[4].toMap().value(QStringLiteral("program")).toInt() == -1);
-
-    // 7. One undo removes each entire new track & setup; redo restores order and all settings.
-    for (int expectedCount = 4; expectedCount >= 1; --expectedCount) {
-        REQUIRE(song.score.canUndo());
-        song.score.undo();
-        CHECK(song.score.tracks().size() == expectedCount);
-    }
-    // Redo all 4 tracks and verify order, names, programs, icons, colours, tunings, and views.
-    for (int expectedCount = 2; expectedCount <= 5; ++expectedCount) {
-        REQUIRE(song.score.canRedo());
-        song.score.redo();
-        CHECK(song.score.tracks().size() == expectedCount);
-    }
-    REQUIRE(song.score.tracks().size() == 5);
-    CHECK(song.score.tracks()[1].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Lead Guitar"));
-    CHECK(song.score.tracks()[1].toMap().value(QStringLiteral("program")).toInt() == 29);
-    CHECK(song.score.tracks()[1].toMap().value(QStringLiteral("icon")).toString() ==
-          QStringLiteral("distortion-guitar"));
-    CHECK(song.score.tracks()[1].toMap().value(QStringLiteral("tuningPreset")).toString() ==
-          QStringLiteral("guitar-drop-d"));
-    CHECK(song.score.trackColours()[1] == QColor(QStringLiteral("#ff5500")));
-    CHECK(song.score.trackView(1) == ScoreDocument::View::Both);
-
-    CHECK(song.score.tracks()[2].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Drop Bass"));
-    CHECK(song.score.tracks()[2].toMap().value(QStringLiteral("tuningPreset")).toString() ==
-          QStringLiteral("bass-drop-d"));
-    CHECK(song.score.trackColours()[2] == QColor(QStringLiteral("#2277aa")));
-    CHECK(song.score.trackView(2) == ScoreDocument::View::Tablature);
-
-    CHECK(song.score.tracks()[3].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Keys"));
-    CHECK(song.score.tracks()[3].toMap().value(QStringLiteral("icon")).toString() ==
-          QStringLiteral("electric-piano"));
-    CHECK(song.score.trackColours()[3] == QColor(QStringLiteral("#aa33cc")));
-    CHECK(song.score.trackView(3) == ScoreDocument::View::Standard);
-
-    CHECK(song.score.tracks()[4].toMap().value(QStringLiteral("name")).toString() ==
-          QStringLiteral("Rock Kit"));
-    CHECK(song.score.tracks()[4].toMap().value(QStringLiteral("program")).toInt() == -1);
-
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
 }

@@ -371,17 +371,10 @@ public:
 
     /// Audition one kit stroke on the built-in synth while stopped.
     void previewDrum(int id, bool brushes) noexcept;
-    /// Audition a short phrase for a candidate instrument while stopped, using
-    /// the player's current sound bank. Replaces any active instrument preview.
-    void previewInstrument(const core::Instrument& instrument, std::span<const int> midiKeys);
-    /// Silences and stops any active instrument preview immediately.
-    void stopInstrumentPreview() noexcept;
-    /// True while an instrument preview is pending or ringing.
-    [[nodiscard]] bool isInstrumentPreviewActive() const noexcept;
-
     /// Control thread: plays `phrase`, interleaved stereo at the player's rate
     /// rendered beforehand (OfflineRenderer), once and over what rings, while
-    /// stopped: a symbol heard before it is put on (ADR-0478). It takes the
+    /// stopped: a symbol heard before it is put on (ADR-0478), an instrument
+    /// before its track is added (ADR-0485). It takes the
     /// place of the phrase before; an empty one ends it, and so does playback.
     /// The audio thread only adds it to its output.
     void playPhrase(std::vector<float> phrase);
@@ -399,7 +392,6 @@ public:
     struct Loaded;
     struct KeptSound;
     struct RecordingSlot;
-    struct InstrumentPreview;
 
 private:
     /// Renders up to the size of `left`, stopping early at the start of a
@@ -505,10 +497,6 @@ private:
     std::atomic<RecordingSlot*> retiredRecording_{nullptr};
     std::atomic<bool> hasRecording_{false};
     RecordingSlot* currentRecording_ = nullptr; // audio thread
-    std::atomic<InstrumentPreview*> pendingInstrumentPreview_{nullptr};
-    std::atomic<InstrumentPreview*> retiredInstrumentPreview_{nullptr};
-    std::atomic<bool> instrumentPreviewActive_{false};
-    InstrumentPreview* currentInstrumentPreview_ = nullptr; // audio thread
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

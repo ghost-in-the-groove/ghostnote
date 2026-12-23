@@ -25,6 +25,7 @@ Rectangle {
 
     signal openRequested
     signal saveRequested
+    signal addTrackRequested
     /// Whether the command palette shows: its button is lit.
     property bool commandsShown: false
 
@@ -355,6 +356,14 @@ Rectangle {
                                                    : qsTr("Redo")
                         keys: KeyMap.labels["edit.redo"] ?? ""
                         onClicked: root.document.redo()
+                    }
+                    BarTool {
+                        objectName: "addTrackTool"
+                        visible: root.hasScore
+                        iconPath: Icons.addTrack
+                        tip: qsTr("Add track")
+                        keys: KeyMap.labels["edit.addTrack"] ?? ""
+                        onClicked: root.addTrackRequested()
                     }
                 }
             }

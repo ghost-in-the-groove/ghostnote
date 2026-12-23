@@ -27,7 +27,4 @@ namespace ghostnote::app {
 [[nodiscard]] QString instrumentIcon(core::InstrumentKind kind, int program,
                                      core::Clef clef = core::Clef::Treble, int stringCount = 0);
 
-/// Every instrument icon available in the UI icon library: [{id, name}].
-[[nodiscard]] QVariantList instrumentIconChoices();
-
 } // namespace ghostnote::app

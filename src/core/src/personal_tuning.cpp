@@ -33,9 +33,9 @@ constexpr std::array<BuiltInDisplayMeta, 15> kBuiltInMeta{{
     {"bass-drop-d", "Bass Drop D", InstrumentFamily::Basses},
     {"bass-5", "Bass 5-String", InstrumentFamily::Basses},
     {"bass-6", "Bass 6-String", InstrumentFamily::Basses},
-    {"ukulele", "Ukulele Standard", InstrumentFamily::Other},
-    {"mandolin", "Mandolin Standard", InstrumentFamily::Other},
-    {"banjo", "Banjo Open G", InstrumentFamily::Other},
+    {"ukulele", "Ukulele Standard", InstrumentFamily::Folk},
+    {"mandolin", "Mandolin Standard", InstrumentFamily::Folk},
+    {"banjo", "Banjo Open G", InstrumentFamily::Folk},
 }};
 
 std::string titleCaseSlug(std::string_view id) {
@@ -61,7 +61,7 @@ InstrumentFamily inferBuiltInFamily(std::string_view id) noexcept {
     if (id.starts_with("bass")) {
         return InstrumentFamily::Basses;
     }
-    return InstrumentFamily::Other;
+    return InstrumentFamily::Folk;
 }
 
 std::vector<TuningPresetEntry> makeBuiltInTuningPresets() {

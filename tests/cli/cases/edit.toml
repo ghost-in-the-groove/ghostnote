@@ -1851,3 +1851,16 @@ makes = ["cli-write-clef.ghost"]
 name = "read_write_clef_keeps_the_octave"
 run = 'read {out}/cli-write-clef.ghost'
 stdout = 'clef=bass-8vb'
+
+# Any General MIDI sound can be a track, by its program (ADR-0485).
+[[case]]
+name = 'edit_adds_a_bare_sound'
+run = '--json edit --out {out}/cli-bare-sound.ghost "add-track midi-104" "add-track midi-9"'
+stdout = '"name":"Sitar"'
+makes = 'cli-bare-sound.ghost'
+
+[[case]]
+name = 'edit_refuses_a_sound_past_the_last'
+run = 'edit "add-track midi-128"'
+exit = 2
+stderr = 'midi-128'

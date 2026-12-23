@@ -15,6 +15,7 @@
 #include "rig_timings.hpp"
 #include "score_document.hpp"
 #include "stoppable_lane.hpp"
+#include "track_draft.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -86,6 +87,7 @@ class AudioController : public QObject {
     Q_PROPERTY(bool dry READ dry WRITE setDry NOTIFY dryChanged)
     Q_PROPERTY(
         bool instrumentAuditioning READ instrumentAuditioning NOTIFY instrumentAuditionChanged)
+    Q_PROPERTY(bool instrumentSounding READ instrumentSounding NOTIFY instrumentAuditionChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double positionSpeed READ positionSpeed NOTIFY positionChanged)
@@ -471,14 +473,14 @@ public:
     /// without altering the test-tone `playing` state or timer.
     Q_INVOKABLE void auditionMidi(int midiKey);
     Q_INVOKABLE void auditionDrum(int id);
-    /// True while a candidate instrument preview (Add track) is pending or ringing.
+    /// Whether a track being set up is about to be heard, or is.
     [[nodiscard]] bool instrumentAuditioning() const noexcept { return instrumentAuditioning_; }
-    /// Plays a brief preview of a candidate instrument (`kind`, `midiProgram`,
-    /// optional `tuningNotes`) using the active sound bank without modifying the
-    /// open song or playback position. Replaces any active instrument preview.
-    Q_INVOKABLE void auditionInstrument(const QString& kind, int midiProgram,
-                                        const QString& tuningNotes = {});
-    /// Stops any active or queued candidate instrument preview immediately.
+    /// Whether it sounds already.
+    [[nodiscard]] bool instrumentSounding() const noexcept { return instrumentSounding_; }
+    /// Plays the sample of `draft` (trackPhrase()) with the sounds in use, from
+    /// the start each time, while the song is stopped (ADR-0485).
+    Q_INVOKABLE void auditionTrack(ghostnote::app::TrackDraft* draft);
+    /// Ends it, or what it waits for.
     Q_INVOKABLE void stopInstrumentAudition();
     /// Reports whether the active sound banks have a dedicated sound for
     /// (`kind`, `midiProgram`) or fall back / miss samples, without blocking.
@@ -585,8 +587,8 @@ private:
     void setErrorMessage(const QString& message);
     void pollPlayback();
     void pollInstrumentAudition();
-    void startInstrumentAudition(const ghostnote::core::Instrument& instrument,
-                                 std::span<const int> midiKeys);
+    /// playPhrase()'s work. Whether it will be heard, unless something fails.
+    bool startPhrase(ghostnote::app::Phrase phrase);
     void pollTransport();
     void tidyRetired();
     void followDeviceRate();
@@ -728,12 +730,8 @@ private:
     bool playing_ = false;
     bool pendingTestTone_ = false;
     int pendingDrum_ = -1;
-    struct PendingInstrumentAudition {
-        ghostnote::core::Instrument instrument;
-        std::vector<int> midiKeys;
-    };
-    std::optional<PendingInstrumentAudition> pendingInstrumentAudition_;
     bool instrumentAuditioning_ = false;
+    bool instrumentSounding_ = false;
     QTimer instrumentAuditionTimer_;
     std::optional<ghostnote::app::Phrase> pendingPhrase_; // until the device opens
     ghostnote::app::JobLane<std::shared_ptr<std::vector<float>>> phrases_{this};

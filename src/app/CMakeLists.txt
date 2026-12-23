@@ -149,7 +149,7 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/ActionLabels.qml qml/RigIcons.qml qml/PanelNames.qml qml/BlockBarState.qml qml/PreferencesCatalog.qml
+set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/ActionLabels.qml qml/RigIcons.qml qml/PanelNames.qml qml/TrackIconNames.qml qml/BlockBarState.qml qml/PreferencesCatalog.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
@@ -286,7 +286,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PercussionMixer.qml
     qml/PercussionMap.qml
     qml/PercussionPads.qml
-    qml/TrackIconPicker.qml
+    qml/TrackIconNames.qml
+  qml/TrackIconPicker.qml
     qml/TrackColourPopup.qml
     qml/TrackStrip.qml
     qml/TrackTile.qml
@@ -402,6 +403,16 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Knob.qml
     qml/KnobField.qml
     qml/AddTrackDialog.qml
+  qml/AddTrackFamilies.qml
+  qml/AddTrackGrid.qml
+  qml/AddTrackLook.qml
+  qml/AddTrackOption.qml
+  qml/AddTrackPick.qml
+  qml/AddTrackSample.qml
+  qml/AddTrackSetup.qml
+  qml/AddTrackSounds.qml
+  qml/AddTrackStrip.qml
+  qml/AddTrackTunings.qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
@@ -641,6 +652,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_page.cpp
     src/dynamics_lane_item.hpp
     src/dynamics_lane_item.cpp
+    src/track_draft.hpp
+    src/track_draft.cpp
+    src/track_sample.hpp
+    src/track_sample.cpp
     src/panel_sample.hpp
     src/panel_sample.cpp
     src/symbol_panel.hpp

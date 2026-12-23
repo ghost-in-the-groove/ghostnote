@@ -194,13 +194,9 @@ class ScoreDocument : public QObject {
     /// in the theme's terms.
     Q_PROPERTY(QList<QColor> trackColours READ trackColours NOTIFY songChanged)
     Q_PROPERTY(QAbstractItemModel* trackList READ trackList CONSTANT)
-    Q_PROPERTY(QVariantList instrumentPresets READ instrumentPresets CONSTANT)
-    /// The instrument catalogue grouped by family: [{id, name, presets: [...]}].
-    Q_PROPERTY(QVariantList instrumentFamilies READ instrumentFamilies CONSTANT)
     /// The General MIDI sounds by family, for the menus that change a
     /// track's (ADR-0206): [{name, programs: [{program, name}]}].
     Q_PROPERTY(QVariantList generalMidiSounds READ generalMidiSounds CONSTANT)
-    Q_PROPERTY(QVariantList instrumentIcons READ instrumentIcons CONSTANT)
     Q_PROPERTY(QVariantList tuningPresets READ tuningPresets CONSTANT)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
@@ -584,14 +580,7 @@ public:
     /// tracks() as a model the song panel keeps its rows in: what changes
     /// changes only its rows. Follows songChanged.
     [[nodiscard]] QAbstractItemModel* trackList() { return &trackList_; }
-    /// The instrument catalogue as a flat list of presets with their localised
-    /// names, families, aliases, icons and real staff, string and sound defaults.
-    [[nodiscard]] static QVariantList instrumentPresets();
-    /// The instrument catalogue grouped into its nine families in display order.
-    [[nodiscard]] static QVariantList instrumentFamilies();
     [[nodiscard]] static QVariantList generalMidiSounds();
-    /// Every instrument icon in the icon library: [{id, name}].
-    [[nodiscard]] static QVariantList instrumentIcons();
     /// The tuning presets (ADR-0046): id, name and notes, the open strings
     /// from the lowest ("E2 A2 D3 G3 B3 E4").
     [[nodiscard]] static QVariantList tuningPresets();
@@ -769,15 +758,10 @@ public:
     Q_INVOKABLE void setMeasureCount(int count);
     /// Adds a track of an instrument preset at the end and shows it.
     Q_INVOKABLE void addTrack(const QString& presetId, const QString& icon = {});
-    /// Adds a track of an instrument preset with initial setup (`name`,
-    /// `midiProgram`, `view`, `icon`, `colour`, `tuning`) as one undo step.
-    Q_INVOKABLE void addConfiguredTrack(const QString& presetId, const QVariantMap& setup);
-    /// The colour the next added track receives by default (ADR-0419).
-    Q_INVOKABLE [[nodiscard]] QColor nextTrackColour() const;
-    /// Parses `text` as a preset id or open-string tuning, optionally requiring
-    /// `requiredStrings`: `{valid, preset, notes, stringCount, error}`.
-    Q_INVOKABLE [[nodiscard]] QVariantMap resolveTuning(const QString& text,
-                                                        int requiredStrings = 0) const;
+    /// Adds `track` at the end as one undo step, shown as `view`, and goes to
+    /// it. Its place, or -1 when the song has no room for it, told by
+    /// editFailed().
+    int appendTrack(core::Track track, notation::TrackView view);
     /// Removes a track; the last track of a song cannot be removed.
     Q_INVOKABLE void removeTrack(int index);
     /// Gives a track another name, with the spaces round it taken off, as one

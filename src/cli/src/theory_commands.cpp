@@ -228,6 +228,8 @@ int runInstruments(bool json) {
                 }
             }
         }
+        std::cout << std::format("Any other General MIDI sound\n  {} to {}\n",
+                                 core::soundPresets().front().id, core::soundPresets().back().id);
         return kExitOk;
     }
 
@@ -295,7 +297,13 @@ int runInstruments(bool json) {
         }
         out.endObject();
     }
-    out.endArray().endObject();
+    out.endArray()
+        .key("sounds")
+        .beginObject()
+        .field("first", core::soundPresets().front().id)
+        .field("last", core::soundPresets().back().id)
+        .endObject()
+        .endObject();
     std::cout << out.text() << '\n';
     return kExitOk;
 }

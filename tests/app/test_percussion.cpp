@@ -126,6 +126,15 @@ TEST_CASE("Percussion: the four pages load from a single document and kit", "[ap
         REQUIRE(item->setProperty("chosen", page));
         QCoreApplication::processEvents();
         CHECK(item->property("page").toInt() == page);
+        if (page == 1) {
+            // A stroke written does not take the other pads away.
+            const QQuickItem* pads = nullptr;
+            for (QQuickItem* each : item->findChildren<QQuickItem*>()) {
+                pads = each->objectName() == QStringLiteral("percussionPads") ? each : pads;
+            }
+            REQUIRE(pads != nullptr);
+            CHECK(pads->property("count").toInt() >= 16);
+        }
     }
     score.typeDigit(0);
     CHECK(item->property("page").toInt() == 2);

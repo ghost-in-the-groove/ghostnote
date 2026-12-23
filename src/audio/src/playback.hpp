@@ -68,11 +68,13 @@ eventsByTrack(const Sequence& sequence, std::size_t tracks, double rate,
             if (change < programs.size()) {
                 changesUpTo(frame, event.kind != EventKind::NoteOff);
             }
-            result[t].push_back({.frame = frame,
-                                 .glide = event.glide,
-                                 .cents = event.cents,
-                                 .note = event.note,
-                                 .kind = event.kind});
+            // Written where it stays: a song has hundreds of thousands.
+            FrameEvent& put = result[t].emplace_back();
+            put.frame = frame;
+            put.glide = event.glide;
+            put.cents = event.cents;
+            put.note = event.note;
+            put.kind = event.kind;
         }
         changesUpTo(std::numeric_limits<std::int64_t>::max(), true);
     }

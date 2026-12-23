@@ -905,8 +905,9 @@ Item {
     Connections {
         target: root.document
 
-        // A song just opened or started: typing goes to it.
-        function onSourceChanged() {
+        // A song just opened or started: typing goes to it. One saved under a
+        // new name leaves the keyboard, and what is held, where they were.
+        function onSongReplaced() {
             root.cancelScoreEdits();
             root.forceActiveFocus();
         }
@@ -1234,8 +1235,11 @@ Item {
             root.beginDrag(rangeDrag);
             extend = !!(mouse.modifiers & Qt.ShiftModifier);
             copying = !!(mouse.modifiers & (Qt.ControlModifier | Qt.AltModifier));
-            if (!copying)
+            if (!copying) {
                 scoreGestures.selectMeasure(first, extend);
+                if (!extend)
+                    root.touched(); // it plays from there, as from a measure pressed
+            }
         }
         onPositionChanged: mouse => {
             at = Qt.point(mouse.x, mouse.y);

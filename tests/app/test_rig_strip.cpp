@@ -428,6 +428,46 @@ struct RigPaneHarness {
 
 } // namespace
 
+TEST_CASE("RigPane: the snapshots take the room between the rig's name and its buttons",
+          "[app][rig]") {
+    Rig held = gainRig("Crunch", 0.0, 0.0);
+    for (const char* name : {"Clean", "Lead", "Rhythm"}) {
+        held.snapshots.push_back(
+            {.slot = static_cast<std::uint8_t>(held.snapshots.size()), .name = name});
+    }
+    RigPaneHarness ui(1.0f, std::move(held));
+    const auto* strip = findItem(ui.pane, QStringLiteral("snapshotStrip"));
+    const auto* row = findItem(ui.pane, QStringLiteral("rigSnapshots"));
+    REQUIRE(strip != nullptr);
+    REQUIRE(row != nullptr);
+    const QQuickItem* box = strip->parentItem();
+    const QQuickItem* bar = row->parentItem();
+    const auto hidden = [&] {
+        return strip->property("contentWidth").toReal() - strip->width();
+    };
+    const auto middle = [&] {
+        return box->mapToItem(bar, QPointF(box->width() / 2, 0)).x();
+    };
+
+    // With room, in the middle of the bar.
+    REQUIRE(settle([&] { return hidden() <= 0.0; }));
+    CHECK(std::abs(middle() - bar->width() / 2) < 1.0);
+
+    // Without, off the middle but whole, and clear of the name.
+    qreal width = ui.pane->width();
+    while (width > 640.0 && std::abs(middle() - bar->width() / 2) < 1.0) {
+        width -= 10.0;
+        ui.pane->setWidth(width);
+        pump(20);
+        INFO("the panel " << width << " wide");
+        REQUIRE(hidden() <= 0.0);
+    }
+    CHECK(width > 640.0);
+    CHECK(middle() < bar->width() / 2);
+    CHECK(box->mapToItem(bar, QPointF()).x() > 60.0);
+    CHECK(ui.warnings.join(QLatin1Char('\n')).toStdString().empty());
+}
+
 TEST_CASE("RigPane shows matched level, mismatch reason and input clip across strip and board",
           "[app][rig][level][clips]") {
     SECTION("Matched instrument level updates live during playback in both strip and board") {

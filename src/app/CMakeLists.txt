@@ -184,6 +184,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AppMenuSeparator.qml
     qml/Picker.qml
     qml/Scroll.qml
+    qml/SidewaysWheel.qml
     qml/Field.qml
     qml/Stepper.qml
     qml/FocusFollower.qml

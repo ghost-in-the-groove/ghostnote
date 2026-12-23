@@ -16,6 +16,9 @@ Item {
 
     required property RigEditor editor
 
+    /// Where the middle of its box goes, as long as it fits.
+    property real centre: width / 2
+
     /// A chip's menu or name field is open over the row: no tip covers it.
     readonly property bool popupOpen: (menuLoader.item?.visible ?? false) || (renameLoader.item?.visible ?? false)
 
@@ -102,19 +105,11 @@ Item {
         id: flow
         width: Math.min(root.width, slots.implicitWidth + store.width + 11)
         height: 38
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.max(0, Math.min(root.width - width, root.centre - width / 2))
         color: RigIcons.well
         border.color: RigIcons.edge
         radius: 8
-        // The strip scrolls sideways: a wheel turned either way moves it.
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: event => {
-                const turned = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
-                const last = Math.max(0, strip.contentWidth - strip.width);
-                strip.contentX = Math.max(0, Math.min(last, strip.contentX - turned / 2));
-            }
-        }
+        SidewaysWheel { view: strip }
         Flickable {
             id: strip
             objectName: "snapshotStrip"
@@ -213,7 +208,7 @@ Item {
         objectName: "snapshotNotice"
         visible: root.editor.heardInstead.length > 0
         y: flow.height + 4
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.max(8 - root.x, Math.min(root.parent.width - 8 - root.x - width, root.centre - width / 2))
         width: Math.min(root.parent.width - 16, noticeRow.implicitWidth + 16)
         height: noticeRow.implicitHeight + 8
         radius: Theme.radiusSmall

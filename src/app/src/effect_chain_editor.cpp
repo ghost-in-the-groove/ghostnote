@@ -97,9 +97,8 @@ void EffectChainEditor::setPinnedTrack(int track) {
     }
     endChainPresetPreview();
     pinnedTrack_ = track;
-    pinnedNumber_ = document_ && track >= 0
-                        ? document_->trackNumbers().of(static_cast<std::size_t>(track))
-                        : 0;
+    pinnedNumber_ =
+        document_ && track >= 0 ? document_->trackNumbers().of(static_cast<std::size_t>(track)) : 0;
     sync();
     emit pinnedTrackChanged();
 }
@@ -156,10 +155,9 @@ const std::vector<core::Effect>* EffectChainEditor::effects() const {
 void EffectChainEditor::sync() {
     if (pinnedTrack_ >= 0) {
         // The track pinned, wherever the tracks around it left it.
-        const std::optional<std::size_t> at =
-            document_ && document_->editedSong() != nullptr
-                ? document_->trackNumbers().at(pinnedNumber_)
-                : std::nullopt;
+        const std::optional<std::size_t> at = document_ && document_->editedSong() != nullptr
+                                                  ? document_->trackNumbers().at(pinnedNumber_)
+                                                  : std::nullopt;
         const int now = at ? static_cast<int>(*at) : -1;
         if (now != pinnedTrack_) {
             pinnedTrack_ = now;
@@ -419,8 +417,7 @@ QString EffectChainEditor::presetPlace() const {
         return {};
     }
     return place_->track && document_
-               ? QStringLiteral("track:%1")
-                     .arg(document_->trackNumbers().of(*place_->track))
+               ? QStringLiteral("track:%1").arg(document_->trackNumbers().of(*place_->track))
                : QString::fromUtf8(core::nameOf(place_->bus));
 }
 

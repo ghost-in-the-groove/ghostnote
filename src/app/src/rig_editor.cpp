@@ -214,9 +214,8 @@ QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
 }
 
 std::uint64_t RigEditor::trackNumber(int track) const {
-    return document_ && track >= 0
-               ? document_->trackNumbers().of(static_cast<std::size_t>(track))
-               : 0;
+    return document_ && track >= 0 ? document_->trackNumbers().of(static_cast<std::size_t>(track))
+                                   : 0;
 }
 
 QString RigEditor::lookKey() const {

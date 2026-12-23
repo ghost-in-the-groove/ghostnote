@@ -2,14 +2,17 @@
 // Who has the keyboard: what opens takes it and keeps it, what closes gives it
 // back, and the commands' keys run in every window of the app. Keys are typed
 // as the system types them, shortcuts included.
+#include "document_set.hpp"
 #include "panel_layout.hpp"
 #include "score_document.hpp"
+#include "tab_order.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QObject>
+#include <QPoint>
 #include <QPointF>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -21,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVariant>
+#include <QWheelEvent>
 #include <QWindow>
 #include <catch2/catch_test_macros.hpp>
 
@@ -40,8 +44,10 @@ Q_GUI_EXPORT void qt_handleMouseEvent(QWindow* window, const QPointF& local, con
 
 namespace {
 
+using ghostnote::app::DocumentSet;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::TabOrder;
 
 template <typename Done>
 bool settle(Done done, int timeoutMs = 5000) {
@@ -137,6 +143,21 @@ struct App {
             [this, before] { return score->tracks().size() == before + 1 && !score->busy(); }));
     }
 };
+
+// The item called `name` that shows under `from`: also one a list made, which
+// findChild() does not reach.
+QQuickItem* shownIn(const QQuickItem* from, const QString& name) {
+    for (QQuickItem* child : from->childItems()) {
+        if (!child->isVisible()) {
+            continue;
+        }
+        QQuickItem* found = child->objectName() == name ? child : shownIn(child, name);
+        if (found != nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
+}
 
 } // namespace
 
@@ -780,6 +801,454 @@ TEST_CASE("Keyboard: a panel keeps it when what had it there goes", "[app][keybo
     CHECK(settle([home] { return home->hasActiveFocus(); }));
 }
 
+TEST_CASE("Keyboard: a lane of the piano roll hidden with the keys leaves it in the panel",
+          "[app][keyboard]") {
+    const App app;
+    type(app.window, Qt::Key_F3);
+    QQuickItem* content = app.window->contentItem();
+    const QString hideName = QStringLiteral("lowerHideLane_dynamics");
+    QQuickItem* tab = nullptr;
+    QQuickItem* hide = nullptr;
+    REQUIRE(settle([&] {
+        tab = shownIn(content, QStringLiteral("lowerTabPianoRoll"));
+        hide = shownIn(content, hideName);
+        return tab != nullptr && hide != nullptr;
+    }));
+    const QString undo = app.score->undoName();
+    hide->forceActiveFocus(Qt::TabFocusReason);
+    letPopupsFinish();
+    REQUIRE(hide->hasActiveFocus());
+    type(app.window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    letPopupsFinish();
+    REQUIRE(shownIn(content, hideName) == nullptr);
+    INFO("the keyboard is with " << holderIn(app.window));
+    CHECK(tab->hasActiveFocus());
+    type(app.window, Qt::Key_7, Qt::NoModifier, QStringLiteral("7"));
+    CHECK(app.score->undoName() == undo);
+}
+
+TEST_CASE("Keyboard: a button of the track's panel that goes once pressed leaves it there",
+          "[app][keyboard]") {
+    App app;
+    app.addTrack();
+    auto* panels = app.window->findChild<PanelLayout*>(QStringLiteral("panelLayout"));
+    REQUIRE(panels != nullptr);
+    panels->show(QStringLiteral("track"));
+    QQuickItem* content = app.window->contentItem();
+    QQuickItem* remove = nullptr;
+    REQUIRE(settle([&] {
+        remove = shownIn(content, QStringLiteral("trackRemoveButton"));
+        return remove != nullptr;
+    }));
+    remove->forceActiveFocus(Qt::TabFocusReason);
+    letPopupsFinish();
+    REQUIRE(remove->hasActiveFocus());
+    type(app.window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    REQUIRE(settle([&] { return app.score->tracks().size() == 1 && !app.score->busy(); }));
+    letPopupsFinish();
+    INFO("the keyboard is with " << holderIn(app.window));
+    CHECK_FALSE(app.view->hasActiveFocus());
+    const QString undo = app.score->undoName();
+    type(app.window, Qt::Key_7, Qt::NoModifier, QStringLiteral("7"));
+    CHECK(app.score->undoName() == undo);
+}
+
+TEST_CASE("Keyboard: a symbol taken off by its chip leaves it in the field that finds them",
+          "[app][keyboard]") {
+    const App app;
+    app.window->resize(1300, 860);
+    type(app.window, Qt::Key_5, Qt::NoModifier, QStringLiteral("5"));
+    type(app.window, Qt::Key_P, Qt::NoModifier, QStringLiteral("p"));
+    QQuickItem* off = nullptr;
+    REQUIRE(settle([&] {
+        off = shownIn(app.window->contentItem(), QStringLiteral("chipOff-palm-mute"));
+        return off != nullptr;
+    }));
+    off->forceActiveFocus(Qt::TabFocusReason);
+    letPopupsFinish();
+    REQUIRE(off->hasActiveFocus());
+    type(app.window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    CHECK(settle([&] {
+        const QQuickItem* now = app.window->activeFocusItem();
+        return now != nullptr && now->objectName() == QStringLiteral("findSymbol");
+    }));
+    INFO("the keyboard is in " << holderIn(app.window));
+    CHECK(shownIn(app.window->contentItem(), QStringLiteral("chipOff-palm-mute")) == nullptr);
+}
+
+TEST_CASE("Keyboard: Undo in a field is the song's until something is typed in it",
+          "[app][keyboard]") {
+    const App app;
+    type(app.window, Qt::Key_I, Qt::ControlModifier);
+    QQuickItem* field = nullptr;
+    REQUIRE(settle([&] {
+        field = shownIn(app.window->contentItem(), QStringLiteral("songArtist"));
+        return field != nullptr;
+    }));
+    const auto text = [field] {
+        return field->property("text").toString();
+    };
+    field->forceActiveFocus(Qt::TabFocusReason);
+    REQUIRE(field->hasActiveFocus());
+    const auto undo = [&app] {
+        type(app.window, Qt::Key_Z, Qt::ControlModifier);
+    };
+
+    // Typed and not written yet: the field's own.
+    type(app.window, Qt::Key_A, Qt::ShiftModifier, QStringLiteral("A"));
+    REQUIRE(text() == QStringLiteral("A"));
+    undo();
+    CHECK(text().isEmpty());
+    CHECK(app.score->artist().isEmpty());
+
+    // Written by Enter: the song's, and the field follows.
+    type(app.window, Qt::Key_A, Qt::ShiftModifier, QStringLiteral("A"));
+    type(app.window, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r"));
+    REQUIRE(settle([&] { return app.score->artist() == QStringLiteral("A"); }));
+    letPopupsFinish();
+    undo();
+    CHECK(settle([&] { return app.score->artist().isEmpty(); }));
+    CHECK(settle([&] { return text().isEmpty(); }));
+    CHECK(app.score->canRedo());
+    CHECK(field->hasActiveFocus());
+    type(app.window, Qt::Key_Y, Qt::ControlModifier);
+    CHECK(settle([&] { return app.score->artist() == QStringLiteral("A"); }));
+    CHECK(settle([&] { return text() == QStringLiteral("A"); }));
+
+    // What is typed after that is the field's again.
+    type(app.window, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+    REQUIRE(text() == QStringLiteral("Ab"));
+    undo();
+    CHECK(text() == QStringLiteral("A"));
+    CHECK(app.score->artist() == QStringLiteral("A"));
+    // Undone back to what the Enter wrote, the next is the song's.
+    undo();
+    CHECK(settle([&] { return app.score->artist().isEmpty(); }));
+    REQUIRE(app.score->canRedo());
+
+    // Redo leaves alone what is typed and not written.
+    REQUIRE(settle([&] { return text().isEmpty(); }));
+    type(app.window, Qt::Key_X, Qt::NoModifier, QStringLiteral("x"));
+    type(app.window, Qt::Key_Y, Qt::ControlModifier);
+    letPopupsFinish();
+    CHECK(text() == QStringLiteral("x"));
+    CHECK(app.score->artist().isEmpty());
+
+    // What was deleted comes back, also when that left the field as it was.
+    type(app.window, Qt::Key_A, Qt::ControlModifier);
+    type(app.window, Qt::Key_Delete);
+    REQUIRE(text().isEmpty());
+    undo();
+    CHECK(text() == QStringLiteral("x"));
+
+    // Written by leaving the field: the song's, once back in it.
+    const auto leaveAndComeBack = [&] {
+        type(app.window, Qt::Key_Tab, Qt::NoModifier, QStringLiteral("\t"));
+        REQUIRE_FALSE(field->hasActiveFocus());
+        field->forceActiveFocus(Qt::TabFocusReason);
+        REQUIRE(field->hasActiveFocus());
+    };
+    leaveAndComeBack();
+    REQUIRE(app.score->artist() == QStringLiteral("x"));
+    undo();
+    CHECK(settle([&] { return app.score->artist().isEmpty(); }));
+    CHECK(settle([&] { return text().isEmpty(); }));
+
+    // Redo goes where the last Undo went, and not to what was given up here.
+    type(app.window, Qt::Key_Y, Qt::ControlModifier);
+    REQUIRE(settle([&] { return text() == QStringLiteral("x"); }));
+    type(app.window, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+    undo();
+    REQUIRE(text() == QStringLiteral("x"));
+    undo();
+    REQUIRE(settle([&] { return app.score->artist().isEmpty(); }));
+    type(app.window, Qt::Key_Y, Qt::ControlModifier);
+    CHECK(settle([&] { return app.score->artist() == QStringLiteral("x"); }));
+    CHECK(settle([&] { return text() == QStringLiteral("x"); }));
+}
+
+TEST_CASE("Keyboard: Undo in a field of another edit leaves what was typed in it given up",
+          "[app][keyboard]") {
+    const App app;
+    app.score->typeDigit(5);
+    REQUIRE(settle([&] { return !app.score->busy(); }));
+    type(app.window, Qt::Key_I, Qt::ControlModifier);
+    QQuickItem* field = nullptr;
+    REQUIRE(settle([&] {
+        field = shownIn(app.window->contentItem(), QStringLiteral("songArtist"));
+        return field != nullptr;
+    }));
+    field->forceActiveFocus(Qt::TabFocusReason);
+    type(app.window, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+    type(app.window, Qt::Key_Z, Qt::ControlModifier); // the field's
+    REQUIRE(field->property("text").toString().isEmpty());
+    REQUIRE_FALSE(app.score->canRedo());
+    type(app.window, Qt::Key_Z, Qt::ControlModifier); // the fret
+    REQUIRE(settle([&] { return app.score->canRedo(); }));
+    type(app.window, Qt::Key_Y, Qt::ControlModifier);
+    CHECK(settle([&] { return !app.score->canRedo(); }));
+    CHECK(field->property("text").toString().isEmpty());
+    type(app.window, Qt::Key_Tab, Qt::NoModifier, QStringLiteral("\t"));
+    CHECK(app.score->artist().isEmpty());
+}
+
+TEST_CASE("Keyboard: what is typed in a field goes into the song with a command and as it closes",
+          "[app][keyboard]") {
+    const App app;
+    auto* documents = app.window->findChild<DocumentSet*>(QStringLiteral("documents"));
+    REQUIRE(documents != nullptr);
+    type(app.window, Qt::Key_I, Qt::ControlModifier);
+    QQuickItem* field = nullptr;
+    REQUIRE(settle([&] {
+        field = shownIn(app.window->contentItem(), QStringLiteral("songArtist"));
+        return field != nullptr;
+    }));
+    field->forceActiveFocus(Qt::TabFocusReason);
+    type(app.window, Qt::Key_A, Qt::NoModifier, QStringLiteral("a"));
+    REQUIRE(app.score->artist().isEmpty());
+
+    // The key of a command, which leaves the field the keyboard.
+    type(app.window, Qt::Key_0, Qt::ControlModifier);
+    CHECK(app.score->artist() == QStringLiteral("a"));
+    CHECK(field->hasActiveFocus());
+
+    // Saved with its key.
+    documents->saveTo(app.score,
+                      QUrl::fromLocalFile(app.dir.filePath(QStringLiteral("typed.ghost"))));
+    REQUIRE(settle([&] { return app.score->savesInPlace() && !app.score->modified(); }));
+    REQUIRE(field->hasActiveFocus());
+    auto* bar = app.window->findChild<QObject*>(QStringLiteral("commandBar"));
+    REQUIRE(bar != nullptr);
+    CHECK_FALSE(bar->property("unsaved").toBool());
+    type(app.window, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+    CHECK(bar->property("unsaved").toBool());
+    type(app.window, Qt::Key_S, Qt::ControlModifier);
+    CHECK(app.score->artist() == QStringLiteral("ab"));
+    CHECK(settle([&] { return !app.score->modified() && !app.score->saving(); }));
+    CHECK_FALSE(bar->property("unsaved").toBool());
+
+    // The window closed asks first.
+    type(app.window, Qt::Key_C, Qt::NoModifier, QStringLiteral("c"));
+    app.window->close();
+    CHECK(app.window->isVisible());
+    CHECK(app.score->artist() == QStringLiteral("abc"));
+    CHECK(settle([&] { return shown(app.named(QStringLiteral("unsavedDialog"))); }));
+}
+
+TEST_CASE("Keyboard: a number typed in place gives it back with the ring it had",
+          "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            id: window
+            width: 300
+            height: 200
+            visible: true
+            MixValue {
+                objectName: "value"
+                width: 60
+                height: 24
+                value: 0.8
+                tint: "red"
+            }
+            WindowKeyboard { overlay: window.Overlay.overlay }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    auto* value = window->findChild<QQuickItem*>(QStringLiteral("value"));
+    const auto* input = window->findChild<QQuickItem*>(QStringLiteral("editVolumeValue"));
+    REQUIRE(value != nullptr);
+    REQUIRE(input != nullptr);
+    for (const bool ring : {true, false}) {
+        for (const Qt::Key key : {Qt::Key_Return, Qt::Key_Escape}) {
+            INFO("ring " << ring << ", key " << key);
+            value->setFocus(false);
+            value->forceActiveFocus(ring ? Qt::TabFocusReason : Qt::OtherFocusReason);
+            REQUIRE(value->property("visualFocus").toBool() == ring);
+            REQUIRE(QMetaObject::invokeMethod(value, "edit"));
+            REQUIRE(input->hasActiveFocus());
+            type(window, key);
+            letPopupsFinish();
+            CHECK(value->hasActiveFocus());
+            CHECK(value->property("visualFocus").toBool() == ring);
+        }
+    }
+}
+
+TEST_CASE("Keyboard: Undo in the notes of the song is theirs, whatever Enter adds",
+          "[app][keyboard]") {
+    const App app;
+    app.score->typeDigit(5);
+    REQUIRE(settle([&] { return !app.score->busy(); }));
+    REQUIRE(app.score->canUndo());
+    type(app.window, Qt::Key_I, Qt::ControlModifier);
+    QQuickItem* credits = nullptr;
+    REQUIRE(settle([&] {
+        credits = shownIn(app.window->contentItem(), QStringLiteral("songCredits"));
+        return credits != nullptr;
+    }));
+    credits->setProperty("open", true);
+    QQuickItem* notes = nullptr;
+    REQUIRE(settle([&] {
+        notes = shownIn(app.window->contentItem(), QStringLiteral("songNotes"));
+        return notes != nullptr;
+    }));
+    const auto text = [notes] {
+        return notes->property("text").toString();
+    };
+    notes->forceActiveFocus(Qt::TabFocusReason);
+    REQUIRE(notes->hasActiveFocus());
+    type(app.window, Qt::Key_A, Qt::NoModifier, QStringLiteral("a"));
+    type(app.window, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r"));
+    REQUIRE(text() == QStringLiteral("a\n"));
+    letPopupsFinish();
+    type(app.window, Qt::Key_Z, Qt::ControlModifier);
+    letPopupsFinish();
+    CHECK(text() != QStringLiteral("a\n"));
+    CHECK_FALSE(app.score->canRedo()); // the fret stays
+    CHECK(app.score->canUndo());
+
+    // Until they are left, which writes them.
+    type(app.window, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+    const QString written = text();
+    type(app.window, Qt::Key_Tab, Qt::ShiftModifier);
+    REQUIRE_FALSE(notes->hasActiveFocus());
+    notes->forceActiveFocus(Qt::TabFocusReason);
+    REQUIRE(text() == written);
+    type(app.window, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(settle([&] { return app.score->canRedo(); }));
+    CHECK(settle([&] { return text() != written; }));
+}
+
+TEST_CASE("Keyboard: Tab walks a list's rows in their order, those without a place yet last",
+          "[app][keyboard]") {
+    QQuickItem list;
+    const auto add = [&list](double y, double z) {
+        auto* item = new QQuickItem(&list); // the list's, which deletes it
+        item->setY(y);
+        item->setZ(z);
+        return item;
+    };
+    QQuickItem* const making = add(0.0, 1.0);
+    QQuickItem* const second = add(60.0, 1.0);
+    QQuickItem* const heading = add(0.0, 2.0);
+    QQuickItem* const first = add(30.0, 1.0);
+    // Made before the row that has no place yet.
+    heading->stackBefore(making);
+    // What lights the second row up is under it, at its place.
+    QQuickItem* const light = add(60.0, 0.0);
+    light->stackBefore(second);
+
+    TabOrder().byPosition(&list);
+    CHECK(list.childItems() == QList<QQuickItem*>({heading, first, light, second, making}));
+
+    // Placed, it goes where it stands.
+    making->setY(45.0);
+    TabOrder().byPosition(&list);
+    CHECK(list.childItems() == QList<QQuickItem*>({heading, first, making, light, second}));
+}
+
+TEST_CASE("Keyboard: Undo's key gives back what is dragged also with nothing to undo",
+          "[app][keyboard]") {
+    const App app;
+    app.score->typeDigit(5);
+    REQUIRE(settle([&] { return !app.score->busy(); }));
+    app.score->undo();
+    REQUIRE_FALSE(app.score->canUndo());
+    REQUIRE(app.score->canRedo());
+    // What holds a drag gives it up when told (HeldDrag).
+    int told = 0;
+    const QObject scope;
+    QObject::connect(app.score, &ScoreDocument::historyStepping, &scope, [&told] { ++told; });
+    type(app.window, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(told == 1);
+    CHECK(app.score->canRedo());
+}
+
+TEST_CASE("Keyboard: Space, Enter and Down open the menu Tab reached on the menu bar",
+          "[app][keyboard]") {
+    const App app;
+    const auto fileMenu = [&app] {
+        const QObject* menu = app.named(QStringLiteral("fileMenu"));
+        REQUIRE(menu != nullptr);
+        return menu->property("visible").toBool();
+    };
+    // The bar's first menu.
+    QQuickItem* item = nullptr;
+    const auto find = [&item](const auto& self, const QQuickItem* from) -> void {
+        for (QQuickItem* child : from->childItems()) {
+            if (item == nullptr && child->inherits("QQuickMenuBarItem")) {
+                item = child;
+            }
+            self(self, child);
+        }
+    };
+    find(find, app.window->contentItem());
+    if (item == nullptr) {
+        find(find, app.window->contentItem()->parentItem());
+    }
+    REQUIRE(item != nullptr);
+    item->forceActiveFocus(Qt::TabFocusReason);
+    letPopupsFinish();
+    // Closed, it gives the keyboard back to its name with the ring.
+    for (const auto& [key, text] :
+         {std::pair{Qt::Key_Space, QStringLiteral(" ")},
+          std::pair{Qt::Key_Return, QStringLiteral("\r")}, std::pair{Qt::Key_Down, QString()}}) {
+        INFO("key " << static_cast<int>(key));
+        REQUIRE(item->hasActiveFocus());
+        REQUIRE_FALSE(fileMenu());
+        type(app.window, key, Qt::NoModifier, text);
+        CHECK(settle([&] { return fileMenu(); }));
+        type(app.window, Qt::Key_Escape);
+        CHECK(settle([&] { return !fileMenu(); }));
+        letPopupsFinish();
+        CHECK(item->hasActiveFocus());
+        CHECK(item->property("visualFocus").toBool());
+    }
+}
+
+TEST_CASE("Lower panel: a narrow one keeps its own buttons in view, and the wheel moves the rest",
+          "[app][lower-panel]") {
+    const App app;
+    app.window->resize(760, 700);
+    type(app.window, Qt::Key_F3);
+    QQuickItem* content = app.window->contentItem();
+    QQuickItem* row = nullptr;
+    REQUIRE(settle([&] {
+        row = shownIn(content, QStringLiteral("lowerToolRow"));
+        return row != nullptr && app.window->width() == 760 && row->width() > 0 &&
+               row->property("contentWidth").toReal() > row->width();
+    }));
+    for (const char* name : {"lowerDetach", "lowerFullWidth", "lowerClose"}) {
+        INFO(name);
+        const QQuickItem* button = shownIn(content, QString::fromLatin1(name));
+        REQUIRE(button != nullptr);
+        CHECK(button->mapToItem(content, QPointF(button->width(), 0)).x() <= 760.0);
+        CHECK(button->mapToItem(row, QPointF()).x() >= row->width());
+    }
+    const QPointF at = row->mapToScene(QPointF(row->width() / 2, row->height() / 2));
+    const auto turn = [&](QPoint by) {
+        QWheelEvent wheel(at, app.window->mapToGlobal(at), QPoint(), by, Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(app.window, &wheel);
+        return row->property("contentX").toReal();
+    };
+    CHECK(turn({0, -240}) > 0.0);
+    CHECK(turn({0, 2400}) == 0.0);
+    // A swipe to the side that is not quite level.
+    CHECK(turn({-40, 8}) >= 20.0);
+}
+
 TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",
           "[app][keyboard]") {
     const SmallWindow tiny;
@@ -956,6 +1425,61 @@ TEST_CASE("Keyboard: a view scrolls to what Tab reaches, and not to what is pres
     item("top")->forceActiveFocus(Qt::BacktabFocusReason);
     item("handle")->forceActiveFocus(Qt::TabFocusReason);
     CHECK(view->property("contentY").toReal() >= 40.0);
+}
+
+TEST_CASE("Keyboard: a view shows what Tab reaches clear of its heading, and with less room",
+          "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            width: 300
+            height: 200
+            visible: true
+            Flickable {
+                objectName: "view"
+                width: parent.width
+                height: 200
+                contentHeight: 600
+                ScrollBar.vertical: Scroll { head: 40 }
+                Item { objectName: "first"; y: 60; width: 20; height: 20 }
+                Item { objectName: "second"; y: 300; width: 20; height: 30 }
+            }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    const auto item = [window](const char* name) {
+        auto* found = window->findChild<QQuickItem*>(QString::fromLatin1(name));
+        REQUIRE(found != nullptr);
+        return found;
+    };
+    QQuickItem* view = item("view");
+    const auto at = [view] {
+        return view->property("contentY").toReal();
+    };
+    item("second")->forceActiveFocus(Qt::TabFocusReason);
+    CHECK(at() == 138.0); // 330 and 8 more at the foot
+
+    // What takes room under it leaves it in sight.
+    view->setHeight(150);
+    CHECK(at() == 188.0);
+    // Scrolled from there by hand, it is left alone.
+    view->setProperty("contentY", 100.0);
+    view->setHeight(120);
+    CHECK(at() == 100.0);
+
+    // Going back, it stands under the heading and not behind it.
+    item("first")->forceActiveFocus(Qt::BacktabFocusReason);
+    CHECK(at() == 12.0);
 }
 
 TEST_CASE("Keyboard: a panel's own window takes it from what is hidden", "[app][keyboard]") {

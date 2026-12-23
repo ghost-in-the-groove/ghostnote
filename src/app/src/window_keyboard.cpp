@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QList>
 #include <QMetaObject>
 #include <QVariant>
@@ -25,12 +26,17 @@ bool takesKeyboard(const QObject* popup) {
 // A menu's items are clicked by their menu.
 bool isButton(const QQuickItem* item) {
     return item != nullptr && item->inherits("QQuickAbstractButton") &&
-           !item->inherits("QQuickMenuItem") && !item->inherits("QQuickMenuBarItem");
+           !item->inherits("QQuickMenuItem");
 }
 
 // Of several lines, or of one that wraps.
 bool isField(const QQuickItem* item) {
     return item != nullptr && item->inherits("QQuickTextEdit");
+}
+
+// Of one line or of several.
+bool isText(const QQuickItem* item) {
+    return isField(item) || (item != nullptr && item->inherits("QQuickTextInput"));
 }
 
 bool isPlain(const QKeyEvent& key) {
@@ -110,22 +116,122 @@ void WindowKeyboard::watchKeys(QQuickItem* item) {
             watched->removeEventFilter(this);
         }
     }
+    if (field_ != nullptr) {
+        disconnect(field_.data(), SIGNAL(textChanged()), this, SLOT(fieldChanged()));
+        disconnect(field_.data(), SIGNAL(canUndoChanged()), this, SLOT(readTyped()));
+    }
     button_ = isButton(item) ? item : nullptr;
-    field_ = isField(item) ? item : nullptr;
+    field_ = isText(item) ? item : nullptr;
     if (button_ != nullptr || field_ != nullptr) {
         item->installEventFilter(this);
     }
+    if (field_ == nullptr) {
+        readTyped();
+        return;
+    }
+    connect(field_.data(), SIGNAL(textChanged()), this, SLOT(fieldChanged()));
+    connect(field_.data(), SIGNAL(canUndoChanged()), this, SLOT(readTyped()));
+    stepping_ = false;
+    songUndone_ = false;
+    if (field_->property("writesOnLeaving").toBool()) {
+        fieldWritten();
+        return;
+    }
+    // Gone back to as it was left, what its Enter wrote is written still.
+    if (field_ != written_ || field_->property("text").toString() != writtenText_) {
+        written_ = nullptr;
+    }
+    readTyped();
+}
+
+bool WindowKeyboard::fieldAcceptable() const {
+    return isField(field_) || field_->property("acceptableInput").toBool();
+}
+
+void WindowKeyboard::fieldWritten() {
+    if (field_ != nullptr && fieldAcceptable()) {
+        written_ = field_;
+        writtenText_ = field_->property("text").toString();
+        typed_ = false;
+    }
+    readTyped();
+}
+
+bool WindowKeyboard::fieldUnwritten() const {
+    return field_->property("canUndo").toBool() && (field_ != written_ || typed_);
+}
+
+void WindowKeyboard::writeField() {
+    if (field_ == nullptr || !fieldUnwritten() || !fieldAcceptable()) {
+        return;
+    }
+    const QPointer<QQuickItem> field = field_;
+    if (QQuickItem* box = field->parentItem(); box != nullptr && box->inherits("QQuickSpinBox")) {
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier); // takes its number
+        QCoreApplication::sendEvent(box, &enter);
+    } else {
+        QMetaObject::invokeMethod(field, "editingFinished");
+    }
+    // One that goes once written has given the keyboard to another.
+    if (field != nullptr && field == field_) {
+        fieldWritten();
+    }
+}
+
+void WindowKeyboard::fieldChanged() {
+    // Undone back to what was written, nothing is typed.
+    typed_ = !stepping_ || (typed_ && field_->property("text").toString() != writtenText_);
+    readTyped();
+}
+
+void WindowKeyboard::readTyped() {
+    const bool typed = field_ != nullptr && field_->property("writesOnLeaving").toBool() &&
+                       fieldUnwritten() && fieldAcceptable();
+    if (typed != toWrite_) {
+        toWrite_ = typed;
+        emit typedChanged();
+    }
+}
+
+bool WindowKeyboard::undoIsSongs(const QKeyEvent& key) const {
+    const bool undo = key.matches(QKeySequence::Undo);
+    if (!undo && !key.matches(QKeySequence::Redo)) {
+        return false;
+    }
+    return !fieldUnwritten() && (undo || songUndone_ || !field_->property("canRedo").toBool());
 }
 
 bool WindowKeyboard::eventFilter(QObject* watched, QEvent* event) {
     const bool press = event->type() == QEvent::KeyPress;
+    if (watched == field_.data() && (press || event->type() == QEvent::KeyRelease)) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        stepping_ = press && (key->matches(QKeySequence::Undo) || key->matches(QKeySequence::Redo));
+    }
     if (asking_ || (!press && event->type() != QEvent::ShortcutOverride)) {
         return QObject::eventFilter(watched, event);
     }
     auto* key = static_cast<QKeyEvent*>(event);
     if (watched == field_.data()) {
+        if (!press) {
+            const bool passes = undoIsSongs(*key);
+            if (key->matches(QKeySequence::Undo)) {
+                songUndone_ = passes;
+            }
+            if (passes) {
+                key->ignore(); // the field would take it
+            }
+            return passes;
+        }
+        if (!isField(field_)) {
+            if (isEnter(*key)) {
+                // Once the field has written what was typed.
+                QMetaObject::invokeMethod(this, &WindowKeyboard::fieldWritten,
+                                          Qt::QueuedConnection);
+            }
+            return false;
+        }
         const bool tab = key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab;
-        if (!press || !tab || (key->modifiers() & ~Qt::ShiftModifier) != Qt::NoModifier) {
+        if (!tab || (key->modifiers() & ~Qt::ShiftModifier) != Qt::NoModifier) {
             return false;
         }
         const bool on = key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier;
@@ -214,6 +320,12 @@ void WindowKeyboard::popupOpens() {
     }
     at->takes = takesKeyboard(popup);
     at->leaving = false;
+    if (at->takes && now_ != nullptr) {
+        std::erase(ringed_, now_);
+        if (now_->property("visualFocus").toBool()) {
+            ringed_.push_back(now_);
+        }
+    }
     opened_ = opened_ || at->takes;
     std::rotate(at, std::next(at), popups_.end());
     settleSoon();
@@ -272,17 +384,32 @@ void WindowKeyboard::settle() {
         return;
     }
     if (canHave(now_)) {
+        giveRingBack();
         return;
     }
     if (popup >= 0) {
         passOnIn(popup);
         return;
     }
+    const bool ring = now_->property("visualFocus").toBool();
     for (QQuickItem* item : {last_.data(), rest_.data(), home_.data()}) {
         if (canHave(item)) {
-            item->forceActiveFocus(Qt::OtherFocusReason);
+            item->forceActiveFocus(ring && item == rest_ ? Qt::TabFocusReason
+                                                         : Qt::OtherFocusReason);
             return;
         }
+    }
+}
+
+void WindowKeyboard::giveRingBack() {
+    // As a popup gives it back, and not as a press takes it.
+    const int reason = now_->property("focusReason").toInt();
+    if ((reason == Qt::PopupFocusReason || reason == Qt::OtherFocusReason) &&
+        std::erase(ringed_, now_) > 0) {
+        now_->setProperty("focusReason", Qt::TabFocusReason);
+    }
+    if (std::ranges::none_of(popups_, &Popup::takes)) {
+        ringed_.clear();
     }
 }
 
@@ -326,9 +453,19 @@ bool WindowKeyboard::isWindows(const QQuickItem* item) const {
 }
 
 QQuickItem* WindowKeyboard::restAround(const QQuickItem* item) {
+    // No such property, or none given: an invalid or null value.
+    const auto restOf = [](const QObject* panel) {
+        return panel->property("keyboardRest").value<QQuickItem*>();
+    };
+    // A Loader left with the keyboard by what was in the panel it shows.
+    if (item != nullptr && item->inherits("QQuickLoader")) {
+        const auto* shown = item->property("item").value<QObject*>();
+        if (QQuickItem* rest = shown != nullptr ? restOf(shown) : nullptr; rest != nullptr) {
+            return rest;
+        }
+    }
     for (; item != nullptr; item = item->parentItem()) {
-        // No such property, or none given: an invalid or null value.
-        if (auto* rest = item->property("keyboardRest").value<QQuickItem*>(); rest != nullptr) {
+        if (QQuickItem* rest = restOf(item); rest != nullptr) {
             return rest;
         }
     }

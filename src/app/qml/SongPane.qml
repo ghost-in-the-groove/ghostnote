@@ -15,6 +15,9 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: root
+
     required property ScoreDocument document
 
     signal closeRequested
@@ -214,6 +217,7 @@ Rectangle {
             text: credit.credits[credit.line] ?? ""
             Accessible.name: credit.name
             onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(credit.line, value))
+            writesOnLeaving: true
             onEditingFinished: root.finish()
         }
     }
@@ -455,6 +459,7 @@ Rectangle {
                             text: root.document.songTitle
                             Accessible.name: qsTr("Title")
                             onTextEdited: root.remember(text, (doc, track, value) => doc.setSongTitle(value))
+                            writesOnLeaving: true
                             onEditingFinished: root.finish()
                         }
                     }
@@ -467,11 +472,13 @@ Rectangle {
                             text: qsTr("Artist")
                         }
                         Field {
+                            objectName: "songArtist"
                             Layout.preferredHeight: Theme.tool
                             Layout.fillWidth: true
                             text: root.document.artist
                             Accessible.name: qsTr("Artist")
                             onTextEdited: root.remember(text, (doc, track, value) => doc.setArtist(value))
+                            writesOnLeaving: true
                             onEditingFinished: root.finish()
                         }
                     }
@@ -500,6 +507,7 @@ Rectangle {
                     GroupHeading {
                         id: creditsGroup
 
+                        objectName: "songCredits"
                         open: false
                         marked: fields.hasCredits
                         text: qsTr("Credits")
@@ -532,6 +540,10 @@ Rectangle {
                     T.TextArea {
                         id: notes
 
+                        /// As a Field's.
+                        readonly property bool writesOnLeaving: true
+
+                        objectName: "songNotes"
                         Layout.fillWidth: true
                         visible: creditsGroup.open
                         implicitHeight: Math.max(64, contentHeight + 16)
@@ -737,6 +749,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Track name")
                                 onTextEdited: root.remember(text, (doc, track, value) => doc.setTrackName(track, value))
+                                writesOnLeaving: true
                                 onEditingFinished: root.finish()
                                 text: trackPanel.name
                             }
@@ -756,6 +769,7 @@ Rectangle {
                                     focusTint: trackPanel.hue
                                     text: trackPanel.info.shortName ?? ""
                                     placeholderText: MixerStyle.abbreviate(trackPanel.name)
+                                    writesOnLeaving: true
                                     onEditingFinished: {
                                         if (text !== (trackPanel.info.shortName ?? ""))
                                             root.document.setTrackName(trackPanel.index, text, true);

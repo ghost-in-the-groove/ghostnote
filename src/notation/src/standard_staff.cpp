@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -72,6 +73,7 @@ constexpr double kSlurMinHeight = 0.5;
 constexpr double kSlurNaturalHeight = 1.5; // the most it rises unless notes are in the way
 constexpr double kSlurMaxHeight = 2.5;     // beyond it the whole slur moves away instead
 constexpr double kSlurLineGap = 0.4;       // between a slur cut by a line and its edge
+constexpr double kSlurAhead = 2.0;         // from a barline to the note after it, about
 constexpr double kGraceSlurHeight = 0.35;  // a slur from a grace note to its chord
 // Slides (ADR-0098): the gap between a line and its noteheads or accidental,
 // how far a slide into or out of a note goes across and up or down, how far a
@@ -518,7 +520,7 @@ struct BeamLine {
 
 struct Column {
     Fraction start;
-    std::vector<std::size_t> chords;
+    std::span<const std::size_t> chords; // of the writer's list in time order
     double left = 0.0;
     double right = 0.0;
     double x = 0.0;
@@ -769,9 +771,9 @@ private:
             slideIncoming_.fill(false);
         }
         beamLines_.clear();
-        for (const std::vector<std::size_t>& group : beamGroups_) {
+        for (const BeamGroup& group : beamGroups_) {
             const ScopedVoice scopedVoice(
-                *this, static_cast<std::uint8_t>(chords_[group.front()].voice + 1));
+                *this, static_cast<std::uint8_t>(chords_[group.first].voice + 1));
             beamLines_.push_back(beam(group));
         }
         for (const TupletSpan& group : tuplets_) {
@@ -784,8 +786,12 @@ private:
         slurs();
         centreMeasureRests(start, barline);
         measureRepeat(repeat_, start, barline);
+        const std::size_t curves = list_.curves.size();
+        slursAhead(barline);
         fermatas(start, barline);
         ornaments(positions, barline);
+        list_.curves.erase(list_.curves.begin() + static_cast<std::ptrdiff_t>(curves),
+                           list_.curves.end());
         if (techniques_) {
             markTechniques(positions, barline);
         }
@@ -965,12 +971,23 @@ private:
         return x + box.width() * kClefChangeScale + kClefChangeGap;
     }
 
+    // Drops the last measure's chords and keeps the room of their noteheads.
+    void clearChords() {
+        for (Chord& chord : chords_) {
+            if (chord.heads.capacity() > 0) {
+                chord.heads.clear();
+                spareHeads_.push_back(std::move(chord.heads));
+            }
+        }
+        chords_.clear();
+    }
+
     // Reads measure m into chords_, columns_ and beamGroups_.
     void read(std::size_t m) {
         measure_ = m;
         measureIndex_ = m;
         clef_ = clefIn(m);
-        chords_.clear();
+        clearChords();
         columns_.clear();
         beamGroups_.clear();
         tuplets_.clear();
@@ -1005,6 +1022,11 @@ private:
                 chord.duration = beat.duration;
                 chord.rest = beat.isRest();
                 chord.measureRest = chord.rest && beats.size() == 1 && chord.length >= length;
+                if (!beat.notes.empty() && !spareHeads_.empty()) {
+                    chord.heads = std::move(spareHeads_.back());
+                    spareHeads_.pop_back();
+                }
+                chord.heads.reserve(beat.notes.size());
                 for (const core::Note& note : beat.notes) {
                     chord.heads.push_back(headOf(note, beat.duration.value(), beat.effects.ottava));
                 }
@@ -1030,16 +1052,24 @@ private:
             }
             groupVoice(voiceStart, time);
         }
+        order_.resize(chords_.size());
+        std::iota(order_.begin(), order_.end(), std::size_t{0});
+        const auto startOf = [this](std::size_t c) {
+            return chords_[c].start;
+        };
+        if (voiceCount_ > 1) { // the chords of one voice are in order as they are read
+            std::ranges::stable_sort(order_, {}, startOf);
+        }
         accidentals(m);
         voiceDirections();
         for (std::size_t c = 0; c < chords_.size(); ++c) {
             if (chords_[c].beamGroup < 0) {
-                chords_[c].stemUp = stemUpFor({c});
+                chords_[c].stemUp = stemUpFor({.first = c, .last = c});
             }
         }
-        for (const std::vector<std::size_t>& group : beamGroups_) {
+        for (const BeamGroup& group : beamGroups_) {
             const bool up = stemUpFor(group);
-            for (const std::size_t c : group) {
+            for (std::size_t c = group.first; c <= group.last; ++c) {
                 chords_[c].stemUp = up;
             }
         }
@@ -1051,14 +1081,9 @@ private:
             }
         }
         // Columns: chords starting together.
-        std::vector<std::size_t> order;
-        for (std::size_t c = 0; c < chords_.size(); ++c) {
-            if (!chords_[c].measureRest) {
-                order.push_back(c);
-            }
-        }
-        std::ranges::stable_sort(order, {}, [this](std::size_t c) { return chords_[c].start; });
-        for (const std::size_t c : order) {
+        std::erase_if(order_, [this](std::size_t c) { return chords_[c].measureRest; });
+        for (std::size_t i = 0; i < order_.size(); ++i) {
+            const std::size_t c = order_[i];
             if (columns_.empty() || columns_.back().start != chords_[c].start) {
                 Column column;
                 column.start = chords_[c].start;
@@ -1067,7 +1092,8 @@ private:
                 columns_.push_back(std::move(column));
             }
             Column& column = columns_.back();
-            column.chords.push_back(c);
+            const std::size_t before = column.chords.size();
+            column.chords = std::span<const std::size_t>(order_).subspan(i - before, before + 1);
             column.left = std::min(column.left, chords_[c].left);
             column.right = std::max(column.right, chords_[c].right);
         }
@@ -1621,9 +1647,7 @@ private:
             return false;
         }
         std::vector<HeldAccidental>& held = heldAccidentals_;
-        std::vector<double>& columns = accidentalColumns_; // widths, then right edges
         held.clear();
-        columns.clear();
         double edge = std::numeric_limits<double>::max();       // where the noteheads start
         std::array<double, core::Measure::kMaxVoices> before{}; // each chord's accidentals' left
         std::size_t staying = 0;
@@ -1643,43 +1667,7 @@ private:
         // Two alterations of one note stand in the order of their noteheads.
         std::ranges::stable_sort(
             held, {}, [](const HeldAccidental& h) { return std::pair(h.head->step, -h.shift); });
-        for (std::size_t i = 0; i < held.size(); ++i) {
-            const Head& head = *held[i].head;
-            // Whether an accidental placed before this one in column `c` passes `test`.
-            const auto any = [&](std::size_t c, auto&& test) {
-                return std::any_of(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(i),
-                                   [&](const HeldAccidental& other) {
-                                       return other.column == c && test(*other.head);
-                                   });
-            };
-            const auto shared = [&](const Head& other) {
-                return other.step == head.step && other.accidental == head.accidental;
-            };
-            const auto near = [&](const Head& other) {
-                return std::abs(other.step - head.step) < kAccidentalClearance;
-            };
-            std::size_t c = 0;
-            while (c < columns.size() && !any(c, shared) && any(c, near)) {
-                ++c;
-            }
-            if (c == columns.size()) {
-                columns.push_back(0.0);
-            }
-            columns[c] = std::max(columns[c], widthOf(*head.accidental));
-            held[i].column = c;
-        }
-        double right = edge - kAccidentalGap;
-        for (double& at : columns) {
-            const double width = at;
-            at = right;
-            right -= width + kAccidentalColumnGap;
-        }
-        for (const HeldAccidental& accidental : held) {
-            Head& head = *accidental.head;
-            head.accidentalX = columns[accidental.column] -
-                               metrics(*head.accidental).box.northEast.x - accidental.shift;
-        }
-        const double left = right + kAccidentalColumnGap; // of them all
+        const double left = stackHeld(edge - kAccidentalGap); // of them all
         // What each chord had left of its own accidentals (fingerings, room
         // for a slide in, grace notes) goes left of them all, and its ink
         // reaches as far.
@@ -1799,12 +1787,14 @@ private:
                                          .duration = chords_[c].duration,
                                          .rest = chords_[c].rest});
         }
-        for (std::vector<std::size_t>& group : beamGroups(rhythm_, time)) {
-            for (std::size_t& c : group) {
-                c += from;
-                chords_[c].beamGroup = static_cast<int>(beamGroups_.size());
+        std::size_t g = beamGroups_.size();
+        beamGroups(rhythm_, time, beamGroups_);
+        for (; g < beamGroups_.size(); ++g) {
+            BeamGroup& group = beamGroups_[g];
+            group = {.first = from + group.first, .last = from + group.last};
+            for (std::size_t c = group.first; c <= group.last; ++c) {
+                chords_[c].beamGroup = static_cast<int>(g);
             }
-            beamGroups_.push_back(std::move(group));
         }
         for (const TupletSpan& span : tupletSpans(rhythm_)) {
             if (!chords_[from + span.first].measureRest) {
@@ -1819,6 +1809,7 @@ private:
     // struck together on one line or space with different alterations both show
     // theirs, and so does the next note there.
     void accidentals(std::size_t m) {
+        const std::vector<std::size_t>& order = order_;
         if (percussion_) {
             return;
         }
@@ -1827,11 +1818,6 @@ private:
         constexpr std::int8_t kSeveral = kUnset - 1; // no alteration a note can have
         std::array<std::int8_t, 128> state{};
         state.fill(kUnset);
-        std::vector<std::size_t> order(chords_.size());
-        for (std::size_t c = 0; c < order.size(); ++c) {
-            order[c] = c;
-        }
-        std::ranges::stable_sort(order, {}, [this](std::size_t c) { return chords_[c].start; });
         const auto mark = [&](Head& head) {
             if (head.tied || head.diatonic < 0 || head.diatonic >= static_cast<int>(state.size())) {
                 return;
@@ -1935,8 +1921,8 @@ private:
 
     // Stems of several voices follow their voice; otherwise they point away
     // from the middle line, judged by the note farthest from it.
-    [[nodiscard]] bool stemUpFor(const std::vector<std::size_t>& group) const {
-        const Chord& first = chords_[group.front()];
+    [[nodiscard]] bool stemUpFor(const BeamGroup& group) const {
+        const Chord& first = chords_[group.first];
         if (voiceCount_ > 1) {
             return voiceUp_[first.voice];
         }
@@ -1945,13 +1931,13 @@ private:
         }
         int highest = std::numeric_limits<int>::max();
         int lowest = std::numeric_limits<int>::min();
-        for (const std::size_t c : group) {
+        for (std::size_t c = group.first; c <= group.last; ++c) {
             for (const Head& head : chords_[c].heads) {
                 highest = std::min(highest, head.step);
                 lowest = std::max(lowest, head.step);
             }
         }
-        if (chords_[group.front()].heads.empty()) {
+        if (first.heads.empty()) {
             return true;
         }
         return lowest - kMiddleStep > kMiddleStep - highest;
@@ -2267,53 +2253,65 @@ private:
         return kDotGap + dots * dot + (dots - 1) * kDotSeparation;
     }
 
-    // Stacks the chord's accidentals in columns left of its noteheads, so that
-    // two accidentals in one column keep three staff spaces apart; returns the
-    // width they take, gaps included.
-    double placeAccidentals(Chord& chord) {
-        struct AccidentalColumn {
-            std::vector<int> steps;
-            double width = 0.0;
-        };
-        std::vector<AccidentalColumn> columns;
-        std::vector<std::size_t> columnOf(chord.heads.size(), 0);
-        for (std::size_t i = 0; i < chord.heads.size(); ++i) {
-            const Head& head = chord.heads[i];
-            if (!head.accidental) {
-                continue;
-            }
+    // Stacks heldAccidentals_, in the order of their steps, in columns left of
+    // `right`, so that two accidentals in one column keep three staff spaces
+    // apart; returns the left edge of them all.
+    double stackHeld(double right) {
+        std::vector<HeldAccidental>& held = heldAccidentals_;
+        std::vector<double>& columns = accidentalColumns_; // widths, then right edges
+        columns.clear();
+        for (std::size_t i = 0; i < held.size(); ++i) {
+            const Head& head = *held[i].head;
+            // Whether an accidental placed before this one in column `c` passes `test`.
+            const auto any = [&](std::size_t c, auto&& test) {
+                return std::any_of(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(i),
+                                   [&](const HeldAccidental& other) {
+                                       return other.column == c && test(*other.head);
+                                   });
+            };
+            const auto shared = [&](const Head& other) {
+                return other.step == head.step && other.accidental == head.accidental;
+            };
+            const auto near = [&](const Head& other) {
+                return std::abs(other.step - head.step) < kAccidentalClearance;
+            };
             std::size_t c = 0;
-            while (
-                c < columns.size() &&
-                std::ranges::any_of(
-                    columns[c].steps,
-                    [&](int step) { return std::abs(step - head.step) < kAccidentalClearance; })) {
+            while (c < columns.size() && !any(c, shared) && any(c, near)) {
                 ++c;
             }
             if (c == columns.size()) {
-                columns.emplace_back();
+                columns.push_back(0.0);
             }
-            columns[c].steps.push_back(head.step);
-            columns[c].width = std::max(columns[c].width, widthOf(*head.accidental));
-            columnOf[i] = c;
+            columns[c] = std::max(columns[c], widthOf(*head.accidental));
+            held[i].column = c;
         }
-        if (columns.empty()) {
+        for (double& at : columns) {
+            const double width = at;
+            at = right;
+            right -= width + kAccidentalColumnGap;
+        }
+        for (const HeldAccidental& accidental : held) {
+            Head& head = *accidental.head;
+            head.accidentalX = columns[accidental.column] -
+                               metrics(*head.accidental).box.northEast.x - accidental.shift;
+        }
+        return right + kAccidentalColumnGap;
+    }
+
+    // Stacks the chord's accidentals in columns left of its noteheads; returns
+    // the width they take, gaps included.
+    double placeAccidentals(Chord& chord) {
+        heldAccidentals_.clear();
+        for (Head& head : chord.heads) {
+            if (head.accidental) {
+                heldAccidentals_.push_back(HeldAccidental{.head = &head});
+            }
+        }
+        if (heldAccidentals_.empty()) {
             return 0.0;
         }
-        std::vector<double> rightEdge(columns.size());
-        double edge = chord.headLeft - chord.ghostPad - kAccidentalGap;
-        for (std::size_t c = 0; c < columns.size(); ++c) {
-            rightEdge[c] = edge;
-            edge -= columns[c].width + kAccidentalColumnGap;
-        }
-        for (std::size_t i = 0; i < chord.heads.size(); ++i) {
-            Head& head = chord.heads[i];
-            if (head.accidental) {
-                head.accidentalX =
-                    rightEdge[columnOf[i]] - metrics(*head.accidental).box.northEast.x;
-            }
-        }
-        return chord.headLeft - chord.ghostPad - (edge + kAccidentalColumnGap);
+        const double edge = chord.headLeft - chord.ghostPad;
+        return edge - stackHeld(edge - kAccidentalGap);
     }
 
     // The glyph of a finger: 1 to 5 from the thumb, or for a fretting hand T
@@ -2439,10 +2437,10 @@ private:
             restLedger(rest, x, y);
             chord.inkTop = y - metrics(rest).box.northEast.y;
             chord.inkBottom = y - metrics(rest).box.southWest.y;
-            dots(x + chord.headRight, {y - 0.5}, chord.duration.dots());
+            dots(x + chord.headRight, std::array{y - 0.5}, chord.duration.dots());
             return;
         }
-        std::vector<double> dotYs;
+        dotYs_.clear();
         chord.inkTop = std::numeric_limits<double>::max();
         chord.inkBottom = std::numeric_limits<double>::lowest();
         const auto ink = [&chord](const BoundingBox& box, double y) {
@@ -2473,11 +2471,11 @@ private:
             const bool onLine = head.step % 2 == 0;
             const bool lower = voiceCount_ > 1 && !voiceUp_[chord.voice];
             const double dotY = yOf(head.step) + (onLine ? (lower ? 0.5 : -0.5) : 0.0);
-            if (std::ranges::find(dotYs, dotY) == dotYs.end()) {
-                dotYs.push_back(dotY);
+            if (std::ranges::find(dotYs_, dotY) == dotYs_.end()) {
+                dotYs_.push_back(dotY);
             }
         }
-        dots(x + chord.headRight + std::max(chord.ghostPad, chord.dotPad), dotYs,
+        dots(x + chord.headRight + std::max(chord.ghostPad, chord.dotPad), dotYs_,
              chord.duration.dots());
         ledgerLines(chord, x);
         if (!hasStem(chord.duration.value())) {
@@ -2518,7 +2516,7 @@ private:
         }
     }
 
-    void dots(double headRight, const std::vector<double>& ys, int count) {
+    void dots(double headRight, std::span<const double> ys, int count) {
         if (count == 0) {
             return;
         }
@@ -2938,22 +2936,22 @@ private:
     // half the interval between its outer notes (one staff space at most, flat
     // when an inner note reaches beyond both), and lies far enough from every
     // notehead.
-    BeamLine beam(const std::vector<std::size_t>& group) {
-        const bool up = chords_[group.front()].stemUp;
+    BeamLine beam(const BeamGroup& group) {
+        const bool up = chords_[group.first].stemUp;
         const double stemWidth = defaults_.stemThickness;
         const double thickness = defaults_.beamThickness;
         int levels = 1;
-        for (const std::size_t c : group) {
+        for (std::size_t c = group.first; c <= group.last; ++c) {
             levels = std::max(levels, beamCount(chords_[c].duration.value()));
         }
         const auto end = [&](const Chord& chord) {
             return yOf(up ? chord.heads.front().step : chord.heads.back().step);
         };
-        const Chord& first = chords_[group.front()];
-        const Chord& last = chords_[group.back()];
+        const Chord& first = chords_[group.first];
+        const Chord& last = chords_[group.last];
         double slant = std::clamp((end(last) - end(first)) / 2, -kMaxBeamSlant, kMaxBeamSlant);
-        for (std::size_t i = 1; i + 1 < group.size(); ++i) {
-            const double inner = end(chords_[group[i]]);
+        for (std::size_t c = group.first + 1; c < group.last; ++c) {
+            const double inner = end(chords_[c]);
             if (up ? inner < std::min(end(first), end(last)) - kEpsilon
                    : inner > std::max(end(first), end(last)) + kEpsilon) {
                 slant = 0.0;
@@ -2973,7 +2971,7 @@ private:
         // The outer edge of the primary beam: y = edge + slope * (x - first.stemX).
         double edge =
             up ? std::numeric_limits<double>::max() : std::numeric_limits<double>::lowest();
-        for (const std::size_t c : group) {
+        for (std::size_t c = group.first; c <= group.last; ++c) {
             const Chord& chord = chords_[c];
             // Tremolo slashes lengthen the stem to stay clear of the beams.
             const double length = std::max(minimum, tremoloStem(chord, zone(chord)));
@@ -2992,7 +2990,7 @@ private:
         const auto edgeAt = [&](double x) {
             return beamLine.at(x);
         };
-        for (const std::size_t c : group) {
+        for (std::size_t c = group.first; c <= group.last; ++c) {
             Chord& chord = chords_[c];
             const double tip = edgeAt(chord.stemX);
             line({chord.stemX, chord.stemStart}, {chord.stemX, tip}, stemWidth, Role::Stem);
@@ -3006,22 +3004,21 @@ private:
                 StaffWriter::beam({left, edgeAt(left) + offset}, {right, edgeAt(right) + offset},
                                   thickness);
             };
-            std::size_t i = 0;
-            while (i < group.size()) {
-                if (beamCount(chords_[group[i]].duration.value()) < level) {
+            std::size_t i = group.first;
+            while (i <= group.last) {
+                if (beamCount(chords_[i].duration.value()) < level) {
                     ++i;
                     continue;
                 }
                 std::size_t j = i;
-                while (j + 1 < group.size() &&
-                       beamCount(chords_[group[j + 1]].duration.value()) >= level) {
+                while (j < group.last && beamCount(chords_[j + 1].duration.value()) >= level) {
                     ++j;
                 }
-                const double leftStem = chords_[group[i]].stemX;
-                const double rightStem = chords_[group[j]].stemX;
+                const double leftStem = chords_[i].stemX;
+                const double rightStem = chords_[j].stemX;
                 if (j > i) {
                     add(leftStem - stemWidth / 2, rightStem + stemWidth / 2);
-                } else if (i == 0) {
+                } else if (i == group.first) {
                     add(leftStem - stemWidth / 2, leftStem - stemWidth / 2 + kBeamletLength);
                 } else {
                     add(rightStem + stemWidth / 2 - kBeamletLength, rightStem + stemWidth / 2);
@@ -3046,9 +3043,10 @@ private:
             beamed = chords_[c].beamGroup == beamGroup;
         }
         if (beamed) {
-            beamed = std::ranges::none_of(
-                beamGroups_[static_cast<std::size_t>(beamGroup)],
-                [this](std::size_t c) { return chords_[c].duration.tuplet().isNone(); });
+            const BeamGroup& notes = beamGroups_[static_cast<std::size_t>(beamGroup)];
+            for (std::size_t c = notes.first; beamed && c <= notes.last; ++c) {
+                beamed = !chords_[c].duration.tuplet().isNone();
+            }
         }
         const TupletNumber number = tupletNumber(group.tuplet.actual());
         if (beamed) {
@@ -3404,6 +3402,17 @@ private:
         }
     }
 
+    // Draws the slurs that go on into the next measure as they are to leave this
+    // one, for the marks over their notes to stand clear of: taken away again,
+    // as each is drawn whole at its last note.
+    void slursAhead(double barline) {
+        for (std::size_t v = 0; v < slurOpen_.size(); ++v) {
+            if (slurOpen_[v]) {
+                drawSlur(v, slurNotes_[v], slurIncoming_[v], barline + kSlurAhead);
+            }
+        }
+    }
+
     // At the end of a line: the slurs that go on into the next measure, cut
     // at `end`; those with nothing after them end at their last beat.
     void slursOut(double end) {
@@ -3444,6 +3453,11 @@ private:
         const std::vector<SlurNote> notes = std::exchange(slurNotes_[v], {});
         slurOpen_[v] = false;
         const bool incoming = std::exchange(slurIncoming_[v], false);
+        drawSlur(v, notes, incoming, lineEnd);
+    }
+
+    void drawSlur(std::size_t v, std::span<const SlurNote> notes, bool incoming,
+                  std::optional<double> lineEnd) {
         const std::size_t ends = notes.size() + (incoming ? 1 : 0) + (lineEnd ? 1 : 0);
         if (notes.empty() || ends < 2) {
             return;
@@ -3967,9 +3981,13 @@ private:
     std::array<bool, core::Measure::kMaxVoices> voiceUp_{};
     std::vector<Chord> chords_;
     std::vector<Column> columns_;
-    std::vector<HeldAccidental> heldAccidentals_; // stackAccidentals()' buffers, kept
+    std::vector<std::size_t> order_; // the chords in time order; the columns hold parts of it
+    // Buffers, kept from one measure to the next.
+    std::vector<std::vector<Head>> spareHeads_;
+    std::vector<double> dotYs_;
+    std::vector<HeldAccidental> heldAccidentals_;
     std::vector<double> accidentalColumns_;
-    std::vector<std::vector<std::size_t>> beamGroups_;
+    std::vector<BeamGroup> beamGroups_;
     std::vector<BeamLine> beamLines_; // of the beam groups, as drawn
     std::vector<TupletSpan> tuplets_;
     std::vector<RhythmItem> rhythm_; // of the voice being grouped

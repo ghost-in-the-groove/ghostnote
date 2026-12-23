@@ -45,6 +45,20 @@ public:
                              }
                              return !(second->y() < first->y()) && first->x() < second->x();
                          });
+        // A row still being made for the part out of sight has no place yet and
+        // stands where the first one is: it goes last. What lights a row up is
+        // there too, under it.
+        const auto unplaced = [](const QQuickItem* row, const QQuickItem* item) {
+            return row->z() > 0.0 && item->z() > 0.0 && row->position() == item->position();
+        };
+        for (qsizetype at = 1, end = ordered.size(); at < end;) {
+            if (unplaced(ordered.at(at - 1), ordered.at(at))) {
+                std::rotate(ordered.begin() + at, ordered.begin() + at + 1, ordered.begin() + end);
+                --end;
+            } else {
+                ++at;
+            }
+        }
         if (ordered == children) {
             return;
         }

@@ -10,6 +10,9 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: contents.item?.keyboardField ?? root
+
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
     required property CaretEditor editor
@@ -142,6 +145,7 @@ Rectangle {
 
             readonly property bool all: symbols.view === "all"
             readonly property bool looking: field.text.trim().length > 0
+            readonly property Item keyboardField: root.strip ? null : field
             property string unfolded
 
             onLookingChanged: {
@@ -550,6 +554,8 @@ Rectangle {
             Flickable {
                 id: flick
 
+                readonly property real headingHeight: Theme.scaled(20) + 14
+
                 objectName: "symbolList"
                 x: 10
                 y: index.visible ? index.y + index.height : head.y + head.height + 6
@@ -559,7 +565,11 @@ Rectangle {
                 contentHeight: list.height + 24
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll { id: bar }
+                ScrollBar.vertical: Scroll {
+                    id: bar
+
+                    head: body.looking ? 0 : flick.headingHeight
+                }
                 onContentYChanged: body.spy()
                 onContentHeightChanged: Qt.callLater(body.spy)
                 onMovementStarted: body.asked = -1
@@ -727,6 +737,7 @@ Rectangle {
                                     panel: symbols
                                     editor: root.editor
                                     group: modelData
+                                    headingHeight: flick.headingHeight
                                     scrolled: flick.contentY - (parent?.y ?? 0)
                                     sight: flick.height
                                     rows: symbols.view === "list"

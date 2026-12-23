@@ -232,6 +232,13 @@ Item {
                 /// Its frequency being typed.
                 property bool typing: false
 
+                /// Takes its band out; the keyboard stays, on the curve.
+                function remove() {
+                    if (activeFocus)
+                        plot.forceActiveFocus();
+                    eq.remove(band);
+                }
+
                 objectName: "eqNode"
                 x: nodeX * plot.width - width / 2
                 y: nodeY * plot.height - height / 2
@@ -360,7 +367,7 @@ Item {
                     onCanceled: eq.cancel(node.band)
                     onDoubleClicked: mouse => {
                         if (mouse.button === Qt.LeftButton)
-                            eq.remove(node.band);
+                            node.remove();
                     }
                 }
                 HeldDrag {
@@ -401,7 +408,7 @@ Item {
                         break;
                     case Qt.Key_Delete:
                     case Qt.Key_Backspace:
-                        eq.remove(node.band);
+                        node.remove();
                         break;
                     case Qt.Key_Return:
                     case Qt.Key_Enter:

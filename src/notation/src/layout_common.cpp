@@ -13,7 +13,6 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
-#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -1736,17 +1735,13 @@ BeamBeats beamBeats(std::span<const RhythmItem> items, const core::TimeSignature
 
 } // namespace
 
-std::vector<std::vector<std::size_t>> beamGroups(std::span<const RhythmItem> items,
-                                                 const core::TimeSignature& time) {
-    std::vector<std::vector<std::size_t>> groups;
+void beamGroups(std::span<const RhythmItem> items, const core::TimeSignature& time,
+                std::vector<BeamGroup>& groups) {
     beamRuns(items, beamBeats(items, time), [&groups](std::size_t first, std::size_t count) {
-        if (count < 2) {
-            return;
+        if (count > 1) {
+            groups.push_back({.first = first, .last = first + count - 1});
         }
-        std::vector<std::size_t>& group = groups.emplace_back(count);
-        std::iota(group.begin(), group.end(), first);
     });
-    return groups;
 }
 
 std::vector<TupletSpan> tupletSpans(std::span<const RhythmItem> items) {

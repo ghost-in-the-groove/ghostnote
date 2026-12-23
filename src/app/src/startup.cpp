@@ -3789,6 +3789,9 @@ void Startup::queueLowerPanel() {
         QCoreApplication::sendEvent(node, &press);
         check(score_->undoName() == ScoreDocument::tr("Remove band"),
               "Delete on an equaliser's node did not take its band out");
+        const auto* curve = findItem(window_->contentItem(), QStringLiteral("eqPlot"));
+        check(curve != nullptr && curve->hasFocus(),
+              "the keyboard did not stay on the equaliser's curve with its band gone");
         score_->undo();
         score_->undo();
         score_->undo();

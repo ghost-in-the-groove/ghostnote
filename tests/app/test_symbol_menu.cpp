@@ -50,8 +50,8 @@ using ghostnote::core::beatEffectsAt;
 using ghostnote::core::BendForm;
 using ghostnote::core::Caret;
 using ghostnote::core::NoteEffect;
-using ghostnote::core::noteEffectsAt;
 using ghostnote::core::NoteEffects;
+using ghostnote::core::noteEffectsAt;
 using ghostnote::core::setBeatEffect;
 using ghostnote::core::SlideIn;
 using ghostnote::core::SlideOut;
@@ -110,8 +110,7 @@ struct At {
 std::optional<At> named(const NoteSymbols& symbols, const char* name) {
     const QVariantList groups = symbols.forms();
     for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
-        const QVariantList choices =
-            groups[g].toMap().value(QStringLiteral("choices")).toList();
+        const QVariantList choices = groups[g].toMap().value(QStringLiteral("choices")).toList();
         for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
             if (choices[i].toMap().value(QStringLiteral("name")).toString() ==
                 QString::fromUtf8(name)) {
@@ -290,8 +289,7 @@ TEST_CASE("Symbol menu: a change goes on every note chosen, as one step", "[app]
     CHECK(noteAtBeat(song.score, 1).vibrato == Vibrato::Wide);
 }
 
-TEST_CASE("Symbol menu: what the note cannot have says why and changes nothing",
-          "[app][symbols]") {
+TEST_CASE("Symbol menu: what the note cannot have says why and changes nothing", "[app][symbols]") {
     SongToEdit song("new");
     writeNotes(song.score);
     NoteSymbols symbols;

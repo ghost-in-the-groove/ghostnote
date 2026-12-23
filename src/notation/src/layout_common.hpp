@@ -42,6 +42,11 @@ using notation::textLeft;
 
 // ---- Staff positions ---------------------------------------------------------------
 
+/// Where a standard staff in `clef` writes `note`, of `beat`, in staff spaces
+/// below its top line, for an instrument written `offset` semitones off.
+[[nodiscard]] double noteDepth(const core::Note& note, const core::Beat& beat, core::Clef clef,
+                               int offset);
+
 /// The written note on the top line of a standard staff in `clef`, as
 /// octave * 7 + step: F5 in the treble clef. A step down the staff is half a
 /// staff space.
@@ -151,14 +156,20 @@ struct RhythmItem {
     bool rest = false;
 };
 
-/// The beam groups of one voice, as indices into `items`: two or more
+/// The notes one beam joins, which follow each other, as indices.
+struct BeamGroup {
+    std::size_t first = 0;
+    std::size_t last = 0;
+};
+
+/// Adds to `groups` the beam groups of one voice, as indices into `items`: two or more
 /// consecutive eighths and shorter inside one beat of the meter (a dotted beat
 /// in compound meters). Meters of eighths and shorter that are not compound
 /// have beats of two of them, 3/8 one of three, and 5/8, 7/8 and the other odd
 /// ones a beat of three among those of two: where it leaves the fewest notes of
 /// the voice without a beam, the first when that is all the same.
-[[nodiscard]] std::vector<std::vector<std::size_t>> beamGroups(std::span<const RhythmItem> items,
-                                                               const core::TimeSignature& time);
+void beamGroups(std::span<const RhythmItem> items, const core::TimeSignature& time,
+                std::vector<BeamGroup>& groups);
 
 /// Consecutive items of one voice under one tuplet number, as indices.
 struct TupletSpan {

@@ -920,11 +920,20 @@ TEST_CASE("MixLaneView: what changed while the lane was hidden shows when it doe
     window.show();
     REQUIRE(painted(none));
 
+    // The frames asked for as it was shown come first.
+    const auto rest = [] {
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 150) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+    };
     view.setVisible(false);
-    QCoreApplication::processEvents();
+    rest();
     const int hidden = MixLaneView::paints();
     doc.setMixPoint(0, QStringLiteral("volume"), 1, 0, 1, 0.25, false);
     REQUIRE(loaded.laidOut());
+    rest();
     CHECK(MixLaneView::paints() == hidden);
     view.setVisible(true);
     CHECK(painted(hidden));

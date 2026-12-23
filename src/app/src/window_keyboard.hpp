@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QString>
 #include <QtQml/qqmlregistration.h>
 
 #include <vector>
@@ -36,7 +37,12 @@ namespace ghostnote::app {
 /// the button shows that it has the keyboard (visualFocus): a click leaves no
 /// ring, and the key is then the song's. In a field of several lines Tab and
 /// Shift+Tab go to the next control and the one before, as in every other one:
-/// Qt writes a tab there, and the keyboard could not leave it.
+/// Qt writes a tab there, and the keyboard could not leave it. In any field Undo
+/// and Redo are the field's while something typed in it is not written, and the
+/// song's otherwise: with nothing typed, or since it was written, by an Enter
+/// (which in a field of several lines is only one line more), by writeField() or
+/// by leaving the field, when it says that it writes then (a `writesOnLeaving`
+/// of its own that is true). Redo goes where the last Undo went.
 class WindowKeyboard : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -47,6 +53,9 @@ class WindowKeyboard : public QObject {
     Q_PROPERTY(QQuickItem* home READ home WRITE setHome NOTIFY homeChanged)
     /// Whether a popup of the window has it.
     Q_PROPERTY(bool inPopup READ inPopup NOTIFY inPopupChanged)
+    /// Whether the field that has it holds something typed that goes into the
+    /// song as the field is left, or with writeField().
+    Q_PROPERTY(bool typed READ typed NOTIFY typedChanged)
 
 public:
     explicit WindowKeyboard(QObject* parent = nullptr);
@@ -56,6 +65,11 @@ public:
     [[nodiscard]] QQuickItem* home() const { return home_; }
     void setHome(QQuickItem* home);
     [[nodiscard]] bool inPopup() const noexcept { return inPopup_; }
+    [[nodiscard]] bool typed() const noexcept { return toWrite_; }
+
+    /// Has the field with the keyboard write what is typed in it, as leaving it
+    /// does, for a command that takes the song as it is: saving it, closing it.
+    Q_INVOKABLE void writeField();
 
     /// The keys of the button or field that has the keyboard, the only item
     /// watched.
@@ -65,11 +79,14 @@ signals:
     void overlayChanged();
     void homeChanged();
     void inPopupChanged();
+    void typedChanged();
 
 private slots:
     // Named, as the popups' type is not public: theirs are connected by name.
     void popupOpens();
     void popupLeaves();
+    void fieldChanged();
+    void readTyped();
 
 private:
     struct Popup {
@@ -82,20 +99,33 @@ private:
 
     void focusMoved();
     void popupsChanged();
-    /// Watches the keys of `item` when it is a button or a field of several
-    /// lines, and no other's.
+    /// Watches the keys of `item` when it is a button or a field, and no
+    /// other's.
     void watchKeys(QQuickItem* item);
+    /// Whether what the field says is one of the values it takes.
+    [[nodiscard]] bool fieldAcceptable() const;
+    /// Takes what the field says as written, if it can be.
+    void fieldWritten();
+    /// Whether something typed in the field is not written.
+    [[nodiscard]] bool fieldUnwritten() const;
+    /// Whether `key` undoes or redoes, and the field has nothing typed that is
+    /// not written, nor anything of its own to do again before the song.
+    [[nodiscard]] bool undoIsSongs(const QKeyEvent& key) const;
     /// What an Enter does on the button.
     void enterOnButton(const QKeyEvent& key);
     void settleSoon();
     void settle();
+    /// Shows again that `now_` has the keyboard, when it did as the popup that
+    /// gave it back opened.
+    void giveRingBack();
     /// Gives the keyboard of `now_`, which cannot have it, to another item of
     /// the popups from `least` on.
     void passOnIn(int least);
     [[nodiscard]] bool canHave(const QQuickItem* item) const;
     /// Whether it is one of the window's own, which hold all the others.
     [[nodiscard]] bool isWindows(const QQuickItem* item) const;
-    /// The `keyboardRest` of the nearest panel around `item`, or null.
+    /// The `keyboardRest` of the nearest panel around `item`, or of the one a
+    /// Loader shows; null when there is none.
     [[nodiscard]] static QQuickItem* restAround(const QQuickItem* item);
     /// The popup `item` is in, or null.
     [[nodiscard]] QQuickItem* popupOf(QQuickItem* item) const;
@@ -116,10 +146,24 @@ private:
     QPointer<QQuickItem> rest_;
     /// The one that had it as a popup finished closing, before Qt moved it.
     QPointer<QQuickItem> before_;
+    /// Those that showed that they had it as a popup took it from them: Qt gives
+    /// it back without the ring, and Space goes by the ring.
+    std::vector<QPointer<QQuickItem>> ringed_;
     /// The one of the two whose keys are watched, which has the keyboard; the
     /// other is null.
     QPointer<QQuickItem> button_;
     QPointer<QQuickItem> field_;
+    /// The last field written, what it said, and whether something was typed in
+    /// it since: the field's own Undo goes back past that.
+    QPointer<QQuickItem> written_;
+    QString writtenText_;
+    bool typed_ = false;
+    /// What typed() answers.
+    bool toWrite_ = false;
+    /// Whether the field is being given an Undo or a Redo.
+    bool stepping_ = false;
+    /// Whether the last Undo given in the field was the song's.
+    bool songUndone_ = false;
     /// Whether an Enter is being given to the button, to see if it has a use
     /// of its own for it.
     bool asking_ = false;

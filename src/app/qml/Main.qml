@@ -233,6 +233,7 @@ ApplicationWindow {
     }
 
     onClosing: close => {
+        keyboard.writeField();
         if (closing || !documents.unsaved)
             return;
         close.accepted = false;
@@ -241,6 +242,7 @@ ApplicationWindow {
 
     /// Closes the song shown, asking first whether to save its changes.
     function closeSong() {
+        keyboard.writeField();
         documents.requestClose(documents.currentIndex);
     }
 
@@ -583,9 +585,23 @@ ApplicationWindow {
         property PanelWindow panel: null
         /// Whether a popup in that window has it, which holds the commands' keys.
         readonly property bool inPanelPopup: panel?.popupHasKeyboard ?? false
+        /// Whether something typed in that field is not in the song yet.
+        readonly property bool typed: panel?.typed ?? windowKeyboard.typed
+
+        /// What is typed in the field that has the keyboard, here or in a
+        /// panel's own window, goes into the song as if the field were left: a
+        /// key or a press that leaves it the keyboard may take the song as it is.
+        function writeField() {
+            if (panel)
+                panel.writeField();
+            else
+                windowKeyboard.writeField();
+        }
     }
 
     WindowKeyboard {
+        id: windowKeyboard
+
         overlay: window.Overlay.overlay
         home: scoreView
     }
@@ -688,6 +704,7 @@ ApplicationWindow {
 
     /// Saves to the song's own file, or asks where when it has none.
     function save() {
+        keyboard.writeField();
         if (score.savesInPlace)
             documents.saveTo(score, score.source);
         else
@@ -1863,6 +1880,7 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
+            typed: keyboard.typed
             commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
@@ -1946,7 +1964,8 @@ ApplicationWindow {
                         command: "file.save"
                         text: qsTr("Save")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("All changes have been saved.")
-                        enabled: window.hasScore && (score.modified || !score.savesInPlace)
+                        enabled: window.hasScore && (score.modified || !score.savesInPlace
+                                                     || keyboard.typed)
                         onTriggered: window.save()
                     }
                     AppMenuItem {
@@ -4284,7 +4303,10 @@ ApplicationWindow {
             height: implicitHeight
             visible: documents.count > 1
             songs: documents
-            onCloseRequested: index => documents.requestClose(index)
+            onCloseRequested: index => {
+                keyboard.writeField();
+                documents.requestClose(index);
+            }
         }
     }
 
@@ -5117,7 +5139,17 @@ ApplicationWindow {
 
             sequences: KeyMap.sequences[modelData.command] ?? []
             enabled: modelData.enabled && modelData.shown && !keyboard.inPanelPopup
-            onActivated: modelData.triggered()
+            onActivated: {
+                keyboard.writeField();
+                modelData.triggered();
+            }
         }
+    }
+    // With nothing to undo its key still gives back what the hand is dragging,
+    // which would be written over what can be redone.
+    Shortcut {
+        sequences: KeyMap.sequences["edit.undo"] ?? []
+        enabled: window.hasScore && !score.canUndo && !keyboard.inPanelPopup
+        onActivated: score.undo()
     }
 }

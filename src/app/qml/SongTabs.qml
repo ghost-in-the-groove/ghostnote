@@ -32,6 +32,7 @@ Rectangle {
             implicitHeight: 3
             padding: 0
         }
+        SidewaysWheel { view: tabs }
         model: root.songs
         currentIndex: root.songs.currentIndex
         highlightFollowsCurrentItem: false

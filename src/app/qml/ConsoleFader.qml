@@ -199,12 +199,17 @@ Item {
         text: (isFinite(root.db) ? root.db.toFixed(root.horizontal ? 0 : 1) : "−∞") + " dB"
         hint: slider.Accessible.name + " (dB)"
         onClicked: {
+            input.ringed = number.visualFocus;
             input.text = isFinite(root.db) ? root.db.toFixed(2) : "-96";
             input.visible = true;
             input.selectWhole();
         }
         Field {
             id: input
+
+            /// Whether its button showed that it had the keyboard.
+            property bool ringed: false
+
             objectName: "consoleDecibels" + root.channel
             anchors.fill: parent
             visible: false
@@ -218,7 +223,7 @@ Item {
                 const typing = activeFocus;
                 visible = false;
                 if (typing)
-                    slider.forceActiveFocus(Qt.OtherFocusReason);
+                    slider.forceActiveFocus(ringed ? Qt.TabFocusReason : Qt.OtherFocusReason);
             }
             Keys.onEscapePressed: close()
             onEditingFinished: {

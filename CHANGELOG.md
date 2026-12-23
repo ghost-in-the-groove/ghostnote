@@ -13,6 +13,51 @@ writes songs.
 
 ### Interface
 
+- Save is offered as soon as you type in one of the song's fields: with the song saved,
+  a title typed and not confirmed left it greyed out and its key did nothing.
+- Saving a song for the first time, or with another name, leaves the keyboard in the
+  field you were writing in: what you typed next wrote notes in the score.
+- A volume, a pan or a level typed in place gives the keyboard back with its ring, so
+  that Space opens it again instead of playing the song, and a band of the equaliser
+  taken out with Delete leaves the keyboard on the curve.
+- Back in a field you left with Tab or a click, Undo takes back the change in the song,
+  not the text alone, which left the song with the other name; and Redo goes where the
+  last Undo went.
+- What is typed in a field and not confirmed goes into the song before you save it,
+  close it, close the window or use the key of any command: a new title was left out of
+  the file saved, and was lost without a question as the window closed.
+- In Keys and other long lists, Tab pressed as the list opens goes to its first row and
+  not to one out of sight.
+- A button gets its ring back when the menu or card it opened with the keys closes, and
+  Space opens it again instead of starting playback.
+- After Enter in a field of the Song panel, Undo takes the change back from the song and
+  no longer only from the field's text.
+- What is wrong with a tuning typed in Add track scrolls into view.
+- The question before a recovery copy is discarded comes whole into view.
+- A symbol taken off with the keyboard leaves it in the field that finds symbols, in
+  sight.
+- The key signature's picker has room for the keys of flats, whose count was cut.
+- Space, Enter and Down open the menu Tab reached on the menu bar; Space started
+  playback instead.
+- The percussion tab's pads keep the usual pieces at hand once a stroke is written, with
+  any other the track has.
+- Ctrl+Z in the middle of a drag gives it back also when there is nothing to undo, so
+  that Redo is not lost.
+- A button that goes once pressed with the keys (Remove track, the chat's Remove
+  context) leaves the keyboard in its panel: what is typed next no longer edits the
+  song.
+- The lower panel's own buttons (window, width, Close) stay in view in a narrow window,
+  and the wheel moves the rows that only scroll sideways: its tools, the songs' tabs,
+  the percussion chips.
+- Tab in the symbol palette leaves the symbol it reaches clear of its group's heading
+  and of the card at the foot, also when the card grows.
+- In a window of middling width, a rig's snapshots take the free room beside its name
+  instead of hiding the last ones.
+- The thin scroll bars of the lower panel no longer cover the line under the chosen tab,
+  nor the chips of the percussion tab and of folded automation.
+- A lane of the piano roll hidden with the keys leaves the keyboard in the panel: what
+  is typed next no longer edits the song.
+- Pressing a measure's number starts playback there, as pressing the measure does.
 - The arrows, Page Up and Page Down scroll the keyboard guide.
 - A card keeps the keyboard when the button pressed in it goes, as Reset to 100 % of the
   written tempo map does: Escape closes it and typing no longer writes notes.
@@ -343,6 +388,11 @@ writes songs.
 
 ### Notation
 
+- Laying out the score is faster, most of all on processors with many cores.
+- On standard notation the caret's frame reaches the notes written over and under the
+  staff.
+- A fermata, a trill or a turn stands clear of a slur that goes on into the next
+  measure.
 - A breath mark or a caesura comes after the notes and dots of every voice, and a slide
   starts after a dot another voice moved.
 - The small note a bend goes to keeps clear of the notes, dots and parentheses of

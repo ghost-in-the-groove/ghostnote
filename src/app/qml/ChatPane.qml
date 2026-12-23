@@ -8,6 +8,9 @@ import Ghostnote.App
 Rectangle {
     id: pane
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard):
+    /// the message, while one can be written.
+    readonly property Item keyboardRest: input.enabled ? input : pane
     readonly property alias chatSession: controller
     property list<string> initialAskTools: []
     signal rulesChangedByPlayer(var tools)

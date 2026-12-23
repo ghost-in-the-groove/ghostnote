@@ -246,6 +246,7 @@ void springsOf(const std::vector<ColumnInk>& columns, const Fraction& length, do
         width.springs.push_back(Spring{.ideal = idealSpace(length) * density, .ink = emptyWidth});
         return;
     }
+    width.springs.reserve(columns.size());
     width.lead = std::max(0.0, -columns.front().left);
     width.tail = 0.0;
     for (std::size_t i = 0; i + 1 < columns.size(); ++i) {
@@ -1208,32 +1209,44 @@ void measureRange(const core::Song& song, std::span<const StaffSelection> staves
 // Raises `number`, a system's measure number, until it is clear of what the
 // system has where it stands.
 void raiseOverInk(TextItem& number, const DisplayList& system, const EngravingFont& font) {
+    // It only goes up: what it can meet starts over its foot, which the system
+    // is read for once.
+    Rect box = textInk(number);
+    const double foot = box.y + box.height;
+    const double right = box.x + box.width + kMeasureNumberGap;
+    std::vector<Rect> over;
+    const auto look = [&](const Rect& ink) {
+        if (ink.y < foot && ink.x < right && ink.x + ink.width > box.x) {
+            over.push_back(ink);
+        }
+    };
+    for (const GlyphItem& glyph : system.glyphs) {
+        look(itemInk(glyph, font));
+    }
+    for (const TextItem& text : system.texts) {
+        // Most are the numbers on a tablature's strings, slow to measure.
+        if (text.origin.y - kTextAscent * text.size < foot) {
+            look(itemInk(text));
+        }
+    }
+    for (const LineItem& line : system.lines) {
+        look(itemInk(line));
+    }
+    for (const CurveItem& curve : system.curves) {
+        look(itemInk(curve));
+    }
     for (bool raised = true; raised;) {
         raised = false;
-        const Rect box = textInk(number);
-        const double right = box.x + box.width + kMeasureNumberGap;
         double top = box.y;
-        const auto over = [&](const Rect& ink) {
-            if (ink.x < right && ink.x + ink.width > box.x && ink.y < box.y + box.height &&
-                ink.y + ink.height > box.y) {
+        for (const Rect& ink : over) {
+            if (ink.y < box.y + box.height && ink.y + ink.height > box.y) {
                 top = std::min(top, ink.y);
                 raised = true;
             }
-        };
-        for (const GlyphItem& glyph : system.glyphs) {
-            over(itemInk(glyph, font));
-        }
-        for (const TextItem& text : system.texts) {
-            over(itemInk(text));
-        }
-        for (const LineItem& line : system.lines) {
-            over(itemInk(line));
-        }
-        for (const CurveItem& curve : system.curves) {
-            over(itemInk(curve));
         }
         if (raised) {
             number.origin.y = top - kMeasureNumberGap;
+            box = textInk(number);
         }
     }
 }

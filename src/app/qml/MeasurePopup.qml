@@ -1176,6 +1176,7 @@ Sheet {
                             Layout.maximumWidth: Theme.scaled(190)
                             text: root.document.caretSection
                             placeholderText: qsTr("Intro, Verse, Chorus…")
+                            writesOnLeaving: true
                             onEditingFinished: root.document.setSection(root.document.caretMeasure,
                                                                         text)
                         }

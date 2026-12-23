@@ -1201,7 +1201,9 @@ AppDialog {
                     contentWidth: width
                     contentHeight: configColumn.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: Scroll {}
+                    ScrollBar.vertical: Scroll {
+                        id: configBar
+                    }
 
                     ColumnLayout {
                         id: configColumn
@@ -1539,6 +1541,17 @@ AppDialog {
                                 elide: Text.ElideRight
                             }
                             PlainLabel {
+                                id: tuningError
+
+                                // It shows at the foot of the column, under what is in view.
+                                function comeIntoView() {
+                                    if (visible)
+                                        configBar.show(tuningError);
+                                }
+                                onVisibleChanged: Qt.callLater(comeIntoView)
+                                onYChanged: Qt.callLater(comeIntoView)
+                                onHeightChanged: Qt.callLater(comeIntoView)
+
                                 objectName: "addTrackTuningError"
                                 Layout.fillWidth: true
                                 visible: root.draftTuningError.length > 0

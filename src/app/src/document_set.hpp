@@ -46,8 +46,8 @@ class DocumentSet : public QAbstractListModel {
     Q_PROPERTY(bool unsaved READ unsaved NOTIFY unsavedChanged)
     /// The song whose audio export is rendered or waits to be, shown or not;
     /// null when none is (ADR-0250).
-    Q_PROPERTY(ghostnote::app::ScoreDocument* audioExporter READ audioExporter NOTIFY
-                   audioExporterChanged)
+    Q_PROPERTY(
+        ghostnote::app::ScoreDocument* audioExporter READ audioExporter NOTIFY audioExporterChanged)
     /// Where the songs are copied while they have unsaved changes (ADR-0106).
     Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY
                    recoveryFolderChanged)

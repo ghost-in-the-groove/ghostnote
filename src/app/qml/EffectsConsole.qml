@@ -410,20 +410,13 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.HorizontalFlick
         clip: true
-        // As the row of tabs above: a bar says that there is more, and a wheel
-        // turned either way goes to it.
+        // As the row of tabs above: a bar says that there is more, and the
+        // wheel goes to it.
         ScrollBar.horizontal: Scroll {
             implicitHeight: 4
             padding: 0
         }
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: event => {
-                const turned = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
-                const last = Math.max(0, toolbar.contentWidth - toolbar.width);
-                toolbar.contentX = Math.max(0, Math.min(last, toolbar.contentX - turned / 2));
-            }
-        }
+        SidewaysWheel { view: toolbar }
         Row {
             id: left
             x: 4

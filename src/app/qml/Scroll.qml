@@ -14,6 +14,8 @@ ScrollBar {
                              ?? ((parent as ScrollView)?.contentItem as Flickable) ?? null
     /// Off for a view that keeps a cursor of its own in sight.
     property bool follows: true
+    /// What something that stays over the top of the view covers of it.
+    property alias head: follower.head
 
     /// Scrolls the least that shows `item` whole, when it is in the view.
     function show(item: Item) {

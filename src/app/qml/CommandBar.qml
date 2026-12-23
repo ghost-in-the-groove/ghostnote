@@ -13,6 +13,9 @@ Rectangle {
     required property AudioController playback
     /// Whether a score is open.
     property bool hasScore: false
+    /// Whether something typed in a field is not in the song yet.
+    property bool typed: false
+    readonly property bool unsaved: document.modified || typed
     property bool remember: false
     property real timelineHeight: Theme.fontCaption + 17
     /// The menus: an AppMenuBar, in the upper row.
@@ -294,12 +297,12 @@ Rectangle {
                 }
                 PlainLabel {
                     width: parent.width
-                    text: root.document.modified ? qsTr("Unsaved changes")
-                                                 : root.document.savesInPlace ? qsTr("Saved")
-                                                                              : qsTr("Not saved")
+                    text: root.unsaved ? qsTr("Unsaved changes")
+                                       : root.document.savesInPlace ? qsTr("Saved")
+                                                                    : qsTr("Not saved")
                     elide: Text.ElideRight
                     font.pixelSize: Theme.fontCaption
-                    color: root.document.modified ? Theme.lilac : Theme.pearlSoft
+                    color: root.unsaved ? Theme.lilac : Theme.pearlSoft
                 }
             }
 
@@ -329,7 +332,7 @@ Rectangle {
                     }
                     BarTool {
                         visible: root.hasScore
-                        enabled: root.document.modified || !root.document.savesInPlace
+                        enabled: root.unsaved || !root.document.savesInPlace
                         iconPath: Icons.save
                         tip: qsTr("Save")
                         keys: KeyMap.labels["file.save"] ?? ""

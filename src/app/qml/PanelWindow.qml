@@ -38,6 +38,14 @@ Window {
     minimumWidth: 240
     minimumHeight: 160
 
+    /// Whether something typed in a field of its own is not in the song yet.
+    readonly property bool typed: windowKeyboard.typed
+
+    /// Has the field of its own that has the keyboard write what is typed in it.
+    function writeField() {
+        windowKeyboard.writeField();
+    }
+
     function keep() {
         if (placed && entry && visibility === Window.Windowed)
             entry.windowGeometry = Qt.rect(x, y, width, height);

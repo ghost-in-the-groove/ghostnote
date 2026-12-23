@@ -191,6 +191,7 @@ Rectangle {
                             if (text.trim() !== line.stored)
                                 card.files.describe(card.slot, line.modelData.field, text);
                         }
+                        writesOnLeaving: true
                         onEditingFinished: keep()
                         // What was typed is given up; with nothing typed the
                         // key is not the field's.

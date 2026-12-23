@@ -7,6 +7,7 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QList>
 #include <QMetaObject>
 #include <QMouseEvent>
@@ -522,6 +523,28 @@ TEST_CASE("Score view: a drag of the mouse chooses notes and never scrolls", "[a
     // With the layout's grips out no note is moved, and it scrolls as before.
     v.view->setProperty("layoutMarks", true);
     CHECK(drag(350.0, 100.0) > before);
+}
+
+TEST_CASE("Score view: a measure's number pressed is where playback starts", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0), 12);
+    auto* row = named(v.view, "measureNumberRow");
+    REQUIRE(row);
+    const QVariantList places = row->property("places").toList();
+    REQUIRE(places.size() > 2);
+    const QVariantMap third = places.at(2).toMap();
+    REQUIRE(third.value(QStringLiteral("measure")).toInt() == 2);
+    const QPointF at = row->parentItem()->mapToScene(
+        third.value(QStringLiteral("area")).toRectF().center() * row->property("scale").toReal());
+    REQUIRE(v.cursorSeconds() <= 0.0);
+    for (const QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent event(type, at, at, at, Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&v.window, &event);
+    }
+    CHECK(v.document.caretMeasure() == 2);
+    CHECK(settle([&] { return v.cursorSeconds() > 0.0; }));
+    CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
 }
 
 TEST_CASE("Score view: the caret's voice is said clear of its staff", "[app][viewport]") {

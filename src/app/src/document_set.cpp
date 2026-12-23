@@ -400,8 +400,7 @@ ScoreDocument* DocumentSet::add() {
     QQmlEngine::setObjectOwnership(document, QQmlEngine::CppOwnership);
     document->shareClipboard(clipboard_);
     document->shareAudioExport(audioExporter_);
-    connect(document, &ScoreDocument::audioExportChanged, this,
-            &DocumentSet::audioExporterChanged);
+    connect(document, &ScoreDocument::audioExportChanged, this, &DocumentSet::audioExporterChanged);
     document->setRecoveryFolder(recoveryFolder_);
     connect(document, &ScoreDocument::songChanged, this,
             [this, document] { rowChanged(document, {TitleRole}); });

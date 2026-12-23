@@ -238,8 +238,7 @@ std::vector<NoteSymbols::Group> NoteSymbols::offered() const {
     // What there is to offer is the caret's note's; a choice is on when every
     // note chosen has it, and dimmed when none of them can.
     const CaretSymbols here(written, caret(), scope);
-    const std::vector<Caret> places =
-        document_->session().places(written, core::EffectScope::Note);
+    const std::vector<Caret> places = document_->session().places(written, core::EffectScope::Note);
     std::vector<CaretSymbols> chosen;
     chosen.reserve(places.size());
     for (const Caret& at : places) {
@@ -249,11 +248,8 @@ std::vector<NoteSymbols::Group> NoteSymbols::offered() const {
     const auto choiceOf = [&](Symbol symbol, std::string_view form, int amount, QString name) {
         const PanelSymbolState state(symbol, nullptr);
         const SymbolEntry entry = symbolEntry(symbol, here.player());
-        Choice made{.symbol = symbol,
-                    .form = form,
-                    .amount = amount,
-                    .name = std::move(name),
-                    .on = true};
+        Choice made{
+            .symbol = symbol, .form = form, .amount = amount, .name = std::move(name), .on = true};
         bool takes = false; // whether one of them can have it
         for (const CaretSymbols& at : chosen) {
             const CaretSymbols::Mark mark = at.mark(symbol);
@@ -285,16 +281,15 @@ std::vector<NoteSymbols::Group> NoteSymbols::offered() const {
         for (const Symbol symbol : row) {
             const CaretSymbols::Mark mark = here.mark(symbol);
             const bool trill = symbol == Symbol::Trill;
-            const std::span<const int> amounts =
-                trill ? std::span<const int>(kTrillAmounts)
-                      : symbolEntry(symbol, here.player()).amounts;
+            const std::span<const int> amounts = trill ? std::span<const int>(kTrillAmounts)
+                                                       : symbolEntry(symbol, here.player()).amounts;
             // A vibrato with the bar goes no way down.
             if (!mark || amounts.empty() || mark.form.starts_with("vibrato")) {
                 continue;
             }
             const PanelSymbolState state(symbol, nullptr);
             Group& group = groups.emplace_back();
-            group.name = trill ? tr("How far the other note is, in steps")
+            group.name = trill                      ? tr("How far the other note is, in steps")
                          : symbol == Symbol::Whammy ? tr("How far it goes down, in steps")
                                                     : tr("How far it goes up, in steps");
             for (const int cents : amounts) {
@@ -379,11 +374,11 @@ void NoteSymbols::remove() {
     }
     // Off every note chosen, as one undo step.
     document_->change([this, kind = *now](const Song& written) {
-        return core::editPlaces(
-            written, document_->session().places(written, core::EffectScope::Note),
-            [kind](const Song& working, const Caret& at) {
-                return notation::removeSymbol(working, at, kind);
-            });
+        return core::editPlaces(written,
+                                document_->session().places(written, core::EffectScope::Note),
+                                [kind](const Song& working, const Caret& at) {
+                                    return notation::removeSymbol(working, at, kind);
+                                });
     });
 }
 

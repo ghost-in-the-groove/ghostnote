@@ -140,6 +140,7 @@ ColumnLayout {
                         text = row.writtenBpmText;
                         table.forceActiveFocus();
                     }
+                    writesOnLeaving: true
                     onEditingFinished: {
                         if (row.index >= 0 && text !== row.writtenBpmText) {
                             const value = text;

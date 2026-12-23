@@ -10,6 +10,9 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: root
+
     /// The score whose shown track the tuner follows; none without one.
     property ScoreDocument document: null
     property AudioController playback: null

@@ -11,6 +11,8 @@ AbstractButton {
     property int horizontalAlignment: Text.AlignHCenter
     property bool pan: false
     property bool editing: false
+    /// Whether it showed that it had the keyboard as its number was opened.
+    property bool ringed: false
     readonly property int number: Math.round(value * 100)
     signal commit(real amount)
     /// `byKey`: with the Menu key, so that a menu opens beside it and not at the
@@ -28,6 +30,7 @@ AbstractButton {
     }
 
     function edit() {
+        ringed = visualFocus;
         editing = true;
         input.text = String(number);
         input.selectWhole();
@@ -38,7 +41,7 @@ AbstractButton {
         const typing = input.activeFocus;
         editing = false;
         if (typing)
-            forceActiveFocus(Qt.OtherFocusReason);
+            forceActiveFocus(ringed ? Qt.TabFocusReason : Qt.OtherFocusReason);
     }
 
     Accessible.role: Accessible.Button

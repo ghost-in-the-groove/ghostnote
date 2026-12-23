@@ -100,7 +100,9 @@ AppDialog {
             contentHeight: list.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: Scroll {}
+            ScrollBar.vertical: Scroll {
+                id: bar
+            }
 
             ColumnLayout {
                 id: list
@@ -117,6 +119,12 @@ AppDialog {
                         required property var modelData
                         required property int index
                         readonly property bool confirming: root.confirmingFile === modelData.file
+
+                        // The question makes it taller: whole in view, once laid out.
+                        onHeightChanged: {
+                            if (confirming)
+                                Qt.callLater(() => bar.show(row));
+                        }
 
                         Layout.fillWidth: true
                         spacing: 8

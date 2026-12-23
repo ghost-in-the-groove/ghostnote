@@ -17,6 +17,7 @@ namespace {
 
 constexpr double kCaretWidth = 2.4;    // room for a two-digit fret number
 constexpr double kStaffOverhang = 1.0; // the caret above and below a standard staff
+constexpr double kNoteRoom = 0.4;      // and past a notehead off the staff
 constexpr double kFirstSlot = 1.0;     // a slot with no column before it, from the measure's start
 constexpr double kSlotGap = 2.5;       // the free slot after the last column, at least
 constexpr double kReach = 3.0;         // how far above or below its system a click picks a measure
@@ -218,10 +219,22 @@ std::optional<Rect> caretBox(const DisplayList& list, const core::Song& song,
                     .width = kCaretWidth,
                     .height = space};
     }
-    return Rect{.x = centre - kCaretWidth / 2,
-                .y = staff->y - kStaffOverhang,
-                .width = kCaretWidth,
-                .height = staff->height + 2 * kStaffOverhang};
+    // Round the whole staff, and as far as the beat's notes go over or under it.
+    double top = staff->y - kStaffOverhang;
+    double bottom = staff->y + staff->height + kStaffOverhang;
+    if (slot.beat != nullptr) {
+        const core::Track& track = song.track(caret.track);
+        const core::Clef clef = track.staff(caret.staff).clefAt(caret.measure);
+        const double space = lineSpace(*staff);
+        for (const core::Note& note : slot.beat->notes) {
+            const double y = staff->y + space * detail::noteDepth(note, *slot.beat, clef,
+                                                                  track.instrument().writtenOffset);
+            top = std::min(top, y - space / 2 - kNoteRoom);
+            bottom = std::max(bottom, y + space / 2 + kNoteRoom);
+        }
+    }
+    return Rect{
+        .x = centre - kCaretWidth / 2, .y = top, .width = kCaretWidth, .height = bottom - top};
 }
 
 std::optional<StaffBox> caretStaff(const DisplayList& list, const core::Caret& caret) {

@@ -692,10 +692,15 @@ TEST_CASE("Keys dialog: the list of commands scrolls to the row the keyboard is 
         }
         ++inList;
         INFO("tab " << i);
-        CHECK(settle([&] {
+        const bool shown = settle([&] {
             const double top = focused->mapToItem(list, QPointF()).y();
             return top >= -1.0 && top + focused->height() <= list->height() + 1.0;
-        }));
+        });
+        INFO(focused->metaObject()->className()
+             << " at " << focused->mapToItem(list, QPointF()).y() << ", " << focused->height()
+             << " high, in a list of " << list->height() << " at "
+             << list->property("contentY").toDouble());
+        CHECK(shown);
     }
     CHECK(inList > 20);
     CHECK(list->property("contentY").toDouble() > 0.0);

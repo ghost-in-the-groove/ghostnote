@@ -48,6 +48,11 @@ Rectangle {
     property bool dimInactiveVoices: true
     property string masterPosition: "bottom"
     property int tracksRowHeight: 44
+    /// Keeps the keyboard in the panel when what had it goes (ADR-0482): a
+    /// lane that is hidden, a folded one that opens.
+    readonly property Item keyboardRest: ({ "tracks": tracksTab, "piano-roll": rollTab,
+                                            "instrument": instrumentTab, "rig": rigTab,
+                                            "effects": effectsTab })[activeTab] ?? null
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
     readonly property TimeAxis axis: timeAxis
@@ -304,6 +309,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
+                anchors.bottomMargin: toolRow.overflows ? 4 : 0 // the bar is there
                 height: 2
                 radius: 1
                 visible: tabButton.active
@@ -687,7 +693,7 @@ Rectangle {
         id: masterTools
 
         readonly property bool inlineMaster: root.masterPosition === "header"
-            && root.width >= tabRow.implicitWidth + windowTools.implicitWidth
+            && root.width >= tabRow.implicitWidth + windowTools.implicitWidth + panelButtons.width
                              + masterHeader.width + positionButton.width + 36
         readonly property bool asButton: root.masterPosition === "button"
             || (root.masterPosition === "header" && !inlineMaster)
@@ -697,8 +703,8 @@ Rectangle {
         }
 
         visible: root.activeTab === "tracks"
-        anchors.right: parent.right
-        anchors.rightMargin: 6
+        anchors.right: panelButtons.left
+        anchors.rightMargin: 2
         anchors.verticalCenter: toolRow.verticalCenter
         spacing: 2
 
@@ -789,9 +795,23 @@ Rectangle {
         }
     }
 
-    // The tool row: what the panel shows, then its zoom, its lanes and Close.
+    // The line under the tool row, where the tab has no ruler.
+    Rectangle {
+        y: Theme.panelRow - 1
+        width: parent.width
+        height: 1
+        color: Theme.line
+        visible: root.activeTab === "tracks" || root.activeTab === "instrument"
+                 || root.activeTab === "rig" || root.activeTab === "effects"
+    }
+
+    // The tool row: what the panel shows, then its zoom and its lanes. In a
+    // narrow panel it scrolls beside the panel's own buttons.
     Flickable {
         id: toolRow
+
+        readonly property bool overflows: contentWidth > width
+
         clip: true
         contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + 24)
         contentHeight: height
@@ -804,14 +824,16 @@ Rectangle {
 
         objectName: "lowerToolRow"
         y: 1
-        width: Math.max(0, parent.width - (masterTools.visible ? masterTools.width + 8 : 0))
+        width: Math.max(0, panelButtons.x - (masterTools.visible ? masterTools.width + 2 : 0))
         height: Theme.panelRow - 1
 
         /// What is left between the last tab and the window's own buttons for
         /// a chooser that follows the tabs (the rig's name, the chain's
         /// picker), past its divider.
-        readonly property real chooserRoom: root.width - windowTools.width - 6
+        readonly property real chooserRoom: width - windowTools.width - 2
                                             - (effectsTab.x + effectsTab.width + 10) - 8 - 15
+
+        SidewaysWheel { view: toolRow }
 
         Row {
             id: tabRow
@@ -821,6 +843,8 @@ Rectangle {
             spacing: 2
 
             TabPill {
+                id: tracksTab
+
                 objectName: "lowerTabTracks"
                 panel: "tracks"
                 text: qsTr("Tracks")
@@ -828,6 +852,8 @@ Rectangle {
                 onClicked: root.tabRequested("tracks")
             }
             TabPill {
+                id: rollTab
+
                 objectName: "lowerTabPianoRoll"
                 panel: "piano-roll"
                 text: qsTr("Piano roll")
@@ -835,6 +861,8 @@ Rectangle {
                 onClicked: root.tabRequested("piano-roll")
             }
             TabPill {
+                id: instrumentTab
+
                 objectName: "lowerTabInstrument"
                 panel: "instrument"
                 glyph: instrumentEditor.caretOnDrums ? Icons.instrument(root.caretIcon)
@@ -845,6 +873,8 @@ Rectangle {
                 onClicked: root.tabRequested("instrument")
             }
             TabPill {
+                id: rigTab
+
                 objectName: "lowerTabRig"
                 panel: "rig"
                 text: qsTr("Rig")
@@ -1062,7 +1092,7 @@ Rectangle {
             id: windowTools
 
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: 2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
@@ -1472,41 +1502,6 @@ Rectangle {
                     }
                 }
             }
-
-            IconButton {
-                objectName: "lowerDetach"
-                visible: root.docked
-                iconPath: Icons.popOut
-                tip: qsTr("In a window of its own")
-                onClicked: root.detachRequested()
-            }
-
-            IconButton {
-                objectName: "lowerFullWidth"
-                visible: root.atBottom
-                iconPath: Icons.expandWidth
-                tip: root.fullWidth ? qsTr("Panel as wide as the score")
-                                    : qsTr("Panel across the whole window")
-                checked: root.fullWidth
-                onClicked: root.fullWidthToggled()
-            }
-
-            IconButton {
-                objectName: "lowerClose"
-                iconPath: Icons.close
-                tip: qsTr("Close")
-                keys: KeyMap.labels["view.pianoRoll"] ?? ""
-                onClicked: root.closeRequested()
-            }
-        }
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.line
-            visible: root.activeTab === "tracks" || root.activeTab === "instrument"
-                     || root.activeTab === "rig" || root.activeTab === "effects"
         }
 
         AppMenu {
@@ -1876,6 +1871,42 @@ Rectangle {
         }
     }
 
+    // The panel's own buttons, always in view.
+    Row {
+        id: panelButtons
+
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: toolRow.verticalCenter
+        spacing: 2
+
+        IconButton {
+            objectName: "lowerDetach"
+            visible: root.docked
+            iconPath: Icons.popOut
+            tip: qsTr("In a window of its own")
+            onClicked: root.detachRequested()
+        }
+
+        IconButton {
+            objectName: "lowerFullWidth"
+            visible: root.atBottom
+            iconPath: Icons.expandWidth
+            tip: root.fullWidth ? qsTr("Panel as wide as the score")
+                                : qsTr("Panel across the whole window")
+            checked: root.fullWidth
+            onClicked: root.fullWidthToggled()
+        }
+
+        IconButton {
+            objectName: "lowerClose"
+            iconPath: Icons.close
+            tip: qsTr("Close")
+            keys: KeyMap.labels["view.pianoRoll"] ?? ""
+            onClicked: root.closeRequested()
+        }
+    }
+
     // The tracks visibility and mix list, shown under the Tracks tab.
     Loader {
         id: tracksPaneLoader
@@ -2079,11 +2110,13 @@ Rectangle {
                 color: Theme.inkSoft
             }
             Flickable {
+                id: foldedChips
+
                 anchors.left: foldedHeading.right
                 anchors.leftMargin: 6
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                height: 22
+                height: contentWidth > width ? 26 : 22 // its bar under the chips
                 contentWidth: foldedChipRow.width
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
@@ -2091,6 +2124,8 @@ Rectangle {
                     implicitHeight: 3
                     padding: 0
                 }
+
+                SidewaysWheel { view: foldedChips }
 
                 Row {
                     id: foldedChipRow
@@ -2255,6 +2290,7 @@ Rectangle {
                             IconButton {
                                 id: hideButton
 
+                                objectName: "lowerHideLane_" + laneRow.lane
                                 x: laneNames.scaled ? 8 : parent.width - width - 4
                                 y: laneRow.kind === "notes" ? 1 : laneNames.scaled ? 0 : 4
                                 implicitWidth: Theme.toolSmall

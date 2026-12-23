@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQmlExtensionPlugin>
 #include <QQuickWindow>
@@ -110,4 +111,18 @@ TEST_CASE("Recovery dialog: more copies than there is room for scroll above its 
     }));
     CHECK(waitFor([&] { return dialog->property("height").toDouble() <= 700.0 - 48.0; }));
     CHECK(rows->property("contentHeight").toDouble() > rows->property("height").toDouble());
+
+    // The question about a copy at the foot of the list comes whole into view.
+    CHECK(rows->property("contentY").toDouble() == 0.0);
+    QVariant offered = dialog->property("copies");
+    if (offered.canConvert<QJSValue>()) {
+        offered = offered.value<QJSValue>().toVariant();
+    }
+    const QVariantList copies = offered.toList();
+    REQUIRE(copies.size() == kCopies);
+    REQUIRE(dialog->setProperty("confirmingFile", copies.back().toMap()[QStringLiteral("file")]));
+    CHECK(waitFor([&] {
+        return rows->property("contentY").toDouble() + rows->property("height").toDouble() >
+               rows->property("contentHeight").toDouble() - 1.0;
+    }));
 }

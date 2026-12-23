@@ -8,8 +8,9 @@
 #include <cmath>
 
 namespace ghostnote::notation {
-namespace {
-double depth(const core::Note& note, const core::Beat& beat, core::Clef clef, int offset) {
+
+double detail::noteDepth(const core::Note& note, const core::Beat& beat, core::Clef clef,
+                         int offset) {
     if (clef == core::Clef::Percussion) {
         return core::drumSound(core::drumId(note)).step / 2.0;
     }
@@ -21,6 +22,7 @@ double depth(const core::Note& note, const core::Beat& beat, core::Clef clef, in
            2.0;
 }
 
+namespace {
 // Appends the notes of the measure in `box`.
 void collect(const DisplayList& page, const core::Song& song, const MeasureBox& box,
              std::vector<ScoreNote>& result) {
@@ -57,9 +59,10 @@ void collect(const DisplayList& page, const core::Song& song, const MeasureBox& 
                         if (tab && !note.position) {
                             continue;
                         }
-                        const double y = tab ? static_cast<double>(note.position->string) - 1.0
-                                             : depth(note, beat, staff.clefAt(box.index),
-                                                     track.instrument().writtenOffset);
+                        const double y =
+                            tab ? static_cast<double>(note.position->string) - 1.0
+                                : detail::noteDepth(note, beat, staff.clefAt(box.index),
+                                                    track.instrument().writtenOffset);
                         result.push_back({.ref = {row.track, row.staff, box.index, v, b, n},
                                           .centre = {column->x + 0.6, row.y + y * space},
                                           .space = space,

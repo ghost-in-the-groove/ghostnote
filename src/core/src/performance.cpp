@@ -462,11 +462,24 @@ std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure) {
     }
     const Fraction length = header.timeSignature.measureLength();
     std::vector<TupletSpan> tuplets; // of every voice
+    // One voice of each rhythm: most of a measure's share a few, and those
+    // written alike are played alike.
+    std::vector<const Voice*> rhythms;
+    const auto isNew = [&rhythms](const Voice& voice) {
+        return !voice.beats.empty() && std::ranges::none_of(rhythms, [&voice](const Voice* read) {
+            return std::ranges::equal(voice.beats, read->beats, {}, &Beat::duration,
+                                      &Beat::duration);
+        });
+    };
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             for (const Voice& voice : staff.measure(repeatSource(song, staff, measure)).voices) {
+                if (!isNew(voice)) {
+                    continue;
+                }
+                rhythms.push_back(&voice);
                 const std::vector<TupletSpan> own = tupletSpans(voice);
                 Fraction at;
                 for (const Beat& beat : voice.beats) {

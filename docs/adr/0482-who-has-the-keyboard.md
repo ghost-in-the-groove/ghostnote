@@ -23,14 +23,16 @@ keyboard, in order, to:
 
 1. the modal popup opened last, or a popup over it;
 2. the item that has it, when it is shown, enabled and in the window. A popup
-   that ends its fade takes it from nothing that got it meanwhile. A control that
+   that ends its fade takes it from nothing that got it meanwhile, and gives it
+   back with the ring it had: Space on a button goes by the ring. A control that
    goes with it in an open popup, modal or not (a button that hides once
    pressed), passes it on to the one before it there, or else the one after, or
    else the popup itself;
 3. the last item outside the popups that had it and still can;
-4. the `keyboardRest` of the panel that had it: an item the panel's root names,
-   so that a view that changes or a card that goes leaves the panel's keys at
-   hand instead of sending what is typed to the score;
+4. the `keyboardRest` of the panel that had it: an item every panel's root names
+   (itself, its tab, the field that finds symbols, the chat's message), so that a
+   view that changes or a card that goes leaves the panel's keys at hand instead
+   of sending what is typed to the score;
 5. the window's home: the score in the main window, the panel's place in a
    window of its own.
 
@@ -46,6 +48,20 @@ caret opens.
 `onClosed`, and no window or popup looks for a lost one. A popup opened in the
 main window by a command run from a panel's own window brings the keyboard there
 by itself.
+
+**Undo and Redo in a field** are the field's own while something typed in it is not
+written yet, also when the keyboard has been elsewhere meanwhile. Once it is
+written, or before anything is typed, they are the song's: the field undid its
+text alone, and the song kept what the text no longer said. An Enter writes it, and
+so does leaving a field that says that it writes then (`writesOnLeaving`). In a
+field of several lines Enter writes nothing, so what is typed there stays the
+field's until it is left. Redo goes where the last Undo went: else it brought back
+what had been given up in the field, and lost what the song could do again.
+
+**A command that takes the song as it is** has the field write first: saving,
+closing, and every command run by its key, which leaves the keyboard where it is.
+Typed and not written, a name was left out of the file saved, and lost without a
+question as the window closed.
 
 Two things stay as they were. A `Picker` borrows the keyboard for its list and
 gives it back before it acts on the choice, as the choice may open a dialog; the

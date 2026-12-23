@@ -5,6 +5,7 @@
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/rig_library_io.hpp>
 
+#include "failure_text.hpp"
 #include <QDir>
 #include <QFile>
 #include <QStandardPaths>
@@ -31,7 +32,8 @@ RigLibraryListed listFolder(const std::filesystem::path& folder,
     auto listing = io::listRigLibrary(folder, {}, known ? &*known : nullptr);
     if (!listing) {
         RigLibraryListed failed;
-        failed.problem = std::move(listing.error());
+        failed.problemKind = listing.error().problem;
+        failed.problem = std::move(listing.error().message);
         failed.failed = true;
         return failed;
     }
@@ -40,6 +42,7 @@ RigLibraryListed listFolder(const std::filesystem::path& folder,
     out.opened = listing->opened;
     out.rebuilt = listing->rebuilt;
     out.problem = std::move(listing->indexProblem);
+    out.problemKind = listing->indexProblemKind;
     return out;
 }
 
@@ -134,6 +137,7 @@ void RigLibrary::refreshNow() {
 
 void RigLibrary::listed(const RigLibraryListed& result) {
     const QString problem = qstring(result.problem);
+    problemKind_ = result.problemKind;
     if (problem != problem_) {
         problem_ = problem;
         emit problemChanged();
@@ -193,17 +197,22 @@ void RigLibrary::rebuildEntries() {
     }
 }
 
-void RigLibrary::fail(const QString& why) {
+void RigLibrary::fail(const QString& why, io::RigLibraryProblem kind) {
+    lastErrorKind_ = kind;
     if (why != lastError_) {
         lastError_ = why;
         emit lastErrorChanged();
     }
 }
 
-bool RigLibrary::afterEdit(const std::expected<void, std::string>& done) {
+bool RigLibrary::afterEdit(const std::expected<void, io::RigLibraryError>& done) {
     ++edits_;
     rebuildEntries();
-    fail(done ? QString() : qstring(done.error()));
+    if (done) {
+        fail({});
+    } else {
+        fail(qstring(done.error().message), done.error().problem);
+    }
     return done.has_value();
 }
 
@@ -221,7 +230,7 @@ bool RigLibrary::rename(const QString& file, const QString& name) {
 
 bool RigLibrary::setTags(const QString& file, const QString& style, const QString& gain) {
     if ((!style.isEmpty() && !styleNamed(style)) || (!gain.isEmpty() && !gainNamed(gain))) {
-        fail(QStringLiteral("not a style or a gain of rigs"));
+        fail(QStringLiteral("not a style or a gain of rigs"), io::RigLibraryProblem::BadTag);
         return false;
     }
     const core::RigTags tags{.style = styleNamed(style), .gain = gainNamed(gain)};
@@ -238,23 +247,20 @@ QString RigLibrary::saveRig(const core::Rig& rig, const core::RigTags& tags,
     auto saved = io::saveRigInLibrary(folderPath(), index_, rig, tags,
                                       replace.isEmpty() ? nullptr : &replaceText);
     const bool ok = saved.has_value();
-    afterEdit(ok ? std::expected<void, std::string>{}
-                 : std::expected<void, std::string>(std::unexpected(saved.error())));
+    afterEdit(ok ? std::expected<void, io::RigLibraryError>{}
+                 : std::expected<void, io::RigLibraryError>(std::unexpected(saved.error())));
     return ok ? qstring(*saved) : QString();
 }
 
 std::optional<core::Rig> RigLibrary::openRig(const QString& file, QStringList* warnings) {
     auto opened = io::openRigFromLibrary(folderPath(), index_, utf8(file));
     if (!opened) {
-        fail(qstring(opened.error()));
+        fail(qstring(opened.error().message), opened.error().problem);
         return std::nullopt;
     }
     fail({});
     if (warnings != nullptr) {
-        warnings->clear();
-        for (const std::string& warning : opened->warnings) {
-            warnings->push_back(qstring(warning));
-        }
+        *warnings = lossTexts(opened->warnings);
     }
     return std::move(opened->rig);
 }

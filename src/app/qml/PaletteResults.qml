@@ -14,14 +14,9 @@ Column {
     /// The row Enter puts on.
     property int cursor: 0
 
-    readonly property var hits: {
-        panel.player;
-        return panel.find(text);
-    }
-    readonly property var others: {
-        panel.player;
-        return panel.foreign(text);
-    }
+    // Both answer for the panel's player, and are asked again with another one.
+    readonly property var hits: panel.player.length > 0 ? panel.find(text) : []
+    readonly property var others: panel.player.length > 0 ? panel.foreign(text) : []
 
     signal chosen(PanelSymbolState symbol, string form, int amount)
     signal rested(Item over, PanelSymbolState symbol, string form, int amount)

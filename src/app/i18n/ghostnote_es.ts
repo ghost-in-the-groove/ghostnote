@@ -342,6 +342,10 @@
         </translation>
     </message>
     <message>
+        <source>Not found: %1. Another sound plays in its place; choose the file again in Settings, Audio.</source>
+        <translation>No se encuentra: %1. Suena otro sonido en su lugar; elige el archivo de nuevo en Configuración, Audio.</translation>
+    </message>
+    <message>
         <source>Drum kit</source>
         <translation>Batería</translation>
     </message>
@@ -361,20 +365,20 @@
         <translation>Falta «%1» en %2; la reproducción usará «%3» como respaldo. Aún puedes añadir la pista y escribir notación.</translation>
     </message>
     <message>
+        <source>No SoundFont is loaded for “%1”; playback uses the built-in synthesizer. You can still add the track and write notation.</source>
+        <translation>No hay ningún SoundFont cargado para «%1»; la reproducción usa el sintetizador integrado. Aún puedes añadir la pista y escribir notación.</translation>
+    </message>
+    <message>
+        <source>No SoundFont is active for “%1”; playback uses the built-in synthesizer. You can still add the track and write notation.</source>
+        <translation>No hay ningún SoundFont activo para «%1»; la reproducción usa el sintetizador integrado. Aún puedes añadir la pista y escribir notación.</translation>
+    </message>
+    <message>
         <source>Sound bank</source>
         <translation>Banco de sonidos</translation>
     </message>
     <message>
         <source>Built-in synthesizer</source>
         <translation>Sintetizador integrado</translation>
-    </message>
-    <message>
-        <source>No SoundFont is loaded for “%1”; playback uses the built-in %2 synthesizer. You can still add the track and write notation.</source>
-        <translation>No hay ningún SoundFont cargado para «%1»; la reproducción usa el sintetizador integrado de %2. Aún puedes añadir la pista y escribir notación.</translation>
-    </message>
-    <message>
-        <source>No SoundFont is active for “%1”; playback uses the built-in %2 synthesizer. You can still add the track and write notation.</source>
-        <translation>No hay ningún SoundFont activo para «%1»; la reproducción usa el sintetizador integrado de %2. Aún puedes añadir la pista y escribir notación.</translation>
     </message>
 </context>
 <context>
@@ -1502,26 +1506,6 @@
         <translation>Golpe de batería en el carril</translation>
     </message>
     <message>
-        <source>Bend %1</source>
-        <translation>Bend %1</translation>
-    </message>
-    <message>
-        <source>Dynamic %1</source>
-        <translation>Dinámica %1</translation>
-    </message>
-    <message>
-        <source>Whammy bar %1</source>
-        <translation>Palanca de trémolo %1</translation>
-    </message>
-    <message>
-        <source>Repeat previous measure</source>
-        <translation>Repetir el compás anterior</translation>
-    </message>
-    <message>
-        <source>Repeat two previous measures</source>
-        <translation>Repetir los dos compases anteriores</translation>
-    </message>
-    <message>
         <source>Go to</source>
         <translation>Ir a</translation>
     </message>
@@ -1694,6 +1678,16 @@
         <translation>Arrástralo por la curva, o usa las flechas o la rueda</translation>
     </message>
     <message>
+        <source>T</source>
+        <comment>threshold handle</comment>
+        <translation>U</translation>
+    </message>
+    <message>
+        <source>R</source>
+        <comment>ratio handle</comment>
+        <translation>R</translation>
+    </message>
+    <message>
         <source>Threshold %1   Ratio %2   Takes off %3 dB at 0</source>
         <translation>Umbral %1   Relación %2   Quita %3 dB a 0</translation>
     </message>
@@ -1769,7 +1763,7 @@
     <name>ConsoleFader</name>
     <message>
         <source>Utility gain</source>
-        <translation>Ganancia de Utility</translation>
+        <translation>Ganancia de Utilidad</translation>
     </message>
     <message>
         <source>Volume</source>
@@ -1883,7 +1877,7 @@
     </message>
     <message>
         <source>Chain presets</source>
-        <translation>Presets de cadena</translation>
+        <translation>Preajustes de cadena</translation>
     </message>
     <message>
         <source>Full editor</source>
@@ -1911,7 +1905,7 @@
     </message>
     <message>
         <source>Presets</source>
-        <translation>Presets</translation>
+        <translation>Preajustes</translation>
     </message>
     <message>
         <source>Reset</source>
@@ -2471,6 +2465,14 @@
         <translation>Devuelve cada valor a su valor predeterminado</translation>
     </message>
     <message>
+        <source>More actions for %1</source>
+        <translation>Más acciones para %1</translation>
+    </message>
+    <message>
+        <source>Presets…</source>
+        <translation>Preajustes…</translation>
+    </message>
+    <message>
         <source>Close %1</source>
         <translation>Cerrar %1</translation>
     </message>
@@ -2484,6 +2486,30 @@
     <message>
         <source>Find a preset</source>
         <translation>Buscar un preajuste</translation>
+    </message>
+    <message>
+        <source>Replace preset</source>
+        <translation>Sustituir preajuste</translation>
+    </message>
+    <message>
+        <source>Delete preset</source>
+        <translation>Borrar preajuste</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>You already have a preset of that name. Its file is written over. This cannot be undone.</source>
+        <translation>Ya tienes un preajuste con ese nombre. Se sobrescribe su archivo. No se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Its file is deleted from your presets folder. This cannot be undone.</source>
+        <translation>Se borra su archivo de tu carpeta de preajustes. No se puede deshacer.</translation>
     </message>
     <message>
         <source>Chain presets</source>
@@ -2534,16 +2560,16 @@
         <translation>Hacerlo mi valor por defecto</translation>
     </message>
     <message>
-        <source>New blocks of this kind start from these values</source>
-        <translation>Los bloques nuevos de este tipo parten de estos valores</translation>
+        <source>New ones of this kind start from these values, and Reset goes back to them</source>
+        <translation>Los nuevos de este tipo parten de estos valores, y Restablecer vuelve a ellos</translation>
     </message>
     <message>
         <source>Forget my default</source>
         <translation>Olvidar mi valor por defecto</translation>
     </message>
     <message>
-        <source>New blocks of this kind start from the usual values again</source>
-        <translation>Los bloques nuevos de este tipo vuelven a partir de los valores de siempre</translation>
+        <source>New ones of this kind start from the usual values again, and so does Reset</source>
+        <translation>Los nuevos de este tipo vuelven a partir de los valores de siempre, y Restablecer también</translation>
     </message>
     <message>
         <source>Name of the preset</source>
@@ -2645,7 +2671,7 @@
     </message>
     <message>
         <source>Chain presets</source>
-        <translation>Presets de cadena</translation>
+        <translation>Preajustes de cadena</translation>
     </message>
     <message>
         <source>Inspector</source>
@@ -4118,10 +4144,6 @@
         <translation>Rasgueado</translation>
     </message>
     <message>
-        <source>The fingers open one after another over the strings, as in flamenco.</source>
-        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco.</translation>
-    </message>
-    <message>
         <source>rasg flamenco fan fingers strum</source>
         <translation>rasg flamenco abanico dedos rasgueo</translation>
     </message>
@@ -4346,8 +4368,32 @@
         <translation>Wah abierto</translation>
     </message>
     <message>
+        <source>Slight whammy bar vibrato</source>
+        <translation>Vibrato ligero con palanca</translation>
+    </message>
+    <message>
+        <source>The bar wavers the note a little.</source>
+        <translation>La palanca hace ondular un poco la nota.</translation>
+    </message>
+    <message>
         <source>Wah closed</source>
         <translation>Wah cerrado</translation>
+    </message>
+    <message>
+        <source>Rasgueado down</source>
+        <translation>Rasgueado abajo</translation>
+    </message>
+    <message>
+        <source>The fingers open one after another over the strings, as in flamenco: from the low notes to the high ones.</source>
+        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco: de las notas graves a las agudas.</translation>
+    </message>
+    <message>
+        <source>Rasgueado up</source>
+        <translation>Rasgueado arriba</translation>
+    </message>
+    <message>
+        <source>The fingers open one after another over the strings, as in flamenco: from the high notes to the low ones.</source>
+        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco: de las notas agudas a las graves.</translation>
     </message>
     <message>
         <source>Goes round the note: below, on it, above and on it.</source>
@@ -5126,6 +5172,10 @@
         <translation>Ningún dedo pisa una cuerda al aire.</translation>
     </message>
     <message>
+        <source>Only on a bowed string.</source>
+        <translation>Solo en una cuerda frotada.</translation>
+    </message>
+    <message>
         <source>Only on a cymbal.</source>
         <translation>Solo en un plato.</translation>
     </message>
@@ -5570,6 +5620,14 @@
     <message>
         <source>The worker job failed.</source>
         <translation>Falló la tarea en segundo plano.</translation>
+    </message>
+</context>
+<context>
+    <name>KeyNames</name>
+    <message>
+        <source>Enter</source>
+        <comment>a key</comment>
+        <translation>Intro</translation>
     </message>
 </context>
 <context>
@@ -6310,6 +6368,10 @@
     <message>
         <source>Lengthen note</source>
         <translation>Alargar nota</translation>
+    </message>
+    <message>
+        <source>Show only the sounds in use</source>
+        <translation>Mostrar solo los sonidos en uso</translation>
     </message>
     <message>
         <source>Show only pitches in use</source>
@@ -7110,10 +7172,6 @@
         </translation>
     </message>
     <message>
-        <source>This clears %1.</source>
-        <translation>Se quitará %1.</translation>
-    </message>
-    <message>
         <source>&amp;File</source>
         <translation>&amp;Archivo</translation>
     </message>
@@ -7142,6 +7200,10 @@
         <translation>Guardar como…</translation>
     </message>
     <message>
+        <source>Width of the note effects</source>
+        <translation>Ancho del panel de símbolos</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Nombre</translation>
     </message>
@@ -7154,12 +7216,20 @@
         <translation>¿Guardar los cambios en «%1»? Si los descartas, no podrás recuperarlos.</translation>
     </message>
     <message>
+        <source>This clears the following: %1.</source>
+        <translation>Se quitará lo siguiente: %1.</translation>
+    </message>
+    <message>
+        <source>New from template…</source>
+        <translation>Nueva desde plantilla…</translation>
+    </message>
+    <message>
         <source>%1 recent files</source>
         <translation>%1 archivos recientes</translation>
     </message>
     <message>
-        <source>Width of the note effects</source>
-        <translation>Ancho del panel de símbolos</translation>
+        <source>Save as template…</source>
+        <translation>Guardar como plantilla…</translation>
     </message>
     <message>
         <source>Export</source>
@@ -9486,9 +9556,23 @@
         <source>New track · %1</source>
         <translation>Pista nueva · %1</translation>
     </message>
+    <message numerus="yes">
+        <source>%n hit(s)</source>
+        <translation>
+            <numerusform>%n golpe</numerusform>
+            <numerusform>%n golpes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>%1 hits · %2 measures · Voices %3</source>
-        <translation>%1 golpes · %2 compases · Voces %3</translation>
+        <source>Voices %1</source>
+        <translation>Voces %1</translation>
     </message>
     <message>
         <source>Shared effects will run on each track separately.</source>
@@ -11343,6 +11427,10 @@
         <translation>Descartar copia</translation>
     </message>
     <message>
+        <source>This copy could not be opened: it may be damaged, and then it can only be discarded.</source>
+        <translation>Esta copia no se ha podido abrir: puede que esté dañada y entonces solo se puede descartar.</translation>
+    </message>
+    <message>
         <source>The copy is still listed. Check access to the recovery folder and try again.</source>
         <translation>La copia sigue en la lista. Comprueba el acceso a la carpeta de recuperación y vuelve a intentarlo.</translation>
     </message>
@@ -11422,6 +11510,21 @@
     <message>
         <source>High crossover</source>
         <translation>Cruce de agudos</translation>
+    </message>
+    <message>
+        <source>D</source>
+        <comment>decay handle</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>L</source>
+        <comment>low decay handle</comment>
+        <translation>G</translation>
+    </message>
+    <message>
+        <source>H</source>
+        <comment>high decay handle</comment>
+        <translation>A</translation>
     </message>
     <message>
         <source>Reverb</source>
@@ -11793,6 +11896,70 @@
     <message>
         <source>Mix</source>
         <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Int. 1</source>
+        <translation>Int. 1</translation>
+    </message>
+    <message>
+        <source>Int. 2</source>
+        <translation>Int. 2</translation>
+    </message>
+    <message>
+        <source>Lvl. 1</source>
+        <translation>Niv. 1</translation>
+    </message>
+    <message>
+        <source>Lvl. 2</source>
+        <translation>Niv. 2</translation>
+    </message>
+    <message>
+        <source>Pan 1</source>
+        <translation>Pan 1</translation>
+    </message>
+    <message>
+        <source>Pan 2</source>
+        <translation>Pan 2</translation>
+    </message>
+    <message>
+        <source>Hyst.</source>
+        <translation>Hist.</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Ret.</translation>
+    </message>
+    <message>
+        <source>Rate</source>
+        <translation>Vel.</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Prof.</translation>
+    </message>
+    <message>
+        <source>Pos.</source>
+        <translation>Pos.</translation>
+    </message>
+    <message>
+        <source>Res.</source>
+        <translation>Res.</translation>
+    </message>
+    <message>
+        <source>Slow</source>
+        <translation>Lenta</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Rápida</translation>
+    </message>
+    <message>
+        <source>Sus.</source>
+        <translation>Sost.</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ancho</translation>
     </message>
     <message>
         <source>Controlled by a rig macro</source>
@@ -12818,10 +12985,6 @@
         <translation>Voz %1</translation>
     </message>
     <message>
-        <source>Insert %1 measure(s) before %2</source>
-        <translation>Insertar %1 compás(es) antes de %2</translation>
-    </message>
-    <message>
         <source>Music by</source>
         <translation>Música de</translation>
     </message>
@@ -13119,10 +13282,6 @@
         <translation>No se pudieron cargar algunos archivos de plantillas personales:</translation>
     </message>
     <message>
-        <source>%1 (%2): %3</source>
-        <translation>%1 (%2): %3</translation>
-    </message>
-    <message>
         <source>Personal</source>
         <translation>Personal</translation>
     </message>
@@ -13131,20 +13290,12 @@
         <translation>Integrada</translation>
     </message>
     <message>
-        <source>%1 tracks · %2 measures · %3</source>
-        <translation>%1 pistas · %2 compases · %3</translation>
-    </message>
-    <message>
         <source>No tracks</source>
         <translation>Sin pistas</translation>
     </message>
     <message>
         <source>%1 BPM</source>
         <translation>%1 BPM</translation>
-    </message>
-    <message>
-        <source>%1 measures</source>
-        <translation>%1 compases</translation>
     </message>
     <message>
         <source>Sections: %1</source>
@@ -13225,6 +13376,24 @@
     <message>
         <source>Open song: %1</source>
         <translation>Canción abierta: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n pista</numerusform>
+            <numerusform>%n pistas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
     </message>
     <message>
         <source>Includes: %1</source>
@@ -14043,9 +14212,12 @@
         <source>Transition</source>
         <translation>Transición</translation>
     </message>
-    <message>
-        <source>Go to measure %1 · Played %2 times</source>
-        <translation>Ir al compás %1 · Se reproduce %2 veces</translation>
+    <message numerus="yes">
+        <source>Go to measure %1 · Played %n time(s)</source>
+        <translation>
+            <numerusform>Ir al compás %1 · Se reproduce %n vez</numerusform>
+            <numerusform>Ir al compás %1 · Se reproduce %n veces</numerusform>
+        </translation>
     </message>
     <message>
         <source>Written BPM</source>
@@ -14198,12 +14370,12 @@
         <translation>Color de la pista</translation>
     </message>
     <message>
-        <source>Palette</source>
-        <translation>Paleta</translation>
-    </message>
-    <message>
         <source>Change icon</source>
         <translation>Cambiar icono</translation>
+    </message>
+    <message>
+        <source>Palette</source>
+        <translation>Paleta</translation>
     </message>
     <message>
         <source>In this song</source>
@@ -14737,7 +14909,7 @@
     <name>TransientView</name>
     <message>
         <source>Transient shaper</source>
-        <translation>Moldeador de transitorios</translation>
+        <translation>Modelador de transitorios</translation>
     </message>
     <message>
         <source>Level, its fast and slow followers and the gain asked for</source>
@@ -14769,11 +14941,11 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sostenimiento</translation>
+        <translation>Sustain</translation>
     </message>
     <message>
         <source>Transient shaper response</source>
-        <translation>Respuesta del moldeador de transitorios</translation>
+        <translation>Respuesta del modelador de transitorios</translation>
     </message>
     <message>
         <source>How far the fast follower stands over the slow one across, the gain up, in dB</source>
@@ -14785,15 +14957,25 @@
     </message>
     <message>
         <source>Sustain, %1</source>
-        <translation>Sostenimiento, %1</translation>
+        <translation>Sustain, %1</translation>
     </message>
     <message>
         <source>Drag it up or down, or use the arrows or the wheel</source>
         <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda</translation>
     </message>
     <message>
+        <source>A</source>
+        <comment>attack handle</comment>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>S</source>
+        <comment>sustain handle</comment>
+        <translation>S</translation>
+    </message>
+    <message>
         <source>Attack %1   Sustain %2</source>
-        <translation>Ataque %1   Sostenimiento %2</translation>
+        <translation>Ataque %1   Sustain %2</translation>
     </message>
 </context>
 <context>
@@ -15289,6 +15471,10 @@
         <translation>Nueva canción</translation>
     </message>
     <message>
+        <source>New from template…</source>
+        <translation>Nueva desde plantilla…</translation>
+    </message>
+    <message>
         <source>or drop a file anywhere in this window</source>
         <translation>o suelta un archivo en cualquier parte de esta ventana</translation>
     </message>
@@ -15335,14 +15521,6 @@
 <context>
     <name>ghostnote::app::AssetLoader</name>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1 %2.</source>
-        <translation>%1 %2.</translation>
-    </message>
-    <message>
         <source>The file could not be read.</source>
         <translation>No se pudo leer el archivo.</translation>
     </message>
@@ -15381,6 +15559,10 @@
     <message>
         <source>%1 could not be used: %2.</source>
         <translation>%1 no se pudo usar: %2.</translation>
+    </message>
+    <message>
+        <source>The response could not be used: %1.</source>
+        <translation>No se ha podido usar la respuesta: %1.</translation>
     </message>
     <message>
         <source>%1 could not be used.</source>
@@ -15531,54 +15713,6 @@
     <message>
         <source>Staccatissimo</source>
         <translation>Staccatissimo</translation>
-    </message>
-    <message>
-        <source>Crash cymbal</source>
-        <translation>Platillo crash</translation>
-    </message>
-    <message>
-        <source>Closed hi-hat</source>
-        <translation>Charles cerrado</translation>
-    </message>
-    <message>
-        <source>Open hi-hat</source>
-        <translation>Charles abierto</translation>
-    </message>
-    <message>
-        <source>Ride cymbal</source>
-        <translation>Platillo ride</translation>
-    </message>
-    <message>
-        <source>Ride bell</source>
-        <translation>Campana del ride</translation>
-    </message>
-    <message>
-        <source>High tom</source>
-        <translation>Tom agudo</translation>
-    </message>
-    <message>
-        <source>Mid tom</source>
-        <translation>Tom medio</translation>
-    </message>
-    <message>
-        <source>Snare</source>
-        <translation>Caja</translation>
-    </message>
-    <message>
-        <source>Side stick</source>
-        <translation>Golpe de aro</translation>
-    </message>
-    <message>
-        <source>Floor tom</source>
-        <translation>Tom de suelo</translation>
-    </message>
-    <message>
-        <source>Bass drum</source>
-        <translation>Bombo</translation>
-    </message>
-    <message>
-        <source>Hi-hat pedal</source>
-        <translation>Pedal de charles</translation>
     </message>
     <message>
         <source>Measure %1 selected</source>
@@ -15914,6 +16048,13 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ChannelMix</name>
+    <message>
+        <source>The destination chain is full.</source>
+        <translation>La cadena de destino está llena.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::ChatController</name>
     <message>
         <source>The key will only be available until the application closes.</source>
@@ -16020,6 +16161,11 @@
         <source>The unreadable chord library was kept as %1.</source>
         <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
     </message>
+    <message>
+        <source>Copy</source>
+        <comment>as in: a copy of a chord</comment>
+        <translation>Copia</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::DocumentSet</name>
@@ -16030,6 +16176,10 @@
     <message>
         <source>Untitled</source>
         <translation>Sin título</translation>
+    </message>
+    <message>
+        <source>That template is no longer there. Choose another one.</source>
+        <translation>Esa plantilla ya no está. Elige otra.</translation>
     </message>
     <message>
         <source>%1: %2. Check the file and open it again. Other tabs are unchanged.</source>
@@ -16137,7 +16287,7 @@
     </message>
     <message>
         <source>Feedback</source>
-        <translation>Realimentación</translation>
+        <translation>Feedback</translation>
     </message>
     <message>
         <source>Ceiling</source>
@@ -16157,7 +16307,7 @@
     </message>
     <message>
         <source>Sustain</source>
-        <translation>Sostenimiento</translation>
+        <translation>Sustain</translation>
     </message>
     <message>
         <source>Width</source>
@@ -16165,7 +16315,7 @@
     </message>
     <message>
         <source>Lows in mono</source>
-        <translation>Graves en mono</translation>
+        <translation>Graves mono</translation>
     </message>
     <message>
         <source>Depth</source>
@@ -16209,7 +16359,7 @@
     </message>
     <message>
         <source>Blend</source>
-        <translation>Combinación</translation>
+        <translation>Mezcla</translation>
     </message>
     <message>
         <source>Crossover</source>
@@ -16605,12 +16755,79 @@
         <translation>Banda %1: %2, %3</translation>
     </message>
     <message>
-        <source>Q %1</source>
-        <translation>Q %1</translation>
-    </message>
-    <message>
         <source>off</source>
         <translation>apagada</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::Failures</name>
+    <message>
+        <source>The song has no room for more.</source>
+        <translation>La canción no admite más.</translation>
+    </message>
+    <message>
+        <source>The file could not be read or written.</source>
+        <translation>No se ha podido leer o escribir el archivo.</translation>
+    </message>
+    <message>
+        <source>That could not be done (%1).</source>
+        <translation>No se ha podido hacer (%1).</translation>
+    </message>
+    <message>
+        <source>the file could not be read</source>
+        <translation>no se ha podido leer el archivo</translation>
+    </message>
+    <message>
+        <source>Ghostnote does not open this kind of file</source>
+        <translation>Ghostnote no abre este tipo de archivo</translation>
+    </message>
+    <message>
+        <source>a newer version of Ghostnote made this file</source>
+        <translation>este archivo lo hizo una versión más reciente de Ghostnote</translation>
+    </message>
+    <message>
+        <source>no tablature found: a block of four to eight lines of dashes and frets is needed</source>
+        <translation>no se ha encontrado tablatura: hace falta un bloque de cuatro a ocho líneas de guiones y trastes</translation>
+    </message>
+    <message>
+        <source>the file is damaged or is not what its name says (%1)</source>
+        <translation>el archivo está dañado o no es lo que dice su nombre (%1)</translation>
+    </message>
+    <message>
+        <source>The file could not be read (%1).</source>
+        <translation>No se ha podido leer el archivo (%1).</translation>
+    </message>
+    <message>
+        <source>The file could not be saved (%1).</source>
+        <translation>No se ha podido guardar el archivo (%1).</translation>
+    </message>
+    <message>
+        <source>The file could not be deleted (%1).</source>
+        <translation>No se ha podido borrar el archivo (%1).</translation>
+    </message>
+    <message>
+        <source>The sound input could not be opened (%1).</source>
+        <translation>No se ha podido abrir la entrada de sonido (%1).</translation>
+    </message>
+    <message>
+        <source>A name is needed.</source>
+        <translation>Hace falta un nombre.</translation>
+    </message>
+    <message>
+        <source>The name &quot;%1&quot; is taken.</source>
+        <translation>El nombre «%1» ya está en uso.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is there already. Confirm to replace it.</source>
+        <translation>«%1» ya existe. Confirma para sustituirlo.</translation>
+    </message>
+    <message>
+        <source>What comes with Ghostnote cannot be changed: duplicate it, or choose another name.</source>
+        <translation>Lo que viene con Ghostnote no se puede cambiar: duplícalo o elige otro nombre.</translation>
+    </message>
+    <message>
+        <source>It is not in the library any more.</source>
+        <translation>Ya no está en la biblioteca.</translation>
     </message>
 </context>
 <context>
@@ -17707,6 +17924,10 @@
         <source>%1 is AltGr on many keyboards, which types a character with it: choose other keys.</source>
         <translation>%1 es AltGr en muchos teclados, que escribe un carácter con ella: elige otras teclas.</translation>
     </message>
+    <message>
+        <source>%1 opens the “%2” menu: choose other keys.</source>
+        <translation>%1 abre el menú «%2»: elige otras teclas.</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::KeyboardGuide</name>
@@ -17972,6 +18193,1149 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::Losses</name>
+    <message>
+        <source>1 more warning dropped</source>
+        <translation>1 aviso más descartado</translation>
+    </message>
+    <message>
+        <source>TAB notes without a matching note dropped</source>
+        <translation>notas de TAB sin nota correspondiente, descartadas</translation>
+    </message>
+    <message>
+        <source>a block this Ghostnote does not know left out: {}</source>
+        <translation>un bloque que este Ghostnote no conoce, omitido: {}</translation>
+    </message>
+    <message>
+        <source>a block&apos;s changes during the song left out</source>
+        <translation>cambios de un bloque durante la canción, omitidos</translation>
+    </message>
+    <message>
+        <source>a change of a {} parameter this Ghostnote does not know left out: {}</source>
+        <translation>un cambio de un parámetro de {} que este Ghostnote no conoce, omitido: {}</translation>
+    </message>
+    <message>
+        <source>a change to a choice this Ghostnote does not know left out: {} {} {}</source>
+        <translation>un cambio a una opción que este Ghostnote no conoce, omitido: {} {} {}</translation>
+    </message>
+    <message>
+        <source>a choice this Ghostnote does not know left at its default: {} {} {}</source>
+        <translation>una opción que este Ghostnote no conoce, dejada en su valor por defecto: {} {} {}</translation>
+    </message>
+    <message>
+        <source>a choice this Ghostnote does not know left out: {} {} {}</source>
+        <translation>una opción que este Ghostnote no conoce, omitida: {} {} {}</translation>
+    </message>
+    <message>
+        <source>a file listed twice: the first description is kept</source>
+        <translation>un archivo aparece dos veces en la lista: se conserva la primera descripción</translation>
+    </message>
+    <message>
+        <source>a file&apos;s type is not 1 to 8 lowercase letters and digits: read as the usual one of its kind</source>
+        <translation>el tipo de un archivo no son de 1 a 8 letras minúsculas y cifras: se lee como el habitual de su clase</translation>
+    </message>
+    <message>
+        <source>a file&apos;s {} longer than {} bytes cut</source>
+        <translation>{} de un archivo recortado: pasaba de {} bytes</translation>
+    </message>
+    <message>
+        <source>a kind of file this Ghostnote does not know: read as its block&apos;s</source>
+        <translation>una clase de archivo que este Ghostnote no conoce: se lee como la de su bloque</translation>
+    </message>
+    <message>
+        <source>a lane this Ghostnote does not know left out: {} {}</source>
+        <translation>un carril que este Ghostnote no conoce, omitido: {} {}</translation>
+    </message>
+    <message>
+        <source>a line like a string of a staff, with much else in it, read as text</source>
+        <translation>una línea como la cuerda de un pentagrama, con mucho más dentro, leída como texto</translation>
+    </message>
+    <message>
+        <source>a macro&apos;s changes during the song left out</source>
+        <translation>cambios de una macro durante la canción, omitidos</translation>
+    </message>
+    <message>
+        <source>a macro&apos;s target this Ghostnote does not know left out: block {} {}</source>
+        <translation>un destino de macro que este Ghostnote no conoce, omitido: bloque {} {}</translation>
+    </message>
+    <message>
+        <source>a snapshot&apos;s switch of a block this Ghostnote does not know left out: {}</source>
+        <translation>el interruptor en un snapshot de un bloque que este Ghostnote no conoce, omitido: {}</translation>
+    </message>
+    <message>
+        <source>a snapshot&apos;s value this Ghostnote does not know left out: block {} {}</source>
+        <translation>un valor de snapshot que este Ghostnote no conoce, omitido: bloque {} {}</translation>
+    </message>
+    <message>
+        <source>a sound change at the start replaces the track&apos;s sound</source>
+        <translation>un cambio de sonido al principio sustituye al sonido de la pista</translation>
+    </message>
+    <message>
+        <source>a tempo change at the start replaces the start tempo</source>
+        <translation>un cambio de tempo al principio sustituye al tempo inicial</translation>
+    </message>
+    <message>
+        <source>a volume or pan change at the start replaces the start mix</source>
+        <translation>un cambio de volumen o panorama al principio sustituye a la mezcla inicial</translation>
+    </message>
+    <message>
+        <source>a {} parameter this Ghostnote does not know left out: {}</source>
+        <translation>un parámetro de {} que este Ghostnote no conoce, omitido: {}</translation>
+    </message>
+    <message>
+        <source>accents dropped</source>
+        <translation>acentos descartados</translation>
+    </message>
+    <message>
+        <source>accents under no note dropped</source>
+        <translation>acentos sin nota debajo descartados</translation>
+    </message>
+    <message>
+        <source>alternate endings after the eighth time dropped</source>
+        <translation>finales alternativos a partir de la octava vez descartados</translation>
+    </message>
+    <message>
+        <source>an effect this Ghostnote does not know left out: {}</source>
+        <translation>un efecto que este Ghostnote no conoce, omitido: {}</translation>
+    </message>
+    <message>
+        <source>articulations other than staccato, tenuto, accents and breaths dropped</source>
+        <translation>articulaciones distintas de staccato, tenuto, acentos y respiraciones descartadas</translation>
+    </message>
+    <message>
+        <source>artificial harmonics written twelve frets above the note</source>
+        <translation>armónicos artificiales escritos doce trastes por encima de la nota</translation>
+    </message>
+    <message>
+        <source>attached recording dropped</source>
+        <translation>grabación adjunta descartada</translation>
+    </message>
+    <message>
+        <source>bars missing from the score left empty</source>
+        <translation>compases que faltaban en la partitura, dejados en blanco</translation>
+    </message>
+    <message>
+        <source>bass techniques (tap, slap, pop) dropped</source>
+        <translation>técnicas de bajo (tap, slap, pop) descartadas</translation>
+    </message>
+    <message>
+        <source>bend curves written as the nearest bend, release or pre-bend</source>
+        <translation>curvas de bend escritas como el bend, vuelta o pre-bend más cercano</translation>
+    </message>
+    <message>
+        <source>bend without a higher fret after it: a full step assumed</source>
+        <translation>bend sin un traste más alto después: se supone un tono entero</translation>
+    </message>
+    <message>
+        <source>bends dropped</source>
+        <translation>bends descartados</translation>
+    </message>
+    <message>
+        <source>bends from grace notes dropped</source>
+        <translation>bends de notas de adorno descartados</translation>
+    </message>
+    <message>
+        <source>buzz rolls dropped</source>
+        <translation>redobles cerrados descartados</translation>
+    </message>
+    <message>
+        <source>capo changes dropped</source>
+        <translation>cambios de cejilla descartados</translation>
+    </message>
+    <message>
+        <source>capo dropped</source>
+        <translation>cejilla descartada</translation>
+    </message>
+    <message>
+        <source>capo off the neck dropped</source>
+        <translation>cejilla fuera del mástil descartada</translation>
+    </message>
+    <message>
+        <source>capo outside the neck dropped</source>
+        <translation>cejilla fuera del mástil descartada</translation>
+    </message>
+    <message>
+        <source>capo without a tuning dropped</source>
+        <translation>cejilla sin afinación descartada</translation>
+    </message>
+    <message>
+        <source>chord symbols between beats dropped</source>
+        <translation>cifrados entre tiempos descartados</translation>
+    </message>
+    <message>
+        <source>chord symbols written as functions dropped</source>
+        <translation>cifrados escritos como funciones descartados</translation>
+    </message>
+    <message>
+        <source>chords missing from the diagram collection dropped</source>
+        <translation>acordes que faltan en la colección de diagramas descartados</translation>
+    </message>
+    <message>
+        <source>chorus send dropped</source>
+        <translation>envío a chorus descartado</translation>
+    </message>
+    <message>
+        <source>chunk at byte {} runs past the end of the file</source>
+        <translation>el fragmento en el byte {} se sale del final del archivo</translation>
+    </message>
+    <message>
+        <source>clef changes dropped</source>
+        <translation>cambios de clave descartados</translation>
+    </message>
+    <message>
+        <source>clef changes inside a measure moved to the next measure</source>
+        <translation>cambios de clave dentro de un compás movidos al compás siguiente</translation>
+    </message>
+    <message>
+        <source>clef octave changes dropped</source>
+        <translation>cambios de octava de clave descartados</translation>
+    </message>
+    <message>
+        <source>composite time signatures read as their first part</source>
+        <translation>compases compuestos leídos como su primera parte</translation>
+    </message>
+    <message>
+        <source>concert keys changed by the transposition</source>
+        <translation>armaduras de concierto cambiadas por la transposición</translation>
+    </message>
+    <message>
+        <source>cue notes dropped</source>
+        <translation>notas guía descartadas</translation>
+    </message>
+    <message>
+        <source>dead notes dropped</source>
+        <translation>notas muertas descartadas</translation>
+    </message>
+    <message>
+        <source>dead notes on drums dropped</source>
+        <translation>notas muertas en la batería descartadas</translation>
+    </message>
+    <message>
+        <source>delay send dropped</source>
+        <translation>envío a delay descartado</translation>
+    </message>
+    <message>
+        <source>directions other than words, dynamics, tempos, hairpins, octave lines, pedals, rehearsal marks and signs dropped</source>
+        <translation>indicaciones distintas de texto, dinámicas, tempos, reguladores, líneas de octava, pedales, marcas de ensayo y signos descartadas</translation>
+    </message>
+    <message>
+        <source>drum brushes dropped</source>
+        <translation>escobillas de batería descartadas</translation>
+    </message>
+    <message>
+        <source>drum kit mixer dropped</source>
+        <translation>mezclador del kit de batería descartado</translation>
+    </message>
+    <message>
+        <source>drum kit names other than the track name dropped</source>
+        <translation>nombres del kit de batería distintos del nombre de la pista descartados</translation>
+    </message>
+    <message>
+        <source>drum kit sources dropped</source>
+        <translation>fuentes del kit de batería descartadas</translation>
+    </message>
+    <message>
+        <source>drum notes of unknown kit elements dropped</source>
+        <translation>notas de batería de elementos de kit desconocidos descartadas</translation>
+    </message>
+    <message>
+        <source>drum notes without a MIDI key dropped</source>
+        <translation>notas de batería sin tecla MIDI descartadas</translation>
+    </message>
+    <message>
+        <source>drum notes without a MIDI key placed by their staff position</source>
+        <translation>notas de batería sin tecla MIDI colocadas según su posición en el pentagrama</translation>
+    </message>
+    <message>
+        <source>drum strokes written as the key they sound</source>
+        <translation>golpes de batería escritos como la tecla que suenan</translation>
+    </message>
+    <message>
+        <source>durations rounded to the MusicXML grid</source>
+        <translation>duraciones redondeadas a la rejilla de MusicXML</translation>
+    </message>
+    <message>
+        <source>dynamics other than ppp to fff and accents dropped</source>
+        <translation>dinámicas distintas de ppp a fff y acentos descartadas</translation>
+    </message>
+    <message>
+        <source>effect {} dropped</source>
+        <translation>efecto {} descartado</translation>
+    </message>
+    <message>
+        <source>effects dropped</source>
+        <translation>efectos descartados</translation>
+    </message>
+    <message>
+        <source>effects on rests dropped</source>
+        <translation>efectos en silencios descartados</translation>
+    </message>
+    <message>
+        <source>embedded backing track asset missing from archive</source>
+        <translation>falta en el archivo el audio de la pista de acompañamiento incrustada</translation>
+    </message>
+    <message>
+        <source>embedded backing track audio is empty</source>
+        <translation>el audio de la pista de acompañamiento incrustada está vacío</translation>
+    </message>
+    <message>
+        <source>empty measures long after the last note dropped</source>
+        <translation>compases vacíos muy después de la última nota descartados</translation>
+    </message>
+    <message>
+        <source>fades within a note dropped</source>
+        <translation>fundidos dentro de una nota descartados</translation>
+    </message>
+    <message>
+        <source>feedback harmonics dropped</source>
+        <translation>armónicos de acople descartados</translation>
+    </message>
+    <message>
+        <source>fermatas dropped</source>
+        <translation>calderones descartados</translation>
+    </message>
+    <message>
+        <source>fermatas on no beat dropped</source>
+        <translation>calderones sin ningún tiempo descartados</translation>
+    </message>
+    <message>
+        <source>figured bass dropped</source>
+        <translation>bajo cifrado descartado</translation>
+    </message>
+    <message>
+        <source>fingerings other than one finger dropped</source>
+        <translation>digitaciones distintas de un solo dedo descartadas</translation>
+    </message>
+    <message>
+        <source>fret positions dropped</source>
+        <translation>posiciones de traste descartadas</translation>
+    </message>
+    <message>
+        <source>fret positions that disagree with the pitch dropped</source>
+        <translation>posiciones de traste que no concuerdan con la altura descartadas</translation>
+    </message>
+    <message>
+        <source>frets beyond the 30th kept as pitches only</source>
+        <translation>trastes por encima del 30 conservados solo como alturas</translation>
+    </message>
+    <message>
+        <source>frets past the neck dropped</source>
+        <translation>trastes más allá del mástil descartados</translation>
+    </message>
+    <message>
+        <source>gaps off the 1/128 grid ignored</source>
+        <translation>huecos fuera de la rejilla de 1/128 ignorados</translation>
+    </message>
+    <message>
+        <source>ghost notes dropped</source>
+        <translation>notas fantasma descartadas</translation>
+    </message>
+    <message>
+        <source>golpes dropped</source>
+        <translation>golpes en la caja descartados</translation>
+    </message>
+    <message>
+        <source>grace notes after the last beat of a voice dropped</source>
+        <translation>notas de adorno tras el último tiempo de una voz descartadas</translation>
+    </message>
+    <message>
+        <source>grace notes after the last note of a voice dropped</source>
+        <translation>notas de adorno tras la última nota de una voz descartadas</translation>
+    </message>
+    <message>
+        <source>gradual send changes written as sudden ones</source>
+        <translation>cambios graduales de envío escritos como repentinos</translation>
+    </message>
+    <message>
+        <source>gradual tempo changes written as sudden ones</source>
+        <translation>cambios graduales de tempo escritos como repentinos</translation>
+    </message>
+    <message>
+        <source>gradual volume and pan changes written as sudden ones</source>
+        <translation>cambios graduales de volumen y panorama escritos como repentinos</translation>
+    </message>
+    <message>
+        <source>hammer-ons and pull-offs dropped</source>
+        <translation>hammer-ons y pull-offs descartados</translation>
+    </message>
+    <message>
+        <source>hammer-ons and pull-offs struck again</source>
+        <translation>hammer-ons y pull-offs atacados de nuevo</translation>
+    </message>
+    <message>
+        <source>hammer-ons and pull-offs struck again: no pitch events given</source>
+        <translation>hammer-ons y pull-offs atacados de nuevo: no se han dado eventos de altura</translation>
+    </message>
+    <message>
+        <source>harmonics dropped</source>
+        <translation>armónicos descartados</translation>
+    </message>
+    <message>
+        <source>how long strums take dropped</source>
+        <translation>duración de los rasgueos descartada</translation>
+    </message>
+    <message>
+        <source>instrument changes dropped</source>
+        <translation>cambios de instrumento descartados</translation>
+    </message>
+    <message>
+        <source>invalid backing track enabled flag ignored</source>
+        <translation>indicador de pista de acompañamiento activada no válido, ignorado</translation>
+    </message>
+    <message>
+        <source>invalid backing track frame padding ignored</source>
+        <translation>relleno de fotogramas de la pista de acompañamiento no válido, ignorado</translation>
+    </message>
+    <message>
+        <source>invalid backing track volume ignored</source>
+        <translation>volumen de la pista de acompañamiento no válido, ignorado</translation>
+    </message>
+    <message>
+        <source>invalid or negative sync point dropped</source>
+        <translation>punto de sincronía no válido o negativo descartado</translation>
+    </message>
+    <message>
+        <source>key changes inside a measure moved to the next measure</source>
+        <translation>cambios de armadura dentro de un compás movidos al compás siguiente</translation>
+    </message>
+    <message>
+        <source>key signatures with more than seven accidentals dropped</source>
+        <translation>armaduras con más de siete alteraciones descartadas</translation>
+    </message>
+    <message>
+        <source>layout settings dropped</source>
+        <translation>ajustes de maquetación descartados</translation>
+    </message>
+    <message>
+        <source>let ring dropped</source>
+        <translation>«dejar sonar» descartado</translation>
+    </message>
+    <message>
+        <source>library keyswitches not written: none brings plain notes back</source>
+        <translation>keyswitches de la librería sin escribir: ninguno devuelve a las notas normales</translation>
+    </message>
+    <message>
+        <source>lyric extenders dropped</source>
+        <translation>líneas de extensión de la letra descartadas</translation>
+    </message>
+    <message>
+        <source>lyrics after the last note dropped</source>
+        <translation>letra tras la última nota descartada</translation>
+    </message>
+    <message>
+        <source>lyrics of a missing track dropped</source>
+        <translation>letra de una pista que falta descartada</translation>
+    </message>
+    <message>
+        <source>lyrics of a second staff dropped</source>
+        <translation>letra de un segundo pentagrama descartada</translation>
+    </message>
+    <message>
+        <source>lyrics off the notes dropped</source>
+        <translation>letra fuera de las notas descartada</translation>
+    </message>
+    <message>
+        <source>lyrics on grace notes dropped</source>
+        <translation>letra en notas de adorno descartada</translation>
+    </message>
+    <message>
+        <source>lyrics sharing a note dropped</source>
+        <translation>letra que comparte una nota descartada</translation>
+    </message>
+    <message>
+        <source>marks not understood ignored</source>
+        <translation>marcas no entendidas ignoradas</translation>
+    </message>
+    <message>
+        <source>master effect {} dropped</source>
+        <translation>efecto del máster {} descartado</translation>
+    </message>
+    <message>
+        <source>measure repeats of more than two measures dropped</source>
+        <translation>repeticiones de compás de más de dos compases descartadas</translation>
+    </message>
+    <message>
+        <source>measure repeats that do not count dropped</source>
+        <translation>repeticiones de compás que no cuentan descartadas</translation>
+    </message>
+    <message>
+        <source>measure spacing dropped</source>
+        <translation>espaciado de compases descartado</translation>
+    </message>
+    <message>
+        <source>measures beyond the first part dropped</source>
+        <translation>compases más allá de la primera parte descartados</translation>
+    </message>
+    <message>
+        <source>meter changes inside a measure moved to the next measure</source>
+        <translation>cambios de compás dentro de un compás movidos al compás siguiente</translation>
+    </message>
+    <message>
+        <source>modes other than major and minor read as major</source>
+        <translation>modos distintos de mayor y menor leídos como mayor</translation>
+    </message>
+    <message>
+        <source>mordents and turns dropped</source>
+        <translation>mordentes y grupetos descartados</translation>
+    </message>
+    <message>
+        <source>more notes than 64ths in the measure: the last dropped</source>
+        <translation>más notas que semifusas en el compás: la última descartada</translation>
+    </message>
+    <message>
+        <source>more than 15 pitched tracks share MIDI channels</source>
+        <translation>más de 15 pistas con altura comparten canales MIDI</translation>
+    </message>
+    <message>
+        <source>multiple assets without AssetId ignored</source>
+        <translation>varios recursos sin AssetId ignorados</translation>
+    </message>
+    <message>
+        <source>mute and solo dropped</source>
+        <translation>silenciar y solo descartados</translation>
+    </message>
+    <message>
+        <source>named loops dropped</source>
+        <translation>bucles con nombre descartados</translation>
+    </message>
+    <message>
+        <source>natural harmonics written at their fret</source>
+        <translation>armónicos naturales escritos en su traste</translation>
+    </message>
+    <message>
+        <source>nested tuplets written as their outer tuplet</source>
+        <translation>grupos de valoración especial anidados escritos como el exterior</translation>
+    </message>
+    <message>
+        <source>no time signature written: 4/4 assumed</source>
+        <translation>no hay compás escrito: se supone 4/4</translation>
+    </message>
+    <message>
+        <source>no time signature written: taken from the rhythm line</source>
+        <translation>no hay compás escrito: tomado de la línea de ritmo</translation>
+    </message>
+    <message>
+        <source>no tuning written: standard tuning assumed</source>
+        <translation>no hay afinación escrita: se supone la estándar</translation>
+    </message>
+    <message>
+        <source>non-traditional key signatures dropped</source>
+        <translation>armaduras no tradicionales descartadas</translation>
+    </message>
+    <message>
+        <source>note values shorter than a 128th written as 128ths</source>
+        <translation>figuras más cortas que una cuartifusa escritas como cuartifusas</translation>
+    </message>
+    <message>
+        <source>notes after a transposition change written in the first transposition</source>
+        <translation>notas tras un cambio de transposición escritas en la primera transposición</translation>
+    </message>
+    <message>
+        <source>notes in a fifth voice on a staff dropped</source>
+        <translation>notas en una quinta voz de un pentagrama descartadas</translation>
+    </message>
+    <message>
+        <source>notes of different dynamics at the same time written with one dynamic</source>
+        <translation>notas con dinámicas distintas a la vez escritas con una sola dinámica</translation>
+    </message>
+    <message>
+        <source>notes off the neck of their strings left without a fret</source>
+        <translation>notas fuera del mástil de sus cuerdas dejadas sin traste</translation>
+    </message>
+    <message>
+        <source>notes outside the MIDI range dropped</source>
+        <translation>notas fuera del rango MIDI descartadas</translation>
+    </message>
+    <message>
+        <source>notes overlapping more than four voices shortened</source>
+        <translation>notas que se solapan en más de cuatro voces acortadas</translation>
+    </message>
+    <message>
+        <source>notes without a note-off end with their track</source>
+        <translation>las notas sin note-off acaban con su pista</translation>
+    </message>
+    <message>
+        <source>notes without a pitch dropped</source>
+        <translation>notas sin altura descartadas</translation>
+    </message>
+    <message>
+        <source>notes without a readable length dropped</source>
+        <translation>notas sin una duración legible descartadas</translation>
+    </message>
+    <message>
+        <source>octave lines of three octaves dropped</source>
+        <translation>líneas de octava de tres octavas descartadas</translation>
+    </message>
+    <message>
+        <source>only the first 255 percussion articulations retain their names</source>
+        <translation>solo las primeras 255 articulaciones de percusión conservan su nombre</translation>
+    </message>
+    <message>
+        <source>ornaments dropped</source>
+        <translation>adornos descartados</translation>
+    </message>
+    <message>
+        <source>overlapping notes dropped</source>
+        <translation>notas solapadas descartadas</translation>
+    </message>
+    <message>
+        <source>palm mutes dropped</source>
+        <translation>palm mutes descartados</translation>
+    </message>
+    <message>
+        <source>pick scrapes dropped</source>
+        <translation>rascados con la púa descartados</translation>
+    </message>
+    <message>
+        <source>pick strokes dropped</source>
+        <translation>golpes de púa descartados</translation>
+    </message>
+    <message>
+        <source>pickup measure filled with leading rests</source>
+        <translation>anacrusa rellenada con silencios al principio</translation>
+    </message>
+    <message>
+        <source>pinch, tapped and semi harmonics written as artificial harmonics</source>
+        <translation>armónicos de púa, de tapping y semiarmónicos escritos como armónicos artificiales</translation>
+    </message>
+    <message>
+        <source>pitch bends beyond {} semitones cut there</source>
+        <translation>bends de altura de más de {} semitonos recortados ahí</translation>
+    </message>
+    <message>
+        <source>pitch bends dropped</source>
+        <translation>pitch bends descartados</translation>
+    </message>
+    <message>
+        <source>pitches corrected to match string and fret</source>
+        <translation>alturas corregidas para concordar con la cuerda y el traste</translation>
+    </message>
+    <message>
+        <source>pizzicato and arco marks dropped</source>
+        <translation>marcas de pizzicato y arco descartadas</translation>
+    </message>
+    <message>
+        <source>plucking fingers other than p, i, m, a and c dropped</source>
+        <translation>dedos de pulsación distintos de p, i, m, a y c descartados</translation>
+    </message>
+    <message>
+        <source>quarter tones rounded to semitones</source>
+        <translation>cuartos de tono redondeados a semitonos</translation>
+    </message>
+    <message>
+        <source>referenced backing track asset missing</source>
+        <translation>falta el recurso de la pista de acompañamiento referenciada</translation>
+    </message>
+    <message>
+        <source>repeat with no start written: repeated from the first measure of its staff</source>
+        <translation>repetición sin comienzo escrito: se repite desde el primer compás de su pentagrama</translation>
+    </message>
+    <message>
+        <source>repeats and jumps written as played</source>
+        <translation>repeticiones y saltos escritos como suenan</translation>
+    </message>
+    <message>
+        <source>replaced invalid UTF-8 bytes in text</source>
+        <translation>bytes que no eran UTF-8 válido sustituidos en el texto</translation>
+    </message>
+    <message>
+        <source>reverb send dropped</source>
+        <translation>envío a reverb descartado</translation>
+    </message>
+    <message>
+        <source>rhythm guessed from the spacing</source>
+        <translation>ritmo deducido del espaciado</translation>
+    </message>
+    <message>
+        <source>rhythm line does not fill the measure: rhythm guessed from the spacing</source>
+        <translation>la línea de ritmo no llena el compás: ritmo deducido del espaciado</translation>
+    </message>
+    <message>
+        <source>rig dropped</source>
+        <translation>rig descartado</translation>
+    </message>
+    <message>
+        <source>room before beats dropped</source>
+        <translation>espacio antes de los tiempos descartado</translation>
+    </message>
+    <message>
+        <source>saved by {}, newer than this one ({}): what it added is not shown, and saving here leaves it out</source>
+        <translation>guardado por {}, más nuevo que este ({}): lo que añadió no se muestra y al guardar aquí se pierde</translation>
+    </message>
+    <message>
+        <source>sforzandos and fortepianos dropped</source>
+        <translation>sforzandos y fortepianos descartados</translation>
+    </message>
+    <message>
+        <source>shift slides written as legato slides</source>
+        <translation>slides con ataque escritos como slides ligados</translation>
+    </message>
+    <message>
+        <source>short measure filled with rests</source>
+        <translation>compás corto rellenado con silencios</translation>
+    </message>
+    <message>
+        <source>short voices filled with rests</source>
+        <translation>voces cortas rellenadas con silencios</translation>
+    </message>
+    <message>
+        <source>signs and jumps past the last measure dropped</source>
+        <translation>signos y saltos más allá del último compás descartados</translation>
+    </message>
+    <message>
+        <source>simile marks dropped</source>
+        <translation>signos de repetición de compás descartados</translation>
+    </message>
+    <message>
+        <source>slap and pop dropped</source>
+        <translation>slap y pop descartados</translation>
+    </message>
+    <message>
+        <source>slides dropped</source>
+        <translation>slides descartados</translation>
+    </message>
+    <message>
+        <source>slurs between voices dropped</source>
+        <translation>ligaduras de expresión entre voces descartadas</translation>
+    </message>
+    <message>
+        <source>slurs on grace notes dropped</source>
+        <translation>ligaduras de expresión en notas de adorno descartadas</translation>
+    </message>
+    <message>
+        <source>slurs without an end dropped</source>
+        <translation>ligaduras de expresión sin final descartadas</translation>
+    </message>
+    <message>
+        <source>song info other than the title and copyright dropped</source>
+        <translation>datos de la canción distintos del título y el copyright descartados</translation>
+    </message>
+    <message>
+        <source>songs without measures keep only track names and instruments</source>
+        <translation>las canciones sin compases solo conservan los nombres de las pistas y los instrumentos</translation>
+    </message>
+    <message>
+        <source>songs without tracks keep no measures</source>
+        <translation>las canciones sin pistas no conservan compases</translation>
+    </message>
+    <message>
+        <source>sostenuto pedal marks dropped</source>
+        <translation>marcas de pedal sostenuto descartadas</translation>
+    </message>
+    <message>
+        <source>sounds beyond the {}th rig dropped</source>
+        <translation>sonidos a partir del rig número {} descartados</translation>
+    </message>
+    <message>
+        <source>staccatissimo dropped</source>
+        <translation>staccatissimos descartados</translation>
+    </message>
+    <message>
+        <source>staccato dropped</source>
+        <translation>staccatos descartados</translation>
+    </message>
+    <message>
+        <source>staves with another tuning read as another track, from measure 1</source>
+        <translation>pentagramas con otra afinación leídos como otra pista, desde el compás 1</translation>
+    </message>
+    <message>
+        <source>stickings dropped</source>
+        <translation>indicaciones de baquetas descartadas</translation>
+    </message>
+    <message>
+        <source>string and fret off the neck dropped</source>
+        <translation>cuerda y traste fuera del mástil descartados</translation>
+    </message>
+    <message>
+        <source>string and fret without a tuning dropped</source>
+        <translation>cuerda y traste sin afinación descartados</translation>
+    </message>
+    <message>
+        <source>strings share one channel: MIDI&apos;s channels are all taken</source>
+        <translation>las cuerdas comparten un canal: los canales MIDI están todos ocupados</translation>
+    </message>
+    <message>
+        <source>strums dropped</source>
+        <translation>rasgueos descartados</translation>
+    </message>
+    <message>
+        <source>syllables with no note above them dropped</source>
+        <translation>sílabas sin nota encima descartadas</translation>
+    </message>
+    <message>
+        <source>system and page breaks dropped</source>
+        <translation>saltos de sistema y de página descartados</translation>
+    </message>
+    <message>
+        <source>technical marks other than fingers, string and fret, hammer-ons, pull-offs, bends, harmonics, taps, golpes, wah marks and pick strokes dropped</source>
+        <translation>indicaciones técnicas distintas de dedos, cuerda y traste, hammer-ons, pull-offs, bends, armónicos, taps, golpes en la caja, marcas de wah y golpes de púa descartadas</translation>
+    </message>
+    <message>
+        <source>tempos in beat units other than the quarter note written in quarter notes</source>
+        <translation>tempos en unidades distintas de la negra escritos en negras</translation>
+    </message>
+    <message>
+        <source>tempos outside 10-999 bpm clamped</source>
+        <translation>tempos fuera de 10-999 bpm ajustados</translation>
+    </message>
+    <message>
+        <source>tempos rounded to whole microseconds per quarter note</source>
+        <translation>tempos redondeados a microsegundos enteros por negra</translation>
+    </message>
+    <message>
+        <source>tempos with a tuplet beat unit written in quarter notes</source>
+        <translation>tempos con un grupo de valoración especial como unidad escritos en negras</translation>
+    </message>
+    <message>
+        <source>tempos without a speed dropped</source>
+        <translation>tempos sin velocidad descartados</translation>
+    </message>
+    <message>
+        <source>tenuto dropped</source>
+        <translation>tenutos descartados</translation>
+    </message>
+    <message>
+        <source>text directions dropped</source>
+        <translation>indicaciones de texto descartadas</translation>
+    </message>
+    <message>
+        <source>the description of a file whose hash is not 64 hexadecimal digits left out</source>
+        <translation>descripción de un archivo cuyo hash no son 64 cifras hexadecimales, omitida</translation>
+    </message>
+    <message>
+        <source>the file {} could not be read (damaged: its bytes do not match its hash): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (dañado: sus bytes no concuerdan con su hash): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+    </message>
+    <message>
+        <source>the file {} could not be read (larger than {} MiB): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (mayor de {} MiB): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+    </message>
+    <message>
+        <source>the file {} could not be read (missing): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (falta): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+    </message>
+    <message>
+        <source>the file {} could not be read (the built-in cabinet {} is not in this version): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (la pantalla incluida {} no está en esta versión): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+    </message>
+    <message>
+        <source>the file {} could not be read (the built-in cabinet {} is not the one it was): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (la pantalla incluida {} no es la que era): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+    </message>
+    <message>
+        <source>the file {} could not be read ({}): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} ({}): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+    </message>
+    <message>
+        <source>the file {} is not listed in &quot;assets&quot;: read without its name, author and licence</source>
+        <translation>el archivo {} no está en la lista &quot;assets&quot;: se lee sin su nombre, autor y licencia</translation>
+    </message>
+    <message>
+        <source>the header announces {} tracks, the file has {}</source>
+        <translation>la cabecera anuncia {} pistas y el archivo tiene {}</translation>
+    </message>
+    <message>
+        <source>ties after a rest played as new notes</source>
+        <translation>ligaduras tras un silencio tocadas como notas nuevas</translation>
+    </message>
+    <message>
+        <source>times rounded to {} ticks per quarter note</source>
+        <translation>tiempos redondeados a {} ticks por negra</translation>
+    </message>
+    <message>
+        <source>track colours dropped</source>
+        <translation>colores de las pistas descartados</translation>
+    </message>
+    <message>
+        <source>track has no end-of-track event</source>
+        <translation>la pista no tiene evento de fin de pista</translation>
+    </message>
+    <message>
+        <source>track icons dropped</source>
+        <translation>iconos de las pistas descartados</translation>
+    </message>
+    <message>
+        <source>track short names dropped</source>
+        <translation>nombres cortos de las pistas descartados</translation>
+    </message>
+    <message>
+        <source>tremolo picking dropped</source>
+        <translation>trémolo de púa descartado</translation>
+    </message>
+    <message>
+        <source>tremolo picking written at the nearest speed (eighths, sixteenths or thirty-seconds)</source>
+        <translation>trémolo de púa escrito con la velocidad más cercana (corcheas, semicorcheas o fusas)</translation>
+    </message>
+    <message>
+        <source>tremolos between notes dropped</source>
+        <translation>trémolos entre notas descartados</translation>
+    </message>
+    <message>
+        <source>trill speeds dropped</source>
+        <translation>velocidades de trino descartadas</translation>
+    </message>
+    <message>
+        <source>trills dropped</source>
+        <translation>trinos descartados</translation>
+    </message>
+    <message>
+        <source>trills to a lower note written as trills to the next step up</source>
+        <translation>trinos hacia una nota más grave escritos como trinos al grado superior</translation>
+    </message>
+    <message>
+        <source>trills to an unusual note dropped</source>
+        <translation>trinos hacia una nota poco habitual descartados</translation>
+    </message>
+    <message>
+        <source>trills to notes other than the next step written to the next step</source>
+        <translation>trinos hacia notas distintas del grado siguiente escritos hacia el grado siguiente</translation>
+    </message>
+    <message>
+        <source>triplet feel dropped</source>
+        <translation>swing de tresillos descartado</translation>
+    </message>
+    <message>
+        <source>tuning changes inside a measure moved to the next measure</source>
+        <translation>cambios de afinación dentro de un compás movidos al compás siguiente</translation>
+    </message>
+    <message>
+        <source>tuning changes to another number of strings dropped</source>
+        <translation>cambios de afinación a otro número de cuerdas descartados</translation>
+    </message>
+    <message>
+        <source>tuning not understood</source>
+        <translation>afinación no entendida</translation>
+    </message>
+    <message>
+        <source>tuplets the model cannot hold written as plain notes</source>
+        <translation>grupos de valoración especial que el modelo no admite escritos como notas normales</translation>
+    </message>
+    <message>
+        <source>two chord names over one beat: the later dropped</source>
+        <translation>dos cifrados sobre un mismo tiempo: el segundo descartado</translation>
+    </message>
+    <message>
+        <source>two jumps in one measure: the last one kept</source>
+        <translation>dos saltos en un compás: se conserva el último</translation>
+    </message>
+    <message>
+        <source>two notes on a string in one beat of the rhythm line: the later dropped</source>
+        <translation>dos notas en una cuerda en un tiempo de la línea de ritmo: la segunda descartada</translation>
+    </message>
+    <message>
+        <source>unknown fades dropped</source>
+        <translation>fundidos desconocidos descartados</translation>
+    </message>
+    <message>
+        <source>unknown fermatas dropped</source>
+        <translation>calderones desconocidos descartados</translation>
+    </message>
+    <message>
+        <source>unknown fingerings dropped</source>
+        <translation>digitaciones desconocidas descartadas</translation>
+    </message>
+    <message>
+        <source>unknown hairpins dropped</source>
+        <translation>reguladores desconocidos descartados</translation>
+    </message>
+    <message>
+        <source>unknown harmonics dropped</source>
+        <translation>armónicos desconocidos descartados</translation>
+    </message>
+    <message>
+        <source>unknown octave lines dropped</source>
+        <translation>líneas de octava desconocidas descartadas</translation>
+    </message>
+    <message>
+        <source>unknown signs and jumps dropped</source>
+        <translation>signos y saltos desconocidos descartados</translation>
+    </message>
+    <message>
+        <source>unknown tremolo picking speeds dropped</source>
+        <translation>velocidades de trémolo de púa desconocidas descartadas</translation>
+    </message>
+    <message>
+        <source>unmeasured time dropped</source>
+        <translation>tiempo sin medida descartado</translation>
+    </message>
+    <message>
+        <source>unplayable fret positions in measure repeats dropped</source>
+        <translation>posiciones de traste imposibles en repeticiones de compás descartadas</translation>
+    </message>
+    <message>
+        <source>unsafe embedded backing track path ignored</source>
+        <translation>ruta no segura de la pista de acompañamiento incrustada ignorada</translation>
+    </message>
+    <message>
+        <source>unsupported key signatures replaced by the previous one</source>
+        <translation>armaduras no admitidas sustituidas por la anterior</translation>
+    </message>
+    <message>
+        <source>unsupported time signatures dropped</source>
+        <translation>indicaciones de compás no admitidas descartadas</translation>
+    </message>
+    <message>
+        <source>unsupported time signatures replaced by the previous one</source>
+        <translation>indicaciones de compás no admitidas sustituidas por la anterior</translation>
+    </message>
+    <message>
+        <source>unusual swing dropped</source>
+        <translation>swing poco habitual descartado</translation>
+    </message>
+    <message>
+        <source>velocities relative to the dynamics written as fixed ones</source>
+        <translation>velocidades relativas a las dinámicas escritas como fijas</translation>
+    </message>
+    <message>
+        <source>verses after the 16th dropped</source>
+        <translation>estrofas a partir de la 16 descartadas</translation>
+    </message>
+    <message>
+        <source>verses no repeat sings dropped</source>
+        <translation>estrofas que ninguna repetición canta descartadas</translation>
+    </message>
+    <message>
+        <source>vibrato dropped</source>
+        <translation>vibrato descartado</translation>
+    </message>
+    <message>
+        <source>voices beyond the fourth dropped</source>
+        <translation>voces a partir de la cuarta descartadas</translation>
+    </message>
+    <message>
+        <source>voices longer than their measure kept as written</source>
+        <translation>voces más largas que su compás conservadas como están escritas</translation>
+    </message>
+    <message>
+        <source>wah marks dropped</source>
+        <translation>marcas de wah descartadas</translation>
+    </message>
+    <message>
+        <source>wah marks on hi-hats dropped</source>
+        <translation>marcas de wah en el charles descartadas</translation>
+    </message>
+    <message>
+        <source>whammy bar dropped</source>
+        <translation>palanca de trémolo descartada</translation>
+    </message>
+    <message>
+        <source>whammy bar vibrato dropped</source>
+        <translation>vibrato de palanca descartado</translation>
+    </message>
+    <message>
+        <source>words under the staff read as lyrics</source>
+        <translation>palabras bajo el pentagrama leídas como letra</translation>
+    </message>
+    <message>
+        <source>written offsets beyond 59 semitones clamped</source>
+        <translation>desplazamientos escritos de más de 59 semitonos recortados</translation>
+    </message>
+    <message>
+        <source>written offsets of drums dropped</source>
+        <translation>desplazamientos escritos de la batería descartados</translation>
+    </message>
+    <message>
+        <source>{} effects dropped</source>
+        <translation>efectos de {} descartados</translation>
+    </message>
+    <message>
+        <source>{} instrument read back as {}</source>
+        <translation>instrumento ({}) leído como instrumento ({})</translation>
+    </message>
+    <message>
+        <source>{} lines of tablature read as text, not a staff</source>
+        <translation>{} líneas de tablatura leídas como texto, no como un pentagrama</translation>
+    </message>
+    <message>
+        <source>{} lines with no blank line between read as staves of {} lines</source>
+        <translation>{} líneas sin una línea en blanco entre ellas leídas como pentagramas de {} líneas</translation>
+    </message>
+    <message>
+        <source>{} more problems like these</source>
+        <translation>problemas como estos: {} más</translation>
+    </message>
+    <message>
+        <source>{} more warnings dropped</source>
+        <translation>{} avisos más descartados</translation>
+    </message>
+    <message>
+        <source>Missing optional sound: {}</source>
+        <translation>Falta el sonido opcional: {}</translation>
+    </message>
+    <message>
+        <source> ({} times)</source>
+        <translation> ({} veces)</translation>
+    </message>
+    <message>
+        <source> (measure {})</source>
+        <translation> (compás {})</translation>
+    </message>
+    <message>
+        <source> ({} times, first in measure {})</source>
+        <translation> ({} veces, la primera en el compás {})</translation>
+    </message>
+    <message>
+        <source> (line {})</source>
+        <translation> (línea {})</translation>
+    </message>
+    <message>
+        <source> ({} times, first on line {})</source>
+        <translation> ({} veces, la primera en la línea {})</translation>
+    </message>
+    <message>
+        <source> (track {})</source>
+        <translation> (pista {})</translation>
+    </message>
+    <message>
+        <source> ({} times, first in track {})</source>
+        <translation> ({} veces, la primera en la pista {})</translation>
+    </message>
+    <message>
+        <source>reverb</source>
+        <translation>reverb</translation>
+    </message>
+    <message>
+        <source>delay</source>
+        <translation>delay</translation>
+    </message>
+    <message>
+        <source>master</source>
+        <translation>máster</translation>
+    </message>
+    <message>
+        <source>fretted</source>
+        <translation>con trastes</translation>
+    </message>
+    <message>
+        <source>percussion</source>
+        <translation>percusión</translation>
+    </message>
+    <message>
+        <source>keyboard</source>
+        <translation>teclado</translation>
+    </message>
+    <message>
+        <source>pitched</source>
+        <translation>con altura</translation>
+    </message>
+    <message>
+        <source>name</source>
+        <translation>el nombre</translation>
+    </message>
+    <message>
+        <source>author</source>
+        <translation>el autor</translation>
+    </message>
+    <message>
+        <source>licence</source>
+        <translation>la licencia</translation>
+    </message>
+    <message>
+        <source>and</source>
+        <translation>y</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::LowerLanes</name>
     <message>
         <source>Notes</source>
@@ -18109,7 +19473,7 @@
     </message>
     <message>
         <source>Width</source>
-        <translation>Amplitud</translation>
+        <translation>Anchura</translation>
     </message>
     <message>
         <source>Output</source>
@@ -18157,7 +19521,7 @@
     </message>
     <message>
         <source>Release</source>
-        <translation>Liberación</translation>
+        <translation>Relajación</translation>
     </message>
     <message>
         <source>Knee</source>
@@ -18297,7 +19661,7 @@
     </message>
     <message>
         <source>Auto release</source>
-        <translation>Liberación automática</translation>
+        <translation>Relajación automática</translation>
     </message>
     <message>
         <source>Character</source>
@@ -18337,7 +19701,7 @@
     </message>
     <message>
         <source>Low drive</source>
-        <translation>Drive grave</translation>
+        <translation>Saturación grave</translation>
     </message>
     <message>
         <source>Low style</source>
@@ -18345,7 +19709,7 @@
     </message>
     <message>
         <source>High drive</source>
-        <translation>Drive agudo</translation>
+        <translation>Saturación aguda</translation>
     </message>
     <message>
         <source>High style</source>
@@ -18386,6 +19750,246 @@
     <message>
         <source>Input</source>
         <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Swap</source>
+        <translation>Intercambiar</translation>
+    </message>
+    <message>
+        <source>Mono below</source>
+        <translation>Mono por debajo</translation>
+    </message>
+    <message>
+        <source>Warmth</source>
+        <translation>Calidez</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Colour drive</source>
+        <translation>Saturación del color</translation>
+    </message>
+    <message>
+        <source>Colour place</source>
+        <translation>Posición del color</translation>
+    </message>
+    <message>
+        <source>Colour link</source>
+        <translation>Enlace del color</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Escucha</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Estilo</translation>
+    </message>
+    <message>
+        <source>Tone</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Match level</source>
+        <translation>Igualar nivel</translation>
+    </message>
+    <message>
+        <source>Oversampling</source>
+        <translation>Sobremuestreo</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Espacio</translation>
+    </message>
+    <message>
+        <source>Decay</source>
+        <translation>Caída</translation>
+    </message>
+    <message>
+        <source>Pre-delay</source>
+        <translation>Prerretardo</translation>
+    </message>
+    <message>
+        <source>Pre-delay note</source>
+        <translation>Valor del prerretardo</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Brillo</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Distancia</translation>
+    </message>
+    <message>
+        <source>Low decay</source>
+        <translation>Caída grave</translation>
+    </message>
+    <message>
+        <source>High decay</source>
+        <translation>Caída aguda</translation>
+    </message>
+    <message>
+        <source>Low crossover</source>
+        <translation>Cruce grave</translation>
+    </message>
+    <message>
+        <source>High crossover</source>
+        <translation>Cruce agudo</translation>
+    </message>
+    <message>
+        <source>Modulation</source>
+        <translation>Modulación</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Time note</source>
+        <translation>Valor del tiempo</translation>
+    </message>
+    <message>
+        <source>Wow</source>
+        <translation>Wow</translation>
+    </message>
+    <message>
+        <source>Glide</source>
+        <translation>Deslizamiento</translation>
+    </message>
+    <message>
+        <source>Ducking</source>
+        <translation>Atenuación</translation>
+    </message>
+    <message>
+        <source>Sustain</source>
+        <translation>Sustain</translation>
+    </message>
+    <message>
+        <source>Lows</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Ceiling</source>
+        <translation>Techo</translation>
+    </message>
+    <message>
+        <source>True peak</source>
+        <translation>Pico real</translation>
+    </message>
+    <message>
+        <source>Low threshold</source>
+        <translation>Umbral grave</translation>
+    </message>
+    <message>
+        <source>Low ratio</source>
+        <translation>Relación grave</translation>
+    </message>
+    <message>
+        <source>Low gain</source>
+        <translation>Ganancia grave</translation>
+    </message>
+    <message>
+        <source>Mid threshold</source>
+        <translation>Umbral medio</translation>
+    </message>
+    <message>
+        <source>Mid ratio</source>
+        <translation>Relación media</translation>
+    </message>
+    <message>
+        <source>Mid gain</source>
+        <translation>Ganancia media</translation>
+    </message>
+    <message>
+        <source>High threshold</source>
+        <translation>Umbral agudo</translation>
+    </message>
+    <message>
+        <source>High ratio</source>
+        <translation>Relación aguda</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Ganancia aguda</translation>
+    </message>
+    <message>
+        <source>Starve</source>
+        <translation>Ahogo</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Middle</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>Treble</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Presence</source>
+        <translation>Presencia</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Voicing</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Level 1</source>
+        <translation>Nivel 1</translation>
+    </message>
+    <message>
+        <source>Pan 1</source>
+        <translation>Panorama 1</translation>
+    </message>
+    <message>
+        <source>Level 2</source>
+        <translation>Nivel 2</translation>
+    </message>
+    <message>
+        <source>Pan 2</source>
+        <translation>Panorama 2</translation>
+    </message>
+    <message>
+        <source>Level 3</source>
+        <translation>Nivel 3</translation>
+    </message>
+    <message>
+        <source>Pan 3</source>
+        <translation>Panorama 3</translation>
+    </message>
+    <message>
+        <source>Level 4</source>
+        <translation>Nivel 4</translation>
+    </message>
+    <message>
+        <source>Pan 4</source>
+        <translation>Panorama 4</translation>
+    </message>
+    <message>
+        <source>Low frequency</source>
+        <translation>Frecuencia grave</translation>
+    </message>
+    <message>
+        <source>High frequency</source>
+        <translation>Frecuencia aguda</translation>
     </message>
     <message>
         <source>Off</source>
@@ -18560,6 +20164,38 @@
         <translation>Notas</translation>
     </message>
     <message>
+        <source>After</source>
+        <translation>Después</translation>
+    </message>
+    <message>
+        <source>Before</source>
+        <translation>Antes</translation>
+    </message>
+    <message>
+        <source>Highs</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Auditorio</translation>
+    </message>
+    <message>
+        <source>Plate</source>
+        <translation>Placa</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
+    </message>
+    <message>
+        <source>Ping-pong</source>
+        <translation>Ping-pong</translation>
+    </message>
+    <message>
         <source>On</source>
         <translation>Activado</translation>
     </message>
@@ -18618,26 +20254,6 @@
 </context>
 <context>
     <name>ghostnote::app::NoteSymbols</name>
-    <message>
-        <source>Artificial</source>
-        <translation>Artificial</translation>
-    </message>
-    <message>
-        <source>Pinch</source>
-        <translation>Pinch</translation>
-    </message>
-    <message>
-        <source>Tapped</source>
-        <translation>Con tapping</translation>
-    </message>
-    <message>
-        <source>Semi</source>
-        <translation>Semi</translation>
-    </message>
-    <message>
-        <source>Natural</source>
-        <translation>Natural</translation>
-    </message>
     <message>
         <source>Mordent</source>
         <translation>Mordente</translation>
@@ -18743,6 +20359,10 @@
         <translation>Bend</translation>
     </message>
     <message>
+        <source>Vibrato with the bar</source>
+        <translation>Vibrato con la palanca</translation>
+    </message>
+    <message>
         <source>Whammy bar</source>
         <translation>Palanca de trémolo</translation>
     </message>
@@ -18775,14 +20395,6 @@
         <translation>Acentos y staccato</translation>
     </message>
     <message>
-        <source>Slight</source>
-        <translation>Ligero</translation>
-    </message>
-    <message>
-        <source>Wide</source>
-        <translation>Amplio</translation>
-    </message>
-    <message>
         <source>How far it goes up, in steps</source>
         <translation>Cuánto sube, en tonos</translation>
     </message>
@@ -18791,120 +20403,8 @@
         <translation>Cuánto baja, en tonos</translation>
     </message>
     <message>
-        <source>Into the note</source>
-        <translation>Hacia la nota</translation>
-    </message>
-    <message>
-        <source>From below</source>
-        <translation>Desde abajo</translation>
-    </message>
-    <message>
-        <source>From above</source>
-        <translation>Desde arriba</translation>
-    </message>
-    <message>
-        <source>To the next note</source>
-        <translation>Hasta la nota siguiente</translation>
-    </message>
-    <message>
-        <source>Picked</source>
-        <translation>Con púa</translation>
-    </message>
-    <message>
-        <source>Not picked</source>
-        <translation>Ligado</translation>
-    </message>
-    <message>
-        <source>Out of the note</source>
-        <translation>Al salir de la nota</translation>
-    </message>
-    <message>
-        <source>Downwards</source>
-        <translation>Hacia abajo</translation>
-    </message>
-    <message>
-        <source>Upwards</source>
-        <translation>Hacia arriba</translation>
-    </message>
-    <message>
         <source>How far the other note is, in steps</source>
         <translation>Distancia a la otra nota, en tonos</translation>
-    </message>
-    <message>
-        <source>Accent</source>
-        <translation>Acento</translation>
-    </message>
-    <message>
-        <source>Marcato</source>
-        <translation>Marcato</translation>
-    </message>
-    <message>
-        <source>Staccato</source>
-        <translation>Staccato</translation>
-    </message>
-    <message>
-        <source>Tenuto</source>
-        <translation>Tenuto</translation>
-    </message>
-    <message>
-        <source>After the note</source>
-        <translation>Después de la nota</translation>
-    </message>
-    <message>
-        <source>Breath mark</source>
-        <translation>Respiración</translation>
-    </message>
-    <message>
-        <source>Caesura</source>
-        <translation>Cesura</translation>
-    </message>
-    <message>
-        <source>Down</source>
-        <translation>Abajo</translation>
-    </message>
-    <message>
-        <source>Up</source>
-        <translation>Arriba</translation>
-    </message>
-    <message>
-        <source>How</source>
-        <translation>Cómo</translation>
-    </message>
-    <message>
-        <source>At once</source>
-        <translation>De una vez</translation>
-    </message>
-    <message>
-        <source>String by string</source>
-        <translation>Cuerda a cuerda</translation>
-    </message>
-    <message>
-        <source>Fade in</source>
-        <translation>Entrada gradual</translation>
-    </message>
-    <message>
-        <source>Fade out</source>
-        <translation>Salida gradual</translation>
-    </message>
-    <message>
-        <source>Swell</source>
-        <translation>Oleada</translation>
-    </message>
-    <message>
-        <source>Pizzicato</source>
-        <translation>Pizzicato</translation>
-    </message>
-    <message>
-        <source>Arco</source>
-        <translation>Arco</translation>
-    </message>
-    <message>
-        <source>Open</source>
-        <translation>Abierto</translation>
-    </message>
-    <message>
-        <source>Closed</source>
-        <translation>Cerrado</translation>
     </message>
 </context>
 <context>
@@ -19360,12 +20860,168 @@
         <translation>Algunas de tus afinaciones personales no se pudieron leer y se dejaron fuera (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
     </message>
     <message>
+        <source>Unknown instrument family &apos;%1&apos;.</source>
+        <translation>Familia de instrumentos desconocida «%1».</translation>
+    </message>
+    <message>
+        <source>Unknown string order &apos;%1&apos;.</source>
+        <translation>Orden de cuerdas desconocido «%1».</translation>
+    </message>
+    <message>
+        <source>Invalid open strings: &apos;%1&apos;.</source>
+        <translation>Cuerdas al aire no válidas: «%1».</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <comment>as in: a copy of a tuning</comment>
+        <translation>Copia</translation>
+    </message>
+    <message>
         <source>The unreadable tunings file was kept as %1.</source>
         <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
     </message>
 </context>
 <context>
+    <name>ghostnote::app::PresetTag</name>
+    <message>
+        <source>attack</source>
+        <translation>ataque</translation>
+    </message>
+    <message>
+        <source>bass</source>
+        <translation>bajo</translation>
+    </message>
+    <message>
+        <source>bite</source>
+        <translation>mordida</translation>
+    </message>
+    <message>
+        <source>bus</source>
+        <translation>bus</translation>
+    </message>
+    <message>
+        <source>check</source>
+        <translation>prueba</translation>
+    </message>
+    <message>
+        <source>clean</source>
+        <translation>limpio</translation>
+    </message>
+    <message>
+        <source>crush</source>
+        <translation>reducción de bits</translation>
+    </message>
+    <message>
+        <source>default</source>
+        <translation>por defecto</translation>
+    </message>
+    <message>
+        <source>drums</source>
+        <translation>batería</translation>
+    </message>
+    <message>
+        <source>gentle</source>
+        <translation>suave</translation>
+    </message>
+    <message>
+        <source>guitar</source>
+        <translation>guitarra</translation>
+    </message>
+    <message>
+        <source>harsh</source>
+        <translation>áspero</translation>
+    </message>
+    <message>
+        <source>highs</source>
+        <translation>agudos</translation>
+    </message>
+    <message>
+        <source>lead</source>
+        <translation>solista</translation>
+    </message>
+    <message>
+        <source>level</source>
+        <translation>nivel</translation>
+    </message>
+    <message>
+        <source>lo-fi</source>
+        <translation>lo-fi</translation>
+    </message>
+    <message>
+        <source>loud</source>
+        <translation>fuerte</translation>
+    </message>
+    <message>
+        <source>lows</source>
+        <translation>graves</translation>
+    </message>
+    <message>
+        <source>master</source>
+        <translation>máster</translation>
+    </message>
+    <message>
+        <source>mono</source>
+        <translation>mono</translation>
+    </message>
+    <message>
+        <source>punch</source>
+        <translation>pegada</translation>
+    </message>
+    <message>
+        <source>room</source>
+        <translation>sala</translation>
+    </message>
+    <message>
+        <source>safe</source>
+        <translation>seguro</translation>
+    </message>
+    <message>
+        <source>space</source>
+        <translation>espacio</translation>
+    </message>
+    <message>
+        <source>stereo</source>
+        <translation>estéreo</translation>
+    </message>
+    <message>
+        <source>sustain</source>
+        <translation>sostenimiento</translation>
+    </message>
+    <message>
+        <source>tape</source>
+        <translation>cinta</translation>
+    </message>
+    <message>
+        <source>tight</source>
+        <translation>compacto</translation>
+    </message>
+    <message>
+        <source>tube</source>
+        <translation>válvula</translation>
+    </message>
+    <message>
+        <source>warm</source>
+        <translation>cálido</translation>
+    </message>
+    <message>
+        <source>wide</source>
+        <translation>amplio</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RecordingController</name>
+    <message>
+        <source>The Guitar Pro file has no embedded recording</source>
+        <translation>El archivo de Guitar Pro no lleva grabación</translation>
+    </message>
+    <message>
+        <source>Could not create temporary directory for Guitar Pro recording</source>
+        <translation>No se ha podido crear la carpeta temporal de la grabación de Guitar Pro</translation>
+    </message>
+    <message>
+        <source>The embedded recording in the Guitar Pro file has changed</source>
+        <translation>La grabación incluida en el archivo de Guitar Pro ha cambiado</translation>
+    </message>
     <message>
         <source>No Guitar Pro file was specified.</source>
         <translation>No se especificó ningún archivo de Guitar Pro.</translation>
@@ -20255,6 +21911,10 @@
         <translation>Vaciar voz</translation>
     </message>
     <message>
+        <source>Copy notes</source>
+        <translation>Copiar notas</translation>
+    </message>
+    <message>
         <source>Apply preset</source>
         <translation>Aplicar preajuste</translation>
     </message>
@@ -20368,15 +22028,15 @@
     </message>
     <message>
         <source>Store snapshot</source>
-        <translation>Guardar escena</translation>
+        <translation>Guardar snapshot</translation>
     </message>
     <message>
         <source>Change snapshot</source>
-        <translation>Cambiar escena</translation>
+        <translation>Cambiar snapshot</translation>
     </message>
     <message>
         <source>Clear snapshot</source>
-        <translation>Borrar escena</translation>
+        <translation>Vaciar snapshot</translation>
     </message>
     <message>
         <source>Load rig</source>
@@ -20573,6 +22233,10 @@
     <message>
         <source>Change slide</source>
         <translation>Cambiar deslizamiento</translation>
+    </message>
+    <message>
+        <source>Change note properties</source>
+        <translation>Cambiar propiedades de la nota</translation>
     </message>
     <message>
         <source>Change track icon</source>
@@ -20981,6 +22645,14 @@
         <translation>Tablatura de texto (%1)</translation>
     </message>
     <message>
+        <source>%1 minor</source>
+        <translation>%1 menor</translation>
+    </message>
+    <message>
+        <source>%1 major</source>
+        <translation>%1 mayor</translation>
+    </message>
+    <message>
         <source>Enter open strings from the lowest, such as E2 A2 D3 G3 B3 E4.</source>
         <translation>Introduce las cuerdas al aire de la más grave a la más aguda, p. ej., E2 A2 D3 G3 B3 E4.</translation>
     </message>
@@ -20990,6 +22662,17 @@
             <numerusform>Este instrumento tiene %n cuerda, no %1.</numerusform>
             <numerusform>Este instrumento tiene %n cuerdas, no %1.</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>A song holds at most %n track(s).</source>
+        <translation>
+            <numerusform>Una canción admite como mucho %n pista.</numerusform>
+            <numerusform>Una canción admite como mucho %n pistas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The song is too long to take another track.</source>
+        <translation>La canción es demasiado larga para añadir otra pista.</translation>
     </message>
     <message>
         <source>The song has no loop named &quot;%1&quot;.</source>
@@ -21031,6 +22714,42 @@
         </translation>
     </message>
     <message>
+        <source>Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
+        <translation>La afinación no ha cambiado. Alterna entre Alturas y Trastes o ajusta las cuerdas al aire.</translation>
+    </message>
+    <message>
+        <source>Measure %1: no free string can play %2.</source>
+        <translation>Compás %1: ninguna cuerda libre puede tocar %2.</translation>
+    </message>
+    <message>
+        <source>Measure %1: the new tuning has no string %2.</source>
+        <translation>Compás %1: la afinación nueva no tiene la cuerda %2.</translation>
+    </message>
+    <message>
+        <source>Measure %1: fret %2 is past the neck above the capo.</source>
+        <translation>Compás %1: el traste %2 se sale del mástil con esa cejilla.</translation>
+    </message>
+    <message>
+        <source>Measure %1: fret %2 on string %3 is too high to play.</source>
+        <translation>Compás %1: el traste %2 de la cuerda %3 es demasiado agudo.</translation>
+    </message>
+    <message>
+        <source>A hammer-on or pull-off joins a note to one before it on the same string. Enter that note first.</source>
+        <translation>Un ligado ascendente o descendente une una nota con otra anterior en la misma cuerda. Escribe antes esa nota.</translation>
+    </message>
+    <message>
+        <source>Another note is there. Move it first or choose another beat.</source>
+        <translation>Hay otra nota ahí. Muévela antes o elige otro tiempo.</translation>
+    </message>
+    <message>
+        <source>The whole note must fit in the song and outside a measure repeat.</source>
+        <translation>La nota entera debe caber en la canción y fuera de una repetición de compás.</translation>
+    </message>
+    <message>
+        <source>That voice has notes of its own in this measure. Swap the two voices, or clear it first.</source>
+        <translation>Esa voz ya tiene notas en este compás. Intercambia las dos voces o vacíala antes.</translation>
+    </message>
+    <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
     </message>
@@ -21051,6 +22770,10 @@
         <translation>Esos compases no encajan en esta pista.</translation>
     </message>
     <message>
+        <source>Percussion has no pitch to change. Choose another piece of the kit.</source>
+        <translation>La percusión no tiene tono que cambiar. Elige otra pieza de la batería.</translation>
+    </message>
+    <message>
         <source>A note would leave the range or the neck.</source>
         <translation>Una nota se saldría del rango o del mástil.</translation>
     </message>
@@ -21065,10 +22788,6 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
-    </message>
-    <message>
-        <source>. Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
-        <translation>. La afinación no ha cambiado. Alterna entre Alturas y Posiciones de traste o ajusta las cuerdas al aire.</translation>
     </message>
     <message>
         <source>Choose a track with strings to apply this edit.</source>
@@ -21130,16 +22849,20 @@
         <source>Fill %1 in voice %2 with rests?</source>
         <translation>¿Completar %1 en la voz %2 con silencios?</translation>
     </message>
+    <message>
+        <source>The song cannot hold more measures.</source>
+        <translation>La canción no admite más compases.</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::ScoreNotePicker</name>
     <message>
-        <source>This position is occupied.</source>
-        <translation>Esta posición está ocupada.</translation>
+        <source>Drop outside the measures you copy.</source>
+        <translation>Suelta fuera de los compases que copias.</translation>
     </message>
     <message>
-        <source>Drag the first note of the tie.</source>
-        <translation>Arrastra la primera nota de la ligadura.</translation>
+        <source>Insert %1 measure(s) before %2</source>
+        <translation>Insertar %1 compás(es) antes de %2</translation>
     </message>
     <message>
         <source>Choose a lane in the drum kit.</source>
@@ -21148,14 +22871,6 @@
     <message>
         <source> · String %1, fret %2</source>
         <translation> · Cuerda %1, traste %2</translation>
-    </message>
-    <message>
-        <source>Choose a matching tuplet position.</source>
-        <translation>Elige una posición equivalente del grupo irregular.</translation>
-    </message>
-    <message>
-        <source>The whole note must fit before the end or a measure repeat.</source>
-        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
     </message>
     <message>
         <source>Drop on the same staff.</source>
@@ -21183,6 +22898,246 @@
     <message>
         <source>Open a song first to replace a personal template.</source>
         <translation>Abre primero una canción para reemplazar una plantilla personal.</translation>
+    </message>
+    <message>
+        <source>Loaded personal templates with %1 issue(s).</source>
+        <translation>Plantillas personales cargadas con %1 problema(s).</translation>
+    </message>
+    <message>
+        <source>Unknown template &apos;%1&apos;.</source>
+        <translation>Plantilla desconocida «%1».</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <comment>as in: a copy of a template</comment>
+        <translation>Copia</translation>
+    </message>
+    <message>
+        <source>Built-in templates cannot be deleted.</source>
+        <translation>Las plantillas incluidas no se pueden borrar.</translation>
+    </message>
+    <message>
+        <source>Personal template not found.</source>
+        <translation>No se ha encontrado la plantilla personal.</translation>
+    </message>
+    <message>
+        <source>Confirm removing personal template &apos;%1&apos;.</source>
+        <translation>Confirma que quieres quitar la plantilla personal «%1».</translation>
+    </message>
+    <message>
+        <source>The template was removed.</source>
+        <translation>Se ha quitado la plantilla.</translation>
+    </message>
+    <message>
+        <source>Saved the template &quot;%1&quot;.</source>
+        <translation>Plantilla «%1» guardada.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::SongTemplates</name>
+    <message>
+        <source>Blank Score</source>
+        <translation>Partitura en blanco</translation>
+    </message>
+    <message>
+        <source>Single blank electric guitar score in 4/4, C major.</source>
+        <translation>Una guitarra eléctrica en blanco, 4/4, do mayor.</translation>
+    </message>
+    <message>
+        <source>Electric Guitar</source>
+        <translation>Guitarra eléctrica</translation>
+    </message>
+    <message>
+        <source>Solo Guitar</source>
+        <translation>Guitarra sola</translation>
+    </message>
+    <message>
+        <source>Acoustic steel-string guitar with Intro, Verse and Chorus.</source>
+        <translation>Guitarra acústica de cuerdas de acero con introducción, estrofa y estribillo.</translation>
+    </message>
+    <message>
+        <source>Classical Guitar</source>
+        <translation>Guitarra clásica</translation>
+    </message>
+    <message>
+        <source>Nylon-string guitar in 3/4 with Exposition and Development.</source>
+        <translation>Guitarra de cuerdas de nailon en 3/4 con exposición y desarrollo.</translation>
+    </message>
+    <message>
+        <source>Guitar and Voice</source>
+        <translation>Guitarra y voz</translation>
+    </message>
+    <message>
+        <source>Lead vocal staff paired with acoustic guitar accompaniment.</source>
+        <translation>Voz principal con acompañamiento de guitarra acústica.</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Acoustic Guitar</source>
+        <translation>Guitarra acústica</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajo</translation>
+    </message>
+    <message>
+        <source>Four-string electric bass in E minor with two groove sections.</source>
+        <translation>Bajo eléctrico de cuatro cuerdas en mi menor con dos secciones de groove.</translation>
+    </message>
+    <message>
+        <source>Piano</source>
+        <translation>Piano</translation>
+    </message>
+    <message>
+        <source>Grand staff piano score with Theme A and Theme B.</source>
+        <translation>Piano en doble pentagrama con tema A y tema B.</translation>
+    </message>
+    <message>
+        <source>Guitar Duo</source>
+        <translation>Dúo de guitarras</translation>
+    </message>
+    <message>
+        <source>Lead electric guitar and rhythm acoustic guitar in D major.</source>
+        <translation>Guitarra eléctrica solista y acústica rítmica en re mayor.</translation>
+    </message>
+    <message>
+        <source>Lead Guitar</source>
+        <translation>Guitarra solista</translation>
+    </message>
+    <message>
+        <source>Rhythm Guitar</source>
+        <translation>Guitarra rítmica</translation>
+    </message>
+    <message>
+        <source>Rock Band</source>
+        <translation>Grupo de rock</translation>
+    </message>
+    <message>
+        <source>Lead and rhythm guitars, bass and drums with verse/chorus/bridge form.</source>
+        <translation>Guitarras solista y rítmica, bajo y batería con estrofa, estribillo y puente.</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Metal Band</source>
+        <translation>Grupo de metal</translation>
+    </message>
+    <message>
+        <source>Drop-D twin guitars, 5-string bass and drums in D minor.</source>
+        <translation>Dos guitarras en drop D, bajo de 5 cuerdas y batería en re menor.</translation>
+    </message>
+    <message>
+        <source>Jazz Trio</source>
+        <translation>Trío de jazz</translation>
+    </message>
+    <message>
+        <source>Piano, upright bass and drums with eighth-note swing feel.</source>
+        <translation>Piano, contrabajo y batería con swing de corcheas.</translation>
+    </message>
+    <message>
+        <source>Upright Bass</source>
+        <translation>Contrabajo</translation>
+    </message>
+    <message>
+        <source>String Quartet</source>
+        <translation>Cuarteto de cuerda</translation>
+    </message>
+    <message>
+        <source>Two violins, viola and cello in G major.</source>
+        <translation>Dos violines, viola y violonchelo en sol mayor.</translation>
+    </message>
+    <message>
+        <source>Violin I</source>
+        <translation>Violín I</translation>
+    </message>
+    <message>
+        <source>Violin II</source>
+        <translation>Violín II</translation>
+    </message>
+    <message>
+        <source>Viola</source>
+        <translation>Viola</translation>
+    </message>
+    <message>
+        <source>Cello</source>
+        <translation>Violonchelo</translation>
+    </message>
+    <message>
+        <source>Intro</source>
+        <translation>Introducción</translation>
+    </message>
+    <message>
+        <source>Verse</source>
+        <translation>Estrofa</translation>
+    </message>
+    <message>
+        <source>Chorus</source>
+        <translation>Estribillo</translation>
+    </message>
+    <message>
+        <source>Outro</source>
+        <translation>Final</translation>
+    </message>
+    <message>
+        <source>Bridge</source>
+        <translation>Puente</translation>
+    </message>
+    <message>
+        <source>Exposition</source>
+        <translation>Exposición</translation>
+    </message>
+    <message>
+        <source>Development</source>
+        <translation>Desarrollo</translation>
+    </message>
+    <message>
+        <source>Recapitulation</source>
+        <translation>Reexposición</translation>
+    </message>
+    <message>
+        <source>Groove A</source>
+        <translation>Groove A</translation>
+    </message>
+    <message>
+        <source>Groove B</source>
+        <translation>Groove B</translation>
+    </message>
+    <message>
+        <source>Theme A</source>
+        <translation>Tema A</translation>
+    </message>
+    <message>
+        <source>Theme B</source>
+        <translation>Tema B</translation>
+    </message>
+    <message>
+        <source>Main Riff</source>
+        <translation>Riff principal</translation>
+    </message>
+    <message>
+        <source>Breakdown</source>
+        <translation>Breakdown</translation>
+    </message>
+    <message>
+        <source>Head A</source>
+        <translation>Tema A</translation>
+    </message>
+    <message>
+        <source>Head A2</source>
+        <translation>Tema A2</translation>
+    </message>
+    <message>
+        <source>Bridge B</source>
+        <translation>Puente B</translation>
+    </message>
+    <message>
+        <source>Head A3</source>
+        <translation>Tema A3</translation>
     </message>
 </context>
 <context>
@@ -21323,8 +23278,12 @@
         <translation>Acentos y staccato</translation>
     </message>
     <message>
-        <source>Pick strokes and strums</source>
-        <translation>Púa y rasgueos</translation>
+        <source>Pick strokes, strums and playing signs</source>
+        <translation>Púa, rasgueos y signos de ejecución</translation>
+    </message>
+    <message>
+        <source>All pick strokes, strums and playing signs</source>
+        <translation>Todas las púas, rasgueos y signos de ejecución</translation>
     </message>
     <message>
         <source>All vibratos</source>
@@ -21369,10 +23328,6 @@
     <message>
         <source>All accents and staccatos</source>
         <translation>Todos los acentos y staccatos</translation>
-    </message>
-    <message>
-        <source>All pick strokes and strums</source>
-        <translation>Todas las púas y rasgueos</translation>
     </message>
     <message>
         <source>A palette of your own.</source>

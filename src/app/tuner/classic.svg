@@ -1,0 +1,35 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="408" viewBox="128 0 184 408">
+  <defs>
+    <linearGradient id="ebony" x1="0" x2=".95" y1="0" y2=".25">
+      <stop stop-color="#53505d"/>
+      <stop offset=".14" stop-color="#393845"/>
+      <stop offset=".49" stop-color="#2a2935"/>
+      <stop offset=".89" stop-color="#252632"/>
+      <stop offset="1" stop-color="#33323f"/>
+    </linearGradient>
+    <linearGradient id="edging" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#aaa8b6"/>
+      <stop offset=".34" stop-color="#666573"/>
+      <stop offset=".47" stop-color="#a1a0b0"/>
+      <stop offset=".75" stop-color="#474755"/>
+      <stop offset="1" stop-color="#777887"/>
+    </linearGradient>
+    <linearGradient id="grain" x1="0" x2="1" y1=".4" y2=".32">
+      <stop stop-color="#33333d"/>
+      <stop offset=".5" stop-color="#1b1b25"/>
+      <stop offset=".96" stop-color="#343441"/>
+    </linearGradient>
+    <pattern id="fibres" width="21" height="336" patternUnits="userSpaceOnUse">
+      <path d="M1 0q1 82 0 168t0 168 M4 0q-2 82 0 168t0 168 M8 0v336 M10 0q2 82 0 168t0 168 M16 0q-1 82 0 168t0 168 M18 0v336" fill="none" stroke="#bab7da" stroke-width=".58"/>
+      <path d="M2 0v336 M5 0q-2 82 0 168t0 168 M9 0v336 M13 0q1 82 0 168t0 168 M19 0v336" fill="none" stroke="#070815" stroke-width=".8"/>
+    </pattern>
+  </defs>
+  <path d="M171 316H269L272 408H168Z" fill="url(#grain)" stroke="url(#edging)" stroke-width="2"/>
+  <path d="M170 386H270" stroke="#717180" stroke-width="3"/>
+  <path d="M220 8C247 8 250 24 288 18Q303 16 301 37L291 265C290 297 268 291 268 326H172C172 291 150 297 149 265L139 37Q137 16 152 18C190 24 193 8 220 8Z" fill="#101016" stroke="#0c0c14" stroke-width="5" transform="translate(0 3)"/>
+  <path d="M220 8C247 8 250 24 288 18Q303 16 301 37L291 265C290 297 268 291 268 326H172C172 291 150 297 149 265L139 37Q137 16 152 18C190 24 193 8 220 8Z" fill="url(#ebony)" stroke="url(#edging)" stroke-width="3.2"/>
+  <path d="M220 8C247 8 250 24 288 18Q303 16 301 37L291 265C290 297 268 291 268 326H172C172 291 150 297 149 265L139 37Q137 16 152 18C190 24 193 8 220 8Z" fill="url(#fibres)" opacity=".09"/>
+  <path d="M220 8C247 8 250 24 288 18Q303 16 301 37L291 265C290 297 268 291 268 326H172C172 291 150 297 149 265L139 37Q137 16 152 18C190 24 193 8 220 8Z" fill="none" stroke="#181923" stroke-width="1.7"/>
+  <path d="M220 8C247 8 250 24 288 18Q303 16 301 37L291 265C290 297 268 291 268 326H172C172 291 150 297 149 265L139 37Q137 16 152 18C190 24 193 8 220 8Z" fill="none" stroke="#787683" stroke-width=".9" transform="translate(8 6) scale(.964 .987)" opacity=".8"/>
+</svg>

@@ -5,16 +5,18 @@
 #include <ghostnote/core/pitch.hpp>
 
 #include <cstdint>
-#include <format>
-#include <stdexcept>
 #include <vector>
 
 namespace ghostnote::core::detail {
 
 namespace {
 
-void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followed& followed,
+// `ties`: the notes are a beat's own, which ties join from one beat to the
+// next; not those of a grace.
+void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followed& last, bool ties,
                std::size_t measure) {
+    auto& followed = last.string;
+    std::array<Refretted, Tuning::kMaxStrings + 1> refretted{};
     const auto fretFor = [&](int string, int midi) {
         return tuning.fretFor(string, midi, capo).value_or(-1);
     };
@@ -44,6 +46,15 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
                              followed[static_cast<std::size_t>(string)] != 0 &&
                              followed[static_cast<std::size_t>(string)] != string;
         const bool natural = note.effects.harmonic.kind == HarmonicKind::Natural;
+        if (ties && note.effects.tiedFromPrevious && !natural && sourceString(string)) {
+            // A tie repeats the key and the fret of its note, not always its
+            // harmonic: it goes where that went.
+            const Refretted& struck = last.refretted[static_cast<std::size_t>(string)];
+            if (struck.key == note.pitch.midiNumber()) {
+                refretted[static_cast<std::size_t>(string)] = struck;
+                note.pitch = struck.pitch;
+            }
+        }
         const int fret = validString(string) ? fretFor(string, note.pitch.midiNumber()) : -1;
         if (!follows && fret >= 0 && (!natural || fret == note.position->fret) &&
             !taken[static_cast<std::size_t>(string)]) {
@@ -93,14 +104,17 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
             if (place(true)) {
                 continue;
             }
-            note.pitch = Pitch::fromMidi(note.pitch.midiNumber() - node,
-                                         note.pitch.alter() < 0 ? SpellingPreference::Flats
-                                                                : SpellingPreference::Sharps);
+            const int key = note.pitch.midiNumber();
+            note.pitch =
+                Pitch::fromMidi(key - node, note.pitch.alter() < 0 ? SpellingPreference::Flats
+                                                                   : SpellingPreference::Sharps);
+            if (sourceString(string)) {
+                refretted[static_cast<std::size_t>(string)] = {.key = key, .pitch = note.pitch};
+            }
             note.effects.harmonic.kind = HarmonicKind::Artificial;
         }
         if (!place(false)) {
-            throw std::invalid_argument(std::format("measure {}: no free string can play {}",
-                                                    measure + 1, note.pitch.toString()));
+            throw UnplayableNote(NoteMisfit{.measure = measure, .pitch = note.pitch});
         }
     }
 
@@ -109,6 +123,9 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
             followed[static_cast<std::size_t>(before[i])] = notes[i].position->string;
         }
     }
+    if (ties) {
+        last.refretted = refretted;
+    }
 }
 
 } // namespace
@@ -116,11 +133,14 @@ void placeBeat(std::vector<Note>& notes, const Tuning& tuning, int capo, Followe
 void placeOnStrings(Measure& content, const Tuning& tuning, int capo, FollowedByVoice& followed,
                     std::size_t measure) {
     for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+        if (content.voices[v].beats.empty()) {
+            followed[v].refretted = {}; // no tie reaches over a measure rest
+        }
         for (Beat& beat : content.voices[v].beats) {
             for (Grace& grace : beat.graces) {
-                placeBeat(grace.notes, tuning, capo, followed[v], measure);
+                placeBeat(grace.notes, tuning, capo, followed[v], false, measure);
             }
-            placeBeat(beat.notes, tuning, capo, followed[v], measure);
+            placeBeat(beat.notes, tuning, capo, followed[v], true, measure);
         }
     }
 }

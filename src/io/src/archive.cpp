@@ -2,6 +2,7 @@
 #include "archive.hpp"
 
 #include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/write_file.hpp>
 
 #include <algorithm>
 #include <array>
@@ -748,31 +749,33 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
                                                                std::size_t maxBytes) {
     if (path.empty() || path.native().find(static_cast<std::filesystem::path::value_type>(0)) !=
                             std::filesystem::path::string_type::npos) {
-        return std::unexpected(FormatError{"cannot open the file"});
+        return std::unexpected(FormatError{"cannot open the file", FormatProblem::Unreadable});
     }
 
 #if defined(_WIN32)
     std::error_code error;
     const auto status = std::filesystem::status(path, error);
     if (error) {
-        return std::unexpected(FormatError{"cannot open the file"});
+        return std::unexpected(FormatError{"cannot open the file", FormatProblem::Unreadable});
     }
     if (!std::filesystem::is_regular_file(status)) {
-        return std::unexpected(FormatError{"cannot read non-regular file"});
+        return std::unexpected(
+            FormatError{"cannot read non-regular file", FormatProblem::Unreadable});
     }
 
     const HandleGuard guard(CreateFileW(
         path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
     if (guard.handle == INVALID_HANDLE_VALUE) {
-        return std::unexpected(FormatError{"cannot open the file"});
+        return std::unexpected(FormatError{"cannot open the file", FormatProblem::Unreadable});
     }
     if (GetFileType(guard.handle) != FILE_TYPE_DISK) {
-        return std::unexpected(FormatError{"cannot read non-regular file"});
+        return std::unexpected(
+            FormatError{"cannot read non-regular file", FormatProblem::Unreadable});
     }
     LARGE_INTEGER fileSize{};
     if (GetFileSizeEx(guard.handle, &fileSize) == 0 || fileSize.QuadPart < 0) {
-        return std::unexpected(FormatError{"cannot read the file"});
+        return std::unexpected(FormatError{"cannot read the file", FormatProblem::Unreadable});
     }
     if (static_cast<std::uint64_t>(fileSize.QuadPart) > maxBytes) {
         return std::unexpected(
@@ -787,7 +790,7 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
             static_cast<DWORD>(std::min<std::size_t>(bytes.size() - total, std::size_t{1} << 20U));
         DWORD got = 0;
         if (ReadFile(guard.handle, bytes.data() + total, chunk, &got, nullptr) == 0) {
-            return std::unexpected(FormatError{"cannot read the file"});
+            return std::unexpected(FormatError{"cannot read the file", FormatProblem::Unreadable});
         }
         if (got == 0) {
             break;
@@ -809,17 +812,19 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
     const FdGuard guard(::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
     if (guard.fd < 0) {
         return std::unexpected(
-            FormatError{errno == EISDIR ? "cannot read non-regular file" : "cannot open the file"});
+            FormatError{errno == EISDIR ? "cannot read non-regular file" : "cannot open the file",
+                        FormatProblem::Unreadable});
     }
     struct stat st{};
     if (::fstat(guard.fd, &st) != 0) {
-        return std::unexpected(FormatError{"cannot read the file"});
+        return std::unexpected(FormatError{"cannot read the file", FormatProblem::Unreadable});
     }
     if (!S_ISREG(st.st_mode)) {
-        return std::unexpected(FormatError{"cannot read non-regular file"});
+        return std::unexpected(
+            FormatError{"cannot read non-regular file", FormatProblem::Unreadable});
     }
     if (st.st_size < 0) {
-        return std::unexpected(FormatError{"cannot read the file"});
+        return std::unexpected(FormatError{"cannot read the file", FormatProblem::Unreadable});
     }
     if (static_cast<std::uintmax_t>(st.st_size) > maxBytes) {
         return std::unexpected(
@@ -835,7 +840,7 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
             if (errno == EINTR) {
                 continue;
             }
-            return std::unexpected(FormatError{"cannot read the file"});
+            return std::unexpected(FormatError{"cannot read the file", FormatProblem::Unreadable});
         }
         if (got == 0) {
             break;
@@ -863,3 +868,11 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
 }
 
 } // namespace ghostnote::io::detail
+
+namespace ghostnote::io {
+
+void writeFile(const std::filesystem::path& path, std::string_view content) {
+    detail::writeFileAtomically(path, content);
+}
+
+} // namespace ghostnote::io

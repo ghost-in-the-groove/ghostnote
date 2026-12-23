@@ -41,6 +41,11 @@ class KeyMap : public QObject {
     /// Each command's keys as a Shortcut takes them, Return also as Enter:
     /// {"layout.systemBreak": ["Ctrl+Return", "Ctrl+Enter"]}.
     Q_PROPERTY(QVariantMap sequences READ sequences NOTIFY changed)
+    /// The titles of the menu bar's menus in the language shown, with the "&"
+    /// before the letter that opens each with Alt ("&File"): those keys are
+    /// the menus' and no command is given them. Set before `remember`, so
+    /// that keys kept from another language are left out too.
+    Q_PROPERTY(QStringList menuTitles READ menuTitles WRITE setMenuTitles NOTIFY menuTitlesChanged)
 
 public:
     explicit KeyMap(QObject* parent = nullptr);
@@ -66,6 +71,9 @@ public:
     /// Keeps the keys in this INI file instead of the app's settings (tests).
     void setSettingsFile(const QString& file);
 
+    [[nodiscard]] QStringList menuTitles() const { return menuTitles_; }
+    void setMenuTitles(const QStringList& titles);
+
     [[nodiscard]] QVariantMap labels() const { return labels_; }
     [[nodiscard]] QVariantMap sequences() const { return sequences_; }
 
@@ -79,7 +87,7 @@ public:
     Q_INVOKABLE [[nodiscard]] QString owner(const QString& key) const;
     /// Why `key` cannot be given to a command, empty when it can: it types
     /// in the score, it is AltGr and a character (Ctrl+Alt+0 types "}" on a
-    /// German keyboard), or it is no key.
+    /// German keyboard), it opens a menu, or it is no key.
     Q_INVOKABLE [[nodiscard]] QString refusal(const QString& key) const;
     /// The key a key event pressed, as portable text: Enter as Return, the
     /// keypad as the keys it types, a digit or a sign without the Shift it
@@ -114,6 +122,7 @@ signals:
     void rememberChanged();
     void presetChanged();
     void changed();
+    void menuTitlesChanged();
 
 private:
     // Whether any player-chosen command currently owns `key` (portable text).
@@ -130,6 +139,7 @@ private:
     // Worked out once a change, not at each of the menus' many reads.
     QVariantMap labels_;
     QVariantMap sequences_;
+    QStringList menuTitles_;
     bool remember_ = false;
     QString settingsFile_;
 };

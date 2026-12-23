@@ -7,6 +7,7 @@
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "failure_text.hpp"
 #include "score_common.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
@@ -19,6 +20,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <memory>
 #include <numbers>
@@ -139,6 +141,32 @@ QStringList TunerController::tuningLabels() const {
         labels << tr("Track: %1").arg(trackName_);
     }
     return labels;
+}
+
+QStringList TunerController::tuningIcons() const {
+    // Match stable preset IDs, independent of the order and language of the labels.
+    QStringList icons{QStringLiteral("piano_keys")};
+    for (const std::string_view preset : Tuning::presetNames()) {
+        if (preset == "guitar-7") {
+            icons << QStringLiteral("seven-string-guitar");
+        } else if (preset == "guitar-8") {
+            icons << QStringLiteral("eight-string-guitar");
+        } else if (preset == "bass-5") {
+            icons << QStringLiteral("five-string-bass");
+        } else if (preset == "bass-6") {
+            icons << QStringLiteral("six-string-bass");
+        } else if (preset.starts_with("guitar")) {
+            icons << QStringLiteral("acoustic-guitar");
+        } else if (preset.starts_with("bass")) {
+            icons << QStringLiteral("bass");
+        } else {
+            icons << QString::fromLatin1(preset.data(), static_cast<qsizetype>(preset.size()));
+        }
+    }
+    if (trackTuning_) {
+        icons << QString{};
+    }
+    return icons;
 }
 
 std::optional<Tuning> TunerController::tuningAt(int index) const {
@@ -285,7 +313,9 @@ void TunerController::openInput() {
         input_.get(); // outlives the job: see ~TunerController()
     job_ = QtConcurrent::run([input] {
         auto result = input->open();
-        return result ? QString() : QString::fromStdString(result.error());
+        return result ? QString()
+                      : ghostnote::app::failureText(ghostnote::app::Attempt::OpenInput,
+                                                    result.error());
     });
     ghostnote::app::whenDone(
         job_, this, [this](const QString& error) { opened(error); },
@@ -345,7 +375,8 @@ void TunerController::listen() {
         return;
     }
     tuner_ = std::make_unique<ghostnote::audio::Tuner>(rate);
-    block_.resize(8192);
+    block_.resize(16384);
+    retained_ = 0;
     applyOptions();
     setErrorMessage({});
     pollTimer_.start();
@@ -360,6 +391,10 @@ void TunerController::stopListening() {
     if (hasReading_) {
         hasReading_ = false;
         emit readingChanged();
+    }
+    if (vibration_ != 0.0) {
+        vibration_ = 0;
+        emit vibrationChanged();
     }
     if (level_ != 0.0) {
         level_ = 0.0;
@@ -394,22 +429,53 @@ void TunerController::poll() {
             settle();
             return;
         }
+        retained_ = 0;
         tuner_ = std::make_unique<ghostnote::audio::Tuner>(rate);
         applyOptions();
     }
     bool changed = false;
-    std::size_t latest = 0;
-    for (std::size_t got = input_->read(block_); got > 0; got = input_->read(block_)) {
-        latest = got;
-        changed = tuner_->push(std::span(block_).first(got)) || changed;
+    // The last 40 ms can span several short device reads. Keep the tail
+    // in the same buffer, sliding it only when the next read needs space.
+    const auto keep =
+        std::min(block_.size() / 2, static_cast<std::size_t>(std::round(rate * 0.040)));
+    bool fresh = false;
+    for (;;) {
+        if (retained_ > block_.size() / 2) {
+            std::memmove(block_.data(), block_.data() + (retained_ - keep), keep * sizeof(float));
+            retained_ = keep;
+        }
+        auto tail = std::span(block_).subspan(retained_, block_.size() / 2);
+        const auto got = input_->read(tail);
+        if (!got) {
+            break;
+        }
+        changed = tuner_->push(tail.first(got)) || changed;
+        retained_ += got;
+        fresh = true;
     }
     if (changed) {
         showReading();
     }
     // A meter from -60 dBFS to full scale that falls back slowly.
     const double peak = std::max(1e-6, static_cast<double>(input_->takePeak()));
-    if (hasReading_ && latest > 0 && peak > 0.0015) {
-        measurePartials(std::span(block_).first(latest), rate);
+    double vibration = 0.0;
+    if (hasReading_ && fresh && retained_ > 0) {
+        const auto frame = std::span(block_).first(retained_);
+        const auto recent = frame.last(std::min(keep, retained_));
+        double power = 0.0;
+        for (const float sample : recent) {
+            const double value = static_cast<double>(sample);
+            power += value * value;
+        }
+        const double rms = std::sqrt(power / static_cast<double>(recent.size()));
+        vibration = std::min(1.0, std::sqrt(std::max(0.0, rms - 0.0015) * 4.5));
+        if (vibration > 0) {
+            measurePartials(frame, rate);
+        }
+    }
+    if (vibration_ != vibration) {
+        vibration_ = vibration;
+        emit vibrationChanged();
     }
     const double heard = std::clamp((20.0 * std::log10(peak) + 60.0) / 60.0, 0.0, 1.0);
     const double level = std::max(heard, level_ - 0.04);
@@ -423,7 +489,8 @@ void TunerController::poll() {
 // of a string. Reuse the poll buffer, sampling at most 384 points per mode.
 void TunerController::measurePartials(std::span<const float> samples, double rate) {
     const double period = rate / frequency_;
-    const double cycles = std::min(8.0, std::floor(static_cast<double>(samples.size()) / period));
+    const double cycles = std::min(std::clamp(std::round(frequency_ * 0.04), 2.0, 8.0),
+                                   std::floor(static_cast<double>(samples.size()) / period));
     if (cycles < 1.0) {
         return;
     }

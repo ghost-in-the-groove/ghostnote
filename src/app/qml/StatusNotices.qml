@@ -73,6 +73,7 @@ AbstractButton {
         objectName: "statusMenu"
         previewTitle: root.text
         previewIcon: Icons.measure
+        detailLines: 2 // a measure, its track and what it lacks
         y: -height - 6
         x: root.width - width
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
@@ -82,7 +83,8 @@ AbstractButton {
             shown: root.imports > 0
             text: qsTranslate("StatusBar", "%n change(s) on import", "", root.imports)
             previewIcon: Icons.open
-            previewTitle: menu.visible ? root.document?.importWarnings[0] ?? text : ""
+            previewTitle: text
+            previewDetail: menu.visible ? root.document?.importWarnings[0] ?? "" : ""
             onTriggered: root.importWarningsRequested()
         }
         AppMenuItem {
@@ -91,7 +93,8 @@ AbstractButton {
             text: qsTranslate("StatusBar", "%n measure(s) do not add up", "", root.measures)
             // Only request a formatted issue for a single result. With many
             // issues the complete list belongs to the navigation dialog.
-            previewTitle: menu.visible && root.measures === 1 ? root.document?.measureIssueList()[0] ?? text : text
+            previewTitle: text
+            previewDetail: menu.visible && root.measures === 1 ? root.document?.measureIssueList()[0] ?? "" : ""
             onTriggered: root.measureIssuesRequested()
         }
         AppMenuItem {
@@ -99,7 +102,8 @@ AbstractButton {
             shown: root.layouts > 0
             text: qsTranslate("StatusBar", "%n layout issue(s)", "", root.layouts)
             previewIcon: Icons.pageView
-            previewTitle: menu.visible && root.layouts === 1 ? root.document?.layoutIssueList()[0] ?? text : text
+            previewTitle: text
+            previewDetail: menu.visible && root.layouts === 1 ? root.document?.layoutIssueList()[0] ?? "" : ""
             onTriggered: root.layoutIssuesRequested()
         }
     }

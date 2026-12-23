@@ -309,33 +309,23 @@ private:
     ghostnote::audio::BlockTimer timing_;
 };
 
-class ScaledSound final : public ghostnote::audio::TrackSound {
+class ScaledSound final : public ghostnote::audio::WrappedSound {
 public:
     ScaledSound(std::unique_ptr<ghostnote::audio::TrackSound> inner, float factor)
-        : inner_(std::move(inner)), factor_(factor) {}
-    void noteOn(int key, int velocity, ghostnote::audio::Touch touch) noexcept override {
-        inner_->noteOn(key, velocity, touch);
-    }
-    void noteOff(int key) noexcept override { inner_->noteOff(key); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        inner_->glide(key, cents, seconds);
-    }
-    void changeProgram(int program) noexcept override { inner_->changeProgram(program); }
-    void releaseAll() noexcept override { inner_->releaseAll(); }
-    void reset() noexcept override { inner_->reset(); }
+        : WrappedSound(std::move(inner)), factor_(factor) {}
     void render(std::span<float> out) noexcept override {
         std::vector<float> own(out.size(), 0.0f);
-        inner_->render(own);
+        inner().render(own);
         for (std::size_t i = 0; i < out.size(); ++i) {
             out[i] += factor_ * own[i];
         }
     }
-    [[nodiscard]] std::size_t activeVoices() const noexcept override {
-        return inner_->activeVoices();
+    [[nodiscard]] bool stereo() const noexcept override { return false; }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        ghostnote::audio::renderInMiddle(*this, left, right);
     }
 
 private:
-    std::unique_ptr<ghostnote::audio::TrackSound> inner_;
     float factor_;
 };
 
@@ -343,13 +333,14 @@ class ScaledBank final : public ghostnote::audio::SoundBank {
 public:
     explicit ScaledBank(float factor) : factor_(factor) {}
     [[nodiscard]] std::unique_ptr<ghostnote::audio::TrackSound>
-    sound(const ghostnote::core::Instrument& instrument, double rate) const override {
+    make(const ghostnote::core::Instrument& instrument, double rate, bool driven) const override {
         return std::make_unique<ScaledSound>(
-            ghostnote::audio::builtinBank()->sound(instrument, rate), factor_);
+            ghostnote::audio::builtinBank()->make(instrument, rate, driven), factor_);
     }
-    [[nodiscard]] std::string
-    soundName(const ghostnote::core::Instrument& instrument) const override {
-        return ghostnote::audio::builtinBank()->soundName(instrument);
+    [[nodiscard]] ghostnote::audio::SoundChoice
+    choose(const ghostnote::core::Instrument& instrument) const override {
+        return {.name = ghostnote::audio::builtinBank()->choose(instrument).name,
+                .sources = {this}};
     }
 
 private:
@@ -436,6 +427,46 @@ struct RigPaneHarness {
 };
 
 } // namespace
+
+TEST_CASE("RigPane: the snapshots take the room between the rig's name and its buttons",
+          "[app][rig]") {
+    Rig held = gainRig("Crunch", 0.0, 0.0);
+    for (const char* name : {"Clean", "Lead", "Rhythm"}) {
+        held.snapshots.push_back(
+            {.slot = static_cast<std::uint8_t>(held.snapshots.size()), .name = name});
+    }
+    RigPaneHarness ui(1.0f, std::move(held));
+    const auto* strip = findItem(ui.pane, QStringLiteral("snapshotStrip"));
+    const auto* row = findItem(ui.pane, QStringLiteral("rigSnapshots"));
+    REQUIRE(strip != nullptr);
+    REQUIRE(row != nullptr);
+    const QQuickItem* box = strip->parentItem();
+    const QQuickItem* bar = row->parentItem();
+    const auto hidden = [&] {
+        return strip->property("contentWidth").toReal() - strip->width();
+    };
+    const auto middle = [&] {
+        return box->mapToItem(bar, QPointF(box->width() / 2, 0)).x();
+    };
+
+    // With room, in the middle of the bar.
+    REQUIRE(settle([&] { return hidden() <= 0.0; }));
+    CHECK(std::abs(middle() - bar->width() / 2) < 1.0);
+
+    // Without, off the middle but whole, and clear of the name.
+    qreal width = ui.pane->width();
+    while (width > 640.0 && std::abs(middle() - bar->width() / 2) < 1.0) {
+        width -= 10.0;
+        ui.pane->setWidth(width);
+        pump(20);
+        INFO("the panel " << width << " wide");
+        REQUIRE(hidden() <= 0.0);
+    }
+    CHECK(width > 640.0);
+    CHECK(middle() < bar->width() / 2);
+    CHECK(box->mapToItem(bar, QPointF()).x() > 60.0);
+    CHECK(ui.warnings.join(QLatin1Char('\n')).toStdString().empty());
+}
 
 TEST_CASE("RigPane shows matched level, mismatch reason and input clip across strip and board",
           "[app][rig][level][clips]") {

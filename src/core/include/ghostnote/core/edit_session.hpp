@@ -7,7 +7,9 @@
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/duration.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -18,6 +20,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <variant>
+#include <vector>
 
 namespace ghostnote::core {
 
@@ -29,8 +33,8 @@ struct EntryResult {
 };
 
 /// The caret, the duration typing uses, the digit waiting for a second one,
-/// the selected measures and the measures copied; all but the last kept
-/// inside the song they edit. The measures copied are in a Clipboard that the
+/// what is selected and the measures copied; all but the last kept inside the
+/// song they edit. The measures copied are in a Clipboard that the
 /// sessions of several songs may share (ADR-0160).
 ///
 /// The session holds no song: each action takes the song, or the document it
@@ -87,6 +91,13 @@ public:
     /// and a digit no longer waits for a second one.
     void songChanged(const Song& song, const Changes& changes = {});
 
+    /// Undoes or redoes the last edit of `document`, which has one, as
+    /// songChanged() says. An input duration that was the caret beat's still
+    /// is, so that an undone dot does not go into the next edit; one chosen for
+    /// what is typed next stays.
+    void undo(Document& document);
+    void redo(Document& document);
+
     // ---- The caret ----------------------------------------------------------
 
     /// An arrow key (moveCaret()). The input duration follows the beat the
@@ -103,15 +114,49 @@ public:
     /// and the selection ends.
     void place(const Song& song, const Caret& caret);
 
-    // ---- The selection (ADR-0027) -------------------------------------------
+    // ---- The selection (ADR-0027, ADR-0302) ---------------------------------
+    //
+    // Nothing, measures or notes: selecting one ends the other, and so does
+    // any action that takes the caret elsewhere or types at it. An edit that
+    // moves tracks or measures moves what is selected with them, and a note
+    // the song no longer has leaves the selection.
 
     /// Whether measures are selected: from where the selection started to the
     /// caret's measure, whichever comes first.
-    [[nodiscard]] bool hasSelection() const noexcept { return anchor_.has_value(); }
+    [[nodiscard]] bool hasSelection() const noexcept {
+        return std::holds_alternative<Range>(selected_);
+    }
 
-    /// The measures an edit of measures acts on: the selected ones, or the
-    /// caret's alone.
+    /// The measures an edit of measures acts on: the selected ones, those the
+    /// selected notes are in, from the first to the last, or the caret's alone.
     [[nodiscard]] Measures selection() const noexcept;
+
+    /// The notes selected, in the order of the song, each once; none while
+    /// measures are.
+    [[nodiscard]] const std::vector<RollNoteRef>& notes() const noexcept;
+
+    /// Where an effect that goes on `scope` goes: the notes() or their beats,
+    /// or the caret with none selected (effectPlaces()).
+    [[nodiscard]] std::vector<Caret> places(const Song& song, EffectScope scope) const {
+        return effectPlaces(song, caret_, notes(), scope);
+    }
+
+    /// The one of notes() chosen last, which the keys go on from, and the one
+    /// Shift selects from.
+    [[nodiscard]] std::optional<RollNoteRef> focusedNote() const noexcept;
+    [[nodiscard]] std::optional<RollNoteRef> anchorNote() const noexcept;
+
+    /// Selects those of `notes` the song has, or nothing when it has none. The
+    /// caret goes on `focus`, one of them; without one it stays where it is
+    /// and the last of them is focusedNote(). Shift selects from `anchor`, or
+    /// from the focused one when it is none of them.
+    void selectNotes(const Song& song, std::vector<RollNoteRef> notes,
+                     const std::optional<RollNoteRef>& focus = std::nullopt,
+                     const std::optional<RollNoteRef>& anchor = std::nullopt);
+
+    /// Ends the selection of notes, not one of measures: they may not be the
+    /// same notes after an undo. Returns whether there was one.
+    bool clearNotes() noexcept;
 
     /// Shift and an arrow: the selection, started at the caret's measure when
     /// there is none, reaches `measures` further (back when negative, and no
@@ -122,7 +167,7 @@ public:
     /// Every measure, the caret on the first.
     void selectAll(const Song& song);
 
-    /// Returns whether there was a selection to end.
+    /// Nothing selected. Returns whether there was a selection to end.
     bool clearSelection() noexcept;
 
     // ---- The clipboard (ADR-0027) and transposing (ADR-0026) ----------------
@@ -171,6 +216,11 @@ public:
     /// either way.
     [[nodiscard]] EntryResult enter(Document& document, Entry entry);
 
+    /// Enters an edit of a group of notes: its command is executed and the
+    /// notes are selected where they are after it, the caret on the first one
+    /// given. A refused edit leaves the selection as it was.
+    [[nodiscard]] EntryResult enter(Document& document, NoteGroupEdit edit);
+
     /// Types a digit at `now`: a fret on the caret's string (enterFret()).
     /// A second digit within twoDigitWindow() of a first one that was not 0,
     /// with nothing done in between, makes the two-digit fret instead, as one
@@ -212,12 +262,26 @@ public:
     [[nodiscard]] EntryResult setInput(Document& document, Duration duration);
 
 private:
+    /// Measures selected, from `anchor` to the caret's.
+    struct Range {
+        std::size_t anchor = 0;
+    };
+    /// Notes selected: at least one, in order, `focus` and `anchor` among them.
+    struct Chosen {
+        std::vector<RollNoteRef> notes;
+        RollNoteRef focus;
+        RollNoteRef anchor;
+    };
+
+    /// enter(), whatever is selected staying so.
+    EntryResult run(Document& document, Entry entry);
     /// The caret back on the track shown and inside `song`, and the selection
     /// inside it.
     void fit(const Song& song);
     /// The caret on `caret`, or the nearest place the song has; the input
     /// duration follows its beat.
     void moveTo(const Song& song, const Caret& caret);
+    void step(Document& document, void (Document::*back)());
     /// The input duration takes the caret beat's, when typing offers it.
     void followBeat(const Song& song);
 
@@ -236,7 +300,7 @@ private:
     std::optional<Typed> typed_;
     TypingMode typing_ = TypingMode::Overwrite;
     std::chrono::milliseconds twoDigitWindow_ = kTwoDigitWindow;
-    std::optional<std::size_t> anchor_; ///< the measure the selection started at
+    std::variant<std::monostate, Range, Chosen> selected_;
     /// Whether a removal took the caret's track, its measure or the track
     /// shown, so that undoing it puts them back (IndexMove::followOrNext()).
     struct Landed {

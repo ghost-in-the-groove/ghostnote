@@ -11,8 +11,9 @@
 namespace ghostnote::steps {
 
 struct AppCommand {
-    /// As the menus (`command:`) and the command palette name it; "effect.*"
-    /// for a family the palette names with what follows ("effect.palmMute").
+    /// As the menus (`command:`) and the command palette name it;
+    /// "symbol.slide.*" for a family the palette names with what follows
+    /// ("symbol.slide.shift").
     /// A menu item without an id is "menu: " and where it is ("menu: Sound >
     /// Saved loops > a loop").
     std::string_view id;

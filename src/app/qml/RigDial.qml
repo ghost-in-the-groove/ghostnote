@@ -16,7 +16,9 @@ Item {
     readonly property real diameter: head ? 54 : cabinet ? 32 : Math.min(width - 1, 39)
     readonly property bool linked: control.macro !== undefined
     readonly property bool locked: linked && control.from === control.to
-    readonly property bool turning: drag.pressed && !locked && editor.openId === block
+    /// The press was given up: the rest of its drag changes nothing.
+    property bool cancelled: false
+    readonly property bool turning: drag.pressed && !cancelled && !locked && editor.openId === block
     property real startY
     property real startShare
     property real travel: 0
@@ -58,6 +60,41 @@ Item {
             return qsTr("Tone");
         case "mix":
             return qsTr("Mix");
+        // Short enough for a pedal's knob, and told apart from each other.
+        case "first":
+            return qsTr("Int. 1");
+        case "second":
+            return qsTr("Int. 2");
+        case "first-level":
+        case "level-1":
+            return qsTr("Lvl. 1");
+        case "second-level":
+        case "level-2":
+            return qsTr("Lvl. 2");
+        case "pan-1":
+            return qsTr("Pan 1");
+        case "pan-2":
+            return qsTr("Pan 2");
+        case "hysteresis":
+            return qsTr("Hyst.");
+        case "hold":
+            return qsTr("Hold");
+        case "rate":
+            return qsTr("Rate");
+        case "depth":
+            return qsTr("Depth");
+        case "position":
+            return qsTr("Pos.");
+        case "resonance":
+            return qsTr("Res.");
+        case "slow":
+            return qsTr("Slow");
+        case "fast":
+            return qsTr("Fast");
+        case "sustain":
+            return qsTr("Sus.");
+        case "width":
+            return qsTr("Width");
         default:
             return control.name;
         }
@@ -92,6 +129,7 @@ Item {
         }
     }
     function cancel() {
+        cancelled = drag.pressed;
         if (editor && editor.openId === block) {
             if (linked)
                 editor.endRigKnob("macro", control.macro);
@@ -120,14 +158,18 @@ Item {
     ToolTip.delay: turning ? 0 : Theme.tipDelay
     ToolTip.text: (head ? caption : control.name) + "  " + reading + (linked ? " · " + qsTr("Macro %1").arg(control.linked) : "")
 
+    // A pedal's knob has room under it for a name of two words on two lines.
     PlainLabel {
         width: parent.width
+        height: root.head ? implicitHeight : 24
         y: root.head ? 1 : dial.y + dial.height - 2
         text: root.caption.toUpperCase()
         font.bold: true
         font.pixelSize: root.head ? 11 : root.width < 40 ? 9 : 10
         minimumPixelSize: 8
-        fontSizeMode: Text.HorizontalFit
+        fontSizeMode: root.head ? Text.HorizontalFit : Text.Fit
+        wrapMode: root.head ? Text.NoWrap : Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         color: root.ink
@@ -181,6 +223,7 @@ Item {
         hoverEnabled: true
         cursorShape: root.locked ? Qt.ForbiddenCursor : Qt.SizeVerCursor
         onPressed: mouse => {
+            root.cancelled = false;
             if (root.locked)
                 return;
             root.startY = mapToItem(null, mouse.x, mouse.y).y;
@@ -197,6 +240,8 @@ Item {
             root.setValue(root.editor.valueAt(root.control.place, root.travel), true);
         }
         onReleased: {
+            if (root.cancelled)
+                return;
             if (root.editor.openId === root.block && !root.locked && root.travel !== root.startShare)
                 root.setValue(root.editor.valueAt(root.control.place, root.travel), false);
             else if (!root.locked)
@@ -205,6 +250,13 @@ Item {
         onCanceled: root.cancel()
         onDoubleClicked: root.reset()
         onWheel: wheel => root.step(wheel.angleDelta.y > 0 ? 0.01 : -0.01)
+    }
+    // While a drag turns it: Escape, an undo or a redo gives it up.
+    HeldDrag {
+        held: root.turning
+        history: root.editor
+        onEscaped: root.cancel()
+        onStepping: root.cancel()
     }
     Component.onDestruction: {
         if (drag.pressed)

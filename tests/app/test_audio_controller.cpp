@@ -217,7 +217,8 @@ public:
     [[nodiscard]] bool madeOnInterfaceThread() const { return onInterfaceThread_.load(); }
 
     [[nodiscard]] std::unique_ptr<ghostnote::audio::TrackSound>
-    sound(const ghostnote::core::Instrument& instrument, double sampleRate) const override {
+    make(const ghostnote::core::Instrument& instrument, double sampleRate,
+         bool driven) const override {
         if (QThread::currentThread() == QCoreApplication::instance()->thread()) {
             onInterfaceThread_ = true;
         }
@@ -227,11 +228,12 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         ++made_;
-        return ghostnote::audio::builtinBank()->sound(instrument, sampleRate);
+        return ghostnote::audio::builtinBank()->make(instrument, sampleRate, driven);
     }
-    [[nodiscard]] std::string
-    soundName(const ghostnote::core::Instrument& instrument) const override {
-        return ghostnote::audio::builtinBank()->soundName(instrument);
+    [[nodiscard]] ghostnote::audio::SoundChoice
+    choose(const ghostnote::core::Instrument& instrument) const override {
+        return {.name = ghostnote::audio::builtinBank()->choose(instrument).name,
+                .sources = {this}};
     }
 
 private:
@@ -1074,6 +1076,65 @@ TEST_CASE("transport: an edit keeps playback's place and the loop, and a new son
     CHECK(audio.position() == 0.0);
     CHECK_FALSE(audio.looping());
     CHECK_FALSE(audio.loopMarked());
+}
+
+TEST_CASE("transport: stopped in a measure an undo takes away, it waits at the last one") {
+    Paused paused("new");
+    ScoreDocument& score = paused.song.score;
+    AudioController& audio = paused.audio;
+    const auto measures = [&score] {
+        return score.sequence()->measures();
+    };
+    const double end = score.duration();
+    score.insertMeasure(true);
+    REQUIRE(paused.song.laidOut());
+    REQUIRE(score.duration() > end);
+    audio.seek(measures().back().start);
+    REQUIRE(audio.position() == Catch::Approx(end));
+    score.undo();
+    REQUIRE(paused.song.laidOut());
+    CHECK(audio.position() == Catch::Approx(measures().back().start));
+
+    // Left at the end, it stays there.
+    audio.seek(score.duration());
+    score.addTrack(QStringLiteral("electric-bass"));
+    REQUIRE(paused.song.laidOut());
+    CHECK(audio.position() == Catch::Approx(score.duration()));
+}
+
+// ADR-0160: while playback is stopped the caret marks where it starts, also in
+// a song shown again after another.
+TEST_CASE("transport: a song shown again plays from its caret") {
+    Rig rig;
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] {
+        return !rig.score.busy() && !other.busy() && rig.score.sequence() != nullptr &&
+               other.sequence() != nullptr;
+    }));
+    rig.score.caretToNote(0, 0, 4, 0, 0, 1);
+    const double start = rig.score.measureStart(4);
+    REQUIRE(start > 0.0);
+
+    // Before the device opens.
+    rig.audio.setDocument(&other);
+    CHECK(rig.audio.position() == 0.0);
+    rig.audio.setDocument(&rig.score);
+    CHECK(rig.audio.position() == start);
+
+    // And once the player has had a song.
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(rig.audio.position() >= start);
+    rig.audio.togglePlayback();
+    CHECK_FALSE(rig.audio.playingSong());
+    rig.audio.setDocument(&other);
+    CHECK(rig.audio.position() == 0.0);
+    rig.audio.setDocument(&rig.score);
+    CHECK(rig.audio.position() == start);
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(rig.audio.position() >= start);
 }
 
 // ADR-0195: the speed trainer. Each pass starts at its speed, in the song the

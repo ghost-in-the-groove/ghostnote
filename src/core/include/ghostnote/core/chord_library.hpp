@@ -141,11 +141,16 @@ public:
     ChordLibraryMutation addItem(ChordLibraryItem item, bool replaceExisting = false) {
         return library_.save(std::move(item), replaceExisting);
     }
+    /// Keeps `item`'s voicing as a favourite: a personal chord that already
+    /// holds it (symbol, shape, tuning and capo) is marked again, and else it
+    /// is saved, its name numbered ("(2)") when another voicing has it.
+    ChordLibraryMutation saveFavourite(ChordLibraryItem item);
     ChordLibraryMutation updateItem(std::string_view id, const ChordLibraryItem& updated) {
         return library_.replace(id, updated);
     }
-    ChordLibraryMutation duplicateItem(std::string_view sourceId, std::string_view newName = {}) {
-        return library_.duplicate(sourceId, newName);
+    ChordLibraryMutation duplicateItem(std::string_view sourceId, std::string_view newName = {},
+                                       std::string_view copyWord = "Copy") {
+        return library_.duplicate(sourceId, newName, copyWord);
     }
     ChordLibraryMutation setFavourite(std::string_view id, bool favourite);
     ChordLibraryMutation toggleFavourite(std::string_view id);

@@ -213,24 +213,32 @@ std::unique_ptr<Command> setEffectPreset(const Song& song, const EffectAddress& 
 }
 
 std::unique_ptr<Command> resetEffect(const Song& song, const EffectAddress& address,
-                                     std::span<const std::size_t> parameters) {
+                                     std::span<const std::size_t> parameters,
+                                     std::span<const double> to) {
     const Found at = found(song, address);
     for (const std::size_t p : parameters) {
         checkParameter(*at.effect, p);
     }
-    if (effectAtDefaults(*at.effect, parameters)) {
+    const std::span<const EffectParameter> known = effectParameters(at.effect->kind);
+    if (!to.empty() && to.size() != known.size()) {
+        throw std::invalid_argument(std::format("a {} has {} values, not {}",
+                                                nameOf(at.effect->kind), known.size(), to.size()));
+    }
+    if (effectAtDefaults(*at.effect, parameters, to)) {
         return nullptr;
     }
-    const std::span<const EffectParameter> known = effectParameters(at.effect->kind);
+    const auto target = [&](std::size_t p) {
+        return to.empty() ? known[p].initial : clampParameterValue(known[p], to[p]);
+    };
     return edited(song, address, at.spot, stepsOf(address).reset, [&](Effect& into) {
         if (parameters.empty()) {
             for (std::size_t p = 0; p < known.size(); ++p) {
-                into.values[p] = known[p].initial;
+                into.values[p] = target(p);
             }
             return;
         }
         for (const std::size_t p : parameters) {
-            into.values[p] = known[p].initial;
+            into.values[p] = target(p);
         }
     });
 }

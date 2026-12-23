@@ -280,7 +280,6 @@ AppDialog {
                         to: 100
                         stepSize: 5
                         textFromValue: (value, locale) => qsTr("%1 %").arg(value)
-                        valueFromText: (text, locale) => parseInt(text) || 0
                         Accessible.name: qsTr("%1 with the pedal up, in percent").arg(macro.title)
                         onValueModified: root.pedal.setMacroRange(macro.slot, value, toeStepper.value)
                     }
@@ -302,7 +301,6 @@ AppDialog {
                         to: 100
                         stepSize: 5
                         textFromValue: (value, locale) => qsTr("%1 %").arg(value)
-                        valueFromText: (text, locale) => parseInt(text) || 0
                         Accessible.name: qsTr("%1 with the pedal down, in percent").arg(macro.title)
                         onValueModified: root.pedal.setMacroRange(macro.slot, heelStepper.value, value)
                     }

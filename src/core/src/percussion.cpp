@@ -32,10 +32,12 @@ struct Row {
     std::optional<Place> place; ///< none: a variant takes its piece's place
     int cuts;                   ///< the output key it stops while it rings; 0 for none
     bool silent;                ///< a choke: it stops a sound and plays none
+    DrumMark mark;              ///< written over the note
     constexpr Row(int id_, std::string_view name_, DrumGroup group_, int output_, int piece_,
-                  std::optional<Place> place_ = std::nullopt, int cuts_ = 0, bool silent_ = false)
+                  std::optional<Place> place_ = std::nullopt, int cuts_ = 0, bool silent_ = false,
+                  DrumMark mark_ = DrumMark::None)
         : id(id_), name(name_), group(group_), output(output_), piece(piece_), place(place_),
-          cuts(cuts_), silent(silent_) {}
+          cuts(cuts_), silent(silent_), mark(mark_) {}
 };
 
 // One row for each stroke, in order of id (ADR-0470). A new stroke is one row.
@@ -57,7 +59,7 @@ constexpr auto kRows = std::to_array<Row>({
     {43, "Floor tom", DrumGroup::Toms, 43, 43, at(5)},
     {44, "Hi-hat pedal", DrumGroup::Hats, 44, 44, at(9, X, true), 46},
     {45, "Low tom", DrumGroup::Toms, 45, 45, at(2)},
-    {46, "Open hi-hat", DrumGroup::Hats, 46, 42, at(-1, X), 46},
+    {46, "Open hi-hat", DrumGroup::Hats, 46, 42, at(-1, X), 46, false, DrumMark::Open},
     {47, "Mid tom", DrumGroup::Toms, 47, 47, at(2)},
     {48, "High-mid tom", DrumGroup::Toms, 48, 48, at(1)},
     {49, "High crash", DrumGroup::Crashes, 49, 49, at(-2, X)},
@@ -89,16 +91,16 @@ constexpr auto kRows = std::to_array<Row>({
     {75, "Claves", DrumGroup::Auxiliary, 75, 75},
     {76, "High woodblock", DrumGroup::Auxiliary, 76, 76},
     {77, "Low woodblock", DrumGroup::Auxiliary, 77, 77},
-    {78, "Muted cuica", DrumGroup::Auxiliary, 78, 79},
+    {78, "Muted cuica", DrumGroup::Auxiliary, 78, 79, std::nullopt, 0, false, DrumMark::Closed},
     {79, "Open cuica", DrumGroup::Auxiliary, 79, 79},
-    {80, "Muted triangle", DrumGroup::Triangle, 80, 81, std::nullopt, 81},
+    {80, "Muted triangle", DrumGroup::Triangle, 80, 81, std::nullopt, 81, false, DrumMark::Closed},
     {81, "Open triangle", DrumGroup::Triangle, 81, 81},
     {82, "Shaker", DrumGroup::Shakers, 70, 82},
     {83, "Jingle bell", DrumGroup::Bells, 56, 83},
     {84, "Bell tree", DrumGroup::Bells, 56, 84},
     {85, "Castanets", DrumGroup::Auxiliary, 75, 85},
     {86, "Surdo", DrumGroup::Auxiliary, 41, 86},
-    {87, "Muted surdo", DrumGroup::Auxiliary, 43, 86},
+    {87, "Muted surdo", DrumGroup::Auxiliary, 43, 86, std::nullopt, 0, false, DrumMark::Closed},
     {91, "Rimshot", DrumGroup::Snare, 40, 38, at(3, Diamond)},
     {92, "Half-open hi-hat", DrumGroup::Hats, 46, 42, at(-1, Diamond), 46},
     {93, "Ride edge", DrumGroup::Ride, 51, 51, at(0, X)},
@@ -182,12 +184,12 @@ constexpr std::array<Place, 128> kPlaces = [] {
 DrumSound drumSound(int id) noexcept {
     if (id < 0 || id > 127 || kRowOf[static_cast<std::size_t>(id)] == 0) {
         return {"Unmapped", DrumGroup::Other, id, id, Place{}.step, DrumHead::Normal, false, 0,
-                false};
+                false,      DrumMark::None};
     }
     const Row& row = kRows[kRowOf[static_cast<std::size_t>(id)] - 1u];
     const Place& place = kPlaces[static_cast<std::size_t>(id)];
-    return {row.name,   row.group,  row.output, row.piece, place.step,
-            place.head, place.foot, row.cuts,   row.silent};
+    return {row.name,   row.group,  row.output, row.piece,  place.step,
+            place.head, place.foot, row.cuts,   row.silent, row.mark};
 }
 bool drumKnown(int id) noexcept {
     return id >= 0 && id <= 127 && kRowOf[static_cast<std::size_t>(id)] != 0;

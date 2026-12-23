@@ -41,7 +41,9 @@ struct SfzBudget {
     std::size_t maxDefines = 4096;
     std::size_t maxRegions = 65536;
     std::size_t maxSamples = 16384;
-    std::size_t maxBytes = std::size_t{1} << 30U; // 1 GiB decoded mono floats
+    /// Decoded mono floats of one instrument: 1 GiB. All those open together
+    /// share kSampleMemory.
+    std::size_t maxBytes = std::size_t{1} << 30U;
 };
 
 using SfzParseBudget = SfzBudget;
@@ -67,11 +69,10 @@ readSfzWithRoot(const std::filesystem::path& path, const SfzBudget& budget = {})
 
 [[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
 loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std::string name,
-                   std::shared_ptr<const SoundBank> others, SfzTracks tracks,
-                   const SfzBudget& budget);
+                   const SfzBudget& budget, const LoadLimits& limits = {});
 
 [[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
-openSfzBankBounded(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,
-                   SfzTracks tracks, const SfzBudget& budget);
+openSfzBankBounded(const std::filesystem::path& path, const SfzBudget& budget,
+                   const LoadLimits& limits = {});
 
 } // namespace ghostnote::audio::detail

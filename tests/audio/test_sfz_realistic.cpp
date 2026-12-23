@@ -281,7 +281,7 @@ TEST_CASE("SFZ realistic: mixed mono and stereo WAV and FLAC library shared acro
     CHECK(bank->missingSamples().empty());
     CHECK(bank->sampleCount() == 8);
     CHECK(bank->program().regions.size() == 9);
-    CHECK(bank->techniques().palmMute.keyswitch == 25);
+    CHECK(bank->techniques().of(ghostnote::core::Technique::PalmMute).keyswitch == 25);
 
     // Every sample is held once in memory as mono float32 (stereo averaged to mono).
     const std::size_t expectedFramesPerSample = static_cast<std::size_t>(0.16 * kSampleRate);
@@ -289,20 +289,19 @@ TEST_CASE("SFZ realistic: mixed mono and stereo WAV and FLAC library shared acro
 
     // All 4 tracks share the exact same SfzData pointer rather than duplicating sample memory.
     const Song song = makeFourTrackGuitarSong();
-    const void* sharedSource = bank->source(song.track(0).instrument());
-    REQUIRE(sharedSource != nullptr);
+    const std::vector<const void*> shared = bank->choose(song.track(0).instrument()).sources;
+    REQUIRE(shared.size() == 1);
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        CHECK(bank->source(song.track(t).instrument()) == sharedSource);
-        CHECK(bank->soundName(song.track(t).instrument()) == "guitar");
+        const auto choice = bank->choose(song.track(t).instrument());
+        CHECK(choice.sources == shared);
+        CHECK(choice.name == "guitar");
     }
 
-    // Re-wrapping for Guitars via with() or stackSoundBanks() keeps sharing the same SfzData.
-    const auto guitarsOnly = bank->with(builtinBank(), SfzTracks::Guitars);
+    // Stacked for the guitars, it keeps sharing the same samples.
     const std::array<SfzLayer, 1> layers{{{bank, SfzTracks::Guitars}}};
     const auto stacked = stackSoundBanks(builtinBank(), layers);
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        CHECK(guitarsOnly->source(song.track(t).instrument()) == sharedSource);
-        CHECK(stacked->source(song.track(t).instrument()) == sharedSource);
+        CHECK(stacked->choose(song.track(t).instrument()).sources == shared);
     }
 
     // Offline render across 4 tracks is non-silent and sample-for-sample identical
@@ -360,7 +359,7 @@ TEST_CASE("SFZ realistic: missing sample reports diagnostics cleanly and renders
     // Keys mapped exclusively to missing samples render silence.
     const Instrument guitar{.name = "Guitar", .kind = InstrumentKind::Fretted, .midiProgram = 25};
     const auto sound = bank->sound(guitar, kRenderRate);
-    sound->noteOn(80, 100, Touch::Normal);
+    sound->noteOn({80, 100});
     std::vector<float> silent(4800, 0.0f);
     sound->render(silent);
     CHECK(rms(silent) == 0.0);

@@ -55,6 +55,50 @@ PUBLIC_HEADER_EXTRA = {
 NARROW_PATH = re.compile(r"\.(generic_)?string\(\)")
 
 
+# A property read on a line of its own, for a binding to run again with it:
+# once compiled, the read is dropped and the binding never runs again. The
+# value has to be used, or handed to the function that answers.
+BARE_READ = re.compile(r"^\s*(void\s+)?[A-Za-z_]\w*(\.[A-Za-z_]\w*)+;$")
+
+
+def bare_reads(src: Path) -> list[str]:
+    """Where the QML under `src` reads a property for nothing but being told of it."""
+    return [f"src/{path.relative_to(src).as_posix()}:{number}: a property read whose value nothing uses; a "
+            "compiled binding does not run again for it"
+            for path in sorted(src.rglob("*.qml"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if BARE_READ.match(line.split("//", 1)[0].rstrip())]
+
+
+# A Label that elides leaves no way to read what it cut: PlainLabel says it in
+# a tip. One of styled text stays a Label, as the tip would show its markup.
+QML_NOISE = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`""", re.S)
+QML_TOKEN = re.compile(r"(?<![\w.])(\w+)\s*\{|\{|\}|\belide\s*:|\btextFormat\s*:\s*Text\.StyledText\b")
+
+
+def cut_labels(src: Path) -> list[str]:
+    """Where the QML under `src` cuts the text of a bare Label."""
+    found = []
+    for path in sorted(src.rglob("*.qml")):
+        code = QML_NOISE.sub(lambda noise: "\n" * noise[0].count("\n"), path.read_text(encoding="utf-8"))
+        labels = {"Label", *re.findall(r"\bcomponent\s+(\w+)\s*:\s*Label\b", code)}
+        # The objects open at this point: a label or not, where, cut, styled.
+        objects: list[list] = []
+        for token in QML_TOKEN.finditer(code):
+            if token[0].endswith("{"):
+                objects.append([token[1] in labels, token.start(), False, False])
+            elif token[0] == "}":
+                if objects:
+                    label, start, cut, styled = objects.pop()
+                    if label and cut and not styled:
+                        line = code.count("\n", 0, start) + 1
+                        found.append(f"src/{path.relative_to(src).as_posix()}:{line}: a Label with elide; "
+                                     "use PlainLabel, which tells what it cuts")
+            elif objects:
+                objects[-1][2 if token[0].startswith("elide") else 3] = True
+    return found
+
+
 def module_of(include: str) -> str | None:
     match = re.match(r"^ghostnote/([a-z_]+)/", include)
     return match.group(1) if match else None
@@ -93,6 +137,8 @@ def main() -> int:
                 if pattern.match(target):
                     violations.append(f"src/{rel}:{number}: {label} include <{target}> "
                                       f"is not allowed in src/{prefix}")
+    violations += bare_reads(src)
+    violations += cut_labels(src)
     violations += module_table.problems(ROOT)
     for violation in violations:
         print(violation)

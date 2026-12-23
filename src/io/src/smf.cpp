@@ -300,8 +300,8 @@ std::expected<MidiFile, FormatError> readSmf(std::span<const std::uint8_t> bytes
         const std::string type = *in.text(4);
         std::uint32_t length = *in.bigEndian(4);
         if (length > in.remaining()) {
-            warnings.add("",
-                         std::format("chunk at byte {} runs past the end of the file", chunkStart));
+            warnings.addWith("", "chunk at byte {} runs past the end of the file",
+                             {std::to_string(chunkStart)});
             length = static_cast<std::uint32_t>(in.remaining());
         }
         if (type == "MTrk") {
@@ -319,8 +319,8 @@ std::expected<MidiFile, FormatError> readSmf(std::span<const std::uint8_t> bytes
         in.skip(length);
     }
     if (file.tracks.size() != declaredTracks) {
-        warnings.add("", std::format("the header announces {} tracks, the file has {}",
-                                     declaredTracks, file.tracks.size()));
+        warnings.addWith("", "the header announces {} tracks, the file has {}",
+                         {std::format("{}", declaredTracks), std::to_string(file.tracks.size())});
     }
     return file;
 }

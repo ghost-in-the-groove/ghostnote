@@ -77,6 +77,21 @@ Item {
         beatLine: Qt.alpha(Theme.line, 0.45)
     }
 
+    // Under the notes and apart from them: the caret's measure and the
+    // selection move without painting a note again.
+    TrackWashes {
+        objectName: "tracksWashes"
+        y: notes.y
+        width: notes.width
+        height: notes.height
+        axis: root.axis
+        selectedFrom: root.document?.hasSelection ? root.document.selectionFirst : -1
+        selectedTo: root.document?.hasSelection ? root.document.selectionLast : -1
+        rangeTint: Qt.alpha(Theme.accent, 0.18)
+        currentMeasure: root.document ? root.document.caretMeasure : -1
+        highlight: Qt.alpha(Theme.accent, 0.08)
+    }
+
     TrackOverview {
         id: notes
 
@@ -85,13 +100,8 @@ Item {
         width: parent.width
         height: Math.max(0, root.overviewBottom - y)
         axis: root.axis
-        selectedFrom: root.document?.hasSelection ? root.document.selectionFirst : -1
-        selectedTo: root.document?.hasSelection ? root.document.selectionLast : -1
-        rangeTint: Qt.alpha(Theme.accent, 0.18)
         hues: Theme.trackHues
         currentTrack: root.document ? root.document.caretTrack : -1
-        currentMeasure: root.document ? root.document.caretMeasure : -1
-        highlight: Qt.alpha(Theme.accent, 0.08)
         rowHeight: root.rowHeight
         scroll: root.scroll
     }

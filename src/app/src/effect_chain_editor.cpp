@@ -11,6 +11,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include "mix_lane.hpp"
 #include <QStringList>
 #include <QVariantMap>
@@ -84,6 +85,7 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
         connect(document_, &ScoreDocument::songChanged, this, &EffectChainEditor::sync);
         connect(document_, &ScoreDocument::songReplaced, this, &EffectChainEditor::songOpened);
         connect(document_, &ScoreDocument::caretChanged, this, &EffectChainEditor::sync);
+        connect(document_, &ScoreDocument::historyStepping, this, &EffectEditor::historyStepping);
     }
     emit documentChanged();
     sync();
@@ -95,6 +97,8 @@ void EffectChainEditor::setPinnedTrack(int track) {
     }
     endChainPresetPreview();
     pinnedTrack_ = track;
+    pinnedNumber_ =
+        document_ && track >= 0 ? document_->trackNumbers().of(static_cast<std::size_t>(track)) : 0;
     sync();
     emit pinnedTrackChanged();
 }
@@ -149,11 +153,16 @@ const std::vector<core::Effect>* EffectChainEditor::effects() const {
 }
 
 void EffectChainEditor::sync() {
-    if (pinnedTrack_ >= 0 &&
-        (!document_ || !document_->editedSong() ||
-         static_cast<std::size_t>(pinnedTrack_) >= document_->editedSong()->trackCount())) {
-        pinnedTrack_ = -1;
-        emit pinnedTrackChanged();
+    if (pinnedTrack_ >= 0) {
+        // The track pinned, wherever the tracks around it left it.
+        const std::optional<std::size_t> at = document_ && document_->editedSong() != nullptr
+                                                  ? document_->trackNumbers().at(pinnedNumber_)
+                                                  : std::nullopt;
+        const int now = at ? static_cast<int>(*at) : -1;
+        if (now != pinnedTrack_) {
+            pinnedTrack_ = now;
+            emit pinnedTrackChanged();
+        }
     }
     const std::optional<core::ChainPlace> place = placeNow();
     std::vector<Row> rows;
@@ -180,7 +189,7 @@ bool EffectChainEditor::edit(Make make) {
     try {
         command = make(*document_->editedSong(), *place_);
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(failureText(refused));
         return false;
     }
     return command && document_->executeEdit(std::move(command));
@@ -201,8 +210,11 @@ bool EffectChainEditor::add(const QString& kind, int at) {
     const std::optional<std::size_t> before =
         at >= 0 && at < count() ? std::optional<std::size_t>(static_cast<std::size_t>(at))
                                 : std::nullopt;
+    // The player's own default for the kind, when they made one: the effect
+    // starts from it, in the same step.
+    const std::vector<double> start = ownStart(*made);
     const bool added = edit([&](const core::Song& song, core::ChainPlace place) {
-        return core::addEffect(song, place, *made, before);
+        return core::addEffect(song, place, *made, before, start);
     });
     if (added) {
         setCurrent(before ? at : count() - 1);
@@ -279,15 +291,20 @@ bool EffectChainEditor::previewChainPreset(int row) {
         endChainPresetPreview();
         return false;
     }
-    for (std::size_t e = 0; e < chain->size(); ++e) {
-        const core::EffectId id = (*chain)[e].id;
+    auto wanted = preset->effects.begin();
+    for (const core::Effect& effect : *chain) {
+        if (core::isReturnFader(effect)) {
+            continue; // the return's level, which a preset leaves alone
+        }
+        const core::EffectId id = effect.id;
         auto heard =
             std::ranges::find_if(chainHeard_, [id](const auto& each) { return each.first == id; });
         if (heard == chainHeard_.end()) {
             chainHeard_.emplace_back(id, std::vector<bool>{});
             heard = chainHeard_.end() - 1;
         }
-        hearValues(id, preset->effects[e].values, heard->second);
+        hearValues(id, wanted->values, heard->second);
+        ++wanted;
     }
     return true;
 }
@@ -326,7 +343,7 @@ bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& ta
     if (chain == nullptr) {
         return false;
     }
-    if (chain->empty()) {
+    if (std::ranges::all_of(*chain, core::isReturnFader)) {
         emit presetFailed(tr("A chain with no effect makes no preset."));
         return false;
     }
@@ -335,18 +352,24 @@ bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& ta
                               .arg(static_cast<int>(core::kMaxPresetName)));
         return false;
     }
+    const std::optional<EffectPresetStore::Entry> had =
+        presetStore().playersNamed(std::nullopt, title);
     try {
         const core::PresetFile preset =
             core::chainPresetOf(*chain, title.toStdString(), core::presetTags(tags.toStdString()));
-        if (auto saved = presetStore().save(preset); !saved) {
+        if (auto saved = presetStore().save(preset, had ? had->file : QString{}); !saved) {
             emit presetFailed(saved.error());
             return false;
         }
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     return true;
+}
+
+bool EffectChainEditor::hasChainPreset(const QString& name) {
+    return presetStore().playersNamed(std::nullopt, name.trimmed()).has_value();
 }
 
 bool EffectChainEditor::removeChainPreset(int row) {
@@ -393,8 +416,9 @@ QString EffectChainEditor::presetPlace() const {
     if (!place_) {
         return {};
     }
-    return place_->track ? QStringLiteral("track:%1").arg(*place_->track)
-                         : QString::fromUtf8(core::nameOf(place_->bus));
+    return place_->track && document_
+               ? QStringLiteral("track:%1").arg(document_->trackNumbers().of(*place_->track))
+               : QString::fromUtf8(core::nameOf(place_->bus));
 }
 
 bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {
@@ -403,9 +427,10 @@ bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {
            });
 }
 
-bool EffectChainEditor::writeReset(core::EffectId id, std::span<const std::size_t> places) {
+bool EffectChainEditor::writeReset(core::EffectId id, std::span<const std::size_t> places,
+                                   std::span<const double> to) {
     return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::resetEffect(song, core::ChainEffectAddress{place, id}, places);
+               return core::resetEffect(song, core::ChainEffectAddress{place, id}, places, to);
            });
 }
 

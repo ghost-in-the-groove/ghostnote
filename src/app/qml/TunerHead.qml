@@ -13,8 +13,8 @@ Item {
     property bool tuned: false
     property bool neck: false
     property bool motion: true
+    property real toneHz: 0
     property bool strum: true
-    property int speed: 30
     signal picked(int index)
     signal edit(int index)
     signal plucked(int index)
@@ -31,29 +31,48 @@ Item {
     }
     readonly property int rows: Math.max(leftCount, count - leftCount, 1)
     readonly property bool inlineHead: leftCount === count || leftCount === 0
-    readonly property real h: Math.min(height, width * (bridge ? 0.86 : inlineHead ? 1.08 : 0.94))
-    readonly property real w: Math.min(width, h * (bridge ? 1.45 : 1.22))
-    readonly property real diameter: Math.min(Theme.scaled(54), bridge
-                                             ? Math.min(w / Math.max(1, count) - 2, h * 0.19)
-                                             : Math.min(w * 0.14, h * 0.526 / rows))
-    readonly property real nut: bridge ? h * (preview ? 0.04 : 0.26) : h * 0.785
+    // The plate, machines, strings and note targets share the same 440-unit
+    // drawing. Extra rows lengthen the plate without stretching the hardware.
+    readonly property bool dense: !bridge && rows > 4
+    readonly property real plateHeight: Math.max(408, (rows - 1) * 42 + 197)
+    readonly property real rowStep: (plateHeight - 197) / Math.max(1, rows - 1)
+    readonly property real unit: Math.max(0, Math.min(width / 440, height / plateHeight))
+    readonly property real h: bridge ? Math.min(height, width * 0.86) : plateHeight * unit
+    readonly property real w: bridge ? Math.min(width, h * 1.45) : 440 * unit
+    readonly property real diameter: bridge ? Math.min(Theme.scaled(54), w / Math.max(1, count) - 2, h * 0.19)
+                                            : unit * (dense ? 70 : count > 6 ? 56 : 63)
+    readonly property real nut: bridge ? h * (preview ? 0.04 : 0.26) : (plateHeight - 88) * unit
+    readonly property real keyEdge: (dense ? 108 : 97) * unit
 
+    function pick(i: int) {
+        root.picked(i);
+        pegs.itemAt(i).sound();
+    }
     function position(i: int): real {
         return (i + 0.5) / Math.max(count, 1);
     }
+    function row(i: int): int {
+        return i < leftCount ? i : count - i - 1;
+    }
     function postY(i: int): real {
         if (bridge) return h * (neck ? 0.99 : 0.81);
-        const row = i < leftCount ? i : count - i - 1;
         const n = i < leftCount ? leftCount : count - leftCount;
-        return h * (0.735 - (row + 0.5) * 0.63 / Math.max(n, 1));
+        const order = row(i);
+        if (dense) return unit * (plateHeight - 133 - rowStep * (order + (rows - n) / 2));
+        if (n === 4) return unit * (274 - order * 67);
+        if (n === 3) return unit * (264 - order * 86);
+        return unit * (n === 2 ? 238 - order * 112 : 184);
     }
     function postX(i: int): real {
         if (bridge) return w * position(i);
-        const outer = inlineHead ? 0.083 - 0.16 * (0.72 - postY(i) / h) : 0.097 + postY(i) / h * 0.017;
-        return w * (0.5 + (i < leftCount ? -1 : 1) * outer);
+        const x = inlineHead ? unit * (174 + row(i) * 80 / Math.max(1, count - 1))
+                             : unit * 165 + (postY(i) * 320 / (plateHeight - 88) - 70 * unit) * 0.047;
+        return i < leftCount ? x : w - x;
     }
     function nutX(i: int): real {
-        return bridge ? postX(i) : w * (0.5 + (position(i) - 0.5) * 0.236);
+        if (bridge) return postX(i);
+        if (count === 12) return unit * (177 + 16 * Math.floor(i / 2) + (i % 2) * 6);
+        return count === 1 ? w / 2 : unit * (180 + 80 * i / (count - 1));
     }
 
     Item {
@@ -62,9 +81,77 @@ Item {
         width: root.w
         height: root.h
 
-        // Paint wood, binding and chrome once per layout or palette change.
+        // Buttons and shafts sit behind the wood. Their inner ends disappear
+        // under the binding as the sides of the plate taper towards the nut.
+        Repeater {
+            model: root.bridge ? 0 : root.count
+            Item {
+                id: machine
+                required property int index
+                readonly property bool mirrored: index >= root.leftCount
+                readonly property real reach: Math.abs(x - (mirrored ? root.w - root.keyEdge : root.keyEdge))
+                x: root.postX(index)
+                y: root.postY(index)
+
+                Rectangle {
+                    visible: !root.preview
+                    width: Math.max(0, machine.reach - 56 * root.unit)
+                    height: Math.max(1, 1.7 * root.unit)
+                    x: machine.mirrored ? 56 * root.unit : -machine.reach
+                    y: -height / 2
+                    color: machine.index === root.current ? (root.tuned ? Theme.successInk : Theme.accentInk)
+                                                         : Qt.alpha(Theme.gauge, 0.62)
+                }
+                Image {
+                    source: "../tuner/peg.svg"
+                    sourceSize.width: Math.max(1, Math.round(width))
+                    width: root.unit * 50
+                    height: root.unit * 36
+                    mirror: machine.mirrored
+                    // The matching note button selects this string from the keyboard.
+                    Accessible.ignored: true
+                    TapHandler {
+                        enabled: !root.preview
+                        cursorShape: Qt.PointingHandCursor
+                        onTapped: root.pick(machine.index)
+                    }
+                    x: (machine.mirrored ? 10 : -60) * root.unit
+                    y: -height / 2
+                }
+            }
+        }
+
+        Image {
+            visible: !root.bridge
+            source: root.bridge ? "" : root.inlineHead ? "../tuner/inline.svg" : "../tuner/classic.svg"
+            sourceSize.width: Math.max(1, Math.round(width))
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: root.unit * 184
+            height: root.h
+            mirror: root.leftCount === 0
+        }
+        Logo {
+            visible: !root.bridge
+            named: false
+            x: root.unit * (root.inlineHead ? (root.leftCount === 0 ? 148 : 263) : 200)
+            y: root.unit * (root.inlineHead ? 16 : 23)
+            height: root.unit * (root.inlineHead ? 29 : 38.4)
+            width: height * aspect
+            color: Theme.pearlSoft
+        }
+        Image {
+            visible: !root.bridge
+            source: root.bridge ? "" : "../tuner/nut.svg"
+            sourceSize.width: Math.max(1, Math.round(width))
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.nut - root.unit * 0.5
+            width: root.unit * 100
+            height: root.unit * 16
+        }
+
         Canvas {
-            id: wood
+            id: fretboard
+            visible: root.bridge
             anchors.fill: parent
             property int layoutId: root.design + (root.neck ? 10 : 0) + 20 * root.count
             property color metal: Theme.pearl
@@ -74,15 +161,13 @@ Item {
             onMetalChanged: requestPaint()
             onBodyChanged: requestPaint()
             onEdgeChanged: requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
             onPaint: {
                 const c = getContext("2d");
                 c.reset();
                 const w = width, h = height;
-                if (w < 1 || h < 1) return;
+                if (!visible || w < 1 || h < 1) return;
                 const nut = root.nut;
-                const middle = w / 2;
-                const sign = root.leftCount === 0 ? -1 : 1;
-                const half = root.bridge ? w / 2 : w * 0.117;
                 const dark = Qt.darker(body, 1.72);
                 const light = Qt.lighter(body, 1.15);
                 const grain = c.createLinearGradient(0, 0, w, 0);
@@ -106,96 +191,52 @@ Item {
                 }
                 c.lineWidth = Math.max(0.5, w / 430);
                 c.fillStyle = grain;
-                c.fillRect(middle - half, nut, 2 * half, h - nut);
-                if (root.bridge) {
-                    for (let i = 1; i <= 2; ++i) {
-                        const y = nut + (h - nut) * i * 0.32;
-                        c.fillStyle = chrome(y, h * 0.012);
-                        c.fillRect(0, y - h * 0.012, w, h * 0.024);
-                    }
-                    disc(middle, nut + (h - nut) * 0.48, h * 0.031, light, edge);
-                } else {
-                    c.save();
-                    c.translate(middle, 0);
-                    c.scale(w * sign, h);
-                    c.beginPath();
-                    c.moveTo(-0.117, 0.79);
-                    c.bezierCurveTo(-0.118, 0.70, -0.162, 0.752, -0.166, 0.64);
-                    if (root.inlineHead) {
-                        c.lineTo(-0.031, 0.101);
-                        c.bezierCurveTo(-0.007, -0.034, 0.217, -0.004, 0.147, 0.16);
-                        c.bezierCurveTo(0.075, 0.26, 0.11, 0.43, 0.124, 0.64);
-                    } else {
-                        c.lineTo(-0.185, 0.076);
-                        c.bezierCurveTo(-0.19, -0.035, -0.147, 0.069, -0.048, 0.016);
-                        c.quadraticCurveTo(0, -0.005, 0.048, 0.016);
-                        c.bezierCurveTo(0.147, 0.069, 0.19, -0.035, 0.185, 0.076);
-                        c.lineTo(0.166, 0.64);
-                    }
-                    c.bezierCurveTo(0.16, 0.75, 0.117, 0.71, 0.117, 0.79);
-                    c.closePath();
-                    c.restore();
-                    c.fillStyle = grain;
-                    c.fill();
-                    c.strokeStyle = Qt.alpha(metal, 0.65);
-                    c.stroke();
+                c.fillRect(0, nut, w, h - nut);
+                for (let i = 1; i <= 2; ++i) {
+                    const y = nut + (h - nut) * i * 0.32;
+                    c.fillStyle = chrome(y, h * 0.012);
+                    c.fillRect(0, y - h * 0.012, w, h * 0.024);
                 }
+                disc(w / 2, nut + (h - nut) * 0.48, h * 0.031, light, edge);
                 c.fillStyle = chrome(nut, h * 0.022);
-                c.fillRect(middle - half, nut - h * 0.02, half * 2, h * 0.044);
-                for (let i = 0; i < root.count; ++i) {
-                    const x = root.postX(i), y = root.postY(i);
-                    if (root.preview) {
-                        c.beginPath();
-                        c.moveTo(x, y);
-                        c.lineTo(root.nutX(i), nut);
-                        if (!root.bridge) c.lineTo(root.nutX(i), h);
-                        c.strokeStyle = metal;
-                        c.stroke();
+                c.fillRect(0, nut - h * 0.02, w, h * 0.044);
+                if (!root.neck) {
+                    for (let i = 0; i < root.count; ++i) {
+                        const x = root.postX(i), y = root.postY(i);
+                        const block = Math.min(w / root.count * 0.89, h * 0.14);
+                        c.fillStyle = chrome(y, h * 0.17);
+                        c.fillRect(x - block / 2, y - h * 0.04, block, h * 0.21);
+                        disc(x, y + h * 0.08, block * 0.24, dark, light);
                     }
-                    if (root.bridge) {
-                        if (!root.neck) {
-                            const block = Math.min(w / root.count * 0.89, h * 0.14);
-                            c.fillStyle = chrome(y, h * 0.17);
-                            c.fillRect(x - block / 2, y - h * 0.04, block, h * 0.21);
-                            disc(x, y + h * 0.08, block * 0.24, dark, light);
-                        }
-                        continue;
-                    }
-                    const side = i < root.leftCount ? -1 : 1;
-                    const r = Math.min(w * 0.034, h * 0.235 / root.rows);
-                    const pin = root.inlineHead ? x + side * w * 0.078 : middle + side * w * 0.18;
-                    c.fillStyle = chrome(y, r * 0.44);
-                    c.fillRect(x, y - r * 0.38, pin - x + side * w * 0.029, r * 0.76);
-                    c.beginPath();
-                    c.moveTo(pin + side * w * 0.018, y - r * 0.61);
-                    c.lineTo(pin + side * w * 0.054, y - r);
-                    c.bezierCurveTo(pin + side * w * 0.079, y - r, pin + side * w * 0.079, y + r, pin + side * w * 0.054, y + r);
-                    c.lineTo(pin + side * w * 0.018, y + r * 0.61);
-                    c.closePath();
-                    c.fillStyle = chrome(y - r, r * 2.5);
-                    c.fill();
-                    c.strokeStyle = Qt.alpha(metal, 0.45);
-                    c.stroke();
-                    disc(x, y, r, chrome(y, r), edge);
-                    disc(x, y, 0.77 * r, dark, metal);
-                    disc(x, y, 0.55 * r, chrome(y, 0.5 * r), edge);
-                    c.beginPath();
-                    c.moveTo(x - r * 0.45, y + r * 0.26);
-                    c.lineTo(x + r * 0.45, y - r * 0.26);
-                    c.strokeStyle = edge;
-                    c.stroke();
                 }
             }
         }
 
-        Logo {
-            visible: !root.bridge && !root.inlineHead
-            named: false
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: height * 0.38
-            height: root.h * 0.085
-            width: height * aspect
-            color: Theme.pearlSoft
+        // The small menu previews need only straight strings.
+        Repeater {
+            model: root.preview ? root.count : 0
+            Item {
+                required property int index
+                readonly property real dx: root.nutX(index) - x
+                readonly property real dy: root.nut - y
+                x: root.postX(index)
+                y: root.postY(index)
+                Rectangle {
+                    transformOrigin: Item.Left
+                    width: Math.sqrt(parent.dx * parent.dx + parent.dy * parent.dy)
+                    height: 0.8
+                    rotation: Math.atan2(parent.dy, parent.dx) * 180 / Math.PI
+                    color: Theme.pearlSoft
+                }
+                Rectangle {
+                    visible: !root.bridge
+                    x: parent.dx
+                    y: parent.dy
+                    width: 0.8
+                    height: root.h - root.nut
+                    color: Theme.pearlSoft
+                }
+            }
         }
 
         Repeater {
@@ -211,10 +252,12 @@ Item {
                 readonly property bool activeString: !root.preview && index === root.current
                 readonly property string pitch: root.tuner.stringNames[index] ?? ""
                 readonly property color tint: root.tuned ? Theme.successInk : Theme.accentInk
-                readonly property real dx: nx - px
+                readonly property real startX: px + (root.bridge ? 0 : onLeft ? 5 : -5) * root.unit
+                readonly property real dx: nx - startX
                 readonly property real dy: root.nut - py
                 readonly property real length: Math.sqrt(dx * dx + dy * dy)
-                readonly property real gauge: Math.max(0.55, (1.8 - root.position(index)) * root.h / 245)
+                readonly property real midi: pitch.length ? 69 + 12 * Math.log2(Math.max(1, root.tuner.stringHz(index)) / root.tuner.a4) : 65
+                readonly property real gauge: Math.max(0.7, (1.05 + Math.min(2.4, Math.max(0, (65 - midi) * 0.062))) * root.unit)
 
                 function sound() {
                     wire.pluck(root.tuner.stringHz(index));
@@ -223,17 +266,24 @@ Item {
 
                 TunerStrings {
                     id: wire
-                    x: (post.nx + post.px - width) / 2
+                    x: (post.nx + post.startX - width) / 2
                     y: (root.nut + post.py - height) / 2
                     rotation: Math.atan2(post.dy, post.dx) * 180 / Math.PI
                     width: post.length
-                    height: Math.max(4, root.h * (root.bridge ? 0.074 : 0.029))
-                    thickness: post.gauge + (post.activeString ? 0.8 : 0)
+                    height: root.bridge ? Math.min(root.h * 0.15, root.w * 0.94 / root.count) : Math.max(5, 10 * root.unit)
+                    thickness: post.activeString ? Math.max(1.7, 3.3 * root.unit) : post.gauge
                     ink: post.activeString ? post.tint : Theme.pearlSoft
+                    toneHz: post.activeString ? root.toneHz : 0
                     live: post.activeString
                     tuner: root.tuner
-                    motion: !root.preview && root.motion
-                    speed: root.speed
+                    motion: root.motion
+                    // Keyboard users pluck the same string with its note button.
+                    Accessible.ignored: true
+                    TapHandler {
+                        enabled: !root.bridge
+                        cursorShape: Qt.PointingHandCursor
+                        onTapped: root.pick(post.index)
+                    }
                 }
                 Rectangle {
                     visible: !root.bridge
@@ -241,32 +291,18 @@ Item {
                     y: root.nut
                     width: wire.thickness
                     height: root.h - y
+                    transformOrigin: Item.Top
+                    rotation: -Math.atan2((post.nx - root.w / 2) * 0.06, height) * 180 / Math.PI
                     color: wire.ink
                 }
-                Rectangle {
-                    visible: !root.bridge && post.activeString
-                    x: post.px - width / 2
-                    y: post.py - width / 2
-                    width: Math.min(root.w * 0.074, root.h * 0.51 / root.rows)
-                    height: width
-                    radius: width / 2
-                    color: Qt.alpha(post.tint, 0.2)
-                    border.width: 2
-                    border.color: post.tint
-                }
-
                 AbstractButton {
                     id: key
                     objectName: "tunerPeg" + post.index
                     visible: !root.preview
                     width: Math.max(1, root.diameter)
-                    height: width
-                    x: {
-                        if (root.bridge) return post.px - width / 2;
-                        const edge = root.inlineHead ? post.px + (post.onLeft ? -1 : 1) * root.w * 0.164
-                                                     : root.w * (post.onLeft ? 0.236 : 0.764);
-                        return edge - (post.onLeft ? width : 0);
-                    }
+                    height: root.dense ? Math.max(1, Math.min(58, root.rowStep - 4) * root.unit) : width
+                    x: root.bridge ? post.px - width / 2
+                                   : post.onLeft ? root.keyEdge - width : root.w - root.keyEdge
                     y: root.bridge ? root.nut * 0.55 - height / 2 : post.py - height / 2
                     hoverEnabled: true
                     focusPolicy: Qt.TabFocus
@@ -274,10 +310,7 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.delay: Theme.tipDelay
                     ToolTip.text: Accessible.name
-                    onClicked: {
-                        root.picked(post.index);
-                        post.sound();
-                    }
+                    onClicked: root.pick(post.index)
                     Keys.onMenuPressed: root.edit(post.index)
                     MouseArea {
                         anchors.fill: parent
@@ -286,33 +319,68 @@ Item {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     background: Rectangle {
-                        radius: width / 2
+                        radius: root.dense ? Theme.radiusCard : width / 2
                         color: post.activeString ? Qt.tint(Theme.surface, Qt.alpha(post.tint, 0.15))
                                                 : key.hovered ? Theme.hover : Theme.surface
                         border.color: post.activeString || key.visualFocus ? post.tint : Theme.gauge
-                        border.width: post.activeString || key.visualFocus ? 2 : 1
+                        border.pixelAligned: false
+                        border.width: post.activeString || key.visualFocus ? 2 : 0.8
                     }
                     contentItem: TunerNote {
                         name: post.pitch.replace(/-?[0-9]+$/, "")
                         octave: post.pitch.replace(/^[^0-9-]+/, "")
-                        size: key.width * (name.length > 1 || octave.length > 1 ? 0.416 : 0.481)
+                        size: Math.min(key.height * 0.58, key.width * (name.length > 1 || octave.length > 1 ? 0.44 : 0.48))
                         ink: post.activeString ? post.tint : Theme.ink
                         peg: true
                     }
                     Text {
                         visible: !root.bridge
-                        x: post.onLeft ? -width - 5 : key.width + 5
+                        x: post.onLeft ? (key.width - root.keyEdge - width) / 2
+                                       : key.width + (root.keyEdge - key.width - width) / 2
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.count - post.index
-                        font.pixelSize: Math.min(Theme.fontSmall, Math.max(8, key.width * 0.316))
+                        font.pixelSize: Math.min(Theme.fontBody, Math.max(9, root.w * 0.045))
+                        font.weight: post.activeString ? Font.DemiBold : Font.Normal
                         color: post.activeString ? post.tint : Theme.inkSoft
                     }
                 }
             }
         }
 
+        Repeater {
+            model: root.bridge ? 0 : root.count
+            Image {
+                id: cap
+                // The post extends the hit area of the focusable note button.
+                Accessible.ignored: true
+                required property int index
+                x: root.postX(index) - width / 2
+                y: root.postY(index) - height / 2
+                width: 38 * root.unit
+                height: width
+                source: "../tuner/post.svg"
+                sourceSize.width: Math.max(1, Math.round(width))
+
+                Rectangle {
+                    visible: !root.preview && cap.index === root.current
+                    anchors.centerIn: parent
+                    width: 32 * root.unit
+                    height: width
+                    radius: width / 2
+                    border.color: root.tuned ? Theme.successInk : Theme.accentInk
+                    border.width: Math.max(1, 2.8 * root.unit)
+                    color: Qt.alpha(border.color, 0.11)
+                }
+                TapHandler {
+                    enabled: !root.preview
+                    cursorShape: Qt.PointingHandCursor
+                    onTapped: root.pick(cap.index)
+                }
+            }
+        }
+
         Rectangle {
-            visible: !root.bridge
+            visible: !root.bridge && !root.preview
             y: root.nut + root.h * 0.065
             anchors.horizontalCenter: parent.horizontalCenter
             width: root.w * 0.25

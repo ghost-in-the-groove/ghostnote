@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The mixing console under the hand: a drag, a click and a double click of a
+// fader or a pan are each one edit at most, and a value typed leaves the
+// keyboard on its fader. Mouse and keys are sent to the window.
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/song.hpp>
+
+#include "effect_chain_editor.hpp"
+#include "meter_hub.hpp"
+#include "score_document.hpp"
+#include "songs_to_edit.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QJSValue>
+#include <QKeyEvent>
+#include <QList>
+#include <QMetaObject>
+#include <QMetaType>
+#include <QMouseEvent>
+#include <QPointF>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QString>
+#include <QStyleHints>
+#include <QUrl>
+#include <QVariant>
+#include <QVariantList>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <memory>
+
+// What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers modifiers, const QString& text,
+                                    bool autorepeat, ushort count);
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k,
+                                               Qt::KeyboardModifiers mods, const QString& text,
+                                               bool autorep, ushort count);
+
+namespace {
+
+using Catch::Approx;
+using ghostnote::app::EffectChainEditor;
+using ghostnote::app::MeterHub;
+using ghostnote::app::testing::SongToEdit;
+
+template <typename Done>
+bool settle(Done done, int timeoutMs = 5000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return done();
+}
+
+QQuickItem* shownItem(QQuickItem* item, const QString& name) {
+    if (item->objectName() == name) {
+        return item;
+    }
+    const QList<QQuickItem*> children = item->childItems();
+    for (QQuickItem* child : children) {
+        if (QQuickItem* found = shownItem(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+/// The console of a song, in a window of its own.
+struct Desk {
+    SongToEdit song;
+    ghostnote::app::ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    MeterHub hub;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QObject> panel;
+    std::unique_ptr<QObject> made;
+    QQuickItem* console = nullptr;
+    quint64 time = 1000; ///< of the last mouse event, in milliseconds
+
+    explicit Desk(const char* source = "new") : song(source) {
+        chain.setDocument(&score);
+        QQmlComponent stand(&engine);
+        stand.setData("import QtQuick\n"
+                      "QtObject {\n"
+                      "  property bool playing: false\n"
+                      "  property bool atBottom: false\n"
+                      "  property bool docked: false\n"
+                      "  property real height: 600\n"
+                      "  property real cursorSeconds: 0\n"
+                      "  property real cursorSpeed: 0\n"
+                      "  signal heightChosen(real chosen)\n"
+                      "  signal revealPartRequested()\n"
+                      "  signal seekRequested(real seconds)\n"
+                      "}\n",
+                      QUrl());
+        panel.reset(stand.create());
+        REQUIRE(panel != nullptr);
+
+        open();
+        REQUIRE(settle([this] {
+            const QQuickItem* fader = shownItem(console, QStringLiteral("consoleVolume0"));
+            const QQuickItem* pan = shownItem(console, QStringLiteral("consolePan0"));
+            return fader != nullptr && fader->height() > 100 && pan != nullptr && pan->width() > 20;
+        }));
+    }
+
+    /// Makes the console, again when it was there: as the lower panel does
+    /// each time its Effects tab is chosen.
+    void open() {
+        made.reset();
+        QQmlComponent component(&engine);
+        component.loadFromModule("Ghostnote.App", "EffectsConsole");
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        made.reset(component.createWithInitialProperties(
+            {{QStringLiteral("panel"), QVariant::fromValue(panel.get())},
+             {QStringLiteral("editor"), QVariant::fromValue(&chain)},
+             {QStringLiteral("meters"), QVariant::fromValue(&hub)},
+             {QStringLiteral("width"), 1000.0},
+             {QStringLiteral("height"), 600.0}}));
+        console = qobject_cast<QQuickItem*>(made.get());
+        REQUIRE(console != nullptr);
+        window.resize(1000, 600);
+        console->setParentItem(window.contentItem());
+        window.show();
+        window.requestActivate();
+        REQUIRE(settle([this] { return QGuiApplication::focusWindow() == &window; }));
+        QCoreApplication::processEvents();
+    }
+
+    [[nodiscard]] QQuickItem* item(const char* name) const {
+        QQuickItem* found = shownItem(console, QString::fromLatin1(name));
+        REQUIRE(found != nullptr);
+        return found;
+    }
+
+    [[nodiscard]] ghostnote::core::TrackMix mix() const { return score.song()->track(0).mix(); }
+
+    void mouse(QEvent::Type type, const QPointF& at) {
+        time += 10;
+        QMouseEvent event(
+            type, at, at, at, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+            type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        event.setTimestamp(time);
+        QCoreApplication::sendEvent(&window, &event);
+        QCoreApplication::processEvents();
+    }
+    // Far enough from the click before not to make a double click of the two.
+    void click(const QPointF& at) {
+        time += 2000;
+        mouse(QEvent::MouseButtonPress, at);
+        mouse(QEvent::MouseButtonRelease, at);
+    }
+    void doubleClick(const QPointF& at) {
+        click(at);
+        mouse(QEvent::MouseButtonPress, at);
+        mouse(QEvent::MouseButtonDblClick, at);
+        mouse(QEvent::MouseButtonRelease, at);
+    }
+    void key(Qt::Key code, const QString& text = {},
+             Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        // What a gesture before left to delete, as the app's event loop does.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        // The window's shortcuts first, as for a key typed.
+        if (!qt_sendShortcutOverrideEvent(&window, 0, code, modifiers, text, false, 1)) {
+            qt_handleKeyEvent(&window, QEvent::KeyPress, code, modifiers, text, false, 1);
+        }
+        qt_handleKeyEvent(&window, QEvent::KeyRelease, code, modifiers, text, false, 1);
+        QCoreApplication::processEvents();
+    }
+    /// Lets a click that could have been the first of two be kept.
+    void waitForSecondClick() const {
+        QElapsedTimer clock;
+        clock.start();
+        const int wait = QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200;
+        while (clock.elapsed() < wait) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+    }
+};
+
+QPointF within(const QQuickItem* item, double across, double down) {
+    return item->mapToScene(QPointF(item->width() * across, item->height() * down));
+}
+
+QPointF onHandle(const QQuickItem* slider) {
+    const auto* handle = slider->property("handle").value<QQuickItem*>();
+    REQUIRE(handle != nullptr);
+    return within(handle, 0.5, 0.5);
+}
+
+} // namespace
+
+TEST_CASE("console: a drag is one edit whatever key is let go under it", "[app][effects][mix]") {
+    Desk desk;
+    QQuickItem* fader = desk.item("consoleVolume0");
+    const double initial = desk.mix().volume;
+    const QPointF start = onHandle(fader);
+
+    desk.mouse(QEvent::MouseButtonPress, start);
+    desk.mouse(QEvent::MouseMove, start + QPointF(0, 30));
+    desk.key(Qt::Key_Shift);
+    CHECK(fader->property("pressed").toBool());
+    desk.mouse(QEvent::MouseMove, start + QPointF(0, 50));
+    desk.mouse(QEvent::MouseMove, start + QPointF(0, 70));
+    desk.mouse(QEvent::MouseButtonRelease, start + QPointF(0, 70));
+
+    CHECK(desk.mix().volume < initial);
+    desk.score.undo();
+    CHECK(desk.mix().volume == initial);
+    CHECK_FALSE(desk.score.canUndo());
+}
+
+TEST_CASE("console: an undo under the hand drops the drag and keeps the redo",
+          "[app][effects][mix]") {
+    Desk desk("band.gp");
+    const auto first = desk.mix();
+    const auto other = desk.score.song()->track(1).mix();
+    desk.score.setTrackMix(1, other.volume, other.pan, !other.mute, other.solo);
+    QQuickItem* fader = desk.item("consoleVolume0");
+    const QPointF start = onHandle(fader);
+
+    desk.mouse(QEvent::MouseButtonPress, start);
+    desk.mouse(QEvent::MouseMove, start + QPointF(0, 30));
+    desk.score.undo();
+    desk.mouse(QEvent::MouseMove, start + QPointF(0, 50));
+    desk.mouse(QEvent::MouseButtonRelease, start + QPointF(0, 50));
+
+    CHECK(desk.mix() == first);
+    CHECK(desk.score.song()->track(1).mix() == other);
+    CHECK(desk.score.canRedo());
+    CHECK(fader->property("value").toDouble() == Approx(first.volume));
+}
+
+TEST_CASE("console: Escape under the hand gives the fader and the pan back",
+          "[app][effects][mix]") {
+    Desk desk;
+    const auto initial = desk.mix();
+    for (const char* name : {"consoleVolume0", "consolePan0"}) {
+        CAPTURE(name);
+        QQuickItem* slider = desk.item(name);
+        const double shown = slider->property("value").toDouble();
+        const QPointF start = onHandle(slider);
+
+        desk.mouse(QEvent::MouseButtonPress, start);
+        desk.mouse(QEvent::MouseMove, start + QPointF(20, 30));
+        REQUIRE(slider->property("value").toDouble() != Approx(shown));
+        desk.key(Qt::Key_Escape);
+        CHECK(slider->property("value").toDouble() == Approx(shown));
+        desk.mouse(QEvent::MouseMove, start + QPointF(25, 50));
+        CHECK(slider->property("value").toDouble() == Approx(shown));
+        desk.mouse(QEvent::MouseButtonRelease, start + QPointF(25, 50));
+
+        CHECK(desk.mix() == initial);
+        CHECK_FALSE(desk.score.canUndo());
+        desk.time += 2000; // no double click of the two presses
+    }
+}
+
+TEST_CASE("console: an insert keeps the keyboard as its chain changes",
+          "[app][effects][keyboard]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("eq")));
+    QCoreApplication::processEvents();
+    QQuickItem* insert = desk.item("consoleInsert0_0");
+    // The switch before its name.
+    QQuickItem* power = insert->parentItem()->childItems().constFirst();
+    REQUIRE(power != insert);
+    power->forceActiveFocus(Qt::BacktabFocusReason);
+    REQUIRE(power->hasActiveFocus());
+    const auto off = [&desk](std::size_t row) {
+        return desk.score.song()->effects(ghostnote::core::ChainPlace::ofTrack(0)).at(row).bypassed;
+    };
+
+    desk.key(Qt::Key_Space, QStringLiteral(" "));
+    CHECK(off(0));
+    CHECK(power->hasActiveFocus());
+    desk.key(Qt::Key_Space, QStringLiteral(" "));
+    CHECK_FALSE(off(0));
+
+    // Another added, and this one moved behind it: the same insert, one row on.
+    REQUIRE(desk.chain.add(QStringLiteral("limiter")));
+    desk.chain.move(0, 1);
+    QCoreApplication::processEvents();
+    CHECK(power->hasActiveFocus());
+    CHECK(desk.item("consoleInsert0_1") == insert);
+    desk.key(Qt::Key_Space, QStringLiteral(" "));
+    CHECK_FALSE(off(0));
+    CHECK(off(1));
+}
+
+TEST_CASE("console: a click on a groove is one edit, a double click only the default",
+          "[app][effects][mix]") {
+    Desk desk;
+    QQuickItem* fader = desk.item("consoleVolume0");
+    QQuickItem* pan = desk.item("consolePan0");
+    const auto initial = desk.mix();
+
+    desk.doubleClick(within(fader, 0.5, 0.9));
+    desk.doubleClick(within(pan, 0.1, 0.5));
+    desk.waitForSecondClick();
+    CHECK(desk.mix() == initial);
+    CHECK_FALSE(desk.score.canUndo());
+    CHECK_FALSE(desk.score.modified());
+
+    // Heard at once, kept once no second click can come.
+    desk.click(within(fader, 0.5, 0.9));
+    CHECK_FALSE(desk.score.canUndo());
+    CHECK(settle([&] { return desk.score.canUndo(); }));
+    CHECK(desk.mix().volume < initial.volume);
+    desk.score.undo();
+    CHECK(desk.mix() == initial);
+    CHECK_FALSE(desk.score.canUndo());
+
+    // Asked for before then, undo finds the click kept.
+    desk.click(within(pan, 0.1, 0.5));
+    desk.score.undo();
+    CHECK(desk.mix() == initial);
+    CHECK(desk.score.canRedo());
+}
+
+TEST_CASE("console: a value typed leaves the keyboard on its fader", "[app][effects][mix]") {
+    Desk desk;
+    QQuickItem* fader = desk.item("consoleVolume0");
+    QQuickItem* field = desk.item("consoleDecibels0");
+    const double initial = desk.mix().volume;
+
+    REQUIRE(QMetaObject::invokeMethod(field->parentItem(), "click"));
+    REQUIRE(field->isVisible());
+    desk.key(Qt::Key_Minus, QStringLiteral("-"));
+    desk.key(Qt::Key_9, QStringLiteral("9"));
+    desk.key(Qt::Key_Return, QStringLiteral("\r"));
+    CHECK_FALSE(field->isVisible());
+    CHECK(desk.window.activeFocusItem() == fader);
+    const double typed = desk.mix().volume;
+    CHECK(typed < initial);
+    desk.key(Qt::Key_Up);
+    CHECK(desk.mix().volume > typed);
+
+    REQUIRE(QMetaObject::invokeMethod(field->parentItem(), "click"));
+    REQUIRE(field->isVisible());
+    desk.key(Qt::Key_Escape);
+    CHECK_FALSE(field->isVisible());
+    CHECK(desk.window.activeFocusItem() == fader);
+}
+
+TEST_CASE("console: an insert is dragged past the one after it", "[app][effects][mix]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("saturation")));
+    // Made, and put one under the other.
+    REQUIRE(settle([&] {
+        const QQuickItem* first = shownItem(desk.console, QStringLiteral("consoleInsert0_0"));
+        const QQuickItem* second = shownItem(desk.console, QStringLiteral("consoleInsert0_1"));
+        return first != nullptr && second != nullptr && second->width() > 20 &&
+               within(second, 0.5, 0.0).y() > within(first, 0.5, 1.0).y();
+    }));
+    const QPointF from = within(desk.item("consoleInsert0_0"), 0.5, 0.5);
+    const QPointF to = within(desk.item("consoleInsert0_1"), 0.5, 0.8);
+
+    desk.mouse(QEvent::MouseButtonPress, from);
+    for (int step = 1; step <= 6; ++step) {
+        desk.mouse(QEvent::MouseMove, from + (to - from) * (step / 6.0));
+    }
+    desk.mouse(QEvent::MouseButtonRelease, to);
+
+    const auto chain = [&] {
+        return desk.score.song()->track(0).effects();
+    };
+    CHECK(settle([&] { return chain().front().kind == ghostnote::core::EffectKind::Saturation; }));
+    CHECK(chain().size() == 2);
+}
+
+TEST_CASE("console: a channel moves past a hidden one in one step", "[app][effects][mix]") {
+    Desk desk;
+    desk.score.addTrack(QStringLiteral("electric-guitar"));
+    desk.score.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(desk.song.laidOut());
+    desk.console->setProperty("hidden", QVariantList{1});
+    desk.chain.setPinnedTrack(2);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "moveChannel", Q_ARG(int, -1)));
+    QVariant order = desk.console->property("order");
+    if (order.metaType() == QMetaType::fromType<QJSValue>()) {
+        order = order.value<QJSValue>().toVariant();
+    }
+    CHECK(order.toList() == QVariantList{2, 0, 1});
+}
+
+TEST_CASE("console: a double click on the number selects all of it", "[app][effects][mix]") {
+    Desk desk;
+    QQuickItem* field = desk.item("consoleDecibels0");
+
+    desk.doubleClick(within(field->parentItem(), 0.5, 0.5));
+    REQUIRE(field->isVisible());
+    CHECK(field->property("selectedText").toString() == field->property("text").toString());
+}
+
+TEST_CASE("Console gestures: how it was left stays with the song and its tracks",
+          "[app][effects]") {
+    Desk desk("band.gp");
+    REQUIRE(desk.score.trackNames().size() >= 4);
+    const auto list = [&desk](const char* name) {
+        QList<int> tracks;
+        // Chosen in the console, or given back by its memory.
+        QVariant kept = desk.console->property(name);
+        if (kept.metaType() == QMetaType::fromType<QJSValue>()) {
+            kept = kept.value<QJSValue>().toVariant();
+        }
+        const QVariantList each = kept.toList();
+        for (const QVariant& track : each) {
+            tracks.append(track.toInt());
+        }
+        return tracks;
+    };
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "toggleSide", Q_ARG(int, 2)));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "moveChannel", Q_ARG(int, -1)));
+    desk.console->setProperty("automating", true);
+    const QList<int> order = list("order");
+    REQUIRE(order.first(3) == QList<int>{0, 2, 1});
+    REQUIRE(list("sideTracks") == QList<int>{2});
+
+    desk.open();
+    CHECK(desk.console->property("automating").toBool());
+    CHECK(list("sideTracks") == QList<int>{2});
+    REQUIRE(list("order") == order);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "toggleSide", Q_ARG(int, 1)));
+    CHECK(list("sideTracks") == QList<int>{2, 1});
+
+    // An effect asked for from elsewhere opens, though the chain showed before.
+    REQUIRE(desk.chain.add(QStringLiteral("eq")));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.chain.setProperty("openId", desk.chain.property("currentId"));
+    desk.open();
+    CHECK(desk.console->property("mode").toInt() != 1);
+    CHECK(desk.chain.property("open").toInt() >= 0);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.open();
+    CHECK(desk.console->property("mode").toInt() == 1);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 0)));
+    desk.score.undo();
+
+    // The racks are the tracks', wherever the tracks are.
+    desk.score.removeTrack(0);
+    REQUIRE(settle([&] { return desk.score.trackNames().size() == order.size() - 1; }));
+    CHECK(list("sideTracks") == QList<int>{1, 0});
+    CHECK(list("order") == QList<int>{1, 0, 2});
+    desk.score.undo();
+    REQUIRE(settle([&] { return desk.score.trackNames().size() == order.size(); }));
+    CHECK(list("sideTracks") == QList<int>{2, 1});
+    CHECK(list("order") == order);
+
+    // Another song has its own.
+    ghostnote::app::testing::SongToEdit other("band.gp");
+    desk.chain.setDocument(&other.score);
+    CHECK(list("sideTracks").isEmpty());
+    CHECK_FALSE(desk.console->property("automating").toBool());
+    desk.chain.setDocument(&desk.score);
+    CHECK(list("sideTracks") == QList<int>{2, 1});
+    CHECK(desk.console->property("automating").toBool());
+}

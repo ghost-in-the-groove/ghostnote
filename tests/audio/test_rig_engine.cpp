@@ -636,8 +636,8 @@ TEST_CASE("Rig engine: a track with a rig plays its sound without the bank's dri
     REQUIRE(loaded.has_value());
     const std::shared_ptr<const ghostnote::audio::SfzBank> bank = *std::move(loaded);
     const Instrument distortion{.kind = InstrumentKind::Fretted, .midiProgram = 30};
-    CHECK(bank->soundName(distortion) == "test + distortion");
-    CHECK(bank->undrivenSoundName(distortion) == "test");
+    CHECK(bank->choose(distortion).title() == "test + distortion");
+    CHECK(bank->choose(distortion).title(false) == "test");
 
     Song driven = duo(30);
     Song rigged = driven;

@@ -10,6 +10,7 @@ Popup {
     id: root
 
     required property TunerController tuner
+    property string instrumentIcon
     property int dial: 0
     property var headByCount: ({})
     property int head: Math.max(0, Math.min(5, headByCount[count] ?? 0))
@@ -174,10 +175,11 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Icon {
-                path: root.meterPage ? Icons.tuner : root.headPage ? Icons.instrument("electric-guitar") : Icons.gear
+                solid: root.headPage
+                path: root.meterPage ? Icons.tuner : root.headPage ? root.instrumentIcon : Icons.gear
                 color: Theme.accentInk
             }
-            Label {
+            PlainLabel {
                 Layout.fillWidth: true
                 text: root.labels[root.page]
                 color: Theme.ink
@@ -215,7 +217,7 @@ Popup {
                 Link {
                     visible: root.general && root.count > 0
                     text: root.labels[TunerSettings.Instrument]
-                    iconPath: Icons.instrument("electric-guitar")
+                    iconPath: root.instrumentIcon
                     onClicked: root.page = TunerSettings.Instrument
                 }
                 GridLayout {
@@ -286,7 +288,7 @@ Popup {
                 RowLayout {
                     visible: root.meterPage
                     Layout.fillWidth: true
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: qsTr("Reference A4")
                         color: Theme.inkSoft
@@ -299,7 +301,6 @@ Popup {
                         value: root.draftA4
                         Accessible.name: qsTr("Reference A4")
                         textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                        valueFromText: (text, locale) => parseInt(text)
                         onValueModified: root.draftA4 = value
                     }
                 }

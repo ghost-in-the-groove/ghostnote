@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/core/voice_gap_fill.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
 #include <string>
 #include <utility>
@@ -83,7 +84,8 @@ VoiceGapFillPreview previewVoiceGapFill(const Song& song, std::size_t track, std
 
     preview.status = VoiceGapFillStatus::CanFill;
     preview.rests = *needed;
-    preview.willAppendMeasure = (appendNextMeasureOnFinal && preview.isFinalMeasure);
+    preview.willAppendMeasure =
+        appendNextMeasureOnFinal && preview.isFinalMeasure && hasRoomForMeasures(song, 1);
     preview.summary = "Fill voice " + std::to_string(voice + 1) + " gap (" +
                       preview.gap.toString() + ") with rests [" + formatRestList(preview.rests) +
                       "]";

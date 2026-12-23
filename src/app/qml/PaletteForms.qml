@@ -12,6 +12,9 @@ Column {
     required property PanelSymbolState symbol
     /// Few forms fit side by side.
     property bool narrow: false
+    /// Whether one of its drawings is under the hand.
+    readonly property bool held: ((spreading.item as SpreadEditor)?.held ?? false)
+                                 || ((curving.item as CurveEditor)?.held ?? false)
 
     // The curve drawn by hand is not chosen here: it is what the editor makes.
     // A strum and an arpeggio are chosen together, from the low notes up in the
@@ -229,6 +232,8 @@ Column {
         color: Theme.line
     }
     Loader {
+        id: spreading
+
         width: parent.width
         active: root.symbol.spreads
         visible: active
@@ -238,6 +243,8 @@ Column {
         }
     }
     Loader {
+        id: curving
+
         width: parent.width
         active: root.symbol.curve
         visible: active

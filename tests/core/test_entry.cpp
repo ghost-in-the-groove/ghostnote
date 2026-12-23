@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -522,6 +523,30 @@ TEST_CASE("Entry: delete removes the string's note, then the rest", "[core][entr
     CHECK(deleteAtCaret(doc.song(), at(0, 1, 5)).command == nullptr);
 }
 
+TEST_CASE("Entry: the last note deleted takes its marks, and those of the place stay",
+          "[core][entry]") {
+    Song song = guitarSong();
+    const Staff& staff = song.track(0).staff(0);
+    Beat marked{.duration = kQuarter, .notes = {staff.frettedNote(3, 5), staff.frettedNote(5, 2)}};
+    marked.graces = {
+        Grace{.duration = Duration(NoteValue::Eighth), .notes = {staff.frettedNote(3, 3)}}};
+    marked.effects.strum = Strum::Down;
+    marked.effects.tremoloPicking = NoteValue::Sixteenth;
+    marked.effects.breath = Breath::Comma;
+    marked.effects.fermata = Fermata::Normal;
+    marked.text = SharedOptional<std::string>(std::string("solo"));
+    song.track(0).staff(0).measure(0).voices[0].beats[0] = marked;
+    Document doc(std::move(song));
+
+    // One note of the chord goes, and the beat keeps what it has.
+    run(doc, deleteAtCaret(doc.song(), at(0, 0, 5)));
+    CHECK(firstVoice(doc.song(), 0).beats[0].effects == marked.effects);
+    CHECK(firstVoice(doc.song(), 0).beats[0].graces == marked.graces);
+    run(doc, deleteAtCaret(doc.song(), at(0, 0, 3)));
+    CHECK(firstVoice(doc.song(), 0).beats[0] ==
+          Beat{.duration = kQuarter, .effects = {.fermata = Fermata::Normal}, .text = marked.text});
+}
+
 TEST_CASE("Entry: a whole beat goes, and a rest is inserted before the caret", "[core][entry]") {
     Document doc(guitarSong());
     Entry removed = deleteBeat(doc.song(), at(0, 0, 2));
@@ -806,6 +831,20 @@ TEST_CASE("Entry: a pitch moves by semitones, a fretted note along its string", 
     CHECK(shiftPitch(guitar.song(), at(1, 0, 1), -4).refused == Refusal::OffTheNeck);
 }
 
+TEST_CASE("Entry: a drum has no pitch to move", "[core][entry]") {
+    Song song = guitarSong();
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("drum-kit")));
+    Document doc(std::move(song));
+    const Caret drums{.track = 1, .string = 2};
+    run(doc, toggleDrum(doc.song(), drums, kQuarter));
+    for (const int semitones : {1, -1, 12}) {
+        const Entry moved = shiftPitch(doc.song(), drums, semitones);
+        CHECK(moved.command == nullptr);
+        CHECK_FALSE(moved.refused);
+        CHECK(moved.caret == drums);
+    }
+}
+
 TEST_CASE("Entry: delete on a staff without strings leaves a rest", "[core][entry]") {
     Document doc(fluteSong());
     run(doc, enterPitch(doc.song(), at(0, 0), Step::C, kHalf));
@@ -837,6 +876,16 @@ TEST_CASE("Entry: swapVoices, moveVoice and clearVoice edit one measure and undo
     doc.undo();
     CHECK(doc.song().track(0).staff(0).measure(0).voices[0] == origV1);
     CHECK(doc.song().track(0).staff(0).measure(0).voices[1] == origV2);
+
+    // A voice with notes of its own is not written over.
+    CHECK(moveVoice(doc.song(), at(0, 0), 0, 1).refused == Refusal::VoiceTaken);
+    // Nor is one whose rests hold a chord name, as a chord sheet's do.
+    Song named = doc.song();
+    named.track(0).staff(0).measure(0).voices[3].beats = {
+        Beat{.duration = kHalf, .text = SharedOptional<std::string>(std::string("N.C."))}};
+    CHECK(moveVoice(named, at(0, 0), 0, 3).refused == Refusal::VoiceTaken);
+    named.track(0).staff(0).measure(0).voices[3].beats = {Beat{.duration = kHalf}};
+    CHECK(moveVoice(named, at(0, 0), 0, 3).command != nullptr);
 
     // Move voice 2 -> voice 3 follows caret when caret is on voice 2.
     CHECK(moveVoice(doc.song(), at(0, 0), 2, 0).command == nullptr);

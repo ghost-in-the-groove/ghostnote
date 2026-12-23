@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <QRect>
+#include <QSize>
 #include <QStringList>
 #include <catch2/catch_test_macros.hpp>
 #include <panel_layout.hpp>
@@ -336,4 +337,76 @@ TEST_CASE("Panel layout: a legacy inspector keeps its place and gains one neighb
     restored.setState(layout.state());
     CHECK(restored.state() == layout.state());
     CHECK(restored.detachedPanels() == list({"track"}));
+}
+
+TEST_CASE("Panel layout: a side is as wide as the panel it shows, or showed last",
+          "[app][panels]") {
+    PanelLayout layout;
+    layout.setViewWidth(1280);
+    layout.setHasSong(true);
+    CHECK(layout.left()->heldPanel() == QStringLiteral("note-effects"));
+    CHECK(layout.left()->width() == 332);
+    CHECK(layout.right()->heldPanel().isEmpty());
+    CHECK(layout.right()->width() == 0);
+
+    layout.show(QStringLiteral("song"));
+    CHECK(layout.right()->visiblePanel() == QStringLiteral("song"));
+    CHECK(layout.right()->width() == 320);
+    layout.song()->setWidth(400);
+    CHECK(layout.right()->width() == 400);
+    layout.song()->setWidth(200); // under the song panel's least
+    CHECK(layout.right()->width() == 280);
+
+    layout.hide(QStringLiteral("song"));
+    CHECK(layout.right()->visiblePanel().isEmpty());
+    CHECK(layout.right()->heldPanel() == QStringLiteral("song"));
+    CHECK(layout.right()->width() == 280);
+}
+
+TEST_CASE("Panel layout: only the tuner shows without a song", "[app][panels]") {
+    PanelLayout layout;
+    layout.setViewWidth(1280);
+    CHECK(layout.left()->visiblePanel().isEmpty());
+    layout.show(QStringLiteral("song"));
+    CHECK(layout.right()->visiblePanel().isEmpty());
+    layout.show(QStringLiteral("tuner"));
+    CHECK(layout.right()->visiblePanel() == QStringLiteral("tuner"));
+    // It follows the window's width: 320 up to 1280, 440 from 1600.
+    CHECK(layout.right()->width() == 320);
+    layout.setViewWidth(1440);
+    CHECK(layout.right()->width() == 380);
+    layout.setViewWidth(1900);
+    CHECK(layout.right()->width() == 440);
+}
+
+TEST_CASE("Panel layout: a narrow window squeezes both sides alike", "[app][panels]") {
+    PanelLayout layout;
+    layout.setHasSong(true);
+    layout.noteEffects()->setNarrowestOpen(236);
+    layout.song()->setWidth(600);
+    layout.noteEffects()->setWidth(524);
+    layout.show(QStringLiteral("song"));
+    layout.setViewWidth(1600);
+    CHECK(layout.sideBudget() == 1200);
+    CHECK(layout.left()->width() == 524);
+    CHECK(layout.right()->width() == 600);
+
+    // 800 to share: what each asks over its least, in proportion.
+    layout.setViewWidth(1200);
+    CHECK(layout.left()->width() == 48 + (476 * 472 / 796));
+    CHECK(layout.right()->width() == 280 + (320 * 472 / 796));
+    CHECK(layout.noteEffects()->width() == 524); // the chosen widths are kept
+
+    // Squeezed below their first stop, the note effects close to their strip.
+    layout.setViewWidth(900);
+    CHECK(layout.left()->width() == 48);
+}
+
+TEST_CASE("Panel layout: each window's first size", "[app][panels]") {
+    PanelLayout layout;
+    CHECK(layout.firstSize(QStringLiteral("piano-roll")) == QSize(760, 400));
+    CHECK(layout.firstSize(QStringLiteral("song")) == QSize(340, 680));
+    CHECK(layout.firstSize(QStringLiteral("tuner")) == QSize(440, 600));
+    layout.noteEffects()->setOwnWidth(400);
+    CHECK(layout.firstSize(QStringLiteral("note-effects")) == QSize(420, 640));
 }

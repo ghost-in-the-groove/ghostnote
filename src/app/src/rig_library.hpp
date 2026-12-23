@@ -7,6 +7,7 @@
 
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/rig_library.hpp>
+#include <ghostnote/io/rig_library_io.hpp>
 
 #include "job_lane.hpp"
 #include <QObject>
@@ -30,6 +31,7 @@ struct RigLibraryListed {
     bool rebuilt = false;
     /// What was wrong with the index, or why the folder could not be listed.
     std::string problem;
+    io::RigLibraryProblem problemKind = io::RigLibraryProblem::Other;
     /// The folder could not be listed at all: `index` is the one asked from.
     bool failed = false;
 };
@@ -76,6 +78,9 @@ public:
     [[nodiscard]] bool loading() const noexcept { return lane_.busy(); }
     [[nodiscard]] QString problem() const { return problem_; }
     [[nodiscard]] QString lastError() const { return lastError_; }
+    /// The kinds of problem() and lastError(), for the window's words.
+    [[nodiscard]] io::RigLibraryProblem problemKind() const { return problemKind_; }
+    [[nodiscard]] io::RigLibraryProblem lastErrorKind() const { return lastErrorKind_; }
     [[nodiscard]] int lastOpened() const noexcept { return static_cast<int>(opened_); }
 
     /// Lists the folder on a worker; entries() changes when it ends.
@@ -116,8 +121,8 @@ private:
     /// the files: the entries are there at once and the listing corrects them.
     void showSavedIndex();
     void rebuildEntries();
-    void fail(const QString& why);
-    bool afterEdit(const std::expected<void, std::string>& done);
+    void fail(const QString& why, io::RigLibraryProblem kind = io::RigLibraryProblem::Other);
+    bool afterEdit(const std::expected<void, io::RigLibraryError>& done);
     [[nodiscard]] std::filesystem::path folderPath() const;
 
     QString folder_;
@@ -126,6 +131,8 @@ private:
     std::size_t opened_ = 0;
     QString problem_;
     QString lastError_;
+    io::RigLibraryProblem problemKind_ = io::RigLibraryProblem::Other;
+    io::RigLibraryProblem lastErrorKind_ = io::RigLibraryProblem::Other;
     // Edits made since the listing in flight was asked for.
     std::uint64_t edits_ = 0;
     // The index has been listed once: later listings start from it.

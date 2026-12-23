@@ -83,7 +83,8 @@ TEST_CASE("Open: a native file from a newer Ghostnote says what saving here lose
     REQUIRE(opened.has_value());
     CHECK(opened->song == imported->song);
     REQUIRE(opened->warnings.size() == 1);
-    CHECK(opened->warnings[0].starts_with("saved by Ghostnote 99.0.0, newer than this one"));
+    CHECK(toString(opened->warnings[0])
+              .starts_with("saved by Ghostnote 99.0.0, newer than this one"));
     std::filesystem::remove(newer);
 }
 

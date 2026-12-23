@@ -35,7 +35,9 @@ resolution"):
   that start with it need:
   - nothing when every note of one is a third or more from every note of the
     other, or their unisons share their notehead (the same glyph and dots, not
-    moved aside inside their chord, neither a ghost note);
+    moved aside inside their chord, neither a ghost note; the same letter with
+    another alteration, F and F sharp, is no unison: both are written, each
+    with its accidental, in the order of the noteheads);
   - a second apart, with stems on both and no dots on the upper chord: until
     its stem stands on the upper chord's stem;
   - otherwise (a unison of different noteheads or dots, a unison and a second
@@ -67,7 +69,11 @@ resolution"):
   the lower one right of the dot, wider than engravers who let the dot touch
   it; an upper voice with a note a step under the lower voice's (voices
   crossed) is treated as a second.
-- Grace notes of the chord that moves move with it and may stand over the
-  upper chord's noteheads; not handled yet.
-- Three or four voices are handled pairwise, upper against lower; two voices
-  with stems in the same direction are not moved.
+- Fingerings and grace notes of the chord that moves go left of the upper
+  chord with its accidentals (amended 2026-12-23).
+- Three or four voices (amended 2026-12-23): the first chord with its stem up
+  and the first with its stem down are placed as above. Each of the others then
+  moves right of whichever chord already placed its noteheads, parentheses or
+  dots would be drawn over, a little further than a second within a chord, so
+  that two stems the same way are not read as one chord. The accidentals of
+  such a column are all in one stack, left of every chord.

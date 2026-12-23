@@ -48,10 +48,6 @@ AppDialog {
             Keys.onSpacePressed: root.chosen(row.index)
             Keys.onReturnPressed: root.chosen(row.index)
             Keys.onEnterPressed: root.chosen(row.index)
-            onActiveFocusChanged: {
-                if (activeFocus)
-                    ListView.view.positionViewAtIndex(index, ListView.Contain);
-            }
             Accessible.role: root.choosable ? Accessible.Button : Accessible.StaticText
             Accessible.name: root.choosable ? qsTr("Go to %1").arg(modelData) : modelData
 

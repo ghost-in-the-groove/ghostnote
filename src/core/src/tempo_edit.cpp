@@ -20,28 +20,58 @@ namespace {
     return unit.value() >= NoteValue::Whole && unit.value() <= NoteValue::SixtyFourth;
 }
 
-[[nodiscard]] TempoEditStatus validateSpec(const Song& song, const TempoPointSpec& spec) {
-    if (song.measureCount() == 0 || spec.at.measure >= song.measureCount()) {
+[[nodiscard]] TempoEditStatus validatePosition(const Song& song, const TempoPointKey& at) {
+    // The song's own tempo is there before it has any measure (ADR-0042).
+    if (song.measureCount() == 0 && at.measure == 0) {
+        return at.offset.isZero() ? TempoEditStatus::Ok : TempoEditStatus::InvalidOffset;
+    }
+    if (at.measure >= song.measureCount()) {
         return TempoEditStatus::InvalidMeasure;
     }
-    const Fraction measureLength =
-        song.measureHeader(spec.at.measure).timeSignature.measureLength();
-    if (spec.at.offset < Fraction{} || spec.at.offset >= measureLength) {
+    const Fraction measureLength = song.measureHeader(at.measure).timeSignature.measureLength();
+    if (at.offset < Fraction{} || at.offset >= measureLength) {
         return TempoEditStatus::InvalidOffset;
     }
-    if (!std::isfinite(spec.bpm) || !Tempo::inRange(spec.bpm)) {
+    return TempoEditStatus::Ok;
+}
+
+// Only what the caller gives is checked: what a point keeps is the song's.
+[[nodiscard]] TempoEditStatus validateValues(const Song& song, const TempoPointSpec& spec) {
+    if (spec.bpm && (!std::isfinite(*spec.bpm) || !Tempo::inRange(*spec.bpm))) {
         return TempoEditStatus::InvalidBpm;
     }
-    if (!isValidBeatUnit(spec.beatUnit)) {
+    if (spec.beatUnit && !isValidBeatUnit(*spec.beatUnit)) {
         return TempoEditStatus::InvalidBeatUnit;
     }
+    // A ramp is written on a measure (ADR-0082).
+    if (spec.gradual.value_or(false) && song.measureCount() == 0) {
+        return TempoEditStatus::InvalidMeasure;
+    }
     return TempoEditStatus::Ok;
+}
+
+struct PointValue {
+    Tempo tempo{};
+    bool gradual = false;
+
+    friend bool operator==(const PointValue&, const PointValue&) = default;
+};
+
+[[nodiscard]] PointValue merged(const PointValue& base, const TempoPointSpec& spec) {
+    return PointValue{
+        .tempo = Tempo(spec.bpm.value_or(base.tempo.bpm()),
+                       spec.beatUnit.value_or(base.tempo.beatUnit())),
+        .gradual = spec.gradual.value_or(base.gradual),
+    };
 }
 
 void appendStartTempoSteps(const Song& song, const Tempo& tempo, bool gradual,
                            std::vector<std::unique_ptr<Command>>& steps) {
     if (song.startTempo() != tempo) {
         steps.push_back(std::make_unique<SetStartTempo>(tempo));
+    }
+    if (song.measureCount() == 0) {
+        return;
     }
     MeasureHeader firstHeader = song.measureHeader(0);
     const auto hasZeroOffset = [](const TempoChange& change) {
@@ -114,7 +144,10 @@ std::optional<Duration> tempoBeatUnitFromDenominator(int denominator, bool dotte
 }
 
 std::optional<TempoPointSummary> findTempoPoint(const Song& song, const TempoPointKey& at) {
-    if (song.measureCount() == 0 || at.measure >= song.measureCount()) {
+    if (song.measureCount() == 0 && isInitialTempoPoint(at)) {
+        return TempoPointSummary{.at = at, .tempo = song.startTempo(), .initial = true};
+    }
+    if (at.measure >= song.measureCount()) {
         return std::nullopt;
     }
     const auto& changes = song.measureHeader(at.measure).tempoChanges;
@@ -151,35 +184,44 @@ std::optional<TempoPointSummary> findTempoPoint(const Song& song, const TempoPoi
 
 TempoEditResult planAddTempoPoint(const Song& song, const TempoPointSpec& spec,
                                   bool replaceExisting) {
-    const TempoEditStatus validity = validateSpec(song, spec);
+    TempoEditStatus validity = validatePosition(song, spec.at);
+    if (validity == TempoEditStatus::Ok) {
+        validity = validateValues(song, spec);
+    }
     if (validity != TempoEditStatus::Ok) {
         return TempoEditResult{.status = validity};
     }
-    if (!replaceExisting) {
-        if (const std::optional<TempoPointSummary> existing = findTempoPoint(song, spec.at)) {
-            return TempoEditResult{
-                .status = TempoEditStatus::PositionOccupied,
-                .existingAtTarget = existing,
-            };
-        }
+    const std::optional<TempoPointSummary> existing = findTempoPoint(song, spec.at);
+    if (existing && !replaceExisting) {
+        return TempoEditResult{
+            .status = TempoEditStatus::PositionOccupied,
+            .existingAtTarget = existing,
+        };
     }
-    const Tempo tempo(spec.bpm, spec.beatUnit);
+    if (!existing && !spec.bpm && !spec.beatUnit && !spec.gradual.value_or(false)) {
+        return TempoEditResult{.status = TempoEditStatus::NoChange};
+    }
+    const PointValue before =
+        existing ? PointValue{.tempo = existing->tempo, .gradual = existing->gradual}
+                 : PointValue{.tempo = song.tempoAt(spec.at.measure, spec.at.offset)};
+    const PointValue after = merged(before, spec);
+    if (existing && after == before) {
+        return TempoEditResult{.status = TempoEditStatus::NoChange};
+    }
     std::vector<std::unique_ptr<Command>> steps;
     if (isInitialTempoPoint(spec.at)) {
-        appendStartTempoSteps(song, tempo, spec.gradual, steps);
+        appendStartTempoSteps(song, after.tempo, after.gradual, steps);
         return finishSteps(std::move(steps));
     }
     MeasureHeader header = song.measureHeader(spec.at.measure);
-    setHeaderTempoAt(header, spec.at.offset, tempo, spec.gradual);
-    if (header != song.measureHeader(spec.at.measure)) {
-        steps.push_back(std::make_unique<SetMeasureHeader>(spec.at.measure, std::move(header)));
-    }
+    setHeaderTempoAt(header, spec.at.offset, after.tempo, after.gradual);
+    steps.push_back(std::make_unique<SetMeasureHeader>(spec.at.measure, std::move(header)));
     return finishSteps(std::move(steps));
 }
 
 TempoEditResult planEditTempoPoint(const Song& song, const TempoPointKey& original,
                                    const TempoPointSpec& updated, bool replaceExisting) {
-    if (song.measureCount() == 0 || original.measure >= song.measureCount()) {
+    if (original.measure >= song.measureCount() && !isInitialTempoPoint(original)) {
         return TempoEditResult{.status = TempoEditStatus::InvalidMeasure};
     }
     const std::optional<TempoPointSummary> source = findTempoPoint(song, original);
@@ -189,7 +231,10 @@ TempoEditResult planEditTempoPoint(const Song& song, const TempoPointKey& origin
     if (isInitialTempoPoint(original) && !isInitialTempoPoint(updated.at)) {
         return TempoEditResult{.status = TempoEditStatus::CannotMoveInitial};
     }
-    const TempoEditStatus validity = validateSpec(song, updated);
+    TempoEditStatus validity = validatePosition(song, updated.at);
+    if (validity == TempoEditStatus::Ok) {
+        validity = validateValues(song, updated);
+    }
     if (validity != TempoEditStatus::Ok) {
         return TempoEditResult{.status = validity};
     }
@@ -201,18 +246,22 @@ TempoEditResult planEditTempoPoint(const Song& song, const TempoPointKey& origin
             };
         }
     }
-    const Tempo tempo(updated.bpm, updated.beatUnit);
+    const PointValue before{.tempo = source->tempo, .gradual = source->gradual};
+    const auto [tempo, gradual] = merged(before, updated);
+    if (updated.at == original && PointValue{.tempo = tempo, .gradual = gradual} == before) {
+        return TempoEditResult{.status = TempoEditStatus::NoChange};
+    }
     std::vector<std::unique_ptr<Command>> steps;
 
     if (isInitialTempoPoint(original)) {
-        appendStartTempoSteps(song, tempo, updated.gradual, steps);
+        appendStartTempoSteps(song, tempo, gradual, steps);
         return finishSteps(std::move(steps));
     }
 
     if (original.measure == updated.at.measure) {
         MeasureHeader header = song.measureHeader(original.measure);
         removeHeaderTempoAt(header, original.offset);
-        setHeaderTempoAt(header, updated.at.offset, tempo, updated.gradual);
+        setHeaderTempoAt(header, updated.at.offset, tempo, gradual);
         if (header != song.measureHeader(original.measure)) {
             steps.push_back(
                 std::make_unique<SetMeasureHeader>(original.measure, std::move(header)));
@@ -228,10 +277,10 @@ TempoEditResult planEditTempoPoint(const Song& song, const TempoPointKey& origin
     }
 
     if (isInitialTempoPoint(updated.at)) {
-        appendStartTempoSteps(song, tempo, updated.gradual, steps);
+        appendStartTempoSteps(song, tempo, gradual, steps);
     } else {
         MeasureHeader targetHeader = song.measureHeader(updated.at.measure);
-        setHeaderTempoAt(targetHeader, updated.at.offset, tempo, updated.gradual);
+        setHeaderTempoAt(targetHeader, updated.at.offset, tempo, gradual);
         if (targetHeader != song.measureHeader(updated.at.measure)) {
             steps.push_back(
                 std::make_unique<SetMeasureHeader>(updated.at.measure, std::move(targetHeader)));
@@ -241,20 +290,20 @@ TempoEditResult planEditTempoPoint(const Song& song, const TempoPointKey& origin
 }
 
 TempoEditResult planRemoveTempoPoint(const Song& song, const TempoPointKey& at) {
-    if (isInitialTempoPoint(at)) {
-        return TempoEditResult{.status = TempoEditStatus::CannotRemoveInitial};
+    const TempoEditStatus validity = validatePosition(song, at);
+    if (validity != TempoEditStatus::Ok) {
+        return TempoEditResult{.status = validity};
     }
-    if (song.measureCount() == 0 || at.measure >= song.measureCount()) {
-        return TempoEditResult{.status = TempoEditStatus::InvalidMeasure};
-    }
-    if (!findTempoPoint(song, at)) {
+    const std::optional<TempoPointSummary> point = findTempoPoint(song, at);
+    if (!point) {
         return TempoEditResult{.status = TempoEditStatus::PointNotFound};
+    }
+    // The first measure always has a tempo (ADR-0042).
+    if (isInitialTempoPoint(at) && point->tempo == song.startTempo()) {
+        return TempoEditResult{.status = TempoEditStatus::CannotRemoveInitial};
     }
     MeasureHeader header = song.measureHeader(at.measure);
     removeHeaderTempoAt(header, at.offset);
-    if (header == song.measureHeader(at.measure)) {
-        return TempoEditResult{.status = TempoEditStatus::NoChange};
-    }
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetMeasureHeader>(at.measure, std::move(header)));
     return finishSteps(std::move(steps));

@@ -90,8 +90,8 @@ QSGNode* DelayRepeatsItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*
         root->appendChildNode(newGeometryNode(QSGGeometry::DrawLines));
         root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangles));
         root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangles));
-        root->appendChildNode(newGeometryNode(QSGGeometry::DrawLines, 2.0f));
-        root->appendChildNode(newGeometryNode(QSGGeometry::DrawLines, 2.0f));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangles));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangles));
         dirty_ = true;
     }
     if (!dirty_) {

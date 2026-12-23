@@ -50,6 +50,7 @@ struct PresetSaveOptions {
     std::string folder;
     std::string replace;
     std::string out;
+    bool force = false; // with --out
 };
 
 // One preset as the list shows it.
@@ -283,6 +284,10 @@ int runPresetSave(bool json, const PresetSaveOptions& options) {
     }
     std::string written;
     if (!options.out.empty()) {
+        if (const auto refused = refusedOutput(files::pathFromUtf8(options.out), options.force,
+                                               files::pathFromUtf8(options.file))) {
+            return fail(*refused);
+        }
         try {
             io::savePresetFile(preset, files::pathFromUtf8(options.out));
         } catch (const std::exception& error) {
@@ -343,6 +348,7 @@ void addPresetCommands(CLI::App& app, Context& context) {
     saveCommand->add_option("--replace", save->replace,
                             "With --folder: write over this file of the folder");
     saveCommand->add_option("--out", save->out, "Save it as this file (.ghostpreset)");
+    saveCommand->add_flag("--force", save->force, "With --out: replace the file if it exists");
     saveCommand->callback(
         [&context, save] { context.exitCode = runPresetSave(context.json, *save); });
 }

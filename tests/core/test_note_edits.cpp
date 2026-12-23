@@ -6,6 +6,8 @@
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
@@ -94,9 +96,9 @@ TEST_CASE("Note edits: a velocity reaches every note of each chain named, as one
     const Song before = doc.song();
     const NoteVelocity loud{.mode = VelocityMode::Value, .value = 110};
     // A tied note of each chain: the edit goes back to the note struck.
-    const std::array notes{TiePlace{.measure = 0, .beat = 1, .note = 0},
-                           TiePlace{.measure = 1, .beat = 0, .note = 0}};
-    Entry entry = editChains(doc.song(), NoteVoice{}, notes, loud, Caret{});
+    const std::array notes{std::pair{RollNoteRef{.measure = 0, .beat = 1}, loud},
+                           std::pair{RollNoteRef{.measure = 1, .beat = 0}, loud}};
+    Entry entry = setRollNoteVelocities(doc.song(), notes);
     REQUIRE(entry.command != nullptr);
     CHECK(entry.command->name() == "Change note velocity");
     run(doc, std::move(entry));
@@ -117,8 +119,8 @@ TEST_CASE("Note edits: a played timing goes to the note struck, the notes tied o
     beatsOf(song, 1)[0].notes[0].effects.timing = NoteTiming{.startOffset = 12};
     Document doc(std::move(song));
     const NoteTiming late{.startOffset = 30, .playedLength = 400};
-    const std::array notes{TiePlace{.measure = 1, .beat = 0, .note = 0}};
-    Entry entry = editChains(doc.song(), NoteVoice{}, notes, late, Caret{});
+    const std::array notes{std::pair{RollNoteRef{.measure = 1, .beat = 0}, late}};
+    Entry entry = setRollNoteTimings(doc.song(), notes);
     REQUIRE(entry.command != nullptr);
     CHECK(entry.command->name() == "Change note timing");
     run(doc, std::move(entry));
@@ -129,28 +131,29 @@ TEST_CASE("Note edits: a played timing goes to the note struck, the notes tied o
     CHECK(noteOf(doc.song(), 0, 0, 0).effects.timing == NoteTiming{});
 }
 
-TEST_CASE("Note edits: a chain named twice is edited once, and nothing to change is no step",
+TEST_CASE("Note edits: a chain named twice takes the last value, and nothing to change is no step",
           "[core][note-edits]") {
     Document doc(tiedPiano());
     const NoteTiming early{.startOffset = -20};
     // The tied note first, then its head: one chain, one measure, one command.
-    const std::array both{TiePlace{.measure = 0, .beat = 1, .note = 0},
-                          TiePlace{.measure = 0, .beat = 0, .note = 0}};
-    const Caret caret{.measure = 0, .beat = 1, .string = 1};
-    Entry entry = editChains(doc.song(), NoteVoice{}, both, early, caret);
+    // A note that is not there is passed over.
+    const std::array both{
+        std::pair{RollNoteRef{.measure = 0, .beat = 1}, NoteTiming{.startOffset = 9}},
+        std::pair{RollNoteRef{.measure = 0, .beat = 7}, early},
+        std::pair{RollNoteRef{.measure = 0, .beat = 0}, early}};
+    Entry entry = setRollNoteTimings(doc.song(), both);
     REQUIRE(entry.command != nullptr);
     CHECK(dynamic_cast<const ReplaceMeasure*>(entry.command.get()) != nullptr);
-    CHECK(entry.caret == caret);
+    CHECK(entry.caret == Caret{});
     run(doc, std::move(entry));
     CHECK(noteOf(doc.song(), 0, 0, 0).effects.timing == early);
     CHECK(noteOf(doc.song(), 0, 1, 0).effects.timing == NoteTiming{});
 
-    const Entry again = editChains(doc.song(), NoteVoice{}, both, early, caret);
+    const Entry again = setRollNoteTimings(doc.song(), both);
     CHECK(again.command == nullptr);
     CHECK_FALSE(again.refused.has_value());
-    CHECK(again.caret == caret);
 
-    const Entry none = editChains(doc.song(), NoteVoice{}, {}, early, caret);
+    const Entry none = setRollNoteTimings(doc.song(), {});
     CHECK(none.command == nullptr);
     CHECK(none.refused == Refusal::NothingAtCaret);
 }
@@ -269,18 +272,113 @@ TEST_CASE("Note edits: the written interval of a transposing instrument",
     CHECK(inverse(writtenInterval(9)) == Interval{.steps = -5, .semitones = -9});
 }
 
-TEST_CASE("Note edits: what a rest keeps of a beat's effects", "[core][note-edits]") {
-    const BeatEffects full{.tremoloPicking = NoteValue::Sixteenth,
-                           .hairpin = Hairpin::Crescendo,
-                           .fermata = Fermata::Normal,
-                           .slur = true,
-                           .ottava = Ottava::Alta,
-                           .pedal = Pedal::Down};
-    const BeatEffects kept = restEffects(full);
-    CHECK_FALSE(kept.tremoloPicking.has_value());
-    CHECK(kept.hairpin == full.hairpin);
-    CHECK(kept.fermata == full.fermata);
-    CHECK(kept.slur == full.slur);
-    CHECK(kept.ottava == full.ottava);
-    CHECK(kept.pedal == full.pedal);
+namespace {
+
+// A guitar, 4/4: fret 5 of string 3 struck and held on over the barline, by a
+// quarter and then a whole measure.
+Song heldGuitar() {
+    Song song = withPreset("electric-guitar", 3);
+    const Staff& staff = song.track(0).staff(0);
+    Note struck = staff.frettedNote(3, 5);
+    struck.effects.dynamic = Dynamic::FF;
+    struck.effects.bend = BendCurve::bend(100);
+    const Note held = tiedOn(staff.frettedNote(3, 5));
+    beatsOf(song, 0) = {Beat{.duration = kHalf}, Beat{.duration = kQuarter, .notes = {struck}},
+                        Beat{.duration = kQuarter, .notes = {held}}};
+    beatsOf(song, 1) = {Beat{.duration = kWhole, .notes = {held, staff.frettedNote(5, 2)}}};
+    return song;
+}
+
+std::vector<int> fretsOfTheNote(const Song& song) {
+    return {noteOf(song, 0, 1, 0).position->fret, noteOf(song, 0, 2, 0).position->fret,
+            noteOf(song, 1, 0, 0).position->fret};
+}
+
+bool stillHeld(const Song& song) {
+    const TieChains chains(song, song.track(0).staff(0), 0);
+    return chains.from({.measure = 0, .beat = 1}).size() == 3;
+}
+
+} // namespace
+
+TEST_CASE("Note edits: a note held over ties changes its pitch whole", "[core][note-edits]") {
+    const Song song = heldGuitar();
+    const Caret head{.beat = 1, .string = 3};
+    const Caret last{.measure = 1, .string = 3};
+    for (const Caret& caret : {head, last}) {
+        Document doc(song);
+        run(doc, shiftPitch(doc.song(), caret, 2));
+        CHECK(fretsOfTheNote(doc.song()) == std::vector{7, 7, 7});
+        CHECK(stillHeld(doc.song()));
+        CHECK(noteOf(doc.song(), 0, 1, 0).effects == noteOf(song, 0, 1, 0).effects);
+        CHECK(noteOf(doc.song(), 1, 0, 1) == noteOf(song, 1, 0, 1));
+        CHECK(doc.undoName() == "Change pitch");
+        doc.undo();
+        CHECK(doc.song() == song);
+
+        run(doc, enterFret(doc.song(), caret, 9, kQuarter));
+        CHECK(fretsOfTheNote(doc.song()) == std::vector{9, 9, 9});
+        CHECK(stillHeld(doc.song()));
+        doc.undo();
+        CHECK(doc.song() == song);
+        CHECK(enterFret(doc.song(), caret, 5, kQuarter).command == nullptr);
+        CHECK(shiftPitch(doc.song(), caret, 40).refused == Refusal::OffTheNeck);
+    }
+
+    // A note name on a staff without strings does the same.
+    Document piano(tiedPiano());
+    run(piano, enterPitch(piano.song(), Caret{}, Step::D, kQuarter));
+    CHECK(noteOf(piano.song(), 0, 0, 0).pitch == Pitch(Step::D, 0, 5));
+    CHECK(noteOf(piano.song(), 0, 1, 0) == tiedOn(pitched(Step::D, 5)));
+}
+
+TEST_CASE("Note edits: a note is struck when the one it was tied to goes", "[core][note-edits]") {
+    const Song song = heldGuitar();
+    Document doc(song);
+    // The head: the next one takes the attack, as loud, and holds on.
+    run(doc, deleteAtCaret(doc.song(), Caret{.beat = 1, .string = 3}));
+    CHECK(noteOf(doc.song(), 0, 2, 0).effects == NoteEffects{.dynamic = Dynamic::FF});
+    CHECK(noteOf(doc.song(), 1, 0, 0).effects.tiedFromPrevious);
+    doc.undo();
+    CHECK(doc.song() == song);
+
+    // One in the middle, over the barline.
+    run(doc, deleteNote(doc.song(), Caret{.beat = 2}, 0));
+    CHECK(doc.undoName() == "Delete note");
+    CHECK_FALSE(noteOf(doc.song(), 1, 0, 0).effects.tiedFromPrevious);
+    CHECK(noteOf(doc.song(), 1, 0, 1) == noteOf(song, 1, 0, 1));
+    doc.undo();
+    CHECK(deleteNote(doc.song(), Caret{.beat = 2}, 1).refused == Refusal::NothingAtCaret);
+
+    // A rest put inside it: struck after the rest, as loud, and held on.
+    run(doc, insertRest(doc.song(), Caret{.beat = 2}, kQuarter));
+    CHECK(noteOf(doc.song(), 0, 3, 0).effects == NoteEffects{.dynamic = Dynamic::FF});
+    CHECK(noteOf(doc.song(), 1, 0, 0).effects.tiedFromPrevious);
+    doc.undo();
+    CHECK(doc.song() == song);
+
+    // A beat gone: the note after it, held from before the beat, still is.
+    Song close = withPreset("piano", 1);
+    const Note c4 = pitched(Step::C, 4);
+    beatsOf(close, 0) = {Beat{.duration = kQuarter, .notes = {c4}},
+                         Beat{.duration = kQuarter, .notes = {tiedOn(c4)}},
+                         Beat{.duration = kQuarter, .notes = {tiedOn(c4)}}};
+    Document beats(std::move(close));
+    run(beats, deleteBeat(beats.song(), Caret{.beat = 1}));
+    CHECK(noteOf(beats.song(), 0, 1, 0).effects.tiedFromPrevious);
+    run(beats, deleteBeat(beats.song(), Caret{}));
+    CHECK_FALSE(noteOf(beats.song(), 0, 0, 0).effects.tiedFromPrevious);
+}
+
+TEST_CASE("Note edits: another stroke of a held drum is on every note of it",
+          "[core][note-edits]") {
+    Song song = withPreset("drum-kit", 1);
+    beatsOf(song, 0) = {Beat{.duration = kHalf, .notes = {drumNote(46)}},
+                        Beat{.duration = kHalf, .notes = {tiedOn(drumNote(46))}}};
+    Document doc(std::move(song));
+    run(doc, enterDrum(doc.song(), Caret{}, kQuarter, 42, false));
+    CHECK(noteOf(doc.song(), 0, 0, 0) == drumNote(42));
+    CHECK(noteOf(doc.song(), 0, 1, 0) == tiedOn(drumNote(42)));
+    run(doc, enterDrum(doc.song(), Caret{}, kQuarter, 42, true));
+    CHECK(noteOf(doc.song(), 0, 1, 0) == drumNote(42));
 }

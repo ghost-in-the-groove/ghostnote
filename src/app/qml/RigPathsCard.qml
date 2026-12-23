@@ -28,6 +28,10 @@ Rectangle {
     property var portraits: ({})
     signal detailsRequested()
 
+    // The cards go by their number, so that a block turned off or on keeps its
+    // card, and the keyboard; what a card shows as the stretch shrinks.
+    readonly property var none: ({row: -1, effectId: 0, kind: "", name: "", bypassed: false})
+
     readonly property int miniGap: 6
     readonly property int headHeight: 30
     readonly property int rowHeight: viewing ? 34
@@ -80,13 +84,13 @@ Rectangle {
         spacing: card.miniGap
 
         Repeater {
-            model: card.routers
+            model: card.routers.length
 
             delegate: RigMiniCard {
-                required property var modelData
+                required property int index
 
                 editor: card.editor
-                block: modelData
+                block: card.routers[index] ?? card.none
                 showCost: !card.viewing
                 tint: card.tint
                 baseWidth: 150
@@ -103,23 +107,24 @@ Rectangle {
         spacing: card.miniGap
 
         Repeater {
-            model: card.paths
+            model: card.paths.length
 
             delegate: Row {
                 id: path
 
-                required property var modelData
+                required property int index
+                readonly property var blocks: card.paths[index] ?? []
 
                 spacing: card.miniGap
 
                 Repeater {
-                    model: path.modelData
+                    model: path.blocks.length
 
                     delegate: RigMiniCard {
-                        required property var modelData
+                        required property int index
 
                         editor: card.editor
-                        block: modelData
+                        block: path.blocks[index] ?? card.none
                         showCost: !card.viewing
                         tint: card.tint
                         implicitHeight: card.rowHeight
@@ -127,7 +132,7 @@ Rectangle {
                 }
                 // A path that goes by with no block.
                 PlainLabel {
-                    visible: path.modelData.length === 0
+                    visible: path.blocks.length === 0
                     height: card.rowHeight
                     verticalAlignment: Text.AlignVCenter
                     text: qsTr("Straight through")
@@ -171,10 +176,11 @@ Rectangle {
             spacing: 10
 
             Repeater {
-                model: card.viewing ? card.paths : []
+                model: card.viewing ? card.paths.length : 0
                 delegate: Item {
                     id: lane
-                    required property var modelData
+                    required property int index
+                    readonly property var blocks: card.paths[index] ?? []
                     height: branches.laneHeight
                     width: Math.max(card.laneWidth, blocks.width)
                     Rectangle {
@@ -188,18 +194,19 @@ Rectangle {
                         anchors.centerIn: parent
                         spacing: 22
                         Repeater {
-                            model: lane.modelData
+                            model: lane.blocks.length
                             delegate: RigQuickCard {
-                                required property var modelData
+                                required property int index
+                                readonly property var shown: lane.blocks[index] ?? card.none
                                 editor: card.editor
                                 portraits: card.portraits
                                 width: card.laneWidth
                                 height: lane.height
-                                block: modelData.effectId
-                                row: modelData.row
-                                name: modelData.name
-                                kind: modelData.kind
-                                bypassed: modelData.bypassed
+                                block: shown.effectId
+                                row: shown.row
+                                name: shown.name
+                                kind: shown.kind
+                                bypassed: shown.bypassed
                                 movable: false
                                 onMenuRequested: card.boardRequested()
                                 onDetailsRequested: card.detailsRequested()
@@ -210,29 +217,29 @@ Rectangle {
             }
         }
         Repeater {
-            model: card.viewing ? card.routers : []
+            model: card.viewing ? card.routers.length : 0
             delegate: AbstractButton {
                 id: junction
                 required property int index
-                required property var modelData
+                readonly property var shown: card.routers[index] ?? card.none
                 x: index % 2 ? card.width - width : 0
                 y: (card.height - height) / 2 + (Math.floor(index / 2) - Math.floor((card.routers.length - 1) / 2) / 2) * 23
                 width: 22
                 height: 22
                 hoverEnabled: true
-                Accessible.name: modelData.name
+                Accessible.name: shown.name
                 ToolTip.visible: hovered || visualFocus
-                ToolTip.text: modelData.name
+                ToolTip.text: shown.name
                 background: Rectangle {
                     anchors.centerIn: parent
                     width: junction.hovered || junction.visualFocus ? 16 : 10
                     height: width
                     radius: width / 2
-                    color: junction.modelData.effectId === card.editor.openId ? RigIcons.amber : RigIcons.mint
+                    color: junction.shown.effectId === card.editor.openId ? RigIcons.amber : RigIcons.mint
                 }
                 onClicked: {
-                    card.editor.current = modelData.row;
-                    card.editor.openId = modelData.effectId;
+                    card.editor.current = shown.row;
+                    card.editor.openId = shown.effectId;
                 }
             }
         }

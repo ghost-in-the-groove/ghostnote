@@ -68,9 +68,15 @@ Item {
         entry.open();
     }
 
-    function openMenu() {
-        if (!root.example)
-            menu.createObject(root, { dial: false }).popup();
+    /// Under it for the keyboard (`under`), at the pointer for the mouse.
+    function openMenu(under = false) {
+        if (root.example)
+            return;
+        const opened = menu.createObject(root, { dial: false });
+        if (under)
+            opened.popup(root, 0, root.height);
+        else
+            opened.popup();
     }
 
     function commitStep(next: real) {
@@ -113,13 +119,18 @@ Item {
             root.openEntry();
         } else if (!root.example && event.key === Qt.Key_Menu) {
             event.accepted = true;
-            root.openMenu();
+            root.openMenu(true);
         }
     }
 
     Component {
         id: menu
         MixerMenu {}
+    }
+
+    HeldDrag {
+        held: drag.pressed && !drag.canceledByKey
+        onEscaped: drag.cancelDrag()
     }
 
     Timer {
@@ -169,14 +180,6 @@ Item {
             event.accepted = true;
             root.openEntry();
         }
-        Keys.onEscapePressed: event => {
-            if (drag.pressed) {
-                drag.cancelDrag();
-                event.accepted = true;
-            } else {
-                event.accepted = false;
-            }
-        }
         Keys.onPressed: event => {
             if (event.key === Qt.Key_F2) {
                 event.accepted = true;
@@ -195,7 +198,7 @@ Item {
                 root.commitStep(slider.value - root.stepSize * 10);
             } else if (!root.example && event.key === Qt.Key_Menu) {
                 event.accepted = true;
-                root.openMenu();
+                root.openMenu(true);
             }
         }
 
@@ -563,7 +566,7 @@ Item {
         value: root.value
         tint: root.tint
         onCommit: v => root.commitStep(v)
-        onMenuRequested: root.openMenu()
+        onMenuRequested: byKey => root.openMenu(byKey)
     }
 
     AbstractButton {
@@ -578,17 +581,20 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: root.numbers ? 44 : 16
         height: Math.max(20, root.height - 2)
-        hoverEnabled: true
+        // With nothing clipped it shows nothing and leaves the pointer to the
+        // volume's number under it.
+        hoverEnabled: root.clipped
         focusPolicy: Qt.TabFocus
         Accessible.role: Accessible.Button
         Accessible.name: root.clipped
                          ? qsTr("Clipped at %1, reset peak").arg(root.peakText)
                          : qsTr("Reset peak %1").arg(root.peakText)
-        ToolTip.visible: hovered || visualFocus
+        ToolTip.visible: root.clipped && (hovered || visualFocus)
         ToolTip.text: qsTr("Level %1, peak %2").arg(root.levelText).arg(root.peakText) + "\n" + Accessible.name
         onClicked: root.clearPeak()
 
         HoverHandler {
+            enabled: root.clipped
             cursorShape: Qt.PointingHandCursor
         }
         background: Rectangle {

@@ -30,7 +30,7 @@ ImportResult load(const std::string& name) {
 }
 
 bool has(const ImportResult& result, const std::string& line) {
-    return std::ranges::find(result.warnings, line) != result.warnings.end();
+    return std::ranges::contains(ghostnote::core::toStrings(result.warnings), line);
 }
 
 std::vector<EffectKind> kinds(const core::Rig& rig) {

@@ -9,8 +9,10 @@
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMetaObject>
 #include <QObject>
+#include <QPointF>
 #include <QQmlApplicationEngine>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
@@ -491,6 +493,47 @@ TEST_CASE("Keys dialog: preset picker switches sets, preserves player overrides,
     CHECK(heardWarnings().isEmpty());
 }
 
+TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys are refused",
+          "[app][keys]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    auto* keyMap = engine->singletonInstance<KeyMap*>(QStringLiteral("Ghostnote.App"),
+                                                      QStringLiteral("KeyMap"));
+    REQUIRE(keyMap != nullptr);
+    CHECK(keyMap->menuTitles().size() == 6);
+
+    QObject* dialog = openKeysDialog(window);
+    auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));
+    REQUIRE(listView != nullptr);
+    // Every command is listed: a filter would make the rows again.
+    const QString command = QStringLiteral("file.new");
+    QQuickItem* row = nullptr;
+    REQUIRE(settle([&] {
+        row = findRow(listView, command);
+        return row != nullptr;
+    }));
+    const QStringList before = rowKeyLabels(row);
+    keyMap->addKey(command, QStringLiteral("F8"));
+    CHECK(settle([&] {
+        row = findRow(listView, command);
+        return rowKeyLabels(row) == before + QStringList{keyMap->label(QStringLiteral("F8"))};
+    }));
+    REQUIRE(row != nullptr);
+    CHECK(row->property("chosen").toBool());
+
+    if (!QKeySequence::mnemonic(QStringLiteral("&File")).isEmpty()) {
+        REQUIRE(QMetaObject::invokeMethod(dialog, "catchKeys", Q_ARG(QString, command)));
+        sendKey(window, Qt::Key_F, Qt::AltModifier);
+        CHECK_FALSE(dialog->property("refusal").toString().isEmpty());
+        CHECK_FALSE(keyMap->keys(command).contains(QStringLiteral("Alt+F")));
+    }
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
 TEST_CASE("Keys dialog: remembered preset and overrides reload into picker and rows",
           "[app][keys]") {
     const WarningScope warnings;
@@ -586,6 +629,81 @@ TEST_CASE("Keys dialog: remembered preset and overrides reload into picker and r
         REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
     }
 
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("Keys dialog: with a clash shown, the keyboard reaches and presses Reassign",
+          "[app][keys]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    auto* keyMap = engine->singletonInstance<KeyMap*>(QStringLiteral("Ghostnote.App"),
+                                                      QStringLiteral("KeyMap"));
+    REQUIRE(keyMap != nullptr);
+    QObject* dialog = openKeysDialog(window);
+    const QString command = QStringLiteral("file.new");
+    const QString taken = QStringLiteral("Ctrl+S");
+    const auto ask = [&] {
+        REQUIRE(QMetaObject::invokeMethod(dialog, "catchKeys", Q_ARG(QString, command)));
+        sendKey(window, Qt::Key_S, Qt::ControlModifier);
+        REQUIRE_FALSE(dialog->property("clash").toString().isEmpty());
+    };
+
+    ask();
+    sendKey(window, Qt::Key_Return);
+    CHECK(keyMap->keys(command).contains(taken));
+
+    keyMap->restore(command);
+    keyMap->restore(QStringLiteral("file.save"));
+    ask();
+    sendKey(window, Qt::Key_Tab);
+    auto* give = visualChild(window->contentItem(), QStringLiteral("keysGive"));
+    REQUIRE(give != nullptr);
+    CHECK(settle([&] { return give->hasActiveFocus(); }));
+    CHECK(dialog->property("caught").toString() == taken);
+    sendKey(window, Qt::Key_Space);
+    CHECK(settle([&] { return keyMap->keys(command).contains(taken); }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("Keys dialog: the list of commands scrolls to the row the keyboard is on",
+          "[app][keys]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    openKeysDialog(window);
+    auto* list = visualChild(window->contentItem(), QStringLiteral("keysList"));
+    REQUIRE(list != nullptr);
+    auto* content = list->property("contentItem").value<QQuickItem*>();
+    REQUIRE(content != nullptr);
+
+    int inList = 0;
+    for (int i = 0; i < 80; ++i) {
+        sendKey(window, Qt::Key_Tab);
+        QQuickItem* focused = window->activeFocusItem();
+        if (focused == nullptr || !content->isAncestorOf(focused)) {
+            continue;
+        }
+        ++inList;
+        INFO("tab " << i);
+        const bool shown = settle([&] {
+            const double top = focused->mapToItem(list, QPointF()).y();
+            return top >= -1.0 && top + focused->height() <= list->height() + 1.0;
+        });
+        INFO(focused->metaObject()->className()
+             << " at " << focused->mapToItem(list, QPointF()).y() << ", " << focused->height()
+             << " high, in a list of " << list->height() << " at "
+             << list->property("contentY").toDouble());
+        CHECK(shown);
+    }
+    CHECK(inList > 20);
+    CHECK(list->property("contentY").toDouble() > 0.0);
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
 }

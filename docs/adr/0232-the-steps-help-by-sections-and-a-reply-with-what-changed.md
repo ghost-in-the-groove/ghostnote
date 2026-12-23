@@ -54,6 +54,26 @@ reply grows with the song, not with the edit.
    - The issues are those `validate()` finds in each song: raised in the
      song after, cleared from the one before (their measures counted in it).
 
+## Update, 2026-12-21: core answers what changed, and by parts
+
+The list of a track's settings was written by hand beside the reply and
+missed the colour, the sends, the effects and the rigs, and nothing compared
+the buses, so those edits replied `changed: nothing`.
+
+- `songChanges()` lives in core (`song_changes.hpp`), next to the model; the
+  steps only word the reply.
+- `tracks` is `[{"track": 0, "parts": ["colour"]}]`, `tracks 0 (colour)` in
+  text. The parts are `name` (the short one too), `instrument`, `staves`,
+  `colour`, `mix`, `mix-changes`, `sends`, `effects`, `rigs`, `rig-changes`
+  and `new`; `song` also names `recording`, `reverb-bus`, `delay-bus` and
+  `master-bus`.
+- A difference no part names is answered by `other`, found with the defaulted
+  comparisons of `Track` and `Song`, so a field added later never reads as no
+  change. Every edit step has an example in the tests, which refuse `other`
+  and an empty answer for a song that did change. A track whose measures also
+  differ is not searched for `other`: the measures already say it changed,
+  and comparing the rest alone would cost a copy of the track.
+
 ## Consequences
 
 - An agent reads the grammar of one section at a time, and the notation

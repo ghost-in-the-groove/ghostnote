@@ -213,11 +213,11 @@ void timeLayers(const std::string& name, const audio::SoundBank& bank) {
         for (int run = 0; run < 3; ++run) {
             const std::size_t before = privateBytes();
             std::unique_ptr<audio::TrackSound> sound =
-                audio::detail::layeredSoundFor(bank, guitar, programs, kRate, true, layers);
+                audio::detail::layeredSoundFor(bank, guitar, programs, kRate, false, layers);
             bytes = privateBytes() - std::min(privateBytes(), before);
             // A six-string chord, held over a second in blocks of 128.
             for (const int key : {40, 47, 52, 56, 59, 64}) {
-                sound->noteOn(key, 100, {});
+                sound->noteOn({key, 100});
             }
             std::vector<float> left(128);
             std::vector<float> right(128);
@@ -277,10 +277,10 @@ void timeChanges(const std::string& name, const audio::SoundBank& bank) {
         std::size_t most = 0;
         for (int run = 0; run < 3; ++run) {
             std::unique_ptr<audio::TrackSound> sound =
-                audio::detail::layeredSoundFor(bank, guitar, programs, kRate, true, layers);
+                audio::detail::layeredSoundFor(bank, guitar, programs, kRate, false, layers);
             sound->position(0);
             for (const int key : {40, 47, 52, 56, 59, 64}) {
-                sound->noteOn(key, 100, {});
+                sound->noteOn({key, 100});
             }
             std::vector<float> left(128);
             std::vector<float> right(128);

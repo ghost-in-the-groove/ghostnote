@@ -13,6 +13,7 @@
 #include <ghostnote/core/pitch_line.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
+#include "score_common.hpp"
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -80,16 +81,10 @@ PitchRow pitchedRow(int midiKey, const core::KeySignature& key) {
             .drum = false};
 }
 
-QString drumPieceLabel(const core::DrumPiece& piece) {
-    // Reuses CaretEditor's translated kit piece strings so English and Spanish
-    // stay consistent without duplicating translation entries.
-    return QCoreApplication::translate("ghostnote::app::CaretEditor", piece.name.data());
-}
-
 QString fallbackDrumLabel(int key) {
     const auto sound = core::drumSound(key);
     if (sound.name != "Unmapped") {
-        return QCoreApplication::translate("ghostnote::app::PercussionEditor", sound.name.data());
+        return drumSoundName(sound.name);
     }
     return QCoreApplication::translate("ghostnote::app::NotesLaneView", "Drum %1").arg(key);
 }
@@ -191,11 +186,8 @@ std::optional<double> computeTiedWrittenEndSeconds(const audio::Sequence& sequen
         return std::nullopt;
     }
     const core::Fraction endLen = song.measureHeader(endPm.measure).timeSignature.measureLength();
-    const core::Fraction swungInto = into >= core::Fraction{} && into <= endLen
-                                         ? core::playedOffset(song, endPm.measure, into)
-                                         : into;
-    const double share = endLen > core::Fraction{} ? (swungInto / endLen).toDouble() : 0.0;
-    return endPm.start + share * (endPm.end - endPm.start);
+    return sequence.secondsIn(endPass,
+                              endLen > core::Fraction{} ? (into / endLen).toDouble() : 0.0);
 }
 
 bool sameWrittenStroke(const audio::PlayedNote& a, const audio::PlayedNote& b) noexcept {
@@ -288,11 +280,27 @@ bool clipPitchLine(std::span<const core::PitchPoint> line, double from, double t
     return true;
 }
 
-bool hasPitchMovement(const core::NoteEffects& effects,
-                      const core::BeatEffects& beatEffects) noexcept {
+// The slide at the end of the note `played`, written `struck`: the last note
+// tied on to it has it (core::endMarksOf()).
+core::SlideOut slideOutOf(const core::Song& song, std::span<const audio::PlayedMeasure> measures,
+                          const audio::PlayedNote& played, const core::Note& struck) {
+    if (played.grace != 0 || played.pass >= measures.size()) {
+        return struck.effects.slideOut;
+    }
+    return core::endMarksOf(song, {.track = played.track,
+                                   .staff = played.staff,
+                                   .voice = played.voice,
+                                   .beat = played.beat,
+                                   .note = played.note,
+                                   .measure = measures[played.pass].measure})
+        .slideOut;
+}
+
+bool hasPitchMovement(const core::NoteEffects& effects, const core::BeatEffects& beatEffects,
+                      core::SlideOut slideOut) noexcept {
     return !effects.bend.isEmpty() || !beatEffects.whammyBar.isEmpty() ||
            effects.vibrato != core::Vibrato::None || effects.slideIn != core::SlideIn::None ||
-           effects.slideOut != core::SlideOut::None;
+           slideOut != core::SlideOut::None;
 }
 
 bool hitsBar(const NoteBar& bar, double x, int targetRow) noexcept {
@@ -846,9 +854,9 @@ std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core:
         }
         for (const core::DrumPiece& piece : core::drumPieces()) {
             const bool inUse = core::isMidi(piece.key) && used[static_cast<std::size_t>(piece.key)];
-            if (!anyPlayed || inUse) {
+            if (!folded || !anyPlayed || inUse) {
                 rows.push_back({.key = piece.key,
-                                .label = drumPieceLabel(piece),
+                                .label = drumSoundName(piece.name),
                                 .inKey = true,
                                 .blackKey = false,
                                 .drum = true});
@@ -1177,14 +1185,11 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                         const core::Fraction startLen =
                             song.measureHeader(startPm.measure).timeSignature.measureLength();
                         const core::Fraction beatOffset = written.voice->startOf(note.beat);
-                        const core::Fraction swungStart =
-                            beatOffset >= core::Fraction{} && beatOffset <= startLen
-                                ? core::playedOffset(song, startPm.measure, beatOffset)
-                                : beatOffset;
-                        const double startShare =
-                            startLen > core::Fraction{} ? (swungStart / startLen).toDouble() : 0.0;
-                        writtenStartSeq =
-                            startPm.start + startShare * (startPm.end - startPm.start);
+                        // What a measure holds past its end is written where it sounds.
+                        if (startLen > core::Fraction{} && beatOffset <= startLen) {
+                            writtenStartSeq =
+                                sequence.secondsIn(note.pass, (beatOffset / startLen).toDouble());
+                        }
                         bar.writtenX = static_cast<float>(played.x(writtenStartSeq));
                     }
                 }
@@ -1241,15 +1246,18 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
             }
         }
 
+        const core::SlideOut slide = caretPercussion || written.note == nullptr
+                                         ? core::SlideOut::None
+                                         : slideOutOf(song, measures, note, *written.note);
         if (!caretPercussion && written.note != nullptr &&
-            hasPitchMovement(written.note->effects, *written.beatEffects)) {
+            hasPitchMovement(written.note->effects, *written.beatEffects, slide)) {
             const core::NoteEffects& effects = written.note->effects;
             int nextKey = -1;
-            if (note.string > 0 && (effects.slideOut == core::SlideOut::Shift ||
-                                    effects.slideOut == core::SlideOut::Legato)) {
+            if (note.string > 0 &&
+                (slide == core::SlideOut::Shift || slide == core::SlideOut::Legato)) {
                 nextKey = findNextKeyOnString(notes, strokeRun.second, note);
             }
-            const double slideOut = core::slideOutCents(effects.slideOut, note.key, nextKey);
+            const double slideOut = core::slideOutCents(slide, note.key, nextKey);
             const double spanStart = notes[strokeRun.first].start;
             const double lastEnd = notes[strokeRun.second].end;
             const double spanEnd =
@@ -1483,8 +1491,7 @@ std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
         return std::nullopt;
     }
     const double length = playedMeasure.end - playedMeasure.start;
-    const double share =
-        length > 0.0 ? std::clamp((seqSeconds - playedMeasure.start) / length, 0.0, 1.0) : 0.0;
+    const double share = sequence.shareAt(idx, seqSeconds);
     MeasureSnap snapped;
     if (fixedStep > core::Fraction{}) {
         const double count = (measureLength / fixedStep).toDouble();
@@ -1495,13 +1502,16 @@ std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
         snapped = snapOffsetInMeasure(song, sourceMeasure, length, time.pixelsPerSecond(), share,
                                       false, trackOpt, staff, kShortestStraightStep);
     }
-    const double scale = length * time.pixelsPerSecond() / measureLength.toDouble();
+    const auto placeX = [&](const core::Fraction& offset) {
+        return time.x(sequence.secondsIn(idx, (offset / measureLength).toDouble()));
+    };
+    const double left = placeX(snapped.offset);
     return NotesLanePlace{.measure = sourceMeasure,
                           .offset = snapped.offset,
                           .step = snapped.step,
                           .key = rows[static_cast<std::size_t>(row)].key,
-                          .x = time.x(playedMeasure.start) + snapped.offset.toDouble() * scale,
-                          .width = snapped.step.toDouble() * scale};
+                          .x = left,
+                          .width = placeX(snapped.offset + snapped.step) - left};
 }
 
 std::vector<core::RollNoteRef> notesLaneOrderedNotes(const core::Song& song, std::size_t track,

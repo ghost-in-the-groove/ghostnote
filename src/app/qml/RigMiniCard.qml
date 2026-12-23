@@ -97,6 +97,7 @@ Rectangle {
         id: costLabel
 
         objectName: "rigMiniCost"
+        tells: card.costTip.length === 0
         visible: card.costText.length > 0
         anchors.right: clipLight.visible ? clipLight.left : openButton.left
         anchors.rightMargin: 4

@@ -30,9 +30,9 @@ previous bank for unmatched parts and missing kit pieces.
 
 The audio file backend reads bounded set descriptions privately with yyjson.
 Prepare one copy of each requested instrument, pickup and playing style per
-load. Limit a load to 32 distinct choices and 768 MiB of retained decoded
-samples. The 256 MiB per instrument limit applies while preparing additional
-layers too. Keep the main attack when an optional layer cannot fit. A reload
+load. Limit a load to 32 distinct choices; their decoded samples count in
+the 2 GiB that all the sampled instruments share (ADR-0481). The
+256 MiB per instrument limit applies while preparing additional layers too. Keep the main attack when an optional layer cannot fit. A reload
 can temporarily coexist with the bank still in use.
 
 Use the existing rig timeline to select the recording at note onset.

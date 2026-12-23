@@ -98,6 +98,9 @@ Popup {
     height: Math.min(590, Math.max(240, (parent?.height ?? 620) - 54))
     modal: true
     focus: true
+    Overlay.modal: Rectangle {
+        color: Theme.scrim
+    }
     padding: 18
     background: Rectangle {
         color: RigIcons.panel
@@ -185,7 +188,7 @@ Popup {
             cellHeight: 159
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll {}
             model: root.visible ? root.entries : []
             delegate: AbstractButton {
                 id: tile
@@ -220,6 +223,7 @@ Popup {
                     x: 8
                     width: parent.width - 16
                     y: 121
+                    tells: root.page !== 3
                     text: tile.modelData.hint
                     font.pixelSize: Theme.fontSmall
                     color: RigIcons.silver

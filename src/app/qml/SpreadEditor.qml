@@ -17,6 +17,8 @@ Column {
     /// The chord of the score, and when it sounds while it is dragged.
     readonly property var written: panel.revision >= 0 ? panel.spread(symbol.id) : ({})
     property var drawn: null
+    /// Whether the chord or an end of it is under the hand.
+    readonly property bool held: mouse.held !== ""
     readonly property bool chord: written.notes !== undefined
     readonly property bool active: chord && written.on
     readonly property var notes: chord ? written.notes : []
@@ -304,9 +306,18 @@ Column {
                 if (root.drawn)
                     root.write(root.drawn.ticks, root.drawn.before);
             }
-            onCanceled: {
+            onCanceled: letGo()
+            /// The drag is given up: nothing is written.
+            function letGo() {
                 held = "";
                 root.drawn = null;
+            }
+
+            HeldDrag {
+                held: root.held
+                history: root.panel.document
+                onEscaped: mouse.letGo()
+                onStepping: mouse.letGo()
             }
         }
     }

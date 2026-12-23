@@ -4,12 +4,15 @@
 #include <ghostnote/core/chord_fingering.hpp>
 #include <ghostnote/core/chord_insert.hpp>
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/voice_dynamic.hpp>
 
+#include "failure_text.hpp"
 #include "score_common.hpp"
 #include <QChar>
 #include <QCoreApplication>
@@ -18,7 +21,7 @@
 #include <array>
 #include <cstddef>
 #include <exception>
-#include <stdexcept>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,56 +30,31 @@ namespace ghostnote::app {
 
 namespace {
 
-// The context the editor's names are translated in: its own.
-constexpr char kContext[] = "ghostnote::app::CaretEditor";
-
 // The note effects, in core::NoteEffect order, and their keys (ADR-0038):
 // letters A to G type note names, so the effects take others.
 struct EffectKey {
     const char* name;
     char16_t key;
-    // English words that also find it, whatever the language of its name.
-    const char* words;
 };
 constexpr std::array<EffectKey, CaretEditor::kEffectCount> kEffects{{
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tie"), u'T', "tie"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hammer-on or pull-off"), u'H',
-     "hammer-on pull-off H/P legato"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Slide"), u'S', "slide"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Bend"), u'U', "bend"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Vibrato"), u'V', "vibrato"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Palm mute"), u'P', "palm mute P.M."},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Dead note"), u'X', "dead note muted x"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Let ring"), u'L', "let ring"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Natural harmonic"), u'N',
-     "natural harmonic N.H."},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ghost note"), u'O',
-     "ghost note parentheses"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Accent"), u'>', "accent"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccato"), u'\'', "staccato"},
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tenuto"), u'_', "tenuto"}, // ADR-0088
-    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccatissimo"), u'"',
-     "staccatissimo"}, // ADR-0094
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tie"), u'T'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hammer-on or pull-off"), u'H'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Slide"), u'S'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Bend"), u'U'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Vibrato"), u'V'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Palm mute"), u'P'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Dead note"), u'X'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Let ring"), u'L'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Natural harmonic"), u'N'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ghost note"), u'O'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Accent"), u'>'},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccato"), u'\''},
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Tenuto"), u'_'},        // ADR-0088
+    {QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Staccatissimo"), u'"'}, // ADR-0094
 }};
 static_assert(std::ranges::none_of(kEffects,
                                    [](const EffectKey& effect) { return effect.name == nullptr; }),
               "every core::NoteEffect needs a name and a key here");
-
-// The kit pieces of drum entry, by their names in ghostnote_core.
-constexpr std::array kDrumPieceNames{
-    Translation{"Crash cymbal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Crash cymbal")},
-    Translation{"Closed hi-hat", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Closed hi-hat")},
-    Translation{"Open hi-hat", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Open hi-hat")},
-    Translation{"Ride cymbal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ride cymbal")},
-    Translation{"Ride bell", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Ride bell")},
-    Translation{"High tom", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "High tom")},
-    Translation{"Mid tom", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Mid tom")},
-    Translation{"Snare", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Snare")},
-    Translation{"Side stick", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Side stick")},
-    Translation{"Floor tom", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Floor tom")},
-    Translation{"Bass drum", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Bass drum")},
-    Translation{"Hi-hat pedal", QT_TRANSLATE_NOOP("ghostnote::app::CaretEditor", "Hi-hat pedal")},
-};
 
 } // namespace
 
@@ -93,7 +71,8 @@ void CaretEditor::setDocument(ScoreDocument* document) {
     if (document_) {
         // The document says so when the caret moves and when the song under
         // it changes: either way, what is at the caret may be something else.
-        connect(document_, &ScoreDocument::caretChanged, this, &CaretEditor::caretChanged);
+        // With notes chosen, what they have is told instead.
+        connect(document_, &ScoreDocument::editPlaceChanged, this, &CaretEditor::caretChanged);
     }
     emit documentChanged();
     emit caretChanged();
@@ -147,19 +126,18 @@ QString CaretEditor::caretStatus() const {
     if (!names.isEmpty() && caretPitched()) {
         parts.append(names.join(QLatin1Char(' ')));
     }
-    const int effects = caretEffects();
-    const core::NoteEffects fx = noteEffectsAtCaret();
+    const core::NoteEffects fx = core::noteEffectsAt(song, where());
     if (fx.slideIn != core::SlideIn::None) {
         parts.append(slideInName(static_cast<int>(fx.slideIn)));
     }
     for (int effect = 0; effect < kEffectCount; ++effect) {
-        if ((effects & (1 << effect)) == 0) {
+        if (!core::hasEffectAtCaret(song, where(), static_cast<core::NoteEffect>(effect))) {
             continue;
         }
         // Effects of several kinds say which (ADR-0055, ADR-0058).
         switch (static_cast<core::NoteEffect>(effect)) {
         case core::NoteEffect::Bend:
-            parts.append(bendName(caretBendForm(), caretBendCents()));
+            parts.append(bendName(static_cast<int>(core::bendForm(fx.bend)), fx.bend.maxCents()));
             break;
         case core::NoteEffect::Slide:
             parts.append(slideOutName(static_cast<int>(fx.slideOut)));
@@ -211,7 +189,7 @@ QString CaretEditor::caretStatus() const {
         parts.append(fx.sticking == core::Sticking::Right ? tr("Right hand") : tr("Left hand"));
     }
     // Then the beat's own effects.
-    const core::BeatEffects beat = beatEffectsAtCaret();
+    const core::BeatEffects beat = core::beatEffectsAt(song, where());
     if (beat.strum != core::Strum::None) {
         const bool down = beat.strum == core::Strum::Down;
         switch (beat.strumStyle) {
@@ -264,23 +242,24 @@ QString CaretEditor::caretStatus() const {
     if (beat.stress != core::Stress::None) {
         parts.append(latin(core::nameOf(beat.stress))); // "sf", "sfz" or "fp"
     }
-    if (const int stroke = caretPickStroke(); stroke != 0) {
-        parts.append(stroke == 1 ? tr("Down stroke") : tr("Up stroke"));
+    if (beat.pickStroke != core::PickStroke::None) {
+        parts.append(beat.pickStroke == core::PickStroke::Down ? tr("Down stroke")
+                                                               : tr("Up stroke"));
     }
-    if (const int tremolo = caretTremolo(); tremolo != 0) {
-        parts.append(tr("Tremolo picking 1/%1").arg(tremolo));
+    if (beat.tremoloPicking) {
+        parts.append(tr("Tremolo picking 1/%1").arg(denominatorOf(*beat.tremoloPicking)));
     }
-    if (const int whammy = caretWhammyForm(); whammy != 0) {
-        parts.append(whammyName(whammy, caretWhammyCents()));
+    if (const core::BendForm whammy = core::whammyForm(beat.whammyBar);
+        whammy != core::BendForm::None) {
+        parts.append(whammyName(static_cast<int>(whammy), core::whammyCents(beat.whammyBar)));
     }
-    if (const int technique = caretBassTechnique(); technique != 0) {
-        parts.append(bassTechniqueName(technique));
+    if (beat.bassTechnique != core::BassTechnique::None) {
+        parts.append(bassTechniqueName(static_cast<int>(beat.bassTechnique)));
     }
-    if (const int hairpin = caretHairpin(); hairpin != 0) {
-        parts.append(hairpin == static_cast<int>(core::Hairpin::Crescendo) ? tr("Crescendo")
-                                                                           : tr("Diminuendo"));
+    if (beat.hairpin != core::Hairpin::None) {
+        parts.append(beat.hairpin == core::Hairpin::Crescendo ? tr("Crescendo") : tr("Diminuendo"));
     }
-    switch (static_cast<core::Fermata>(caretFermata())) {
+    switch (beat.fermata) {
     case core::Fermata::Short:
         parts.append(tr("Short fermata"));
         break;
@@ -293,25 +272,22 @@ QString CaretEditor::caretStatus() const {
     case core::Fermata::None:
         break;
     }
-    if (const auto ottava = core::enumFromIndex<core::Ottava>(caretOttava());
-        ottava && *ottava != core::Ottava::None) {
-        parts.append(tr("Octave line %1").arg(latin(core::nameOf(*ottava)))); // "8va"...
+    if (beat.ottava != core::Ottava::None) {
+        parts.append(tr("Octave line %1").arg(latin(core::nameOf(beat.ottava)))); // "8va"...
     }
-    if (caretSlur()) {
+    if (beat.slur) {
         parts.append(tr("Slur"));
     }
-    if (const int pedal = caretPedal(); pedal != 0) {
-        parts.append(pedal == static_cast<int>(core::Pedal::Change) ? tr("Pedal change")
-                                                                    : tr("Sustain pedal"));
+    if (beat.pedal != core::Pedal::None) {
+        parts.append(beat.pedal == core::Pedal::Change ? tr("Pedal change") : tr("Sustain pedal"));
     }
-    if (const int breath = caretBreath(); breath != 0) {
-        parts.append(breath == static_cast<int>(core::Breath::Caesura) ? tr("Caesura")
-                                                                       : tr("Breath mark"));
+    if (beat.breath != core::Breath::None) {
+        parts.append(beat.breath == core::Breath::Caesura ? tr("Caesura") : tr("Breath mark"));
     }
-    if (const int wah = caretWah(); wah != 0) {
-        parts.append(wah == static_cast<int>(core::Wah::Open) ? tr("Wah open") : tr("Wah closed"));
+    if (beat.wah != core::Wah::None) {
+        parts.append(beat.wah == core::Wah::Open ? tr("Wah open") : tr("Wah closed"));
     }
-    if (caretGraceNotes() > 0) {
+    if (core::graceNotesAt(song, where()) > 0) {
         parts.append(tr("Grace notes"));
     }
     return parts.join(QStringLiteral(" · "));
@@ -322,21 +298,9 @@ bool CaretEditor::caretFretted() const {
 }
 
 std::optional<int> CaretEditor::fretAtCaret() const {
-    if (!editing() || core::onFreeSlot(edited(), where())) {
-        return std::nullopt;
-    }
-    const core::Beat& beat = edited()
-                                 .track(where().track)
-                                 .staff(where().staff)
-                                 .measure(where().measure)
-                                 .voices.at(where().voice)
-                                 .beats.at(where().beat);
-    for (const core::Note& note : beat.notes) {
-        if (note.position && note.position->string == where().string) {
-            return note.position->fret;
-        }
-    }
-    return std::nullopt;
+    const core::Note* note = editing() ? core::noteAtCaret(edited(), where()) : nullptr;
+    return note != nullptr && note->position ? std::optional<int>(note->position->fret)
+                                             : std::nullopt;
 }
 
 std::vector<core::Pitch> CaretEditor::pitchesAtCaret() const {
@@ -344,15 +308,11 @@ std::vector<core::Pitch> CaretEditor::pitchesAtCaret() const {
     if (!editing() || core::onFreeSlot(edited(), where())) {
         return pitches;
     }
-    const bool fretted = caretFretted();
-    const core::Beat& beat = edited()
-                                 .track(where().track)
-                                 .staff(where().staff)
-                                 .measure(where().measure)
-                                 .voices.at(where().voice)
-                                 .beats.at(where().beat);
-    for (const core::Note& note : beat.notes) {
-        if (!fretted || (note.position && note.position->string == where().string)) {
+    // On drums every hit of the beat, whatever lane the caret is on.
+    const core::Staff& staff = edited().track(where().track).staff(where().staff);
+    for (const core::Note& note :
+         staff.measure(where().measure).voices.at(where().voice).beats.at(where().beat).notes) {
+        if (caretOnDrums() || core::caretReaches(staff, where().string, note)) {
             pitches.push_back(note.pitch);
         }
     }
@@ -391,16 +351,28 @@ QString CaretEditor::laneName(int lane) {
     if (lane < 1 || lane > static_cast<int>(pieces.size())) {
         return {};
     }
-    const std::string_view name = pieces[static_cast<std::size_t>(lane - 1)].name;
-    return translated(kContext, kDrumPieceNames, name, name);
+    return drumSoundName(pieces[static_cast<std::size_t>(lane - 1)].name);
 }
 
 void CaretEditor::deleteAtCaret() {
+    if (document_ && document_->hasRollSelection()) {
+        document_->removeRollSelection();
+        return;
+    }
     runEntry([this](const core::Song& song) { return core::deleteAtCaret(song, where()); });
 }
 
 void CaretEditor::deleteBeat() {
-    runEntry([this](const core::Song& song) { return core::deleteBeat(song, where()); });
+    runEntry([this](const core::Song& song) {
+        // The last first: one taken away moves those after it.
+        std::vector<core::Caret> beats = document_->session().places(song, core::EffectScope::Beat);
+        std::ranges::reverse(beats);
+        core::Entry entry = core::editPlaces(song, beats, core::deleteBeat);
+        if (!beats.empty()) {
+            entry.caret = beats.back();
+        }
+        return entry;
+    });
 }
 
 void CaretEditor::insertRest() {
@@ -430,12 +402,24 @@ void CaretEditor::putWritten(int written, bool addToChord) {
 }
 
 void CaretEditor::shiftPitch(int semitones) {
+    if (document_ && (document_->hasRollSelection() || document_->hasSelection())) {
+        document_->transposeSelection(semitones);
+        return;
+    }
+    if (caretOnDrums()) {
+        document_->refuse(ScoreDocument::drumPitchText());
+        return;
+    }
     runEntry([this, semitones](const core::Song& song) {
         return core::shiftPitch(song, where(), semitones);
     });
 }
 
 void CaretEditor::moveToString(bool up) {
+    if (document_ && document_->hasRollSelection()) {
+        document_->shiftRollString(up);
+        return;
+    }
     runEntry([this, up](const core::Song& song) {
         return core::moveToString(song, where(),
                                   up ? core::CaretMove::StringUp : core::CaretMove::StringDown);
@@ -466,21 +450,6 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
         const bool onFree = caret.beat >= beats.size();
         const core::KeySignature& key = song.measureHeader(caret.measure).keySignature;
 
-        auto clearNextTie = [&](int targetString, int targetMidi, bool fretted) {
-            if (onFree || caret.beat + 1 >= beats.size()) {
-                return;
-            }
-            for (core::Note& nextNote : beats[caret.beat + 1].notes) {
-                if (fretted) {
-                    if (nextNote.position && nextNote.position->string == targetString) {
-                        nextNote.effects.tiedFromPrevious = false;
-                    }
-                } else if (nextNote.pitch.midiNumber() == targetMidi) {
-                    nextNote.effects.tiedFromPrevious = false;
-                }
-            }
-        };
-
         if (staff.isFretted()) {
             const core::Tuning* tuning = staff.tuningAt(caret.measure);
             if (tuning == nullptr || string < 1 || string > tuning->stringCount() || fret < 0 ||
@@ -496,22 +465,13 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
                            existing.position->fret == fret;
                 });
                 if (exact != notes.end()) {
-                    const int removedMidi = exact->pitch.midiNumber();
-                    notes.erase(exact);
-                    clearNextTie(string, removedMidi, true);
-                    return core::Entry{.command = std::make_unique<core::ReplaceMeasure>(
-                                           caret.track, caret.staff, caret.measure,
-                                           std::move(updatedMeasure), "Delete note"),
-                                       .caret = caret};
+                    return core::deleteNote(song, caret,
+                                            static_cast<std::size_t>(exact - notes.begin()));
                 }
-                const auto sameString =
-                    std::ranges::find_if(notes, [&](const core::Note& existing) {
+                if (std::ranges::any_of(notes, [&](const core::Note& existing) {
                         return existing.position && existing.position->string == string;
-                    });
-                if (sameString != notes.end()) {
-                    const int removedMidi = sameString->pitch.midiNumber();
-                    notes.erase(sameString);
-                    clearNextTie(string, removedMidi, true);
+                    })) {
+                    return core::enterFret(song, caret, fret, inputDuration()); // as typing it
                 }
             }
 
@@ -543,12 +503,8 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
                 return existing.pitch.midiNumber() == midi;
             });
             if (exact != notes.end()) {
-                notes.erase(exact);
-                clearNextTie(0, midi, false);
-                return core::Entry{.command = std::make_unique<core::ReplaceMeasure>(
-                                       caret.track, caret.staff, caret.measure,
-                                       std::move(updatedMeasure), "Delete note"),
-                                   .caret = caret};
+                return core::deleteNote(song, caret,
+                                        static_cast<std::size_t>(exact - notes.begin()));
             }
         }
 
@@ -570,24 +526,65 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
     });
 }
 
+void CaretEditor::changeEach(const core::PlaceEdit& make) {
+    if (editing()) {
+        document_->change([&](const core::Song& song) {
+            return core::editPlaces(
+                song, document_->session().places(song, core::EffectScope::Note), make);
+        });
+    }
+}
+
+template <typename Read>
+auto CaretEditor::shared(const Read& read) const {
+    using Value = decltype(read(edited(), where()));
+    if (!editing()) {
+        return Value{};
+    }
+    // One place answers for all of them when it has nothing.
+    const std::span<const core::RollNoteRef> chosen = document_->rollSelection();
+    const std::vector<core::Caret> first =
+        core::effectPlaces(edited(), where(), chosen.first(std::min<std::size_t>(chosen.size(), 1)),
+                           core::EffectScope::Note);
+    if (first.empty()) {
+        return Value{};
+    }
+    Value value = read(edited(), first.front());
+    if (chosen.size() < 2 || value == Value{}) {
+        return value;
+    }
+    const std::vector<core::Caret> places =
+        core::effectPlaces(edited(), where(), chosen, core::EffectScope::Note);
+    const bool all = std::ranges::all_of(
+        places, [&](const core::Caret& place) { return read(edited(), place) == value; });
+    return all ? value : Value{};
+}
+
 void CaretEditor::toggleEffect(int effect) {
-    if (effect < 0 || effect >= kEffectCount) {
+    if (!editing() || effect < 0 || effect >= kEffectCount) {
         return;
     }
-    changeNoteEffects([effect](const core::Song& song, const core::Caret& caret) {
-        return core::toggleEffect(song, caret, static_cast<core::NoteEffect>(effect));
+    const auto which = static_cast<core::NoteEffect>(effect);
+    const auto toggle = [which](const core::Song& song, const core::Caret& at) {
+        return core::toggleEffect(song, at, which);
+    };
+    const auto has = [which](const core::Song& song, const core::Caret& at) {
+        return core::hasEffectAtCaret(song, at, which);
+    };
+    document_->change([&](const core::Song& song) {
+        return core::togglePlaces(song, document_->session().places(song, core::EffectScope::Note),
+                                  has, toggle, toggle)
+            .entry;
     });
 }
 
 int CaretEditor::caretEffects() const {
-    if (!editing()) {
-        return 0;
-    }
     int effects = 0;
     for (int effect = 0; effect < kEffectCount; ++effect) {
-        if (core::hasEffectAtCaret(edited(), where(), static_cast<core::NoteEffect>(effect))) {
-            effects |= 1 << effect;
-        }
+        const bool on = shared([effect](const core::Song& song, const core::Caret& at) {
+            return core::hasEffectAtCaret(song, at, static_cast<core::NoteEffect>(effect));
+        });
+        effects |= on ? 1 << effect : 0;
     }
     return effects;
 }
@@ -599,23 +596,11 @@ QString CaretEditor::effectName(int effect) const {
     return tr(kEffects.at(static_cast<std::size_t>(effect)).name);
 }
 
-QString CaretEditor::effectKey(int effect) const {
+QString CaretEditor::effectKey(int effect) {
     if (effect < 0 || effect >= kEffectCount) {
         return {};
     }
     return QString(QChar(kEffects.at(static_cast<std::size_t>(effect)).key));
-}
-
-QString CaretEditor::effectWords(int effect) const {
-    if (effect < 0 || effect >= kEffectCount) {
-        return {};
-    }
-    return QString::fromLatin1(kEffects.at(static_cast<std::size_t>(effect)).words);
-}
-
-bool CaretEditor::effectNeedsStrings(int effect) const {
-    return effect >= 0 && effect < kEffectCount &&
-           core::needsStrings(static_cast<core::NoteEffect>(effect));
 }
 
 int CaretEditor::effectForKey(const QString& text) const {
@@ -626,151 +611,6 @@ int CaretEditor::effectForKey(const QString& text) const {
     const auto found =
         std::ranges::find_if(kEffects, [key](const EffectKey& entry) { return entry.key == key; });
     return found == kEffects.end() ? -1 : static_cast<int>(found - kEffects.begin());
-}
-
-void CaretEditor::setBend(int form, int cents) {
-    if (!editing() || form < 0 || form >= static_cast<int>(core::BendForm::Custom)) {
-        return;
-    }
-    core::BendCurve curve;
-    try {
-        curve = core::bendCurve(static_cast<core::BendForm>(form), cents);
-    } catch (const std::invalid_argument&) {
-        return;
-    }
-    changeNoteEffects([curve = std::move(curve)](const core::Song& song, const core::Caret& caret) {
-        return core::setBend(song, caret, curve);
-    });
-}
-
-namespace {
-
-// Whether `form` is a bend or dive form a choice can name (not none, not custom).
-constexpr bool isChoosableForm(int form) {
-    return form > static_cast<int>(core::BendForm::None) &&
-           form < static_cast<int>(core::BendForm::Custom);
-}
-
-} // namespace
-
-void CaretEditor::chooseBendForm(int form) {
-    if (!isChoosableForm(form)) {
-        return;
-    }
-    if (caretBendForm() == form) {
-        setBend(0, 0);
-        return;
-    }
-    const int cents = caretBendCents();
-    setBend(form, cents > 0 ? cents : bendCents_);
-}
-
-void CaretEditor::chooseBendAmount(int cents) {
-    if (std::exchange(bendCents_, cents) != cents) {
-        emit amountsChanged();
-    }
-    const int form = caretBendForm();
-    setBend(isChoosableForm(form) ? form : static_cast<int>(core::BendForm::Bend), cents);
-}
-
-void CaretEditor::chooseWhammyForm(int form) {
-    if (!isChoosableForm(form)) {
-        return;
-    }
-    const int cents = caretWhammyCents();
-    const bool diving = cents < 0;
-    if (diving && caretWhammyForm() == form) {
-        setWhammy(0, 0);
-        return;
-    }
-    setWhammy(form, diving ? cents : whammyCents_);
-}
-
-void CaretEditor::chooseWhammyAmount(int cents) {
-    if (std::exchange(whammyCents_, cents) != cents) {
-        emit amountsChanged();
-    }
-    const int form = caretWhammyForm();
-    setWhammy(isChoosableForm(form) ? form : static_cast<int>(core::BendForm::Bend), cents);
-}
-
-core::BeatEffects CaretEditor::beatEffectsAtCaret() const {
-    if (!editing()) {
-        return {};
-    }
-    return core::beatEffectsAt(edited(), where());
-}
-
-template <typename Value>
-void CaretEditor::setBeatEffect(Value core::BeatEffects::* field,
-                                std::type_identity_t<Value> value) {
-    if (!editing()) {
-        return;
-    }
-    document_->endTyping();
-    document_->enter(core::setBeatEffect(edited(), where(), field, std::move(value)));
-}
-
-void CaretEditor::setStrum(int direction) {
-    if (const std::optional<core::Strum> strum = core::enumFromIndex<core::Strum>(direction)) {
-        setBeatEffect(&core::BeatEffects::strum, *strum);
-    }
-}
-
-void CaretEditor::setHairpin(int hairpin) {
-    if (const std::optional<core::Hairpin> wedge = core::enumFromIndex<core::Hairpin>(hairpin)) {
-        setBeatEffect(&core::BeatEffects::hairpin, *wedge);
-    }
-}
-
-void CaretEditor::setSlur(bool slurred) {
-    setBeatEffect(&core::BeatEffects::slur, slurred);
-}
-
-void CaretEditor::setFermata(int fermata) {
-    if (const std::optional<core::Fermata> pause = core::enumFromIndex<core::Fermata>(fermata)) {
-        setBeatEffect(&core::BeatEffects::fermata, *pause);
-    }
-}
-
-void CaretEditor::setOttava(int ottava) {
-    if (const std::optional<core::Ottava> line = core::enumFromIndex<core::Ottava>(ottava)) {
-        setBeatEffect(&core::BeatEffects::ottava, *line);
-    }
-}
-
-void CaretEditor::setPedal(int pedal) {
-    if (const std::optional<core::Pedal> mark = core::enumFromIndex<core::Pedal>(pedal)) {
-        setBeatEffect(&core::BeatEffects::pedal, *mark);
-    }
-}
-
-void CaretEditor::setBreath(int breath) {
-    if (const std::optional<core::Breath> mark = core::enumFromIndex<core::Breath>(breath)) {
-        setBeatEffect(&core::BeatEffects::breath, *mark);
-    }
-}
-
-void CaretEditor::setWah(int wah) {
-    if (const std::optional<core::Wah> mark = core::enumFromIndex<core::Wah>(wah)) {
-        setBeatEffect(&core::BeatEffects::wah, *mark);
-    }
-}
-
-void CaretEditor::toggleGraceNote() {
-    if (caretGraceNotes() > 0) {
-        runEntry([this](const core::Song& song) { return core::removeGraceNotes(song, where()); });
-        return;
-    }
-    runEntry([this](const core::Song& song) {
-        const core::Duration eighth(core::NoteValue::Eighth);
-        core::Entry below = core::addGraceNote(song, where(), -2, eighth, false);
-        if (below.refused == core::Refusal::OffTheNeck ||
-            below.refused == core::Refusal::OutOfRange) {
-            return core::addGraceNote(song, where(), 2, eighth, false); // from above
-        }
-        return below;
-    });
 }
 
 void CaretEditor::setChordSymbol(const QString& name) {
@@ -904,12 +744,13 @@ QVariantMap CaretEditor::insertChordSymbol(const QString& name, bool withDiagram
         document_->enter(std::move(result.entry));
         return insertPreviewToMap(result.preview, true);
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        const QString said = failureText(error);
+        document_->refuse(said);
         return {
             {QStringLiteral("valid"), false},
             {QStringLiteral("applied"), false},
             {QStringLiteral("code"), QStringLiteral("edit-failed")},
-            {QStringLiteral("message"), QString::fromUtf8(error.what())},
+            {QStringLiteral("message"), said},
         };
     }
 }
@@ -1004,47 +845,6 @@ int CaretEditor::setVerse(int verse, int first, const QString& text) {
     return static_cast<int>(leftover);
 }
 
-void CaretEditor::setPickStroke(int direction) {
-    if (const std::optional<core::PickStroke> stroke =
-            core::enumFromIndex<core::PickStroke>(direction)) {
-        setBeatEffect(&core::BeatEffects::pickStroke, *stroke);
-    }
-}
-
-void CaretEditor::setTremolo(int value) {
-    std::optional<core::NoteValue> speed;
-    for (const core::NoteValue candidate :
-         {core::NoteValue::Eighth, core::NoteValue::Sixteenth, core::NoteValue::ThirtySecond}) {
-        if (denominatorOf(candidate) == value) {
-            speed = candidate;
-        }
-    }
-    if (value != 0 && !speed) {
-        return;
-    }
-    setBeatEffect(&core::BeatEffects::tremoloPicking, speed);
-}
-
-void CaretEditor::setWhammy(int form, int cents) {
-    if (form < 0 || form >= static_cast<int>(core::BendForm::Custom)) {
-        return;
-    }
-    core::BendCurve curve;
-    try {
-        curve = core::whammyCurve(static_cast<core::BendForm>(form), cents);
-    } catch (const std::invalid_argument&) {
-        return;
-    }
-    setBeatEffect(&core::BeatEffects::whammyBar, std::move(curve));
-}
-
-void CaretEditor::setBassTechnique(int technique) {
-    if (const std::optional<core::BassTechnique> bass =
-            core::enumFromIndex<core::BassTechnique>(technique)) {
-        setBeatEffect(&core::BeatEffects::bassTechnique, *bass);
-    }
-}
-
 QString CaretEditor::whammyAmount(int cents) const {
     constexpr int kStep = 200;
     const int depth = std::abs(cents);
@@ -1088,240 +888,18 @@ QString CaretEditor::bassTechniqueName(int technique) const {
     return {};
 }
 
-core::NoteEffects CaretEditor::noteEffectsAtCaret() const {
-    if (!editing()) {
-        return {};
-    }
-    return core::noteEffectsAt(edited(), where());
-}
-
-void CaretEditor::changeNoteEffects(
-    const std::function<core::Entry(const core::Song&, const core::Caret&)>& make) {
-    if (!editing()) {
-        return;
-    }
-    document_->endTyping();
-    if (document_->rollSelectionCount() <= 1) {
-        auto guard = document_->preserveRollSelection();
-        try {
-            document_->enter(make(edited(), where()));
-        } catch (const std::exception& error) {
-            document_->refuse(qstring(error.what()));
-        }
-        return;
-    }
-
-    core::Song working = edited();
-    const std::vector<core::RollNoteRef> selected = document_->rollSelection();
-    std::vector<core::Caret> seenTargets;
-    seenTargets.reserve(selected.size());
-    std::optional<core::Refusal> firstRefusal;
-    bool anyChanged = false;
-    std::string undoLabel = "Change effect";
-    for (const core::RollNoteRef& ref : selected) {
-        if (ref.track >= working.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
-            continue;
-        }
-        const core::Track& tr = working.track(ref.track);
-        if (ref.staff >= tr.staffCount()) {
-            continue;
-        }
-        const core::Staff& st = tr.staff(ref.staff);
-        if (ref.measure >= st.measureCount()) {
-            continue;
-        }
-        const core::Voice& vo = st.measure(ref.measure).voices[ref.voice];
-        if (ref.beat >= vo.beats.size() || ref.note >= vo.beats[ref.beat].notes.size()) {
-            continue;
-        }
-        const core::Note& note = vo.beats[ref.beat].notes[ref.note];
-        int string = 1;
-        if (st.isFretted() && note.position) {
-            string = note.position->string;
-        } else if (st.clef() == core::Clef::Percussion) {
-            const int midi = note.pitch.midiNumber();
-            const auto pieces = core::drumPieces();
-            const auto found = std::ranges::find(pieces, midi, &core::DrumPiece::key);
-            if (found != pieces.end()) {
-                string = static_cast<int>(found - pieces.begin()) + 1;
-            }
-        }
-        const core::Caret dedupKey{.track = ref.track,
-                                   .staff = ref.staff,
-                                   .measure = ref.measure,
-                                   .voice = ref.voice,
-                                   .beat = ref.beat,
-                                   .string = st.isFretted() ? string : 0};
-        if (std::ranges::find(seenTargets, dedupKey) != seenTargets.end()) {
-            continue;
-        }
-        seenTargets.push_back(dedupKey);
-
-        const core::Caret callCaret{.track = ref.track,
-                                    .staff = ref.staff,
-                                    .measure = ref.measure,
-                                    .voice = ref.voice,
-                                    .beat = ref.beat,
-                                    .string = string};
-        core::Entry entry;
-        try {
-            entry = make(working, callCaret);
-        } catch (const std::exception& error) {
-            document_->refuse(qstring(error.what()));
-            return;
-        }
-        if (entry.refused) {
-            if (!firstRefusal) {
-                firstRefusal = entry.refused;
-            }
-            continue;
-        }
-        if (entry.command) {
-            if (!anyChanged && !entry.command->name().empty()) {
-                undoLabel = std::string(entry.command->name());
-            }
-            entry.command->apply(working);
-            anyChanged = true;
-        }
-    }
-    if (!anyChanged) {
-        if (firstRefusal) {
-            document_->refuse(ScoreDocument::refusalText(*firstRefusal));
-        }
-        return;
-    }
-    auto guard = document_->preserveRollSelection();
-    document_->executeSongBatch(working, undoLabel);
-}
-
-void CaretEditor::setSlideIn(int kind) {
-    if (const std::optional<core::SlideIn> in = core::enumFromIndex<core::SlideIn>(kind)) {
-        changeNoteEffects([in = *in](const core::Song& song, const core::Caret& caret) {
-            return core::setSlideIn(song, caret, in);
-        });
-    }
-}
-
-void CaretEditor::setSlideOut(int kind) {
-    if (const std::optional<core::SlideOut> out = core::enumFromIndex<core::SlideOut>(kind)) {
-        changeNoteEffects([out = *out](const core::Song& song, const core::Caret& caret) {
-            return core::setSlideOut(song, caret, out);
-        });
-    }
-}
-
 void CaretEditor::setVibrato(int kind) {
     if (const std::optional<core::Vibrato> vibrato = core::enumFromIndex<core::Vibrato>(kind)) {
-        changeNoteEffects([vibrato = *vibrato](const core::Song& song, const core::Caret& caret) {
+        changeEach([vibrato = *vibrato](const core::Song& song, const core::Caret& caret) {
             return core::setVibrato(song, caret, vibrato);
         });
     }
 }
 
-void CaretEditor::setAccent(int kind) {
-    if (const std::optional<core::Accent> accent = core::enumFromIndex<core::Accent>(kind)) {
-        changeNoteEffects([accent = *accent](const core::Song& song, const core::Caret& caret) {
-            return core::setAccent(song, caret, accent);
-        });
-    }
-}
-
-void CaretEditor::setHarmonic(int kind) {
-    const std::optional<core::HarmonicKind> wanted = core::enumFromIndex<core::HarmonicKind>(kind);
-    if (!wanted) {
-        return;
-    }
-    changeNoteEffects([harmonic = *wanted](const core::Song& song, const core::Caret& caret) {
-        return core::setHarmonic(song, caret, harmonic);
-    });
-}
-
-int CaretEditor::caretSlideIn() const {
-    return static_cast<int>(noteEffectsAtCaret().slideIn);
-}
-
-int CaretEditor::caretSlideOut() const {
-    return static_cast<int>(noteEffectsAtCaret().slideOut);
-}
-
 int CaretEditor::caretVibrato() const {
-    return static_cast<int>(noteEffectsAtCaret().vibrato);
-}
-
-int CaretEditor::caretAccent() const {
-    return static_cast<int>(noteEffectsAtCaret().accent);
-}
-
-int CaretEditor::caretTrill() const {
-    return noteEffectsAtCaret().trill.semitones;
-}
-
-int CaretEditor::caretOrnament() const {
-    return static_cast<int>(noteEffectsAtCaret().ornament);
-}
-
-void CaretEditor::setOrnament(int kind) {
-    if (const std::optional<core::Ornament> ornament = core::enumFromIndex<core::Ornament>(kind)) {
-        changeNoteEffects([ornament = *ornament](const core::Song& song, const core::Caret& caret) {
-            return core::setOrnament(song, caret, ornament);
-        });
-    }
-}
-
-int CaretEditor::caretFingering() const {
-    return static_cast<int>(noteEffectsAtCaret().fingering);
-}
-
-int CaretEditor::caretPluck() const {
-    return static_cast<int>(noteEffectsAtCaret().pluck);
-}
-
-void CaretEditor::setFingering(int finger) {
-    if (const std::optional<core::Finger> chosen = core::enumFromIndex<core::Finger>(finger)) {
-        changeNoteEffects([chosen = *chosen](const core::Song& song, const core::Caret& caret) {
-            return core::setFingering(song, caret, std::span(&chosen, 1));
-        });
-    }
-}
-
-void CaretEditor::setPluck(int finger) {
-    const std::optional<core::Finger> chosen = core::enumFromIndex<core::Finger>(finger);
-    if (!chosen) {
-        return;
-    }
-    changeNoteEffects([chosen = *chosen](const core::Song& song, const core::Caret& caret) {
-        return core::setPluck(song, caret, chosen); // refused without strings
-    });
-}
-
-QString CaretEditor::caretFingeringLabel() const {
-    const bool fretted = caretFretted();
-    const core::Finger finger = noteEffectsAtCaret().fingering;
-    return qstring(core::fingeringText(
-        finger == core::Finger::None ? core::nextFingering(finger, fretted) : finger, fretted));
-}
-
-QString CaretEditor::caretPluckLabel() const {
-    const core::Finger finger = noteEffectsAtCaret().pluck;
-    return qstring(
-        core::pluckText(finger == core::Finger::None ? core::nextPluck(finger) : finger));
-}
-
-void CaretEditor::nextFingering() {
-    setFingering(
-        static_cast<int>(core::nextFingering(noteEffectsAtCaret().fingering, caretFretted())));
-}
-
-void CaretEditor::nextPluck() {
-    setPluck(static_cast<int>(core::nextPluck(noteEffectsAtCaret().pluck)));
-}
-
-void CaretEditor::toggleTrill() {
-    const bool on = caretTrill() == 0;
-    changeNoteEffects([on](const core::Song& song, const core::Caret& caret) {
-        return on ? core::setTrillToNextStep(song, caret, core::NoteValue::ThirtySecond)
-                  : core::setTrill(song, caret, core::Trill{});
-    });
+    return static_cast<int>(shared([](const core::Song& song, const core::Caret& at) {
+        return core::noteEffectsAt(song, at).vibrato;
+    }));
 }
 
 int CaretEditor::voiceDynamic() const {
@@ -1351,20 +929,14 @@ void CaretEditor::clearVoiceDynamic() {
     }
 }
 
-int CaretEditor::caretDynamic() const {
-    if (!editing()) {
-        return static_cast<int>(core::Dynamic::MF);
+void CaretEditor::setNoteDynamic(int dynamic) {
+    if (const std::optional<core::Dynamic> wanted = core::enumFromIndex<core::Dynamic>(dynamic)) {
+        changeEach([&](const core::Song& song, const core::Caret& at) {
+            return core::changeEffectsAt(
+                song, at, core::edit_names::kChangeDynamic,
+                [&](core::NoteEffects& note, core::BeatEffects&) { note.dynamic = *wanted; });
+        });
     }
-    return static_cast<int>(core::dynamicAt(edited(), where()));
-}
-
-void CaretEditor::setDynamic(int dynamic) {
-    const std::optional<core::Dynamic> wanted = core::enumFromIndex<core::Dynamic>(dynamic);
-    if (!editing() || !wanted) {
-        return;
-    }
-    document_->endTyping();
-    document_->enter(core::setDynamic(edited(), where(), *wanted));
 }
 
 QString CaretEditor::dynamicName(int dynamic) const {
@@ -1374,10 +946,6 @@ QString CaretEditor::dynamicName(int dynamic) const {
     }
     const std::string_view name = core::nameOf(*value); // as it is written: "ppp" to "fff"
     return QString::fromLatin1(name.data(), static_cast<qsizetype>(name.size()));
-}
-
-int CaretEditor::caretHarmonic() const {
-    return static_cast<int>(noteEffectsAtCaret().harmonic.kind);
 }
 
 QString CaretEditor::slideInName(int kind) const {
@@ -1424,38 +992,6 @@ QString CaretEditor::harmonicName(int kind) const {
         break;
     }
     return {};
-}
-
-int CaretEditor::caretStrum() const {
-    return static_cast<int>(beatEffectsAtCaret().strum);
-}
-
-int CaretEditor::caretHairpin() const {
-    return static_cast<int>(beatEffectsAtCaret().hairpin);
-}
-
-int CaretEditor::caretFermata() const {
-    return static_cast<int>(beatEffectsAtCaret().fermata);
-}
-
-int CaretEditor::caretOttava() const {
-    return static_cast<int>(beatEffectsAtCaret().ottava);
-}
-
-int CaretEditor::caretPedal() const {
-    return static_cast<int>(beatEffectsAtCaret().pedal);
-}
-
-int CaretEditor::caretBreath() const {
-    return static_cast<int>(beatEffectsAtCaret().breath);
-}
-
-int CaretEditor::caretWah() const {
-    return static_cast<int>(beatEffectsAtCaret().wah);
-}
-
-bool CaretEditor::caretSlur() const {
-    return beatEffectsAtCaret().slur;
 }
 
 namespace {
@@ -1525,7 +1061,7 @@ void CaretEditor::setClefFrom(int track, int staff, int measure, int clef) {
         entry.caret = where(); // the edit is elsewhere: the caret stays
         document_->enter(std::move(entry));
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        document_->refuse(failureText(error));
     }
 }
 
@@ -1559,49 +1095,7 @@ QString CaretEditor::caretChord() const {
     return qstring(core::chordNameAt(edited(), where()));
 }
 
-int CaretEditor::caretGraceNotes() const {
-    if (!editing()) {
-        return 0;
-    }
-    return static_cast<int>(core::graceNotesAt(edited(), where()));
-}
-
-int CaretEditor::caretPickStroke() const {
-    return static_cast<int>(beatEffectsAtCaret().pickStroke);
-}
-
-int CaretEditor::caretTremolo() const {
-    const auto speed = beatEffectsAtCaret().tremoloPicking;
-    return speed ? denominatorOf(*speed) : 0;
-}
-
-int CaretEditor::caretWhammyForm() const {
-    return static_cast<int>(core::whammyForm(beatEffectsAtCaret().whammyBar));
-}
-
-int CaretEditor::caretWhammyCents() const {
-    return core::whammyCents(beatEffectsAtCaret().whammyBar);
-}
-
-int CaretEditor::caretBassTechnique() const {
-    return static_cast<int>(beatEffectsAtCaret().bassTechnique);
-}
-
-int CaretEditor::caretBendForm() const {
-    if (!editing()) {
-        return 0;
-    }
-    return static_cast<int>(core::bendForm(core::bendAtCaret(edited(), where())));
-}
-
-int CaretEditor::caretBendCents() const {
-    if (!editing()) {
-        return 0;
-    }
-    return core::bendAtCaret(edited(), where()).maxCents();
-}
-
-QString CaretEditor::bendAmount(int cents) const {
+QString CaretEditor::bendAmount(int cents) {
     constexpr int kStep = 200;   // cents in a full step
     constexpr int kQuarter = 50; // cents in a quarter step
     if (cents == kStep) {
@@ -1646,7 +1140,7 @@ void CaretEditor::runEntry(const std::function<core::Entry(const core::Song&)>& 
     try {
         document_->enter(make(edited()));
     } catch (const std::exception& error) {
-        document_->refuse(qstring(error.what()));
+        document_->refuse(failureText(error));
     }
 }
 

@@ -28,6 +28,10 @@ inline constexpr std::size_t kMaxPresetName = 80;
 /// The most tags a preset carries, and the longest one, in bytes of UTF-8.
 inline constexpr std::size_t kMostPresetTags = 8;
 inline constexpr std::size_t kMaxPresetTag = 32;
+/// The tag that makes a player's preset of one effect their own default for
+/// its kind: an effect of that kind starts from it, and a reset goes back to
+/// it (ADR-0457).
+inline constexpr std::string_view kDefaultPresetTag = "default";
 
 /// A preset as its file holds it: one effect's every setting, or a chain.
 ///
@@ -72,8 +76,10 @@ void checkPresetFile(const PresetFile& preset);
 [[nodiscard]] PresetFile effectPresetOf(const Effect& effect, std::string name,
                                         std::vector<std::string> tags = {});
 /// The preset of the whole chain `chain`: each effect with its switch, its
-/// identifier and its changes left out. Throws as checkPresetFile() does (an
-/// empty chain, a kind only a rig holds).
+/// identifier and its changes left out. The utility of a return's fader
+/// (isReturnFader()) is left out too: it is the return's level, no effect of
+/// its chain. Throws as checkPresetFile() does (a chain with no other effect,
+/// a kind only a rig holds).
 [[nodiscard]] PresetFile chainPresetOf(std::span<const Effect> chain, std::string name,
                                        std::vector<std::string> tags = {});
 
@@ -92,14 +98,16 @@ applyEffectPreset(const Song& song, ChainPlace place, std::size_t index, const P
 /// Replaces the chain at `place` by the effects of the chain preset `preset`:
 /// one "Apply chain preset". The effects take new identifiers, above every
 /// one the chain held (ADR-0415), so that nothing kept by the old ones (an
-/// open view, an A/B) follows onto them. Null when the chain holds those
+/// open view, an A/B) follows onto them. A return's fader (isReturnFader())
+/// stays as it is, last in the chain. Null when the chain holds those
 /// effects already, values and switches alike. Throws std::out_of_range for
-/// a missing track and std::invalid_argument for a preset of one effect.
+/// a missing track and std::invalid_argument for a preset of one effect, or
+/// one that with the fader is more than kMaxEffects.
 [[nodiscard]] std::unique_ptr<Command> applyChainPreset(const Song& song, ChainPlace place,
                                                         const PresetFile& preset);
 
 /// Whether the chain preset `preset` holds effects of the kinds of `chain`,
-/// in its order: then it can be heard before it is chosen, value by value,
+/// in its order, a return's fader aside: then it can be heard before it is chosen, value by value,
 /// as a knob is (ADR-0413, section 7); else only once chosen.
 [[nodiscard]] bool chainPresetFits(std::span<const Effect> chain,
                                    const PresetFile& preset) noexcept;

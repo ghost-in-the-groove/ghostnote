@@ -7,7 +7,7 @@
 
 The app plays the tracks through a tree of sound banks: the SoundFont, or the
 built-in synthesizer, with the guitars' and the basses' SFZ instruments over
-it (`SfzBank::with()`, ADR-0066). Changing one part builds a new tree, and
+it (`stackSoundBanks()`, ADR-0066). Changing one part builds a new tree, and
 `Player::setSoundBank()` then emptied the sounds it kept, because it compared
 only the pointer of the whole tree. Every track got a new sound at the next
 load: a SoundFont preset selected again, an SFZ voice set made again, though
@@ -19,11 +19,12 @@ three intermediate states for one request.
 
 ## Decision
 
-- `SoundBank::source(instrument)` says what makes the sound for an
-  instrument: the bank itself by default; for an `SfzBank`, the samples it
-  shares with every bank `with()` makes of it for the tracks it plays, and the
-  other bank's source for the rest. Two banks with the same source for an
-  instrument make the same sound for it.
+- `SoundBank::choose(instrument)` says, among the rest, what makes the sound
+  for an instrument (`SoundChoice::sources`): the bank itself, or, for an
+  `SfzBank`, its samples; a stack answers with the bank that plays the
+  instrument, and a bank that makes a sound of several gives the sources of
+  each. Two banks with the same sources for an instrument make the same sound
+  for it.
 - The player keeps a track's sound when the instrument and its source are the
   same, whatever bank the tree is. `setSoundBank()` no longer empties the
   sounds kept.
@@ -41,7 +42,7 @@ three intermediate states for one request.
   basses' instrument, and for a SoundFont kept under a new SFZ instrument.
 - A bank that makes different sounds for an instrument over its life, or two
   banks that share a source but make different sounds, would break this. A
-  new kind of bank that hands instruments to another bank must override
-  `source()`.
+  new kind of bank that hands instruments to another bank answers `choose()`
+  with that bank's.
 - A SoundFont opened again from the same file is a new source: its sounds are
   made again.

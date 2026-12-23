@@ -34,8 +34,8 @@ Column {
             id: control
             required property var modelData
             readonly property int place: modelData.place
-            readonly property real stored: local.openValues[place] ?? modelData.initial
-            readonly property real shown: pressed ? local.valueAt(place, value) : stored
+            readonly property real saved: local.openValues[place] ?? modelData.initial
+            readonly property real shown: pressed || !isNaN(pending) ? local.valueAt(place, value) : saved
             readonly property string display: local.formatValue(place, shown)
             objectName: "consoleParameter" + root.strip.channel + "_" + place
             height: 28
@@ -47,31 +47,13 @@ Column {
             Accessible.name: modelData.name + " " + display
             stepSize: modelData.steps > 1 ? 1 / (modelData.steps - 1) : 0.01
             snapMode: modelData.steps > 1 ? T.Slider.SnapAlways : T.Slider.NoSnap
-            Binding on value {
-                when: !control.pressed
-                value: local.share(control.place, control.stored)
-                restoreMode: Binding.RestoreNone
-            }
-            property bool moving: false
-            onMoved: {
-                const v = local.valueAt(place, value);
-                if (pressed) {
-                    moving = true;
-                    local.preview(place, v);
-                } else {
-                    local.commit(place, v);
-                }
-            }
-            onPressedChanged: {
-                if (!pressed && moving) {
-                    moving = false;
-                    local.commit(place, local.valueAt(place, value));
-                }
-            }
-            Component.onDestruction: {
-                if (moving)
-                    local.endPreview(place);
-            }
+            stored: local.share(place, saved)
+            document: local.document
+            resettable: true
+            onHeard: at => local.preview(place, local.valueAt(place, at))
+            onKept: at => local.commit(place, local.valueAt(place, at))
+            onDropped: local.endPreview(place)
+            onReset: local.commit(place, modelData.initial)
             onMenuRequested: {
                 const fx = local.document.trackEffectParameters(root.strip.channel)
                     .find(e => e.effectId === root.effectId);
@@ -79,7 +61,6 @@ Column {
                 if (p?.active)
                     root.strip.desk.automate(root.strip.channel, p.name, root.effectId);
             }
-            TapHandler { onDoubleTapped: local.commit(control.place, control.modelData.initial) }
             ToolTip.visible: hovered && !pressed
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: Accessible.name

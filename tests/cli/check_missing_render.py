@@ -35,7 +35,7 @@ def main(build: str, out_dir: str, tests_dir: str) -> None:
 
     def render(name: str) -> bytes:
         wav = out / f"cli-missing-{name}.wav"
-        run(cli, "render-audio", str(song(name)), "--out", str(wav), "--no-dither",
+        run(cli, "render-audio", str(song(name)), "--out", str(wav), "--force", "--no-dither",
             "--tail", "0.5")
         return wav.read_bytes()
 

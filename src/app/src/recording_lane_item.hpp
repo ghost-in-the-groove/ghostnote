@@ -8,13 +8,13 @@
 #include <ghostnote/audio/recording_stream.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
 
+#include "lane_item.hpp"
 #include "lower_panel.hpp"
 #include "recording_lane.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointF>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QString>
 #include <QtQmlIntegration>
 
@@ -37,7 +37,7 @@ class ScoreDocument;
 /// Painted interactive recording waveform and sync-marker lane in the lower
 /// panel. Skips redundant repaints when visual inputs are unchanged (never
 /// repainting on playback cursor ticks or caret-only moves).
-class RecordingLaneView : public QQuickPaintedItem {
+class RecordingLaneView : public LaneItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(RecordingLaneView)
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)

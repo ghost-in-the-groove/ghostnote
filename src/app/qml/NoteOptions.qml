@@ -10,9 +10,13 @@ Sheet {
     id: root
 
     required property ScoreDocument document
+    /// What puts the effects on.
+    required property CaretEditor editor
     property var note: ({})
     property string candidate
     property int dynamicIndex: -1
+    /// The effects of the sheet, as CaretEditor counts them.
+    readonly property var effects: ({ accent: 10, staccato: 11, vibrato: 4 })
     readonly property var dynamics: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
     readonly property bool single: !!note.pitch
     readonly property int shift: candidate === "pitchDown" ? -1 : candidate === "pitchUp" ? 1 : 0
@@ -65,7 +69,7 @@ Sheet {
         case "velocityUp": document.offsetSelectedVelocities(10); break;
         case "velocityDown": document.offsetSelectedVelocities(-10); break;
         case "delete": document.removeRollSelection(); break;
-        default: document.editPickedNote(action);
+        default: editor.toggleEffect(effects[action]);
         }
     }
 
@@ -262,7 +266,7 @@ Sheet {
                     }
                     onClicked: {
                         root.close();
-                        root.document.editPickedNote("dynamic", index);
+                        root.editor.setNoteDynamic(index);
                     }
                 }
             }

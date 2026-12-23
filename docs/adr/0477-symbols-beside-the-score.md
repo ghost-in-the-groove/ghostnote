@@ -23,7 +23,20 @@ It also offered a drummer the same tiles as a guitarist, less a few.
 does in a sentence, the words it is looked for by, its sign, how far it goes
 when it goes somewhere, and which effect's key puts it on. It is the one place
 that reads what the caret's note has, says why a form cannot go there, says what
-it would replace, and makes the edit. The panel and any later menu ask it.
+it would replace, and makes the edit. The panel asks it, and so does the menu of
+a symbol on the score (ADR-0476), which also asks it which symbols a mark is
+drawn for (`symbolsOf()`) and makes its edits as the panel does, on every note
+chosen.
+
+**The command palette lists it too** (ADR-0135): a command for each form and for
+each amount of a bend or of the whammy bar, with the key of the usual form,
+found by the names and the words of the catalogue in the window's language and
+in English. An amount goes on the form each note has. A command is on when every
+note chosen has it. One that cannot go on the note is dimmed and says why; with
+several notes chosen it goes on those that take it, as from the panel. A symbol
+of another instrument is there once, dimmed, with whose it is: a name typed is
+looked for. What opens a dialog is the menus'. The note is read once for the
+whole list, when it is made.
 
 **Who plays decides what is offered.** Seven players (guitar, bass, keys, bowed
 strings, winds, voice, drums), from the track's kind and its General MIDI
@@ -71,8 +84,9 @@ keeps 400 px.
 
 ## Consequences
 
-- A new symbol is an entry in the catalogue and its table: the panel, the search
-  and the drawings follow. The tests put every form of every symbol on a note of
+- A new symbol is an entry in the catalogue and its table: the panel, the search,
+  the command palette and the drawings follow, and `ghostnote-cli app-commands`
+  asks for its step (ADR-0233). The tests put every form of every symbol on a note of
   every player, take it off and undo it.
 - The song is read once for each move of the caret, for all the symbols; a symbol
   tells the window only when it changed. Cards near what is in sight are made,

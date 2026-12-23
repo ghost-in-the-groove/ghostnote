@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
@@ -736,4 +737,42 @@ TEST_CASE("notation.credit lines leave the score below the longest column") {
     CHECK(texts[3].text == "B");
     CHECK(texts[2].origin.y == texts[4].origin.y);
     CHECK(texts[3].origin.y < all.front().systems.front().top);
+}
+
+TEST_CASE("notation.credits: a heading too long for the page stays inside its margins",
+          "[notation]") {
+    Song song = quarters(8);
+    song.info().title = "A title with many more words than the width of a narrow page can hold";
+    song.info().artist = std::string(80, 'n');
+    song.info().words = "Somebody With A Long Name And Another";
+    song.info().music = "Somebody Else With A Longer Name And Others";
+    song.info().copyright = "Copyright of somebody with very much to say about who may copy this";
+    PageLayoutOptions options = narrow();
+    options.height = 100.0;
+    options.credits = true;
+    const DisplayList page = pages(song, options).front();
+    const auto credits = textsWithRole(page, Role::Credit);
+    std::string title;
+    std::size_t rows = 0;
+    for (const TextItem& item : credits) {
+        CAPTURE(item.text);
+        const double from = ghostnote::notation::textLeft(item);
+        CHECK(from >= options.margin - kEpsilon);
+        CHECK(from + ghostnote::notation::textWidth(item) <=
+              options.width - options.margin + kEpsilon);
+        if (item.symbol == 1) { // the title's lines
+            title += (title.empty() ? "" : " ") + item.text;
+            ++rows;
+        }
+        for (const TextItem& other : credits) { // no two on one line overlap
+            if (&other != &item && other.origin.y == item.origin.y) {
+                const double left = ghostnote::notation::textLeft(other);
+                const bool apart = left > from + ghostnote::notation::textWidth(item) ||
+                                   left + ghostnote::notation::textWidth(other) < from;
+                CHECK(apart);
+            }
+        }
+    }
+    CHECK(rows > 1);
+    CHECK(title == song.info().title);
 }

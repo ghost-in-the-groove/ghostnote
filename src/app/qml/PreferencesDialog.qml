@@ -330,10 +330,8 @@ AppDialog {
             return windowSettings.fillOnWriteAdvance ? qsTr("On") : qsTr("Off");
         case "keyPreset":
             return KeyMap.presetLabel(KeyMap.preset);
-        case "keyboardShortcuts": {
-            KeyMap.labels;
-            return KeyMap.anyChosen() ? qsTr("Customised") : qsTr("Preset defaults");
-        }
+        case "keyboardShortcuts":
+            return (KeyMap.labels ? KeyMap.anyChosen() : false) ? qsTr("Customised") : qsTr("Preset defaults");
         case "mouseGestures":
             return qsTr("%n gesture(s)", "", mouseGestures.length);
         case "scoreStyle":
@@ -574,21 +572,6 @@ AppDialog {
         return null;
     }
 
-    function ensureVisibleInPage(item) {
-        if (!item || !pageFlickable)
-            return;
-        const pos = item.mapToItem(pageColumn, 0, 0);
-        const top = pos.y;
-        const bottom = pos.y + item.height;
-        const viewTop = pageFlickable.contentY;
-        const viewBottom = viewTop + pageFlickable.height;
-        const maxScroll = Math.max(0, pageFlickable.contentHeight - pageFlickable.height);
-        if (top < viewTop)
-            pageFlickable.contentY = Math.max(0, top - 8);
-        else if (bottom > viewBottom)
-            pageFlickable.contentY = Math.min(maxScroll, bottom - pageFlickable.height + 8);
-    }
-
     function applyPendingPreferenceFocus() {
         const prefId = pendingFocusPrefId;
         if (prefId.length === 0)
@@ -605,8 +588,9 @@ AppDialog {
         const target = findFocusableTarget(control) ?? findFocusableTarget(row);
         if (target)
             target.forceActiveFocus(Qt.TabFocusReason);
+        // The whole row, not only the control the keyboard went to.
         if (row)
-            Qt.callLater(() => ensureVisibleInPage(row));
+            Qt.callLater(() => pageBar.show(row));
     }
 
     property int appearanceTab: 0
@@ -842,6 +826,8 @@ AppDialog {
         property string helpText: meta ? meta.description : ""
         property bool isDefault: true
         property bool showReset: true
+        /// The value is told beside controls that do not tell it, like buttons.
+        property bool showValue: false
         property bool restartRequired: false
         property string noticeText: ""
         property bool noticeWarning: false
@@ -858,10 +844,7 @@ AppDialog {
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1
         implicitHeight: Math.max(root.rowHeight, rowColumn.implicitHeight + 4)
-        onActiveFocusChanged: if (activeFocus) {
-            describe();
-            root.ensureVisibleInPage(prefRow);
-        }
+        onActiveFocusChanged: if (activeFocus) describe()
 
         HoverHandler {
             id: rowHover
@@ -923,7 +906,7 @@ AppDialog {
                     spacing: 6
                     PlainLabel {
                         objectName: "prefValue-" + prefRow.prefId
-                        visible: !controlSlot.children.length || !prefRow.showReset
+                        visible: prefRow.showValue || !controlSlot.children.length || !prefRow.showReset
                         Layout.maximumWidth: Theme.scaled(190)
                         text: prefRow.valueText
                         font.pixelSize: Theme.fontSmall
@@ -1205,7 +1188,8 @@ AppDialog {
                 anchors.fill: parent
                 visible: prefSearch.count > 0
                 clip: true
-                cacheBuffer: 0
+                // A row or two past the view, for Tab to go on to.
+                cacheBuffer: Theme.scaled(120)
                 spacing: 6
                 model: prefSearch
                 boundsBehavior: Flickable.StopAtBounds
@@ -1245,10 +1229,8 @@ AppDialog {
                     Accessible.selected: selected
 
                     onActiveFocusChanged: {
-                        if (activeFocus) {
+                        if (activeFocus)
                             root.currentSearchResult = index;
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                        }
                     }
 
                     Keys.onUpPressed: event => {
@@ -1437,11 +1419,6 @@ AppDialog {
                     Accessible.name: modelData.label
                     Accessible.checked: selected
 
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            ListView.view.positionViewAtIndex(index, ListView.Contain);
-                    }
-
                     Keys.onSpacePressed: event => {
                         root.selectCategory(index);
                         event.accepted = true;
@@ -1519,7 +1496,7 @@ AppDialog {
                 contentWidth: width
                 contentHeight: pageColumn.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: Scroll {}
+                ScrollBar.vertical: Scroll { id: pageBar }
 
                 ColumnLayout {
                     id: pageColumn
@@ -2196,10 +2173,7 @@ AppDialog {
             PreferenceRow {
                 prefId: "keyboardShortcuts"
                 scope: root.scopeApp
-                isDefault: {
-                    KeyMap.labels;
-                    return !KeyMap.anyChosen();
-                }
+                isDefault: KeyMap.labels ? !KeyMap.anyChosen() : true
                 onResetRequested: KeyMap.restoreAll()
 
                 RowLayout {
@@ -2886,6 +2860,7 @@ AppDialog {
                            : root.playback.soundFontName.length > 0
                              ? root.playback.soundFontName
                              : qsTr("Built-in synthesizer")
+                showValue: true
                 helpText: qsTr("Chooses the SoundFont bank used to render melodic and drum tracks.")
                 noticeText: root.playback.includedSoundFont.length === 0
                             ? qsTr("“Use included SoundFont” is unavailable because no bundled SoundFont is installed alongside this build; choose a local .sf2/.sf3 file or use the built-in synthesizer.")
@@ -2933,6 +2908,7 @@ AppDialog {
                 valueText: root.playback.guitarSfzName.length > 0
                            ? root.playback.guitarSfzName
                            : qsTr("None")
+                showValue: true
                 helpText: qsTr("Overrides guitar tracks with a dedicated SFZ sample instrument.")
                 noticeText: root.playback.includedGuitarSfz.length === 0
                             ? qsTr("“Use included guitar” is unavailable because no bundled guitar SFZ is installed alongside this build; choose a local .sfz file instead.")
@@ -2965,6 +2941,7 @@ AppDialog {
                 valueText: root.playback.bassSfzName.length > 0
                            ? root.playback.bassSfzName
                            : qsTr("None")
+                showValue: true
                 helpText: qsTr("Overrides bass tracks with a dedicated SFZ sample instrument.")
                 isDefault: root.playback.bassSfz.length === 0
                 onResetRequested: root.playback.clearSfz("basses")

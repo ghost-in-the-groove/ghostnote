@@ -73,8 +73,7 @@ void SoundingNotes::follow() {
                 length_ = song->measureHeader(measure_).timeSignature.measureLength().toDouble();
             }
         }
-        const double length = now.end - now.start;
-        const double offset = length > 0.0 ? (seconds_ - now.start) / length * length_ : 0.0;
+        const double offset = sequence->shareAt(played, seconds_) * length_;
         for (std::size_t n = 0; n < notes_.size(); ++n) {
             if (notation::soundsAt(notes_[n], offset)) {
                 next_.push_back(n);

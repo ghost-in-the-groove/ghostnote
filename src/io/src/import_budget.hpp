@@ -3,6 +3,7 @@
 // Internal to ghostnote_io and its unit tests.
 #pragma once
 
+#include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/result.hpp>
 
 #include <algorithm>
@@ -19,6 +20,7 @@ namespace ghostnote::io::detail {
 /// Generous bounds shared across importers so real scores, corpus files,
 /// benchmarks, and large generated songs pass while crafted files asking for
 /// unbounded buffers or billions of elements fail fast with FormatError.
+/// What a song may hold is core's (well_formed.hpp), the same for a writer.
 struct ImportBudget {
     /// Maximum raw input file size read from disk before decoding or inflating.
     std::size_t maxFileBytes = std::size_t{256} << 20U; // 256 MiB
@@ -27,28 +29,28 @@ struct ImportBudget {
     /// Maximum cumulative actual inflated bytes read from one zip archive.
     std::size_t maxArchiveBytes = std::size_t{512} << 20U; // 512 MiB
     /// Maximum tracks in one song.
-    std::size_t maxTracks = 128;
+    std::size_t maxTracks = core::kMaxSongTracks;
     /// Maximum staves per track.
-    std::size_t maxStavesPerTrack = 16;
+    std::size_t maxStavesPerTrack = core::kMaxTrackStaves;
     /// Maximum measures in one song.
-    std::size_t maxMeasures = 100'000;
+    std::size_t maxMeasures = core::kMaxFileMeasures;
     /// Maximum measure slots across the whole score (tracks * staves * measures).
-    std::size_t maxTrackStaffMeasures = 500'000;
+    std::size_t maxTrackStaffMeasures = core::kMaxSongMeasureSlots;
     /// Maximum measures one note may last across (a note held over a barline is
     /// cut into tied beats, one per measure).
     std::size_t maxMeasuresPerNote = 1000;
     /// Maximum beats per voice in a single measure.
-    std::size_t maxBeatsPerVoice = 4096;
+    std::size_t maxBeatsPerVoice = core::kMaxVoiceBeats;
     /// Maximum notes per beat or grace chord.
-    std::size_t maxNotesPerBeat = 128;
+    std::size_t maxNotesPerBeat = core::kMaxBeatNotes;
     /// Maximum grace beats attached to one beat.
-    std::size_t maxGracesPerBeat = 128;
+    std::size_t maxGracesPerBeat = core::kMaxBeatGraces;
     /// Maximum points on a single bend or whammy curve.
     std::size_t maxBendPoints = 1000;
     /// Maximum total beats (including grace beats) instantiated across a song.
-    std::size_t maxTotalBeats = 1'000'000;
+    std::size_t maxTotalBeats = core::kMaxSongBeats;
     /// Maximum total notes (including grace notes) instantiated across a song.
-    std::size_t maxTotalNotes = 2'000'000;
+    std::size_t maxTotalNotes = core::kMaxSongNotes;
 };
 
 inline constexpr ImportBudget kDefaultImportBudget{};

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A panel in a window of its own (ADR-0421). Closed, the panel goes back to
 // its edge, hidden; Back in the main window puts it back there, shown. It
-// opens where it was last and keeps where it is in the layout, and while it
-// has the keyboard the main window's commands run with their keys here too.
+// opens where it was last and keeps where it is in the layout. The main
+// window's commands run with their keys here too: it belongs to that window,
+// whose shortcuts Qt matches while either has the keyboard. It must have none
+// for the same keys, or Qt would run neither.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -13,8 +15,11 @@ Window {
     required property string panel
     property PanelLayout layout: null
     readonly property PanelEntry entry: layout ? layout.panel(panel) : null
-    /// The menu items whose keys run here too.
-    property list<AppMenuItem> commands
+    /// Whether it has the keyboard.
+    readonly property bool hasKeyboard: activeFocusItem !== null
+    /// Whether a popup of its own has the keyboard, which holds the commands'
+    /// keys as a popup of the main window does.
+    readonly property bool popupHasKeyboard: windowKeyboard.inPopup
     /// Where the panel's item goes.
     readonly property Item slot: slotItem
     /// Its size and its centre on the desktop the first time it opens.
@@ -32,6 +37,14 @@ Window {
     color: Theme.bar
     minimumWidth: 240
     minimumHeight: 160
+
+    /// Whether something typed in a field of its own is not in the song yet.
+    readonly property bool typed: windowKeyboard.typed
+
+    /// Has the field of its own that has the keyboard write what is typed in it.
+    function writeField() {
+        windowKeyboard.writeField();
+    }
 
     function keep() {
         if (placed && entry && visibility === Window.Windowed)
@@ -64,6 +77,13 @@ Window {
             root.layout.hide(root.panel);
     }
 
+    WindowKeyboard {
+        id: windowKeyboard
+
+        overlay: root.Overlay.overlay
+        home: slotItem
+    }
+
     Rectangle {
         id: header
 
@@ -72,7 +92,7 @@ Window {
         height: Theme.panelRow
         color: Theme.bar
 
-        Label {
+        PlainLabel {
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.right: backButton.left
@@ -123,19 +143,6 @@ Window {
             sourceComponent: root.lowerComponent
             active: PanelNames.isLower(root.panel) && root.lowerComponent !== null
             onLoaded: root.lowerMade(item)
-        }
-    }
-
-    // The keys of the main window's commands (ADR-0202), here as there.
-    Instantiator {
-        model: root.commands
-
-        delegate: Shortcut {
-            required property AppMenuItem modelData
-
-            sequences: KeyMap.sequences[modelData.command] ?? []
-            enabled: modelData.enabled && modelData.shown
-            onActivated: modelData.triggered()
         }
     }
 }

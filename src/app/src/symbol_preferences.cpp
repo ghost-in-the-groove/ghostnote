@@ -50,7 +50,7 @@ QString title(SymbolKind kind) {
     case SymbolKind::Articulation:
         return SymbolPreferences::tr("Accents and staccato");
     case SymbolKind::Stroke:
-        return SymbolPreferences::tr("Pick strokes and strums");
+        return SymbolPreferences::tr("Pick strokes, strums and playing signs");
     }
     return {};
 }
@@ -80,7 +80,7 @@ QString allOf(SymbolKind kind) {
     case SymbolKind::Articulation:
         return SymbolPreferences::tr("All accents and staccatos");
     case SymbolKind::Stroke:
-        return SymbolPreferences::tr("All pick strokes and strums");
+        return SymbolPreferences::tr("All pick strokes, strums and playing signs");
     }
     return {};
 }

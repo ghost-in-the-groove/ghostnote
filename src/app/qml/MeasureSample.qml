@@ -13,7 +13,7 @@ Rectangle {
     required property int denominator
     required property int fifths
     required property int clef
-    required property int bpm
+    required property real bpm
     required property string beatSymbol
     required property string section
     property string detail

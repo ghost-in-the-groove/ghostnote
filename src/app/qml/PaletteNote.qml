@@ -111,12 +111,15 @@ Column {
         spacing: 4
 
         Repeater {
-            model: root.panel.present
+            // By their place: a chip that stays keeps the keyboard.
+            model: root.panel.present.length
 
             Rectangle {
                 id: chip
 
-                required property PanelSymbolState modelData
+                required property int index
+                readonly property var modelData: root.panel.present[index]
+                                                 ?? ({id: "", label: "", title: "", usual: false, effect: -1})
                 readonly property bool active: true
                 readonly property string key: modelData.usual && modelData.effect >= 0
                                               ? root.editor.effectKey(modelData.effect) : ""

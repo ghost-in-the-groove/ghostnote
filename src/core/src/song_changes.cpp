@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What a run of edit steps changed in a song (ADR-0232).
+// What differs between a song before and after an edit (ADR-0232).
 #include <ghostnote/core/measure_layout.hpp>
-#include <ghostnote/steps/song_changes.hpp>
+#include <ghostnote/core/song_changes.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <iterator>
+#include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
-namespace ghostnote::steps {
+namespace ghostnote::core {
 
 namespace {
 
-using core::Song;
-using core::Track;
+constexpr std::array<std::pair<Bus, std::string_view>, 3> kBuses{
+    {{Bus::Reverb, "reverb-bus"}, {Bus::Delay, "delay-bus"}, {Bus::Master, "master-bus"}}};
 
 // Whether measure `a` of `before` and measure `b` of `after` hold the same:
 // their headers, and the measure of every staff of the tracks both have.
@@ -73,27 +76,62 @@ std::vector<MeasureSpan> changedMeasures(const Song& before, const Song& after) 
     return spans;
 }
 
-// A track's own settings, its measures aside.
-bool sameSettings(const Track& a, const Track& b) {
-    if (a.name() != b.name() || a.shortName() != b.shortName() || a.icon() != b.icon() ||
-        !(a.instrument() == b.instrument()) || !(a.mix() == b.mix()) ||
-        a.mixChanges() != b.mixChanges() || a.staffCount() != b.staffCount()) {
+// Which parts of a track differ, its measures and layouts aside.
+std::vector<std::string_view> trackParts(const Track& a, const Track& b) {
+    std::vector<std::string_view> parts;
+    const auto part = [&parts](bool differs, std::string_view name) {
+        if (differs) {
+            parts.push_back(name);
+        }
+    };
+    part(a.name() != b.name() || a.shortName() != b.shortName(), "name");
+    part(!(a.instrument() == b.instrument()), "instrument");
+    part(a.icon() != b.icon(), "icon");
+    bool staves = a.staffCount() != b.staffCount();
+    for (std::size_t s = 0; !staves && s < a.staffCount(); ++s) {
+        const Staff& old = a.staff(s);
+        const Staff& now = b.staff(s);
+        staves =
+            old.clef() != now.clef() || old.tuning() != now.tuning() || old.capo() != now.capo();
+    }
+    part(staves, "staves");
+    part(a.hasColour() != b.hasColour() || !(a.colour() == b.colour()), "colour");
+    part(!(a.mix() == b.mix()), "mix");
+    part(a.mixChanges() != b.mixChanges(), "mix-changes");
+    part(!(a.sends() == b.sends()), "sends");
+    part(a.effects() != b.effects(), "effects");
+    part(a.rigs() != b.rigs(), "rigs");
+    part(a.rigChanges() != b.rigChanges(), "rig-changes");
+    return parts;
+}
+
+// Whether two tracks differ in something no part names and no other answer of
+// SongChanges covers: a field of Track that trackParts() does not know. Their
+// measures and layouts are answered apart, so a track that differs in those is
+// explained; only then is Track's own comparison of no use.
+bool differsOtherwise(const Track& a, const Track& b) {
+    if (!(a.measureLayouts() == b.measureLayouts())) {
         return false;
     }
     for (std::size_t s = 0; s < a.staffCount(); ++s) {
-        const core::Staff& old = a.staff(s);
-        const core::Staff& now = b.staff(s);
-        if (old.clef() != now.clef() || old.tuning() != now.tuning() || old.capo() != now.capo()) {
+        const Staff& old = a.staff(s);
+        const Staff& now = b.staff(s);
+        if (old.measureCount() != now.measureCount()) {
             return false;
         }
+        for (std::size_t m = 0; m < old.measureCount(); ++m) {
+            if (!(old.sharedMeasure(m) == now.sharedMeasure(m))) {
+                return false;
+            }
+        }
     }
-    return true;
+    return !(a == b);
 }
 
 bool sameLayout(const Song& before, const Song& after) {
     if (!(before.layoutSettings() == after.layoutSettings()) ||
-        !(before.measureLayouts(core::LayoutScope::song()) ==
-          after.measureLayouts(core::LayoutScope::song()))) {
+        !(before.measureLayouts(LayoutScope::song()) ==
+          after.measureLayouts(LayoutScope::song()))) {
         return false;
     }
     const std::size_t tracks = std::min(before.trackCount(), after.trackCount());
@@ -106,12 +144,12 @@ bool sameLayout(const Song& before, const Song& after) {
 }
 
 // Where an issue is, then what it is: validate()'s order, made total.
-auto issueKey(const core::Issue& issue) {
+auto issueKey(const Issue& issue) {
     return std::tuple{issue.track, issue.staff, issue.measure, issue.voice,
                       issue.beat,  issue.note,  issue.kind};
 }
 
-bool issueBefore(const core::Issue& a, const core::Issue& b) {
+bool issueBefore(const Issue& a, const Issue& b) {
     return issueKey(a) < issueKey(b);
 }
 
@@ -127,8 +165,18 @@ SongChanges songChanges(const Song& before, const Song& after) {
         changes.trackCount = std::pair{before.trackCount(), after.trackCount()};
     }
     for (std::size_t t = 0; t < after.trackCount(); ++t) {
-        if (t >= before.trackCount() || !sameSettings(before.track(t), after.track(t))) {
-            changes.tracks.push_back(t);
+        if (t >= before.trackCount()) {
+            changes.tracks.push_back({.track = t, .parts = {"new"}});
+            continue;
+        }
+        const Track& old = before.track(t);
+        const Track& now = after.track(t);
+        std::vector<std::string_view> parts = trackParts(old, now);
+        if (parts.empty() && differsOtherwise(old, now)) {
+            parts.emplace_back("other");
+        }
+        if (!parts.empty()) {
+            changes.tracks.push_back({.track = t, .parts = std::move(parts)});
         }
     }
     if (!(before.info() == after.info())) {
@@ -143,9 +191,22 @@ SongChanges songChanges(const Song& before, const Song& after) {
     if (!sameLayout(before, after)) {
         changes.song.emplace_back("layout");
     }
+    if (!(before.recording() == after.recording())) {
+        changes.song.emplace_back("recording");
+    }
+    for (const auto& [bus, name] : kBuses) {
+        if (before.effects(ChainPlace::ofBus(bus)) != after.effects(ChainPlace::ofBus(bus))) {
+            changes.song.emplace_back(name);
+        }
+    }
+    // The measures, the tracks and the parts above found nothing: a field of
+    // Song that none of them knows must still not read as no change.
+    if (changes.nothing() && !(before == after)) {
+        changes.song.emplace_back("other");
+    }
     // Sorted and compared in one pass each way, as a song may have thousands.
-    std::vector<core::Issue> old = core::validateChangedStaves(before, after);
-    std::vector<core::Issue> now = core::validateChangedStaves(after, before);
+    std::vector<Issue> old = validateChangedStaves(before, after);
+    std::vector<Issue> now = validateChangedStaves(after, before);
     std::ranges::sort(old, issueBefore);
     std::ranges::sort(now, issueBefore);
     std::ranges::set_difference(now, old, std::back_inserter(changes.raised), issueBefore);
@@ -153,4 +214,4 @@ SongChanges songChanges(const Song& before, const Song& after) {
     return changes;
 }
 
-} // namespace ghostnote::steps
+} // namespace ghostnote::core

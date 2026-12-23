@@ -717,19 +717,18 @@ TEST_CASE("Edit steps: tempo with a beat updates an offset-0 change at measure 0
     Run run = runSteps(
         {"add-track electric-guitar", "append-measures 3", "tempo-from 1 90", "remove-measures 0"});
     REQUIRE(run.doc.song().tempoAt(0) == Tempo(90));
-    const Tempo initialStart = run.doc.song().startTempo();
-
+    // It is the song's tempo from then on, with no change written over it.
     runStep(run.doc, "tempo 120 beat 4.", run.state);
     CHECK(run.doc.song().tempoAt(0) == Tempo(120, dottedQuarter));
-    CHECK(run.doc.song().startTempo() == initialStart);
+    CHECK(run.doc.song().startTempo() == Tempo(120, dottedQuarter));
+    CHECK(run.doc.song().measureHeader(0).tempoChanges.empty());
     CHECK(run.doc.undoName() == "Change tempo");
 
     const std::size_t afterDotted = run.doc.undoCount();
     runStep(run.doc, "tempo 120 beat 4.", run.state);
     CHECK(run.doc.undoCount() == afterDotted);
 
-    // Matches song.startTempo() (120 quarter), but measure 0 has an offset-0 change
-    // that must be replaced rather than treated as a no-op.
+    // The same number in another beat is another tempo.
     runStep(run.doc, "tempo 120 beat 4", run.state);
     CHECK(run.doc.song().tempoAt(0) == Tempo(120));
     CHECK(run.doc.undoCount() == afterDotted + 1);
@@ -966,4 +965,27 @@ TEST_CASE("Edit steps: timing sets start offsets, played lengths, and resets to 
     runStep(run.doc, "caret 0 0 0 1", run.state);
     runStep(run.doc, "timing start +40", run.state);
     CHECK(run.doc.undoCount() == beforeMiss);
+}
+
+TEST_CASE("Edit steps: a word the step does not take is refused, not ignored", "[cli][edit]") {
+    Run run = runSteps({"add-track electric-guitar", "add-track piano", "append-measures 2"});
+    const Song before = run.doc.song();
+
+    CHECK_THROWS_MATCHES(runStep(run.doc, "remove-track 1 2", run.state), StepSyntaxError,
+                         Message("remove-track: unexpected 2"));
+    // The word too many is the one named, not one that was right.
+    CHECK_THROWS_MATCHES(runStep(run.doc, "barline 0 double single", run.state), StepSyntaxError,
+                         Message("barline: unexpected single"));
+    CHECK_THROWS_MATCHES(runStep(run.doc, "tempo 120 beat 4 8", run.state), StepSyntaxError,
+                         Message("tempo: unexpected 8"));
+    for (const std::string_view step :
+         {"append-measures 1 3", "append-measures 1 nan", "time 0 3/4 zzz", "rest 0 0 4 banana",
+          "fill 0 0 0", "caret 0 0 0 1 1", "right 2", "delete 1", "harmonic natural 12",
+          "grace flam 8", "grace 2 32 on 1", "grace 2 8 16", "grace 2 on on", "undo 2",
+          "save now"}) {
+        CAPTURE(step);
+        CHECK(failureOf(run, step) == Failure::Syntax);
+    }
+    // Nothing was done on the way to the refusal.
+    CHECK(run.doc.song() == before);
 }

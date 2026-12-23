@@ -29,7 +29,6 @@ struct ChordSearchCliOptions {
     std::size_t pageSize = 24;
     std::size_t maxNodes = 250'000;
     std::size_t maxCandidates = 2'048;
-    bool flats = false;
     std::string rankPreference;
     std::string prevShape;
     std::string nextShape;

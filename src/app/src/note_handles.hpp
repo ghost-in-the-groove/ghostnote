@@ -34,6 +34,9 @@ class NoteHandles : public QObject {
     /// The handles of its symbols, each its `kind` (notation::symbolName()) and
     /// where it is, `x` and `y` in staff spaces on the caret's page.
     Q_PROPERTY(QVariantList handles READ handles NOTIFY changed)
+    /// Whether it has a symbol, of its own or of its beat, for the menu of its
+    /// symbols to show (notation::symbolsAt()).
+    Q_PROPERTY(bool marked READ marked NOTIFY changed)
 
 public:
     using QObject::QObject;
@@ -42,6 +45,7 @@ public:
     void setDocument(ScoreDocument* document);
     [[nodiscard]] bool held() const { return held_.has_value(); }
     [[nodiscard]] QVariantList handles() const;
+    [[nodiscard]] bool marked() const;
 
     /// Holds the note at the caret, if there is one.
     Q_INVOKABLE void hold();

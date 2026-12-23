@@ -108,3 +108,25 @@ TEST_CASE("Drum strokes: the target of a click on a stroke is the head that was 
         CHECK(std::abs(targets[i].centre.y - drawn[i].origin.y) < 1e-6);
     }
 }
+
+TEST_CASE("notation.drum strokes: an open hi-hat has an o over it, a closed one nothing",
+          "[notation][percussion]") {
+    const notation::DisplayList list =
+        notation::layoutStaff(kitOf({42, 46, 38, 80}), 0, 0, bravura());
+    const auto drawn = heads(list);
+    REQUIRE(drawn.size() == 4);
+    std::vector<notation::TextItem> signs;
+    for (const auto& text : list.texts) {
+        if (text.role == notation::Role::Technique) {
+            signs.push_back(text);
+        }
+    }
+    std::ranges::sort(signs, {}, [](const auto& text) { return text.origin.x; });
+    REQUIRE(signs.size() == 2);
+    CHECK(signs[0].text == "o");
+    CHECK(signs[1].text == "+");
+    const double centre = bravura().metrics(notation::Glyph::NoteheadXBlack).box.width() / 2;
+    CHECK(std::abs(signs[0].origin.x - drawn[1].origin.x - centre) < 0.2);
+    CHECK(signs[0].origin.y < drawn[1].origin.y - 0.5);
+    CHECK(signs[1].origin.x > drawn[3].origin.x);
+}

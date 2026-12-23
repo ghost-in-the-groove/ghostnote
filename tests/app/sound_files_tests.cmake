@@ -5,3 +5,5 @@ set_tests_properties("app.sound files: a SoundFont opens and a missing one fails
   PROPERTIES FIXTURES_REQUIRED cli_soundfont)
 set_tests_properties("app.sound files: an SFZ instrument plays the basses and the others keep their sound"
   PROPERTIES FIXTURES_REQUIRED cli_sfz)
+set_tests_properties("app.sound files: an instrument both parts choose again is still in memory once"
+  PROPERTIES FIXTURES_REQUIRED cli_sfz)

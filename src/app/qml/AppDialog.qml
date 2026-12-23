@@ -91,6 +91,7 @@ Dialog {
         delegate: TextButton {
             kind: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
                   || DialogButtonBox.buttonRole === DialogButtonBox.YesRole
+                  || DialogButtonBox.buttonRole === DialogButtonBox.ApplyRole
                   ? "main" : DialogButtonBox.buttonRole === DialogButtonBox.DestructiveRole
                     ? "danger" : "plain"
         }

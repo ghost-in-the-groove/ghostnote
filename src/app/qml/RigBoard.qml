@@ -150,11 +150,12 @@ Item {
             board.step(1);
     }
 
-    // Escape gives a drag up, the rig as it was, wherever the keyboard is.
-    Shortcut {
-        sequence: "Escape"
-        enabled: drag.active
-        onActivated: drag.cancel()
+    // Escape, an undo and a redo give a drag up, the rig as it was.
+    HeldDrag {
+        held: drag.active
+        history: root.editor
+        onEscaped: drag.cancel()
+        onStepping: drag.cancel()
     }
 
     // Near an edge a drag scrolls the board, 30 times a second; it runs only
@@ -231,8 +232,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.horizontal: Scroll {}
-        ScrollBar.vertical: Scroll {}
+        ScrollBar.horizontal: Scroll { follows: false }
+        ScrollBar.vertical: Scroll { follows: false }
 
         // What the pointer does on the board lies here, under the cards.
         Item {

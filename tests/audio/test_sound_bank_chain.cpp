@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/audio/bank_loader.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -6,6 +7,7 @@
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/performance.hpp>
 
 #include "../temporary_path.hpp"
 #include "test_soundfont.hpp"
@@ -20,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -96,10 +99,10 @@ TEST_CASE("Sound bank chain: null and base preservation", "[audio][sfz]") {
     const SfzLayer withNullBase[] = {{*guitarSfz, SfzTracks::Guitars}};
     const auto stacked = stackSoundBanks(nullptr, withNullBase);
     REQUIRE(stacked != nullptr);
-    CHECK(stacked->soundName(kGuitar) == "lead");
-    CHECK(stacked->soundName(kBass) == builtinBank()->soundName(kBass));
-    CHECK(stacked->soundName(kPiano) == builtinBank()->soundName(kPiano));
-    CHECK(stacked->soundName(kDrums) == builtinBank()->soundName(kDrums));
+    CHECK(stacked->choose(kGuitar).title() == "lead");
+    CHECK(stacked->choose(kBass).title() == builtinBank()->choose(kBass).title());
+    CHECK(stacked->choose(kPiano).title() == builtinBank()->choose(kPiano).title());
+    CHECK(stacked->choose(kDrums).title() == builtinBank()->choose(kDrums).title());
 }
 
 TEST_CASE("Sound bank chain: stacks SoundFont and SFZ layers with later precedence",
@@ -130,25 +133,72 @@ TEST_CASE("Sound bank chain: stacks SoundFont and SFZ layers with later preceden
     const SfzLayer appOrder[] = {{*bassSfz, SfzTracks::Basses}, {*guitarSfz, SfzTracks::Guitars}};
     const auto mixed = stackSoundBanks(*sf2, appOrder);
     REQUIRE(mixed != nullptr);
-    CHECK(mixed->soundName(kGuitar) == "guitar");
-    CHECK(mixed->soundName(kBass) == "bass");
-    CHECK(mixed->soundName(kPiano) == "Test Piano");
-    CHECK(mixed->soundName(kDrums) == "Test Kit");
+    CHECK(mixed->choose(kGuitar).title() == "guitar");
+    CHECK(mixed->choose(kBass).title() == "bass");
+    CHECK(mixed->choose(kPiano).title() == "Test Piano");
+    CHECK(mixed->choose(kDrums).title() == "Test Kit");
 
     // Overlapping track claims: later layer takes precedence over earlier ones.
     const SfzLayer overlapping[] = {{*guitarSfz, SfzTracks::Pitched},
                                     {*leadSfz, SfzTracks::Guitars}};
     const auto overridden = stackSoundBanks(*sf2, overlapping);
     REQUIRE(overridden != nullptr);
-    CHECK(overridden->soundName(kGuitar) == "lead");
-    CHECK(overridden->soundName(kBass) == "guitar");
-    CHECK(overridden->soundName(kPiano) == "guitar");
-    CHECK(overridden->soundName(kDrums) == "Test Kit");
+    CHECK(overridden->choose(kGuitar).title() == "lead");
+    CHECK(overridden->choose(kBass).title() == "guitar");
+    CHECK(overridden->choose(kPiano).title() == "guitar");
+    CHECK(overridden->choose(kDrums).title() == "Test Kit");
 }
 
-TEST_CASE("Sound bank chain: openSoundBankChain deduplicates paths and reports errors",
+TEST_CASE("Sound bank chain: a track is told the bank that plays it, with its techniques",
           "[audio][sfz]") {
-    const auto fallback = openSoundBankChain(nullptr, {});
+    const TempFolder folder("sound_bank_chain_choice");
+    const auto keyed = folder.path / "keyed.sfz";
+    std::ofstream(keyed, std::ios::binary)
+        << "<global> sw_lokey=24 sw_hikey=25 sw_default=24\n"
+           "<group> sw_last=24 sw_label=Sustain\n<region> sample=*sine\n"
+           "<region> sample=missing.wav\n"
+           "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n";
+    const auto guitars = SfzBank::open(keyed);
+    REQUIRE(guitars.has_value());
+    const SfzLayer layers[] = {{*guitars, SfzTracks::Guitars}};
+    const auto stacked = stackSoundBanks(nullptr, layers);
+
+    const auto guitar = stacked->choose(kGuitar);
+    CHECK(guitar.origin == ghostnote::audio::SoundOrigin::Library);
+    CHECK(guitar.library == "keyed");
+    CHECK(guitar.missingSamples == 1);
+    CHECK(guitar.techniques.of(ghostnote::core::Technique::PalmMute).keyswitch == 25);
+
+    // The guitars' instrument says nothing of a piano.
+    const auto piano = stacked->choose(kPiano);
+    CHECK(piano.origin == ghostnote::audio::SoundOrigin::Builtin);
+    CHECK(piano.library.empty());
+    CHECK(piano.missingSamples == 0);
+    CHECK_FALSE(piano.techniques.any());
+    CHECK(piano.sources == builtinBank()->choose(kPiano).sources);
+}
+
+TEST_CASE("Sound bank chain: a drum kit plays the percussion alone", "[audio][sfz]") {
+    ghostnote::audio::SfzProgram program;
+    program.percussion = true;
+    ghostnote::audio::SfzRegion hit;
+    hit.sample = "*sine";
+    program.regions.push_back(std::move(hit));
+    const auto kit = SfzBank::load(std::move(program), {}, "kit");
+    REQUIRE(kit.has_value());
+    const SfzLayer layers[] = {{*kit, SfzTracks::Pitched}};
+    const auto stacked = stackSoundBanks(nullptr, layers);
+    CHECK(stacked->choose(kDrums).name == "kit");
+    CHECK(stacked->choose(kGuitar).name == "guitar");
+}
+
+TEST_CASE("Sound bank chain: openSoundBankChain opens its layers and reports errors",
+          "[audio][sfz]") {
+    ghostnote::audio::BankLoader loader;
+    const auto open = [&loader](const std::filesystem::path& path) {
+        return loader.openSfz(path);
+    };
+    const auto fallback = openSoundBankChain(nullptr, {}, open);
     REQUIRE(fallback.has_value());
     CHECK(*fallback == builtinBank());
 
@@ -164,13 +214,14 @@ TEST_CASE("Sound bank chain: openSoundBankChain deduplicates paths and reports e
 
     const SfzLayerSpec specs[] = {{sharedPath, SfzTracks::Guitars},
                                   {sharedPath, SfzTracks::Basses}};
-    const auto opened = openSoundBankChain(*sf2, specs);
+    const auto opened = openSoundBankChain(*sf2, specs, open);
     REQUIRE(opened.has_value());
-    CHECK((*opened)->soundName(kGuitar) == "shared");
-    CHECK((*opened)->soundName(kBass) == "shared");
-    CHECK((*opened)->soundName(kPiano) == "Test Piano");
-    CHECK((*opened)->soundName(kDrums) == "Test Kit");
+    CHECK((*opened)->choose(kGuitar).title() == "shared");
+    CHECK((*opened)->choose(kGuitar).sources == (*opened)->choose(kBass).sources); // read once
+    CHECK((*opened)->choose(kBass).title() == "shared");
+    CHECK((*opened)->choose(kPiano).title() == "Test Piano");
+    CHECK((*opened)->choose(kDrums).title() == "Test Kit");
 
     const SfzLayerSpec missing[] = {{folder.path / "missing.sfz", SfzTracks::Pitched}};
-    CHECK_FALSE(openSoundBankChain(*sf2, missing).has_value());
+    CHECK_FALSE(openSoundBankChain(*sf2, missing, open).has_value());
 }

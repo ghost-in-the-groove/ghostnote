@@ -2,12 +2,15 @@
 // The notes of a song as they sound: absolute times, ties joined.
 #pragma once
 
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/names.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::core {
@@ -42,6 +45,12 @@ struct SoundingNote {
 /// can tell (ADR-0445): what playback applies to a palm mute, a dead note or a
 /// harmonic (audio::Touch), and the bass techniques of the note's beat.
 enum class Technique : std::uint8_t { Plain, PalmMute, Dead, Harmonic, Tap, Slap, Pop };
+template <>
+struct EnumNames<Technique> {
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"plain", "palm-mute", "dead", "harmonic", "tap", "slap", "pop"});
+};
+static_assert(namesEnd(Technique::Pop));
 inline constexpr std::size_t kTechniqueCount = 7;
 
 /// One note as playback plays it, in seconds from the start of the performance
@@ -149,7 +158,9 @@ struct PerformedPitch {
 /// (the same pitch, and string on a fretted staff, in the previous beat of its
 /// voice). Ordered by start, then track, staff, voice and key. Articulations
 /// (staccato, bends, slides...) are not applied: that is playback's job, which
-/// finds them through each note's measure, beat and note.
+/// finds them through each note's measure, beat and note. What a voice holds
+/// past the end of its measure sounds as far into the measures after it, over
+/// their own music.
 [[nodiscard]] std::vector<SoundingNote> soundingNotes(const Song& song);
 
 /// Where `offset` whole notes into measure `measure` is played, from the
@@ -159,9 +170,36 @@ struct PerformedPitch {
 /// missing measure.
 [[nodiscard]] Fraction playedOffset(const Song& song, std::size_t measure, const Fraction& offset);
 
+/// The same for a place in the music of the voice `note` is in, whichever
+/// measure it falls in: what a tuplet holds keeps its even share of the time
+/// the whole tuplet takes, since a feel swings the pairs written straight and
+/// a triplet is already written as it is played. A tuplet that starts and ends
+/// on the edges of the feel's pairs plays exactly as written.
+[[nodiscard]] Fraction playedOffset(const Song& song, const SoundingNote& note, std::size_t measure,
+                                    const Fraction& offset);
+
+/// A place in a measure, in whole notes from its start: as it is written and
+/// as its triplet feel plays it.
+struct PlayedPlace {
+    double written = 0.0;
+    double played = 0.0;
+    friend bool operator==(const PlayedPlace&, const PlayedPlace&) = default;
+};
+
+/// How time runs through measure `measure` under its triplet feel, every voice
+/// of the song taken together: the places its beats start and the edges and
+/// halves of the feel's pairs, from the start of the measure to its end, with
+/// straight lines between them; empty without a feel. No place is written twice
+/// and none is played after a later one: where voices disagree (a triplet
+/// against swung eighths) the earlier time stands, so that nothing written at
+/// a place or after it has started before the time played there. What the
+/// playback cursor and starting from a note are read through. Throws
+/// std::out_of_range for a missing measure.
+[[nodiscard]] std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure);
+
 /// Moves the start and the end of each of `notes` as the triplet feel of the
-/// measure each falls in plays it (playedOffset()); exact, and in the same
-/// order. Nothing moves in a song without a triplet feel.
+/// measure each falls in plays its voice (playedOffset()); exact, and in the
+/// same order. Nothing moves in a song without a triplet feel.
 void applyTripletFeel(const Song& song, std::span<SoundingNote> notes);
 
 /// The beat holding the note `sounding` strikes, as written: in its measure,
@@ -171,5 +209,20 @@ void applyTripletFeel(const Song& song, std::span<SoundingNote> notes);
 /// The note `sounding` strikes: a note of its beat or of one of the beat's
 /// grace notes.
 [[nodiscard]] const Note& noteOf(const Song& song, const SoundingNote& sounding);
+
+/// What happens as a note ends: a slide off it or to the next, and the breath
+/// after its beat.
+struct EndMarks {
+    SlideOut slideOut = SlideOut::None;
+    Breath breath = Breath::None;
+
+    friend bool operator==(const EndMarks&, const EndMarks&) = default;
+};
+
+/// The marks that end the note `sounding` strikes. A chain sounds with its
+/// head's effects (ADR-0394) but for these, which are written on the last of
+/// the notes tied on: the last there is of each counts, wherever it is. A
+/// grace note has a slide of its own and no breath.
+[[nodiscard]] EndMarks endMarksOf(const Song& song, const SoundingNote& sounding);
 
 } // namespace ghostnote::core

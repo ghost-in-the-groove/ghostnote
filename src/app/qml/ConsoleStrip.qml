@@ -28,10 +28,15 @@ Rectangle {
     readonly property real mixHeight: !mixing ? 0 : sideOpen || !desk.effectsShown ? Math.max(0, room - sendHeight)
         : tiny ? Math.min(room, track && room >= 125 ? 72 : 42)
         : Math.min(room * 0.64, Math.max(Math.min(110, room * 0.55), room * 0.46))
-    readonly property bool allOff: inserts.length > 0 && inserts.every(e => e.off)
+    // A return's fader is kept in an effect of its chain, which is no insert to switch.
+    readonly property var switched: inserts.filter(e => !e.fader)
+    readonly property bool allOff: switched.length > 0 && switched.every(e => e.off)
     property var mix: ({})
+    /// The chain's effects; `rows` has the same, one row each.
     property var inserts: []
     property real gain: 0
+    /// What the hand does to this channel's mix (ChannelMix).
+    readonly property alias hand: channelMix
 
     objectName: "consoleChannel" + channel
     color: Qt.tint(track ? Theme.bar : Theme.surface, Qt.alpha(hue, selected ? 0.13 : linked ? 0.09 : 0.035))
@@ -41,22 +46,65 @@ Rectangle {
             return;
         const next = desk.backend.inserts(channel);
         if (next.length !== inserts.length || next.some((e, i) => e.effectId !== inserts[i].effectId
-                || e.off !== inserts[i].off || e.kind !== inserts[i].kind))
+                || e.off !== inserts[i].off || e.kind !== inserts[i].kind)) {
             inserts = next;
+            syncRows(next);
+        }
         if (track)
             mix = desk.backend.channelMix(channel);
         else
-            gain = desk.backend.returnGain(channel);
+            gain = channelMix.returnGain(channel);
+    }
+    // Only what changed: an insert that stays keeps the keyboard, the hand on
+    // it and its menu.
+    function syncRows(next: var) {
+        for (let i = rows.count - 1; i >= 0; --i) {
+            const id = rows.get(i).effectId;
+            if (!next.some(e => e.effectId === id))
+                rows.remove(i);
+        }
+        for (let i = 0; i < next.length; ++i) {
+            const row = {effectId: next[i].effectId, kind: next[i].kind, name: next[i].name, off: next[i].off};
+            let at = i;
+            while (at < rows.count && rows.get(at).effectId !== row.effectId)
+                ++at;
+            if (at === rows.count) {
+                rows.insert(i, row);
+            } else {
+                if (at !== i)
+                    rows.move(at, i, 1);
+                rows.set(i, row);
+            }
+        }
+    }
+    /// The keyboard to the insert at `row`, or the last one; with none, to the
+    /// panel.
+    function focusInsert(row: int) {
+        const item = stackedInserts.itemAt(Math.min(row, stackedInserts.count - 1));
+        if (item)
+            item.takeKeyboard();
+        else
+            desk.keyboardRest.forceActiveFocus();
     }
     function revealInsert(item: Item) {
         Qt.callLater(() => {
             if (item && sideOpen)
-                rack.contentY = Math.max(0, Math.min(item.y, rack.contentHeight - rack.height));
+                rackBar.show(item);
         });
     }
+    // Written into the automation while it is armed, kept in the mix otherwise.
     function change(field: string, value: real) {
-        if (!desk.writeControl(channel, field, value, true))
-            desk.backend.mix(channel, desk.linked, field, value);
+        if (desk.writeControl(channel, field, value, true))
+            channelMix.cancel();
+        else
+            channelMix.commit(field, value);
+    }
+    ListModel { id: rows }
+    ChannelMix {
+        id: channelMix
+        document: root.desk.editor.document
+        channel: root.channel
+        linked: root.desk.linked
     }
     Component.onCompleted: updateChannel()
     onChannelChanged: {
@@ -72,6 +120,13 @@ Rectangle {
     Connections {
         target: root.desk.backend
         function onChanged() { root.updateChannel(); }
+    }
+    Connections {
+        target: root.desk
+        function onWritingStopped() {
+            if (root.channel === root.desk.channel)
+                channelMix.rebound();
+        }
     }
 
     // Blank areas select the part. Controls above this area take their own gestures.
@@ -152,7 +207,7 @@ Rectangle {
         hint: root.allOff ? qsTr("Enable chain") : qsTr("Bypass chain")
         checked: enabled && !root.allOff
         tint: root.hue
-        enabled: root.inserts.length > 0
+        enabled: root.switched.length > 0
         struck: root.allOff
         onClicked: root.desk.backend.bypass(root.channel, !root.allOff)
     }
@@ -210,13 +265,17 @@ Rectangle {
                     onClicked: root.desk.addAt(root.channel, this)
                 }
                 Repeater {
-                    model: effects.visible ? root.inserts : []
+                    id: stackedInserts
+                    model: effects.visible ? rows : []
                     ConsoleInsert {
                         required property int index
-                        required property var modelData
+                        required property int effectId
+                        required property string kind
+                        required property string name
+                        required property bool off
                         strip: root
                         row: index
-                        effect: modelData
+                        effect: ({effectId: effectId, kind: kind, name: name, off: off})
                         width: effects.width
                     }
                 }
@@ -232,7 +291,11 @@ Rectangle {
                 }
             }
         }
-        ScrollBar.vertical: ScrollBar { width: 4 }
+        ScrollBar.vertical: Scroll {
+            id: rackBar
+            implicitWidth: 4
+            padding: 0
+        }
     }
     Grid {
         id: sends
@@ -258,22 +321,23 @@ Rectangle {
                 label: root.tiny ? (modelData === "reverb" ? "R" : "D") : title
                 readoutWidth: root.tiny ? Math.round(width * 0.69) : width * 0.42
                 focusPolicy: Qt.TabFocus
-                value: root.mix[modelData] ?? 0
+                stored: root.mix[modelData] ?? 0
+                document: channelMix.document
                 Accessible.name: root.name + " · " + title
                 ToolTip.visible: hovered && !amount.hovered && !pressed
                 ToolTip.delay: Theme.tipDelay
                 ToolTip.text: title
-                onMoved: {
-                    if (pressed)
-                        root.desk.writeControl(root.channel, modelData, value, false);
-                    else
-                        root.change(modelData, value);
-                }
-                onPressedChanged: {
-                    if (!pressed)
-                        root.change(modelData, value);
-                }
+                onHeard: at => root.desk.writeControl(root.channel, modelData, at, false)
+                onKept: at => root.change(modelData, at)
+                onDropped: root.desk.dropControl()
                 onMenuRequested: root.desk.automate(root.channel, modelData + "-send")
+                Connections {
+                    target: channelMix
+                    function onRebound() {
+                        send.drop();
+                        amount.editing = false;
+                    }
+                }
                 MixValue {
                     id: amount
                     anchors.right: parent.right

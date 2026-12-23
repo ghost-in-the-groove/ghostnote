@@ -6,6 +6,7 @@
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "effect_view.hpp"
 #include <QMetaMethod>
 #include <QSettings>
 #include <QString>
@@ -24,6 +25,7 @@
 namespace audio = ghostnote::audio;
 namespace core = ghostnote::core;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::shownRigText;
 
 namespace {
 
@@ -518,7 +520,7 @@ QVariantList PedalController::macros() const {
         list.append(QVariantMap{
             {QStringLiteral("slot"), static_cast<int>(slot)},
             {QStringLiteral("name"),
-             reach.macro != nullptr ? QString::fromStdString(reach.macro->name) : QString()},
+             reach.macro != nullptr ? shownRigText(reach.macro->name) : QString()},
             {QStringLiteral("controller"),
              macro ? QString::fromStdString(macro->source.toString()) : QString()},
             {QStringLiteral("heel"), macro ? macro->heel : 0},

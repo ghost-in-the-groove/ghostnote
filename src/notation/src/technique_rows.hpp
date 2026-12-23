@@ -61,6 +61,13 @@ struct MarkPlace {
     double end = 0.0;
     std::size_t measure = 0;
     std::uint8_t voice = 0;
+
+    /// The same place for a mark of voice `whose`, 0 for one several share.
+    [[nodiscard]] MarkPlace of(std::uint8_t whose) const noexcept {
+        MarkPlace place = *this;
+        place.voice = whose;
+        return place;
+    }
 };
 
 /// Collects the marks of a line of music column by column. Each row has one
@@ -136,6 +143,7 @@ private:
         double to = 0.0;   // where the notes of its last column end
         std::size_t measure = 0;
         std::size_t lastMeasure = 0;
+        std::uint8_t voice = 0; // of its columns, 0 when they are of several
     };
 
     struct PendingTrill {

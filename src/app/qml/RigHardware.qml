@@ -39,6 +39,8 @@ Item {
     readonly property int artwork: look.artwork
     readonly property string file: look.file
     readonly property string skin: look.skin
+    /// The block hears its setting B, whichever block is open.
+    property bool sideB: false
     readonly property color ink: head && ["edge", "bloom", "forge", "modern", "british"].includes(skin) ? "#fff0cb" : "#16130f"
 
     function select() {
@@ -71,6 +73,22 @@ Item {
     function change(offset: int) {
         select();
         editor.setCircuit(block, (circuit + offset + circuits.length) % circuits.length);
+    }
+
+    function readSide() {
+        if (!terminal)
+            sideB = editor.isOnB(block);
+    }
+    Component.onCompleted: readSide()
+    Connections {
+        target: root.editor
+        enabled: !root.terminal
+        function onRigSynced() {
+            root.readSide();
+        }
+        function onPresetChanged() {
+            root.readSide();
+        }
     }
 
     objectName: "rigDevice" + block
@@ -115,7 +133,7 @@ Item {
             required property int index
             visible: index === 0 ? root.block !== 0 : root.block !== -1
             x: index === 0 ? -8 : root.width - 1
-            anchors.verticalCenter: parent.verticalCenter
+            y: (root.height - height) / 2
             width: 9
             height: 14
             radius: 2
@@ -284,7 +302,7 @@ Item {
                     delegate: RigTool {
                         required property string modelData
                         text: modelData
-                        selected: (root.editor.openId === root.block ? root.editor.abSide : "A") === modelData
+                        selected: (root.sideB ? "B" : "A") === modelData
                         tip: qsTr("Compare %1").arg(modelData)
                         onClicked: {
                             root.select();

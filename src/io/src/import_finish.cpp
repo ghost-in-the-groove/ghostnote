@@ -88,43 +88,30 @@ void repairMeasureBeats(core::Measure& measure) {
     }
 }
 
-void repairTrackInstrumentName(core::Song& song, std::size_t index) {
-    const core::Track& track = std::as_const(song).track(index);
-    std::vector<core::Staff> staves;
-    staves.reserve(track.staffCount());
-    for (std::size_t s = 0; s < track.staffCount(); ++s) {
-        staves.push_back(track.staff(s));
+// The instrument's name and its drum kit's: a name cut to a length may end in
+// half a character.
+bool repairInstrumentText(core::Song& song, std::size_t index) {
+    const core::Instrument& instrument = std::as_const(song).track(index).instrument();
+    const bool dirtyKit =
+        instrument.kit && std::ranges::any_of(instrument.kit->sources, [](const auto& source) {
+            return !isValidUtf8(source.piece) || !isValidUtf8(source.technique);
+        });
+    if (!dirtyKit && isValidUtf8(instrument.name)) {
+        return false;
     }
-    core::Instrument inst = track.instrument();
-    sanitizeUtf8InPlace(inst.name);
-    core::Track rebuilt(track.name(), std::move(inst), std::move(staves));
-    if (track.hasColour()) {
-        rebuilt.setColour(track.colour());
+    std::string name = instrument.name;
+    repairInPlace(name);
+    core::SharedOptional<core::DrumKit> kit = instrument.kit;
+    if (dirtyKit) {
+        core::DrumKit repaired = *kit;
+        for (core::DrumSource& source : repaired.sources) {
+            repairInPlace(source.piece);
+            repairInPlace(source.technique);
+        }
+        kit = core::SharedOptional<core::DrumKit>(std::move(repaired));
     }
-    rebuilt.setMix(track.mix());
-    rebuilt.setSends(track.sends());
-    auto mixChanges = track.mixChanges();
-    auto layouts = track.measureLayouts();
-    auto effects = track.effects();
-    auto rigs = track.rigs();
-    auto rigChanges = track.rigChanges();
-    song.takeTrack(index);
-    song.insertTrack(index, std::move(rebuilt));
-    if (!mixChanges.empty()) {
-        song.setMixChanges(index, std::move(mixChanges));
-    }
-    if (layouts.hasValue()) {
-        song.setMeasureLayouts(core::LayoutScope::ofTrack(index), std::move(layouts));
-    }
-    if (!effects.empty()) {
-        song.setEffects(core::ChainPlace::ofTrack(index), std::move(effects));
-    }
-    if (!rigs.empty()) {
-        song.setRigs(index, std::move(rigs));
-    }
-    if (!rigChanges.empty()) {
-        song.setRigChanges(index, std::move(rigChanges));
-    }
+    song.track(index).setInstrumentText(std::move(name), std::move(kit));
+    return true;
 }
 
 bool repairTrackRigs(core::Song& song, std::size_t index) {
@@ -157,7 +144,14 @@ bool repairTrackRigs(core::Song& song, std::size_t index) {
 
 } // namespace
 
-void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings) {
+void repairInvalidUtf8(core::Song& song, std::vector<Loss>& warnings) {
+    // The warnings so far name tracks as the file did.
+    for (Loss& warning : warnings) {
+        sanitizeUtf8InPlace(warning.who);
+        for (std::string& arg : warning.args) {
+            sanitizeUtf8InPlace(arg);
+        }
+    }
     bool repaired = false;
     for (const core::Credit credit : core::enumValues<core::Credit>()) {
         std::string& text = core::creditOf(song.info(), credit);
@@ -203,9 +197,14 @@ void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings) {
             song.track(t).setName(std::move(name));
             repaired = true;
         }
-        if (!std::as_const(song).track(t).instrument().name.empty() &&
-            !isValidUtf8(std::as_const(song).track(t).instrument().name)) {
-            repairTrackInstrumentName(song, t);
+        if (const std::string& shortName = std::as_const(song).track(t).shortName();
+            !shortName.empty() && !isValidUtf8(shortName)) {
+            std::string name = shortName;
+            sanitizeUtf8InPlace(name);
+            song.track(t).setShortName(std::move(name));
+            repaired = true;
+        }
+        if (repairInstrumentText(song, t)) {
             repaired = true;
         }
         if (repairTrackRigs(song, t)) {
@@ -223,7 +222,7 @@ void repairInvalidUtf8(core::Song& song, std::vector<std::string>& warnings) {
         }
     }
     if (repaired) {
-        warnings.emplace_back("replaced invalid UTF-8 bytes in text");
+        warnings.push_back(lossOf("replaced invalid UTF-8 bytes in text"));
     }
 }
 

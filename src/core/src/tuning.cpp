@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <vector>
 
 namespace ghostnote::core {
@@ -117,5 +118,30 @@ std::optional<Tuning> Tuning::preset(std::string_view name) {
 std::span<const std::string_view> Tuning::presetNames() noexcept {
     return kPresetNames;
 }
+
+namespace {
+
+std::string inEnglish(const NoteMisfit& misfit) {
+    const std::size_t measure = misfit.measure + 1;
+    switch (misfit.why) {
+    case NoteMisfit::Why::NoFreeString:
+        return std::format("measure {}: no free string can play {}", measure,
+                           misfit.pitch.toString());
+    case NoteMisfit::Why::NoString:
+        return std::format("measure {}: the new tuning has no string {}", measure, misfit.string);
+    case NoteMisfit::Why::PastNeck:
+        return std::format("measure {}: fret {} is past the neck above the capo", measure,
+                           misfit.fret);
+    case NoteMisfit::Why::AboveMidi:
+        return std::format("measure {}: fret {} on string {} is above the MIDI range", measure,
+                           misfit.fret, misfit.string);
+    }
+    return {};
+}
+
+} // namespace
+
+UnplayableNote::UnplayableNote(const NoteMisfit& misfit)
+    : std::invalid_argument(inEnglish(misfit)), misfit_(misfit) {}
 
 } // namespace ghostnote::core

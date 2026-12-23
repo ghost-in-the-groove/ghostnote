@@ -4,6 +4,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/well_formed.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 
 #include "songs_to_edit.hpp"
 #include "symbol_catalogue.hpp"
@@ -18,6 +19,7 @@
 
 using namespace ghostnote::app;
 namespace core = ghostnote::core;
+namespace notation = ghostnote::notation;
 
 namespace {
 
@@ -151,7 +153,7 @@ TEST_CASE("symbol catalogue: every symbol goes on, comes off and can be undone")
             const CaretSymbols after(song, on.caret, core::LayoutScope::song());
             CHECK(after.mark(symbol).form == form.id);
             if (entry.amount > 0 && std::string_view(form.id) != "custom" &&
-                std::string_view(form.id) != "vibrato") {
+                !std::string_view(form.id).starts_with("vibrato")) {
                 CHECK(after.mark(symbol).amount == entry.amount);
             }
             if (symbol != Symbol::Dynamic && !before.mark(symbol)) {
@@ -170,6 +172,32 @@ TEST_CASE("symbol catalogue: every symbol goes on, comes off and can be undone")
         }
     }
     CHECK(put > 20);
+}
+
+TEST_CASE("symbol catalogue: every mark of the score has symbols, and they are drawn as it") {
+    Played played("electric-guitar", true);
+    // The third note as the second, which is what a tie needs.
+    make(played.song, core::enterFret(played.song, played.caret, 7, core::Duration{}));
+    for (const notation::SymbolKind kind : notation::kSymbolKinds) {
+        INFO(notation::symbolName(kind));
+        int put = 0;
+        for (const std::vector<Symbol>& together : symbolsOf(kind)) {
+            for (const Symbol symbol : together) {
+                const SymbolEntry entry = symbolEntry(symbol, SymbolPlayer::Guitar);
+                const char* const form = entry.forms[entry.usual].id;
+                INFO(entry.id);
+                if (!played.symbols().refusal(symbol, form).isEmpty()) {
+                    continue;
+                }
+                core::Song song = played.song;
+                make(song, played.symbols().put(symbol, form, entry.amount));
+                CHECK(notation::carries(core::noteEffectsAt(song, played.caret),
+                                        core::beatEffectsAt(song, played.caret), kind));
+                ++put;
+            }
+        }
+        CHECK(put > 0);
+    }
 }
 
 TEST_CASE("symbol catalogue: what cannot be together takes the other's place, and says which") {
@@ -232,8 +260,10 @@ TEST_CASE("symbol catalogue: a chord is spread one way at a time, for as long as
     CHECK(strummed->before == 100);
     CHECK_FALSE(played.symbols().mark(Symbol::Arpeggio));
 
-    make(played.song, played.symbols().put(Symbol::Rasgueado, "on"));
-    CHECK(played.symbols().mark(Symbol::Rasgueado));
+    make(played.song, played.symbols().put(Symbol::Rasgueado, "up"));
+    CHECK(played.symbols().mark(Symbol::Rasgueado).form == "up");
+    make(played.song, played.symbols().put(Symbol::Rasgueado, "down"));
+    CHECK(played.symbols().mark(Symbol::Rasgueado).form == "down");
     make(played.song, played.symbols().remove(Symbol::Rasgueado));
     CHECK(played.symbols().spread(Symbol::Strum, "down")->ticks < 30); // a brush by itself: quick
     CHECK_FALSE(Played("electric-guitar").symbols().spread(Symbol::Strum, "down"));
@@ -244,6 +274,10 @@ TEST_CASE("symbol catalogue: the whammy bar is a curve or a vibrato, a roll coun
     make(played.song, played.symbols().put(Symbol::Whammy, "dive", 300));
     make(played.song, played.symbols().put(Symbol::Whammy, "vibrato"));
     CHECK(played.symbols().mark(Symbol::Whammy).form == "vibrato");
+    CHECK(core::beatEffectsAt(played.song, played.caret).barVibrato == core::Vibrato::Wide);
+    make(played.song, played.symbols().put(Symbol::Whammy, "vibrato-slight"));
+    CHECK(played.symbols().mark(Symbol::Whammy).form == "vibrato-slight");
+    CHECK(core::beatEffectsAt(played.song, played.caret).barVibrato == core::Vibrato::Slight);
     CHECK(core::beatEffectsAt(played.song, played.caret).whammyBar.isEmpty());
     make(played.song, played.symbols().put(Symbol::Whammy, "dip", 200));
     CHECK(core::beatEffectsAt(played.song, played.caret).barVibrato == core::Vibrato::None);

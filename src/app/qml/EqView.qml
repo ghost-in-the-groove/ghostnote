@@ -44,8 +44,9 @@ Item {
     // The gains along the left edge.
     Repeater {
         model: {
-            eq.range;
-            return eq.gridGains();
+            // Compiled, a value a binding only reads is no dependency of it: each
+            // binding here uses the one it runs again for.
+            return eq.range > 0 ? eq.gridGains() : [];
         }
 
         delegate: Text {
@@ -53,31 +54,23 @@ Item {
 
             x: 0
             width: root.gainRoom - 6
-            y: plot.y + eq.yOf(modelData) * plot.height - height / 2
+            y: eq.range > 0 ? plot.y + eq.yOf(modelData) * plot.height - height / 2 : 0
             horizontalAlignment: Text.AlignRight
             text: modelData > 0 ? "+" + modelData : String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
 
     // The frequencies under the piano.
-    Repeater {
-        model: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
-
-        delegate: Text {
-            required property var modelData
-
-            x: plot.x + eq.xOf(modelData) * plot.width - width / 2
-            y: piano.y + piano.height + 1
-            text: eq.frequencyText(modelData)
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.faint
-            Accessible.ignored: true
-        }
+    AxisMarks {
+        x: plot.x
+        y: piano.y + piano.height + 1
+        width: plot.width
+        marks: [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
+                   hz => ({ "share": eq.xOf(hz), "text": eq.frequencyText(hz) }))
     }
 
     Rectangle {
@@ -192,6 +185,13 @@ Item {
                 room.adding = -1;
             }
             onExited: eq.hover(0, 0, false)
+            HeldDrag {
+                held: room.adding >= 0
+                onEscaped: {
+                    eq.cancel(room.adding);
+                    room.adding = -1;
+                }
+            }
         }
 
         // Where a press would add a band.
@@ -231,6 +231,13 @@ Item {
                 readonly property bool held: grip.pressed
                 /// Its frequency being typed.
                 property bool typing: false
+
+                /// Takes its band out; the keyboard stays, on the curve.
+                function remove() {
+                    if (activeFocus)
+                        plot.forceActiveFocus();
+                    eq.remove(band);
+                }
 
                 objectName: "eqNode"
                 x: nodeX * plot.width - width / 2
@@ -360,8 +367,12 @@ Item {
                     onCanceled: eq.cancel(node.band)
                     onDoubleClicked: mouse => {
                         if (mouse.button === Qt.LeftButton)
-                            eq.remove(node.band);
+                            node.remove();
                     }
+                }
+                HeldDrag {
+                    held: node.held
+                    onEscaped: eq.cancel(node.band)
                 }
 
                 WheelHandler {
@@ -397,7 +408,7 @@ Item {
                         break;
                     case Qt.Key_Delete:
                     case Qt.Key_Backspace:
-                        eq.remove(node.band);
+                        node.remove();
                         break;
                     case Qt.Key_Return:
                     case Qt.Key_Enter:

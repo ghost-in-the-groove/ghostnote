@@ -272,7 +272,7 @@ struct KeptEffects {
 using KeepEffects = std::function<KeptEffects(std::size_t t, const TrackSound& sound)>;
 
 /// The rig a track plays through (ADR-0410): its first; null for none. A track with one plays its
-/// sound undriven (SoundBank::undrivenSound()).
+/// sound without the bank's drive (SoundBank::make()).
 [[nodiscard]] const core::Rig* playedRig(const core::Track& track) noexcept;
 
 /// The frames `track`'s rigs and chain at `sampleRate` are late by once

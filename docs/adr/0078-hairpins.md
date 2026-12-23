@@ -61,7 +61,7 @@ lines `hairpinThickness` thick with `Role::Hairpin` ("hairpin"):
   goes on from half open at the start of the next.
 - It keeps 0.4 spaces from a dynamics mark it would touch: a mark in its first
   half moves its start right, one in its second half its end left; it is at
-  least 1 space long.
+  least 1 space long, for which the mark after it moves right.
 - Under tablature when the system shows the staff only as tablature, like the
   marks.
 

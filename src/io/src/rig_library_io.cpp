@@ -47,15 +47,19 @@ std::int64_t modifiedOf(const fs::path& path, std::error_code& ec) {
 }
 
 // Size and date of a file now.
-std::expected<core::RigFileStat, std::string> statOf(const fs::path& path, std::string file) {
+std::expected<core::RigFileStat, RigLibraryError> statOf(const fs::path& path, std::string file) {
     std::error_code ec;
     const std::uintmax_t size = fs::file_size(path, ec);
     if (ec) {
-        return std::unexpected(std::format("cannot read the size of {}: {}", file, ec.message()));
+        return std::unexpected(
+            RigLibraryError{std::format("cannot read the size of {}: {}", file, ec.message()),
+                            RigLibraryProblem::ReadFile});
     }
     const std::int64_t modified = modifiedOf(path, ec);
     if (ec) {
-        return std::unexpected(std::format("cannot read the date of {}: {}", file, ec.message()));
+        return std::unexpected(
+            RigLibraryError{std::format("cannot read the date of {}: {}", file, ec.message()),
+                            RigLibraryProblem::ReadFile});
     }
     return core::RigFileStat{.file = std::move(file), .size = size, .modified = modified};
 }
@@ -64,12 +68,14 @@ std::string unexpectedText(const FormatError& failure) {
     return failure.message;
 }
 
-std::expected<void, std::string> writeIndex(const fs::path& folder, const RigLibraryIndex& index) {
+std::expected<void, RigLibraryError> writeIndex(const fs::path& folder,
+                                                const RigLibraryIndex& index) {
     auto written = writePersonalLibraryFile(folder / std::string(kRigIndexFile),
                                             serializeRigLibraryIndex(index));
     if (!written) {
-        return std::unexpected(
-            std::format("cannot write the rig library's index: {}", written.error()));
+        return std::unexpected(RigLibraryError{
+            std::format("cannot write the rig library's index: {}", written.error()),
+            RigLibraryProblem::WriteIndex});
     }
     return {};
 }
@@ -79,12 +85,13 @@ RigLibraryEntry* find(RigLibraryIndex& index, std::string_view file) {
     return it == index.entries.end() ? nullptr : &*it;
 }
 
-std::expected<RigLibraryEntry*, std::string> entryOf(RigLibraryIndex& index,
-                                                     std::string_view file) {
+std::expected<RigLibraryEntry*, RigLibraryError> entryOf(RigLibraryIndex& index,
+                                                         std::string_view file) {
     if (RigLibraryEntry* entry = find(index, file)) {
         return entry;
     }
-    return std::unexpected(std::format("no rig file {} in the library", file));
+    return std::unexpected(RigLibraryError{std::format("no rig file {} in the library", file),
+                                           RigLibraryProblem::NoSuchFile});
 }
 
 void keepOrdered(RigLibraryIndex& index) {
@@ -96,8 +103,8 @@ void keepOrdered(RigLibraryIndex& index) {
 // Writes the rig of `file` again with `change` made to it and its tags, and
 // brings the entry to the file as it is now.
 template <typename Change>
-std::expected<void, std::string> rewrite(const fs::path& folder, RigLibraryIndex& index,
-                                         std::string_view file, Change change) {
+std::expected<void, RigLibraryError> rewrite(const fs::path& folder, RigLibraryIndex& index,
+                                             std::string_view file, Change change) {
     auto found = entryOf(index, file);
     if (!found) {
         return std::unexpected(found.error());
@@ -106,18 +113,22 @@ std::expected<void, std::string> rewrite(const fs::path& folder, RigLibraryIndex
     const fs::path path = folder / files::pathFromUtf8(file);
     auto opened = openRigFile(path);
     if (!opened) {
-        return std::unexpected(std::format("cannot open {}: {}", file, opened.error().message));
+        return std::unexpected(
+            RigLibraryError{std::format("cannot open {}: {}", file, opened.error().message),
+                            RigLibraryProblem::Open});
     }
     if (opened->leftOut) {
-        return std::unexpected(
+        return std::unexpected(RigLibraryError{
             std::format("{} opens with warnings ({}); writing it again would lose what they say",
-                        file, opened->warnings.front()));
+                        file, toString(opened->warnings.front())),
+            RigLibraryProblem::Other});
     }
     try {
         change(opened->rig, opened->tags);
         saveRigFile(opened->rig, path, opened->tags);
     } catch (const std::exception& failure) {
-        return std::unexpected(std::format("cannot write {}: {}", file, failure.what()));
+        return std::unexpected(RigLibraryError{
+            std::format("cannot write {}: {}", file, failure.what()), RigLibraryProblem::Write});
     }
     auto stat = statOf(path, std::string(file));
     if (!stat) {
@@ -165,10 +176,11 @@ std::string serializeRigLibraryIndex(const RigLibraryIndex& index) {
     return detail::finishPersonalLibraryJson(writer, /*pretty=*/false);
 }
 
-std::expected<RigLibraryIndex, std::string> parseRigLibraryIndex(std::string_view jsonText) {
+std::expected<RigLibraryIndex, RigLibraryError> parseRigLibraryIndex(std::string_view jsonText) {
     auto parsed = detail::parsePersonalLibraryJson(jsonText, kRigIndexSpec);
     if (!parsed) {
-        return std::unexpected(std::move(parsed.error()));
+        return std::unexpected(
+            RigLibraryError{std::move(parsed.error()), RigLibraryProblem::DamagedIndex});
     }
     RigLibraryIndex index;
     if (yyjson_val* last = yyjson_obj_get(parsed->root, "lastRecent"); yyjson_is_uint(last)) {
@@ -229,7 +241,8 @@ std::expected<RigLibraryIndex, std::string> parseRigLibraryIndex(std::string_vie
             return {};
         });
     if (!readAll) {
-        return std::unexpected(std::move(readAll.error()));
+        return std::unexpected(
+            RigLibraryError{std::move(readAll.error()), RigLibraryProblem::DamagedIndex});
     }
     keepOrdered(index);
     return index;
@@ -241,9 +254,9 @@ RigSummaryReader fileSummaryReader() {
     };
 }
 
-std::expected<RigLibraryListing, std::string> listRigLibrary(const fs::path& folder,
-                                                             const RigSummaryReader& reader,
-                                                             const RigLibraryIndex* known) {
+std::expected<RigLibraryListing, RigLibraryError> listRigLibrary(const fs::path& folder,
+                                                                 const RigSummaryReader& reader,
+                                                                 const RigLibraryIndex* known) {
     const RigSummaryReader& read = reader ? reader : fileSummaryReader();
     RigLibraryListing listing;
     RigLibraryIndex start;
@@ -253,7 +266,9 @@ std::expected<RigLibraryListing, std::string> listRigLibrary(const fs::path& fol
     const bool folderExists = fs::is_directory(folder, ec);
     if (!folderExists) {
         if (ec && ec != std::errc::no_such_file_or_directory && ec != std::errc::not_a_directory) {
-            return std::unexpected(std::format("cannot list the rig library: {}", ec.message()));
+            return std::unexpected(
+                RigLibraryError{std::format("cannot list the rig library: {}", ec.message()),
+                                RigLibraryProblem::List});
         }
         return listing;
     }
@@ -269,7 +284,8 @@ std::expected<RigLibraryListing, std::string> listRigLibrary(const fs::path& fol
                 onDisk = std::move(*parsed);
             } else {
                 listing.rebuilt = true;
-                listing.indexProblem = parsed.error();
+                listing.indexProblem = std::move(parsed.error().message);
+                listing.indexProblemKind = parsed.error().problem;
             }
         }
         if (listing.rebuilt) {
@@ -291,11 +307,14 @@ std::expected<RigLibraryListing, std::string> listRigLibrary(const fs::path& fol
     std::vector<core::RigFileStat> found;
     fs::directory_iterator it(folder, ec);
     if (ec) {
-        return std::unexpected(std::format("cannot list the rig library: {}", ec.message()));
+        return std::unexpected(RigLibraryError{
+            std::format("cannot list the rig library: {}", ec.message()), RigLibraryProblem::List});
     }
     for (const fs::directory_iterator end; it != end; it.increment(ec)) {
         if (ec) {
-            return std::unexpected(std::format("cannot list the rig library: {}", ec.message()));
+            return std::unexpected(
+                RigLibraryError{std::format("cannot list the rig library: {}", ec.message()),
+                                RigLibraryProblem::List});
         }
         std::error_code entryEc;
         if (!it->is_regular_file(entryEc) || entryEc || !hasRigExtension(it->path())) {
@@ -323,15 +342,18 @@ std::expected<RigLibraryListing, std::string> listRigLibrary(const fs::path& fol
     listing.index = std::move(plan.index);
     if (!onDisk || *onDisk != listing.index) {
         if (auto written = writeIndex(folder, listing.index); !written) {
-            listing.indexProblem = listing.indexProblem.empty()
-                                       ? written.error()
-                                       : listing.indexProblem + "; " + written.error();
+            if (listing.indexProblem.empty()) {
+                listing.indexProblem = std::move(written.error().message);
+                listing.indexProblemKind = written.error().problem;
+            } else {
+                listing.indexProblem += "; " + written.error().message;
+            }
         }
     }
     return listing;
 }
 
-std::expected<std::string, std::string>
+std::expected<std::string, RigLibraryError>
 saveRigInLibrary(const fs::path& folder, RigLibraryIndex& index, const core::Rig& rig,
                  const core::RigTags& tags, const std::string* replace) {
     std::string file;
@@ -357,12 +379,14 @@ saveRigInLibrary(const fs::path& folder, RigLibraryIndex& index, const core::Rig
         std::error_code ec;
         fs::create_directories(folder, ec);
         if (ec) {
-            return std::unexpected(
-                std::format("cannot make the rig library's folder: {}", ec.message()));
+            return std::unexpected(RigLibraryError{
+                std::format("cannot make the rig library's folder: {}", ec.message()),
+                RigLibraryProblem::MakeFolder});
         }
         saveRigFile(rig, path, tags);
     } catch (const std::exception& failure) {
-        return std::unexpected(std::format("cannot save the rig: {}", failure.what()));
+        return std::unexpected(RigLibraryError{
+            std::format("cannot save the rig: {}", failure.what()), RigLibraryProblem::Save});
     }
     auto stat = statOf(path, file);
     if (!stat) {
@@ -386,22 +410,25 @@ saveRigInLibrary(const fs::path& folder, RigLibraryIndex& index, const core::Rig
     return file;
 }
 
-std::expected<void, std::string> renameRigInLibrary(const fs::path& folder, RigLibraryIndex& index,
-                                                    std::string_view file, std::string_view name) {
+std::expected<void, RigLibraryError> renameRigInLibrary(const fs::path& folder,
+                                                        RigLibraryIndex& index,
+                                                        std::string_view file,
+                                                        std::string_view name) {
     if (name.find_first_not_of(" \t") == std::string_view::npos) {
-        return std::unexpected("a rig needs a name");
+        return std::unexpected(RigLibraryError{"a rig needs a name", RigLibraryProblem::NoName});
     }
     return rewrite(folder, index, file,
                    [&](core::Rig& rig, core::RigTags&) { rig.name = std::string(name); });
 }
 
-std::expected<void, std::string> setRigLibraryTags(const fs::path& folder, RigLibraryIndex& index,
-                                                   std::string_view file,
-                                                   const core::RigTags& tags) {
+std::expected<void, RigLibraryError> setRigLibraryTags(const fs::path& folder,
+                                                       RigLibraryIndex& index,
+                                                       std::string_view file,
+                                                       const core::RigTags& tags) {
     return rewrite(folder, index, file, [&](core::Rig&, core::RigTags& held) { held = tags; });
 }
 
-std::expected<void, std::string>
+std::expected<void, RigLibraryError>
 removeRigFromLibrary(const fs::path& folder, RigLibraryIndex& index, std::string_view file) {
     auto found = entryOf(index, file);
     if (!found) {
@@ -410,15 +437,16 @@ removeRigFromLibrary(const fs::path& folder, RigLibraryIndex& index, std::string
     std::error_code ec;
     fs::remove(folder / files::pathFromUtf8(file), ec);
     if (ec) {
-        return std::unexpected(std::format("cannot delete {}: {}", file, ec.message()));
+        return std::unexpected(RigLibraryError{
+            std::format("cannot delete {}: {}", file, ec.message()), RigLibraryProblem::Delete});
     }
     std::erase_if(index.entries, [&](const RigLibraryEntry& entry) { return entry.file == file; });
     return writeIndex(folder, index);
 }
 
-std::expected<void, std::string> setRigLibraryFavourite(const fs::path& folder,
-                                                        RigLibraryIndex& index,
-                                                        std::string_view file, bool favourite) {
+std::expected<void, RigLibraryError> setRigLibraryFavourite(const fs::path& folder,
+                                                            RigLibraryIndex& index,
+                                                            std::string_view file, bool favourite) {
     auto found = entryOf(index, file);
     if (!found) {
         return std::unexpected(found.error());
@@ -430,7 +458,7 @@ std::expected<void, std::string> setRigLibraryFavourite(const fs::path& folder,
     return writeIndex(folder, index);
 }
 
-std::expected<void, std::string>
+std::expected<void, RigLibraryError>
 noteRigLibraryRecent(const fs::path& folder, RigLibraryIndex& index, std::string_view file) {
     auto found = entryOf(index, file);
     if (!found) {
@@ -440,14 +468,16 @@ noteRigLibraryRecent(const fs::path& folder, RigLibraryIndex& index, std::string
     return writeIndex(folder, index);
 }
 
-std::expected<RigImport, std::string>
+std::expected<RigImport, RigLibraryError>
 openRigFromLibrary(const fs::path& folder, const RigLibraryIndex& index, std::string_view file) {
     if (std::ranges::find(index.entries, file, &RigLibraryEntry::file) == index.entries.end()) {
-        return std::unexpected(std::format("no rig file {} in the library", file));
+        return std::unexpected(RigLibraryError{std::format("no rig file {} in the library", file),
+                                               RigLibraryProblem::NoSuchFile});
     }
     return openRigFile(folder / files::pathFromUtf8(file))
         .transform_error([&](const FormatError& failure) {
-            return std::format("cannot open {}: {}", file, failure.message);
+            return RigLibraryError{std::format("cannot open {}: {}", file, failure.message),
+                                   RigLibraryProblem::Open};
         });
 }
 

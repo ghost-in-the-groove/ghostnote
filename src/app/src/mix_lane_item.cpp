@@ -5,6 +5,7 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "mix_changes.hpp"
@@ -26,6 +27,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -46,7 +48,7 @@ constexpr double kPillGap = 10.0;
 
 } // namespace
 
-MixLaneView::MixLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+MixLaneView::MixLaneView(QQuickItem* parent) : LaneItem(parent) {
     setAntialiasing(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
@@ -159,7 +161,8 @@ bool MixLaneView::applyCapture(bool clear) {
     }
     const auto& of = song.track(t);
     // Keep the last visit to a repeated beat. Other parameters and beats
-    // outside this gesture stay intact.
+    // outside this gesture stay intact; the beats it played through keep
+    // nothing of the parameter from before.
     const bool glide = target->mix.has_value() || target->spec.glides();
     const auto write = [&](auto& changes, auto parameter, auto before) {
         using Change = typename std::remove_reference_t<decltype(changes)>::value_type;
@@ -169,7 +172,28 @@ bool MixLaneView::applyCapture(bool clear) {
             });
             return;
         }
+        const MixLanePlace* from = nullptr;
         for (const auto& sample : samples) {
+            // From the sample before to this one the song played on, unless a
+            // repeat or a jump lies between them.
+            if (from != nullptr && sample.place.measure <= from->measure + 1) {
+                const auto first = std::ranges::partition_point(changes, [&](const Change& change) {
+                    return std::tie(change.measure, change.offset) <=
+                           std::tie(from->measure, from->offset);
+                });
+                const auto last = std::ranges::partition_point(changes, [&](const Change& change) {
+                    return std::tie(change.measure, change.offset) <
+                           std::tie(sample.place.measure, sample.place.offset);
+                });
+                if (first < last) {
+                    changes.erase(std::remove_if(first, last,
+                                                 [parameter](const Change& change) {
+                                                     return change.parameter == parameter;
+                                                 }),
+                                  last);
+                }
+            }
+            from = &sample.place;
             const Change point{.measure = sample.place.measure,
                                .offset = sample.place.offset,
                                .parameter = parameter,
@@ -592,10 +616,11 @@ void MixLaneView::previewDragValue(const Target& target, int track, double value
         if (*target.mix != core::MixParameter::Volume && *target.mix != core::MixParameter::Pan) {
             return;
         }
-        const core::TrackMix& mix = document_->song()->track(t).mix();
-        const double vol = *target.mix == core::MixParameter::Volume ? value : mix.volume;
-        const double pan = *target.mix == core::MixParameter::Pan ? value : mix.pan;
-        document_->previewTrackMix(track, vol, pan);
+        std::pair<std::size_t, core::TrackMix> change{t, document_->song()->track(t).mix()};
+        (*target.mix == core::MixParameter::Volume ? change.second.volume : change.second.pan) =
+            std::clamp(value, core::mixParameterFacts(*target.mix).low,
+                       core::mixParameterFacts(*target.mix).high);
+        document_->previewTrackMixes({&change, 1});
         dragPreviewed_ = true;
         return;
     }
@@ -616,8 +641,7 @@ void MixLaneView::restoreDragPreview() {
     }
     const auto t = static_cast<std::size_t>(dragTrack_);
     if (dragTarget_->mix) {
-        const core::TrackMix& mix = document_->song()->track(t).mix();
-        document_->previewTrackMix(dragTrack_, mix.volume, mix.pan);
+        document_->previewTrackMixes({});
         return;
     }
     if (dragTarget_->effectParam && dragEffectId_ > 0) {
@@ -716,18 +740,22 @@ void MixLaneView::addContextPoint() {
 }
 
 void MixLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    LaneItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         invalidateGeometry();
     }
 }
 
 void MixLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged && !value.boolValue) {
-        hovering_ = false;
-        hoveredIndex_.reset();
-        cancelDrag();
+    LaneItem::itemChange(change, value);
+    if (change == ItemVisibleHasChanged) {
+        if (value.boolValue) {
+            update(); // what changed while it was hidden is not painted yet
+        } else {
+            hovering_ = false;
+            hoveredIndex_.reset();
+            cancelDrag();
+        }
     }
 }
 
@@ -755,7 +783,7 @@ void MixLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 
 void MixLaneView::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::RightButton) {
-        forceActiveFocus(Qt::MouseFocusReason);
+        takeByHand();
         if (dragging_) {
             cancelDrag();
             invalidateGeometry();
@@ -765,10 +793,10 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     ensureGeometry();
     const std::optional<Target> target = resolvedTarget();
     const int track = currentTrack();
@@ -832,7 +860,7 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
 
 void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
     if (!dragging_) {
-        QQuickPaintedItem::mouseMoveEvent(event);
+        LaneItem::mouseMoveEvent(event);
         return;
     }
     const std::optional<Target> target = resolvedTarget();
@@ -879,7 +907,7 @@ void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
 
 void MixLaneView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || !dragging_) {
-        QQuickPaintedItem::mouseReleaseEvent(event);
+        LaneItem::mouseReleaseEvent(event);
         return;
     }
     setKeepMouseGrab(false);
@@ -931,7 +959,7 @@ void MixLaneView::mouseUngrabEvent() {
         }
         invalidateGeometry();
     }
-    QQuickPaintedItem::mouseUngrabEvent();
+    LaneItem::mouseUngrabEvent();
 }
 
 void MixLaneView::keyPressEvent(QKeyEvent* event) {
@@ -958,14 +986,14 @@ void MixLaneView::keyPressEvent(QKeyEvent* event) {
         }
     }
     if (dragging_) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     const std::optional<Target> target = resolvedTarget();
     const int track = currentTrack();
     if (!hasSongAndSequence() || !target || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song()->trackCount()) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
     if (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) {
@@ -1041,7 +1069,7 @@ void MixLaneView::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
-    QQuickPaintedItem::keyPressEvent(event);
+    LaneItem::keyPressEvent(event);
 }
 
 void MixLaneView::paint(QPainter* painter) {

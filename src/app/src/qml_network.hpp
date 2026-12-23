@@ -5,9 +5,11 @@
 #pragma once
 
 #include <QQmlNetworkAccessManagerFactory>
+#include <QString>
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 
 class QNetworkAccessManager;
 class QObject;
@@ -25,8 +27,13 @@ public:
         return blockedCount_.load(std::memory_order_relaxed);
     }
 
+    /// The first non-`qrc:` URL blocked, if any.
+    [[nodiscard]] QString firstBlockedUrl() const;
+
 private:
     std::atomic<std::uint64_t> blockedCount_{0};
+    mutable std::mutex blockedMutex_;
+    QString firstBlockedUrl_;
 };
 
 } // namespace ghostnote::app

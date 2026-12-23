@@ -25,6 +25,7 @@
 #include <ghostnote/core/preset_file.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
+#include <ghostnote/core/tempo_edit.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/core/voice_dynamic.hpp>
@@ -124,7 +125,16 @@ public:
         if (!has(i)) {
             throw StepSyntaxError(std::format("{}: missing argument {}", verb(), i));
         }
+        read_ = std::max(read_, i + 1);
         return words_[i];
+    }
+
+    /// Refuses the words after those the step read: every word of a step
+    /// means something.
+    void requireNoMore() const {
+        if (has(read_)) {
+            throw StepSyntaxError(std::format("{}: unexpected {}", verb(), words_[read_]));
+        }
     }
 
     template <typename T>
@@ -150,7 +160,7 @@ public:
         const std::string text(word(i));
         char* end = nullptr;
         const double value = std::strtod(text.c_str(), &end);
-        if (text.empty() || end != text.c_str() + text.size()) {
+        if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(value)) {
             throw StepSyntaxError(std::format("{}: not a number: {}", verb(), text));
         }
         return value;
@@ -162,6 +172,7 @@ public:
         for (std::size_t j = i + 1; j < words_.size(); ++j) {
             (text += ' ') += words_[j];
         }
+        read_ = words_.size();
         return text;
     }
 
@@ -170,6 +181,7 @@ public:
     [[nodiscard]] std::string rawRest(std::size_t i) const {
         const std::string_view from = word(i);
         const std::string_view last = words_.back();
+        read_ = words_.size();
         return {from.data(), static_cast<std::size_t>(last.data() + last.size() - from.data())};
     }
 
@@ -214,6 +226,7 @@ public:
 private:
     std::vector<std::string_view> words_;
     std::vector<std::string>* warnings_;
+    mutable std::size_t read_ = 1; // the verb, and the words up to the last one read
 };
 
 // ---- What the steps share ---------------------------------------------------
@@ -444,7 +457,7 @@ std::unique_ptr<Command> trackIconStep(const Song& song, const Step& step) {
 std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const std::optional<Colour> colour = Colour::parse(step.word(2));
-    if (!colour || step.has(3)) {
+    if (!colour) {
         throw StepSyntaxError("track-colour: a track and a colour as #rrggbb, e.g. #e07b24");
     }
     return changeTrackColour(song, track, *colour);
@@ -617,7 +630,7 @@ std::unique_ptr<Command> effectAddStep(const Song& song, const Step& step) {
     const EffectKind kind = effectKindOf(step, 2);
     std::optional<std::size_t> at;
     if (step.has(3)) {
-        if (step.word(3) != "at" || !step.has(4) || step.has(5)) {
+        if (step.word(3) != "at" || !step.has(4)) {
             throw StepSyntaxError(std::format("effect-add: not at <n>: {}", step.rest(3)),
                                   wordsOf({"at"}));
         }
@@ -736,8 +749,8 @@ core::PresetFile presetFileOf(const Step& step, std::size_t first) {
         throw std::runtime_error(
             std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
-    for (const std::string& warning : read->warnings) {
-        step.warn(warning);
+    for (const ghostnote::io::Loss& warning : read->warnings) {
+        step.warn(toString(warning));
     }
     return std::move(read->preset);
 }
@@ -802,19 +815,49 @@ std::unique_ptr<Command> chainPresetStep(const Song& song, const Step& step) {
                           std::move(names), "ghostnote-cli presets lists them");
 }
 
-// effect-reset <chain> <n> [parameter...]: every value of an effect back to
-// its default, or those of the parameters named (ADR-0413).
-std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
+// The parameters a reset step names from word `first` on, and whether it
+// asks for the kind's own values (`factory`) rather than the player's default.
+struct ResetWords {
+    std::vector<std::size_t> parameters;
+    bool factory = false;
+};
+
+ResetWords resetWordsOf(const Step& step, std::size_t first, EffectKind kind) {
+    ResetWords words;
+    for (std::size_t i = first; step.has(i); ++i) {
+        if (step.word(i) == "factory") {
+            words.factory = true;
+        } else {
+            words.parameters.push_back(parameterOf(step, i, kind));
+        }
+    }
+    return words;
+}
+
+// The player's own default for `kind` in the presets folder of `state`, every
+// value in order; empty for none, for `factory`, and when no folder was given
+// (ADR-0457). A folder that cannot be read is no default.
+std::vector<double> ownDefaultFor(const StepState& state, EffectKind kind, bool factory) {
+    if (factory || state.presets.empty()) {
+        return {};
+    }
+    const auto listed = ghostnote::io::listPresetFolder(state.presets);
+    return listed ? ghostnote::io::ownDefaultOf(*listed, kind) : std::vector<double>{};
+}
+
+// effect-reset <chain> <n> [parameter...] [factory]: every value of an effect
+// back to its default, or those of the parameters named (ADR-0413). The
+// default is the player's own for the kind when the run has their presets
+// folder (edit --presets) and they made one; `factory` says the kind's own.
+std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step, StepState& state) {
     const ChainPlace place = chainOf(step, 1);
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
-    std::vector<std::size_t> parameters;
-    for (std::size_t i = 3; step.has(i); ++i) {
-        parameters.push_back(parameterOf(step, i, kind));
-    }
+    const ResetWords words = resetWordsOf(step, 3, kind);
     // At its defaults already, nothing changes and no undo step is added, as
     // a value set to the one there.
-    return resetEffect(song, place, index, parameters);
+    return resetEffect(song, place, index, words.parameters,
+                       ownDefaultFor(state, kind, words.factory));
 }
 
 // The place of the macro of `effect`'s card that word `i` names, or the
@@ -1269,17 +1312,15 @@ std::unique_ptr<Command> blockPresetStep(const Song& song, const Step& step) {
     return setRigBlockPreset(song, track, rig, block, *preset);
 }
 
-// block-reset <track> <rig> <block> [parameter...]
-std::unique_ptr<Command> blockResetStep(const Song& song, const Step& step) {
+// block-reset <track> <rig> <block> [parameter...] [factory]
+std::unique_ptr<Command> blockResetStep(const Song& song, const Step& step, StepState& state) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
     const RigBlockId block = blockOf(step, 3);
     const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
-    std::vector<std::size_t> parameters;
-    for (std::size_t i = 4; step.has(i); ++i) {
-        parameters.push_back(parameterOf(step, i, kind));
-    }
-    return resetRigBlock(song, track, rig, block, parameters);
+    const ResetWords words = resetWordsOf(step, 4, kind);
+    return resetRigBlock(song, track, rig, block, words.parameters,
+                         ownDefaultFor(state, kind, words.factory));
 }
 
 // block-kind <track> <rig> <block> <kind>
@@ -1696,8 +1737,8 @@ core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form)
         throw std::runtime_error(
             std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
-    for (const std::string& warning : read->warnings) {
-        step.warn(warning);
+    for (const ghostnote::io::Loss& warning : read->warnings) {
+        step.warn(toString(warning));
     }
     return std::move(read->rig);
 }
@@ -1832,91 +1873,86 @@ std::unique_ptr<Command> rigLayoutStep(const Song& song, const Step& step) {
     return layOutRig(song, track, rigOf(step, 2));
 }
 
+// The command of a tempo edit (tempo_edit.hpp), none when nothing changes, or
+// the reason it is refused. `bpm` is the one the step gave.
+std::unique_ptr<Command> tempoCommand(const Song& song, TempoEditResult result,
+                                      std::string_view verb, const TempoPointKey& at,
+                                      double bpm = 0) {
+    switch (result.status) {
+    case TempoEditStatus::InvalidMeasure:
+        throw std::out_of_range(std::format("{}: no measure {}", verb, at.measure));
+    case TempoEditStatus::InvalidOffset:
+        throw StepSyntaxError(
+            std::format("{}: at {} is past the measure's {}", verb, at.offset.toString(),
+                        song.measureHeader(at.measure).timeSignature.measureLength().toString()));
+    case TempoEditStatus::InvalidBpm:
+        throw StepSyntaxError(std::format("{}: {} to {} beats per minute, not {}", verb,
+                                          Tempo::kMinBpm, Tempo::kMaxBpm, bpm));
+    case TempoEditStatus::InvalidBeatUnit:
+        throw StepSyntaxError(std::format(
+            "{}: a beat is a whole to a sixty-fourth note, with one dot at most", verb));
+    default:
+        // Nothing to change; a step replaces the point there and moves none.
+        return std::move(result.command);
+    }
+}
+
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
-    const int bpm = step.number<int>(1);
+    const double bpm = step.decimal(1);
     std::optional<Duration> unit;
     if (step.has(2)) {
-        if (step.word(2) != "beat" || !step.has(3) || step.has(4)) {
+        if (step.word(2) != "beat" || !step.has(3)) {
             throw StepSyntaxError(std::format("tempo: not beat <d>: {}", step.rest(2)),
                                   wordsOf({"beat"}));
         }
         unit = step.duration(3);
     }
-    return changeTempo(song, 0, bpm, unit);
+    return tempoCommand(song, planAddTempoPoint(song, {.bpm = bpm, .beatUnit = unit}, true),
+                        "tempo", {}, bpm);
 }
 
 // tempo-from <m> <bpm|none> [at <n/d>] [beat <d>] [gradual]: a change at the
-// start of the measure, or `at` whole notes into it, counted in the beat in
-// force there or the one named (ADR-0082, ADR-0231)
+// start of the measure, or `at` whole notes into it (ADR-0082). One that names
+// no beat keeps the change's, a new one counts in the beat in force there
+// (ADR-0231), and a gradual change stays one.
 std::unique_ptr<Command> tempoFromStep(const Song& song, const Step& step) {
-    const std::size_t measure = step.index(1);
-    std::optional<double> bpm;
-    if (step.word(2) != "none") {
-        const int value = step.number<int>(2);
-        if (!Tempo::inRange(value)) {
-            throw StepSyntaxError(std::format("tempo-from: {} to {} beats per minute, not {}",
-                                              Tempo::kMinBpm, Tempo::kMaxBpm, value));
-        }
-        bpm = value;
+    TempoPointSpec spec{.at = {.measure = step.index(1)}};
+    double bpm = 0;
+    const bool removing = step.word(2) == "none";
+    if (!removing) {
+        bpm = step.decimal(2);
+        spec.bpm = bpm;
     }
-    Fraction offset;
-    std::optional<Duration> unit;
-    bool gradual = false;
     for (std::size_t i = 3; step.has(i); ++i) {
-        if (step.word(i) == "gradual" && bpm) {
-            gradual = true;
+        if (step.word(i) == "gradual" && !removing) {
+            spec.gradual = true;
         } else if (step.word(i) == "at" && step.has(i + 1)) {
-            offset = wholeNotes(step.word(++i));
-        } else if (step.word(i) == "beat" && step.has(i + 1) && bpm) {
-            unit = step.duration(++i);
+            spec.at.offset = wholeNotes(step.word(++i));
+        } else if (step.word(i) == "beat" && step.has(i + 1) && !removing) {
+            spec.beatUnit = step.duration(++i);
         } else {
             throw StepSyntaxError(
                 std::format("tempo-from: not at <n/d>, beat <d> or gradual: {}", step.word(i)),
                 wordsOf({"at", "beat", "gradual"}));
         }
     }
-    if (offset == Fraction{} && !gradual && (measure == 0 || !unit)) {
-        return changeTempo(song, measure, bpm, unit);
-    }
-    if (offset == Fraction{} && measure == 0) {
-        throw StepSyntaxError("tempo-from: the first measure starts at the song's tempo, "
-                              "which is not gradual");
-    }
-    MeasureHeader header = song.measureHeader(measure);
-    if (offset >= header.timeSignature.measureLength()) {
-        throw StepSyntaxError(std::format("tempo-from: at {} is past the measure's {}",
-                                          offset.toString(),
-                                          header.timeSignature.measureLength().toString()));
-    }
-    std::erase_if(header.tempoChanges,
-                  [&offset](const TempoChange& change) { return change.offset == offset; });
-    if (bpm) {
-        const Duration beat = unit.value_or(beatUnitBefore(song, measure, offset));
-        const TempoChange change{.offset = offset, .tempo = Tempo(*bpm, beat), .gradual = gradual};
-        header.tempoChanges.insert(
-            std::ranges::upper_bound(header.tempoChanges, offset, {}, &TempoChange::offset),
-            change);
-    }
-    if (header == song.measureHeader(measure)) {
-        return nullptr;
-    }
-    return std::make_unique<SetMeasureHeader>(measure, std::move(header));
+    return tempoCommand(
+        song, removing ? planRemoveTempoPoint(song, spec.at) : planAddTempoPoint(song, spec, true),
+        "tempo-from", spec.at, bpm);
 }
 
 // tempo-gradual <m> <on|off> (ADR-0082)
 std::unique_ptr<Command> tempoGradualStep(const Song& song, const Step& step) {
-    const std::size_t measure = step.index(1);
-    if (measure == 0) {
-        throw StepSyntaxError("tempo-gradual: the first measure plays at the song's tempo");
-    }
+    const TempoPointKey at{.measure = step.index(1)};
     const std::string_view value = step.word(2);
     if (value != "on" && value != "off") {
         throw StepSyntaxError(std::format("tempo-gradual: on or off, not {}", value),
                               wordsOf({"on", "off"}));
     }
-    return changeTempoGradual(song, measure, value == "on");
+    return tempoCommand(song, planAddTempoPoint(song, {.at = at, .gradual = value == "on"}, true),
+                        "tempo-gradual", at);
 }
 
 // feel <m> <none|eighth|sixteenth|dotted-...|scottish-...>: from the measure
@@ -1924,7 +1960,7 @@ std::unique_ptr<Command> tempoGradualStep(const Song& song, const Step& step) {
 std::unique_ptr<Command> feelStep(const Song& song, const Step& step) {
     const std::size_t measure = step.index(1);
     const std::optional<TripletFeel> feel = parseName<TripletFeel>(step.word(2));
-    if (!feel || step.has(3)) {
+    if (!feel) {
         throw StepSyntaxError(std::format("not a triplet feel: {}", step.word(2)),
                               namesOf<TripletFeel>());
     }
@@ -2027,7 +2063,7 @@ std::unique_ptr<Command> barlineStep(const Song& song, const Step& step) {
     const std::size_t measure = step.index(1);
     (void)song.measureHeader(measure);
     const std::string_view kind = step.word(2);
-    if ((kind != "double" && kind != "single") || step.has(3)) {
+    if (kind != "double" && kind != "single") {
         throw StepSyntaxError(std::format("barline: expected double or single, not {}", kind),
                               wordsOf({"double", "single"}));
     }
@@ -2150,7 +2186,7 @@ LayoutSettings layoutSettingsOf(const Song& song, const Step& step) {
                 const std::string text(part);
                 char* end = nullptr;
                 const double parsed = std::strtod(text.c_str(), &end);
-                if (text.empty() || end != text.c_str() + text.size()) {
+                if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(parsed)) {
                     throw StepSyntaxError(
                         std::format(
                             "layout-settings: paper is a4, letter or <width>x<height>, not {}",
@@ -2317,6 +2353,9 @@ std::unique_ptr<Command> writeStep(const Song& song, const Step& step) {
     const std::string text = step.has(3) ? step.rawRest(3) : std::string();
     Measure content = parseMeasureText(
         song, StaffMeasure{.track = track, .staff = staff, .measure = measure}, text);
+    if (content.clef) {
+        content.clef = core::writtenClef(song.track(track).staff(staff).clef(), *content.clef);
+    }
     return replaceWrittenMeasure(song, track, staff, measure, std::move(content));
 }
 
@@ -2720,8 +2759,10 @@ void moveVoiceStep(Document& doc, EditSession& session, const Step& step) {
     requireCaret(song, session);
     const int from = parseVoiceNumber(step, 1, "move-voice");
     const int to = parseVoiceNumber(step, 2, "move-voice");
-    (void)session.enter(doc, moveVoice(song, session.caret(), static_cast<std::size_t>(from - 1),
-                                       static_cast<std::size_t>(to - 1)));
+    enterAtCaret(doc, session,
+                 moveVoice(song, session.caret(), static_cast<std::size_t>(from - 1),
+                           static_cast<std::size_t>(to - 1)),
+                 step);
 }
 
 // clear-voice: clears all beats of the caret's voice in its measure
@@ -2858,9 +2899,8 @@ Entry stringStep(const Song& song, const EditSession& session, const Step& step)
 // shift-string <up|down>
 Entry shiftStringStep(const Song& song, const EditSession& session, const Step& step) {
     const std::string_view side = step.word(1);
-    if ((side != "up" && side != "down") || step.has(2)) {
-        throw StepSyntaxError(std::format("shift-string: expected up or down, got {}",
-                                          step.has(2) ? step.rest(1) : side),
+    if (side != "up" && side != "down") {
+        throw StepSyntaxError(std::format("shift-string: expected up or down, got {}", side),
                               wordsOf({"up", "down"}));
     }
     return shiftNoteString(song, session.caret(), side == "up" ? -1 : 1);
@@ -3190,13 +3230,14 @@ Entry graceStep(const Song& song, const EditSession& session, const Step& step) 
                              Duration(NoteValue::Eighth), false);
     }
     Duration duration(NoteValue::Eighth);
-    bool onBeat = false;
-    for (std::size_t i = 2; step.has(i); ++i) {
-        if (step.word(i) == "on") {
-            onBeat = true;
-        } else {
-            duration = step.duration(i);
-        }
+    std::size_t next = 2;
+    if (step.has(next) && step.word(next) != "on") {
+        duration = step.duration(next++);
+    }
+    const bool onBeat = step.has(next);
+    if (onBeat && step.word(next) != "on") {
+        throw StepSyntaxError(std::format("grace: expected on, not {}", step.word(next)),
+                              wordsOf({"on"}));
     }
     return addGraceNote(song, session.caret(), step.number<int>(1), duration, onBeat);
 }
@@ -3436,7 +3477,7 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
      .about = "measures, their time, key and tempo, repeats, endings, signs, sections, loops",
      .notes = "Measures count from 0. <key> as ghostnote-cli keys lists it (\"D major\"); "
               "<d> a duration (4, 8., 8*3:2); at <n/d> is whole notes into the measure. A "
-              "tempo change that names no beat counts in the one before it."},
+              "new tempo change with no beat counts in the one before it."},
     {.name = "layout",
      .about = "breaks, spacing, room before a beat, the page's settings",
      .notes = "Measures count from 0. track <t> sets the layout of that track's staves "
@@ -3581,7 +3622,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &chainPresetStep},
     {.verb = "effect-reset",
      .section = Section::Effects,
-     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},
+     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...] [factory]"},
      .run = &effectResetStep},
     {.verb = "effect-macro",
      .section = Section::Effects,
@@ -3666,7 +3707,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockPresetStep},
     {.verb = "block-reset",
      .section = Section::Rigs,
-     .forms = {"block-reset <track> <rig> <block> [parameter...]"},
+     .forms = {"block-reset <track> <rig> <block> [parameter...] [factory]"},
      .run = &blockResetStep},
     {.verb = "block-kind",
      .section = Section::Rigs,
@@ -4283,12 +4324,23 @@ struct RunDeclared {
     void operator()(ReadsSong run) const { execute(run(doc.song(), step)); }
     void operator()(ReadsRun run) const { execute(run(doc.song(), step, state)); }
     void operator()(ReadsCaret run) const {
-        enterAtCaret(doc, state.session, run(doc.song(), state.session, step), step);
+        Entry entry = run(doc.song(), state.session, step);
+        step.requireNoMore();
+        enterAtCaret(doc, state.session, std::move(entry), step);
     }
-    void operator()(ChangesSession run) const { run(doc, state.session, step); }
-    void operator()(ChangesHistory run) const { run(doc); }
+    // These act as they read: a word left over still fails the run.
+    void operator()(ChangesSession run) const {
+        run(doc, state.session, step);
+        step.requireNoMore();
+    }
+    // These take no words.
+    void operator()(ChangesHistory run) const {
+        step.requireNoMore();
+        run(doc);
+    }
 
     void execute(std::unique_ptr<Command> change) const {
+        step.requireNoMore();
         if (change) {
             doc.execute(std::move(change));
         }

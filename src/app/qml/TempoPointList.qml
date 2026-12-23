@@ -48,7 +48,7 @@ ColumnLayout {
         Layout.rightMargin: 36
         Repeater {
             model: [qsTr("Measure"), qsTr("Beat unit"), qsTr("BPM"), qsTr("Transition")]
-            Label {
+            PlainLabel {
                 required property string modelData
                 Layout.fillWidth: true
                 Layout.preferredWidth: 100
@@ -72,7 +72,7 @@ ColumnLayout {
         Layout.minimumHeight: Theme.control + 8
         clip: true
         model: visible ? root.map : null
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll {}
         delegate: Rectangle {
             id: row
 
@@ -109,7 +109,7 @@ ColumnLayout {
                     Layout.preferredWidth: 100
                     Layout.minimumWidth: 0
                     text: row.positionLabel
-                    tip: qsTr("Go to measure %1 · Played %2 times").arg(row.measureNumber).arg(row.playCount)
+                    tip: qsTr("Go to measure %1 · Played %n time(s)", "", row.playCount).arg(row.measureNumber)
                     onClicked: root.jump(row.measureIndex)
                 }
                 Picker {
@@ -140,6 +140,7 @@ ColumnLayout {
                         text = row.writtenBpmText;
                         table.forceActiveFocus();
                     }
+                    writesOnLeaving: true
                     onEditingFinished: {
                         if (row.index >= 0 && text !== row.writtenBpmText) {
                             const value = text;

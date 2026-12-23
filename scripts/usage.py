@@ -2031,7 +2031,7 @@ def main(argv: list[str] | None = None) -> int:
                      [c, "render-audio", str(large)]),
             Scenario("cli: one track of large as PDF pages",
                      [c, "render", str(large), "--layout", "page", "--pdf",
-                      str(out / "t.pdf")], out / "t.pdf"),
+                      str(out / "t.pdf"), "--force"], out / "t.pdf"),
         ]
         sf_dir = programs.soundfonts_dir
         sfz_dir = programs.sfz_dir

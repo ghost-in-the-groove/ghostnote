@@ -2,6 +2,7 @@
 // An effect's parameters at their defaults, and put back to them (ADR-0413).
 #include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <algorithm>
@@ -39,16 +40,20 @@ bool everyPlace(std::size_t count, std::span<const std::size_t> parameters, Each
 
 } // namespace
 
-bool effectAtDefaults(const Effect& effect, std::span<const std::size_t> parameters) noexcept {
+bool effectAtDefaults(const Effect& effect, std::span<const std::size_t> parameters,
+                      std::span<const double> to) noexcept {
     const std::span<const EffectParameter> known = effectParameters(effect.kind);
     const std::size_t count = std::min(known.size(), effect.values.size());
-    return everyPlace(count, parameters,
-                      [&](std::size_t p) { return effect.values[p] == known[p].initial; });
+    const bool own = to.size() == known.size();
+    return everyPlace(count, parameters, [&](std::size_t p) {
+        return effect.values[p] == (own ? clampParameterValue(known[p], to[p]) : known[p].initial);
+    });
 }
 
 std::unique_ptr<Command> resetEffect(const Song& song, ChainPlace place, std::size_t index,
-                                     std::span<const std::size_t> parameters) {
-    return resetEffect(song, chainEffectAddress(song, place, index), parameters);
+                                     std::span<const std::size_t> parameters,
+                                     std::span<const double> to) {
+    return resetEffect(song, chainEffectAddress(song, place, index), parameters, to);
 }
 
 } // namespace ghostnote::core

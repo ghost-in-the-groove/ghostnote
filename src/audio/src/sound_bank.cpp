@@ -3,13 +3,14 @@
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
 
+#include <format>
 #include <utility>
 
 namespace ghostnote::audio {
 
 namespace {
 
-class BuiltinSound final : public TrackSound {
+class BuiltinSound final : public InstrumentSound {
 public:
     BuiltinSound(const core::Instrument& instrument, double sampleRate)
         : synth_(timbreFor(instrument), sampleRate),
@@ -28,21 +29,21 @@ public:
         if (stereo_) {
             synth_.renderDrums(left, right);
         } else {
-            render(left);
+            InstrumentSound::renderStereo(left, right);
         }
     }
 
-    void noteOn(int key, int velocity, Touch touch) noexcept override {
+    void noteOn(NoteStrike note) noexcept override {
         if (drums_) {
-            const auto mix = core::drumMix(instrument_, key);
+            const auto mix = core::drumMix(instrument_, note.key);
             if (!mix.mute && mix.volume > 0) {
-                synth_.strikeDrum(key, velocity, static_cast<float>(mix.volume) / 100.0f,
+                synth_.strikeDrum(note.key, note.velocity, static_cast<float>(mix.volume) / 100.0f,
                                   static_cast<float>(mix.pan) / 100.0f,
                                   instrument_.kit && instrument_.kit->brushes);
             }
             return;
         }
-        synth_.noteOn(key, velocity, touch);
+        synth_.noteOn(note.key, note.velocity, note.touch);
     }
     void noteOff(int key) noexcept override { synth_.noteOff(key); }
     void glide(int key, double cents, double seconds) noexcept override {
@@ -64,20 +65,46 @@ private:
 
 class BuiltinBank final : public SoundBank {
 public:
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const core::Instrument& instrument,
-                                                    double sampleRate) const override {
-        return std::make_unique<BuiltinSound>(instrument, sampleRate);
+    [[nodiscard]] SoundChoice choose(const core::Instrument& instrument) const override {
+        return {.name = std::string(timbreName(timbreFor(instrument))),
+                .origin = SoundOrigin::Builtin,
+                .sources = {this}};
     }
 
-    [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override {
-        return std::string(timbreName(timbreFor(instrument)));
+    [[nodiscard]] std::unique_ptr<TrackSound>
+    make(const core::Instrument& instrument, double sampleRate, bool /*driven*/) const override {
+        return std::make_unique<BuiltinSound>(instrument, sampleRate);
     }
 };
 
 } // namespace
 
-const void* SoundBank::source(const core::Instrument& /*instrument*/) const noexcept {
-    return this;
+std::string_view soundOriginName(SoundOrigin origin) noexcept {
+    switch (origin) {
+    case SoundOrigin::Builtin:
+        return "builtin";
+    case SoundOrigin::SoundFont:
+        return "soundfont";
+    case SoundOrigin::Library:
+        return "library";
+    }
+    return "library";
+}
+
+std::string_view soundReasonName(SoundReason reason) noexcept {
+    switch (reason) {
+    case SoundReason::Own:
+        return "own";
+    case SoundReason::Nearest:
+        return "nearest";
+    case SoundReason::Unavailable:
+        return "unavailable";
+    }
+    return "own";
+}
+
+std::string SoundChoice::title(bool driven) const {
+    return driven && drive ? std::format("{} + {}", name, driveName(*drive)) : name;
 }
 
 std::shared_ptr<const SoundBank> builtinBank() {

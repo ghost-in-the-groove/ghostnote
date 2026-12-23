@@ -19,6 +19,8 @@ Column {
     readonly property var written: panel.revision >= 0 ? panel.curve(symbol.id) : []
     property var drawn: null
     readonly property var points: drawn ?? written
+    /// Whether a point of it is under the hand.
+    readonly property bool held: mouse.from !== null
 
     readonly property int most: 600
     readonly property int mostPoints: 8
@@ -410,9 +412,18 @@ Column {
                 if (!added && at >= 0)
                     root.drop(at);
             }
-            onCanceled: {
+            onCanceled: letGo()
+            /// The drag is given up: nothing is written.
+            function letGo() {
                 from = null;
                 root.drawn = null;
+            }
+
+            HeldDrag {
+                held: root.held
+                history: root.panel.document
+                onEscaped: mouse.letGo()
+                onStepping: mouse.letGo()
             }
         }
 

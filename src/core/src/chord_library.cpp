@@ -330,6 +330,32 @@ std::vector<std::string> ChordLibrary::allTags() const {
     return tags;
 }
 
+ChordLibraryMutation ChordLibrary::saveFavourite(ChordLibraryItem item) {
+    item.favourite = true;
+    if (const std::optional<std::string> invalid = ChordLibraryTraits::validate(item)) {
+        return {.ok = false,
+                .error = PersonalLibraryError::InvalidEntry,
+                .message = *invalid,
+                .entry = std::nullopt,
+                .conflictingId = std::nullopt};
+    }
+    const std::span<const ChordLibraryItem> personal = library_.entries();
+    const auto same = std::ranges::find_if(personal, [&item](const ChordLibraryItem& kept) {
+        return kept.chordSymbol == item.chordSymbol && kept.relativeFrets == item.relativeFrets &&
+               kept.tuning == item.tuning && kept.capo == item.capo;
+    });
+    if (same != personal.end()) {
+        return setFavourite(same->id, true);
+    }
+    const std::string name = item.name;
+    ChordLibraryMutation saved = library_.save(item);
+    for (int n = 2; saved.error == PersonalLibraryError::ConfirmationRequired; ++n) {
+        item.name = std::format("{} ({})", name, n);
+        saved = library_.save(item);
+    }
+    return saved;
+}
+
 ChordLibraryMutation ChordLibrary::setFavourite(std::string_view id, bool favourite) {
     if (ChordLibraryItem* item = library_.find(id)) {
         item->favourite = favourite;

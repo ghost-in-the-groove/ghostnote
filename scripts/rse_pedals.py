@@ -129,7 +129,8 @@ def calibrate(score, instrument, reference_off, reference_on, candidate_off, des
                 steps.append(f'block-set 0 {rig["id"]} {block["id"]} {key} {value}')
         cli("edit", "--in", source, "--out", song, *steps)
         render = cli("render-audio", song, "--sample-rate", str(rate), "--format", "wav24",
-                     "--no-dither", "--no-master", "--no-recording", "--sfz", instrument, "--out", wav)
+                     "--no-dither", "--no-master", "--no-recording", "--sfz", instrument, "--out", wav,
+                     "--force")
         if len(render["tracks"]) != 1:
             raise ValueError("Expected one track")
         if render["truePeak"] >= 1 or any(render["tracks"][0]["rigClips"].values()):
@@ -160,7 +161,8 @@ def calibrate(score, instrument, reference_off, reference_on, candidate_off, des
     result = dict(settings=settings, costBefore=distance(before), costAfter=distance(after),
                   before=before, after=after)
     (destination / "response.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    return cli("rig-save", destination / "selected.ghost", "0", str(rig["id"]), destination / "selected.ghostrig")
+    return cli("rig-save", destination / "selected.ghost", "0", str(rig["id"]), destination / "selected.ghostrig",
+               "--force")
 
 
 def fit_tone(blocks, audition, before):

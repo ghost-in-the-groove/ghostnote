@@ -38,6 +38,11 @@ namespace ghostnote::notation {
 [[nodiscard]] std::optional<Rect> caretColumn(const DisplayList& list, const core::Song& song,
                                               const core::Caret& caret, const EngravingFont& font);
 
+/// The staff `caret` shows on, as caretBox() picks it: in the system of its
+/// measure, the tablature when the list shows both views. Empty when the list
+/// does not show the caret's measure on its staff.
+[[nodiscard]] std::optional<StaffBox> caretStaff(const DisplayList& list, const core::Caret& caret);
+
 /// The caret a click at `point` on `list` picks: in the measure under the point,
 /// the staff nearest to it, on tablature the nearest string, on a percussion
 /// staff the nearest lane (of lanes in the same place, the current one when the

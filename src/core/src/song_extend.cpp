@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/song_extend.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
 #include <cstddef>
 
@@ -22,7 +23,7 @@ bool shouldShowAddMeasureTarget(const Song& song, const SongExtendContext& ctx) 
     if (!indicesInBounds(song, ctx) || !ctx.writeMode || ctx.playing || ctx.targetDismissed) {
         return false;
     }
-    if (ctx.measure + 1 != song.measureCount()) {
+    if (ctx.measure + 1 != song.measureCount() || !hasRoomForMeasures(song, 1)) {
         return false;
     }
     const TimeSignature& time = song.measureHeader(ctx.measure).timeSignature;

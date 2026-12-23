@@ -337,8 +337,9 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
 struct PartInfo {
     std::string id{};
     std::string name{};
-    std::string instrumentName{}; // the first <score-instrument>; drum names on percussion
-    int midiProgram = 0;          // 0-based
+    std::string shortName{};          // its <part-abbreviation>
+    std::string instrumentName{};     // the first <score-instrument>; drum names on percussion
+    std::optional<int> midiProgram{}; // 0-based
     std::vector<std::pair<std::string, int>> drumKeys{}; // instrument id -> GM key
     TrackMix mix{};
 };
@@ -372,18 +373,17 @@ std::vector<PartInfo> readPartList(pugi::xml_node score) {
         PartInfo info;
         info.id = part.attribute("id").value();
         info.name = textOf(part.child("part-name"));
+        info.shortName = textOf(part.child("part-abbreviation"));
         if (info.name.empty()) {
-            info.name = textOf(part.child("part-abbreviation"));
+            info.name = std::exchange(info.shortName, {});
         }
         info.instrumentName = textOf(part.child("score-instrument").child("instrument-name"));
-        bool programSet = false;
         bool volumeSet = false;
         bool panSet = false;
         for (pugi::xml_node midi : part.children("midi-instrument")) {
             const int program = midi.child("midi-program").text().as_int(0);
-            if (!programSet && program >= 1 && program <= 128) {
+            if (!info.midiProgram && program >= 1 && program <= 128) {
                 info.midiProgram = program - 1;
-                programSet = true;
             }
             if (const auto volume = midiVolume(midi); !volumeSet && volume) {
                 info.mix.volume = *volume;
@@ -493,6 +493,7 @@ struct PartLayout {
     std::vector<Staff> staves{};
     Instrument instrument{};
     Transposition transposition{};
+    int clefOctave = 0; // of its first clef: in the written offset, so for every clef
 };
 
 Clef clefFor(const ClefInfo& clef, const std::optional<Tuning>& tuning) {
@@ -519,28 +520,27 @@ Clef clefFor(const ClefInfo& clef, const std::optional<Tuning>& tuning) {
 }
 
 /// The clef a change to `clef` gives a staff whose own clef is `own`
-/// (ADR-0087), and whether the change's octave differs from the staff's: an
-/// octave clef's octave is in the instrument's written offset, the same for
-/// the whole staff, so a change keeps the staff's. Nullopt for a change
+/// (ADR-0087), and whether the change's octave differs from `octave`, the
+/// part's: an octave clef's octave is in the instrument's written offset, the
+/// same for the whole part, so a change keeps it. Nullopt for a change
 /// Ghostnote does not draw: to or from percussion or tablature.
 struct ClefChange {
     std::optional<Clef> clef;
     bool octaveDropped = false;
 };
 
-ClefChange clefChange(const ClefInfo& clef, Clef own) {
-    const bool octave = own == Clef::Treble8vb || own == Clef::Bass8vb;
+ClefChange clefChange(const ClefInfo& clef, Clef own, int octave) {
     if (own == Clef::Percussion) {
         return {};
     }
     if (clef.sign == "G" || clef.sign == "F") {
         const bool treble = clef.sign == "G";
-        return {.clef = octave ? (treble ? Clef::Treble8vb : Clef::Bass8vb)
-                               : (treble ? Clef::Treble : Clef::Bass),
-                .octaveDropped = clef.octaveChange != (octave ? -1 : 0)};
+        return {.clef = core::writtenClef(own, treble ? Clef::Treble : Clef::Bass),
+                .octaveDropped = clef.octaveChange != octave};
     }
     if (clef.sign == "C") {
-        return {.clef = clef.line == 4 ? Clef::Tenor : Clef::Alto, .octaveDropped = false};
+        return {.clef = clef.line == 4 ? Clef::Tenor : Clef::Alto,
+                .octaveDropped = clef.octaveChange != octave};
     }
     return {};
 }
@@ -644,8 +644,16 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
             }
         }
         fretted = fretted || tuning.has_value();
-        const ClefInfo clef = clefs[number - 1].value_or(
+        ClefInfo clef = clefs[number - 1].value_or(
             percussion ? ClefInfo{.sign = "percussion", .line = 3, .octaveChange = 0} : ClefInfo{});
+        if (clef.sign == "G" || clef.sign == "F" || clef.sign == "C") {
+            if (index == 0) {
+                layout.clefOctave = clef.octaveChange;
+            } else if (clef.octaveChange != layout.clefOctave) {
+                warnings.add(info.name, "clef octave changes dropped", 0);
+                clef.octaveChange = layout.clefOctave;
+            }
+        }
         layout.staves.emplace_back(clefFor(clef, tuning), tuning, capo);
     }
     if (!tabOnly) {
@@ -656,29 +664,22 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
 
     // The written offset makes notes sit where the source shows them, like the
     // presets: an octave clef (treble 8vb for guitar) means written +12.
-    int writtenOffset = -layout.transposition.semitones();
-    if (tabOnly) {
-        writtenOffset = transposition ? writtenOffset : core::kSemitonesPerOctave;
-    } else if (const auto& clef = clefs[static_cast<std::size_t>(standard.front() - 1)];
-               clef && (clef->sign == "G" || clef->sign == "F")) {
-        writtenOffset -= core::kSemitonesPerOctave * clef->octaveChange;
+    if (tabOnly && !transposition) {
+        layout.clefOctave = -1; // tablature alone, as a guitar's
     }
-    InstrumentKind kind = InstrumentKind::Pitched;
+    int writtenOffset =
+        -layout.transposition.semitones() - core::kSemitonesPerOctave * layout.clefOctave;
     if (percussion) {
-        kind = InstrumentKind::Percussion;
         writtenOffset = 0;
-    } else if (fretted) {
-        kind = InstrumentKind::Fretted;
-    } else if (layout.staves.size() >= 2) {
-        kind = InstrumentKind::Keyboard;
     }
     // A pitched part's <score-instrument> names its instrument; a drum part's
     // name its drums.
     const bool named = !percussion && !info.instrumentName.empty();
-    layout.instrument = Instrument{.name = named ? info.instrumentName : info.name,
-                                   .kind = kind,
-                                   .midiProgram = percussion ? 0 : info.midiProgram,
-                                   .writtenOffset = writtenOffset};
+    layout.instrument = Instrument{
+        .name = named ? info.instrumentName : info.name,
+        .kind = detail::kindOfPart(percussion, fretted, layout.staves.size(), info.midiProgram),
+        .midiProgram = percussion ? 0 : info.midiProgram.value_or(0),
+        .writtenOffset = writtenOffset};
     return layout;
 }
 
@@ -1268,6 +1269,7 @@ public:
 
     [[nodiscard]] Track takeTrack() {
         Track track(info_.name, layout_.instrument, std::move(layout_.staves));
+        track.setShortName(info_.shortName);
         track.setMix(mix_);
         return track;
     }
@@ -1280,9 +1282,7 @@ public:
     [[nodiscard]] std::vector<std::vector<Measure>>& measures() noexcept { return measures_; }
 
 private:
-    void warn(std::string_view what, std::size_t measure) {
-        warnings_.add(info_.name, what, measure);
-    }
+    void warn(LossPhrase what, std::size_t measure) { warnings_.add(info_.name, what, measure); }
 
     [[nodiscard]] Fraction divisionsToWholes(std::int64_t divisions) const {
         return Fraction(divisions, 4 * divisions_);
@@ -1749,7 +1749,8 @@ private:
             if (!previous || *previous == info || map.tab || info.sign == "TAB") {
                 continue; // the staff's own clef, the same again, or a view of the notes
             }
-            const ClefChange change = clefChange(info, layout_.staves[map.staff].clef());
+            const ClefChange change =
+                clefChange(info, layout_.staves[map.staff].clef(), layout_.clefOctave);
             if (!change.clef) {
                 warn("clef changes dropped", index);
                 continue;
@@ -2228,6 +2229,10 @@ private:
 
         Note note;
         if (parts.pitch) {
+            const double alter = numberIn(parts.pitch.child("alter"), -3.0, 3.0);
+            if (std::abs(alter - std::round(alter)) > 0.001) {
+                warn("quarter tones rounded to semitones", index);
+            }
             const auto sounding = soundingPitch(parts.pitch);
             if (!sounding) {
                 warn("notes outside the MIDI range dropped", index);
@@ -2522,7 +2527,7 @@ private:
                 } else if (name == "dynamics") {
                     readDynamics(mark, event.onset, event.staff, dynamics, index);
                 } else if (name == "technical") {
-                    readTechnical(mark, event, fx, string, fret, bends, index);
+                    readTechnical(mark, event, note, string, fret, bends, index);
                 } else if (name == "articulations") {
                     readArticulations(mark, event, fx, index);
                 } else if (name == "ornaments") {
@@ -2590,13 +2595,10 @@ private:
         return core::StrumStyle::Arpeggio;
     }
 
-    /// Whether a direction plucks bowed strings or bows them again (ADR-0478):
-    /// by its words, else by its <sound>.
+    /// Whether a direction plucks the strings or bows them again (ADR-0478): by
+    /// its words, else by its <sound>.
     [[nodiscard]] core::Pizzicato pizzicatoOf(std::string_view words,
                                               pugi::xml_node direction) const {
-        if (!core::isBowed(layout_.instrument)) {
-            return core::Pizzicato::None;
-        }
         const std::string_view word = trim(words);
         if (word == "pizz." || word == "pizz" || word == "pizzicato") {
             return core::Pizzicato::Pizzicato;
@@ -2637,9 +2639,12 @@ private:
         }
     }
 
-    void readTechnical(pugi::xml_node technical, Event& event, NoteEffects& fx,
+    void readTechnical(pugi::xml_node technical, Event& event, Note& note,
                        std::optional<int>& string, std::optional<int>& fret,
                        std::vector<Bend>& bends, std::size_t index) {
+        NoteEffects& fx = note.effects;
+        // On the hi-hat "o", "+" and their half are strokes of their own.
+        const bool hiHat = isPercussion() && core::drumSound(core::drumId(note)).piece == 42;
         bool fingered = false; // a second fingering is a substitution or an alternative
         bool plucked = false;
         for (pugi::xml_node mark : technical.children()) {
@@ -2647,10 +2652,9 @@ private:
             if (name == "fingering" || name == "pluck") { // ADR-0093
                 const std::string_view text = textView(mark);
                 const bool fingering = name == "fingering";
-                if (const auto hand = fingering && isPercussion()
-                                          ? detail::valueNamed(detail::kStickings, text)
-                                          : std::nullopt) {
-                    fx.sticking = *hand; // ADR-0478
+                if (const auto hand =
+                        fingering ? detail::valueNamed(detail::kStickings, text) : std::nullopt) {
+                    fx.sticking = *hand; // ADR-0478: no finger is an R or an L
                     continue;
                 }
                 const std::optional<Finger> finger =
@@ -2658,8 +2662,9 @@ private:
                         ? fingerOfText(text, layout_.instrument.kind == InstrumentKind::Fretted)
                         : pluckOfText(text);
                 if (!finger || (fingering ? fingered : plucked)) {
-                    warn(fingering ? "fingerings other than one finger dropped"
-                                   : "plucking fingers other than p, i, m, a and c dropped",
+                    warn(fingering
+                             ? LossPhrase{"fingerings other than one finger dropped"}
+                             : LossPhrase{"plucking fingers other than p, i, m, a and c dropped"},
                          index);
                 } else if (fingering) {
                     fx.fingering = *finger;
@@ -2691,6 +2696,13 @@ private:
                                                       : BassTechnique::Tap;
             } else if (name == "golpe") {
                 event.beatEffects.golpe = true;
+            } else if (hiHat && (name == "open" || name == "stopped" || name == "half-open" ||
+                                 name == "half-muted")) {
+                const core::Note struck = core::drumNote(name == "open"      ? 46
+                                                         : name == "stopped" ? 42
+                                                                             : 92);
+                note.pitch = struck.pitch;
+                note.drumArticulation = struck.drumArticulation;
             } else if (name == "open" || name == "stopped") {
                 // "o" and "+", the wah pedal's marks (ADR-0429).
                 event.beatEffects.wah = name == "open" ? Wah::Open : Wah::Closed;
@@ -2718,7 +2730,8 @@ private:
 
     void readOrnaments(pugi::xml_node ornaments, Event& event, Note& note, std::size_t index) {
         NoteEffects& fx = note.effects;
-        // A trill's wavy line is the trill's, not a vibrato (ADR-0090).
+        // A trill's wavy line is the trill's, not a vibrato (ADR-0090), unless it
+        // is drawn as a guitar's vibrato stroke.
         const bool trill = static_cast<bool>(ornaments.child("trill-mark"));
         std::optional<int> otherAlter; // from an accidental mark: the other note's
         for (pugi::xml_node mark : ornaments.children()) {
@@ -2744,8 +2757,9 @@ private:
             } else if (const auto ornament = detail::valueNamed(detail::kOrnaments, name)) {
                 fx.ornament = *ornament; // ADR-0091
             } else if (name == "wavy-line") {
-                if (isType(mark, "start") && !trill) {
-                    const bool wide = mark.attribute("smufl").value() == detail::kWideVibratoGlyph;
+                const std::string_view glyph = mark.attribute("smufl").value();
+                const bool wide = glyph == detail::kWideVibratoGlyph;
+                if (isType(mark, "start") && (!trill || wide || glyph == detail::kVibratoGlyph)) {
                     fx.vibrato = wide ? Vibrato::Wide : Vibrato::Slight;
                 }
             } else {
@@ -3829,7 +3843,7 @@ std::optional<Imported> importScore(pugi::xml_node score, const PartSource& part
         }
         detail::settleMix(song, track, reader->mixChanges(), merged);
     }
-    return Imported(ImportResult{.song = std::move(song), .warnings = merged.lines()});
+    return Imported(ImportResult{.song = std::move(song), .warnings = merged.losses()});
 }
 
 /// The score inside a compressed .mxl archive.

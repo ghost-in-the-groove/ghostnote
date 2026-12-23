@@ -12,6 +12,7 @@
 #include <utility>
 namespace ghostnote::steps {
 using core::Document;
+using core::MeasureSpan;
 using core::Song;
 std::optional<Failure> pageFailure(const PageOptions& options, std::size_t count,
                                    std::string_view items) {
@@ -259,9 +260,9 @@ std::string spansText(const std::vector<MeasureSpan>& spans) {
 // The issues, raised then cleared, as many as fit in `maxBytes` (ADR-0234),
 // and how many more when they do not all fit.
 std::string changesReply(bool json, const Song& before, const Document& doc, const StepState& state,
-                         std::size_t maxBytes, SongChanges* details) {
+                         std::size_t maxBytes, core::SongChanges* details) {
     const Song& song = doc.song();
-    SongChanges changes = songChanges(before, song);
+    core::SongChanges changes = core::songChanges(before, song);
     const std::span<const core::Issue> raised = changes.raised;
     const std::span<const core::Issue> cleared = changes.cleared;
     // The reply with the first page.end issues of raised then cleared.
@@ -283,8 +284,12 @@ std::string changesReply(bool json, const Song& before, const Document& doc, con
                     .endArray();
             }
             out.key("tracks").beginArray();
-            for (const std::size_t track : changes.tracks) {
-                out.value(track);
+            for (const core::TrackChange& change : changes.tracks) {
+                out.beginObject().field("track", change.track).key("parts").beginArray();
+                for (const std::string_view part : change.parts) {
+                    out.value(part);
+                }
+                out.endArray().endObject();
             }
             out.endArray();
             if (changes.trackCount) {
@@ -327,8 +332,12 @@ std::string changesReply(bool json, const Song& before, const Document& doc, con
         }
         if (!changes.tracks.empty()) {
             text += " tracks";
-            for (const std::size_t track : changes.tracks) {
-                text += std::format(" {}", track);
+            for (const core::TrackChange& change : changes.tracks) {
+                text += std::format(" {} (", change.track);
+                for (const std::string_view part : change.parts) {
+                    (text += part) += ", ";
+                }
+                text.replace(text.size() - 2, 2, ")");
             }
             text += ';';
         }
@@ -418,20 +427,18 @@ std::expected<ReadRange, Failure> rangeOf(const core::Song& song, const RangeOpt
 // The notes --notes asks for: a pitch ("E4"), a pitch in any octave ("E",
 // "F#"), a string and fret ("6:3"), or a drum's key ("d38").
 struct NoteFilter {
-    std::optional<int> midi;
+    std::optional<int> midi;    // a pitch, on the tracks that are not percussion
+    std::optional<int> drumKey; // a key of the drum kit, on percussion tracks
     std::optional<int> pitchClass;
     std::optional<core::FretPosition> position;
-    bool drum = false; // a key of the drum kit, on percussion tracks only
 
     [[nodiscard]] bool matches(const core::Note& note, bool percussion) const {
-        if (drum != percussion && midi) {
-            return false;
-        }
         if (position) {
             return note.position == position;
         }
-        if (midi) {
-            return note.pitch.midiNumber() == *midi;
+        if (midi || drumKey) {
+            const std::optional<int>& wanted = percussion ? drumKey : midi;
+            return wanted && note.pitch.midiNumber() == *wanted;
         }
         return note.pitch.midiNumber() % core::kSemitonesPerOctave == *pitchClass;
     }
@@ -455,20 +462,21 @@ std::optional<NoteFilter> noteFilterOf(std::string_view text) {
                                              .fret = static_cast<std::int8_t>(fret)};
         return filter;
     }
+    // "d38" is a key of the drum kit and "d5" also the note D5: each kind of
+    // track takes its own.
     if (text.size() > 1 && text.front() == 'd') {
         int key = -1;
         const std::string_view digits = text.substr(1);
         if (std::from_chars(digits.data(), digits.data() + digits.size(), key).ptr ==
                 digits.data() + digits.size() &&
             core::isMidi(key)) {
-            filter.midi = key;
-            filter.drum = true;
-            return filter;
+            filter.drumKey = key;
         }
-        return std::nullopt;
     }
     if (const auto pitch = core::Pitch::parse(text)) {
         filter.midi = pitch->midiNumber();
+    }
+    if (filter.midi || filter.drumKey) {
         return filter;
     }
     if (const auto pitch = core::Pitch::parse(std::string(text) + "4")) {

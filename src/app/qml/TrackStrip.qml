@@ -25,32 +25,30 @@ GridLayout {
     readonly property bool hasPanAuto: info.mixLane?.pan !== undefined
     signal laneRequested(string parameter)
 
-    // A held pointer or a delayed click must never edit the next channel.
-    property ScoreDocument previewOwner: null
-    property int previewTrack: -1
-    function preview(v: real, p: real) {
-        previewOwner = document;
-        previewTrack = track;
-        document.previewTrackMix(track, v, p);
-    }
-    function commit(v: real, p: real) {
-        previewOwner = null;
-        document.setTrackMix(track, v, p, info.mute, info.solo);
-    }
-    function cancelGesture() {
-        if (!volume || !panDial)
-            return;
-        volume.cancelGesture();
-        panDial.cancelGesture();
-        if (previewOwner) {
-            const saved = previewOwner.tracks[previewTrack];
-            if (saved)
-                previewOwner.previewTrackMix(previewTrack, saved.volume, saved.pan);
-            previewOwner = null;
+    ChannelMix {
+        id: hand
+
+        document: root.document
+        channel: root.track
+        // A held pointer or a delayed click must never edit the next channel.
+        onRebound: {
+            if (!volume || !panDial)
+                return;
+            volume.cancelGesture();
+            panDial.cancelGesture();
         }
     }
-    onDocumentChanged: cancelGesture()
-    onTrackChanged: cancelGesture()
+
+    // An undo or a redo asked for under the hand drops the drag: the end of
+    // it would keep the value as a new step, with the redo gone.
+    Connections {
+        target: root.document
+        function onHistoryStepping() {
+            volume.cancelGesture();
+            panDial.cancelGesture();
+            hand.cancel();
+        }
+    }
 
     columns: inspector ? 1 : 2
     rowSpacing: inspector ? 6 : 0
@@ -170,8 +168,7 @@ GridLayout {
                 tip: qsTranslate("TracksPane", "Mute")
                 checked: root.info.mute === true
                 tint: Theme.danger
-                onClicked: root.document.setTrackMix(root.track, volume.value, panDial.value,
-                                                     !root.info.mute, root.info.solo)
+                onClicked: hand.toggle("mute")
             }
             MixToggle {
                 objectName: root.inspector ? "songTrackSoloButton" : "trackSoloButton"
@@ -185,8 +182,7 @@ GridLayout {
                 tip: qsTranslate("TracksPane", "Solo")
                 checked: root.info.solo === true
                 tint: Theme.solo
-                onClicked: root.document.setTrackMix(root.track, volume.value, panDial.value,
-                                                     root.info.mute, !root.info.solo)
+                onClicked: hand.toggle("solo")
             }
         }
     }
@@ -220,7 +216,7 @@ GridLayout {
                         tint: root.hue
                         value: volume.value
                         onCommit: v => volume.commitStep(v)
-                        onMenuRequested: volume.openMenu()
+                        onMenuRequested: byKey => volume.openMenu(byKey)
                     }
                 }
             }
@@ -254,8 +250,8 @@ GridLayout {
                     tip: root.hasVolumeAuto
                          ? qsTranslate("TracksPane", "Volume at the start %1 %").arg(Math.round(value * 100))
                          : qsTranslate("TracksPane", "Volume %1 %").arg(Math.round(value * 100))
-                    onPreview: v => root.preview(v, panDial.value)
-                    onCommit: v => root.commit(v, panDial.value)
+                    onPreview: v => hand.preview("volume", v)
+                    onCommit: v => hand.commit("volume", v)
                 }
                 AutomationDot {
                     anchors.right: parent.right
@@ -304,8 +300,8 @@ GridLayout {
                          value < -0.005 ? qsTranslate("TracksPane", "Pan %1 % left").arg(Math.round(-value * 100))
                                         : value > 0.005 ? qsTranslate("TracksPane", "Pan %1 % right").arg(Math.round(value * 100))
                                                         : qsTranslate("TracksPane", "Pan centre"))
-                onPreview: v => root.preview(volume.value, v)
-                onCommit: v => root.commit(volume.value, v)
+                onPreview: v => hand.preview("pan", v)
+                onCommit: v => hand.commit("pan", v)
             }
             Loader {
                 active: !root.inspector && panDial.numbers
@@ -320,7 +316,7 @@ GridLayout {
                     tint: root.hue
                     value: panDial.value
                     onCommit: v => panDial.commit(v)
-                    onMenuRequested: panDial.openMenu()
+                    onMenuRequested: byKey => panDial.openMenu(byKey)
                 }
             }
             AutomationDot {
@@ -353,7 +349,7 @@ GridLayout {
                     Layout.preferredWidth: 36
                     Layout.preferredHeight: 24
                     onCommit: v => panDial.commit(v)
-                    onMenuRequested: panDial.openMenu()
+                    onMenuRequested: byKey => panDial.openMenu(byKey)
                 }
             }
         }

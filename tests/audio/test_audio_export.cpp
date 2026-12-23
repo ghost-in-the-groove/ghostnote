@@ -262,7 +262,7 @@ TEST_CASE("OfflineRenderer: a range plays as playback does from its start to its
     CHECK(std::ranges::all_of(log, [](const ghostnote::audio::LoggedEvent& event) {
         return event.frame >= 96000 && event.frame < 6 * 48000;
     }));
-    CHECK(std::ranges::none_of(log, [](const auto& event) { return event.key == 72; }));
+    CHECK(std::ranges::none_of(log, [](const auto& event) { return event.note.key == 72; }));
     CHECK(std::ranges::count(log, EventKind::NoteOn, &ghostnote::audio::LoggedEvent::kind) == 3);
 
     // Nothing rang before the start, so up to the end it is what the whole

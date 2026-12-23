@@ -30,10 +30,38 @@ T.SpinBox {
     font.pixelSize: Theme.fontBody
     opacity: enabled ? 1.0 : 0.38
 
-    validator: IntValidator {
+    // A number written with words ("4 times", "None") needs them accepted as it
+    // is typed, which a validator of numbers refuses.
+    readonly property bool worded: /[^\d\s.,'\u2212-]/.test(textFromValue(to, locale))
+    readonly property IntValidator numbers: IntValidator {
         locale: root.locale.name
         bottom: Math.min(root.from, root.to)
         top: Math.max(root.from, root.to)
+    }
+    readonly property RegularExpressionValidator words: RegularExpressionValidator {
+        regularExpression: /[^0-9]*[0-9\W]*[^0-9]*/
+    }
+    validator: worded ? words : numbers
+    valueFromText: (text, locale) => root.numberIn(text, locale)
+
+    /// The number written in `text`, on its own or among words ("4 times",
+    /// "-6 dB"); the value as it is when there is none.
+    function numberIn(text: string, local: var): int {
+        try {
+            const alone = Number.fromLocaleString(local, text.trim());
+            if (isFinite(alone))
+                return Math.round(alone);
+        } catch (error) {
+            // Words are around it.
+        }
+        const group = local.groupSeparator;
+        const joined = text.replace(/(\d)(\D)(?=\d{3}(\D|$))/g,
+                                    (all, digit, mark) => mark === group ? digit : all);
+        const found = joined.match(/\d+/);
+        if (!found)
+            return root.value;
+        const below = Math.min(root.from, root.to) < 0 && /[-\u2212]\s*$/.test(joined.slice(0, found.index));
+        return (below ? -1 : 1) * Number(found[0]);
     }
 
     // One of the two ends: a sign that answers the pointer.
@@ -66,6 +94,10 @@ T.SpinBox {
     }
 
     contentItem: TextInput {
+        // What is typed here is only taken when the field is left: a
+        // TextButton takes the keyboard from it before it acts.
+        readonly property bool holdsNumber: true
+
         text: root.displayText
         font: root.font
         color: Theme.ink
@@ -78,6 +110,15 @@ T.SpinBox {
         inputMethodHints: root.inputMethodHints
         selectByMouse: true
         clip: width < implicitWidth
+        // Left with what does not change the number (nothing, or words with
+        // none in them), it shows the number again.
+        onActiveFocusChanged: {
+            if (!activeFocus)
+                Qt.callLater(restore);
+        }
+        function restore() {
+            text = Qt.binding(() => root.displayText);
+        }
     }
 
     down.indicator: End {

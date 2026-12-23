@@ -128,7 +128,8 @@ TEST_CASE("MIDI import reports the chorus as a loss", "[io][midi][effects]") {
     const auto imported = importMidi(
         smf({control(0, 0, 91, 40), control(0, 0, 93, 60), on(0, 0, 60), off(960, 0, 60)}));
     REQUIRE(imported.has_value());
-    CHECK(has(imported->warnings, imported->song.track(0).name() + ": chorus send dropped"));
+    CHECK(has(ghostnote::core::toStrings(imported->warnings),
+              imported->song.track(0).name() + ": chorus send dropped"));
     CHECK(imported->warnings.size() == 1);
 }
 
@@ -269,10 +270,10 @@ TEST_CASE("MIDI export lists the effects it cannot hold", "[io][midi][effects]")
     song.setEffects(core::ChainPlace::ofBus(core::Bus::Master), {gain});
     const auto exported = exportMidi(song);
     const std::string who = song.track(0).name();
-    CHECK(has(exported.warnings, who + ": delay send dropped"));
-    CHECK(has(exported.warnings, who + ": effects dropped"));
-    CHECK(has(exported.warnings, "master effects dropped"));
-    CHECK_FALSE(has(exported.warnings, "reverb effects dropped"));
+    CHECK(has(ghostnote::core::toStrings(exported.warnings), who + ": delay send dropped"));
+    CHECK(has(ghostnote::core::toStrings(exported.warnings), who + ": effects dropped"));
+    CHECK(has(ghostnote::core::toStrings(exported.warnings), "master effects dropped"));
+    CHECK_FALSE(has(ghostnote::core::toStrings(exported.warnings), "reverb effects dropped"));
 }
 
 TEST_CASE("MIDI export says a delay send that moves is dropped", "[io][midi][effects]") {
@@ -280,5 +281,6 @@ TEST_CASE("MIDI export says a delay send that moves is dropped", "[io][midi][eff
     song.setMixChanges(1,
                        {{.measure = 0, .parameter = core::MixParameter::DelaySend, .value = 0.5}});
     const auto exported = exportMidi(song);
-    CHECK(has(exported.warnings, song.track(1).name() + ": delay send dropped"));
+    CHECK(has(ghostnote::core::toStrings(exported.warnings),
+              song.track(1).name() + ": delay send dropped"));
 }

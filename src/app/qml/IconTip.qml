@@ -8,7 +8,8 @@ import Ghostnote.App
 Item {
     anchors.fill: parent
 
-    ToolTip.visible: parent.hovered && parent.tip.length > 0
+    // A button that opens a menu (its `menuOpen`) keeps its tip from covering it.
+    ToolTip.visible: parent.hovered && parent.tip.length > 0 && !(parent.menuOpen ?? false)
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: KeyMap.tip(parent.tip, parent.keys)
 }

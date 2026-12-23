@@ -21,7 +21,8 @@ Rectangle {
     implicitHeight: shown ? row.implicitHeight + 12 : 0
     height: implicitHeight
     visible: shown && enabledHere
-    color: different || noticed ? Theme.dangerSurface : Theme.accentWash
+    // Opaque: it may stand on the rig's stage, which is dark in every theme.
+    color: Qt.tint(Theme.surface, different || noticed ? Theme.dangerSurface : Theme.accentWash)
     radius: Theme.radiusCard
     border.width: 1
     border.color: Theme.line

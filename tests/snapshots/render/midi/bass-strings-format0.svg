@@ -63,8 +63,8 @@
 <line class="barline" x1="63.409" y1="25.184" x2="63.409" y2="30.48" stroke-width="0.16"/>
 <line class="barline" x1="64.139" y1="25.184" x2="64.139" y2="30.48" stroke-width="0.5"/>
 <text class="clef" x="30.772" y="24.184" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="34.356" y="22.184" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="34.356" y="24.184" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="34.428" y="22.184" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="34.428" y="24.184" stroke="none">&#xE084;</text>
 <text class="notehead" x="37.938" y="26.184" stroke="none">&#xE0A2;</text>
 <text class="rest" x="56.15" y="22.184" stroke="none">&#xE4E3;</text>
 <text class="dynamic" x="36.68" y="28.412" stroke="none">&#xE52C;</text>
@@ -91,8 +91,8 @@
 <text class="dynamic" x="37.272" y="47.624" stroke="none">&#xE522;</text>
 <text class="clef" x="30.784" y="52.176" stroke="none">&#xE06E;</text>
 <text class="clef" x="30.772" y="60.46" stroke="none">&#xE069;</text>
-<text class="timeSignature" x="33.2" y="59.46" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="33.2" y="61.46" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="34.428" y="59.46" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="34.428" y="61.46" stroke="none">&#xE084;</text>
 <text class="rest" x="37.934" y="58.46" stroke="none">&#xE4E5;</text>
 <text class="notehead" x="40.938" y="59.96" stroke="none">&#xE0A4;</text>
 <text class="rest" x="43.934" y="58.46" stroke="none">&#xE4E5;</text>

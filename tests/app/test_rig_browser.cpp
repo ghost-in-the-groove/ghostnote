@@ -550,7 +550,13 @@ TEST_CASE(
               .toBool());
     CHECK(b.browser->setTags(row, QStringLiteral("lead"), QStringLiteral("high")));
     CHECK(text(*b.browser->list(), row, RigBrowserList::StyleRole) == QStringLiteral("lead"));
+    // The rig heard says its new name.
+    b.browser->setCurrent(row);
+    b.browser->hearNow();
+    REQUIRE_FALSE(b.browser->heard().isEmpty());
     CHECK(b.browser->rename(row, QStringLiteral("Renamed")));
+    CHECK(b.browser->heard() == QStringLiteral("Renamed"));
+    b.browser->setCurrent(-1);
     row = static_cast<int>(names(*b.browser->list()).indexOf(QStringLiteral("Renamed")));
     REQUIRE(row >= 0);
     const QString renamed = b.browser->list()->fileAt(row);
@@ -623,15 +629,14 @@ TEST_CASE(
     CHECK(b.editor.notice().isEmpty());
 
     using ghostnote::app::RigBrowser;
-    CHECK(RigBrowser::translated(QStringLiteral("cannot open x.ghostrig: nope")) ==
+    using Problem = ghostnote::io::RigLibraryProblem;
+    CHECK(RigBrowser::translated(Problem::Open) ==
           QCoreApplication::translate("ghostnote::app::RigBrowser",
                                       "Could not open the rig's file."));
-    CHECK(RigBrowser::translated(QStringLiteral("the index is not JSON"))
-              .contains(QStringLiteral("damaged")));
-    CHECK(RigBrowser::translated(QStringLiteral("something else entirely")) ==
+    CHECK(RigBrowser::translated(Problem::DamagedIndex).contains(QStringLiteral("damaged")));
+    CHECK(RigBrowser::translated(Problem::Other) ==
           QCoreApplication::translate("ghostnote::app::RigBrowser",
                                       "Something went wrong with your rigs."));
-    CHECK(RigBrowser::translated({}).isEmpty());
 }
 
 TEST_CASE("rig browser: Listen says why a track cannot be listened to", "[app][rig]") {
@@ -642,4 +647,21 @@ TEST_CASE("rig browser: Listen says why a track cannot be listened to", "[app][r
     CHECK(b.browser->listenProblem() == b.audio.listenProblem(0));
     CHECK_FALSE(b.browser->listenProblem().isEmpty());
     CHECK_FALSE(b.browser->listen());
+}
+
+TEST_CASE("rig browser: an editor with a rig can be saved from the start", "[app][rig]") {
+    const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-can-save");
+    const RemovedAfter removed{folder};
+    SongToEdit song("new");
+    RigEditor editor;
+    editor.setDocument(&song.score);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    RigBrowser browser;
+    browser.setFolder(pathText(folder));
+    CHECK_FALSE(browser.canSave());
+    int told = 0;
+    QObject::connect(&browser, &RigBrowser::listenChanged, [&told] { ++told; });
+    browser.setEditor(&editor);
+    CHECK(browser.canSave());
+    CHECK(told > 0);
 }

@@ -13,6 +13,166 @@ writes songs.
 
 ### Interface
 
+- Save is offered as soon as you type in one of the song's fields: with the song saved,
+  a title typed and not confirmed left it greyed out and its key did nothing.
+- Saving a song for the first time, or with another name, leaves the keyboard in the
+  field you were writing in: what you typed next wrote notes in the score.
+- A volume, a pan or a level typed in place gives the keyboard back with its ring, so
+  that Space opens it again instead of playing the song, and a band of the equaliser
+  taken out with Delete leaves the keyboard on the curve.
+- Back in a field you left with Tab or a click, Undo takes back the change in the song,
+  not the text alone, which left the song with the other name; and Redo goes where the
+  last Undo went.
+- What is typed in a field and not confirmed goes into the song before you save it,
+  close it, close the window or use the key of any command: a new title was left out of
+  the file saved, and was lost without a question as the window closed.
+- In Keys and other long lists, Tab pressed as the list opens goes to its first row and
+  not to one out of sight.
+- A button gets its ring back when the menu or card it opened with the keys closes, and
+  Space opens it again instead of starting playback.
+- After Enter in a field of the Song panel, Undo takes the change back from the song and
+  no longer only from the field's text.
+- What is wrong with a tuning typed in Add track scrolls into view.
+- The question before a recovery copy is discarded comes whole into view.
+- A symbol taken off with the keyboard leaves it in the field that finds symbols, in
+  sight.
+- The key signature's picker has room for the keys of flats, whose count was cut.
+- Space, Enter and Down open the menu Tab reached on the menu bar; Space started
+  playback instead.
+- The percussion tab's pads keep the usual pieces at hand once a stroke is written, with
+  any other the track has.
+- Ctrl+Z in the middle of a drag gives it back also when there is nothing to undo, so
+  that Redo is not lost.
+- A button that goes once pressed with the keys (Remove track, the chat's Remove
+  context) leaves the keyboard in its panel: what is typed next no longer edits the
+  song.
+- The lower panel's own buttons (window, width, Close) stay in view in a narrow window,
+  and the wheel moves the rows that only scroll sideways: its tools, the songs' tabs,
+  the percussion chips.
+- Tab in the symbol palette leaves the symbol it reaches clear of its group's heading
+  and of the card at the foot, also when the card grows.
+- In a window of middling width, a rig's snapshots take the free room beside its name
+  instead of hiding the last ones.
+- The thin scroll bars of the lower panel no longer cover the line under the chosen tab,
+  nor the chips of the percussion tab and of folded automation.
+- A lane of the piano roll hidden with the keys leaves the keyboard in the panel: what
+  is typed next no longer edits the song.
+- Pressing a measure's number starts playback there, as pressing the measure does.
+- The arrows, Page Up and Page Down scroll the keyboard guide.
+- A card keeps the keyboard when the button pressed in it goes, as Reset to 100 % of the
+  written tempo map does: Escape closes it and typing no longer writes notes.
+- Tab from the score scrolls to the "fill with rests" button it reaches.
+- A dialog keeps the keyboard when the button pressed in it goes, as Restore and
+  Reassign of Keys do: what is typed next no longer writes notes behind it.
+- The caret's voice badge stands past the end of its band, no longer on the number of
+  the string next to it.
+- A barline being dragged goes with its measure, and its width is read beside it.
+- Changing song after playing one opens the other where it was left, not at the place
+  playback had in the first.
+- In a narrow inspector the limiter's loudness and peaks are read whole, each under its
+  name.
+- A rig renamed while it is heard says its new name, and a template just saved is shown
+  in the list.
+- Long names of effect settings, channels and rigs can be read whole in the narrow
+  inspector and the rig chooser.
+- Pasting measures with a note no string can play says which note; pasting an effect
+  into a shorter song leaves out the changes past its end.
+- A track brought back by undo shows as it did: its view, its tablature rhythm and
+  whether it was hidden.
+- Escape gives back any drag, the points of a bend or whammy curve, a strum, the pan and
+  the volumes included, and an undo in the middle of one no longer loses the redo.
+- Tabbing no longer takes the keyboard out of sight in the panels, the console and the
+  rig: the view scrolls to what has it.
+- The texts of an effect's display no longer run over one another in the console's
+  inspector, whose tools scroll with the wheel where they do not fit.
+- The Menu key opens the menu of an insert, a fader, a pan or a meter beside it, and not
+  at the pointer.
+- Escape gives back a drag of the console's faders, pans and sends and of every handle
+  of an effect's display.
+- The keyboard stays in the Effects and Rig panels as their views, cards and inserts
+  change, so that no key meant for them writes in the score.
+- The list of notices says a measure's problem whole.
+- Tab shows which lane of the lower panel has the keyboard, and the panel scrolls to it.
+- The strings and frets written on the notes of the piano roll read whole at its lowest
+  rows.
+- The A and B of a loop stand beside the measure numbers and no longer over them.
+- Choosing another track of a long song shows its page with the caret, and not another
+  part of the score.
+- The number of the chosen voice reads on the entry bar in the light and sepia themes
+  too.
+- An audio export shows its progress and its Stop button whichever song is in front, and
+  a second one waits its turn to be asked for.
+- The list of a picker stays inside the window at its sides, without the tip of its own
+  name over it, and the lyrics, volume and symbol cards fit a narrow window.
+- In Keys, a combination that belongs to another command can be reassigned from the
+  keyboard.
+- "Save template" stays in sight at the foot of its dialog, and the scroll bar of the
+  mixer's appearance no longer lies over its options.
+- Passing through a number such as a repeat's "4 times" or the playback speed's "100 %"
+  with Tab, or clicking it and leaving, no longer changes it to the least it can be.
+- Dialogs, cards and lists scroll to what the keyboard moves to, so that Tab never lands
+  on something out of sight.
+- A long list that opens under a still pointer goes on from the choice it had.
+- The measure, text, chord, lyrics and symbol cards close with a click on the score.
+- Tab goes on to the next control from the fields of several lines.
+- Enter and Space press the button that has the keyboard, in the window, the panels and
+  the dialogs.
+- The key signature shows the right key after changing between major and minor, and the
+  automation of the console goes on naming the setting being edited after its first
+  point.
+- A song left at its top comes back whole when a lower panel was opened meanwhile.
+- Tips no longer cover the menus of the console and of an effect's header.
+- Moving a console channel left or right steps over hidden channels.
+- Effects can be dragged again in the mixing console, to reorder them or to another
+  channel, with Ctrl to copy.
+- A long preset name is cut inside its button instead of covering the header.
+- In the free view, an amplifier left on its B setting stays marked B when you pick
+  another block.
+- The author of a cabinet's or capture's file can be seen and written again.
+- "Save to my rigs…" is available as soon as the rig browser opens.
+- The tip of a rig's name or snapshot no longer covers the menu it opens.
+- With many snapshots, the one shown and the button that stores another stay in sight,
+  and the wheel scrolls the row.
+- The menu of one of your own rigs opens by its button, with Style and Gain closed until
+  you point at them.
+- In the free view of the rig, Undo and Redo take back the pedals you moved before they
+  reach the song.
+- A recovery copy that cannot be read is told as damaged, to be discarded, instead of
+  asking to check the folder.
+- A rig's dial gives a drag up with Escape.
+- A command or knob name too long to fit is shown whole when the pointer rests on it.
+- The menu of a vibrato with the whammy bar offers slight and wide, instead of depths
+  that did nothing.
+- The tip of a copy of measures follows the pointer.
+- Fixed an effect's view losing its knobs in a short lower panel, and the names cut
+  under the small knobs.
+- Fixed the rig's notices being unreadable in the light and sepia themes.
+- Fixed an effect card's power button acting on another effect after one was removed or
+  moved.
+- Fixed a second percentage box appearing after typing a track's volume and pressing
+  Enter.
+- Fixed the scale names of the volume, pan, effect and dynamics lanes standing below
+  their values.
+- Fixed graph numbers, handles and texts of effect views not following changes to the
+  effect.
+- Made the numbers around effect graphs readable in every theme.
+- Fixed the reverb's legend running over the meters in a narrow window in Spanish.
+- Fixed the text under the compressor's curve being cut in a small window.
+- Fixed "Not timed yet" being cut on the rig's cards.
+- Fixed knob names such as "Profundidad" being cut.
+- Fixed Undo calling a rig snapshot "escena" in Spanish.
+- Fixed the handles of the compressor, reverb and transient graphs showing English
+  initials in Spanish.
+- Fixed a screen reader hearing "Q Q" for an equaliser band.
+- Fixed hovering a track's volume showing the help for resetting a peak instead of the
+  volume's.
+- Fixed the arrow that hides the lower panel covering a fret number and the piano roll's
+  scroll bar.
+- Fixed many effect and amplifier knob names showing in English in Spanish.
+- Fixed "Ganancia automática" and other switch and knob names being cut in an effect's
+  view.
+- Fixed effect and pedal names cut short with no way to read them in the effect strip
+  and the rig board.
 - Arrange an amp, cabinet and pedals freely in the Rig tab. Turn the knobs on
   the blocks, click a cable to insert an effect and use DI to hear the instrument
   on its own. The catalog offers circuit presets, NAM file selection and the
@@ -26,6 +186,8 @@ writes songs.
   follow the microphone. Right-click the meter, strings or headstock to
   change their appearance. Editing a target note leaves the score intact.
 
+- With repeats, the song timeline numbers sections and loop handles as the score does, and an A-B loop
+  that goes back over a repeat is saved with every measure it plays.
 - Open Song and Track independently from View or their rail buttons. Song keeps Ctrl+I.
 
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
@@ -60,8 +222,40 @@ writes songs.
 - Find the written tempo map in Edit and distinguish playback speed and loop actions.
 - Review import changes, retry audio input and choose Save as after a failed save.
 
+### Command line
+
+- `move-voice` onto a voice that has notes fails with `refused: voice-taken`, in `edit`,
+  in the tool server and in the chat, instead of answering that all went well.
+- `render --issues` also finds rests, dots, signatures, repeats, endings, tempos,
+  sections, names and numbers drawn over something else, as the status bar does.
+- new refuses --measures, --time, --key and --tempo with --template instead of ignoring
+  them.
+- render, render-audio, render-tone, rig-save and preset-save no longer replace a file
+  unless --force is given, and no command writes over the song it reads.
+- `read` writes a tempo with the decimals it has, and `tempo` and `tempo-from` take
+  them.
+- `ghostnote-cli effects` numbers the measure of a send change from 0, like the rest of
+  its lines.
+- `render-audio` and `play` say when a track plays the nearest sound, or when its
+  instrument or some of its samples did not open; `sfz` lists the plain, tap, slap and
+  pop controls too.
+- On pitched tracks, `write` and `find` read "d4" or "d5" as the note D, not as a drum
+  key.
+- `ghostnote-cli --json` no longer writes invalid JSON for files whose names are not
+  UTF-8.
+- An edit step with extra words (such as "remove-track 1 2") is now refused and names
+  the word, instead of ignoring it.
+- Command-line options and edit steps no longer accept "nan" or "inf" as numbers (they
+  passed the range checks and gave silence or a frequency with no value).
+- `edit --changes` and the chat answer a change of colour, sends, effects,
+  rigs or a bus, which they answered as nothing, and name what changed in
+  each track.
+
 ### Chat
 
+- Undoing a reply that edited notes and removed a track brings the track back as it was
+  shown.
+- Tab, Shift+Tab and Escape take the keyboard out of the message.
 - Open Chat from the right rail to ask about a passage or edit the score
   in words. Choose a service and preview the context before sending.
   Mention a measure range with `@m12-16`, a track or a section.
@@ -73,6 +267,38 @@ writes songs.
 
 ### Files
 
+- A text tab's "x 4" and "4 times" after a bar line repeat the passage, as "x4" does; a
+  half-open hi-hat stays one through a MusicXML file.
+- A piano on one staff comes back from MusicXML as a keyboard, with its pedal and
+  fingerings.
+- A guitar or bass written in the alto or tenor clef keeps its octave through MusicXML;
+  it came back drawn an octave lower.
+- The Spanish window says in Spanish what an import or an export lost.
+- A MIDI file with a channel for each string keeps the changes of volume, pan, reverb
+  and sound made before a string first sounds, instead of starting the song with them.
+- The question before removing or replacing a template shows its buttons whole.
+- Exporting a wah mark on a hi-hat to MusicXML no longer opens or closes the hi-hat; the
+  mark is dropped and said so.
+- Importing MusicXML says when quarter tones are rounded to semitones.
+- Empty measures at the end of a MIDI file that Ghostnote wrote are kept on import.
+- Text tablature indented with tabs or with no-break spaces is read as with spaces.
+- A string of a text tablature written with capital marks, or with a repeat count or
+  words after its last bar line, is no longer dropped as text.
+- A text tablature's bend target in brackets, 7b(9), is read.
+- SVG and PDF files are written whole or not at all.
+- MusicXML import reads the open, half-open and closed marks of a hi-hat.
+- MusicXML keeps the hand that strikes and pizzicato and arco on any instrument, and
+  says when velocities relative to the dynamics are written as fixed ones.
+- MusicXML keeps the short names of the tracks. Exporting to it or to MIDI says that
+  track icons, colours and the attached recording are left out; MIDI also says that
+  short names and stickings are.
+- Text tablature: "| x4" and "|x4" after the last bar line now repeat the passage four
+  times.
+- Adding a track or measures past what a song can hold (128 tracks; 100,000 measures;
+  500,000 over all its staves) is refused when you do it, and a song that could not be
+  opened again is no longer written over one that can.
+- Exporting to MusicXML or MIDI now says that the guitar rig was left out.
+- A note with both vibrato and a trill keeps the vibrato when a MusicXML file is opened.
 - MusicXML export writes a drum stroke where the score draws it: a rimshot or a
   half-open hi-hat keeps its diamond, and a splash, china, conga or cowbell tip is no
   longer put on the middle line. A drum note with no key reads back through the same
@@ -80,6 +306,8 @@ writes songs.
 - The cowbell tips are drawn, and clicked, where their cowbell is; a closed or pedal
   hi-hat now stops a ringing open one on the built-in sounds, and a new open hi-hat
   does on a SoundFont.
+- A file whose drum name is cut inside an accented letter imports into a song
+  that saves, and an instrument name repaired on import keeps the short name.
 - MusicXML export puts a triplet of mixed values (eighth, eighth, sixteenth,
   sixteenth) under one bracket, as the score does, instead of a second bracket
   over a lone sixteenth.
@@ -160,6 +388,48 @@ writes songs.
 
 ### Notation
 
+- Laying out the score is faster, most of all on processors with many cores.
+- On standard notation the caret's frame reaches the notes written over and under the
+  staff.
+- A fermata, a trill or a turn stands clear of a slur that goes on into the next
+  measure.
+- A breath mark or a caesura comes after the notes and dots of every voice, and a slide
+  starts after a dot another voice moved.
+- The small note a bend goes to keeps clear of the notes, dots and parentheses of
+  another voice.
+- The dots, parentheses, fingerings and grace notes of one voice keep off the notes of
+  another that starts with it.
+- A line's measure number goes over a palm mute, a jump or any other mark that starts
+  where it does.
+- The parentheses of a ghost note go outside the note beside it, and a drum's crosses no
+  longer run into the round noteheads next to them.
+- Notes of two voices whose stems point the same way (the first and the third, or the
+  second and the fourth) stand beside one another instead of one over the other, and the
+  accidentals of three voices keep apart.
+- With several notes chosen, the symbols panel offers every symbol that one of them can
+  have.
+- A section's name wider than a short system is no longer cut while the page holds it.
+- A long list of endings over a short measure is written "1.–5." instead of running into
+  its bracket's end.
+- A trill on a long note is no longer reported as a layout problem, a note stands clear
+  of the one above when its sharp is in the chord too, a section name wider than the
+  page is cut with an ellipsis, and the hand that strikes a drum is drawn as soon as it
+  is set.
+- A golpe on a rest is drawn.
+- Two voices playing F and F sharp together show both notes, each with its accidental.
+- The rest of one voice no longer lands on the notes of another.
+- Eighths are beamed in 3/8, 5/8, 7/8 and similar meters: 3/8 together, the odd ones
+  with a group of three among groups of two.
+- The open hi-hat has an "o" over its note; the muted triangle, cuica and surdo a "+".
+- Long titles and credits are written smaller or on several lines instead of running off
+  the page or over each other.
+- In a narrow ending the repeat count goes above the bracket instead of over the ending
+  numbers.
+- A hairpin over a single short note no longer runs over the next dynamic.
+- The two signs of a double segno or coda always stand at the same height.
+- The bracket of a tuplet of one note no longer covers its number.
+- Vibrato, P.M., let ring and the other marks dim with the notes of their voice.
+- The key and time signatures of a system line up over all its staves.
 - Standard notation, tablature or both, chosen for each track in its panel
   or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
@@ -279,6 +549,70 @@ writes songs.
 
 ### Playing
 
+- A lane of the lower panel shows at once what was automated in the console while it was
+  hidden.
+- The console keeps its automation lane, side racks, hidden channels and channel order
+  with the song, also after another tab, another song or a track that comes or goes.
+- Writing automation again over a passage leaves nothing of the pass before in it, and
+  letting go of a fader after the song stops no longer moves the whole track.
+- A chain preset neither keeps nor replaces the fader of the Reverb and Delay returns.
+- A/B, a chain switched off, the solos to recall and a rig's look stay with their track
+  when another is added, moved or removed.
+- Undoing the measures playback had stopped in leaves it at the last one there is, and
+  the measure shown is one of the song's.
+- Switching a chain back on after visiting another tab leaves the effects that were off
+  still off.
+- A return's fader keeps its level when effects are added after it, and the chain's FX
+  button no longer turns that level off.
+- The end of a song is no longer cut when a measure before a short last one holds too
+  many notes.
+- Choosing the same SFZ instrument again for the guitars and the basses keeps it in
+  memory once.
+- Exporting audio right after opening a song waits for its Guitar Pro sounds instead of
+  using the built-in synthesizer.
+- Switching between two songs with large Guitar Pro sounds no longer leaves the second
+  one on other sounds.
+- An undo or a redo while a knob, fader or handle is held gives the drag up instead of
+  keeping it and losing the redo.
+- Dragging a console fader, pan or send is one undo step even with keys pressed
+  meanwhile, an undo during the drag drops it, and a double click goes to the default
+  without an extra step.
+- After typing a level under a console fader, the keyboard stays on that fader and undo
+  works; a double click on the level selects the whole number.
+- The free rig view keeps the pedals where you put them while its panel is closed, and
+  the names under a pedal's knobs can be read and told apart.
+- The tags of the factory presets are shown in the interface's language and found by
+  either word.
+- SFZ instruments play the slap, pop and tapping keyswitches they name, as the MIDI
+  export already wrote.
+- A note tapped with the left hand sounds as a tap with the instruments that record one.
+- Fixed a track whose program changes between a stereo and a mono sound turning wholly
+  mono.
+- Fixed drums a Guitar Pro kit has no recording of being heard on the left instead of in
+  the middle.
+- Fixed a Guitar Pro bank opened as the sound bank taking the drums from the
+  synthesizer.
+- An instrument chosen for the guitars and the basses is read once, and one replaced
+  while it opens stops being read. The sampled instruments open together may take 2 GiB
+  of memory.
+- Fixed a mixing console fader, pan or send held while its strip comes to stand for
+  another channel changing that channel.
+- Double-clicking a console volume fader returns it to 0 dB, and linked tracks are heard
+  moving together while one is dragged.
+- Fixed Play and Space doing nothing after a song had ended, at many tempos.
+- Fixed the measure readout, A-B loops and the count-in taking the measure before when
+  playback stood at the start of one.
+- Fixed notes sounding at the wrong time, or never stopping, when a measure held more
+  than its time signature allows.
+- Fixed the playback cursor and starting from a note being off in measures with a
+  fermata, a tempo change inside or swing.
+- Fixed triplets playing unevenly in measures with swing.
+- Fixed playback starting from the first measure after switching back to a song.
+- Fixed an extra wedge of shading over the tempo map's line.
+- Fixed a fermata on a note past the end of its measure stretching the next measure in
+  exported MIDI.
+- The song line names the section that is playing on every pass of a repeat, and follows
+  a renamed section at once.
 - Plays through MuseScore General or any SoundFont, and guitars and basses
   through SFZ instruments, with bends, slides, legato, palm mutes, harmonics
   and strums; overdriven and distortion guitars keep their drive on a clean
@@ -414,6 +748,95 @@ writes songs.
 
 ### Editing
 
+- The piano roll of a drum track lists the whole kit, so any piece can be written after
+  the first; its button folds it to the sounds in use.
+- Measures, notes and chords put inside a held note, or measures taken out of it, have
+  the rest of the note struck, as loud, where it was left tied to nothing.
+- Undoing a dot or a triplet takes it off the duration tools too, so that the next note
+  is not written with it.
+- Moving a voice onto one whose rests carry chord names, texts, lyrics or other marks is
+  refused, as onto one with notes, instead of losing them.
+- A rest put inside a held note has the rest of the note struck after it, where it was
+  left tied to nothing.
+- Moving a voice onto one that has notes of its own in the measure is refused, with what
+  to do instead, and no longer erases them.
+- Durations, dots, tuplets and deleting a beat now change every note chosen, not only
+  the one at the caret.
+- The bar beside a note opens the menu of its symbols when the symbol belongs to the
+  beat, as a fade or a strum.
+- A click on the handle of a vibrato or another symbol chooses the note under it.
+- Moving notes by semitones no longer turns one drum into another.
+- The page no longer jumps when a note is dragged or moved to another string or staff.
+- Saving a preset under a name you already have asks before replacing it, so no two are
+  called alike.
+- Deleting a preset asks first.
+- Undo and redo move between A and B with their values, and both settings stay while the
+  song is open.
+- Deleting the last note of a beat takes its strum, tremolo, breath and other marks of
+  the note, and leaves those of the place.
+- Changing the fret or pitch of a held note changes all of it, and deleting its first
+  note hands the attack to the next one it was tied to, which was left tied to nothing.
+- Transposing or retuning a held natural harmonic keeps the notes tied to it as one
+  note.
+- Choosing strings and frets never puts two notes of one chord on the same string when
+  two voices cross.
+- Moving a note no longer leaves a copy of its fermata, wah, pizzicato or line on each
+  place it was at; a line over the notes on both sides stays whole.
+- Writing, lengthening or moving a note over several rests keeps their pedal, hairpin,
+  octave line, slur, fermata, wah and pizzicato marks.
+- Making the chosen notes of a chord longer, with the keys or by dragging their edge,
+  lengthens all of them and not only one.
+- A clef pasted or written onto a guitar or bass keeps the instrument's octave.
+- A rasgueado goes on downwards or upwards, and a whammy bar vibrato slight or wide.
+- The menu of a symbol on the score changes every note chosen, says why a form cannot go
+  on a note, and lists staccatissimo.
+- Moving a note with a text onto a place with a text of its own keeps both.
+- Choosing pizzicato or a buzz roll for an instrument that cannot play it says why
+  instead of doing nothing.
+- Escape cancels a drag on the strum graph.
+- A tempo with a decimal, such as 97.5, is no longer rounded in the measure, symbol and
+  song fields, and can be typed there.
+- Pointing at a symbol with several notes chosen shows it on each note a click would put
+  it on.
+- Dragging a half-open hi-hat down a line makes it an open one.
+- The command palette lists every symbol of the panel beside the score by its forms,
+  says why one cannot go on the note, and replaces what clashes with it in one undo
+  step.
+- With several notes selected, every symbol, key, menu and command goes to all of them
+  as one undo step: an effect of a note to each note, a mark of a beat (strum, stroke,
+  fermata, dynamic, crescendo...) to each of their beats. It is taken off when all have
+  it.
+- + and - in the score make every selected note longer or shorter, each from its own
+  length, as in the piano roll.
+- A half-open hi-hat or a rimshot clicked behind the piano roll, or dragged on the
+  staff, goes from its own lane.
+- A note lengthened or moved over a barline has its breath, fermata and slide out at its
+  end, not in the middle of the held note.
+- Fixed a note lengthened up to a measure repeat going into it and taking its music
+  away.
+- Fixed a short note beside a long one being cut to a 64th.
+- Fixed moving a tied note, or giving it another pitch, taking away the chord, the text
+  and the lyrics of the beats it is tied to. Another pitch leaves the rhythm and
+  everything else as it was; a note moved or lengthened over a rest with a chord symbol
+  or a text keeps them in place.
+- Fixed golpes, fades, stresses and the other new marks being lost when a note moves
+  onto a chord.
+- A drag of the mouse over the score chooses or moves notes in any direction, and never
+  scrolls the page: the wheel, the middle button and a finger do.
+- With several notes selected, the symbols panel is about them and not about the caret's
+  note, and symbols of the beat go on every beat selected. Fixed an effect going only on
+  the first of the drums selected in one beat.
+- Dragging one of several selected notes in the score moves, or copies, all of them.
+- With several notes selected in the score, Backspace deletes all of them and Ctrl+Up or
+  Ctrl+Down moves all of them to another string, not just the caret's.
+- A note moved near the end of the song or a measure repeat is refused, saying why,
+  instead of shortened without a word.
+- Escape cancels dragging the ends of the loop over the score. Copying measures by
+  dragging says so when they are dropped over themselves.
+- Typing another fret over a natural harmonic now moves the harmonic to it (it is
+  removed when that fret has none).
+- H on a note with no earlier note on its string now says why instead of marking it
+  silently.
 - Select notes or switch to Write on the score. Shift-click adds to a
   chord. Escape dismisses a preview or returns to Select.
 - Double-click a note to change its properties. Drag vertically to change
@@ -496,7 +919,9 @@ writes songs.
   the same tracks hidden, the caret in its measure and the piano roll's
   selection on the same notes.
 - `ghostnote-cli edit` steps that change nothing leave no undo step, and
-  `tempo <bpm> beat <d>` updates a tempo change starting the first measure.
+  `tempo <bpm> beat <d>` sets the tempo the first measure plays.
+- The first measure's tempo can be gradual, and a tempo change keeps its beat
+  unit and ramp unless told otherwise, however it is edited.
 - Core piano roll note editing (`piano_roll.hpp`) and headless `ghostnote-cli edit`
   steps (`roll-add`, `roll-move`, `roll-length`, `roll-remove`, `shift-string`)
   for written-grid add/move/resize/remove with rest splitting, cross-barline
@@ -630,6 +1055,82 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- The recovery dialog scrolls when there are more copies than fit, and a long file name
+  gives way to the copy's date.
+- A name or text that is cut short shows whole in a tooltip when you point at it.
+- Pressing a field, such as the Song panel's Artist, while a card of the score is open
+  no longer sends what is typed next to the score.
+- With a panel in a window of its own, typing no longer goes on into a field that was
+  folded out of sight.
+- In a narrow window the Effects track picker, an effect's header, the compressor's
+  level scale and the status bar no longer draw one thing over another: what does not
+  fit is shortened or goes into a menu.
+- A SoundFont or an SFZ instrument chosen before and no longer there is told at the
+  start, instead of another sound just playing in its place.
+- The names of the drums in the status bar and the piano roll are translated.
+- Song templates name their key in the interface's language, keep the keyboard on the
+  template copied, bring into view what they ask before removing one, and refuse the
+  name a built-in is shown by.
+- Fixed what is typed going into a field of a panel already closed, which could rename
+  the track or the song, and the keyboard being lost after a dialog opened from a
+  panel's own window.
+- Settings say which SoundFont and which SFZ instruments are loaded.
+- In Spanish, a file that cannot be opened and an edit that is refused say why in
+  Spanish, and so do the names of the included song templates, of their tracks and
+  sections, and of the built-in rigs' macros and snapshots.
+- The sound told for a new track is that of its own instrument, not that of the guitars'
+  SFZ instrument, and a track with a rig no longer shows the drive its rig replaces.
+- Fixed the keyboard being lost after closing a dialog opened from a submenu, and after
+  moving a fader of the percussion mixer.
+- Track effects shows the chosen track's chain even when the console had pinned another
+  track.
+- A dialog opened from the command palette, or from the paper button of the status bar,
+  now has the keyboard: Escape closes it and no key reaches the score behind it.
+- With a panel in a window of its own, the keys of the commands (undo, save, play, find
+  a command…) work again in both windows.
+- An open list, such as the track picker's, now has the keyboard: arrows move in it,
+  Enter chooses, Escape closes it, and no key edits the score behind it.
+- Going from an open menu to the next keeps the keyboard in the menus: digits no longer
+  write notes behind them and Escape closes the menu.
+- Escape in an open list of the measure popup closes the list only, and the list no
+  longer comes back by itself.
+- The Keys dialog refuses Alt with the letter of a menu and says which menu has it, and
+  shows a key you add at once.
+- Quitting with several unsaved songs now asks about each of them after you discard one.
+- Save and Save as now suggest the song's own name, not the name of the song saved last.
+- New from template… and Save as template… open the song templates; New song (Ctrl+N)
+  still makes a blank song at once.
+- A number typed in Layout settings or Export as audio is now applied when you click OK
+  without pressing Enter first.
+- The track name in the toolbar no longer disappears when you point at the track picker
+  or open it in a light theme.
+- The About dialog is no longer a tiny box with its text spilling out.
+- With the interface in another language than the system's, dialog buttons and key names
+  no longer stay in the system's language.
+- A menu that does not fit in the window now shows a scroll bar.
+- Closing the chat pane no longer writes errors to the log.
+- The Spanish question about clearing layout adjustments now agrees with what it lists.
+- Opening the chord explorer, the chat history or other pop-ups no longer washes a dark
+  theme out to light grey.
+- The Kit button of a percussion track is readable in light themes and lines up with the
+  other tools.
+- The percussion mixer and map follow the application theme.
+- The note name that follows the pointer in Write mode is readable over staff lines and
+  rests.
+- Page Down at the very top of the score now shows the next page at once.
+- Equal measures no longer show as bands of thicker bars on the song line.
+- The piano roll names the key in Spanish when the interface is in Spanish.
+- The speed trainer's hint no longer shows an empty box before the shortcut.
+- The message for a refused tuning or capo change is fully translated and names the
+  buttons as shown.
+- The speed panel no longer cuts its texts in Spanish.
+- The tempo list's tooltip uses the singular for a measure played once.
+- The simile and repeat buttons of the measure window are no longer flush left.
+- The percussion extraction dialog uses the singular for one hit or measure.
+- A chord removed from Favourites can be saved there again.
+- The chord explorer and `chord --search` name each position's notes as the chord writes
+  them (Eb in Cm, G# in E), whatever the key signature; the `--flats` option of `chord`
+  is gone.
 - A cabinet or a capture with no file to play no longer shows as changing the
   sound on its card in the Rig tab: with no file it passes the sound through.
 - The piano roll aligns a piano keyboard with its note names. Octave lines,
@@ -761,6 +1262,14 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   and a preset of a kind that only a rig holds (cabinet, gate, octaver) allowed.
   "Make it my default" keeps a block's values as the player's own for its kind:
   a block of it added to a rig starts from them, in the same undo step.
+- The player's own default for a kind of effect in a chain's effects too, and
+  Reset goes back to it: "Make it my default" and "Forget my default" are in
+  the presets list of every effect and block, an effect added starts from the
+  player's own default in the same "Add effect", and Reset (every value or a
+  section's) puts an effect back to it, in a chain and in a rig. In
+  `ghostnote-cli edit`, `--presets DIR` gives the player's presets folder, so
+  `effect-reset` and `block-reset` go back to it, and a step that ends with
+  `factory` goes to the kind's own values.
 - Presets in an effect's header: Ghostnote's own for each effect of the mix
   and a few whole chains, and the player's own, saved with tags ("Save",
   "Save as") as files in the settings folder. Moving through the list is

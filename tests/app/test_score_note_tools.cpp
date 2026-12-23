@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
+#include "caret_editor.hpp"
 #include "score_note_tools.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <vector>
 
 namespace {
 void waitForPage(ghostnote::app::ScoreDocument& document) {
@@ -102,9 +109,12 @@ TEST_CASE("app.alt dragging empty space inserts a copy before the destination") 
     const int count = document.measureCount();
     const auto source = document.measureBox(0, 0).center();
     const auto destination = document.measureBox(0, 1).center();
-    tools.copyMeasure(&document, 0, source, source);
+    CHECK(tools.copyMeasure(&document, 0, source, source, true).isEmpty());
     REQUIRE(document.measureCount() == count);
-    tools.copyMeasure(&document, 0, source, destination);
+    const auto plan = tools.copyMeasure(&document, 0, source, destination, false);
+    CHECK_FALSE(plan.value(QStringLiteral("label")).toString().isEmpty());
+    REQUIRE(document.measureCount() == count);
+    CHECK(tools.copyMeasure(&document, 0, source, destination, true) == plan);
     REQUIRE(document.measureCount() == count + 1);
     const auto& staff = document.editedSong()->track(0).staff(0);
     REQUIRE(staff.measure(1).voices[0].beats == staff.measure(0).voices[0].beats);
@@ -115,6 +125,8 @@ TEST_CASE("app.alt dragging empty space inserts a copy before the destination") 
 TEST_CASE("app.score properties change just the picked chord note") {
     using namespace ghostnote;
     app::ScoreDocument doc;
+    app::CaretEditor editor;
+    editor.setDocument(&doc);
     doc.newSong(QStringLiteral("electric-guitar"));
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
@@ -125,13 +137,13 @@ TEST_CASE("app.score properties change just the picked chord note") {
     const auto before = chord();
     REQUIRE(before.size() == 2);
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    doc.editPickedNote(QStringLiteral("staccato"));
+    editor.toggleEffect(static_cast<int>(core::NoteEffect::Staccato));
     CHECK(chord()[0].effects.staccato);
     CHECK(chord()[1] == before[1]);
     doc.undo();
     CHECK(chord() == before);
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    doc.editPickedNote(QStringLiteral("dynamic"), 6);
+    editor.setNoteDynamic(static_cast<int>(core::Dynamic::FF));
     CHECK(chord()[0].effects.dynamic == core::Dynamic::FF);
     CHECK(chord()[1] == before[1]);
 }
@@ -168,6 +180,147 @@ TEST_CASE("app.score horizontal drag keeps pitch across a measure and rejects co
     CHECK(doc.editedSong()->track(0).staff(0).measure(1).voices[0].beats.empty());
 }
 
+TEST_CASE("app.score horizontal drag may land on the beats the note leaves") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setView(app::ScoreDocument::View::Standard);
+    // A quarter rest, then a half note: one beat back, it covers its old start.
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 64);
+    doc.resizeRollNote(0, 0, 0, 0, 1, 0, 1, 2);
+    const bool chord = GENERATE(false, true);
+    if (chord) {
+        doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
+    }
+    waitForPage(doc);
+    const auto beats = [&]() -> const std::vector<core::Beat>& {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats;
+    };
+    REQUIRE(beats().size() >= 2);
+    REQUIRE(beats()[0].isRest());
+    REQUIRE(beats()[1].notes.size() == (chord ? 2 : 1));
+    REQUIRE(beats()[1].duration.length() == core::Fraction(1, 2));
+
+    const auto page = doc.page(0);
+    const auto notes = notation::scoreNotes(*page, *doc.editedSong());
+    const auto rest =
+        std::ranges::find(page->glyphs, notation::Role::Rest, &notation::GlyphItem::role);
+    REQUIRE_FALSE(notes.empty());
+    REQUIRE(rest != page->glyphs.end());
+    const QPointF from(notes.front().centre.x, notes.front().centre.y);
+    const QPointF to(rest->origin.x + 0.6, from.y());
+
+    const auto plan = tools.drag(&doc, 0, from, to, false, false);
+    if (chord) {
+        // The other note of the chord stays there, an attack in the way.
+        CHECK(plan.value(QStringLiteral("invalid")).toBool());
+        return;
+    }
+    CHECK_FALSE(plan.value(QStringLiteral("invalid")).toBool());
+    tools.drag(&doc, 0, from, to, false, true);
+    waitForPage(doc);
+    REQUIRE_FALSE(beats()[0].isRest());
+    CHECK(beats()[0].duration.length() == core::Fraction(1, 2));
+    CHECK(beats()[0].notes.front().pitch.midiNumber() == 64);
+}
+
+TEST_CASE("app.a drum dragged up a line goes to the lane over that of its stroke") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("drum-kit"));
+    waitForPage(doc);
+    // A half-open hat: written with the closed one, it sounds the open one's key.
+    doc.moveCaret(app::ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(2);
+    waitForPage(doc);
+    const auto hit = [&] {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats.front().notes.at(0);
+    };
+    REQUIRE(core::drumLane(hit()) == 2);
+    REQUIRE(core::drumLaneOf(hit().pitch.midiNumber()) != 2);
+    const auto notes = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE_FALSE(notes.empty());
+    const QPointF from(notes.front().centre.x, notes.front().centre.y);
+    const QPointF up = from - QPointF(0, notes.front().space);
+    CHECK(tools.drag(&doc, 0, from, up, true, false).value(QStringLiteral("key")).toInt() ==
+          core::drumLaneKeyAt(1));
+    tools.drag(&doc, 0, from, up, true, true);
+    CHECK(core::drumLane(hit()) == 1);
+}
+
+TEST_CASE("app.a half-open hat dragged down a line is the open one of the lane under it") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("drum-kit"));
+    waitForPage(doc);
+    doc.moveCaret(app::ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(2);
+    waitForPage(doc);
+    const auto hit = [&] {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats.front().notes.at(0);
+    };
+    REQUIRE(core::drumId(hit()) == 92);
+    const auto notes = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE_FALSE(notes.empty());
+    const QPointF from(notes.front().centre.x, notes.front().centre.y);
+    const QPointF down = from + QPointF(0, notes.front().space);
+    // Both sound one key: only the stroke changes.
+    CHECK(tools.drag(&doc, 0, from, down, true, false).value(QStringLiteral("key")).toInt() ==
+          core::drumLaneKeyAt(3));
+    CHECK(core::drumId(hit()) == 92);
+    tools.drag(&doc, 0, from, down, true, true);
+    CHECK(core::drumId(hit()) == core::drumLaneKeyAt(3));
+    CHECK(core::drumLane(hit()) == 3);
+}
+
+TEST_CASE("app.dragging a note of the selection takes all of it, as the preview says") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setMeasureCount(2);
+    doc.setView(app::ScoreDocument::View::Standard);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
+    waitForPage(doc);
+    const auto keys = [&](std::size_t measure) {
+        std::vector<int> found;
+        for (const auto& beat :
+             doc.editedSong()->track(0).staff(0).measure(measure).voices[0].beats) {
+            for (const auto& note : beat.notes) {
+                found.push_back(note.pitch.midiNumber());
+            }
+        }
+        return found;
+    };
+    const auto notes = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE(notes.size() == 2);
+    doc.setRollSelection({notes[0].ref, notes[1].ref});
+    const QPointF first(notes[0].centre.x, notes[0].centre.y);
+    const QPointF up = first - QPointF(0, notes[0].space * 2);
+    CHECK(tools.drag(&doc, 0, first, up, true, false).value(QStringLiteral("key")).toInt() == 66);
+    CHECK(keys(0) == std::vector{64, 67});
+    tools.drag(&doc, 0, first, up, true, true);
+    CHECK(keys(0) == std::vector{66, 69});
+    CHECK(doc.rollSelectionCount() == 2);
+    doc.undo();
+    CHECK(keys(0) == std::vector{64, 67});
+
+    // Copied to the next measure, the copies are what is selected.
+    waitForPage(doc);
+    const auto to = doc.measureBox(0, 1).center();
+    doc.setRollSelection({notes[0].ref, notes[1].ref});
+    tools.drag(&doc, 0, first, to, false, true, true);
+    CHECK(keys(0) == std::vector{64, 67});
+    CHECK(keys(1) == std::vector{64, 67});
+    REQUIRE(doc.rollSelectionCount() == 2);
+    CHECK(doc.rollSelection().front().measure == 1);
+    CHECK(doc.undoName() == app::ScoreDocument::tr("Copy notes"));
+}
+
 TEST_CASE("app.score copying a range inserts all its measures in one step") {
     using namespace ghostnote;
     app::ScoreDocument doc;
@@ -176,16 +329,29 @@ TEST_CASE("app.score copying a range inserts all its measures in one step") {
     doc.setMeasureCount(4);
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
+    app::CaretEditor editor;
+    editor.setDocument(&doc);
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
-    doc.editPickedNote(QStringLiteral("accent"));
+    editor.toggleEffect(static_cast<int>(core::NoteEffect::Accent));
     waitForPage(doc);
     const auto& song = *doc.editedSong();
     const auto before = song.track(0).staff(0).measure(0);
-    const auto copy = core::copyRollNotes(song, {0, 0, 0, 0, 0, 0}, 2, core::Fraction{}, true);
-    REQUIRE(copy.command != nullptr);
     doc.caretToMeasure(0);
     doc.extendSelection(1);
-    tools.copyRange(&doc, 1, 3);
+    // Over the measures it copies it says it cannot, before and as it is dropped.
+    QStringList refused;
+    QObject::connect(&doc, &app::ScoreDocument::editFailed,
+                     [&refused](const QString& why) { refused.append(why); });
+    const auto over = tools.copyRange(&doc, 0, 1, false);
+    CHECK(over.value(QStringLiteral("invalid")).toBool());
+    CHECK(refused.isEmpty());
+    CHECK(tools.copyRange(&doc, 0, 1, true) == over);
+    CHECK(refused == QStringList{over.value(QStringLiteral("label")).toString()});
+    CHECK(doc.measureCount() == 4);
+
+    CHECK_FALSE(tools.copyRange(&doc, 1, 3, false).contains(QStringLiteral("invalid")));
+    CHECK(doc.measureCount() == 4);
+    tools.copyRange(&doc, 1, 3, true);
     CHECK(doc.measureCount() == 6);
     CHECK(doc.editedSong()->track(0).staff(0).measure(3).voices == before.voices);
     doc.undo();

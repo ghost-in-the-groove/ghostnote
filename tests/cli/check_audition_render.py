@@ -37,7 +37,8 @@ def run(cli: pathlib.Path, *args: str) -> str:
 
 
 def render(cli: pathlib.Path, song: pathlib.Path, wav: pathlib.Path, *extra: str) -> bytes:
-    run(cli, "render-audio", str(song), "--out", str(wav), "--no-dither", "--tail", "0.5", *extra)
+    run(cli, "render-audio", str(song), "--out", str(wav), "--force", "--no-dither", "--tail", "0.5",
+        *extra)
     return wav.read_bytes()
 
 

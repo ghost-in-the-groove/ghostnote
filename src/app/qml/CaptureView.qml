@@ -102,15 +102,16 @@ Item {
             }
 
             Repeater {
-                model: root.files.files
+                // By their number: what is said of a file keeps its card, and
+                // the keyboard in it.
+                model: root.files.files.length
 
                 delegate: FileCard {
-                    required property var modelData
                     required property int index
 
                     width: content.width
                     files: root.files
-                    file: modelData
+                    file: root.files.files[index] ?? ({name: "", author: "", licence: "", state: ""})
                     slot: index
                     tint: root.tint
                     onChooseRequested: slot => root.choose(slot)

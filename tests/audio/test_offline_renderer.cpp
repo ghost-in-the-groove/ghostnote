@@ -181,14 +181,13 @@ TEST_CASE("OfflineRenderer: every event is dispatched at its time in frames", "[
     static_cast<void>(renderer.renderRest());
     CHECK(renderer.position() == renderer.frames());
 
-    const int velocity = sequence.events().front().velocity;
+    const int velocity = sequence.events().front().note.velocity;
     const auto on = [&](double seconds, int key) {
         return LoggedEvent{
-            .frame = frame(seconds), .kind = EventKind::NoteOn, .key = key, .velocity = velocity};
+            .frame = frame(seconds), .note = {key, velocity}, .kind = EventKind::NoteOn};
     };
     const auto off = [&](double seconds, int key) {
-        return LoggedEvent{
-            .frame = frame(seconds), .kind = EventKind::NoteOff, .key = key, .velocity = 0};
+        return LoggedEvent{.frame = frame(seconds), .note = {key, 0}, .kind = EventKind::NoteOff};
     };
     const std::vector<LoggedEvent> expected{on(0.0, 60), off(0.5, 60), on(0.5, 62), off(1.0, 62),
                                             on(1.0, 64), off(1.5, 64), on(1.5, 65), off(2.0, 65)};
@@ -197,7 +196,7 @@ TEST_CASE("OfflineRenderer: every event is dispatched at its time in frames", "[
         CAPTURE(i);
         CHECK(renderer.log()[i].frame == expected[i].frame);
         CHECK(renderer.log()[i].kind == expected[i].kind);
-        CHECK(renderer.log()[i].key == expected[i].key);
+        CHECK(renderer.log()[i].note.key == expected[i].note.key);
     }
 }
 
@@ -319,7 +318,7 @@ TEST_CASE("OfflineRenderer: notes are struck with their touch", "[audio][render]
                              {.sampleRate = kRate, .tail = 0.0, .logEvents = true});
     const std::vector<float> quiet = renderer.renderRest();
     REQUIRE_FALSE(renderer.log().empty());
-    CHECK(renderer.log().front().touch == Touch::PalmMute);
+    CHECK(renderer.log().front().note.touch == Touch::PalmMute);
     CHECK(peakLevel(frames(quiet, 1.0, 1.5)) < 0.01f * peakLevel(frames(render(open), 1.0, 1.5)));
 }
 
@@ -359,7 +358,7 @@ TEST_CASE("OfflineRenderer: the metronome clicks on a track of its own, the song
     std::vector<int> clicks;
     for (const LoggedEvent& event : clicking.log()) {
         if (event.track == 1 && event.kind == EventKind::NoteOn) {
-            clicks.push_back(event.key);
+            clicks.push_back(event.note.key);
         }
     }
     CHECK(clicks ==

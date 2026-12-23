@@ -50,14 +50,16 @@ public:
     /// family (24-31 for guitars), then the first program of the bank.
     [[nodiscard]] const SoundFontPreset& presetFor(const core::Instrument& instrument) const;
 
-    /// A sound with the instrument's preset, and for guitars the muted
-    /// (General MIDI 28) and harmonics (31) presets for those touches. Falls
-    /// back to the built-in synthesizer when the file can no longer be read.
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const core::Instrument& instrument,
-                                                    double sampleRate) const override;
+    /// presetFor(instrument): its own when the font has the program (for
+    /// percussion, the program's kit or the standard one), else the nearest.
+    [[nodiscard]] SoundChoice choose(const core::Instrument& instrument) const override;
 
-    /// The name of presetFor(instrument).
-    [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override;
+    /// A sound with the instrument's preset, and for guitars the muted
+    /// (General MIDI 28) and harmonics (31) presets for those touches; never
+    /// driven. Falls back to the built-in synthesizer when the file can no
+    /// longer be read.
+    [[nodiscard]] std::unique_ptr<TrackSound> make(const core::Instrument& instrument,
+                                                   double sampleRate, bool driven) const override;
 
 private:
     SoundFont(std::filesystem::path path, std::vector<SoundFontPreset> presets,

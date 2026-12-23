@@ -306,10 +306,10 @@ TEST_CASE("Export as it sounds with keyswitches: each note carries the technique
     CHECK(heard.switchRightBefore);
     CHECK(*heard.keys.begin() >= 40);
     // Nothing is said to be left out.
-    CHECK_FALSE(said(with.result.warnings, "palm mutes dropped"));
-    CHECK_FALSE(said(with.result.warnings, "dead notes dropped"));
-    CHECK_FALSE(said(with.result.warnings, "harmonics dropped"));
-    CHECK_FALSE(said(with.result.warnings, "bass techniques"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(with.result.warnings), "palm mutes dropped"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(with.result.warnings), "dead notes dropped"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(with.result.warnings), "harmonics dropped"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(with.result.warnings), "bass techniques"));
 }
 
 TEST_CASE("Export as it sounds with keyswitches: the notes keep their order, and the file's "
@@ -431,9 +431,12 @@ TEST_CASE("Export as it sounds with keyswitches: two tracks with two libraries, 
     CHECK(bassHeard.switches == 4); // slap, pop, plain, slap
     CHECK(bassHeard.switchRightBefore);
     // What the bass's library lacks is said, and only that.
-    CHECK(said(out.result.warnings, "Electric Bass: palm mutes dropped"));
-    CHECK_FALSE(said(out.result.warnings, "Electric Bass: bass techniques"));
-    CHECK_FALSE(said(out.result.warnings, "Electric Guitar: palm mutes dropped"));
+    CHECK(
+        said(ghostnote::core::toStrings(out.result.warnings), "Electric Bass: palm mutes dropped"));
+    CHECK_FALSE(
+        said(ghostnote::core::toStrings(out.result.warnings), "Electric Bass: bass techniques"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(out.result.warnings),
+                     "Electric Guitar: palm mutes dropped"));
 }
 
 TEST_CASE("Export as it sounds with keyswitches: a controller is turned up for the muted notes and "
@@ -454,7 +457,7 @@ TEST_CASE("Export as it sounds with keyswitches: a controller is turned up for t
     CHECK(heard.notes[2].technique == Technique::PalmMute);
     CHECK(heard.notes[3].technique == Technique::Plain);
     CHECK(heard.switches == 2); // up once, down once
-    CHECK_FALSE(said(out.result.warnings, "palm mutes dropped"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(out.result.warnings), "palm mutes dropped"));
 }
 
 TEST_CASE("Export as it sounds with keyswitches: keyswitches that cannot return to plain notes are "
@@ -469,7 +472,8 @@ TEST_CASE("Export as it sounds with keyswitches: keyswitches that cannot return 
     const Exported out = exportOf(guitar.song, {.threads = 1, .techniques = {library}});
     const Decoded heard = decode(out.file, 1, &library);
     CHECK(heard.switches == 0);
-    CHECK(said(out.result.warnings, "Electric Guitar: library keyswitches not written"));
+    CHECK(said(ghostnote::core::toStrings(out.result.warnings),
+               "Electric Guitar: library keyswitches not written"));
     // The programs say it instead.
     const Decoded programs = decode(out.file, 1, nullptr);
     REQUIRE(programs.notes.size() == 3);
@@ -496,10 +500,11 @@ TEST_CASE(
         }
         CHECK(got == want);
         CHECK(heard.programs > 0);
-        CHECK(said(out.result.warnings, "dead notes dropped"));
-        CHECK(said(out.result.warnings, "bass techniques (tap, slap, pop) dropped"));
-        CHECK_FALSE(said(out.result.warnings, "palm mutes dropped"));
-        CHECK_FALSE(said(out.result.warnings, "harmonics dropped"));
+        CHECK(said(ghostnote::core::toStrings(out.result.warnings), "dead notes dropped"));
+        CHECK(said(ghostnote::core::toStrings(out.result.warnings),
+                   "bass techniques (tap, slap, pop) dropped"));
+        CHECK_FALSE(said(ghostnote::core::toStrings(out.result.warnings), "palm mutes dropped"));
+        CHECK_FALSE(said(ghostnote::core::toStrings(out.result.warnings), "harmonics dropped"));
     }
     // On one channel the notes of a chord take the program in force as they come: the
     // first of the chord (plain) before the program of the muted one.
@@ -528,15 +533,16 @@ TEST_CASE(
     CHECK(heard.notes[1].technique == Technique::Pop);
     CHECK(heard.notes[2].technique == Technique::Plain);
     CHECK(heard.notes[3].technique == Technique::Slap);
-    CHECK_FALSE(said(out.result.warnings, "bass techniques"));
+    CHECK_FALSE(said(ghostnote::core::toStrings(out.result.warnings), "bass techniques"));
     // A tap has none, and a bass has no muted program either.
     Played tapped("electric-bass");
     Note muted = tapped.muted(4, 2);
     tapped.beats(0, {bassBeat(NoteValue::Quarter, {tapped.note(4, 0)}, BassTechnique::Tap),
                      beatOf(NoteValue::Quarter, {muted})});
     const Exported told = exportOf(tapped.song, {.threads = 1});
-    CHECK(said(told.result.warnings, "bass techniques (tap, slap, pop) dropped"));
-    CHECK(said(told.result.warnings, "palm mutes dropped"));
+    CHECK(said(ghostnote::core::toStrings(told.result.warnings),
+               "bass techniques (tap, slap, pop) dropped"));
+    CHECK(said(ghostnote::core::toStrings(told.result.warnings), "palm mutes dropped"));
     CHECK(decode(told.file, 1, nullptr).programs == 0);
 }
 
@@ -570,7 +576,7 @@ TEST_CASE("Export as it sounds with no library: a song with no technique is writ
     const Exported out = exportOf(guitar.song, {.threads = 1});
     CHECK(decode(out.file, 1, nullptr).programs == 0);
     // Only what the file has never held (fret positions) is said; no technique.
-    for (const std::string& warning : out.result.warnings) {
+    for (const std::string& warning : ghostnote::core::toStrings(out.result.warnings)) {
         CHECK(warning.find("palm") == std::string::npos);
         CHECK(warning.find("dead") == std::string::npos);
         CHECK(warning.find("harmonic") == std::string::npos);

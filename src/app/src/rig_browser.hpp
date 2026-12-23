@@ -107,8 +107,10 @@ public:
     /// Chooses the rig of the file `path` (Open rig...) and closes.
     Q_INVOKABLE bool openFile(const QString& path);
 
-    /// A library or file message of io as the player reads it, translated.
-    [[nodiscard]] static QString translated(const QString& english);
+    /// What kind of thing failed in the library, as the player reads it.
+    [[nodiscard]] static QString translated(io::RigLibraryProblem problem);
+    /// The library's last error in the player's words; empty for none.
+    [[nodiscard]] QString lastFailure() const;
 
 signals:
     void editorChanged();
@@ -145,6 +147,7 @@ private:
     int current_ = -1;
     QString currentKey_;
     QString heard_;
+    QString heardFile_; // its file, empty for one of the program's
     QString problem_;
     // This session asked for an audition and has not given it up.
     bool asked_ = false;

@@ -7,8 +7,12 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QEvent>
+#include <QList>
 #include <QMetaObject>
+#include <QMouseEvent>
 #include <QObject>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -16,6 +20,8 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -55,6 +61,18 @@ private:
     int requests_ = 0;
 };
 
+// Counts a signal of an item QML declares.
+class Count : public QObject {
+    Q_OBJECT
+public:
+    [[nodiscard]] int times() const { return times_; }
+public slots:
+    void add() { ++times_; }
+
+private:
+    int times_ = 0;
+};
+
 void shown(QQuickItem* item, const char* name, QList<QQuickItem*>& found) {
     if (item == nullptr || !item->isVisible()) {
         return;
@@ -65,6 +83,20 @@ void shown(QQuickItem* item, const char* name, QList<QQuickItem*>& found) {
     for (QQuickItem* child : item->childItems()) {
         shown(child, name, found);
     }
+}
+
+// One of a page's own items, shown or not: they are no children of the view for
+// findChild().
+QQuickItem* named(QQuickItem* item, const char* name) {
+    if (item->objectName() == QLatin1StringView(name)) {
+        return item;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = named(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
 }
 
 // A ScoreView of its own in a window that is never shown.
@@ -90,6 +122,7 @@ public:
         REQUIRE(view);
         view->setParentItem(window.contentItem());
         view->setSize(size);
+        QCoreApplication::processEvents(); // the song is put in its place once the events turn
         REQUIRE(settle([&] { return !document.busy() && !settling(); }));
         pages = view->findChild<QQuickItem*>(QStringLiteral("pages"));
         REQUIRE(pages);
@@ -209,6 +242,111 @@ TEST_CASE("Score view: voice gap bars clear the tempo and the next system", "[ap
                 CHECK(diameter == 0.0);
             }
         }
+    }
+}
+
+TEST_CASE("Score view: the mark of a short voice stays while an edit leaves one gap",
+          "[app][viewport][gap]") {
+    Viewport v(QSizeF(1050.0, 1400.0));
+    auto& score = v.document;
+    const auto marks = [&v] {
+        QList<QQuickItem*> found;
+        shown(v.view, "gapMark", found);
+        return found;
+    };
+    const auto settled = [&] {
+        return !score.busy() && !v.settling();
+    };
+    score.setInputValue(4);
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return settled() && marks().size() == 1; }));
+    const QPointer<QQuickItem> mark = marks().front();
+    const auto left = [&mark] {
+        return mark->property("mark").toMap().value(QStringLiteral("remaining")).toString();
+    };
+    CHECK(left() == QStringLiteral("3/4"));
+
+    // A beat more: the same item, over the gap of now.
+    score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    score.typeDigit(7);
+    REQUIRE(settle(settled));
+    REQUIRE(marks().size() == 1);
+    CHECK(marks().front() == mark.data());
+    REQUIRE(mark);
+    CHECK(left() == QStringLiteral("1/2"));
+
+    // A second short measure adds its own; with both filled there is none, and
+    // undo brings them back.
+    score.caretToMeasure(1);
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return settled() && marks().size() == 2; }));
+    score.caretToMeasure(0);
+    score.extendSelection(1);
+    score.fillWithRests();
+    REQUIRE(settle([&] { return settled() && marks().isEmpty(); }));
+    score.undo();
+    REQUIRE(settle([&] { return settled() && marks().size() == 2; }));
+}
+
+TEST_CASE("Score view: the measure numbers of a page an edit left alone are not read again",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 1400.0), 160);
+    auto& score = v.document;
+    score.typeDigit(5);
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    REQUIRE(score.pageCount() >= 2);
+    const auto rows = [&v] {
+        QList<QQuickItem*> found;
+        shown(v.view, "measureNumberRow", found);
+        return found;
+    };
+    const auto firstOf = [](const QQuickItem* row) {
+        const QVariantList places = row->property("places").toList();
+        return places.isEmpty() ? -1
+                                : places.front().toMap().value(QStringLiteral("measure")).toInt();
+    };
+    const auto rowFrom = [&](int measure) -> QQuickItem* {
+        for (QQuickItem* row : rows()) {
+            if (firstOf(row) == measure) {
+                return row;
+            }
+        }
+        return nullptr;
+    };
+    REQUIRE(settle([&] { return rowFrom(v.measureOf(0, 0)) && rowFrom(v.measureOf(1, 0)); }));
+    QQuickItem* first = rowFrom(v.measureOf(0, 0));
+    QQuickItem* second = rowFrom(v.measureOf(1, 0));
+    Count ofFirst;
+    Count ofSecond;
+    QObject::connect(first, SIGNAL(placesChanged()), &ofFirst, SLOT(add()));
+    QObject::connect(second, SIGNAL(placesChanged()), &ofSecond, SLOT(add()));
+
+    // Another fret in the place of the first: no measure moves.
+    const auto page = score.page(1);
+    const QList<int> before = score.pageRevisions();
+    score.endTyping();
+    score.typeDigit(7);
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    REQUIRE(score.page(1) == page); // handed back as it was
+    CHECK(score.pageRevisions().at(0) != before.at(0));
+    CHECK(score.pageRevisions().at(1) == before.at(1));
+    CHECK(ofFirst.times() >= 1);
+    CHECK(ofSecond.times() == 0);
+
+    // A page that changes tells its numbers of now, and of undo.
+    score.insertMeasure(false);
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    CHECK(firstOf(second) == v.measureOf(1, 0));
+    score.undo();
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    CHECK(firstOf(second) == v.measureOf(1, 0));
+
+    // No page of another document has the number of one of this.
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !other.busy() && other.pageCount() > 0; }));
+    for (const int revision : other.pageRevisions()) {
+        CHECK_FALSE(score.pageRevisions().contains(revision));
     }
 }
 
@@ -361,6 +499,87 @@ TEST_CASE("Score view: an edit hides the cursor and leaves playback where it is"
     }
 }
 
+TEST_CASE("Score view: a drag of the mouse chooses notes and never scrolls", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 400.0));
+    const auto drag = [&v](double from, double to) {
+        const auto send = [&v](QEvent::Type type, double y, Qt::MouseButton button,
+                               Qt::MouseButtons buttons) {
+            const QPointF at(500.0, y);
+            QMouseEvent event(type, at, at, button, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(&v.window, &event);
+        };
+        send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+        for (int step = 1; step <= 20; ++step) {
+            send(QEvent::MouseMove, from + (to - from) * step / 20.0, Qt::NoButton, Qt::LeftButton);
+        }
+        const double scrolled = v.scroll();
+        send(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+        return scrolled;
+    };
+    v.scrollTo(0.0); // the drag starts on blank paper, clear of the grips
+    const double before = v.scroll();
+    CHECK(drag(350.0, 100.0) == before);
+
+    // With the layout's grips out no note is moved, and it scrolls as before.
+    v.view->setProperty("layoutMarks", true);
+    CHECK(drag(350.0, 100.0) > before);
+}
+
+TEST_CASE("Score view: a measure's number pressed is where playback starts", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0), 12);
+    auto* row = named(v.view, "measureNumberRow");
+    REQUIRE(row);
+    const QVariantList places = row->property("places").toList();
+    REQUIRE(places.size() > 2);
+    const QVariantMap third = places.at(2).toMap();
+    REQUIRE(third.value(QStringLiteral("measure")).toInt() == 2);
+    const QPointF at = row->parentItem()->mapToScene(
+        third.value(QStringLiteral("area")).toRectF().center() * row->property("scale").toReal());
+    REQUIRE(v.cursorSeconds() <= 0.0);
+    for (const QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent event(type, at, at, at, Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&v.window, &event);
+    }
+    CHECK(v.document.caretMeasure() == 2);
+    CHECK(settle([&] { return v.cursorSeconds() > 0.0; }));
+    CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
+}
+
+TEST_CASE("Score view: the caret's voice is said clear of its staff", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0));
+    v.document.setCaretVoice(2);
+    REQUIRE(settle([&] { return !v.document.busy() && !v.settling(); }));
+    auto* badge = named(v.view, "caretVoiceBadge");
+    auto* band = named(v.view, "caretBand");
+    REQUIRE(badge);
+    REQUIRE(band);
+    REQUIRE(badge->isVisible());
+    // The numbers of the strings next to the caret's are on the band.
+    CHECK((badge->y() + badge->height() <= band->y() || badge->y() >= band->y() + band->height()));
+}
+
+TEST_CASE("Score view: the barline taken hold of goes with its measure", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0), 12);
+    const QRectF area = v.document.measureBox(0, 0);
+    REQUIRE_FALSE(area.isEmpty());
+    auto* bar = named(v.view, "scoreBarline");
+    REQUIRE(bar);
+    REQUIRE(QMetaObject::invokeMethod(bar, "locate", Q_ARG(double, area.right()),
+                                      Q_ARG(double, area.center().y())));
+    REQUIRE(bar->property("measure").toInt() == 0);
+    REQUIRE(bar->property("box").toRectF() == area);
+    v.document.previewSpacingAt(0, 180);
+    REQUIRE(settle([&] {
+        return !v.document.busy() && v.document.measureBox(0, 0).right() > area.right() + 1.0;
+    }));
+    CHECK(bar->property("box").toRectF() == v.document.measureBox(0, 0));
+    v.document.cancelPreview();
+    REQUIRE(settle([&] { return !v.document.busy() && v.document.measureBox(0, 0) == area; }));
+    CHECK(bar->property("box").toRectF() == area);
+}
+
 TEST_CASE("Score view: horizontal reading moves pages without editing paper", "[app][viewport]") {
     Viewport v(QSizeF(760.0, 480.0), 300);
     REQUIRE(v.document.pageCount() >= 3);
@@ -492,6 +711,81 @@ TEST_CASE("Score view: it follows the cursor, unless it is held", "[app][viewpor
         CHECK(v.inView());
         CHECK_FALSE(v.flag("heldByHand"));
     }
+}
+
+TEST_CASE("Score view: a song left at its top comes back to it in a lower view",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 900.0), 100);
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !other.busy() && other.pageCount() > 0; }));
+    const auto top = [&v] {
+        return v.pages->property("originY").toDouble() - v.pages->property("topMargin").toDouble();
+    };
+    const auto show = [&v](ScoreDocument& song) {
+        v.view->setProperty("document", QVariant::fromValue(&song));
+        QCoreApplication::processEvents(); // the place is put back once the events turn
+        return settle([&] { return !v.settling(); });
+    };
+    v.scrollTo(top());
+    REQUIRE(settle([&] { return !v.settling(); }));
+    REQUIRE(show(other));
+    v.view->setHeight(500.0);
+    REQUIRE(show(v.document));
+    CHECK(std::abs(v.scroll() - top()) <= 1.0);
+
+    // One left further down keeps its middle (ADR-0160).
+    v.scrollTo(top() + 700.0);
+    const double middle = v.view->property("centre").toDouble();
+    REQUIRE(show(other));
+    v.view->setHeight(800.0);
+    REQUIRE(show(v.document));
+    CHECK(std::abs(v.view->property("centre").toDouble() - middle) < 0.02);
+}
+
+TEST_CASE("Score view: the place playback had in one song moves no other", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 300.0), 100);
+    ScoreDocument other;
+    other.newSong(QStringLiteral("electric-guitar"));
+    other.setMeasureCount(100);
+    REQUIRE(settle([&] { return !other.busy() && other.pageCount() > 1; }));
+    v.view->setProperty("followCursor", true);
+    v.view->setProperty("playing", true);
+    const double far = v.startOf(1, 1);
+    REQUIRE(v.playTo(far));
+    v.view->setProperty("playing", false);
+    const double middle = v.view->property("centre").toDouble();
+
+    // The view has the new song before the transport leaves the one before.
+    const auto show = [&v](ScoreDocument& song, double seconds) {
+        v.view->setProperty("document", QVariant::fromValue(&song));
+        v.moveTransport(seconds);
+        QCoreApplication::processEvents(); // the place is put back once the events turn
+        return settle([&] { return !v.settling(); });
+    };
+    REQUIRE(show(other, -1.0));
+    const auto top =
+        v.pages->property("originY").toDouble() - v.pages->property("topMargin").toDouble();
+    CHECK(std::abs(v.scroll() - top) <= 1.0);
+
+    // Where playback starts from in the first one is not where it was left.
+    REQUIRE(show(v.document, 0.01));
+    CHECK(std::abs(v.view->property("centre").toDouble() - middle) < 0.02);
+    // Playing it goes to the cursor.
+    v.view->setProperty("playing", true);
+    REQUIRE(settle([&] { return !v.settling(); }));
+    CHECK(v.inView());
+}
+
+TEST_CASE("Score view: a page turn from the very top shows the next page", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 700.0), 300);
+    REQUIRE(v.document.pageCount() > 1);
+    v.scrollTo(v.pages->property("originY").toDouble() - v.pages->property("topMargin").toDouble());
+    REQUIRE(settle([&] { return !v.settling(); }));
+    REQUIRE(v.view->property("currentPage").toInt() == 1);
+    REQUIRE(QMetaObject::invokeMethod(v.view, "turnPage", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return !v.settling(); }));
+    CHECK(v.view->property("currentPage").toInt() == 2);
 }
 
 #include "test_score_view_viewport.moc"

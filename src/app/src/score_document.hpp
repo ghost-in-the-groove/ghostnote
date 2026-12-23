@@ -16,6 +16,7 @@
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/text_tab.hpp>
 #include <ghostnote/notation/display_list.hpp>
@@ -28,14 +29,17 @@
 #include "layout_memories.hpp"
 #include "notes_lane.hpp"
 #include "page_bands.hpp"
+#include "played_measures.hpp"
 #include "recovery_store.hpp"
 #include "score_painter.hpp"
 #include "song_states.hpp"
 #include "text_readings.hpp"
 #include "track_list.hpp"
+#include "track_numbers.hpp"
 #include <QColor>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -48,6 +52,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -58,7 +63,9 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -105,10 +112,14 @@ class ScoreDocument : public QObject {
     /// Where each named section first plays (ADR-0062), in song order: maps
     /// with "name" and "seconds". A section that never plays is left out.
     Q_PROPERTY(QVariantList sectionMarks READ sectionMarks NOTIFY sequenceChanged)
-    /// When each measure played starts, in seconds, in the order played. It
-    /// changes when the measures played or their times do, not with every
-    /// edit of the notes.
-    Q_PROPERTY(QVariantList measureStarts READ measureStarts NOTIFY measureStartsChanged)
+    /// The sections as they are played, repeats unrolled, for the song line:
+    /// sectionsAsPlayed() of the sequence's measures.
+    Q_PROPERTY(
+        QVariantList playedSectionMarks READ playedSectionMarks NOTIFY playedSectionMarksChanged)
+    /// The measures as they are played, repeats unrolled, and when each one
+    /// plays. It changes when those do, not with every edit of the notes.
+    Q_PROPERTY(ghostnote::app::PlayedMeasures playedMeasures READ playedMeasures NOTIFY
+                   playedMeasuresChanged)
     Q_PROPERTY(int track READ track WRITE setTrack NOTIFY trackChanged)
     Q_PROPERTY(bool multiTrack READ multiTrack WRITE setMultiTrack NOTIFY trackChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY trackVisibilityChanged)
@@ -140,6 +151,7 @@ class ScoreDocument : public QObject {
                    secondDigitTimeChanged)
     Q_PROPERTY(bool showsStrips READ showsStrips NOTIFY layoutChanged)
     Q_PROPERTY(QList<qreal> pageTops READ pageTops NOTIFY layoutChanged)
+    Q_PROPERTY(QList<int> pageRevisions READ pageRevisions NOTIFY layoutChanged)
     Q_PROPERTY(double staffSpace READ staffSpace NOTIFY layoutChanged)
     Q_PROPERTY(int layoutIssueCount READ layoutIssueCount NOTIFY layoutIssuesChanged)
     /// How many voices of the tracks shown do not fill their measure, short
@@ -149,7 +161,7 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
     // Editing.
     Q_PROPERTY(QString songTitle READ songTitle NOTIFY songChanged)
-    Q_PROPERTY(int tempo READ tempo NOTIFY songChanged)
+    Q_PROPERTY(double tempo READ tempo NOTIFY songChanged)
     /// The song's layout settings (ADR-0153): "paperWidth", "paperHeight",
     /// "staffSpace" and "margin" in millimetres, "density" in percent,
     /// "staffDistance", "staffInkGap", "systemDistance" and "systemInkGap" in
@@ -398,6 +410,11 @@ public:
     /// Where each page (or strip) starts, in staff spaces from the top of the
     /// first, stacked without gaps, and where the last one ends.
     [[nodiscard]] QList<qreal> pageTops() const { return pageTops_; }
+    /// A number from 1 on for each page: another once a layout changes the
+    /// page, the same while layouts hand it back as it was, and never that of
+    /// another page or another document. What is read off page() alone and
+    /// needs reading again only then follows it.
+    [[nodiscard]] QList<int> pageRevisions() const { return pageRevisions_; }
     /// Millimetres per staff space on paper: smaller as more staves are shown
     /// at once, so that two systems fit a page (ADR-0171). It follows the
     /// layout; pageSize() is in these staff spaces.
@@ -499,8 +516,15 @@ public:
     /// seconds; negative before a song is sequenced and for a measure that
     /// never plays.
     Q_INVOKABLE double measureStart(int measure) const;
+    /// When the caret's beat first plays, in seconds: where playback starts
+    /// while it is stopped; 0 before a song is sequenced and for a measure
+    /// that never plays.
+    [[nodiscard]] double caretPlaysAt() const;
     [[nodiscard]] QVariantList sectionMarks() const;
-    [[nodiscard]] QVariantList measureStarts() const { return measureStarts_; }
+    [[nodiscard]] QVariantList playedSectionMarks() const { return playedSectionMarks_; }
+    [[nodiscard]] PlayedMeasures playedMeasures() const { return playedMeasures_; }
+    /// When each played measure starts, listed on each call: the smoke run's.
+    [[nodiscard]] QVariantList measureStarts() const { return playedMeasures_.startsEvery(1); }
 
     /// The song as the last edit, undo or redo left it, and the sequence it
     /// plays as; null before a song is open. After an edit that changes the
@@ -538,7 +562,7 @@ public:
     [[nodiscard]] QString songTitle() const;
     /// The tempo the first measure plays, in beats per minute of the beat the
     /// song counts in there (ADR-0042); setTempo() changes it.
-    [[nodiscard]] int tempo() const;
+    [[nodiscard]] double tempo() const;
     /// The first measure's time and key signatures.
     [[nodiscard]] int timeNumerator() const;
     [[nodiscard]] int timeDenominator() const;
@@ -589,7 +613,7 @@ public:
     /// Sets line `line` (a ghostnote::core::Credit) of the credits to `text`, as
     /// one edit; empty text clears it.
     Q_INVOKABLE void setCredit(int line, const QString& text);
-    Q_INVOKABLE void setTempo(int bpm);
+    Q_INVOKABLE void setTempo(double bpm);
     [[nodiscard]] QVariantMap layoutSettings() const;
     /// Changes the layout settings named in `settings`, keyed as
     /// layoutSettings() gives them, as one undo step ("Change layout
@@ -707,9 +731,9 @@ public:
     /// Sets the tempo from `measure` until the next change as one undo step
     /// ("Change tempo"), or with a bpm of 0 takes the measure's change away. On
     /// the first measure it sets the song's tempo.
-    Q_INVOKABLE void setTempoFrom(int measure, int bpm);
+    Q_INVOKABLE void setTempoFrom(int measure, double bpm);
     /// Makes the tempo change that starts `measure` gradual or sudden again, as
-    /// one undo step ("Change tempo"); not on the first measure (ADR-0082).
+    /// one undo step ("Change tempo"), on any measure (ADR-0082).
     Q_INVOKABLE void setTempoGradual(int measure, bool gradual);
     /// The triplet feel of `measure` (ADR-0104), numbered as the measure popup
     /// offers it: 0 none, 1 triplet eighths, 2 triplet sixteenths, 3 dotted
@@ -771,10 +795,11 @@ public:
     Q_INVOKABLE void setTrackProgram(int track, int program);
     /// Sets a track's mix as one undo step ("Change mix"); playback carries on
     /// with it (ADR-0039).
-    Q_INVOKABLE void setTrackMix(int track, double volume, double pan, bool mute, bool solo);
-    /// Lets playback hear a track's volume and pan while a fader moves, without
-    /// changing the song: setTrackMix() keeps it when the fader is let go.
-    Q_INVOKABLE void previewTrackMix(int track, double volume, double pan);
+    void setTrackMix(int track, double volume, double pan, bool mute, bool solo);
+    /// Lets playback hear tracks' volume and pan while a hand moves them, without
+    /// changing the song: each of `changes`, a track and its mix, over the song's
+    /// mixes. None takes back what was heard. An edit keeps them (ChannelMix).
+    void previewTrackMixes(std::span<const std::pair<std::size_t, core::TrackMix>> changes);
     /// The tuning of a track's first staff: "fretted" (false without strings),
     /// "notes" (its open strings from the lowest), "preset" (the id of the
     /// preset it matches, else empty) and "capo".
@@ -801,7 +826,7 @@ public:
     /// the staff's own tuning, the capo kept. One undo step, "Change tuning";
     /// a tuning that cannot be refused through editFailed().
     Q_INVOKABLE int setCaretTuning(const QString& tuning, bool keepFrets, bool preview = false);
-    /// The mixes previewTrackMix() last made, one per track.
+    /// The mixes previewTrackMixes() last made, one per track.
     [[nodiscard]] std::span<const core::TrackMix> previewMixes() const { return previewMixes_; }
 
     /// One value of one effect, heard while a knob is dragged (ADR-0413).
@@ -812,7 +837,7 @@ public:
         double value = 0.0;
     };
     /// Hands `preview` to playback at once, without an undo step and without
-    /// touching the song, as previewTrackMix() does for a fader: what a knob
+    /// touching the song, as previewTrackMixes() does for a fader: what a knob
     /// being dragged does. effectPreviewed() tells it; effectPreview() holds it.
     void previewEffect(const EffectPreview& preview);
     /// What previewEffect() handed last.
@@ -920,7 +945,10 @@ public:
     /// Effect chains and automatable parameter descriptors for `track`,
     /// marking active vs inactive repeated groups and existing automation;
     /// each effect's `effectIndex` (its place now) and `effectId` (ADR-0415).
+    /// A menu's list: a map for each parameter, so not for every edit.
     Q_INVOKABLE [[nodiscard]] QVariantList trackEffectParameters(int track) const;
+    /// How many times trackEffectParameters() listed a track so far.
+    [[nodiscard]] int effectListBuilds() const noexcept { return effectListBuilds_; }
     /// Moves the caret to `track`, switching the shown track when viewing a single
     /// other track and keeping all tracks shown otherwise.
     Q_INVOKABLE void setCaretTrack(int track);
@@ -971,10 +999,15 @@ public:
     /// why it could not be written, then exportFinished().
     Q_INVOKABLE void exportMidi(const QUrl& file, bool stringChannels = false,
                                 bool asItSounds = false);
-    /// The file an export suggests for `extension` ("pdf", "musicxml",
-    /// "mid"): the song's file with that extension, or the song's title (or
-    /// "Untitled") in the documents folder for a song without a file.
+    /// The file an export or Save as suggests for `extension` ("ghost",
+    /// "pdf", "musicxml", "mid"): the song's file with that extension, or the
+    /// song's title (or "Untitled") in the documents folder for a song without
+    /// a file.
     Q_INVOKABLE [[nodiscard]] QUrl exportFile(const QString& extension) const;
+    /// Opens the bank a song plays through, on a worker; back early, with what
+    /// it has, once the flag is raised.
+    using OpenSounds = std::function<std::shared_ptr<const audio::SoundBank>(
+        const core::Song& song, const std::shared_ptr<const std::atomic<bool>>& stop)>;
     /// Renders the song into `file` (the extension of `request`'s format is
     /// added when it names none), as audio::runExport() does: as written, its
     /// tracks as the mixer has them, through `request.bank` (the built-in
@@ -986,8 +1019,13 @@ public:
     /// normalising took, notice() when stopped, editFailed() when it was
     /// refused (a loop the song has not) or could not be written, then
     /// exportFinished(). One at a time: another asked for while one is
-    /// rendered fails.
-    void exportAudio(const QUrl& file, audio::ExportRequest request = {});
+    /// rendered fails. `sounds`, when given, opens the bank instead, on the
+    /// worker before it renders, for a song whose sounds are still being read:
+    /// the export is under way meanwhile and can be stopped.
+    void exportAudio(const QUrl& file, audio::ExportRequest request = {}, OpenSounds sounds = {});
+    /// Shares with the window's other songs which of them exports as audio:
+    /// one does at a time (ADR-0250).
+    void shareAudioExport(std::shared_ptr<QPointer<ScoreDocument>> exporter);
     /// Stops the audio export being rendered, after the second it is on, or
     /// before it starts when it waits behind another export.
     Q_INVOKABLE void stopAudioExport();
@@ -1059,7 +1097,11 @@ public:
     /// typeDigit() as if the key were pressed at `at`: what the window between
     /// two digits measures, whatever time the first one's layout took.
     void typeDigit(int digit, core::EditSession::Clock::time_point at);
-    /// The input duration (1, 2, 4... 64), also given to the caret's beat.
+    /// The input duration (1, 2, 4... 64), also given to the caret's beat. With
+    /// notes chosen on other beats it goes to every beat of theirs instead, as
+    /// one undo step, each keeping its own dots and tuplet; so do the dot and
+    /// the tuplet, which come off when all of them have it. The caret then goes
+    /// on the first.
     Q_INVOKABLE void setInputValue(int value);
     Q_INVOKABLE void toggleDot();
     /// Makes the input duration a tuplet of `actual` notes (ADR-0050): 2, 3,
@@ -1067,7 +1109,9 @@ public:
     /// no tuplet when it already is that one or `actual` is 0. The caret's
     /// beat takes it, as setInputValue().
     Q_INVOKABLE void setInputTuplet(int actual);
-    /// The next longer or shorter note value, as setInputValue().
+    /// The next longer or shorter note value, as setInputValue(); with several
+    /// notes chosen, each of them as much longer or shorter from its own length
+    /// (resizeRollSelectionBy()).
     Q_INVOKABLE void longerDuration();
     Q_INVOKABLE void shorterDuration();
 
@@ -1153,23 +1197,27 @@ public:
     /// Selects every measure, with the caret on the first.
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
-    /// Piano roll note selection (ADR-0302).
-    [[nodiscard]] bool hasRollSelection() const noexcept { return !rollSelection_.empty(); }
+    /// The notes selected, in the score or the piano roll: those of the edit
+    /// session (core::EditSession::notes(), ADR-0302).
+    [[nodiscard]] bool hasRollSelection() const noexcept { return !rollSelection().empty(); }
     [[nodiscard]] int rollSelectionCount() const noexcept {
-        return static_cast<int>(rollSelection_.size());
+        return static_cast<int>(rollSelection().size());
     }
     [[nodiscard]] bool hasCustomSelectedVelocity() const;
     [[nodiscard]] bool hasCustomSelectedTiming() const;
     [[nodiscard]] const std::vector<core::RollNoteRef>& rollSelection() const noexcept {
-        return rollSelection_;
+        return session_.notes();
     }
     [[nodiscard]] std::optional<core::RollNoteRef> resolveRollFocusRef() const;
     [[nodiscard]] std::vector<int>
     effectivePlayedLengthTicks(std::span<const core::RollNoteRef> refs) const;
-    void setRollSelection(std::vector<core::RollNoteRef> notes);
+    /// Selects `notes`, the caret on `focus` when there is one
+    /// (core::EditSession::selectNotes()).
+    void setRollSelection(std::vector<core::RollNoteRef> notes,
+                          const std::optional<core::RollNoteRef>& focus = std::nullopt,
+                          const std::optional<core::RollNoteRef>& anchor = std::nullopt);
     /// Read once when opening a note menu. Never change selection to obtain a sample.
     Q_INVOKABLE QVariantMap selectedNotePreview() const;
-    Q_INVOKABLE void editPickedNote(const QString& property, int value = 0);
     Q_INVOKABLE void clearRollSelection();
     Q_INVOKABLE void selectRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, bool extendSelection = false,
@@ -1182,8 +1230,6 @@ public:
                                   int toMidiKey);
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
-    Q_INVOKABLE void removeRollNote(int track, int staff, int measure, int voice, int beat,
-                                    int noteIndex);
     Q_INVOKABLE void removeRollSelection();
     Q_INVOKABLE void setRollNoteVelocity(int track, int staff, int measure, int voice, int beat,
                                          int noteIndex, int velocity);
@@ -1286,6 +1332,10 @@ public:
     [[nodiscard]] static const notation::EngravingFont* musicFont();
     /// A revision is unique within one document, not across songs opened here.
     [[nodiscard]] std::uint64_t documentNumber() const noexcept { return documentsMade_; }
+    /// A number for each track of the song, its own while the song is open, by
+    /// which what the window keeps of a track beside the song follows it
+    /// through edits, undo and redo.
+    [[nodiscard]] const TrackNumbers& trackNumbers() const noexcept { return numbers_; }
     [[nodiscard]] std::uint64_t editRevision() const noexcept { return states_.now().revision; }
     /// Ends the wait for a second digit, as an edit at the caret does before
     /// it is made (core::EditSession::endTyping()).
@@ -1295,14 +1345,33 @@ public:
     /// (refusalText()). Returns whether the song changed. Only with a song
     /// open.
     bool enter(core::Entry entry);
+    /// Why no drum moves by semitones: its keys are drums, not pitches.
+    [[nodiscard]] static QString drumPitchText();
     /// Reports through editFailed() an edit that cannot be made.
     void refuse(const QString& message) { emit editFailed(message); }
     /// What the window says for an edit refused for `why` (ADR-0180).
     [[nodiscard]] static QString refusalText(core::Refusal why);
+    /// What the window says for a retuning of `track` that `error` refused.
+    [[nodiscard]] static QString retuneFailure(const QString& track, bool keepFrets,
+                                               const std::invalid_argument& error);
+    /// The note a tuning cannot play, and why, in the interface's language.
+    [[nodiscard]] static QString misfitText(const core::NoteMisfit& misfit);
 
-    /// Commits all measures modified between `document_->song()` and `after` as
-    /// one undoable command named `commandName`.
-    bool executeSongBatch(const core::Song& after, const std::string& commandName);
+    /// The notes an edit of the one at `note` reaches, that one first: all those
+    /// selected when it is one of them, else it alone.
+    [[nodiscard]] std::vector<core::RollNoteRef>
+    notesEditedWith(const core::RollNoteRef& note) const;
+    /// Takes an edit of a group of notes, one of core's, as one undo step: they
+    /// stay selected where they are after it, with the caret on the first, and
+    /// one refused is told in words through editFailed(). Returns whether it
+    /// was taken.
+    bool takeNotes(core::NoteGroupEdit edit);
+
+    /// Makes the edit `make` answers for the song, one that moves no note: the
+    /// caret and what is selected stay. One refused, or that throws, is told
+    /// through editFailed() unless `sayRefusal` is false. Returns whether the
+    /// song changed.
+    bool change(const std::function<core::Entry(const core::Song&)>& make, bool sayRefusal = true);
 
     /// Runs `command`, one of core's edits of the song, as one undo step and
     /// shows what it did; an edit that fails is told through editFailed().
@@ -1310,6 +1379,11 @@ public:
     /// holds beside its measures, such as its chains of effects
     /// (EffectChainEditor, ADR-0413).
     bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+    /// What goes with the next edit of the song: `follow` is called with true
+    /// as that edit is done, and redone, and with false as it is undone, so
+    /// that something the window keeps beside the song moves with it (an
+    /// effect's A/B side, ADR-0413). An empty one takes back what waits.
+    void followNextEdit(std::function<void(bool done)> follow) { follow_ = std::move(follow); }
 
     /// A run of edits with a common intention, split at intervening edits or
     /// the history limit. Keep the revision before notifying the window.
@@ -1320,31 +1394,6 @@ public:
     };
     bool executeEdit(std::unique_ptr<core::Command> command, EditRun& run) {
         return execute(std::move(command), &run);
-    }
-
-    class RollSelectionScope {
-    public:
-        explicit RollSelectionScope(ScoreDocument* doc) noexcept
-            : doc_(doc), was_(doc != nullptr ? doc->preservingRollSelection_ : false) {
-            if (doc_ != nullptr) {
-                doc_->preservingRollSelection_ = true;
-            }
-        }
-        ~RollSelectionScope() {
-            if (doc_ != nullptr) {
-                doc_->preservingRollSelection_ = was_;
-            }
-        }
-        RollSelectionScope(const RollSelectionScope&) = delete;
-        RollSelectionScope& operator=(const RollSelectionScope&) = delete;
-
-    private:
-        ScoreDocument* doc_ = nullptr;
-        bool was_ = false;
-    };
-
-    [[nodiscard]] RollSelectionScope preserveRollSelection() noexcept {
-        return RollSelectionScope(this);
     }
 
 signals:
@@ -1364,7 +1413,8 @@ signals:
     /// stayed as it was: the edit changed what playback takes from the song
     /// beside its sequence, such as the mix or a chain of effects (ADR-0413).
     void sequenceSongChanged();
-    void measureStartsChanged();
+    void playedMeasuresChanged();
+    void playedSectionMarksChanged();
     void trackChanged();
     void trackVisibilityChanged();
     void viewChanged();
@@ -1379,6 +1429,9 @@ signals:
     void layoutIssuesChanged();
     void measureIssuesChanged();
     void historyChanged();
+    /// An undo or a redo was asked for and has not been applied yet: what a
+    /// hand holds and has not kept is kept or dropped first.
+    void historyStepping();
     /// An edit, an undo or a redo changed what the score shows (not only how
     /// the song sounds, as a fader does). Comes after songChanged() and
     /// historyChanged(), with the layout asked for.
@@ -1391,6 +1444,9 @@ signals:
     void caretHeld(double spaces, int pages);
     void inputChanged();
     void selectionChanged();
+    /// caretChanged() or selectionChanged(), once when both came together: for
+    /// those that show what the next edit goes to, the notes chosen or the caret.
+    void editPlaceChanged();
     void highlightsChanged();
     void customVelocityChanged();
     void customTimingChanged();
@@ -1404,7 +1460,7 @@ signals:
     void readingChanged();
     /// An edit or a save that failed, with the reason to show.
     void editFailed(const QString& message);
-    /// previewTrackMix() moved a fader: previewMixes() holds the new mixes.
+    /// previewTrackMixes() moved a fader: previewMixes() holds the new mixes.
     void mixPreviewed();
     /// previewEffect() moved a knob: effectPreview() holds what to hear.
     void effectPreviewed();
@@ -1432,6 +1488,8 @@ signals:
 private:
     /// Opens `file`, recovered from `recovered` when it is a recovery copy.
     void load(const QUrl& file, std::optional<RecoveryStore::Copy> recovered);
+    /// Edits `song` as a new one, without a file.
+    void startSong(core::Song song);
     [[nodiscard]] static QString nativeSavePath(const QUrl& file);
     /// Reports work on `file` that could not start: editFailed() with
     /// `problem`, then `finished` saying it failed, once the caller returns.
@@ -1453,11 +1511,11 @@ private:
     /// returns what `format` left out) on the export queue, then reports.
     void exportSong(
         const QString& local, const QString& format,
-        std::function<std::vector<std::string>(const core::Song&, const std::filesystem::path&)>
+        std::function<std::vector<core::Loss>(const core::Song&, const std::filesystem::path&)>
             write);
     /// Tells that `local` was exported, and what its format left out.
     void exportFailed(const QString& local, const std::exception_ptr& failure);
-    void reportExport(const QString& local, const std::vector<std::string>& warnings,
+    void reportExport(const QString& local, const std::vector<core::Loss>& warnings,
                       const QString& format);
     /// Tells what the audio export into `name` wrote.
     void reportAudio(const QString& name, const audio::ExportResult& written);
@@ -1466,30 +1524,38 @@ private:
     void startReading(std::shared_ptr<const std::string> text);
     /// Puts the song read again in place, as one undo step.
     void readAgainDone(const TextReading& reading);
+    void stepHistory(void (core::EditSession::*step)(core::Document&));
     /// After an undo or redo: the reading options and warnings of the state
     /// returned to, when a reading starts there.
     void restoreReading();
     /// Another song: the session starts on its track `track`.
     void startSession(std::size_t track);
     /// Tells inputChanged() when the input duration is no longer `before`.
-    bool clearRollSelectionInternal();
-    void moveRollNoteTo(const core::RollNoteRef& anchor, std::size_t toMeasure,
-                        const core::Fraction& toOffset, int toMidiKey);
+    /// takeNotes() of what `build(song, notes)` answers for notesEditedWith(note).
+    template <typename Build>
+    bool editNotesWith(const core::RollNoteRef& note, Build&& build);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
+    // The next note put on the roll is as long, when one written value is.
+    void keepRollLength(const core::Fraction& length);
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
+    void resetRollNoteTimings(std::span<const core::RollNoteRef> refs);
     [[nodiscard]] std::vector<core::RollNoteRef>
     resolveRollTargets(bool* fromCaret = nullptr) const;
-    template <typename BuildEntry>
-    void applyRollEntry(BuildEntry&& buildEntry);
+    /// change() of `build(song, notes)` for resolveRollTargets().
+    template <typename Build>
+    void applyToRollTargets(Build&& build);
     template <typename Transform>
     void transformSelectedVelocities(const std::string& commandName, Transform&& transform);
-    bool applyRollVelocityTargets(
-        std::span<const std::pair<core::RollNoteRef, core::NoteVelocity>> updates,
-        const std::string& commandName, bool emitRefusal = true);
-    bool
-    applyRollTimingTargets(std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
-                           const std::string& commandName, bool emitRefusal = true);
-    void focusRollNote(const core::RollNoteRef& ref);
+    void setRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
+                           std::string_view name, bool sayRefusal);
+    /// Whether `use(staff, measure's index, measure)` answers true for a
+    /// measure selected of the caret's track; it is asked until it does.
+    template <typename Use>
+    bool inSelectedMeasures(Use&& use) const;
+    /// An edit named `name`: `clear(effects)` for every note of the measures
+    /// selected with one whose effects `is(effects)` holds for.
+    template <typename Is, typename Clear>
+    void resetSelectedMeasures(const std::string& name, const Is& is, const Clear& clear);
     void inputMaybeChanged(core::Duration before);
     /// Shows what an edit of the session did, the edited song or only the
     /// caret, and returns `changed`.
@@ -1497,6 +1563,16 @@ private:
     /// The duration typing uses from now on, which the caret's beat takes too;
     /// reports through editFailed() a beat that cannot take it.
     void giveInput(core::Duration duration);
+    /// The beats of the notes chosen, each once, when a duration goes to them:
+    /// none without notes chosen, or with only the caret's beat among them.
+    [[nodiscard]] std::vector<core::Caret> beatsGiven() const;
+    /// Gives each of `beats` the duration `change` makes of its own, as one undo
+    /// step; the notes stay chosen, with the caret on the first.
+    void giveEach(std::span<const core::Caret> beats,
+                  const std::function<core::Duration(const core::Duration&)>& change);
+    /// The note value `steps` further on in kInputValues (shorter), given as
+    /// setInputValue(); nothing past the ends.
+    void stepInputValue(int steps);
     /// Puts the caret on `caret`, or the nearest place the song has.
     void placeCaretAt(const core::Caret& caret);
     /// The caret back on the track shown and inside the song being edited.
@@ -1504,12 +1580,18 @@ private:
     /// Finds the caret on the pages shown.
     void placeCaretBox();
     void edited();
-    /// After an edit, an undo or a redo: the track shown, the one shown alone
-    /// last, the hidden tracks and the notes selected in the roll follow the
-    /// tracks and measures `changes` moved, then stay inside the song
-    /// (ADR-0400). Returns whether the tracks shown changed; tells
-    /// selectionMoved() when the roll's selection did.
+    /// After an edit, an undo or a redo: the tracks' numbers, the track shown
+    /// and the one shown alone last follow the tracks `changes` moved, what
+    /// each track shows goes with it, and the tracks shown stay inside the song
+    /// (ADR-0400). Returns whether the tracks shown changed.
     bool followMoves(const core::Changes& changes);
+    /// After a move of tracks: the lists the layout takes, made again from
+    /// what is kept of each track.
+    void showMovedTracks(const core::IndexMove& tracks);
+    /// What the tracks of a song just put in show: as in a song just opened.
+    void openShown();
+    /// Keeps with each track whether the list of hidden tracks has it.
+    void keepHidden();
     /// Lays out the score again; `edit` when an edit, an undo or a redo asks.
     void requestLayout(bool edit);
     /// Takes in a layout; `preview` when it is the layout of a preview's song,
@@ -1521,9 +1603,11 @@ private:
     void letBandsGo() const;
     /// Lays out `song`, a preview of the song being edited, as an edit's
     /// layout is laid out; what `over`, the pages of the song as it is, does not
-    /// have round the caret is marked as tried when they are given.
+    /// have in the measures `first` to `last`, and one each side, is marked as
+    /// tried when they are given.
     void requestPreview(std::shared_ptr<const core::Song> song,
-                        std::shared_ptr<const notation::SharedPages> over = nullptr);
+                        std::shared_ptr<const notation::SharedPages> over = nullptr,
+                        std::size_t first = 0, std::size_t last = 0);
     /// Lays out the song as `command` would leave it, without executing it.
     void preview(std::unique_ptr<core::Command> command);
     /// Where column `column` of the caret's measure starts, from the pages
@@ -1540,7 +1624,10 @@ private:
     [[nodiscard]] const std::shared_ptr<const core::Song>& pagesSong() const noexcept {
         return states_.followed(SongStates::Follower::Pages);
     }
-    /// The selection changed, or its place on the pages.
+    /// The caret changed, or the song under it, and the selection did not.
+    void caretMoved();
+    /// The selection changed, or its place on the pages; the caret may have
+    /// changed too, which caretChanged() has told by then.
     void selectionMoved();
 
     QUrl source_;
@@ -1551,10 +1638,10 @@ private:
     /// and the recovery copy hold (ADR-0284).
     SongStates states_;
     std::shared_ptr<const audio::Sequence> sequence_; ///< sequenceSong() as playback plays it
-    std::vector<audio::PlayedMeasure> played_;        ///< the measures of sequence_
-    QVariantList measureStarts_;                      ///< when each of played_ starts
+    PlayedMeasures playedMeasures_;                   ///< the measures of sequence_
+    QVariantList playedSectionMarks_;                 ///< sectionsAsPlayed() of them
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
-    std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
+    std::vector<core::TrackMix> previewMixes_;        // previewTrackMixes()
     EffectPreview effectPreview_;                     // previewEffect()
     RigPreview rigPreview_;                           // previewRig()
     EffectSolo effectSolo_;                           // soloEffect()
@@ -1565,6 +1652,7 @@ private:
     mutable int tracksOfTrack_ = 0;
     mutable std::vector<std::size_t> tracksOfHidden_;
     mutable int trackListBuilds_ = 0;        ///< trackListBuilds()
+    mutable int effectListBuilds_ = 0;       ///< effectListBuilds()
     std::optional<core::Document> document_; ///< the song being edited
     std::shared_ptr<const notation::SharedPages> pages_;
     /// The bands of each of pages_ cut so far (bands()).
@@ -1586,13 +1674,17 @@ private:
     int caretPage_ = -1;
     QRectF caretRect_;
     QRectF caretColumn_;
-    std::size_t caretBoxMeasure_ = 0; ///< the caret's measure when caretRect_ was found
-    /// Where the caret's box was before a layout an edit caused: in staff
-    /// spaces from the top of the first page, on which page, in which measure.
+    core::Caret caretBoxCaret_;      ///< the caret when caretRect_ was found
+    std::size_t caretBoxTracks_ = 0; ///< how many tracks the song had then
+    /// The page that showed the caret before a layout an edit caused, where it
+    /// started in staff spaces from the top of the first page, which one it
+    /// was, the caret on it and how many tracks the song had.
     struct CaretAnchor {
+        std::shared_ptr<const notation::DisplayList> shown;
         double top = 0.0;
         int page = 0;
-        std::size_t measure = 0;
+        core::Caret caret{};
+        std::size_t tracks = 0;
     };
     std::optional<CaretAnchor> anchor_;
     /// What a drag of a grip shows without editing the song: room before the
@@ -1613,11 +1705,7 @@ private:
     bool reshaped_ = false;
     int selectionRevision_ = 0;
     std::shared_ptr<const Highlights> highlights_;
-    std::vector<core::RollNoteRef> rollSelection_{};
-    std::optional<core::RollNoteRef> rollAnchor_{};
-    std::optional<core::RollNoteRef> rollFocus_{};
     core::Duration rollLastDuration_{};
-    bool preservingRollSelection_ = false;
     std::uint64_t humanizeSeed_ = 1;
     int track_ = 0;
     int lastSingleTrack_ = 0;
@@ -1625,19 +1713,30 @@ private:
     /// so that undoing it shows that track again (followMoves()).
     bool trackLanded_ = false;
     bool lastSingleLanded_ = false;
-    std::vector<std::size_t> hiddenTracks_;
-    /// How each track of the song shows, by index (ADR-0418); they follow
-    /// the tracks as they move (followMoves()).
-    std::vector<notation::TrackView> trackViews_;
+    /// What the window shows of a track: how it is drawn (ADR-0418), whether
+    /// rhythm goes under its tablature (SE-21) and whether it is hidden.
+    struct TrackShown {
+        notation::TrackView view = notation::TrackView::Standard;
+        notation::TabRhythm rhythm = notation::TabRhythm::Auto;
+        bool hidden = false;
+    };
+    [[nodiscard]] TrackShown& shownOf(std::size_t track) { return shown_[numbers_.of(track)]; }
+    TrackNumbers numbers_;
+    /// By the track's number, so that it stays the track's through edits, undo
+    /// and redo, and comes back with a track that does.
+    std::unordered_map<std::uint64_t, TrackShown> shown_;
+    /// The view chosen for the track being added.
     std::optional<notation::TrackView> pendingAddedView_;
-    std::vector<std::pair<std::uint64_t, notation::TrackView>> addedTrackViews_;
-    /// How each track draws rhythm on tablature, by index (SE-21); follows the
-    /// tracks as they move (followMoves()).
+    // The same by index, as the layout takes it: the tracks hidden, none when
+    // that would be all of them, and each track's view and rhythm.
+    std::vector<std::size_t> hiddenTracks_;
+    std::vector<notation::TrackView> trackViews_;
     std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
     notation::SymbolDrawings drawings_;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;
+    QList<int> pageRevisions_;
     bool hasTablature_ = false;
     double staffSpace_ = 1.75; ///< of the pages shown
     int layoutsKept_ = 0;
@@ -1659,17 +1758,22 @@ private:
     QUrl recoverySource_;                     ///< the source recorded with the copy
     QTimer recoveryTimer_;                    ///< writes the copy when it fires
     bool recoveryWriting_ = false;            ///< a write is running on a worker
-    QString recoveredFrom_;           ///< a recovered copy, to discard once this run's is written
-    std::uint64_t documentsMade_ = 0; ///< documents opened or made so far: a save knows its own
-    int saving_ = 0;                  ///< saves being written
+    QString recoveredFrom_;            ///< a recovered copy, to discard once this run's is written
+    std::function<void(bool)> follow_; ///< followNextEdit()
+    std::uint64_t documentsMade_ = 0;  ///< documents opened or made so far: a save knows its own
+    int saving_ = 0;                   ///< saves being written
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
     std::shared_ptr<audio::ExportProgress> audioExport_;
-    QString audioExportName_; ///< audioExportName()
+    std::shared_ptr<std::atomic<bool>> audioExportStop_; ///< raised for its OpenSounds
+    QString audioExportName_;                            ///< audioExportName()
     double audioExportShown_ = 0.0;
     bool audioExportStopShown_ = false; ///< the progress last told
     QTimer audioExportTimer_;           ///< reads its progress while it renders
-    double viewCentre_ = -1.0;          ///< viewCentre()
+    /// The song of the window that exported as audio last, shared by them all;
+    /// null for a song of its own.
+    std::shared_ptr<QPointer<ScoreDocument>> audioExporter_;
+    double viewCentre_ = -1.0; ///< viewCentre()
     /// Saves run here, one at a time and in order; exports (PDF, MusicXML,
     /// MIDI, audio), one at a time, in the other. Destroyed with the document
     /// after the jobs left in them, an audio export stopped first.

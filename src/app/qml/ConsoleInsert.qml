@@ -28,6 +28,18 @@ Item {
             desk.expanded = wasOpen ? 0 : effect.effectId;
         }
     }
+    function takeKeyboard() {
+        label.forceActiveFocus(Qt.OtherFocusReason);
+    }
+    /// The menu, under the insert for the keyboard and at the pointer for the
+    /// mouse.
+    function openMenu(under: bool) {
+        actions.active = true;
+        if (under)
+            actions.item.popup(head, 0, head.height + 2);
+        else
+            actions.item.popup();
+    }
     readonly property string shortName: ({
         eq: "EQ", compressor: qsTr("Comp"), saturation: qsTr("Sat"),
         limiter: qsTr("Lim"), "transient-shaper": qsTr("Trans"), multiband: qsTr("Multi"),
@@ -57,6 +69,7 @@ Item {
         }
         ConsoleButton {
             id: label
+            objectName: "consoleInsert" + root.strip.channel + "_" + root.row
             x: 19
             width: parent.width - 36
             height: parent.height
@@ -67,22 +80,25 @@ Item {
             checked: root.chosen
             hint: qsTr("%1 · Drag to move, Ctrl+drag to copy").arg(root.effect.name)
             onClicked: root.beside ? root.toggle() : root.desk.inspect(root.strip.channel, root.row)
-            Keys.onMenuPressed: actions.popup()
+            Keys.onMenuPressed: root.openMenu(true)
             MouseArea {
                 id: handle
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                preventStealing: pressedButtons === Qt.LeftButton
+                // Read as the button goes down: the strip's own scroll must
+                // not take the drag away.
+                preventStealing: true
                 drag.target: ghost
                 drag.smoothed: false
                 onPressed: mouse => {
+                    label.quiet = true;
                     label.forceActiveFocus(Qt.MouseFocusReason);
                     ghost.x = mouse.x;
                     ghost.y = mouse.y;
                     ghost.copying = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0;
                     if (mouse.button === Qt.RightButton)
-                        actions.popup();
+                        root.openMenu(false);
                 }
                 onClicked: mouse => {
                     if (mouse.button === Qt.LeftButton)
@@ -175,6 +191,10 @@ Item {
         sourceComponent: Flickable {
             contentWidth: knobs.width
             clip: true
+            ScrollBar.horizontal: Scroll {
+                implicitHeight: 4
+                padding: 0
+            }
             MacroKnobs {
                 id: knobs
                 editor: root.desk.editor
@@ -215,10 +235,6 @@ Item {
     Loader {
         id: actions
         active: false
-        function popup() {
-            active = true;
-            item.popup();
-        }
         sourceComponent: AppMenu {
             AppMenuItem {
                 text: qsTr("Full editor")
@@ -248,8 +264,12 @@ Item {
             AppMenuItem {
                 text: qsTr("Remove")
                 onTriggered: {
-                    root.desk.select(root.strip.channel);
-                    root.desk.editor.remove(root.row);
+                    // This insert goes with its effect.
+                    const strip = root.strip;
+                    const row = root.row;
+                    strip.desk.select(strip.channel);
+                    strip.desk.editor.remove(row);
+                    strip.focusInsert(row);
                 }
             }
         }

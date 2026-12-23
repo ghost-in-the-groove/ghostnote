@@ -13,6 +13,7 @@
 #include <mach-o/dyld.h>
 #endif
 
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/open.hpp>
 
 #include <CLI/CLI.hpp>
@@ -111,6 +112,21 @@ int printFailure(const Failure& failure, int exitCode) {
     return exitCode;
 }
 
+std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool force,
+                                     const std::filesystem::path& input) {
+    // Either path naming no file sets `error`: then they are not the same one.
+    std::error_code error;
+    if (!input.empty() && std::filesystem::equivalent(out, input, error)) {
+        return Failure{.message = std::format("{} is the file being read: write to another one",
+                                              files::utf8(out))};
+    }
+    if (!force && std::filesystem::exists(out, error)) {
+        return Failure{.message = std::format("{} already exists (use --force to replace it)",
+                                              files::utf8(out))};
+    }
+    return std::nullopt;
+}
+
 CLI::Option* addSongFile(CLI::App& command, std::string& file) {
     return command.add_option("file", file, "A .ghost file or any file import reads")->required();
 }
@@ -135,8 +151,8 @@ std::expected<core::Song, Failure> openSong(const std::string& file) {
         return std::unexpected(
             Failure{.message = std::format("{}: {}", file, opened.error().message)});
     }
-    for (const std::string& warning : opened->warnings) {
-        std::cerr << std::format("warning: {}: {}\n", file, warning);
+    for (const io::Loss& warning : opened->warnings) {
+        std::cerr << std::format("warning: {}: {}\n", file, toString(warning));
     }
     return std::move(opened->song);
 }

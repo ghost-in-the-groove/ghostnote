@@ -49,7 +49,9 @@ problem across.
   text and a tempo mark that would run past the end of the system start early
   enough to end with it, as far back as the system's start allows; a tempo
   mark with a line (accel., rit.) ends where its line does. One that fits
-  stays where it was.
+  stays where it was. A section's name wider than its whole system (a short last
+  one) goes on past the system's end as far as the page does, and is cut only
+  when wider than that.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 [[case]]
 name = 'render_score_style'
-run = '--json render {out}/cli-written-notes.ghost --score-style Petaluma --staff-stroke fine --pdf {out}/style-jazz.pdf'
+run = '--json render {out}/cli-written-notes.ghost --score-style Petaluma --staff-stroke fine --pdf {out}/style-jazz.pdf --force'
 json_has = '{"pdf":{"scoreStyle":"Petaluma","staffStroke":"fine"}}'
 makes = 'style-jazz.pdf'

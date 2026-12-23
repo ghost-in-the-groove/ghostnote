@@ -268,6 +268,32 @@ TEST_CASE("Slurs: across a barline, and cut where a line ends", "[notation][layo
     CHECK_THAT(rest[0].to.x, WithinAbs(centre(secondNotes[1]), 0.3));
 }
 
+TEST_CASE("Slurs: one that leaves its measure passes under the fermata of its first note",
+          "[notation][layout][slur]") {
+    // In one measure, over the barline to the next note and to a later one.
+    const std::vector<std::vector<std::vector<Beat>>> songs = {
+        {{beat("A5"), beat("A5", true), beat("A5"), beat("A5")}},
+        {{beat("A5"), beat("A5"), beat("A5"), beat("A5", true)},
+         {beat("A5"), beat("A5"), beat("A5"), beat("A5")}},
+        {{beat("A5"), beat("A5"), beat("A5"), beat("A5", true)},
+         {beat("A5", true), beat("A5", true), beat("A5"), beat("A5")}}};
+    for (std::vector<std::vector<Beat>> measures : songs) {
+        INFO(measures.size() << " measures");
+        const std::size_t held = measures.size() == 1 ? 1 : 3;
+        measures.front()[held].effects.fermata = ghostnote::core::Fermata::Normal;
+        const DisplayList list = layout(treble(measures));
+        const auto found = slurs(list);
+        REQUIRE(found.size() == 1); // the one laid out ahead is not kept
+        const auto fermata = std::ranges::find(list.glyphs, Role::Fermata, &GlyphItem::role);
+        REQUIRE(fermata != list.glyphs.end());
+        const auto& box = bravura().metrics(fermata->glyph).box;
+        const double right = fermata->origin.x + box.northEast.x;
+        CHECK(right > found[0].from.x + 0.5);
+        CHECK(bottom(*fermata) < yAt(found[0], right));
+        CHECK(bottom(*fermata) < found[0].from.y);
+    }
+}
+
 TEST_CASE("Slurs: a beat slurred to nothing draws none", "[notation][layout][slur]") {
     // The last beat of the song, and the last of a voice the next measure leaves empty.
     const Song song = treble(

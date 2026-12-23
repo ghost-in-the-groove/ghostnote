@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A proposed value and its scope. The caller owns the pending edit.
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -10,6 +9,8 @@ Rectangle {
 
     property string title
     property string detail
+    /// The lines the detail may take.
+    property int detailLines: 1
     property string icon
     property color tint: Theme.accentInk
     property var swatches: null
@@ -42,7 +43,6 @@ Rectangle {
             Layout.fillWidth: true
 
             PlainLabel {
-                id: titleLine
                 Layout.fillWidth: true
                 text: root.title
                 elide: Text.ElideRight
@@ -51,11 +51,12 @@ Rectangle {
                 color: Theme.ink
             }
             PlainLabel {
-                id: detailLine
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: root.detail
                 elide: Text.ElideRight
+                wrapMode: root.detailLines > 1 ? Text.Wrap : Text.NoWrap
+                maximumLineCount: root.detailLines
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
             }
@@ -80,9 +81,4 @@ Rectangle {
             }
         }
     }
-
-    ToolTip.visible: hover.hovered && (titleLine.truncated || detailLine.truncated)
-    ToolTip.delay: Theme.tipDelay
-    ToolTip.text: Accessible.name
-    HoverHandler { id: hover }
 }

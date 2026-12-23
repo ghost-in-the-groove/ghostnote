@@ -70,8 +70,8 @@
 <line class="barline" x1="56.278" y1="52.269" x2="56.278" y2="56.769" stroke-width="0.5"/>
 <line class="barline" x1="22.112" y1="23.704" x2="22.112" y2="56.769" stroke-width="0.16"/>
 <text class="clef" x="22.632" y="26.704" stroke="none">&#xE052;</text>
-<text class="timeSignature" x="26.216" y="24.704" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="26.216" y="26.704" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="26.288" y="24.704" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="26.288" y="26.704" stroke="none">&#xE084;</text>
 <text class="notehead" x="30.078" y="31.204" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="33.078" y="31.204" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="36.078" y="31.204" stroke="none">&#xE0A4;</text>

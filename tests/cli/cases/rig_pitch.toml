@@ -51,7 +51,7 @@ stdout = ['\noctaver\n', '\n  first +-24 to 24 st, -12\n', '\nwhammy\n', '\n  to
 # Rendered: the layers play.
 [[case]]
 name = 'rig_pitch_render'
-run = '--json render-audio {out}/cli-rig-pitch.ghost --out {out}/cli-rig-pitch.wav'
+run = '--json render-audio {out}/cli-rig-pitch.ghost --out {out}/cli-rig-pitch.wav --force'
 json_has = '{"track":0,"sound":"guitar"}'
 stdout = '"peak":0\.[1-9]'
 
@@ -65,6 +65,6 @@ makes = 'cli-rig-pitch-changes.ghost'
 
 [[case]]
 name = 'rig_pitch_changes_render'
-run = '--json render-audio {out}/cli-rig-pitch-changes.ghost --out {out}/cli-rig-pitch-changes.wav'
+run = '--json render-audio {out}/cli-rig-pitch-changes.ghost --out {out}/cli-rig-pitch-changes.wav --force'
 json_has = '{"track":0,"sound":"guitar"}'
 stdout = '"peak":0\.[1-9]'

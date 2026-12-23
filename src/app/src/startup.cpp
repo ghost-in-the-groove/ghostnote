@@ -14,6 +14,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "channel_mix.hpp"
 #include "chat_controller.hpp"
 #include "compressor_editor.hpp"
 #include "delay_editor.hpp"
@@ -44,6 +45,7 @@
 #include "saturation_editor.hpp"
 #include "saturation_split_editor.hpp"
 #include "score_page.hpp"
+#include "symbol_panel.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
 #include "track_card.hpp"
@@ -68,7 +70,9 @@
 #include <QMetaType>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QRect>
@@ -839,8 +843,9 @@ void Startup::queueLayoutSettings() {
 // dialog's edge (20 is drawn; the check leaves room for rounding).
 void Startup::queueDialogMargins() {
     static constexpr std::array kDialogs{
-        "unsavedDialog", "aboutDialog",       "layoutSettingsDialog", "keyboardGuide",
-        "keysDialog",    "preferencesDialog", "readingOptionsDialog", "pedalDialog",
+        "unsavedDialog",        "aboutDialog", "layoutSettingsDialog",
+        "keyboardGuide",        "keysDialog",  "preferencesDialog",
+        "readingOptionsDialog", "pedalDialog", "songTemplateDialog",
     };
     for (const char* name : kDialogs) {
         steps_.emplace_back([this, name] {
@@ -1279,8 +1284,8 @@ void Startup::queueChosenKeys() {
     });
 }
 
-// The Tab key goes round the controls the window shows, each once, in the
-// order a person reads them (ADR-0235): the command bar, the song string, the
+// The Tab key goes round the controls the window shows, each once and in
+// sight, in the order a person reads them (ADR-0235): the command bar, the song string, the
 // tool row, the note effects, the score, the song panel and the status bar,
 // then the score again. Shift+Tab goes round the other way. Where the system's
 // Tab reaches only text (macOS, until its keyboard navigation is turned on),
@@ -1349,6 +1354,10 @@ void Startup::queueTabOrder() {
                 }
                 if (inPopup(stop)) {
                     return QStringLiteral("%1 from %2 went into a popup").arg(key, from);
+                }
+                if (const QQuickItem* view = viewHiding(stop); view != nullptr) {
+                    return QStringLiteral("%1 from %2 went out of sight, to %3 in %4")
+                        .arg(key, from, describeControl(stop), describeControl(view));
                 }
                 stops.append(stop);
             }
@@ -1437,6 +1446,24 @@ void Startup::queueTabOrder() {
         tabOrder_ = QStringLiteral("tab order: %1 controls round the window (%2)")
                         .arg(stops.size())
                         .arg(parts.join(QStringLiteral(", ")));
+        return false;
+    });
+    // The keyboard that nothing has goes to the score: a dialog that closes may
+    // give it back to an item of a menu gone by then.
+    steps_.emplace_back([this] {
+        if (auto* score = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"))) {
+            score->setFocus(false);
+        }
+        return false;
+    });
+    const auto lostAt = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, lostAt] {
+        const auto* score = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
+        const bool back = score != nullptr && score->hasActiveFocus();
+        if (!back && !settle(*lostAt, 1000)) {
+            return false;
+        }
+        check(back, QStringLiteral("the keyboard nothing had did not go to the score"));
         return false;
     });
 }
@@ -2271,12 +2298,82 @@ void Startup::queueSongs() {
         }
         return false;
     });
-    steps_.emplace_back([this, check] {
+    // The dialog closes first, and the song after it.
+    steps_.emplace_back([this, check, waited = 0]() mutable {
+        if (songs_->count() == 2 && ++waited < 100) {
+            again_ = true;
+            return false;
+        }
         check(songs_->count() == 1 && songs_->current() == score_ && !songs_->unsaved(),
               "the song whose changes were discarded did not close");
         const QQuickItem* tabs = findItem(window_->contentItem(), QStringLiteral("songTabs"));
         check(tabs == nullptr || !tabs->isVisible(), "the tabs still show with one song open");
         std::printf("songs: closed the second, %d open\n", songs_->count());
+        return false;
+    });
+    // Quitting with two songs to save asks about each in turn. The buttons are
+    // the dialog's own: Qt closes it by itself after some of them.
+    const auto answer = [this, check](const QString& button) {
+        auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        QQmlContext* context = unsaved != nullptr ? qmlContext(unsaved) : nullptr;
+        check(context != nullptr, "there is no dialog asking to save");
+        if (context != nullptr) {
+            QQmlExpression pressed(
+                context, unsaved,
+                QStringLiteral("standardButton(Dialog.%1).clicked()").arg(button));
+            pressed.evaluate();
+            check(!pressed.hasError(),
+                  "a button of the dialog asking to save could not be clicked");
+        }
+    };
+    steps_.emplace_back([this] {
+        songs_->newSong(QStringLiteral("electric-guitar"));
+        return false;
+    });
+    steps_.emplace_back([this] {
+        ScoreDocument* second = songs_->current();
+        if (second->busy() || second->status() != ScoreDocument::Status::Ready) {
+            again_ = true;
+            return false;
+        }
+        second->setSongTitle(QStringLiteral("Second to save"));
+        score_->setSongTitle(QStringLiteral("First to save"));
+        window_->close();
+        return false;
+    });
+    steps_.emplace_back([this, answer] {
+        const auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        if (unsaved == nullptr || !unsaved->property("opened").toBool()) {
+            again_ = true;
+            return false;
+        }
+        answer(QStringLiteral("Discard"));
+        return false;
+    });
+    const auto askedAt = std::make_shared<qint64>(-1);
+    steps_.emplace_back([this, check, answer, askedAt] {
+        // Long enough for a dialog on its way out to have gone.
+        if (!settle(*askedAt, 500)) {
+            return false;
+        }
+        const auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        check(songs_->count() == 1 && songs_->current() == score_,
+              "the first of two songs discarded did not close");
+        check(unsaved != nullptr && unsaved->property("opened").toBool(),
+              "discarding one of two songs did not ask about the other");
+        answer(QStringLiteral("Cancel"));
+        return false;
+    });
+    // The chat pane, opened and closed, leaves nothing that still reads it: a
+    // warning would fail the check.
+    steps_.emplace_back([this] {
+        window_->findChild<PanelLayout*>()->show(QStringLiteral("chat"));
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        check(window_->findChild<QObject*>(QStringLiteral("chatPane")) != nullptr,
+              "the chat pane did not open");
+        window_->findChild<PanelLayout*>()->hide(QStringLiteral("chat"));
         return false;
     });
     steps_.emplace_back([this, check] {
@@ -2585,18 +2682,19 @@ void Startup::queueTuningFields() {
 void Startup::queueMadeOnFirstUse() {
     steps_.emplace_back([this] {
         static constexpr std::array kMadeOnFirstUse{
-            "songPane",          "pedalDialog",
-            "recoveryDialog",    "layoutSettingsDialog",
-            "keysDialog",        "keyboardGuide",
-            "preferencesDialog", "updatesDialog",
-            "measurePopup",      "chordPopup",
-            "textPopup",         "gripCard",
-            "mixPopup",          "lyricsPopup",
-            "detailsDialog",     "measureIssuesDialog",
-            "saveLoopDialog",    "layoutIssuesDialog",
-            "unsavedDialog",     "aboutDialog",
-            "clearLayoutDialog", "readingOptionsDialog",
-            "audioExportDialog", "lowerPanel",
+            "songPane",           "pedalDialog",
+            "recoveryDialog",     "layoutSettingsDialog",
+            "keysDialog",         "keyboardGuide",
+            "preferencesDialog",  "updatesDialog",
+            "measurePopup",       "chordPopup",
+            "textPopup",          "gripCard",
+            "mixPopup",           "lyricsPopup",
+            "detailsDialog",      "measureIssuesDialog",
+            "saveLoopDialog",     "layoutIssuesDialog",
+            "unsavedDialog",      "aboutDialog",
+            "clearLayoutDialog",  "readingOptionsDialog",
+            "audioExportDialog",  "lowerPanel",
+            "songTemplateDialog",
         };
         for (const char* name : kMadeOnFirstUse) {
             if (window_->findChild<QObject*>(QLatin1StringView(name)) != nullptr &&
@@ -2650,8 +2748,8 @@ void Startup::queueLowerPanelEdges() {
                 QRectF(0.0, 0.0, statusBar->width(), statusBar->height()));
             check(std::abs(cRect.center().x() - sRect.center().x()) <= 1.5,
                   "the chevron is not centred above the status bar");
-            check(cRect.top() < sRect.top() && cRect.bottom() > sRect.top(),
-                  "the chevron does not sit on the seam above the status bar");
+            check(std::abs(cRect.top() - sRect.top()) <= 1.5 && cRect.bottom() <= sRect.bottom(),
+                  "the chevron does not hang inside the status bar from the seam above it");
             if (auto* icon =
                     chevron->findChild<QObject*>(QStringLiteral("lowerPanelChevronIcon"))) {
                 check(icon->property("path").toString().contains(QStringLiteral("M7 14")),
@@ -3597,7 +3695,7 @@ void Startup::queueLowerPanel() {
         }
         auto* row = findItem(window_->contentItem(), QStringLiteral("lowerToolRow"));
         if (row != nullptr) {
-            polishShown(row);
+            polishShown(row->parentItem() != nullptr ? row->parentItem() : row);
         }
         auto* picker = findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
         auto* detach = findItem(window_->contentItem(), QStringLiteral("lowerDetach"));
@@ -3691,6 +3789,9 @@ void Startup::queueLowerPanel() {
         QCoreApplication::sendEvent(node, &press);
         check(score_->undoName() == ScoreDocument::tr("Remove band"),
               "Delete on an equaliser's node did not take its band out");
+        const auto* curve = findItem(window_->contentItem(), QStringLiteral("eqPlot"));
+        check(curve != nullptr && curve->hasFocus(),
+              "the keyboard did not stay on the equaliser's curve with its band gone");
         score_->undo();
         score_->undo();
         score_->undo();
@@ -4193,7 +4294,10 @@ void Startup::queueLowerPanel() {
                   !findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend"))
                        ->isVisible(),
               "the track's card shows a send the track has none of");
-        reader->setSend(QStringLiteral("reverb"), 0.4);
+        ghostnote::app::ChannelMix send;
+        send.setDocument(score_);
+        send.setChannel(reader->track());
+        send.commit(QStringLiteral("reverb"), 0.4);
         // Each door opens its effect in the Effects tab.
         const int equaliser = reader->equaliserId();
         const int dynamics = reader->dynamicsId();
@@ -5409,7 +5513,7 @@ void Startup::queueLyricsPopup() {
 
 // The note effects palette open at the caret (`--effects`, ADR-0109) lights
 // the tiles of what the caret's note has: staccato, a wide vibrato, a
-// diminuendo and a strum set on a note typed there, out again once undone.
+// diminuendo and a long fermata put on a note typed there, out again once undone.
 // The effects themselves are checked in tests/app/test_caret_editor.cpp
 // (ADR-0181).
 void Startup::queueEffectsPalette() {
@@ -5442,14 +5546,20 @@ void Startup::queueEffectsPalette() {
         }
         return true;
     });
-    steps_.emplace_back([this, state] {
+    steps_.emplace_back([this, state, check] {
         if (!state->litBefore) {
+            return false;
+        }
+        auto* const symbols = effectsPanel_->findChild<SymbolPanel*>();
+        check(symbols != nullptr, "the palette has no symbols");
+        if (symbols == nullptr) {
+            state->litBefore.reset();
             return false;
         }
         editor_->toggleEffect(kStaccato);
         editor_->setVibrato(static_cast<int>(core::Vibrato::Wide));
-        editor_->setHairpin(static_cast<int>(core::Hairpin::Diminuendo));
-        editor_->setStrum(1);
+        symbols->apply(QStringLiteral("diminuendo"), QStringLiteral("on"));
+        symbols->apply(QStringLiteral("fermata"), QStringLiteral("long"));
         return true;
     });
     steps_.emplace_back([this, state, lit, tip, check] {
@@ -5463,8 +5573,8 @@ void Startup::queueEffectsPalette() {
                                 .arg(editor_->effectKey(kStaccato))) == staccato,
               "the staccato tile is not lit as the note is");
         check(tips.contains(tip("Wide vibrato")) && tips.contains(tip("Diminuendo")) &&
-                  tips.contains(editor_->caretFretted() ? tip("Strum down") : tip("Roll upwards")),
-              "the tiles of the vibrato, the hairpin and the strum are not lit");
+                  tips.contains(tip("Long fermata")),
+              "the tiles of the vibrato, the hairpin and the fermata are not lit");
         for (int i = 0; i < 8 && score_->modified() && score_->canUndo(); ++i) {
             score_->undo();
         }
@@ -5593,8 +5703,7 @@ void Startup::queueCommands() {
         check(state->commandPalette->property("commandCount").toInt() > 150,
               "it offers fewer commands than the window has");
         typeText(QStringLiteral("palm"));
-        check(chosen() == QStringLiteral("effect.%1").arg(kPalmMute),
-              "palm did not find palm mute");
+        check(chosen() == QStringLiteral("symbol.palm-mute.on"), "palm did not find palm mute");
         pressKey(Qt::Key_Return);
         return true;
     });
@@ -5606,7 +5715,7 @@ void Startup::queueCommands() {
               "Enter did not palm mute the caret's note");
         check(!state->commandPalette->property("opened").toBool(), "Enter did not close it");
         pressKey(Qt::Key_E, Qt::ControlModifier);
-        check(shows() && chosen() == QStringLiteral("effect.%1").arg(kPalmMute),
+        check(shows() && chosen() == QStringLiteral("symbol.palm-mute.on"),
               "it did not open on the command used last");
         pressKey(Qt::Key_Return);
         return true;
@@ -7066,8 +7175,13 @@ void Startup::finish(bool ok, const QString& detail) {
     if (ok && options_.smokeTest && networkFactory_ != nullptr &&
         networkFactory_->blockedCount() > 0) {
         ok = false;
-        outcome = QStringLiteral("QML attempted %1 non-qrc network request(s)")
-                      .arg(networkFactory_->blockedCount());
+        const QString first = networkFactory_->firstBlockedUrl();
+        outcome = first.isEmpty()
+                      ? QStringLiteral("QML attempted %1 non-qrc network request(s)")
+                            .arg(networkFactory_->blockedCount())
+                      : QStringLiteral("QML attempted %1 non-qrc network request(s) (first: %2)")
+                            .arg(networkFactory_->blockedCount())
+                            .arg(first);
     }
     if (ok && !options_.screenshot.isEmpty() && window_ != nullptr) {
         const QImage image = window_->grabWindow();

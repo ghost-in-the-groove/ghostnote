@@ -72,7 +72,8 @@ enum class PasteMode : std::uint8_t {
 /// over keeps its own, and the copied ones are not pasted. Throws std::out_of_range when the
 /// clip is empty, `at` is past the end, or the song lacks a target track;
 /// std::invalid_argument when drums would go to a pitched track or back, or no
-/// string of the target can play a note.
+/// string of the target can play a note, and std::length_error when the song
+/// has no room for the measures it would add (hasRoomForMeasures()).
 [[nodiscard]] std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip,
                                                  std::size_t at, std::size_t track = 0,
                                                  PasteMode mode = PasteMode::Replace);

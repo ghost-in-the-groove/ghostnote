@@ -61,4 +61,13 @@ The second answer lived in io, as `detail::validateImportedSong()` in
 - The walk costs what it cost in io: one pass over the song, a measure shared
   by several places checked once while it is among the recent ones, nothing
   allocated unless something is wrong.
-- Not done here: the CLI's `validate` and the app do not yet ask before saving.
+- The most a song holds (tracks, staves, measures, beats, notes) is stated in
+  `well_formed.hpp` and is part of being well formed; the readers' budgets
+  take their numbers from it.
+- `io::saveNative()` asks before it writes, so a song that would not open
+  again is refused and the file on disk is left as it was.
+- The limits a person can reach by editing, tracks and measures (also over
+  all the staves), are refused at the edit: `insertTrack()`,
+  `insertMeasures()` and `makePaste()` throw, so that work is never done on a
+  song that cannot be saved. Notes and beats per measure are left to the check
+  at save.

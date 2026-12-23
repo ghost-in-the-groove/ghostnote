@@ -15,6 +15,7 @@ TEST_CASE("key names: in the platform's own words") {
     CHECK(names.native(QStringLiteral("Ctrl+O")) == QStringLiteral("Ctrl+O"));
     CHECK(names.native(QStringLiteral("Ctrl+Shift+Down")) == QStringLiteral("Ctrl+Shift+Down"));
     CHECK(names.native(QStringLiteral("Ctrl+Ins")) == QStringLiteral("Ctrl+Ins"));
+    CHECK(names.native(QStringLiteral("Ctrl+Return")) == QStringLiteral("Ctrl+Enter"));
 #endif
     CHECK(names.native(QStringLiteral("F2")) == QStringLiteral("F2"));
     CHECK(names.native(QString()).isEmpty());

@@ -96,6 +96,8 @@ void EqEditor::setEditor(EffectEditor* editor) {
         connections_.push_back(connect(editor_, &EffectEditor::openChanged, this, &EqEditor::sync));
         connections_.push_back(
             connect(editor_, &EffectEditor::openValuesChanged, this, &EqEditor::sync));
+        connections_.push_back(
+            connect(editor_, &EffectEditor::historyStepping, this, &EqEditor::onHistoryStepping));
     }
     emit editorChanged();
     sync();
@@ -430,6 +432,18 @@ void EqEditor::commit() {
     }
 }
 
+// What has not rested is kept first, so that it is what an undo takes back.
+void EqEditor::onHistoryStepping() {
+    if (!gesture_) {
+        return;
+    }
+    if (gesture_->settling) {
+        commit();
+    } else {
+        cancel(static_cast<int>(gesture_->band));
+    }
+}
+
 void EqEditor::release(int band) {
     if (soloed_ >= 0) {
         solo(-1);
@@ -668,7 +682,7 @@ QString EqEditor::describe(std::size_t band, const core::EqBand& value) const {
         out += QStringLiteral(", ") + text(EqP::kGain, value.gain);
     }
     if (value.shape != core::EqShape::LowShelf && value.shape != core::EqShape::HighShelf) {
-        out += QStringLiteral(", ") + tr("Q %1").arg(text(EqP::kQ, value.q));
+        out += QStringLiteral(", ") + text(EqP::kQ, value.q); // written as "Q 0.71"
     }
     if (value.bypassed) {
         out += QStringLiteral(", ") + tr("off");

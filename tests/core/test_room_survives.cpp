@@ -7,6 +7,7 @@
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tempo_edit.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
 
@@ -421,7 +422,7 @@ TEST_CASE("Room survives the edits of measures, tracks and headers", "[core][roo
     headers.push_back(changeTimeSignature(song, 2, TimeSignature(3, 4)));
     headers.push_back(changeKeySignature(song, 1, KeySignature(-3, KeyMode::Minor)));
     headers.push_back(changeTripletFeel(song, 1, TripletFeel::Eighth));
-    headers.push_back(changeTempo(song, 3, 92.0));
+    headers.push_back(planAddTempoPoint(song, {.at = {.measure = 3}, .bpm = 92.0}).command);
     headers.push_back(changeSection(song, 0, "Verse"));
     headers.push_back(changeBarline(song, 4, true));
     headers.push_back(changeBreaks(song, LayoutScope::song(), breaks));

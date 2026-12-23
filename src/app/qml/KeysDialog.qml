@@ -24,8 +24,9 @@ AppDialog {
     /// The other command that has the keys pressed, else empty: they move
     /// only once the player says so.
     readonly property string clash: {
-        KeyMap.labels;
-        if (caught.length === 0 || refusal.length > 0)
+        // Its keys are read as a condition: the compiler drops a line that
+        // only names them, and what follows is then never read again.
+        if (!KeyMap.labels || caught.length === 0 || refusal.length > 0)
             return "";
         const owner = KeyMap.owner(caught);
         return owner === catching ? "" : owner;
@@ -77,6 +78,9 @@ AppDialog {
 
     /// Stops listening, giving nothing.
     function stopCatching() {
+        // The button that moves them goes with this.
+        if (giveButton.activeFocus)
+            catcher.forceActiveFocus();
         caught = "";
         catching = "";
     }
@@ -136,10 +140,7 @@ AppDialog {
                 id: restoreAll
                 objectName: "keysRestoreAll"
                 text: qsTr("Restore all")
-                enabled: {
-                    KeyMap.labels;
-                    return KeyMap.anyChosen();
-                }
+                enabled: KeyMap.labels ? KeyMap.anyChosen() : false
                 onClicked: {
                     root.stopCatching();
                     KeyMap.restoreAll();
@@ -210,14 +211,8 @@ AppDialog {
 
                 readonly property string command: modelData.command
                 readonly property bool listening: root.catching === command
-                readonly property var keys: {
-                    KeyMap.labels;
-                    return KeyMap.keys(command);
-                }
-                readonly property bool chosen: {
-                    KeyMap.labels;
-                    return !KeyMap.isDefault(command);
-                }
+                readonly property var keys: KeyMap.labels ? KeyMap.keys(command) : []
+                readonly property bool chosen: KeyMap.labels ? !KeyMap.isDefault(command) : false
 
                 width: ListView.view.width - 12
                 height: Theme.control + 6
@@ -230,7 +225,7 @@ AppDialog {
                     anchors.rightMargin: 4
                     spacing: 6
 
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: row.modelData.name
                         elide: Text.ElideRight
@@ -315,11 +310,14 @@ AppDialog {
                 color: root.refusal.length > 0 ? Theme.dangerInk : Theme.ink
             }
             TextButton {
+                id: giveButton
+
                 objectName: "keysGive"
                 visible: root.clash.length > 0
                 kind: "main"
                 text: qsTr("Reassign")
                 onClicked: root.give()
+                Keys.onEscapePressed: root.stopCatching()
             }
         }
 
@@ -338,6 +336,20 @@ AppDialog {
                 if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) {
                     root.stopCatching();
                     return;
+                }
+                // With the keys another command has named, Tab goes to the
+                // button that moves them and Enter presses it: neither is
+                // taken as the keys wanted.
+                if (root.clash.length > 0) {
+                    if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) {
+                        giveButton.forceActiveFocus(Qt.TabFocusReason);
+                        return;
+                    }
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                            && (event.modifiers & ~Qt.KeypadModifier) === 0) {
+                        root.give();
+                        return;
+                    }
                 }
                 const key = KeyMap.portable(event.key, event.modifiers);
                 if (key.length === 0)

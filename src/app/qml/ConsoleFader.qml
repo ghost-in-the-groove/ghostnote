@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
-import QtQuick.Templates as T
 
 Item {
     id: root
@@ -11,25 +10,25 @@ Item {
     readonly property int channel: strip.channel
     readonly property bool bus: channel === -1 || channel === -2
     readonly property var audio: desk.meters ? desk.meters.transport : null
-    // The audio engine squares fader positions, with unity at 80% on
-    // tracks and at 100% on master. Utility gain is already in dB.
-    readonly property real unity: channel === -3 ? 1 : 0.8
-    readonly property real level: bus ? (strip.gain + 48) / 72 : channel === -3
-                                  ? audio?.masterVolume ?? 1 : strip.mix.volume ?? unity
-    readonly property real db: bus ? slider.value * 72 - 48 : slider.value > 0 ? 40 * Math.log10(slider.value / unity) : -Infinity
+    readonly property ChannelMix hand: strip.hand
+    /// Where the fader reads 0 dB.
+    readonly property real unity: hand.position(channel, 0)
+    readonly property real level: bus ? hand.position(channel, strip.gain) : channel === -3
+                                  ? audio?.masterVolume ?? unity : strip.mix.volume ?? unity
+    readonly property real db: hand.decibels(channel, slider.value)
     readonly property bool horizontal: strip.tiny || height < 55
     readonly property int inset: strip.tiny && channel >= 0 ? 37 : 0
 
     function commit(v: real) {
         if (bus)
-            desk.backend.setReturnGain(channel, v * 72 - 48);
+            hand.commit("gain", hand.decibels(channel, v));
         else if (channel === -3 && audio)
             audio.masterVolume = v;
         else
             strip.change("volume", v);
     }
 
-    T.Slider {
+    GestureSlider {
         id: slider
         objectName: "consoleVolume" + root.channel
         x: root.horizontal ? root.inset : 0
@@ -44,27 +43,33 @@ Item {
         stepSize: 0.01
         focusPolicy: Qt.StrongFocus
         Accessible.name: root.desk.nameOf(root.channel) + " · " + (root.bus ? qsTr("Utility gain") : qsTr("Volume"))
-        Binding on value {
-            when: !slider.pressed
-            value: root.level
-            restoreMode: Binding.RestoreNone
-        }
-        property real pending: -1
-        onMoved: {
-            if (!pressed || root.channel === -3) {
-                root.commit(value);
-            } else {
-                pending = value;
-                if (root.channel >= 0) {
-                    root.desk.editor.document.previewTrackMix(root.channel, value, root.strip.mix.pan);
-                    root.desk.writeControl(root.channel, "volume", value, false);
-                }
+        stored: root.level
+        document: root.hand.document
+        // The master's volume is the device's, outside undo.
+        keptLive: root.channel === -3
+        resettable: true
+        onHeard: at => {
+            if (root.channel >= 0) {
+                root.hand.preview("volume", at);
+                root.desk.writeControl(root.channel, "volume", at, false);
             }
         }
-        onPressedChanged: {
-            if (!pressed && pending >= 0) {
-                root.commit(pending);
-                pending = -1;
+        onKept: at => root.commit(at)
+        onDropped: {
+            root.hand.cancel();
+            root.desk.dropControl();
+        }
+        onReset: {
+            if (root.bus)
+                root.hand.commit("gain", 0);
+            else
+                root.commit(root.unity);
+        }
+        Connections {
+            target: root.hand
+            function onRebound() {
+                slider.drop();
+                input.visible = false;
             }
         }
         background: Item {
@@ -93,8 +98,7 @@ Item {
                     : root.channel === -3 ? [0, -6, -12, -24, -48] : [3, 0, -6, -12, -24, -48]
                 PlainLabel {
                     required property int modelData
-                    readonly property real level: root.bus ? (modelData + 48) / 72
-                        : root.unity * Math.pow(10, modelData / 40)
+                    readonly property real level: root.hand.position(root.channel, modelData)
                     x: slider.rail + 8
                     width: slider.width - x
                     height: 12
@@ -195,13 +199,18 @@ Item {
         text: (isFinite(root.db) ? root.db.toFixed(root.horizontal ? 0 : 1) : "−∞") + " dB"
         hint: slider.Accessible.name + " (dB)"
         onClicked: {
+            input.ringed = number.visualFocus;
             input.text = isFinite(root.db) ? root.db.toFixed(2) : "-96";
             input.visible = true;
-            input.forceActiveFocus();
-            input.selectAll();
+            input.selectWhole();
         }
         Field {
             id: input
+
+            /// Whether its button showed that it had the keyboard.
+            property bool ringed: false
+
+            objectName: "consoleDecibels" + root.channel
             anchors.fill: parent
             visible: false
             leftPadding: 1
@@ -209,14 +218,25 @@ Item {
             horizontalAlignment: TextInput.AlignHCenter
             font.pixelSize: Theme.fontCaption
             Accessible.name: number.hint
-            Keys.onEscapePressed: visible = false
+            // The keyboard goes back to the fader, not stays in the field hidden.
+            function close() {
+                const typing = activeFocus;
+                visible = false;
+                if (typing)
+                    slider.forceActiveFocus(ringed ? Qt.TabFocusReason : Qt.OtherFocusReason);
+            }
+            Keys.onEscapePressed: close()
             onEditingFinished: {
                 if (!visible)
                     return;
                 const d = Number(text.replace(",", "."));
-                visible = false;
-                if (text.trim().length && isFinite(d))
-                    root.commit(root.bus ? (d + 48) / 72 : d <= -96 ? 0 : Math.min(1, root.unity * Math.pow(10, d / 40)));
+                close();
+                if (!text.trim().length || !isFinite(d))
+                    return;
+                if (root.bus)
+                    root.hand.commit("gain", d);
+                else
+                    root.commit(root.hand.position(root.channel, d));
             }
         }
     }

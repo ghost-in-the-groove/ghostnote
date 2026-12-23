@@ -58,7 +58,7 @@ thin, thick) closes its measure, and back-to-back repeats share their thick
 line. The dots sit in the two spaces around the middle of the staff, or either
 side of the middle space of a staff with an odd number of spaces (six-string
 tablature). A repeat played more than twice shows its count ("x3") above its
-end. Alternate endings are brackets above the first staff of the system, all
+end, over the bracket of an ending whose numbers leave it no room. Alternate endings are brackets above the first staff of the system, all
 at one height, from the barline before them: a run of measures with the same
 endings is one bracket with the numbers ("1., 2.") after its start hook, an
 end hook where an end repeat closes it, and no start hook or numbers where it

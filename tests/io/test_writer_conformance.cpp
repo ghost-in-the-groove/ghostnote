@@ -6,10 +6,12 @@
 // writer must either bring it back or name it in its warnings: a feature it
 // loses without a word fails here, and so does a loss listed in kKnownLosses
 // that is no longer one. A part of the model that no feature exercises fails
-// too (the keys of the rich song of the native tests, "Every part of the model
-// survives", must each come from some feature), and so does a new value of an
-// enumeration that a feature iterates; a new part or value joins by adding its
-// feature, and each writer decides then.
+// too: every member of the model is bound below, so that one added does not
+// compile until it is named there and then fails until a feature writes it (as
+// must the keys of the rich song of the native tests, "Every part of the model
+// survives"). A new value of an enumeration that a feature iterates is covered
+// by itself. Each writer decides when a part or value joins.
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure_layout.hpp>
@@ -37,8 +39,31 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
+
+// Every member of the model's classes, in order (ADR-0397).
+struct ghostnote::core::Members {
+    static auto of(const Song& song) {
+        const auto& [info, startTempo, headers, tracks, layouts, settings, loops, recording,
+                     busEffects] = song;
+        return std::make_tuple(info, startTempo, headers, tracks, layouts, settings, loops,
+                               recording, busEffects);
+    }
+
+    static auto of(const Track& track) {
+        const auto& [name, shortName, icon, colour, instrument, staves, mix, mixChanges, layouts,
+                     effects, sends, rigs, rigChanges] = track;
+        return std::make_tuple(name, shortName, icon, colour, instrument, staves, mix, mixChanges,
+                               layouts, effects, sends, rigs, rigChanges);
+    }
+
+    static auto of(const Staff& staff) {
+        const auto& [clef, tuning, capo, measures] = staff;
+        return std::make_tuple(clef, tuning, capo, measures);
+    }
+};
 
 namespace core = ghostnote::core;
 using core::Beat;
@@ -508,6 +533,40 @@ const std::vector<Feature>& kFeatures() {
                 return !track.effects().empty() && !track.effects()[0].changes.empty();
             }));
         push(trackFeature(
+            "track rig", {"rig dropped"},
+            [](Song& song) {
+                core::Rig rig = core::builtinRigs().front().rig;
+                rig.id = 1;
+                song.setRigs(0, {rig});
+            },
+            [](const Track& track) { return !track.rigs().empty(); }));
+        push(trackFeature(
+            "rig change", {"rig dropped"},
+            [](Song& song) {
+                core::Rig first = core::builtinRigs()[0].rig;
+                core::Rig second = core::builtinRigs()[1].rig;
+                first.id = 1;
+                second.id = 2;
+                song.setRigs(0, {first, second});
+                song.setRigChanges(0, {core::RigChange{.measure = 1, .rig = 2}});
+            },
+            [](const Track& track) { return !track.rigChanges().empty(); }));
+        push(trackFeature(
+            "track short name", {"short name"},
+            [](Song& song) { song.track(0).setShortName("Gtr"); },
+            [](const Track& track) { return track.shortName() == "Gtr"; }));
+        push(trackFeature(
+            "track icon", {"icon"}, [](Song& song) { song.track(0).setIcon("guitar-acoustic"); },
+            [](const Track& track) { return track.icon() == "guitar-acoustic"; }));
+        push(trackFeature(
+            "track colour", {"colour"},
+            [](Song& song) { song.track(0).setColour(*core::Colour::parse("#123456")); },
+            [](const Track& track) { return track.colour().hex() == "#123456"; }));
+        push(songFeature(
+            "attached recording", {"recording"},
+            [](Song& song) { song.setRecording(core::RecordingAttachment{.path = "take.wav"}); },
+            [](const Song& song) { return song.recording().has_value(); }));
+        push(trackFeature(
             "reverb send", {"reverb send"},
             [](Song& song) { song.track(0).setSends(TrackSends{.reverb = 0.5}); },
             [](const Track& track) { return track.sends().reverb > 0.0; }));
@@ -527,6 +586,44 @@ const std::vector<Feature>& kFeatures() {
         }
 
         // Instruments and staves.
+        push(songFeature(
+            "Guitar Pro sounds", {"guitar pro sounds"},
+            [](Song& song) {
+                const core::Track preset = presetTrack("electric-guitar");
+                core::Instrument instrument = preset.instrument();
+                instrument.gpSounds = core::SharedOptional<core::GpSounds>(
+                    core::GpSounds{{.program = 27, .patch = "Patch", .name = "Sound"}});
+                addTrackWithNote(song,
+                                 core::Track("Sounds", std::move(instrument), {preset.staff(0)}));
+            },
+            [](const Song& song) {
+                return song.trackCount() > 1 && song.track(1).instrument().gpSounds.hasValue();
+            }));
+        push(songFeature(
+            "drum note source", {"sources"},
+            [](Song& song) {
+                addDrumsWithKit(song, [](core::DrumKit& kit) {
+                    kit.sources = {
+                        {.piece = "Snare", .technique = "Hit", .midi = 38, .line = 3, .id = 38}};
+                });
+                song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0].drumSource = 1;
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() && beat->notes[0].drumSource == 1;
+            }));
+        push(songFeature(
+            "sticking", {"sticking"},
+            [](Song& song) {
+                addTrackWithNote(song, presetTrack("drum-kit"));
+                song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0].effects.sticking =
+                    core::Sticking::Right;
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() &&
+                       beat->notes[0].effects.sticking == core::Sticking::Right;
+            }));
         push(songFeature(
             "drum track", {"drum", "percussion"},
             [](Song& song) { addTrackWithNote(song, presetTrack("drum-kit")); },
@@ -791,6 +888,54 @@ const std::vector<Feature>& kFeatures() {
                            [](auto& e) -> auto& { return e.breath; });
         beatValues<Wah>(list, "wah pedal", {"wah"}, Wah::None,
                         [](auto& e) -> auto& { return e.wah; });
+        beatValues<core::Fade>(list, "fade", {"fade"}, core::Fade::None,
+                               [](auto& e) -> auto& { return e.fade; });
+        beatValues<core::Stress>(list, "stress", {"sforzando", "fortepiano"}, core::Stress::None,
+                                 [](auto& e) -> auto& { return e.stress; });
+        beatValues<core::PickScrape>(list, "pick scrape", {"pick scrape"}, core::PickScrape::None,
+                                     [](auto& e) -> auto& { return e.pickScrape; });
+        for (const auto mark : {core::Pizzicato::Pizzicato, core::Pizzicato::Arco}) {
+            // Only bowed strings go from one to the other.
+            push(songFeature(
+                std::format("pizzicato {}", nameOf(mark)), {"pizzicato"},
+                [mark](Song& song) {
+                    addTrackWithNote(song, presetTrack("violin"));
+                    song.track(1).staff(0).measure(0).voices[0].beats[0].effects.pizzicato = mark;
+                },
+                [mark](const Song& song) {
+                    const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                    return beat != nullptr && beat->effects.pizzicato == mark;
+                }));
+        }
+        beatValues<Vibrato>(list, "bar vibrato", {"whammy"}, Vibrato::None,
+                            [](auto& e) -> auto& { return e.barVibrato; });
+        push(beatFeature(
+            "golpe", {"golpe"}, [](Beat& beat) { beat.effects.golpe = true; },
+            [](const Beat& beat) { return beat.effects.golpe; }));
+        push(beatFeature(
+            "buzz roll", {"buzz roll"}, [](Beat& beat) { beat.effects.buzzRoll = true; },
+            [](const Beat& beat) { return beat.effects.buzzRoll; }));
+        for (const core::StrumStyle style : enumValues<core::StrumStyle>()) {
+            if (style != core::StrumStyle::Brush) {
+                push(beatFeature(
+                    std::format("strum style {}", nameOf(style)), {"strum"},
+                    [style](Beat& beat) {
+                        beat.effects.strum = Strum::Down;
+                        beat.effects.strumStyle = style;
+                    },
+                    [style](const Beat& beat) {
+                        return beat.effects.strum != Strum::None &&
+                               beat.effects.strumStyle == style;
+                    }));
+            }
+        }
+        push(beatFeature(
+            "strum timing", {"strum"},
+            [](Beat& beat) {
+                beat.effects.strum = Strum::Down;
+                beat.effects.strumTiming = core::StrumTiming{.ticks = 120, .before = 0};
+            },
+            [](const Beat& beat) { return beat.effects.strumTiming != core::StrumTiming{}; }));
 
         // What a note carries.
         push(songFeature(
@@ -948,10 +1093,12 @@ RoundTrip viaMidi(const Song& song, bool stringChannels) {
     auto back = ghostnote::io::importMidi(bytesOf(exported.data), options);
     if (!back) {
         return {.back = std::nullopt,
-                .warnings = std::move(exported.warnings),
+                .warnings = ghostnote::core::toStrings(exported.warnings),
                 .failure = back.error().message};
     }
-    return {.back = std::move(back->song), .warnings = std::move(exported.warnings), .failure = {}};
+    return {.back = std::move(back->song),
+            .warnings = ghostnote::core::toStrings(exported.warnings),
+            .failure = {}};
 }
 
 RoundTrip viaMusicXml(const Song& song) {
@@ -959,10 +1106,12 @@ RoundTrip viaMusicXml(const Song& song) {
     auto back = ghostnote::io::importMusicXmlBytes(bytesOf(exported.data));
     if (!back) {
         return {.back = std::nullopt,
-                .warnings = std::move(exported.warnings),
+                .warnings = ghostnote::core::toStrings(exported.warnings),
                 .failure = back.error().message};
     }
-    return {.back = std::move(back->song), .warnings = std::move(exported.warnings), .failure = {}};
+    return {.back = std::move(back->song),
+            .warnings = ghostnote::core::toStrings(exported.warnings),
+            .failure = {}};
 }
 
 RoundTrip viaMidiChannels(const Song& song) {
@@ -1002,12 +1151,17 @@ struct KnownLosses {
 // feels, clefs and tunings, grace notes (they sound, but as notes of their own)
 // and the loops are notation MIDI holds no place for; the gradual changes of
 // tempo and volume come back as steps.
+//
+// The Guitar Pro sounds say where an instrument's sound came from, to match it
+// with a local library (ADR-0472): no other format is expected to mention them.
 const std::vector<KnownLosses>& kKnownLosses() {
     static const std::vector<KnownLosses> losses = {
         {"midi",
          {"drum kit mixer",
           "drum brushes",
           "drum kit sources",
+          "drum note source",
+          "Guitar Pro sounds",
           "drum stroke of its own",
           "gradual tempo change",
           "double bar",
@@ -1058,6 +1212,8 @@ const std::vector<KnownLosses>& kKnownLosses() {
          {"drum kit mixer",
           "drum brushes",
           "drum kit sources",
+          "drum note source",
+          "Guitar Pro sounds",
           "drum stroke of its own",
           "gradual tempo change",
           "double bar",
@@ -1076,10 +1232,6 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "sign to-coda",
           "sign to-double-coda",
           "named loop",
-          "volume change",
-          "pan change",
-          "program change",
-          "reverb-send change",
           "gradual volume change",
           "staff clef",
           "clef change",
@@ -1091,6 +1243,8 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "grace note",
           "grace note on the beat",
           "whammy bar",
+          "bar vibrato slight",
+          "bar vibrato wide",
           "hairpin crescendo",
           "hairpin diminuendo",
           "fermata short",
@@ -1120,6 +1274,7 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "plucking finger",
           "played start offset",
           "played length"}},
+        {"musicxml", {"Guitar Pro sounds"}},
     };
     return losses;
 }
@@ -1227,6 +1382,176 @@ TEST_CASE("Conformance: every writer keeps each feature or names it in its warni
         CHECK(unexpected.empty());
         INFO(writer.name << " no longer loses (remove from kKnownLosses):\n  " << joined(stale));
         CHECK(stale.empty());
+    }
+}
+
+namespace {
+
+// Which members of a kind, by their place in its list, some song holds with a
+// value other than the one they start with.
+struct Seen {
+    std::vector<bool> members;
+
+    template <typename... T>
+    void note(const std::tuple<T...>& value, const std::tuple<T...>& start) {
+        members.resize(sizeof...(T));
+        [&]<std::size_t... I>(std::index_sequence<I...>) {
+            ((members[I] = members[I] || !(std::get<I>(value) == std::get<I>(start))), ...);
+        }(std::index_sequence_for<T...>{});
+    }
+
+    [[nodiscard]] std::string missing() const {
+        std::string text;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            if (!members[i]) {
+                text += std::format(" {}", i + 1);
+            }
+        }
+        return text;
+    }
+};
+
+auto partsOf(const core::SongInfo& info) {
+    const auto& [title, subtitle, artist, album, words, music, copyright, transcriber, notes] =
+        info;
+    return std::make_tuple(title, subtitle, artist, album, words, music, copyright, transcriber,
+                           notes);
+}
+
+auto partsOf(const core::MeasureHeader& header) {
+    const auto& [time, key, tempos, repeatStart, repeatTimes, endings, doubleBar, feel, segno,
+                 segnoSegno, coda, doubleCoda, fine, toCoda, toDoubleCoda, jump, jumpThen,
+                 section] = header;
+    return std::make_tuple(time, key, tempos, repeatStart, repeatTimes, endings, doubleBar, feel,
+                           segno, segnoSegno, coda, doubleCoda, fine, toCoda, toDoubleCoda, jump,
+                           jumpThen, section);
+}
+
+auto partsOf(const core::Instrument& instrument) {
+    const auto& [name, kind, program, offset, kit, gpSounds] = instrument;
+    return std::make_tuple(name, kind, program, offset, kit, gpSounds);
+}
+
+auto partsOf(const core::DrumKit& kit) {
+    const auto& [sources, levels, brushes] = kit;
+    return std::make_tuple(sources, levels, brushes);
+}
+
+auto partsOf(const core::Measure& measure) {
+    const auto& [voices, tuning, clef, repeat] = measure;
+    return std::make_tuple(voices, tuning, clef, repeat);
+}
+
+auto partsOf(const Beat& beat) {
+    const auto& [duration, room, notes, effects, graces, chord, text, lyrics] = beat;
+    return std::make_tuple(duration, room, notes, effects, graces, chord, text, lyrics);
+}
+
+auto partsOf(const core::Grace& grace) {
+    const auto& [duration, notes, onBeat] = grace;
+    return std::make_tuple(duration, notes, onBeat);
+}
+
+auto partsOf(const Note& note) {
+    const auto& [pitch, position, articulation, source, effects] = note;
+    return std::make_tuple(pitch, position, articulation, source, effects);
+}
+
+auto partsOf(const core::BeatEffects& effects) {
+    const auto& [whammyBar, pickStroke, strum, tremolo, bass, hairpin, fermata, slur, ottava, pedal,
+                 breath, wah, strumTiming, strumStyle, fade, stress, pickScrape, pizzicato,
+                 barVibrato, golpe, buzzRoll] = effects;
+    return std::make_tuple(whammyBar, pickStroke, strum, tremolo, bass, hairpin, fermata, slur,
+                           ottava, pedal, breath, wah, strumTiming, strumStyle, fade, stress,
+                           pickScrape, pizzicato, barVibrato, golpe, buzzRoll);
+}
+
+auto partsOf(const core::NoteEffects& effects) {
+    const auto& [bend, harmonic, timing, trill, velocity, tied, legato, slideIn, slideOut, vibrato,
+                 palmMute, deadNote, ghost, letRing, staccato, staccatissimo, tenuto, accent,
+                 dynamic, ornament, fingering, pluck, sticking] = effects;
+    return std::make_tuple(bend, harmonic, timing, trill, velocity, bool{tied}, bool{legato},
+                           slideIn, slideOut, vibrato, bool{palmMute}, bool{deadNote}, bool{ghost},
+                           bool{letRing}, bool{staccato}, bool{staccatissimo}, bool{tenuto}, accent,
+                           dynamic, ornament, fingering, pluck, sticking);
+}
+
+// The members some feature's song gives a value of its own, kind by kind.
+struct Coverage {
+    Seen song, track, staff, info, header, instrument, kit, measure, beat, grace, note, beatEffects,
+        noteEffects;
+
+    void add(const Note& value) {
+        note.note(partsOf(value), partsOf(Note{}));
+        noteEffects.note(partsOf(value.effects), partsOf(core::NoteEffects{}));
+    }
+
+    void add(const Beat& value) {
+        beat.note(partsOf(value), partsOf(Beat{}));
+        beatEffects.note(partsOf(value.effects), partsOf(core::BeatEffects{}));
+        std::ranges::for_each(value.notes, [this](const Note& found) { add(found); });
+        for (const core::Grace& found : value.graces) {
+            grace.note(partsOf(found), partsOf(core::Grace{}));
+        }
+    }
+
+    // `value` against `start`, the song a feature starts from.
+    void add(const Song& value, const Song& start) {
+        using core::Members;
+        song.note(Members::of(value), Members::of(start));
+        info.note(partsOf(value.info()), partsOf(core::SongInfo{}));
+        for (std::size_t m = 0; m < value.measureCount(); ++m) {
+            header.note(partsOf(value.measureHeader(m)), partsOf(core::MeasureHeader{}));
+        }
+        for (std::size_t t = 0; t < value.trackCount(); ++t) {
+            const core::Track& found = value.track(t);
+            track.note(Members::of(found), Members::of(start.track(0)));
+            instrument.note(partsOf(found.instrument()), partsOf(core::Instrument{}));
+            if (found.instrument().kit) {
+                kit.note(partsOf(*found.instrument().kit), partsOf(core::DrumKit{}));
+            }
+            for (std::size_t s = 0; s < found.staffCount(); ++s) {
+                const core::Staff& lines = found.staff(s);
+                staff.note(Members::of(lines), Members::of(start.track(0).staff(0)));
+                for (std::size_t m = 0; m < lines.measureCount(); ++m) {
+                    measure.note(partsOf(lines.measure(m)), partsOf(core::Measure{}));
+                    for (const core::Voice& voice : lines.measure(m).voices) {
+                        std::ranges::for_each(voice.beats, [this](const Beat& b) { add(b); });
+                    }
+                }
+            }
+        }
+    }
+};
+
+} // namespace
+
+TEST_CASE("Conformance: every member of the model belongs to a feature", "[io][conformance]") {
+    const Song base = baseSong();
+    Coverage coverage;
+    coverage.add(base, base);
+    for (const Feature& feature : kFeatures()) {
+        Song song = baseSong();
+        feature.add(song);
+        coverage.add(song, base);
+    }
+    const std::pair<const char*, const Seen*> kinds[] = {{"Song", &coverage.song},
+                                                         {"Track", &coverage.track},
+                                                         {"Staff", &coverage.staff},
+                                                         {"SongInfo", &coverage.info},
+                                                         {"MeasureHeader", &coverage.header},
+                                                         {"Instrument", &coverage.instrument},
+                                                         {"DrumKit", &coverage.kit},
+                                                         {"Measure", &coverage.measure},
+                                                         {"Beat", &coverage.beat},
+                                                         {"Grace", &coverage.grace},
+                                                         {"Note", &coverage.note},
+                                                         {"BeatEffects", &coverage.beatEffects},
+                                                         {"NoteEffects", &coverage.noteEffects}};
+    for (const auto& [kind, seen] : kinds) {
+        INFO(kind << " members no feature writes (counted from 1, as bound above):"
+                  << seen->missing());
+        CHECK(seen->missing().empty());
     }
 }
 

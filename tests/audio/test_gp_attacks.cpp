@@ -29,7 +29,7 @@ TEST_CASE("GP attacks: alternate the pick and honour explicit strokes, bass and 
     REQUIRE(bank);
     auto sound = (*bank)->sound({.kind = ghostnote::core::InstrumentKind::Fretted}, 48000);
     auto strike = [&](Attack a, Touch t = Touch::Normal) {
-        sound->noteOnAttack(60, 100, t, 1, a);
+        sound->noteOn({60, 100, t, 1, a});
         std::array<float, 256> out{};
         sound->render(out);
         sound->noteOff(60);
@@ -68,7 +68,7 @@ TEST_CASE(
     std::vector<Attack> heard;
     for (const auto& e : sequence.trackEvents(0)) {
         if (e.kind == EventKind::NoteOn) {
-            heard.push_back(e.attack.type());
+            heard.push_back(e.note.attack.type());
         }
     }
     CHECK(heard == std::vector<Attack>{Attack::Up, Attack::Down, Attack::Up, Attack::Down,

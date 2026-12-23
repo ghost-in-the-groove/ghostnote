@@ -166,13 +166,6 @@ static_assert(namesEnd(Finger::Little));
 /// The plucking finger of a letter, as pluckText() writes it ("e" and "x" for
 /// the little finger too); nullopt for anything else.
 [[nodiscard]] std::optional<Finger> pluckOfText(std::string_view text) noexcept;
-/// The finger after `finger` when the fingers are stepped through, as pressing
-/// one button again and again does (ADR-0093): in the order fingeringText()
-/// numbers them, so from the thumb, or on a fretted instrument from the index
-/// with the thumb last; then none, then the first again.
-[[nodiscard]] Finger nextFingering(Finger finger, bool fretted) noexcept;
-/// The plucking finger after `finger`: p, i, m, a, c, then none, then p again.
-[[nodiscard]] Finger nextPluck(Finger finger) noexcept;
 
 /// The hand a drum stroke is written for (ADR-0478), "R" or "L" under the note.
 enum class Sticking : std::uint8_t { None, Right, Left };

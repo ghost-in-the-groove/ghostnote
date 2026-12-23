@@ -996,6 +996,19 @@ inline constexpr std::size_t kMaxEffects = 16;
 /// above its highest, or the smallest free one when that is kMaxEffectId.
 [[nodiscard]] EffectId nextEffectId(std::span<const Effect> chain) noexcept;
 
+/// The identifier of the utility that holds the level of a return's fader. A
+/// return has no gain of its own in the song: the mixing console keeps one in
+/// a utility it adds to the bus's chain, and this mark, which goes with the
+/// effect when the chain is reordered, through undo and in the file, tells it
+/// from a utility the player added. It is the highest identifier, which no
+/// effect added otherwise takes (nextEffectId()).
+inline constexpr EffectId kReturnFaderId = kMaxEffectId;
+
+/// Whether `effect`, one of a return's chain, is that fader's utility.
+[[nodiscard]] inline bool isReturnFader(const Effect& effect) noexcept {
+    return effect.id == kReturnFaderId && effect.kind == EffectKind::Utility;
+}
+
 /// The place in `chain` of the effect whose identifier is `id`; none for 0
 /// or an identifier it does not hold.
 [[nodiscard]] std::optional<std::size_t> effectIndexOf(std::span<const Effect> chain,

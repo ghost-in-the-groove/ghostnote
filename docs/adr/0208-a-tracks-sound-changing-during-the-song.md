@@ -36,7 +36,8 @@ undone as one step, saved, sequenced as points in seconds and played.
   on its program's sound; a release, glide or legato goes to the sound that
   struck its key, and every sound renders, so the notes of the sound before
   ring on through the change. A seek or a loop selects the program in force
-  where it lands. The set is stereo when all its sounds are (ADR-0207).
+  where it lands. The set is stereo when any of its sounds is, and
+  a mono one is then heard in the middle of the two channels (ADR-0207).
 - The player keeps a track's sounds when the programs it plays are the same
   (ADR-0120).
 - The score names the sound a change brings above the track's first staff:

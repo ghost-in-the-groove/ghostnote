@@ -15,6 +15,7 @@ Item {
 
     signal openRequested
     signal newRequested
+    signal templateRequested
     signal recentRequested(url file)
     signal forgetRequested(url file)
     signal clearRequested
@@ -85,6 +86,14 @@ Item {
                     iconPath: Icons.newSong
                     text: qsTr("New song")
                     onClicked: root.newRequested()
+                }
+
+                TextButton {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    iconPath: Icons.newSong
+                    text: qsTr("New from template…")
+                    onClicked: root.templateRequested()
                 }
 
                 Label {

@@ -212,3 +212,24 @@ name = 'error_unknown_duration'
 run = 'rests 4/4 4 3'
 exit = 2
 stderr = ['error: not a duration: 3\n', 'hint: a duration is 1, 2, 4, 8, 16, 32, 64 or breve']
+
+# A song no reader would take is not written.
+[[case]]
+name = 'error_save_beyond_limits'
+run = 'edit --out {out}/beyond-limits.ghost "add-track piano" "append-measures 1" "mix-change 0 0 volume 0.5 at 1/5000000"'
+exit = 1
+stderr = 'the song cannot be saved: track 1 .*offset denominator 5000000 exceeds 4194304'
+
+# "nan" is a number to the parser and passes every range: options refuse it.
+[[case]]
+name = 'error_option_not_finite'
+run = 'pitch C4 --a4 nan'
+exit = 2
+stderr = '--a4: Value nan is not a finite number'
+
+# The same for a step's numbers.
+[[case]]
+name = 'error_step_not_finite'
+run = 'edit "add-track piano" "mix 0 nan 0"'
+exit = 2
+stderr = 'mix: not a number: nan'

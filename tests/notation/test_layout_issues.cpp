@@ -35,6 +35,7 @@ using ghostnote::core::Beat;
 using ghostnote::core::Clef;
 using ghostnote::core::Duration;
 using ghostnote::core::Instrument;
+using ghostnote::core::InstrumentKind;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
@@ -198,8 +199,11 @@ TEST_CASE("Layout issues: neighbours drawn to touch are not an overlap", "[notat
     // A notehead two voices share is drawn twice in one place.
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Notehead, {40.0, 12.0}));
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Notehead, {40.0, 12.0}));
-    // A rest on a notehead is not looked at.
-    list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Rest, {50.0, 12.0}));
+    // The waves of a trill reach into each other, as one line.
+    list.glyphs.push_back(glyph(Glyph::WiggleTrill, Role::Ornament, {60.0, 8.0}));
+    list.glyphs.push_back(glyph(Glyph::WiggleTrill, Role::Ornament, {60.9, 8.0}));
+    // A flag on a notehead is not looked at.
+    list.glyphs.push_back(glyph(Glyph::Flag8thUp, Role::Flag, {50.0, 12.0}));
     list.glyphs.push_back(glyph(Glyph::NoteheadBlack, Role::Notehead, {50.0, 12.0}));
     CHECK(of(list).empty());
 }
@@ -217,7 +221,7 @@ TEST_CASE("Layout issues: an accidental on a notehead is found, its roles from t
     CHECK(mustNotTouch(Role::Accidental, Role::Notehead));
     CHECK(mustNotTouch(Role::Notehead, Role::Accidental));
     CHECK_FALSE(mustNotTouch(Role::Stem, Role::Notehead));
-    CHECK_FALSE(mustNotTouch(Role::Lyric, Role::Chord));
+    CHECK_FALSE(mustNotTouch(Role::Lyric, Role::Tie));
 }
 
 TEST_CASE("Layout issues: fret numbers, syllables and chord names are texts",
@@ -231,15 +235,17 @@ TEST_CASE("Layout issues: fret numbers, syllables and chord names are texts",
     // Two syllables run into each other.
     list.texts.push_back(text("together", Role::Lyric, {40.0, 17.0}));
     list.texts.push_back(text("again", Role::Lyric, {42.0, 17.0}));
-    // A chord name over a syllable is not looked at.
+    // A chord name over a syllable.
     list.texts.push_back(text("Am7", Role::Chord, {70.0, 17.0}));
-    list.texts.push_back(text("love", Role::Lyric, {70.0, 17.0}));
+    list.texts.push_back(text("love", Role::Lyric, {70.5, 17.0}));
     const std::vector<LayoutIssue> found = of(list);
-    REQUIRE(found.size() == 2);
+    REQUIRE(found.size() == 3);
     CHECK(found[0].first == Role::FretNumber);
     CHECK(found[0].second == Role::FretNumber);
     CHECK(found[1].first == Role::Lyric);
     CHECK(found[1].second == Role::Lyric);
+    CHECK(found[2].first == Role::Chord);
+    CHECK(found[2].second == Role::Lyric);
 }
 
 TEST_CASE("Layout issues: a mark's strokes across another mark or a number are found",
@@ -527,6 +533,164 @@ TEST_CASE("Layout issues: a grace note clears the other voice's accidentals",
         Grace{.duration = Duration(NoteValue::Eighth), .notes = {Note{.pitch = *pitch}}});
     const Song song = oneMeasure({{upper}, {whole({"A#4"})}});
     CHECK(overlapsIn(song, StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: voices with stems the same way stand beside one another",
+          "[notation][issues][voices]") {
+    // The first and the third voice: a second, a unison of other noteheads.
+    const Beat half{.duration = Duration(NoteValue::Half), .notes = whole({"B4"}).notes};
+    const Song pair = oneMeasure({{whole({"B4", "D5"})}, {}, {half, half}});
+    CHECK(overlapsIn(pair, StaffView::Standard).empty());
+    // Three voices in a cluster, dotted and altered: every accidental of the
+    // column is in one stack, clear of the notes of them all.
+    Beat dotted = whole({"Ab4", "C5"});
+    dotted.duration = Duration(NoteValue::Half, 1);
+    const Song cluster =
+        oneMeasure({{dotted}, {whole({"G#4", "Bb4"})}, {whole({"A4", "C#5"})}, {whole({"B4"})}});
+    CHECK(countOf(cluster, StaffView::Standard, Role::Accidental) == 7);
+    CHECK(overlapsIn(cluster, StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: fingerings and grace notes of a voice that moved clear the other's notes",
+          "[notation][issues][voices]") {
+    // The lower voice is a second under the upper one, so it moves right.
+    Beat lower = whole({"C5"});
+    lower.notes[0].effects.fingering = ghostnote::core::Finger::Middle;
+    CHECK(overlapsIn(oneMeasure({{whole({"D5"})}, {lower}}), StaffView::Standard).empty());
+    CHECK(overlapsIn(oneMeasure({{whole({"D5"})}, {lower}, {whole({"E5"})}}), StaffView::Standard)
+              .empty());
+    // A third apart, each with its finger, neither chord moves.
+    Beat upper = whole({"D5"});
+    upper.notes[0].effects.fingering = ghostnote::core::Finger::Ring;
+    lower = whole({"B4"});
+    lower.notes[0].effects.fingering = ghostnote::core::Finger::Index;
+    CHECK(countOf(oneMeasure({{upper}, {lower}}), StaffView::Standard, Role::Fingering) == 2);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+    lower = whole({"C5"});
+    const auto pitch = Pitch::parse("D5");
+    REQUIRE(pitch.has_value());
+    lower.graces.push_back(
+        Grace{.duration = Duration(NoteValue::Eighth), .notes = {Note{.pitch = *pitch}}});
+    CHECK(overlapsIn(oneMeasure({{whole({"D5"})}, {lower}}), StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: two alterations on two neighbouring steps are four places",
+          "[notation][issues]") {
+    const Song song = oneMeasure({{whole({"D4", "Db4", "E4", "Eb4"})}});
+    CHECK(overlapsIn(song, StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: the parentheses of a ghost note go outside the note beside it",
+          "[notation][issues]") {
+    for (const std::size_t ghost : {0U, 1U}) {
+        Beat second = whole({"D5", "E5"});
+        second.duration = Duration(NoteValue::Quarter);
+        second.notes[ghost].effects.ghost = true;
+        const Song song = oneMeasure({{second}});
+        CHECK(countOf(song, StaffView::Standard, Role::Parenthesis) == 2);
+        CHECK(overlapsIn(song, StaffView::Standard).empty());
+    }
+    // The dots of another voice go past them.
+    Beat upper = whole({"B4"});
+    upper.notes[0].effects.ghost = true;
+    Beat lower = whole({"G4"});
+    lower.duration = Duration(NoteValue::Half, 1);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: dots and parentheses clear the noteheads another voice flipped",
+          "[notation][issues][voices]") {
+    // The upper voice's second flips its upper note to the right of its stem,
+    // where the dot of the lower voice's note would be.
+    Beat upper = whole({"D5", "E5"});
+    upper.duration = Duration(NoteValue::Quarter);
+    Beat lower = whole({"B4"});
+    lower.duration = Duration(NoteValue::Half, 1);
+    CHECK(countOf(oneMeasure({{upper}, {lower}}), StaffView::Standard, Role::Dot) == 1);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+    lower.notes[0].effects.ghost = true;
+    CHECK(countOf(oneMeasure({{upper}, {lower}}), StaffView::Standard, Role::Parenthesis) == 2);
+    CHECK(overlapsIn(oneMeasure({{upper}, {lower}}), StaffView::Standard).empty());
+}
+
+TEST_CASE("Layout issues: the note a bend goes to clears the other voice's notes",
+          "[notation][issues]") {
+    // G bent to A, or to G sharp, with a voice under it on that A, on the
+    // notehead a second away that flips, or on dots.
+    const auto song = [](int cents, int other, Duration length) {
+        Beat bent{.duration = Duration(NoteValue::Quarter), .notes = {fretted(2, 8)}};
+        bent.notes[0].effects.bend = ghostnote::core::BendCurve::bend(cents);
+        return oneMeasure({{bent}, {Beat{.duration = length, .notes = {fretted(3, other)}}}});
+    };
+    for (const int cents : {100, 200}) {
+        for (const int other : {10, 12, 14, 15}) {
+            for (const Duration length :
+                 {Duration(NoteValue::Quarter), Duration(NoteValue::Half, 1),
+                  Duration(NoteValue::Whole)}) {
+                CAPTURE(cents, other);
+                const Song written = song(cents, other, length);
+                CHECK(countOf(written, StaffView::Standard, Role::Bend) >= 1);
+                CHECK(overlapsIn(written, StaffView::Standard).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("Layout issues: a breath mark comes after the dots and notes of the other voice",
+          "[notation][issues]") {
+    using ghostnote::core::Breath;
+    // Two notes a step apart over a dotted one, which puts its dot past the
+    // notehead that flips; and voices a step apart, one beside the other.
+    const Duration dotted(NoteValue::Quarter, 1);
+    for (const Breath mark : {Breath::Comma, Breath::Caesura}) {
+        CAPTURE(static_cast<int>(mark));
+        const Beat pair{.duration = dotted, .notes = {fretted(2, 5), fretted(1, 1)}};
+        Beat over{.duration = dotted, .notes = {fretted(1, 3)}};
+        over.effects.breath = mark;
+        CHECK(overlapsIn(oneMeasure({{pair}, {over}}), StaffView::Standard).empty());
+        CHECK(overlapsIn(oneMeasure({{over}, {pair}}), StaffView::Standard).empty());
+
+        const Beat apart{.duration = Duration(NoteValue::Quarter),
+                         .notes = {fretted(2, 0), fretted(1, 0)}};
+        Beat between{.duration = Duration(NoteValue::Quarter), .notes = {fretted(2, 3)}};
+        between.effects.breath = mark;
+        CHECK(overlapsIn(oneMeasure({{between}, {apart}}), StaffView::Standard).empty());
+        CHECK(overlapsIn(oneMeasure({{apart}, {between}}), StaffView::Standard).empty());
+    }
+}
+
+TEST_CASE("Layout issues: a drum's crosses keep off the round noteheads beside them",
+          "[notation][issues]") {
+    // The high tom is a step from the ride, and the mid tom from the high one.
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(Track("Drums", {.name = "Drums", .kind = InstrumentKind::Percussion},
+                        {Staff(Clef::Percussion)}));
+    for (const NoteValue value : {NoteValue::Quarter, NoteValue::Half}) {
+        Beat hit{.duration = Duration(value)};
+        for (const int key : {47, 50, 51, 53}) {
+            hit.notes.push_back(Note{.pitch = Pitch::fromMidi(key)});
+        }
+        song.track(0).staff(0).measure(0).voices[0].beats = {hit};
+        CHECK(countOf(song, StaffView::Standard, Role::Notehead) == 4);
+        CHECK(overlapsIn(song, StaffView::Standard).empty());
+    }
+}
+
+TEST_CASE("Layout issues: a system's number goes over a mark that starts where it does",
+          "[notation][issues]") {
+    // A palm mute on the first note of every system, written over the frets.
+    Song song = oneMeasure({});
+    song.appendMeasures(11);
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        Beat muted{.duration = Duration(NoteValue::Whole), .notes = {fretted(1, 12)}};
+        muted.notes[0].effects.palmMute = true;
+        song.track(0).staff(0).measure(m).voices[0].beats = {muted};
+    }
+    const StaffSelection tablature{.view = StaffView::Tablature};
+    const std::vector<DisplayList> pages = layoutPages(song, std::span(&tablature, 1), bravura(),
+                                                       PageLayoutOptions{.measuresPerSystem = 1});
+    CHECK(overlaps(pages, bravura()).empty());
 }
 
 TEST_CASE("Layout issues: fret numbers on neighbouring strings stay apart", "[notation][issues]") {

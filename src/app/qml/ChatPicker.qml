@@ -13,6 +13,9 @@ Popup {
     height: Math.min(parent.height, Theme.scaled(540))
     modal: true
     focus: true
+    Overlay.modal: Rectangle {
+        color: Theme.scrim
+    }
     onOpened: controller.discover()
     padding: Theme.scaled(14)
     background: Rectangle {
@@ -44,7 +47,7 @@ Popup {
         }
         ListView {
             id: services
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

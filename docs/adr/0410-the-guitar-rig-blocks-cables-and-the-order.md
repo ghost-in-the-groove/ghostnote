@@ -274,7 +274,7 @@ its track stays stereo. A track's first rig plays only when its blocks run
 in a row: until paths side by side have their engine (task 4), a first rig
 that has them is not played, the track plays as one without a rig (its
 drive too), and `rigs` (`"plays": false`) and `render-audio` warn of it. A
-track with a rig plays the sound `SoundBank::undrivenSound()` gives, which
+track with a rig plays the sound `SoundBank::make()` gives undriven, which
 the player keeps apart from the driven one. A rig or chain is carried over
 when the track's sound is kept and it is made of the same kinds in the same
 order, with the same changes during the song and, where a kind follows the
@@ -696,7 +696,7 @@ named for what is heard. No maker's name, model's name or look is used.
     rig and what comes out of a capture are one level, and an amp's input
     is the level the amp's voicings were tuned at (below).
   - **The cache** (`InputLevels`) keeps each probe by bank, the instrument's
-    kind, the programs it plays and what makes each sound (`SoundBank::source()`).
+    kind, the programs it plays and what makes each sound (`SoundChoice::sources`).
     The player keeps one across songs and forgets it when its bank
     changes; a render makes its own, or shares `RenderOptions::levels`. A
     probe is about 0.4 ms on a release build for the built-in guitar

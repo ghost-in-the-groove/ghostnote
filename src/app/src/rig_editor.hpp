@@ -14,7 +14,9 @@
 #include "rig_strip.hpp"
 #include "rig_strip_model.hpp"
 #include "score_document.hpp"
+#include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
@@ -183,10 +185,19 @@ public:
 
     /// The free view uses stable block identifiers. Zero and -1 are the input and output.
     Q_INVOKABLE [[nodiscard]] QVariantList surfaceCables() const;
+    /// What a view keeps of its own for a rig, such as where its boxes were
+    /// put by hand: never in the song, held as long as the editor. lookKey()
+    /// names the rig shown, another for each song opened.
+    Q_INVOKABLE [[nodiscard]] QString lookKey() const;
+    Q_INVOKABLE void keepLook(const QString& key, const QString& name, const QVariantMap& look);
+    Q_INVOKABLE [[nodiscard]] QVariantMap keptLook(const QString& key, const QString& name) const;
     Q_INVOKABLE [[nodiscard]] int surfaceTarget(const QString& kind) const;
     Q_INVOKABLE [[nodiscard]] static QVariantList cabinets();
     Q_INVOKABLE bool chooseCabinet(int index);
     Q_INVOKABLE [[nodiscard]] QVariantMap surfaceFace(int block) const;
+    /// Whether block `block` of the rig shown stands on its B setting, open or
+    /// not (abSide() answers for the open one only).
+    Q_INVOKABLE [[nodiscard]] bool isOnB(int block) const;
     Q_INVOKABLE bool setCircuit(int block, int circuit);
     /// Insert a kind or move an existing block onto one particular cable.
     Q_INVOKABLE bool patchCable(int cable, const QString& kind, int moving);
@@ -281,9 +292,6 @@ public:
     /// The sentence for a refusal of the rig's rules, in the player's language;
     /// a code the table does not know reads as Other.
     [[nodiscard]] static QString refusalText(core::RigRefusal why);
-    /// The same for an exception a rig's edit threw: by its code when it has
-    /// one, else core's sentence as it is.
-    [[nodiscard]] static QString refusalText(const std::exception& refused);
     /// Makes the edit as one undo step; an edit the song refuses is told
     /// through the document. A block inserted becomes the current one.
     /// Returns whether the song changed.
@@ -429,7 +437,8 @@ protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
     bool writeValue(core::EffectId id, std::size_t parameter, double value) override;
     bool writeBypass(core::EffectId id, bool bypassed) override;
-    bool writeReset(core::EffectId id, std::span<const std::size_t> places) override;
+    bool writeReset(core::EffectId id, std::span<const std::size_t> places,
+                    std::span<const double> to) override;
     bool writeMacro(core::EffectId id, std::size_t macro, double position) override;
     bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
                      std::string_view name) override;
@@ -504,6 +513,9 @@ private:
     /// kept or let go: none for a track with no rig. `onTrack` says whether
     /// the caret is on a track at all.
     [[nodiscard]] std::optional<Shown> shownNow(bool& onTrack);
+    /// The number of the track at `track` that lasts while the song is open
+    /// (ScoreDocument::trackNumbers()); 0 for none.
+    [[nodiscard]] std::uint64_t trackNumber(int track) const;
     /// The rig of the track in force at measure `measure`.
     [[nodiscard]] static const core::Rig* inForceAt(const core::Track& held, std::size_t measure);
     /// The rig shown, as the song now holds it.
@@ -570,6 +582,12 @@ private:
     QString touchedKnob_;
     int touchedWhich_ = -1;
     bool touched_ = false;
+
+    // The views' own, by lookKey() and name, and how many songs were opened.
+    QHash<QString, QVariantMap> looks_;
+    // The blocks left on their B setting, each by its rig's lookKey() and itself.
+    QSet<QString> onB_;
+    std::uint32_t songs_ = 0;
 
     bool board_ = false;
     bool freeView_ = false;

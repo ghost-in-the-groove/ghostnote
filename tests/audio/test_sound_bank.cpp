@@ -6,6 +6,7 @@
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -27,17 +28,23 @@
 
 using Catch::Matchers::WithinAbs;
 using ghostnote::audio::builtinBank;
+using ghostnote::audio::InstrumentSound;
+using ghostnote::audio::NoteStrike;
 using ghostnote::audio::OfflineRenderer;
 using ghostnote::audio::Player;
 using ghostnote::audio::Sequence;
 using ghostnote::audio::SequenceOptions;
 using ghostnote::audio::SfzBank;
+using ghostnote::audio::SfzLayer;
 using ghostnote::audio::SfzTracks;
 using ghostnote::audio::SoundBank;
+using ghostnote::audio::SoundChoice;
+using ghostnote::audio::stackSoundBanks;
 using ghostnote::audio::Synth;
 using ghostnote::audio::Timbre;
 using ghostnote::audio::Touch;
 using ghostnote::audio::TrackSound;
+using ghostnote::audio::WrappedSound;
 using ghostnote::core::Beat;
 using ghostnote::core::Duration;
 using ghostnote::core::Fraction;
@@ -58,10 +65,10 @@ constexpr float kSteadyLevel = 0.25f;
 
 // A test sound: a constant level for every key held, nothing once released.
 // Counts the frames it renders in `rendered`.
-class SteadySound final : public TrackSound {
+class SteadySound final : public InstrumentSound {
 public:
     explicit SteadySound(std::atomic<std::int64_t>& rendered) : rendered_(rendered) {}
-    void noteOn(int /*key*/, int /*velocity*/, Touch /*touch*/) noexcept override { ++held_; }
+    void noteOn(NoteStrike /*note*/) noexcept override { ++held_; }
     void noteOff(int /*key*/) noexcept override { held_ = std::max(held_ - 1, 0); }
     void glide(int /*key*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void releaseAll() noexcept override { held_ = 0; }
@@ -84,14 +91,14 @@ private:
 // Makes SteadySounds and counts them.
 class SteadyBank final : public SoundBank {
 public:
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const Instrument& instrument,
-                                                    double /*sampleRate*/) const override {
+    [[nodiscard]] std::unique_ptr<TrackSound>
+    make(const Instrument& instrument, double /*sampleRate*/, bool /*driven*/) const override {
         ++made;
         programs.push_back(instrument.midiProgram);
         return std::make_unique<SteadySound>(rendered);
     }
-    [[nodiscard]] std::string soundName(const Instrument& instrument) const override {
-        return "steady " + std::to_string(instrument.midiProgram);
+    [[nodiscard]] SoundChoice choose(const Instrument& instrument) const override {
+        return {.name = "steady " + std::to_string(instrument.midiProgram), .sources = {this}};
     }
 
     mutable std::atomic<int> made{0};
@@ -143,38 +150,22 @@ std::vector<float> playLeft(Player& player, double seconds) {
 
 // A test sound with two channels of its own (ADR-0207): the built-in sound of
 // its instrument, `leftShare` of it on the left and the rest on the right.
-class SplitSound final : public TrackSound {
+class SplitSound final : public WrappedSound {
 public:
     SplitSound(std::unique_ptr<TrackSound> sound, float leftShare)
-        : sound_(std::move(sound)), share_(leftShare) {}
-    void noteOn(int key, int velocity, Touch touch) noexcept override {
-        sound_->noteOn(key, velocity, touch);
-    }
-    void noteOff(int key) noexcept override { sound_->noteOff(key); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        sound_->glide(key, cents, seconds);
-    }
-    void legato(int key, double cents, int velocity) noexcept override {
-        sound_->legato(key, cents, velocity);
-    }
-    void releaseAll() noexcept override { sound_->releaseAll(); }
-    void reset() noexcept override { sound_->reset(); }
-    void render(std::span<float> out) noexcept override { sound_->render(out); }
+        : WrappedSound(std::move(sound)), share_(leftShare) {}
+    void render(std::span<float> out) noexcept override { inner().render(out); }
     [[nodiscard]] bool stereo() const noexcept override { return true; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
         scratch_.assign(left.size(), 0.0f); // a test: allocating here is fine
-        sound_->render(scratch_);
+        inner().render(scratch_);
         for (std::size_t i = 0; i < left.size(); ++i) {
             left[i] += share_ * scratch_[i];
             right[i] += (1.0f - share_) * scratch_[i];
         }
     }
-    [[nodiscard]] std::size_t activeVoices() const noexcept override {
-        return sound_->activeVoices();
-    }
 
 private:
-    std::unique_ptr<TrackSound> sound_;
     float share_;
     std::vector<float> scratch_;
 };
@@ -183,12 +174,13 @@ private:
 class SplitBank final : public SoundBank {
 public:
     explicit SplitBank(float leftShare) : share_(leftShare) {}
-    [[nodiscard]] std::unique_ptr<TrackSound> sound(const Instrument& instrument,
-                                                    double sampleRate) const override {
-        return std::make_unique<SplitSound>(builtinBank()->sound(instrument, sampleRate), share_);
+    [[nodiscard]] std::unique_ptr<TrackSound> make(const Instrument& instrument, double sampleRate,
+                                                   bool driven) const override {
+        return std::make_unique<SplitSound>(builtinBank()->make(instrument, sampleRate, driven),
+                                            share_);
     }
-    [[nodiscard]] std::string soundName(const Instrument& instrument) const override {
-        return builtinBank()->soundName(instrument);
+    [[nodiscard]] SoundChoice choose(const Instrument& instrument) const override {
+        return {.name = builtinBank()->choose(instrument).name, .sources = {this}};
     }
 
 private:
@@ -234,14 +226,16 @@ TEST_CASE("Sound banks: the built-in bank plays the built-in synthesizer", "[aud
     CHECK(bank == builtinBank());
     const Instrument guitar{.name = "Guitar", .midiProgram = 25};
     const Instrument drums{.name = "Drums", .kind = InstrumentKind::Percussion};
-    CHECK(bank->soundName(guitar) == "guitar");
-    CHECK(bank->soundName(drums) == "drums");
+    CHECK(bank->choose(guitar).title() == "guitar");
+    CHECK(bank->choose(drums).title() == "drums");
+    CHECK(bank->choose(guitar).origin == ghostnote::audio::SoundOrigin::Builtin);
+    CHECK(bank->choose(guitar).reason == ghostnote::audio::SoundReason::Own);
 
     const auto sound = bank->sound(guitar, kRate);
     Synth synth(Timbre::Guitar, kRate);
     std::vector<float> fromBank(4800);
     std::vector<float> fromSynth(4800);
-    sound->noteOn(64, 100, Touch::PalmMute);
+    sound->noteOn({64, 100, Touch::PalmMute});
     synth.noteOn(64, 100, Touch::PalmMute);
     sound->render(std::span(fromBank).first(1000));
     synth.render(std::span(fromSynth).first(1000));
@@ -380,10 +374,14 @@ TEST_CASE("Playback: tracks play through the player's sound bank", "[audio][soun
         CHECK(std::ranges::all_of(left2, [](float sample) { return sample == 0.0f; }));
     }
     SECTION("a bank that changes the guitars' instrument keeps the other tracks' sounds") {
-        player.setSoundBank(sfzOf("<region> sample=*sine\n")->with(bank, SfzTracks::Guitars));
+        const auto withGuitars = [&bank](std::string_view text) {
+            const SfzLayer layers[] = {{sfzOf(text), SfzTracks::Guitars}};
+            return stackSoundBanks(bank, layers);
+        };
+        player.setSoundBank(withGuitars("<region> sample=*sine\n"));
         player.load(two, Sequence(two));
         CHECK(bank->made == 2); // the bass still plays the sound it had
-        player.setSoundBank(sfzOf("<region> sample=*silence\n")->with(bank, SfzTracks::Guitars));
+        player.setSoundBank(withGuitars("<region> sample=*silence\n"));
         player.load(two, Sequence(two));
         CHECK(bank->made == 2);
         player.setSoundBank(bank);

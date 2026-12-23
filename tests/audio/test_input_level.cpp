@@ -36,46 +36,36 @@ namespace {
 constexpr double kRate = 48000.0;
 
 // A sound that is another's times `factor`: a bank of another loudness.
-class ScaledSound final : public audio::TrackSound {
+class ScaledSound final : public audio::WrappedSound {
 public:
     ScaledSound(std::unique_ptr<audio::TrackSound> inner, float factor)
-        : inner_(std::move(inner)), factor_(factor) {}
-    void noteOn(int key, int velocity, audio::Touch touch) noexcept override {
-        inner_->noteOn(key, velocity, touch);
-    }
-    void noteOff(int key) noexcept override { inner_->noteOff(key); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        inner_->glide(key, cents, seconds);
-    }
-    void changeProgram(int program) noexcept override { inner_->changeProgram(program); }
-    void releaseAll() noexcept override { inner_->releaseAll(); }
-    void reset() noexcept override { inner_->reset(); }
+        : WrappedSound(std::move(inner)), factor_(factor) {}
     void render(std::span<float> out) noexcept override {
         std::vector<float> own(out.size(), 0.0f);
-        inner_->render(own);
+        inner().render(own);
         for (std::size_t i = 0; i < out.size(); ++i) {
             out[i] += factor_ * own[i];
         }
     }
-    [[nodiscard]] std::size_t activeVoices() const noexcept override {
-        return inner_->activeVoices();
+    [[nodiscard]] bool stereo() const noexcept override { return false; }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        audio::renderInMiddle(*this, left, right);
     }
 
 private:
-    std::unique_ptr<audio::TrackSound> inner_;
     float factor_;
 };
 
 class ScaledBank final : public audio::SoundBank {
 public:
     explicit ScaledBank(float factor) : factor_(factor) {}
-    [[nodiscard]] std::unique_ptr<audio::TrackSound> sound(const core::Instrument& instrument,
-                                                           double rate) const override {
-        return std::make_unique<ScaledSound>(audio::builtinBank()->sound(instrument, rate),
+    [[nodiscard]] std::unique_ptr<audio::TrackSound> make(const core::Instrument& instrument,
+                                                          double rate, bool driven) const override {
+        return std::make_unique<ScaledSound>(audio::builtinBank()->make(instrument, rate, driven),
                                              factor_);
     }
-    [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override {
-        return audio::builtinBank()->soundName(instrument);
+    [[nodiscard]] audio::SoundChoice choose(const core::Instrument& instrument) const override {
+        return {.name = audio::builtinBank()->choose(instrument).name, .sources = {this}};
     }
 
 private:

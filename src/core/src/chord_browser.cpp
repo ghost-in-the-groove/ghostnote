@@ -45,33 +45,6 @@ void populateSortedSounding(std::vector<SoundingEntry>& entries, std::vector<int
            kSemitonesPerOctave;
 }
 
-[[nodiscard]] std::string spellMidiForChord(int midi, const ChordAnalysis& chord,
-                                            SpellingPreference fallback) {
-    const int pc = ((midi % kSemitonesPerOctave) + kSemitonesPerOctave) % kSemitonesPerOctave;
-    const int octave = midi / kSemitonesPerOctave - 1;
-    constexpr std::array<int, 7> kSemitones{0, 2, 4, 5, 7, 9, 11};
-    for (const ChordTone& tone : chord.tones) {
-        if (tone.pitchClass == pc) {
-            const int baseMidi = (octave + 1) * kSemitonesPerOctave +
-                                 kSemitones[static_cast<std::size_t>(tone.pitch.step)] +
-                                 tone.pitch.alter;
-            int spelledOctave = octave;
-            if (baseMidi < midi) {
-                ++spelledOctave;
-            } else if (baseMidi > midi) {
-                --spelledOctave;
-            }
-            const int adjustedMidi = (spelledOctave + 1) * kSemitonesPerOctave +
-                                     kSemitones[static_cast<std::size_t>(tone.pitch.step)] +
-                                     tone.pitch.alter;
-            if (adjustedMidi == midi && adjustedMidi >= 0 && adjustedMidi <= 127) {
-                return Pitch(tone.pitch.step, tone.pitch.alter, spelledOctave).toString();
-            }
-        }
-    }
-    return Pitch::fromMidi(midi, fallback).toString();
-}
-
 } // namespace
 
 ChordDifficultyLabel classifyChordDifficulty(const ChordRankScore& score) noexcept {
@@ -258,7 +231,7 @@ std::vector<ChordPositionCard> buildKeyboardPositionCards(const ChordAnalysis& c
         card.soundingMidi = item.midi;
         card.soundingNoteNames.reserve(item.midi.size());
         for (const int m : item.midi) {
-            const std::string spelled = spellMidiForChord(m, chord, spelling);
+            const std::string spelled = spellInChord(m, chord, spelling).toString();
             if (!card.shapeText.empty()) {
                 card.shapeText += ' ';
             }

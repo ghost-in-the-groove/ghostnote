@@ -33,8 +33,8 @@ over seconds.
      `core::KeySignature::spell()`, shading in-key rows without hiding
      out-of-key pitches; folded mode keeps only distinct played keys of the
      caret track (or C4..C5 when empty). Percussion tracks list `core::drumPieces()`
-     filtered to played kit pieces (plus any non-kit played keys), or the full
-     kit when empty.
+     whole (plus any non-kit played keys), so that a piece not yet played can be
+     written; folded mode keeps only the played ones, or the full kit when empty.
    - **Played bars and written-length markers**: `notesLaneGeometry()` binary-searches
      `sequence.notes()` in $O(\log N + \text{visible})$ time. Ties are joined as
      single played bars; when `staccato`/`staccatissimo` shortens or `letRing`

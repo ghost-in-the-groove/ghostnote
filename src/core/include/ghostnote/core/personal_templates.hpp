@@ -4,6 +4,7 @@
 // (ADR-0459).
 #pragma once
 
+#include <ghostnote/core/loss.hpp>
 #include <ghostnote/core/personal_library.hpp>
 #include <ghostnote/core/song_template.hpp>
 #include <ghostnote/core/song_templates.hpp>
@@ -21,7 +22,7 @@ namespace ghostnote::core {
 /// surfaced on extraction or load (such as omitted/missing optional sounds).
 struct PersonalTemplateEntry {
     SongTemplate tmpl{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
 
     friend bool operator==(const PersonalTemplateEntry&, const PersonalTemplateEntry&) = default;
 };
@@ -110,10 +111,12 @@ public:
     replaceTemplate(std::string_view id, SongTemplate tmpl, bool confirmReplace = false);
 
     /// Creates an editable personal copy of a built-in or personal template.
-    /// When `newName` is empty, picks "<name> (Copy)" or "<name> (Copy N)".
+    /// When `newName` is empty, picks "<name> (Copy)" or "<name> (Copy N)",
+    /// with `copyWord` for "Copy".
     [[nodiscard]] PersonalTemplateOperationResult duplicate(std::string_view sourceId,
-                                                            std::string_view newName = {}) {
-        return library_.duplicate(sourceId, newName);
+                                                            std::string_view newName = {},
+                                                            std::string_view copyWord = "Copy") {
+        return library_.duplicate(sourceId, newName, copyWord);
     }
 
     /// Renames a personal template; rejects built-in templates, empty names,
@@ -129,8 +132,8 @@ public:
     }
 
     /// Adds a template read from a file; says why it was not added.
-    [[nodiscard]] std::optional<std::string>
-    addLoadedEntry(SongTemplate tmpl, std::vector<std::string> warnings = {}) {
+    [[nodiscard]] std::optional<std::string> addLoadedEntry(SongTemplate tmpl,
+                                                            std::vector<Loss> warnings = {}) {
         return library_.addLoaded(
             PersonalTemplateEntry{.tmpl = std::move(tmpl), .warnings = std::move(warnings)});
     }

@@ -55,7 +55,7 @@ json_has = '{"blocks":[{"id":1,"files":[{"name":"pcm24_mono"}]}]}'
 # next rig.
 [[case]]
 name = 'rig_assets_save'
-run = '--json rig-save {out}/cli-rig-assets.ghost 0 1 {out}/cli-amp.ghostrig'
+run = '--json rig-save {out}/cli-rig-assets.ghost 0 1 {out}/cli-amp.ghostrig --force'
 json_has = '{"rig":"Amp"}'
 makes = 'cli-amp.ghostrig'
 
@@ -72,7 +72,7 @@ stdout = '\n  rig 2 Amp\n    1 cabinet[^\n]*; files pcm16_mono \([0-9a-f]{12}, 5
 
 [[case]]
 name = 'rig_assets_save_missing_rig'
-run = 'rig-save {out}/cli-rig-assets.ghost 0 4 {out}/cli-none.ghostrig'
+run = 'rig-save {out}/cli-rig-assets.ghost 0 4 {out}/cli-none.ghostrig --force'
 exit = 2
 stderr = 'no rig 4 on track 0'
 

@@ -19,7 +19,8 @@ Item {
     property color tint: Theme.accent
 
     readonly property int levelRoom: 28
-    readonly property int captionRoom: 18
+    /// Under the history: the legend and the caption, whichever takes more lines.
+    readonly property int captionRoom: Math.max(18, 4 + Math.ceil(Math.max(legend.height, caption.height)))
     readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
     /// The point inside the chain (or the rig) at the open limiter.
     function pointAt(side) {
@@ -44,6 +45,10 @@ Item {
         objectName: "limiterEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: lim.held >= 0
+        onEscaped: lim.cancel(lim.held)
+    }
 
     // ---- The levels scrolling past ----------------------------------------------
     Repeater {
@@ -60,7 +65,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -192,9 +197,6 @@ Item {
             case Qt.Key_Up:
                 lim.nudge(LimiterEditor.Ceiling, 1, fine);
                 break;
-            case Qt.Key_Escape:
-                lim.cancel(LimiterEditor.Ceiling);
-                break;
             default:
                 return;
             }
@@ -202,40 +204,17 @@ Item {
         }
     }
 
-    // The legend under the history.
-    Row {
+    // The legend under the history, on as many lines as it takes there.
+    PlotLegend {
+        id: legend
+
         x: history.x
         y: history.y + history.height + 4
-        spacing: 12
-
-        Repeater {
-            model: [{ "name": qsTr("Before"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
-                    { "name": qsTr("Out"), "colour": root.tint },
-                    { "name": qsTr("Reduction"), "colour": Theme.warning },
-                    { "name": qsTr("Ceiling"), "colour": Theme.ink }]
-
-            delegate: Row {
-                required property var modelData
-
-                spacing: 4
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 8
-                    height: 8
-                    radius: 2
-                    color: parent.modelData.colour
-                    Accessible.ignored: true
-                }
-                Text {
-                    text: parent.modelData.name
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    Accessible.ignored: true
-                }
-            }
-        }
+        width: history.width
+        entries: [{ "name": qsTr("Before"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
+                  { "name": qsTr("Out"), "colour": root.tint },
+                  { "name": qsTr("Reduction"), "colour": Theme.warning },
+                  { "name": qsTr("Ceiling"), "colour": Theme.ink }]
     }
 
     // ---- The numbers ------------------------------------------------------------------
@@ -255,34 +234,48 @@ Item {
         x: history.x + history.width + 18
         y: 4
         width: Math.max(0, root.width - x - 12)
-        spacing: 6
+        spacing: stacked ? 4 : 6
         Accessible.role: Accessible.StaticText
         Accessible.name: qsTr("Loudness and peaks out")
 
-        Repeater {
-            model: [
-                { "name": qsTr("Momentary"),
-                  "value": root.written(numbers.momentary, qsTr("LUFS")), "warn": false },
-                { "name": qsTr("Integrated"),
-                  "value": root.written(numbers.integrated, qsTr("LUFS")), "warn": false },
-                { "name": qsTr("True peak"),
-                  "value": root.written(numbers.truePeak, qsTr("dBTP")),
-                  "warn": root.overCeiling },
-                { "name": qsTr("Ceiling"),
-                  "value": root.editor.formatValue(1, lim.ceiling), "warn": false },
-                { "name": qsTr("Reduction"),
-                  "value": qsTr("%1 dB").arg((-history.reductionNow).toFixed(1)), "warn": false }
-            ]
+        /// Each value goes under its name where the longest does not leave room
+        /// for one beside it. The ceiling is left to its handle there.
+        readonly property bool stacked: names.some(name =>
+            letters.advanceWidth(name) + 8 + letters.advanceWidth(root.written(-88.8, qsTr("LUFS"))) > width)
+        readonly property var names: [qsTr("Momentary"), qsTr("Integrated"), qsTr("True peak"),
+            qsTr("Ceiling"), qsTr("Reduction")]
+        readonly property var values: [root.written(numbers.momentary, qsTr("LUFS")),
+            root.written(numbers.integrated, qsTr("LUFS")),
+            root.written(numbers.truePeak, qsTr("dBTP")),
+            root.editor.formatValue(1, lim.ceiling),
+            qsTr("%1 dB").arg((-history.reductionNow).toFixed(1))]
 
-            delegate: Row {
-                required property var modelData
+        FontMetrics {
+            id: letters
+
+            font.pixelSize: Theme.fontCaption
+        }
+
+        Repeater {
+            model: readouts.names.length
+
+            delegate: Item {
+                id: line
+
+                required property int index
+                readonly property string name: readouts.names[index]
+                readonly property string value: readouts.values[index]
+                readonly property bool warns: index === 2 && root.overCeiling
 
                 width: readouts.width
-                spacing: 8
+                height: reading.y + reading.height
+                visible: !readouts.stacked || index !== 3
 
                 Text {
-                    width: Math.min(78, parent.width * 0.4)
-                    text: parent.modelData.name
+                    id: label
+
+                    width: Math.min(implicitWidth, line.width)
+                    text: line.name
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: Theme.fontCaption
@@ -290,16 +283,17 @@ Item {
                     Accessible.ignored: true
                 }
                 Text {
-                    width: parent.width - parent.spacing - Math.min(78, parent.width * 0.4)
-                    horizontalAlignment: Text.AlignRight
-                    text: parent.modelData.value
+                    id: reading
+
+                    y: readouts.stacked ? label.height : 0
+                    width: line.width
+                    horizontalAlignment: readouts.stacked ? Text.AlignLeft : Text.AlignRight
+                    text: line.value
                     textFormat: Text.PlainText
-                    elide: Text.ElideRight
                     font.pixelSize: Theme.fontCaption
-                    font.weight: parent.modelData.warn ? Font.DemiBold : Font.Normal
-                    color: parent.modelData.warn ? Theme.warning : Theme.ink
-                    Accessible.name: qsTr("%1, %2").arg(parent.modelData.name)
-                        .arg(parent.modelData.value)
+                    font.weight: line.warns ? Font.DemiBold : Font.Normal
+                    color: line.warns ? Theme.warning : Theme.ink
+                    Accessible.name: qsTr("%1, %2").arg(line.name).arg(line.value)
                 }
             }
         }
@@ -307,10 +301,14 @@ Item {
 
     // Whether what comes out holds under the ceiling, in words.
     Text {
+        id: caption
+
         objectName: "limiterCaption"
         x: readouts.x
         y: history.y + history.height + 4
         width: readouts.width
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         text: !isFinite(numbers.truePeak) ? qsTr("Play to read the peaks")
               : root.overCeiling ? qsTr("The true peak is over the ceiling")

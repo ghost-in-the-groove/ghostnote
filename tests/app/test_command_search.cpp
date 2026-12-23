@@ -188,6 +188,8 @@ TEST_CASE("Command search: the palette's object lists, marks and remembers", "[a
     const QModelIndex first = search.index(0);
     // The name as rich text, what was typed in bold, the rest escaped.
     CHECK(search.data(first, CommandSearch::MarkedRole).toString() == "<b>Sav</b>e &lt;now&gt;");
+    // As written, for what tells a cut name whole.
+    CHECK(search.data(first, CommandSearch::NameRole).toString() == "Save <now>");
     CHECK(search.data(first, CommandSearch::GroupRole).toString() == "File");
     CHECK(search.data(first, CommandSearch::KeysRole).toString() == "Ctrl+S");
     CHECK(search.data(first, CommandSearch::RunsRole).toBool());

@@ -7,6 +7,7 @@
 #include "start_times.hpp"
 #include "startup.hpp"
 #include "themes.hpp"
+#include "translations.hpp"
 #include "updates.hpp"
 #include <QByteArray>
 #include <QCommandLineParser>
@@ -42,20 +43,26 @@ namespace {
 
 // Installs the translation of the UI for the language asked for, or else for
 // the system's languages, falling back to English. English has a catalog of
-// its own for plural forms ("1 measure"). Qt's own strings, such as the
-// parser's help, come from Qt's catalogs when they are installed.
+// its own for plural forms ("1 measure"). Qt's own strings, such as a dialog's
+// buttons and the names of keys, come from Qt's catalogs in the same language
+// when they are installed.
 bool installTranslations(const std::optional<QString>& language, QTranslator& ghostnote,
                          QTranslator& qt) {
     const QString directory = QStringLiteral(":/i18n");
-    QLocale locale;
+    const QLocale system;
     if (language) {
         if (!ghostnote.load(QStringLiteral("ghostnote_") + *language, directory)) {
             return false;
         }
-        locale = QLocale(*language);
-    } else if (!ghostnote.load(locale, QStringLiteral("ghostnote"), QStringLiteral("_"),
+    } else if (!ghostnote.load(system, QStringLiteral("ghostnote"), QStringLiteral("_"),
                                directory)) {
         static_cast<void>(ghostnote.load(QStringLiteral("ghostnote_en"), directory));
+    }
+    // The QML engine loads Qt's catalogs for the default locale and asks them
+    // first: left on the system's language, they would answer in it.
+    const QLocale locale = ghostnote::app::interfaceLocale(ghostnote.language(), system);
+    if (locale != system) {
+        QLocale::setDefault(locale);
     }
     QCoreApplication::installTranslator(&ghostnote);
     if (qt.load(locale, QStringLiteral("qtbase"), QStringLiteral("_"),

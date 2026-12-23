@@ -18,7 +18,8 @@ Item {
     property color tint: Theme.accent
 
     readonly property int levelRoom: 28
-    readonly property int captionRoom: 18
+    /// Two lines of room where the sentence under the curve takes two.
+    readonly property int captionRoom: caption.lineCount > 1 ? 32 : 18
     readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
     /// The point inside the chain at the open compressor: "<chain>:before:<id>".
     function pointAt(side) {
@@ -29,6 +30,21 @@ Item {
     readonly property string reductionPoint: root.editor.openId > 0
         ? root.editor.reductionPoint(root.chainPoint) : ""
 
+    /// Every how many of the levels across the curve are written, so that
+    /// they stand apart however narrow it is.
+    readonly property int acrossStep: {
+        // Compiled, a value a binding only reads is no dependency of it.
+        const gap = isFinite(comp.top) ? transfer.width * (comp.xOf(-36) - comp.xOf(-48)) : 0;
+        const room = digits.advanceWidth("-48") + 4;
+        return gap >= room ? 1 : gap * 2 >= room ? 2 : 4;
+    }
+
+    FontMetrics {
+        id: digits
+
+        font.pixelSize: Theme.fontCaption
+    }
+
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Compressor")
@@ -38,6 +54,10 @@ Item {
 
         objectName: "compressorEditor"
         editor: root.editor
+    }
+    HeldDrag {
+        held: comp.held >= 0
+        onEscaped: comp.cancel(comp.held)
     }
 
     // ---- The levels scrolling past ----------------------------------------------
@@ -54,7 +74,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -120,59 +140,34 @@ Item {
     }
 
     // The legend under the history.
-    Row {
+    PlotLegend {
         id: legend
 
         x: history.x
         y: history.y + history.height + 4
-        spacing: 12
-
-        Repeater {
-            model: [{ "name": qsTr("In"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
-                    { "name": qsTr("Out"), "colour": root.tint },
-                    { "name": qsTr("Reduction"), "colour": Theme.warning }]
-
-            delegate: Row {
-                required property var modelData
-
-                spacing: 4
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 8
-                    height: 8
-                    radius: 2
-                    color: parent.modelData.colour
-                    Accessible.ignored: true
-                }
-                Text {
-                    text: parent.modelData.name
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.faint
-                    Accessible.ignored: true
-                }
-            }
-        }
+        entries: [{ "name": qsTr("In"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
+                  { "name": qsTr("Out"), "colour": root.tint },
+                  { "name": qsTr("Reduction"), "colour": Theme.warning }]
     }
 
     // ---- The transfer curve ----------------------------------------------------------
     Repeater {
         model: {
-            comp.top;
-            return comp.gridLevels();
+            // Compiled, a value a binding only reads is no dependency of it: each
+            // binding here uses the one it runs again for.
+            return isFinite(comp.top) ? comp.gridLevels() : [];
         }
 
         delegate: Text {
             required property var modelData
 
             x: transfer.x - width - 4
-            y: transfer.y + comp.yOf(modelData) * transfer.height - height / 2
+            y: isFinite(comp.top) ? transfer.y + comp.yOf(modelData) * transfer.height - height / 2 : 0
             horizontalAlignment: Text.AlignRight
             text: modelData > 0 ? "+" + modelData : String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -182,13 +177,16 @@ Item {
 
         delegate: Text {
             required property var modelData
+            required property int index
 
+            objectName: "compressorAcross"
+            visible: index % root.acrossStep === 0
             x: transfer.x + comp.xOf(modelData) * transfer.width - width / 2
             y: transfer.y + transfer.height + 1
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -259,7 +257,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: handle.isThreshold ? "T" : "R"
+                    text: handle.isThreshold ? qsTr("T", "threshold handle") : qsTr("R", "ratio handle")
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
@@ -351,12 +349,16 @@ Item {
 
     // The values and what they take off a full-scale level, in words.
     Text {
+        id: caption
+
         objectName: "compressorCaption"
         // Beside the legend's last word at most, which longer words (a
         // translation's) push past the curve's left edge in a narrow view.
-        x: Math.max(transfer.x, legend.x + legend.width + 12)
+        x: Math.max(transfer.x, legend.x + legend.width)
         y: transfer.y + transfer.height + 14
         width: Math.max(0, root.width - x - 8)
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         text: qsTr("Threshold %1   Ratio %2   Takes off %3 dB at 0")
                   .arg(root.editor.formatValue(0, comp.threshold))

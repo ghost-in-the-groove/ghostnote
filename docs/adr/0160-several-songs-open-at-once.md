@@ -33,7 +33,9 @@ things copied between them, as fast as the machine allows.
   as the largest. A song not shown does no work until it is shown or edited;
   its pages stay laid out, so going back to it costs no layout.
 - **The transport plays the song shown.** Showing another song stops playback
-  and puts the transport on that song, as opening a song always did.
+  and puts the transport on that song, at its caret, which marks where
+  playback starts while it is stopped: the start of a song just opened, where
+  it was left of one shown again.
 - **One clipboard for every song open.** `core::Clipboard` holds what was
   copied last; the editing sessions of all the songs share it, so measures
   copied in one song are pasted in any other, by the same rules as within a

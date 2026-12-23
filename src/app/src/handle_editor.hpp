@@ -130,6 +130,9 @@ private:
     };
 
     void onOpen();
+    /// Before an undo or a redo: what the pointer holds is given up, and what
+    /// the wheel or the keys moved is kept.
+    void onHistoryStepping();
     [[nodiscard]] std::span<const double> songValues() const;
     void show(double value);
     void stopGesture(bool endPreview);

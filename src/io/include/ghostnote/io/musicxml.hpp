@@ -57,8 +57,7 @@ struct MusicXmlExportOptions {
 /// Writes a .musicxml or .xml file, or a compressed .mxl file (chosen by the
 /// extension), atomically. Returns the warnings. Throws std::runtime_error (with
 /// the path) on I/O failure.
-std::vector<std::string> exportMusicXmlFile(const core::Song& song,
-                                            const std::filesystem::path& path,
-                                            const MusicXmlExportOptions& options = {});
+std::vector<Loss> exportMusicXmlFile(const core::Song& song, const std::filesystem::path& path,
+                                     const MusicXmlExportOptions& options = {});
 
 } // namespace ghostnote::io

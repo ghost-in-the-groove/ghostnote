@@ -83,6 +83,15 @@ struct Item {
     std::int32_t joined = -1; // the item a hammer-on, pull-off or slide comes from
     std::uint8_t ways = 0;    // positions in domain
     std::int16_t open = 0;    // what an open string costs it: bent or with vibrato
+    std::uint8_t voice = 0;
+};
+
+// Which strings the notes of a moment may share. Two notes of a chord on one
+// string cannot be played; two voices that meet on one are at least written.
+enum class Sharing : std::uint8_t {
+    None,          // each note has its own
+    BetweenVoices, // the notes of a voice each have their own
+    WhereTheyWere, // no way is left: the notes that start stay where they are
 };
 
 // A note of the beat (or grace) before in a voice, which a tie or a hammer-on
@@ -263,7 +272,7 @@ private:
                 return;
             }
         }
-        Item item{.start = start, .end = end, .current = *note.position};
+        Item item{.start = start, .end = end, .current = *note.position, .voice = ref.voice};
         const bool keeps = !inside || note.effects.harmonic.kind == HarmonicKind::Natural ||
                            note.effects.fingering != Finger::None;
         if (!keeps) {
@@ -413,17 +422,23 @@ private:
             }
 
             // Each group's ways to play the moment: every string free of the
-            // held notes, the widest within reach while some way is.
+            // held notes, the widest within reach while some way is; then the
+            // strings other voices take as well, and never two notes of a
+            // chord on one but where they were.
             candidates.clear();
             candidateChoices.clear();
             pick.assign(count, 0);
             const std::size_t quota = std::max<std::size_t>(4, kCandidates / groups);
             for (std::uint32_t g = 0; g < groups; ++g) {
                 const std::size_t from = candidates.size();
-                for (int level = 0; level < 3 && candidates.size() == from; ++level) {
-                    enumerate(present, held, g, groupTuples.data() + g * heldCount, level != 2,
-                              level == 0, pick, candidates, candidateChoices);
-                }
+                const auto playable = [&](Sharing sharing, bool reach) {
+                    enumerate(present, held, g, groupTuples.data() + g * heldCount, sharing, reach,
+                              pick, candidates, candidateChoices);
+                    return candidates.size() != from;
+                };
+                (void)(playable(Sharing::None, true) || playable(Sharing::None, false) ||
+                       playable(Sharing::BetweenVoices, false) ||
+                       playable(Sharing::WhereTheyWere, false));
                 order.resize(candidates.size() - from);
                 std::iota(order.begin(), order.end(), static_cast<std::uint32_t>(from));
                 std::ranges::stable_sort(order, [&](std::uint32_t a, std::uint32_t b) {
@@ -550,13 +565,18 @@ private:
     }
 
     // The ways one group plays the moment: each starting item at each of its
-    // positions, on strings no other note of the moment takes (`distinct`),
-    // its frets within reach (`reach`).
+    // positions, on strings no other note of the moment takes but as `sharing`
+    // allows, its frets within reach (`reach`).
     void enumerate(std::span<const std::uint32_t> present, const std::vector<int>& held,
-                   std::uint32_t group, const std::uint8_t* tuple, bool distinct, bool reach,
+                   std::uint32_t group, const std::uint8_t* tuple, Sharing sharing, bool reach,
                    std::vector<std::uint8_t>& pick, std::vector<Candidate>& candidates,
                    std::vector<std::uint8_t>& choices) const {
-        std::uint32_t used = 0;
+        // The strings taken, a bit each: of every voice together, or of each.
+        using Taken = std::array<std::uint32_t, Measure::kMaxVoices>;
+        const auto maskOf = [sharing](const Item& item) -> std::size_t {
+            return sharing == Sharing::None ? std::size_t{0} : std::size_t{item.voice};
+        };
+        Taken used{};
         int low = std::numeric_limits<int>::max();
         int high = 0;
         std::size_t h = 0;
@@ -564,7 +584,7 @@ private:
             if (held[i] >= 0) {
                 pick[i] = tuple[h++];
                 const FretPosition at = positionOf(present[i], pick[i]);
-                used |= 1U << at.string;
+                used[maskOf(items_[present[i]])] |= 1U << at.string;
                 if (at.fret > 0) {
                     low = std::min(low, static_cast<int>(at.fret));
                     high = std::max(high, static_cast<int>(at.fret));
@@ -572,7 +592,7 @@ private:
             }
         }
         std::size_t tried = 0;
-        const auto visit = [&](const auto& self, std::size_t i, std::uint32_t taken, int lo,
+        const auto visit = [&](const auto& self, std::size_t i, const Taken& taken, int lo,
                                int hi) -> void {
             if (tried >= kEnumerated) {
                 return;
@@ -587,10 +607,15 @@ private:
                 return;
             }
             const Item& item = items_[present[i]];
+            const std::size_t mask = maskOf(item);
+            const auto known = std::span(item.domain).first(item.ways);
+            const bool stays = sharing == Sharing::WhereTheyWere &&
+                               std::ranges::find(known, item.current) != known.end();
             for (std::uint8_t c = 0; c < item.ways; ++c) {
                 const FretPosition at = item.domain[c];
                 const std::uint32_t bit = 1U << at.string;
-                if (distinct && (taken & bit) != 0) {
+                if (sharing == Sharing::WhereTheyWere ? stays && at != item.current
+                                                      : (taken[mask] & bit) != 0) {
                     continue;
                 }
                 int l = lo;
@@ -603,7 +628,9 @@ private:
                     }
                 }
                 pick[i] = c;
-                self(self, i + 1, taken | bit, l, u);
+                Taken after = taken;
+                after[mask] |= bit;
+                self(self, i + 1, after, l, u);
             }
         };
         visit(visit, 0, used, low, high);

@@ -78,8 +78,8 @@
 <polygon class="beam" stroke="none" points="37.233,35.505 40.643,36.023 40.643,36.523 37.233,36.005"/>
 <polygon class="beam" stroke="none" points="43.813,37.259 47.223,37.519 47.223,38.019 43.813,37.759"/>
 <text class="clef" x="16.936" y="25.557" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="20.52" y="23.557" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="20.52" y="25.557" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="23.557" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="25.557" stroke="none">&#xE084;</text>
 <text class="notehead" x="24.072" y="23.057" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="30.652" y="23.557" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="33.943" y="24.057" stroke="none">&#xE0A4;</text>
@@ -98,8 +98,8 @@
 <text class="notehead" x="101.063" y="25.557" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="105.716" y="26.057" stroke="none">&#xE0A4;</text>
 <text class="clef" x="16.936" y="36.514" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="20.52" y="34.514" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="20.52" y="36.514" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="34.514" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="20.592" y="36.514" stroke="none">&#xE084;</text>
 <text class="notehead" x="24.072" y="35.014" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="27.362" y="34.014" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="30.652" y="33.014" stroke="none">&#xE0A4;</text>

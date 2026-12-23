@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
+#include <optional>
 #include <utility>
 
 namespace ghostnote::app {
@@ -147,6 +149,31 @@ void DocumentSet::newSong(const QString& presetId) {
     setCurrentIndex(indexOf(document));
 }
 
+void DocumentSet::newSongFromTemplate(SongTemplateChooser* chooser, const QString& templateId) {
+    if (chooser == nullptr) {
+        return;
+    }
+    std::optional<core::Song> song = chooser->createSong(templateId);
+    if (!song) {
+        emit failed(tr("That template is no longer there. Choose another one."));
+        return;
+    }
+    ScoreDocument* document = emptyOrNew();
+    document->startSong(std::move(*song));
+    setCurrentIndex(indexOf(document));
+}
+
+void DocumentSet::offerAsTemplate(SongTemplateChooser* chooser) const {
+    if (chooser == nullptr) {
+        return;
+    }
+    if (const std::shared_ptr<const core::Song> song = current()->song()) {
+        chooser->setSourceSong(*song);
+    } else {
+        chooser->clearSourceSong();
+    }
+}
+
 void DocumentSet::pasteTablature() {
     const QString text = QGuiApplication::clipboard()->text();
     if (text.trimmed().isEmpty()) {
@@ -222,6 +249,12 @@ void DocumentSet::close(int index) {
     }
     if (entries_.size() == 1) {
         add(); // the empty song left in its place
+    }
+    // Closing a song stops its export (ADR-0250), which nothing shows from now.
+    if (*audioExporter_ == closing) {
+        closing->stopAudioExport();
+        audioExporter_->clear();
+        emit audioExporterChanged();
     }
     ScoreDocument* const shown = current();
     const std::size_t shownAt = current_;
@@ -356,11 +389,18 @@ void DocumentSet::setRecoveryFolder(const QString& folder) {
     emit recoveryFolderChanged();
 }
 
+ScoreDocument* DocumentSet::audioExporter() const {
+    ScoreDocument* const exporter = audioExporter_->data();
+    return exporter != nullptr && exporter->audioExporting() ? exporter : nullptr;
+}
+
 ScoreDocument* DocumentSet::add() {
     auto* document = new ScoreDocument(this);
     // Handed to QML by at() and current, and deleted by close() only.
     QQmlEngine::setObjectOwnership(document, QQmlEngine::CppOwnership);
     document->shareClipboard(clipboard_);
+    document->shareAudioExport(audioExporter_);
+    connect(document, &ScoreDocument::audioExportChanged, this, &DocumentSet::audioExporterChanged);
     document->setRecoveryFolder(recoveryFolder_);
     connect(document, &ScoreDocument::songChanged, this,
             [this, document] { rowChanged(document, {TitleRole}); });
@@ -448,12 +488,17 @@ void DocumentSet::statusChanged(ScoreDocument* document) {
         return;
     }
     // A file that did not open, or text without tablature: its song goes again.
+    // What went wrong is part of a sentence here, whose full stop is its own.
+    QString why = document->errorMessage();
+    if (why.endsWith(QLatin1Char('.')) && !why.endsWith(QStringLiteral(".."))) {
+        why.chop(1);
+    }
     emit failed(
         pasting ? tr("Pasted text: %1. Copy the full tablature, including the string lines, and "
                      "try again.")
-                      .arg(document->errorMessage())
+                      .arg(why)
                 : tr("%1: %2. Check the file and open it again. Other tabs are unchanged.")
-                      .arg(QFileInfo(opening.toLocalFile()).fileName(), document->errorMessage()));
+                      .arg(QFileInfo(opening.toLocalFile()).fileName(), why));
     close(row);
 }
 

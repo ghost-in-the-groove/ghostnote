@@ -28,7 +28,8 @@ Item {
     // Keep the fader and peak hold alive when the toolbar changes size.
     property Item masterHost: null
     property bool masterAbove: false
-    signal masterMenuRequested()
+    /// The master's menu, under `under` or, for none, at the pointer.
+    signal masterMenuRequested(Item under)
     signal seekRequested(real seconds)
 
     readonly property bool timeline: settings.timeline && width >= 460
@@ -225,7 +226,7 @@ Item {
 
         TapHandler {
             acceptedButtons: Qt.RightButton
-            onTapped: root.masterMenuRequested()
+            onTapped: root.masterMenuRequested(null)
         }
 
         z: 2
@@ -236,10 +237,10 @@ Item {
         border.color: Theme.accentInk
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Master")
-        Accessible.onPressAction: root.masterMenuRequested()
-        Keys.onMenuPressed: root.masterMenuRequested()
-        Keys.onSpacePressed: root.masterMenuRequested()
-        Keys.onReturnPressed: root.masterMenuRequested()
+        Accessible.onPressAction: root.masterMenuRequested(strip)
+        Keys.onMenuPressed: root.masterMenuRequested(strip)
+        Keys.onSpacePressed: root.masterMenuRequested(strip)
+        Keys.onReturnPressed: root.masterMenuRequested(strip)
 
         Rectangle {
             anchors.top: parent.top
@@ -396,7 +397,8 @@ Item {
         anchors.bottomMargin: root.masterHost ? timelineLoader.item?.scrollHeight ?? 0
                                               : root.masterAbove ? 0 : root.masterHeight
         clip: true
-        cacheBuffer: 0
+        // Tab reaches the row past the edge, which has to be made.
+        cacheBuffer: root.rowHeight
         boundsBehavior: Flickable.StopAtBounds
         model: root.document ? root.document.trackList : null
 
@@ -542,6 +544,7 @@ Item {
 
                         PlainLabel {
                             objectName: "trackNameLabel"
+                            tells: false
                             width: parent.width
                             text: row.label
                             font.pixelSize: root.rowHeight < 36 ? Theme.fontSmall : Theme.fontBody

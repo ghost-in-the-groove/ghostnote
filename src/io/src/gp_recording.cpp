@@ -744,7 +744,7 @@ readRecordingRoot(pugi::xml_node root, const GpRecordingOptions& options, detail
         std::string_view(info.name),
     });
 
-    info.warnings = warnings.lines();
+    info.warnings = warnings.losses();
     return info;
 }
 

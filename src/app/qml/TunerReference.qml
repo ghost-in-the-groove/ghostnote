@@ -109,7 +109,6 @@ Item {
                     to: 480
                     value: root.tuner.a4
                     textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                    valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
                     onValueModified: root.tuner.a4 = value
                 }
                 TextButton {

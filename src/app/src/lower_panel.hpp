@@ -369,6 +369,10 @@ public:
     /// Synchronizes track effect lanes and `hasPoints` indicators with `song`
     /// and `caretTrack` without resetting unchanged rows.
     void syncWithSong(const core::Song* song, int caretTrack);
+    /// How many times the names of a chain's parameters were listed so far:
+    /// once for each chain synchronized with, however many edits leave its
+    /// effects as they are.
+    [[nodiscard]] int effectNameBuilds() const noexcept { return effectNameBuilds_; }
     /// Synchronizes with a ScoreDocument* (defined in score_document.cpp so
     /// ghostnote_app_view stays independent of ScoreDocument).
     Q_INVOKABLE void syncWithDocument(QObject* document);
@@ -426,8 +430,9 @@ private:
     };
     struct TrackEffectCache {
         core::EffectId id = 0;
+        core::EffectKind kind{};
         QString title;
-        std::vector<TrackParamCache> params;
+        std::vector<TrackParamCache> params{};
     };
 
     [[nodiscard]] static Lane first(std::size_t index);
@@ -437,6 +442,9 @@ private:
     // Sets built-in lane `index`, telling the views when it changed.
     bool applyLane(std::size_t index, Lane lane);
     void set(std::size_t index, Lane lane);
+    // Brings cachedTrackEffects_ up to date with the chain `effects`; whether
+    // anything in it moved.
+    bool readTrackEffects(std::span<const core::Effect> effects);
     bool reconcileEffectLanes();
     void upsertSavedEffect(const QString& id, bool shown, int height, bool manualShown);
 
@@ -446,7 +454,10 @@ private:
     std::array<bool, kLaneCount> manualBuiltins_{};
     std::vector<EffectLane> effectLanes_;
     std::vector<SavedEffect> persistedEffects_;
+    /// The chain last synchronized with: its names are kept while its effects,
+    /// by identifier and kind, stay in their places.
     std::vector<TrackEffectCache> cachedTrackEffects_;
+    int effectNameBuilds_ = 0;
     bool hasSynced_ = false;
     bool playedMode_ = false;
     double quantizeStrength_ = kDefaultQuantizeStrength;

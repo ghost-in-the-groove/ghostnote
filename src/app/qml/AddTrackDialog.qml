@@ -257,11 +257,11 @@ AppDialog {
                         message: "",
                         deviceError: ""
                     });
-        void playback.soundFont;
-        void playback.guitarSfz;
-        void playback.bassSfz;
-        void playback.loadingSoundFont;
-        void playback.errorMessage;
+        return soundStatusWith([playback.soundFont, playback.guitarSfz, playback.bassSfz,
+                                playback.loadingSoundFont, playback.errorMessage]);
+    }
+    // Asked again when any of the `banks` or their state changes.
+    function soundStatusWith(banks) {
         return playback.instrumentSoundStatus(selectedEntry.kind ?? "", draftProgram);
     }
     readonly property string soundNoticeText: {
@@ -782,11 +782,6 @@ AppDialog {
                         Accessible.name: catWrap.modelData.label + ", " + catWrap.modelData.count
                         Accessible.checked: catWrap.selected
 
-                        onActiveFocusChanged: {
-                            if (activeFocus && catWrap.ListView.view)
-                                catWrap.ListView.view.positionViewAtIndex(catWrap.index, ListView.Contain);
-                        }
-
                         Keys.onSpacePressed: event => {
                             root.selectCategory(catWrap.modelData.id);
                             event.accepted = true;
@@ -866,7 +861,8 @@ AppDialog {
                     anchors.fill: parent
                     visible: root.displayedRows.length > 0
                     clip: true
-                    cacheBuffer: 0
+                    // A row or two past the view, for Tab to go on to.
+                    cacheBuffer: Theme.scaled(100)
                     spacing: 4
                     model: root.displayedRows
                     boundsBehavior: Flickable.StopAtBounds
@@ -897,11 +893,8 @@ AppDialog {
                         Accessible.selected: selected
 
                         onActiveFocusChanged: {
-                            if (!isHeading && activeFocus) {
+                            if (!isHeading && activeFocus)
                                 root.selectRow(index);
-                                if (ListView.view)
-                                    ListView.view.positionViewAtIndex(index, ListView.Contain);
-                            }
                         }
 
                         Keys.onUpPressed: event => {
@@ -1200,13 +1193,17 @@ AppDialog {
                 }
 
                 Flickable {
+                    id: configView
+
                     anchors.fill: parent
                     visible: root.selectedEntry !== null
                     clip: true
                     contentWidth: width
                     contentHeight: configColumn.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: Scroll {}
+                    ScrollBar.vertical: Scroll {
+                        id: configBar
+                    }
 
                     ColumnLayout {
                         id: configColumn
@@ -1544,6 +1541,17 @@ AppDialog {
                                 elide: Text.ElideRight
                             }
                             PlainLabel {
+                                id: tuningError
+
+                                // It shows at the foot of the column, under what is in view.
+                                function comeIntoView() {
+                                    if (visible)
+                                        configBar.show(tuningError);
+                                }
+                                onVisibleChanged: Qt.callLater(comeIntoView)
+                                onYChanged: Qt.callLater(comeIntoView)
+                                onHeightChanged: Qt.callLater(comeIntoView)
+
                                 objectName: "addTrackTuningError"
                                 Layout.fillWidth: true
                                 visible: root.draftTuningError.length > 0

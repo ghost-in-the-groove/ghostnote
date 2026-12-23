@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
-import QtQuick.Templates as T
 import Ghostnote.App
 
 Item {
@@ -11,7 +10,7 @@ Item {
     readonly property var desk: strip.desk
     readonly property int channel: strip.channel
 
-    T.Slider {
+    GestureSlider {
         id: slider
         objectName: "consolePan" + root.channel
         width: parent.width
@@ -25,29 +24,27 @@ Item {
         ToolTip.visible: hovered && !pressed
         ToolTip.delay: Theme.tipDelay
         ToolTip.text: qsTr("Double-click to centre · Right-click for automation")
-        Binding on value {
-            when: !slider.pressed
-            value: root.strip.mix.pan ?? 0
-            restoreMode: Binding.RestoreNone
+        stored: root.strip.mix.pan ?? 0
+        document: root.strip.hand.document
+        resettable: true
+        onHeard: at => {
+            root.strip.hand.preview("pan", at);
+            root.desk.writeControl(root.channel, "pan", at, false);
         }
-        property bool moving: false
-        onMoved: {
-            if (pressed) {
-                moving = true;
-                root.desk.editor.document.previewTrackMix(root.channel, root.strip.mix.volume, value);
-                root.desk.writeControl(root.channel, "pan", value, false);
-            } else {
-                root.strip.change("pan", value);
-            }
+        onKept: at => root.strip.change("pan", at)
+        onDropped: {
+            root.strip.hand.cancel();
+            root.desk.dropControl();
         }
-        onPressedChanged: {
-            if (!pressed && moving) {
-                moving = false;
-                root.strip.change("pan", value);
+        onReset: root.strip.change("pan", 0)
+        Connections {
+            target: root.strip.hand
+            function onRebound() {
+                slider.drop();
+                amount.editing = false;
             }
         }
         Keys.onMenuPressed: root.desk.automate(root.channel, "pan")
-        TapHandler { onDoubleTapped: root.strip.change("pan", 0) }
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: root.desk.automate(root.channel, "pan")
@@ -115,6 +112,7 @@ Item {
             color: Theme.inkSoft
         }
         MixValue {
+            id: amount
             width: legend.width - 26
             height: legend.height
             padding: 0

@@ -326,6 +326,25 @@ TEST_CASE("A fermata holds its beat longer", "[core][timeline][fermata]") {
     CHECK_THAT(song.durationSeconds(), WithinAbs(19.5, 1e-12));
 }
 
+TEST_CASE("A fermata holds nothing past the end of its measure", "[core][timeline][fermata]") {
+    // What a measure holds past its end sounds over the measures after it,
+    // which keep their own time (ADR-0085).
+    Song song;
+    song.setStartTempo(Tempo(60));
+    song.addTrack(Track("Voice", Instrument{.kind = InstrumentKind::Pitched}, {Staff{}}));
+    song.appendMeasures(2);
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats = {held(NoteValue::Whole), held(NoteValue::Quarter, Fermata::Long)};
+    CHECK(song.fermataHolds(0).empty());
+    CHECK_THAT(song.durationSeconds(), WithinAbs(8.0, 1e-12));
+
+    // The part of a held beat inside its measure is held.
+    beats = {held(NoteValue::Half), held(NoteValue::Whole, Fermata::Long)};
+    CHECK(song.fermataHolds(0) ==
+          std::vector<FermataHold>{{.start = Fraction(1, 2), .end = Fraction(1), .stretch = 3.0}});
+    CHECK_THAT(song.durationSeconds(), WithinAbs(2.0 + 6.0 + 4.0, 1e-12));
+}
+
 namespace {
 
 Beat pedalled(NoteValue value, Pedal pedal, bool rest = false) {

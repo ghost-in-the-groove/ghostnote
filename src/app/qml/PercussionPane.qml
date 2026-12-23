@@ -46,11 +46,19 @@ Item {
         spacing: 5
 
         Flickable {
+            id: toolStrip
+
             Layout.fillWidth: true
-            Layout.preferredHeight: Theme.toolSmall
+            Layout.preferredHeight: Theme.toolSmall + (contentWidth > width ? 5 : 0) // its bar under the chips
             clip: true
             contentWidth: toolbar.width
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.horizontal: Scroll {
+                implicitHeight: 3
+                padding: 0
+            }
+
+            SidewaysWheel { view: toolStrip }
 
             Row {
                 id: toolbar

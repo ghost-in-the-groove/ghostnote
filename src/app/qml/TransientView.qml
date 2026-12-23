@@ -21,7 +21,8 @@ Item {
     property color tint: Theme.accent
 
     readonly property int levelRoom: 28
-    readonly property int captionRoom: 18
+    /// Under the history: the legend and the caption, whichever takes more lines.
+    readonly property int captionRoom: Math.max(18, 4 + Math.ceil(legend.height), Math.ceil(caption.height) - 6)
     readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
     /// The point before the open shaper: whose frames the followers are run on.
     readonly property string beforePoint: root.editor.openId > 0
@@ -39,6 +40,10 @@ Item {
         objectName: "transientEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: shaper.held >= 0
+        onEscaped: shaper.cancel(shaper.held)
+    }
 
     // ---- The followers scrolling past -------------------------------------------
     Repeater {
@@ -55,7 +60,7 @@ Item {
             text: String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -106,41 +111,19 @@ Item {
         Accessible.ignored: true
     }
 
-    // The legend under the history.
-    Row {
+    // The legend under the history, on as many lines as it takes there.
+    PlotLegend {
+        id: legend
+
         x: history.x
         y: history.y + history.height + 4
-        spacing: 10
-
-        Repeater {
-            model: [{ "name": qsTr("Level"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
-                    { "name": qsTr("Fast"), "colour": root.tint },
-                    { "name": qsTr("Slow"), "colour": Qt.alpha(Theme.inkSoft, 0.8) },
-                    { "name": qsTr("Attack"), "colour": root.attackColour },
-                    { "name": qsTr("Sustain"), "colour": root.sustainColour }]
-
-            delegate: Row {
-                required property var modelData
-
-                spacing: 4
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 8
-                    height: 8
-                    radius: 2
-                    color: parent.modelData.colour
-                    Accessible.ignored: true
-                }
-                Text {
-                    text: parent.modelData.name
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    Accessible.ignored: true
-                }
-            }
-        }
+        width: history.width
+        gap: 10
+        entries: [{ "name": qsTr("Level"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
+                  { "name": qsTr("Fast"), "colour": root.tint },
+                  { "name": qsTr("Slow"), "colour": Qt.alpha(Theme.inkSoft, 0.8) },
+                  { "name": qsTr("Attack"), "colour": root.attackColour },
+                  { "name": qsTr("Sustain"), "colour": root.sustainColour }]
     }
 
     // ---- The response ------------------------------------------------------------------
@@ -156,7 +139,7 @@ Item {
             text: modelData > 0 ? "+" + modelData : String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
@@ -236,7 +219,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: handle.isAttack ? "A" : "S"
+                    text: handle.isAttack ? qsTr("A", "attack handle") : qsTr("S", "sustain handle")
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
@@ -314,9 +297,6 @@ Item {
                     case Qt.Key_Up:
                         shaper.nudge(handle.modelData.handle, 1, fine);
                         break;
-                    case Qt.Key_Escape:
-                        shaper.cancel(handle.modelData.handle);
-                        break;
                     default:
                         return;
                     }
@@ -326,10 +306,14 @@ Item {
         }
     }
 
-    // Which side of the response is which.
+    // Which side of the response is which: on one line, or each on its own.
     Text {
+        id: sustainSide
+
         x: response.x + 4
         y: response.y + response.height - height - 3
+        width: Math.max(0, Math.min(implicitWidth, response.width - 8))
+        elide: Text.ElideRight
         text: qsTr("Sustain")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
@@ -338,7 +322,9 @@ Item {
     }
     Text {
         x: response.x + response.width - width - 4
-        y: response.y + response.height - height - 3
+        y: sustainSide.y - (width + sustainSide.width + 16 > response.width ? height : 0)
+        width: Math.max(0, Math.min(implicitWidth, response.width - 8))
+        elide: Text.ElideRight
         text: qsTr("Attack")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
@@ -348,10 +334,14 @@ Item {
 
     // The values, in words.
     Text {
+        id: caption
+
         objectName: "transientCaption"
         x: response.x
         y: response.y + response.height + 6
         width: Math.max(0, root.width - x - 8)
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         text: qsTr("Attack %1   Sustain %2")
                   .arg(root.editor.formatValue(0, shaper.attack))

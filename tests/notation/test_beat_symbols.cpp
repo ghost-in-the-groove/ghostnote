@@ -138,6 +138,16 @@ TEST_CASE("Beat symbols: fades, golpes and left-hand taps have their sign over t
     }
 }
 
+TEST_CASE("Beat symbols: a golpe on a rest is drawn too", "[notation][symbols]") {
+    for (const StaffView view : {StaffView::Tablature, StaffView::Standard}) {
+        const Beat rest{.duration = Duration(NoteValue::Quarter), .effects = {.golpe = true}};
+        const DisplayList list = guitar({fretted(5, {.golpe = true}), rest}, view);
+        const auto found = each(list, Glyph::GuitarGolpe);
+        REQUIRE(found.size() == 2);
+        CHECK(found[0].origin.x < found[1].origin.x);
+    }
+}
+
 TEST_CASE("Beat symbols: every mark of a beat at once, and none on another",
           "[notation][symbols]") {
     const BeatEffects all{.pickStroke = PickStroke::Down,

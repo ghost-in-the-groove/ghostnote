@@ -6,6 +6,7 @@
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -13,8 +14,11 @@
 #include <chrono>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace ghostnote::core;
 
@@ -48,9 +52,9 @@ const Voice& voice(const Song& song, std::size_t measure, std::size_t index = 0,
 }
 
 /// A command that the song refuses as it is executed.
-class Refused final : public Command {
+class RefusedEdit final : public Command {
 public:
-    [[nodiscard]] std::string_view name() const noexcept override { return "Refused"; }
+    [[nodiscard]] std::string_view name() const noexcept override { return "RefusedEdit"; }
     void apply(Song& /*song*/) override { throw std::logic_error("refused"); }
     void revert(Song& /*song*/) override {}
 };
@@ -167,7 +171,7 @@ TEST_CASE("Session: entering an edit moves the caret and executes its command", 
 TEST_CASE("Session: an edit the song refuses leaves the caret inside the song", "[core][session]") {
     Document doc(bandSong());
     EditSession session;
-    CHECK_THROWS_AS(session.enter(doc, Entry{.command = std::make_unique<Refused>(),
+    CHECK_THROWS_AS(session.enter(doc, Entry{.command = std::make_unique<RefusedEdit>(),
                                              .caret = Caret{.measure = 8, .beat = 3}}),
                     std::logic_error);
     CHECK(session.caret() == Caret{.measure = 2});
@@ -295,6 +299,27 @@ struct Typing {
 };
 
 } // namespace
+
+TEST_CASE("Session: undoing a length gives the input duration back with the beat's",
+          "[core][session]") {
+    Typing typing;
+    REQUIRE(typing.type(5)); // the caret stays on it
+    const Duration quarter(NoteValue::Quarter);
+    const Duration dotted(NoteValue::Quarter, 1);
+    REQUIRE(typing.session.setInput(typing.doc, dotted).changed);
+    typing.session.undo(typing.doc);
+    CHECK(typing.session.input() == quarter);
+    typing.session.redo(typing.doc);
+    CHECK(typing.session.input() == dotted);
+
+    // Undone on a free slot, one chosen for what is typed next stays.
+    typing.session.undo(typing.doc);
+    typing.session.move(typing.doc.song(), CaretMove::NextBeat);
+    REQUIRE(ghostnote::core::onFreeSlot(typing.doc.song(), typing.session.caret()));
+    REQUIRE(typing.session.setInput(typing.doc, kHalf).changed == false);
+    typing.session.undo(typing.doc); // the note
+    CHECK(typing.session.input() == kHalf);
+}
 
 TEST_CASE("Session: two digits make one fret, as one undo step", "[core][session]") {
     Typing typing;
@@ -670,4 +695,101 @@ TEST_CASE("Session: transposing moves the selection on the track shown, or on ev
     CHECK_THROWS(session.transpose(doc, -60)); // below the lowest string
     CHECK(doc.undoCount() == steps);
     CHECK(midiOf(doc.song(), 1, 0) == bass - 1);
+}
+
+TEST_CASE("Session: notes are selected instead of measures, and measures instead of notes",
+          "[core][session]") {
+    const Song song = bandSong();
+    const RollNoteRef first{.beat = 0};
+    const RollNoteRef second{.beat = 1};
+    const RollNoteRef later{.measure = 1};
+    EditSession session;
+    session.extendSelection(song, 1);
+    REQUIRE(session.hasSelection());
+
+    // In order, each once, those the song has; the caret on the one chosen.
+    session.selectNotes(song, {later, first, second, first, RollNoteRef{.measure = 2}}, second);
+    CHECK_FALSE(session.hasSelection());
+    CHECK(session.notes() == std::vector{first, second, later});
+    CHECK(session.focusedNote() == second);
+    CHECK(session.anchorNote() == second);
+    CHECK(session.caret() == Caret{.beat = 1, .string = 5});
+    CHECK(session.input() == Duration(NoteValue::Half, 1));
+    // An edit of measures acts on the measures they are in.
+    CHECK(session.selection() == EditSession::Measures{.first = 0, .count = 2});
+
+    // Without a note to go to, the caret stays.
+    session.selectNotes(song, {first, later});
+    CHECK(session.caret() == Caret{.beat = 1, .string = 5});
+    CHECK(session.focusedNote() == later);
+    session.selectNotes(song, {first, later}, later, first);
+    CHECK(session.anchorNote() == first);
+
+    session.extendSelection(song, -1);
+    CHECK(session.hasSelection());
+    CHECK(session.notes().empty());
+    CHECK_FALSE(session.focusedNote().has_value());
+    CHECK_FALSE(session.clearNotes());
+    CHECK(session.hasSelection());
+    session.selectNotes(song, {});
+    CHECK_FALSE(session.hasSelection());
+}
+
+TEST_CASE("Session: whatever takes the caret elsewhere or types ends the notes selected",
+          "[core][session]") {
+    Document doc(bandSong());
+    EditSession session;
+    const auto ends = [&](auto&& act) {
+        session.selectNotes(doc.song(), {RollNoteRef{}}, RollNoteRef{});
+        REQUIRE(session.notes().size() == 1);
+        act();
+        return session.notes().empty();
+    };
+    CHECK(ends([&] { session.move(doc.song(), CaretMove::NextBeat); }));
+    CHECK(ends([&] { session.place(doc.song(), Caret{.measure = 1}); }));
+    CHECK(ends([&] { session.setVoice(doc.song(), 1); }));
+    CHECK(ends([&] { session.selectAll(doc.song()); }));
+    CHECK(ends([&] { session.start(); }));
+    CHECK(ends([&] { session.clearSelection(); }));
+    CHECK(ends([&] { (void)session.typeDigit(doc, 7, {}); }));
+    CHECK(ends([&] { (void)session.enter(doc, deleteAtCaret(doc.song(), session.caret())); }));
+}
+
+TEST_CASE("Session: the notes selected follow the edits that move them", "[core][session]") {
+    Document doc(bandSong());
+    EditSession session;
+    const RollNoteRef first{};
+    const RollNoteRef later{.measure = 1};
+    session.selectNotes(doc.song(), {first, later}, later, first);
+
+    const auto edit = [&](std::unique_ptr<Command> command) {
+        doc.execute(std::move(command));
+        session.songChanged(doc.song(), doc.lastChanges());
+    };
+    edit(insertMeasures(doc.song(), 1, 2));
+    const RollNoteRef moved{.measure = 3};
+    CHECK(session.notes() == std::vector{first, moved});
+    CHECK(session.focusedNote() == moved);
+
+    // The measure of one goes, and it with it.
+    edit(removeMeasures(doc.song(), 3, 1));
+    CHECK(session.notes() == std::vector{first});
+    CHECK(session.focusedNote() == first);
+    CHECK(session.anchorNote() == first);
+
+    // An edit of the notes themselves selects them where they are after it.
+    const EntryResult entered =
+        session.enter(doc, moveNotes(doc.song(), session.notes(), Fraction(1, 1), 1));
+    CHECK(entered.changed);
+    REQUIRE(session.notes().size() == 1);
+    CHECK(session.notes().front().measure == 1);
+    CHECK(session.caret().measure == 1);
+    // One refused leaves them selected.
+    const std::vector<RollNoteRef> before = session.notes();
+    CHECK(session.enter(doc, moveNotes(doc.song(), before, Fraction(9), 0)).refused ==
+          Refusal::NoRoom);
+    CHECK(session.notes() == before);
+    // Taken out by an edit that does not say so, they are no longer selected.
+    edit(std::make_unique<ReplaceMeasure>(0, 0, 1, Measure{}));
+    CHECK(session.notes().empty());
 }

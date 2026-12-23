@@ -70,6 +70,13 @@ void printFailuresAsJson(bool json) noexcept;
 /// "valid: a, b, c" when there are, on stderr.
 int printFailure(const Failure& failure, int exitCode);
 
+/// Why a command may not write `out`: it is `input`, a file the command reads
+/// (none when empty), which `force` does not change, or a file is already
+/// there and `force` was not given. None when it may write it. A command that
+/// edits its file in place does not ask.
+[[nodiscard]] std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool force,
+                                                   const std::filesystem::path& input = {});
+
 /// Declares the song file a subcommand reads, `file`, with the same help in
 /// every subcommand.
 CLI::Option* addSongFile(CLI::App& command, std::string& file);

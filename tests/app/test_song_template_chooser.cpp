@@ -6,14 +6,18 @@
 #include <ghostnote/io/song_template_io.hpp>
 
 #include "song_template_chooser.hpp"
+#include <QCoreApplication>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -329,4 +333,53 @@ TEST_CASE("SongTemplateChooser source-song binding, failed write preservation an
 
     chooser.clearSourceSong();
     REQUIRE(!chooser.hasSourceSong());
+}
+
+TEST_CASE("SongTemplateChooser speaks the interface's language: keys and the names reserved",
+          "[song_templates][app]") {
+    QTranslator spanish;
+    REQUIRE(spanish.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+    SongTemplateChooser chooser;
+    const QVariantMap metal = chooser.previewTemplate(QStringLiteral("metal-band"));
+    CHECK(metal.value(QStringLiteral("keySignature")).toString() == QStringLiteral("D menor"));
+    const QString shown = metal.value(QStringLiteral("name")).toString();
+    CHECK(shown == QStringLiteral("Grupo de metal"));
+
+    // The name the list shows a built-in by is taken, as core's own is.
+    REQUIRE(chooser.duplicateTemplate(QStringLiteral("solo-guitar")));
+    const QString copy =
+        chooser.personalTemplates().front().toMap().value(QStringLiteral("id")).toString();
+    for (const QString& name : {shown, shown.toUpper(), QStringLiteral("Metal Band")}) {
+        CHECK_FALSE(chooser.renameTemplate(copy, name));
+        CHECK_FALSE(chooser.lastError().isEmpty());
+        CHECK_FALSE(chooser.duplicateTemplate(copy, name));
+        CHECK_FALSE(chooser.savePersonalTemplateFromSong(makePersonalTestSong(), name, {}, {}, {}));
+    }
+    CHECK(chooser.personalTemplates().size() == 1);
+    CHECK(chooser.renameTemplate(copy, QStringLiteral("Mi grupo de metal")));
+}
+
+TEST_CASE("SongTemplateChooser lists every word of the built-in templates for translation",
+          "[song_templates][app]") {
+    const auto words = ghostnote::app::builtInTemplateWords();
+    const std::set<std::string_view> listed(words.begin(), words.end());
+    const auto check = [&listed](const std::string& word) {
+        CAPTURE(word);
+        CHECK(listed.contains(word));
+    };
+    for (const std::string_view id : ghostnote::core::builtInSongTemplateIds()) {
+        const auto tmpl = ghostnote::core::builtInSongTemplate(id);
+        REQUIRE(tmpl);
+        check(tmpl->name);
+        check(tmpl->description);
+        for (std::size_t t = 0; t < tmpl->song.trackCount(); ++t) {
+            check(tmpl->song.track(t).name());
+        }
+        for (std::size_t m = 0; m < tmpl->song.measureCount(); ++m) {
+            if (!tmpl->song.measureHeader(m).section.empty()) {
+                check(tmpl->song.measureHeader(m).section);
+            }
+        }
+    }
 }

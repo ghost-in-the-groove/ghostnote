@@ -15,8 +15,8 @@ class GpCatalog {
 public:
     explicit GpCatalog(const LibraryScan& scan);
     [[nodiscard]] GpChoice choose(const core::Instrument& instrument) const;
-    [[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
-    open(const GpChoice& choice) const;
+    [[nodiscard]] OpenedBank open(const GpChoice& choice, BankLoader& loader,
+                                  const StopFlag& stop = {}) const;
 
 private:
     struct Set {
@@ -36,10 +36,19 @@ struct GpRoute {
 struct GpResolution {
     std::shared_ptr<const SoundBank> bank;
     std::vector<GpRoute> routes;
+    /// The instruments the routes play, each once: what to keep for the song
+    /// while it is not the one playing (BankLoader::keep()).
+    std::vector<std::shared_ptr<const SfzBank>> instruments{};
     std::size_t sampleBytes = 0;
+    /// When an instrument did not fit in the memory all share, what was in it
+    /// (BankLoader::held()): it may fit once any of that expires. Empty when all
+    /// fitted, or when it does not fit by itself.
+    std::vector<std::weak_ptr<const void>> crowdedBy{};
 };
 /// Prepare immutable routes on the loading worker. A missing resource keeps
-/// the caller's ordinary bank for just the affected part.
+/// the caller's ordinary bank for just the affected part, and so does every
+/// one not open yet once `stop` is raised.
 [[nodiscard]] GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan,
-                                           std::shared_ptr<const SoundBank> fallback);
+                                           std::shared_ptr<const SoundBank> fallback,
+                                           BankLoader& loader, const StopFlag& stop = {});
 } // namespace ghostnote::audio

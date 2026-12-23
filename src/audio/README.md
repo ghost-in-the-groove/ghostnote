@@ -90,7 +90,11 @@ Five targets with different rules:
   (`SequenceOptions`, ADR-0024), which `OfflineRenderer` and `Player` play on
   wood blocks at a fixed level. `carriedPosition()` finds where playback
   goes on in a new sequence: the same place in the music after another speed
-  or a tempo edit. Each `PlayedNote` knows where it is written: its measure,
+  or a tempo edit. `secondsIn()`, `secondsAt()` and `shareAt()` turn a place
+  written in a measure into the time it plays and back, through its fermatas,
+  tempo changes and triplet feel: what the cursor and starting from a note
+  use. What a measure holds past its end sounds over the measures played after
+  it. Each `PlayedNote` knows where it is written: its measure,
   beat, grace, note and string, the first note of a tied chain and the one
   note every attack of a tremolo, trill or ornament and every pass of a repeat
   is played from, in the 64 bytes it took before (ADR-0211);
@@ -169,11 +173,23 @@ Five targets with different rules:
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
   `Player::setSoundBank()` choose another, such as a SoundFont. The player
   keeps a track's sound across loads while its instrument stays the same,
-  and across banks that make it the same (`SoundBank::source()`, ADR-0120).
+  and across banks that make it the same (`SoundChoice::sources`, ADR-0120).
+  `SoundBank::choose()` says which sound plays an instrument and why, the one
+  answer the app, the CLI and the MIDI export read: its name, whether it is
+  the synthesizer's, a SoundFont's or a library's, whether it is its own, the
+  nearest there is or what it plays because its own did not open, its drive,
+  its techniques and the samples it lacks; `make()` gives that sound.
   A sound with two channels of its own (`TrackSound::stereo()`, a SoundFont's)
   renders them with `renderStereo()` into a right buffer the song is loaded
   with; the mix takes each at twice its side's level, so that the track's pan
   balances them and the middle is as loud as a mono sound's (ADR-0207).
+  A note goes to its sound as one value, a `NoteStrike`: its key, velocity,
+  touch, string and attack, which the sequence's events, the notes held over a
+  jump and every sound carry whole. `TrackSound` (`track_sound.hpp`) answers
+  none of its calls itself, so a sound made of others cannot forget one: a
+  sampler or a synthesizer starts from `InstrumentSound`, a sound heard through
+  something from `WrappedSound`, and several sounds that share a track's notes
+  from `SoundSet`, which is stereo when any of them is.
   A track whose program changes during the song (ADR-0208) plays a set of
   the bank's sounds, one per program (`src/program_set.hpp`): playback turns
   the sequence's program points into `EventKind::Program` events, after the
@@ -209,25 +225,32 @@ Five targets with different rules:
   and bounded playback step),
   release samples and exclusive groups, 64 voices per track, each note glided
   on its own.
-  An instrument plays every pitched track, or only the guitars or the basses
-  (`SfzTracks`); the other tracks play on another bank, and `with()` puts the
-  same samples in front of another one. `sound_bank_chain.hpp`
-  (`stackSoundBanks()`, `openSoundBankChain()`) stacks SFZ layers onto a base
-  bank by one rule for both the CLI and the app (reading duplicate paths once,
-  later layers taking precedence on overlapping tracks). Palm mutes, dead notes
-  and harmonics
+  An `SfzBank` plays every track it is asked for; `sound_bank_chain.hpp`
+  (`stackSoundBanks()`, `openSoundBankChain()`) puts instruments over a base
+  bank, each for every pitched track or only the guitars or the basses
+  (`SfzTracks`; a drum kit for the percussion), by one rule for both the CLI
+  and the app: duplicate paths read once, the last layer that claims a track
+  plays it. A program opens them through one `BankLoader` (`bank_loader.hpp`,
+  ADR-0481): each file read once while anyone plays it, a reading no one waits
+  for stopped, all of them within one budget of memory, in which `keep()` holds
+  those an open song may play again until one asked for needs the room, and
+  `held()` tells whose going may make room for one refused. Palm
+  mutes, dead notes, harmonics, taps, slaps and pops (`techniqueOf()` a note's
+  strike)
   play on the library's own keyswitch or controller for them, found by name
-  (`techniques()`, ADR-0068), or else are imitated. Hammer-ons and pull-offs
+  (`techniques()`, ADR-0068); without one the first three are imitated and
+  the others play plain. Hammer-ons and pull-offs
   play a keyswitch named for legato or the `trigger=legato` regions, and
   glide when the library has neither (ADR-0070); a fretted track's picked
   notes are never legato. `sfzTechniques()` and `readSfzTechniques()` find the library's
-  techniques without its samples (they also find the keyswitch of plain notes
-  and ones named tap, slap and pop, which only the MIDI export writes), and
-  `readSfzLibraries()` and `trackTechniques()` make, per track, the table of
+  techniques without its samples (they also find the keyswitch of plain notes,
+  which only the MIDI export writes), and
+  `trackTechniques()`, from the bank that plays or from libraries read without
+  their samples (`readSfzLibraries()`), makes, per track, the table of
   keyswitches and controllers the export as it sounds writes (ADR-0445). Overdriven and distortion guitars (programs 29
   and 30) play through a `Drive` after the sampler, an amplifier's high-pass,
-  clipper and cabinet (`driveFor()`, `drivenSound()`, `SfzBank::drives()`,
-  ADR-0203) run on the saturation core (ADR-0344), unless the library's name
+  clipper and cabinet (`driveFor()`, `drivenSound()`,
+  `SoundChoice::drive`, ADR-0203) run on the saturation core (ADR-0344), unless the library's name
   says it is driven already;
 - `SpeedTrainer`, `trainerSpeed()` and `trainerLength()`: the speed of each
   pass of a loop, stepping from one speed towards another every few passes
@@ -406,7 +429,7 @@ Five targets with different rules:
   end. A track whose rig makes two sides is a stereo track; one that widens
   and sums again over a mono sound keeps a right side of its own. A track
   with a rig plays its sound without the bank's drive
-  (`SoundBank::undrivenSound()`, ADR-0203). A track whose rig (along its
+  (`SoundBank::make()`, not `driven`, ADR-0203). A track whose rig (along its
   longest path) and chain are late, as their values stand when it loads
   (`Rig::latencyOf()`, `EffectChain::latencyOf()`, the export's values for a
   render), plays its events that many frames early (`EngineTrack::early`),

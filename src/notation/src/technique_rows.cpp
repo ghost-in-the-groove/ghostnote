@@ -214,7 +214,10 @@ void TechniqueRows::sign(Row row, Glyph glyph, double centre, const MarkPlace& p
 
 void TechniqueRows::extend(Run& run, const MarkPlace& place) {
     if (!run.open) {
-        run = Run{.open = true, .from = place.centre, .measure = place.measure};
+        run =
+            Run{.open = true, .from = place.centre, .measure = place.measure, .voice = place.voice};
+    } else if (run.voice != place.voice) {
+        run.voice = 0;
     }
     run.last = place.centre;
     run.to = place.end;
@@ -222,54 +225,58 @@ void TechniqueRows::extend(Run& run, const MarkPlace& place) {
 }
 
 void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place) {
+    const MarkVoices& voices = marks.voices;
     if (marks.palmMute) {
-        extend(palmMute_, place);
+        extend(palmMute_, place.of(voices.palmMute));
     } else {
         closePalmMute(false, place.end);
     }
     if (marks.letRing) {
-        extend(letRing_, place);
+        extend(letRing_, place.of(voices.letRing));
     } else {
         closeLetRing(false, place.end);
     }
     if (marks.vibrato != core::Vibrato::None) {
-        vibrato(marks.vibrato, place);
+        vibrato(marks.vibrato, place.of(voices.vibrato));
     }
     if (marks.whammy.isEmpty()) {
         whammyRun_ = whammyRun_ && marks.barVibrato != core::Vibrato::None;
     } else {
-        whammy(marks.whammy, place);
+        whammy(marks.whammy, place.of(voices.whammy));
     }
     if (marks.harmonic != core::HarmonicKind::None) {
-        harmonic(marks.harmonic, {}, place);
+        harmonic(marks.harmonic, {}, place.of(voices.harmonic));
     }
     if (marks.barVibrato != core::Vibrato::None) {
-        barVibrato(marks.barVibrato, place);
+        barVibrato(marks.barVibrato, place.of(voices.barVibrato));
     }
     if (marks.fade != core::Fade::None) {
         sign(Row::Fade,
              marks.fade == core::Fade::In    ? Glyph::GuitarFadeIn
              : marks.fade == core::Fade::Out ? Glyph::GuitarFadeOut
                                              : Glyph::GuitarVolumeSwell,
-             place.centre, place, Role::Technique, kHandScale);
+             place.centre, place.of(voices.fade), Role::Technique, kHandScale);
     }
     if (marks.golpe) {
-        sign(Row::Golpe, Glyph::GuitarGolpe, place.centre, place, Role::Technique, kHandScale);
+        sign(Row::Golpe, Glyph::GuitarGolpe, place.centre, place.of(voices.golpe), Role::Technique,
+             kHandScale);
     }
     if (marks.pizzicato != core::Pizzicato::None) {
-        words(Row::Bow, marks.pizzicato == core::Pizzicato::Arco ? "arco" : "pizz.", place);
+        words(Row::Bow, marks.pizzicato == core::Pizzicato::Arco ? "arco" : "pizz.",
+              place.of(voices.pizzicato));
     }
     if (marks.pickScrape != core::PickScrape::None) { // where no string of its own shows it
-        words(Row::Scrape, "p.s.", place);
+        words(Row::Scrape, "p.s.", place.of(voices.pickScrape));
     }
     if (marks.bass == core::BassTechnique::LeftTap) {
-        sign(Row::Bass, Glyph::LeftHandTapping, place.centre, place, Role::Technique, kHandScale);
+        sign(Row::Bass, Glyph::LeftHandTapping, place.centre, place.of(voices.bass),
+             Role::Technique, kHandScale);
     } else if (marks.bass != core::BassTechnique::None) {
         static constexpr std::array<const char*, 4> kLetters{"", "T", "S", "P"};
         std::string letter = kLetters.at(static_cast<std::size_t>(marks.bass));
         const double half = textWidth(letter, kLabelSize) / 2;
-        text(Row::Bass, std::move(letter), {place.centre, -kBaseline}, kLabelSize, place,
-             TextAlign::Centre, TextFace::Regular);
+        text(Row::Bass, std::move(letter), {place.centre, -kBaseline}, kLabelSize,
+             place.of(voices.bass), TextAlign::Centre, TextFace::Regular);
         reserve(Row::Bass, place.centre - half, place.centre + half, 1.5);
     }
     // A strum is an arrow the way the pick goes, as strumming patterns write
@@ -282,8 +289,8 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
         const double half = textWidth(word, kLabelSize, TextFace::Italic) / 2;
         const double over =
             stepOver(Row::Rasgueado, place.centre - half, place.centre + half, kRunHeight);
-        text(Row::Rasgueado, std::move(word), {place.centre, -over - kBaseline}, kLabelSize, place,
-             TextAlign::Centre, TextFace::Italic);
+        text(Row::Rasgueado, std::move(word), {place.centre, -over - kBaseline}, kLabelSize,
+             place.of(voices.strum), TextAlign::Centre, TextFace::Italic);
         reserve(Row::Rasgueado, place.centre - half, place.centre + half, over + kRunHeight, over);
     }
     const double aside = picked && strummed ? 0.75 : 0.0;
@@ -291,25 +298,26 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
         const bool down = marks.pickStroke == core::PickStroke::Down;
         if (drawings_.stroke == StrokeDrawing::Arrows) {
             sign(Row::Stroke, down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp,
-                 place.centre - aside, place, Role::Stroke, kStrokeScale, 0.1);
+                 place.centre - aside, place.of(voices.pickStroke), Role::Stroke, kStrokeScale,
+                 0.1);
         } else {
             sign(Row::Stroke, down ? Glyph::StringsDownBow : Glyph::StringsUpBow,
-                 place.centre - aside, place, Role::Stroke);
+                 place.centre - aside, place.of(voices.pickStroke), Role::Stroke);
         }
     }
     if (strummed) {
         sign(Row::Stroke,
              marks.strum == core::Strum::Down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp,
-             place.centre + aside, place, Role::Stroke, 1.0, 0.1);
+             place.centre + aside, place.of(voices.strum), Role::Stroke, 1.0, 0.1);
     }
     // The wah pedal: "o" for open, "+" for closed, as Guitar Pro writes it.
     if (marks.wah != core::Wah::None) {
         text(Row::Wah, marks.wah == core::Wah::Open ? "o" : "+", {place.centre, -kBaseline},
-             kLabelSize, place, TextAlign::Centre, TextFace::Regular);
+             kLabelSize, place.of(voices.wah), TextAlign::Centre, TextFace::Regular);
         reserve(Row::Wah, place.centre - 0.45, place.centre + 0.45, 1.5);
     }
     if (marks.tremoloStrokes > 0) {
-        tremolo(marks.tremoloStrokes, place);
+        tremolo(marks.tremoloStrokes, place.of(voices.tremolo));
     }
 }
 
@@ -534,7 +542,8 @@ void TechniqueRows::closePalmMute(bool cut, double end) {
     }
     const Run run = palmMute_;
     palmMute_.open = false;
-    const MarkPlace place{.centre = run.from, .end = run.to, .measure = run.measure};
+    const MarkPlace place{
+        .centre = run.from, .end = run.to, .measure = run.measure, .voice = run.voice};
     double from = run.from - kPalmMuteReach;
     const double to = cut ? std::max(run.last, end) : run.last + kPalmMuteReach;
     const bool sleeve = drawings_.palmMute == PalmMuteDrawing::Sleeve;
@@ -583,7 +592,8 @@ void TechniqueRows::closeLetRing(bool cut, double end) {
     }
     const Run run = letRing_;
     letRing_.open = false;
-    const MarkPlace place{.centre = run.from, .end = run.to, .measure = run.measure};
+    const MarkPlace place{
+        .centre = run.from, .end = run.to, .measure = run.measure, .voice = run.voice};
     const double width = textWidth("let ring", kLabelSize, TextFace::Italic);
     const double left = std::max(0.0, std::min(run.from - kLetRingBefore, end - width));
     text(Row::LetRing, "let ring", {left, -kBaseline}, kLabelSize, place, TextAlign::Left,

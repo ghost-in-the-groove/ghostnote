@@ -2,8 +2,10 @@
 #include "notes_lane_item.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
@@ -130,20 +132,47 @@ core::Fraction writtenOffsetOfBar(const core::Song& song, const NoteBar& bar) no
     return bar.beat < vo.beats.size() ? vo.startOf(bar.beat) : core::Fraction{};
 }
 
-int resolvedCaretString(const core::Song& song, const NoteBar& bar) noexcept {
-    int stringArg = static_cast<int>(bar.string);
-    if (stringArg <= 0) {
-        stringArg = 1;
-        if (bar.track < song.trackCount() &&
-            song.track(bar.track).instrument().kind == core::InstrumentKind::Percussion) {
-            const auto pieces = core::drumPieces();
-            const auto found = std::ranges::find(pieces, bar.key, &core::DrumPiece::key);
-            if (found != pieces.end()) {
-                stringArg = static_cast<int>(found - pieces.begin()) + 1;
+/// The string, or the drum lane, the caret goes to on `bar`: that of its note.
+int resolvedCaretString(const core::Song& song, const NoteBar& bar) {
+    if (bar.string > 0) {
+        return bar.string;
+    }
+    core::RollNoteRef ref = bar.ref();
+    if (ref.track < song.trackCount() && ref.staff < song.track(ref.track).staffCount() &&
+        ref.measure < song.measureCount()) {
+        ref.measure = core::repeatSource(song, song.track(ref.track).staff(ref.staff), ref.measure);
+    }
+    if (bar.grace) {
+        ref.note = 0; // of the beat it leads into
+    }
+    if (core::noteAt(song, ref) == nullptr) {
+        return 1;
+    }
+    if (!bar.grace) {
+        return core::caretOn(song, ref).string;
+    }
+    const core::Measure& measure = song.track(ref.track).staff(ref.staff).measure(ref.measure);
+    for (const core::Grace& grace : measure.voices[ref.voice].beats[ref.beat].graces) {
+        for (const core::Note& note : grace.notes) {
+            if (note.pitch.midiNumber() == bar.key) {
+                return std::max(core::drumLane(note), 1);
             }
         }
     }
-    return stringArg;
+    return 1;
+}
+
+// Writes `text` with its capitals and digits in the middle of `box` upwards,
+// whole although a line of the font is taller, or nothing where they do not fit.
+void drawLabel(QPainter& painter, const QRectF& box, Qt::Alignment across, const QString& text,
+               const QFontMetricsF& metrics) {
+    const qreal high = metrics.capHeight();
+    if (high > box.height()) {
+        return;
+    }
+    const qreal spare = box.width() - metrics.horizontalAdvance(text);
+    const qreal x = box.x() + (across == Qt::AlignHCenter ? spare / 2.0 : 0.0);
+    painter.drawText(QPointF(x, box.center().y() + high / 2.0), text);
 }
 
 QFont fittedFont(QFont base, double rowHeight) {
@@ -231,7 +260,7 @@ void drawLegatoBarBorder(QPainter* painter, const QRectF& rect, qreal radius, co
 
 // ---- NotesLaneView ----------------------------------------------------------
 
-NotesLaneView::NotesLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+NotesLaneView::NotesLaneView(QQuickItem* parent) : LaneItem(parent) {
     setAntialiasing(true);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
@@ -530,45 +559,26 @@ std::optional<int> NotesLaneView::caretFocusKey() const {
         return std::nullopt;
     }
     const core::Song& song = *document_->song();
-    const core::Caret caret = document_->caret();
-    if (caret.track >= song.trackCount()) {
+    if (!core::hasCaret(song)) {
         return std::nullopt;
     }
-    const core::Track& trackObj = song.track(caret.track);
-    if (caret.staff >= trackObj.staffCount() || caret.measure >= song.measureCount() ||
-        caret.voice >= core::Measure::kMaxVoices) {
-        return std::nullopt;
+    core::Caret caret = core::clampCaret(song, document_->caret());
+    const core::Staff& staff = song.track(caret.track).staff(caret.staff);
+    caret.measure = core::repeatSource(song, staff, caret.measure);
+    if (const core::Note* note = core::noteAtCaret(song, caret)) {
+        return note->pitch.midiNumber();
     }
-    const core::Staff& staffObj = trackObj.staff(caret.staff);
-    if (caret.measure >= staffObj.measureCount()) {
-        return std::nullopt;
-    }
-    if (staffObj.clef() == core::Clef::Percussion) {
-        const auto pieces = core::drumPieces();
-        if (caret.string >= 1 && caret.string <= static_cast<int>(pieces.size())) {
-            const int key = pieces[static_cast<std::size_t>(caret.string - 1)].key;
-            if (std::ranges::any_of(rows_, [key](const PitchRow& row) { return row.key == key; })) {
-                return key;
-            }
+    if (staff.clef() == core::Clef::Percussion) {
+        const int key = core::drumLaneKeyAt(caret.string);
+        if (std::ranges::any_of(rows_, [key](const PitchRow& row) { return row.key == key; })) {
+            return key;
         }
     }
-    const core::Voice& voiceObj =
-        staffObj.measure(core::repeatSource(song, staffObj, caret.measure)).voices[caret.voice];
-    if (caret.beat >= voiceObj.beats.size()) {
+    const std::vector<core::Beat>& beats = staff.measure(caret.measure).voices[caret.voice].beats;
+    if (caret.beat >= beats.size() || beats[caret.beat].isRest()) {
         return std::nullopt;
     }
-    const core::Beat& beatObj = voiceObj.beats[caret.beat];
-    if (beatObj.notes.empty()) {
-        return std::nullopt;
-    }
-    if (staffObj.isFretted()) {
-        for (const core::Note& note : beatObj.notes) {
-            if (note.position && note.position->string == caret.string) {
-                return note.pitch.midiNumber();
-            }
-        }
-    }
-    return beatObj.notes.front().pitch.midiNumber();
+    return beats[caret.beat].notes.front().pitch.midiNumber();
 }
 
 void NotesLaneView::invalidateRows() {
@@ -986,11 +996,7 @@ void NotesLaneView::openContextAt(const QPointF& pos) {
                                       static_cast<int>(bar.voice), static_cast<int>(bar.beat),
                                       static_cast<int>(bar.noteIndex), false, false);
         } else {
-            const core::Song& song = *document_->song();
-            auto guard = document_->preserveRollSelection();
-            document_->caretToNote(static_cast<int>(bar.track), static_cast<int>(bar.staff),
-                                   static_cast<int>(bar.sourceMeasure), static_cast<int>(bar.voice),
-                                   static_cast<int>(bar.beat), resolvedCaretString(song, bar));
+            document_->setRollSelection(sel, ref, document_->session().anchorNote());
         }
         contextPlace_.reset();
         const core::Song& song = *document_->song();
@@ -1107,11 +1113,11 @@ void NotesLaneView::resizeSelectionByGrid(int steps) {
 
 void NotesLaneView::focusOutEvent(QFocusEvent* event) {
     cancelDrag();
-    QQuickPaintedItem::focusOutEvent(event);
+    LaneItem::focusOutEvent(event);
 }
 
 void NotesLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    LaneItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         if (pendingCentre_ && isVisible() && newGeometry.height() > 0.0) {
             centreOnCaret();
@@ -1124,7 +1130,7 @@ void NotesLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldG
 }
 
 void NotesLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
+    LaneItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged) {
         if (value.boolValue) {
             ensureRows();
@@ -1170,10 +1176,10 @@ void NotesLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
 
 void NotesLaneView::mousePressEvent(QMouseEvent* event) {
     if (!hasSongAndSequence()) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
-    forceActiveFocus(Qt::MouseFocusReason);
+    takeByHand();
     if (event->button() == Qt::RightButton) {
         cancelDrag();
         openContextAt(event->position());
@@ -1181,7 +1187,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
+        LaneItem::mousePressEvent(event);
         return;
     }
     ensureGeometry();
@@ -1265,7 +1271,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
 
 void NotesLaneView::mouseMoveEvent(QMouseEvent* event) {
     if (!drag_.pressed || !hasSongAndSequence()) {
-        QQuickPaintedItem::mouseMoveEvent(event);
+        LaneItem::mouseMoveEvent(event);
         return;
     }
     const double dx = event->position().x() - drag_.pressPos.x();
@@ -1286,7 +1292,7 @@ void NotesLaneView::mouseMoveEvent(QMouseEvent* event) {
 
 void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton || !drag_.pressed) {
-        QQuickPaintedItem::mouseReleaseEvent(event);
+        LaneItem::mouseReleaseEvent(event);
         return;
     }
     setKeepMouseGrab(false);
@@ -1380,7 +1386,7 @@ void NotesLaneView::mouseUngrabEvent() {
     if (drag_.pressed || drag_.moved) {
         cancelDrag();
     }
-    QQuickPaintedItem::mouseUngrabEvent();
+    LaneItem::mouseUngrabEvent();
 }
 
 void NotesLaneView::keyPressEvent(QKeyEvent* event) {
@@ -1397,7 +1403,7 @@ void NotesLaneView::keyPressEvent(QKeyEvent* event) {
         }
     }
     if (drag_.moved || !hasSongAndSequence()) {
-        QQuickPaintedItem::keyPressEvent(event);
+        LaneItem::keyPressEvent(event);
         return;
     }
 
@@ -1467,7 +1473,7 @@ void NotesLaneView::keyPressEvent(QKeyEvent* event) {
         return;
     }
 
-    QQuickPaintedItem::keyPressEvent(event);
+    LaneItem::keyPressEvent(event);
 }
 
 void NotesLaneView::paint(QPainter* painter) {
@@ -1855,8 +1861,8 @@ void NotesLaneView::drawBars(QPainter* painter) const {
                 QColor pmCol = fg;
                 pmCol.setAlphaF(0.85f);
                 painter->setPen(pmCol);
-                painter->drawText(QRectF(x + leftPad, y, pmW + 1.0, h),
-                                  Qt::AlignLeft | Qt::AlignVCenter, pm);
+                drawLabel(*painter, QRectF(x + leftPad, y, pmW + 1.0, h), Qt::AlignLeft, pm,
+                          metrics);
                 leftPad += pmW + 3.0;
             }
         }
@@ -1871,8 +1877,8 @@ void NotesLaneView::drawBars(QPainter* painter) const {
             const qreal advance = metrics.horizontalAdvance(pitch);
             if (advance + (wantsFretLabel ? 42.0 : 4.0) <= room) {
                 painter->setPen(fg);
-                painter->drawText(QRectF(x + leftPad + 2.0, y, advance + 1.0, h),
-                                  Qt::AlignLeft | Qt::AlignVCenter, pitch);
+                drawLabel(*painter, QRectF(x + leftPad + 2.0, y, advance + 1.0, h), Qt::AlignLeft,
+                          pitch, metrics);
                 leftPad += advance + 6.0;
             }
         }
@@ -1891,7 +1897,8 @@ void NotesLaneView::drawBars(QPainter* painter) const {
                 }
                 if (!text.isEmpty()) {
                     painter->setPen(fg);
-                    painter->drawText(QRectF(x + leftPad, y, availW, h), Qt::AlignCenter, text);
+                    drawLabel(*painter, QRectF(x + leftPad, y, availW, h), Qt::AlignHCenter, text,
+                              metrics);
                     drewFretLabel = true;
                 }
             }

@@ -3,6 +3,7 @@
 // IT-11).
 #pragma once
 
+#include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song_template.hpp>
 
 #include <cstddef>
@@ -33,7 +34,7 @@ struct BuiltInTemplateSummary {
     std::size_t trackCount = 0;
     std::size_t measureCount = 0;
     std::string timeSignature{};
-    std::string keySignature{};
+    KeySignature keySignature{};
     int tempoBpm = 120;
     std::vector<BuiltInTemplateSection> sections{};
     bool builtIn = true;

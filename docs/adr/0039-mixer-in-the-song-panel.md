@@ -24,10 +24,11 @@ A track that mute or solo keeps quiet fades, so a solo shows at once which
 tracks it silences.
 
 **A fader previews while it moves and commits when let go.**
-`ScoreDocument::previewTrackMix()` hands the player the tracks' mixes with the
-moving fader's value (`Player::updateMix(std::span<const TrackMix>)`), without
-touching the song or copying it. Letting go calls `setTrackMix()`: one undo step,
-"Change mix". Mute and solo commit on click.
+`ScoreDocument::previewTrackMixes()` hands the player the tracks' mixes with the
+moving faders' values (`Player::updateMix(std::span<const TrackMix>)`), without
+touching the song or copying it. Letting go keeps the value: one undo step,
+"Change mix". Mute and solo commit on click. Every surface gives its gestures
+to `ChannelMix`, which binds each to the channel it started on.
 
 **Playback carries on when the music does not change.** After an edit the
 document builds the sequence again and keeps the previous one when the two are

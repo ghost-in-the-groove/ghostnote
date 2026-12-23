@@ -13,11 +13,6 @@ Item {
     required property int pageIndex
     required property real unit
     required property bool selecting
-    signal gestureStarted()
-
-    function tap(x: real, y: real, modifiers: int): bool {
-        return selecting && ScoreNotePicker.tap(document, pageIndex, Qt.point(x, y), modifiers);
-    }
 
     Repeater {
         model: root.document.hasRollSelection && !root.document.busy
@@ -55,13 +50,16 @@ Item {
     function plan(apply: bool): var {
         const a = Qt.point(start.x / unit, start.y / unit);
         const b = Qt.point(end.x / unit, end.y / unit);
-        return ScoreNotePicker.drag(document, pageIndex, a, b, vertical, apply, copying, !!(modifiers & Qt.ShiftModifier));
+        return moving
+                ? ScoreNotePicker.drag(document, pageIndex, a, b, vertical, apply, copying,
+                                       !!(modifiers & Qt.ShiftModifier))
+                : ScoreNotePicker.copyMeasure(document, pageIndex, a, b, apply);
     }
     Timer {
         id: sample
         interval: 35
         onTriggered: {
-            if (!root.dragging || !root.moving)
+            if (!root.dragging)
                 return;
             root.preview = root.plan(false);
             if (root.vertical && root.preview.key !== undefined && root.heard !== root.preview.key) {
@@ -98,10 +96,9 @@ Item {
             moving = ScoreNotePicker.hit(document, pageIndex, Qt.point(start.x / unit, start.y / unit));
             vertical = Math.abs(end.y - start.y) > Math.abs(end.x - start.x);
             dragging = true;
-            gestureStarted();
         }
-        if (moving && dragging) {
-            if (vertical && !copying)
+        if (dragging && (moving || copying)) {
+            if (moving && vertical && !copying)
                 end = Qt.point(start.x, at.y);
             if (!sample.running)
                 sample.start();
@@ -125,13 +122,11 @@ Item {
         cancel();
         if (!apply)
             return false;
-        const a = Qt.point(start.x / unit, start.y / unit);
-        const b = Qt.point(end.x / unit, end.y / unit);
-        if (moving) {
+        if (moving || copying) {
             plan(true);
-        } else if (copying) {
-            ScoreNotePicker.copyMeasure(document, pageIndex, a, b);
         } else {
+            const a = Qt.point(start.x / unit, start.y / unit);
+            const b = Qt.point(end.x / unit, end.y / unit);
             ScoreNotePicker.marquee(document, pageIndex, Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y),
                                     (modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
         }

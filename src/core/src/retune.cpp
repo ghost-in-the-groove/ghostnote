@@ -28,18 +28,19 @@ void soundFrets(Measure& content, const Tuning& tuning, int capo, const KeySigna
         const int string = note.position->string;
         const int fret = note.position->fret;
         if (string < 1 || string > tuning.stringCount()) {
-            throw std::invalid_argument(
-                std::format("measure {}: the new tuning has no string {}", measure + 1, string));
+            throw UnplayableNote(
+                NoteMisfit{.why = NoteMisfit::Why::NoString, .measure = measure, .string = string});
         }
         if (fret < 0 || capo + fret > Tuning::kMaxFret) {
-            throw std::invalid_argument(std::format(
-                "measure {}: fret {} is past the neck above the capo", measure + 1, fret));
+            throw UnplayableNote(
+                NoteMisfit{.why = NoteMisfit::Why::PastNeck, .measure = measure, .fret = fret});
         }
         const int midi = tuning.openString(string).midiNumber() + capo + fret;
         if (midi > kMidiMax) {
-            throw std::invalid_argument(
-                std::format("measure {}: fret {} on string {} is above the MIDI range", measure + 1,
-                            fret, string));
+            throw UnplayableNote(NoteMisfit{.why = NoteMisfit::Why::AboveMidi,
+                                            .measure = measure,
+                                            .string = string,
+                                            .fret = fret});
         }
         if (midi != note.pitch.midiNumber()) {
             note.pitch = key.spell(midi);

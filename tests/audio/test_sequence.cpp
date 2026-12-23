@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -169,7 +170,7 @@ std::vector<Event> eventsOf(const Sequence& sequence) {
     for (const NoteEvent& event : sequence.events()) {
         result.push_back({.kind = event.kind,
                           .time = event.time,
-                          .key = event.key,
+                          .key = event.note.key,
                           .cents = event.cents,
                           .glide = static_cast<double>(event.glide)});
     }
@@ -527,7 +528,7 @@ TEST_CASE("Sequence: note events for a synthesizer", "[audio][sequence]") {
     REQUIRE(events.size() == 6);
     const auto is = [](const NoteEvent& event, double time, EventKind kind, int key) {
         return event.time > time - kEpsilon && event.time < time + kEpsilon && event.kind == kind &&
-               event.key == key && event.track == 0;
+               event.note.key == key && event.track == 0;
     };
     CHECK(is(events[0], 0.0, EventKind::NoteOn, 60));
     CHECK(is(events[1], 0.5, EventKind::NoteOff, 60)); // struck again
@@ -535,7 +536,7 @@ TEST_CASE("Sequence: note events for a synthesizer", "[audio][sequence]") {
     CHECK(is(events[3], 1.0, EventKind::NoteOn, 64));
     CHECK(is(events[4], 1.5, EventKind::NoteOff, 64));
     CHECK(is(events[5], 2.0, EventKind::NoteOff, 60)); // the whole note ends
-    CHECK(events[0].velocity == sequence.notes()[0].velocity);
+    CHECK(events[0].note.velocity == sequence.notes()[0].velocity);
 
     // One track: its own events are the same, in the same order.
     CHECK(sequence.eventCount() == events.size());
@@ -600,7 +601,7 @@ TEST_CASE("Sequence: accents, marcato and ghost notes play louder or softer by d
     const Sequence sequence(song);
     // mf is 80; one dynamic is 16; the velocity stays within 1..127.
     CHECK(velocities(sequence) == std::vector<int>{96, 112, 48, 127, 64, 1});
-    CHECK(sequence.events().front().velocity == 96);
+    CHECK(sequence.events().front().note.velocity == 96);
 }
 
 TEST_CASE("Sequence: staccato notes sound half their written length",
@@ -885,7 +886,7 @@ TEST_CASE("Sequence: palm mutes, dead notes and harmonics strike the string thei
     std::vector<Touch> struck;
     for (const NoteEvent& event : sequence.events()) {
         if (event.kind == EventKind::NoteOn) {
-            struck.push_back(event.touch);
+            struck.push_back(event.note.touch);
         }
     }
     CHECK(struck == touches(sequence));
@@ -920,19 +921,27 @@ TEST_CASE("Sequence: the performance says how each note is touched, for the MIDI
         bass(BassTechnique::Slap),
     };
     voice(song, 0).push_back(bass(BassTechnique::Pop));
+    voice(song, 0).push_back(bass(BassTechnique::LeftTap));
     const Sequence sequence(song);
     std::vector<Technique> techniques;
     for (const ghostnote::core::PerformedNote& note : sequence.performance()) {
         techniques.push_back(note.touch());
     }
-    CHECK(techniques == std::vector<Technique>{Technique::PalmMute, Technique::Dead,
-                                               Technique::Harmonic, Technique::Dead,
-                                               Technique::Harmonic, Technique::Plain,
-                                               Technique::Tap, Technique::Slap, Technique::Pop});
-    // What playback applies is what the performance says; the bass techniques
-    // are the export's alone.
+    CHECK(techniques ==
+          std::vector<Technique>{Technique::PalmMute, Technique::Dead, Technique::Harmonic,
+                                 Technique::Dead, Technique::Harmonic, Technique::Plain,
+                                 Technique::Tap, Technique::Slap, Technique::Pop, Technique::Tap});
+    // The sounds are told the same as the export: a note tapped with the left
+    // hand is a tap in both.
+    std::vector<Technique> struck;
+    for (const ghostnote::audio::NoteEvent& event : sequence.events()) {
+        if (event.kind == ghostnote::audio::EventKind::NoteOn) {
+            struck.push_back(ghostnote::audio::techniqueOf(event.note));
+        }
+    }
+    CHECK(struck == techniques);
     const auto notes = sequence.notes();
-    REQUIRE(notes.size() == 9);
+    REQUIRE(notes.size() == 10);
     for (std::size_t i = 0; i < 6; ++i) {
         const Touch touch = notes[i].touch;
         CHECK(techniques[i] == (touch == Touch::PalmMute   ? Technique::PalmMute
@@ -940,7 +949,7 @@ TEST_CASE("Sequence: the performance says how each note is touched, for the MIDI
                                 : touch == Touch::Harmonic ? Technique::Harmonic
                                                            : Technique::Plain));
     }
-    for (std::size_t i = 6; i < 9; ++i) {
+    for (std::size_t i = 6; i < notes.size(); ++i) {
         CHECK(notes[i].touch == Touch::Normal);
     }
     STATIC_REQUIRE(sizeof(PlayedNote) == 64);
@@ -1018,7 +1027,7 @@ TEST_CASE("Sequence: hammer-ons and pull-offs sound on the voice of the note bef
         if (event.kind == EventKind::Legato) {
             const auto note = std::ranges::find(sequence.notes(), event.time, &PlayedNote::start);
             REQUIRE(note != sequence.notes().end());
-            CHECK(event.velocity == note->velocity);
+            CHECK(event.note.velocity == note->velocity);
         }
     }
 }
@@ -1075,6 +1084,31 @@ TEST_CASE("Sequence: slides glide into, between and off notes", "[audio][sequenc
                              pitch(2.3, 57, 400, 0.2), joined(2.5, 57, 400), off(3.0, 57)});
 }
 
+TEST_CASE("Sequence: a tied note ends as its last part says", "[audio][sequence][pitch]") {
+    // The slide and the breath are written where the note ends; on the note
+    // struck they are played the same.
+    const auto played = [](std::size_t marked) {
+        Song song = guitarSong(2);
+        Note struck = fretted(song, 3, 2);
+        Note tied = struck;
+        tied.effects.tiedFromPrevious = true;
+        voice(song, 0) = {beat(NoteValue::Half), beat(NoteValue::Half, {struck})};
+        voice(song, 1) = {beat(NoteValue::Half, {tied}),
+                          beat(NoteValue::Half, {fretted(song, 3, 6)})};
+        if (marked < 2) {
+            Beat& end = marked == 0 ? voice(song, 0)[1] : voice(song, 1)[0];
+            end.notes[0].effects.slideOut = SlideOut::Shift;
+            end.effects.breath = ghostnote::core::Breath::Comma;
+        }
+        return eventsOf(Sequence(song));
+    };
+    // Struck at 1 s and held 2 s less a sixteenth, sliding over the last 0.2 s.
+    CHECK(played(1) == std::vector<Event>{on(1.0, 57), pitch(2.675, 57, 400, 0.2), off(2.875, 57),
+                                          on(3.0, 61), off(4.0, 61)});
+    CHECK(played(0) == played(1));
+    CHECK(played(2) == std::vector<Event>{on(1.0, 57), off(3.0, 57), on(3.0, 61), off(4.0, 61)});
+}
+
 TEST_CASE("Sequence: vibrato swings the pitch either side of the note",
           "[audio][sequence][pitch]") {
     Song song = guitarSong(1);
@@ -1115,7 +1149,7 @@ std::vector<Click> clicksOf(const Sequence& sequence) {
     std::vector<Click> result;
     for (const NoteEvent& event : sequence.events()) {
         if (event.track == sequence.metronomeTrack() && event.kind == EventKind::NoteOn) {
-            result.push_back({.time = event.time, .key = event.key});
+            result.push_back({.time = event.time, .key = event.note.key});
         }
     }
     return result;
@@ -1188,7 +1222,7 @@ TEST_CASE("Sequence: the metronome clicks every beat, higher on the first of a m
         if (event.track != clicking.metronomeTrack()) {
             songEvents.push_back(event);
         } else if (event.kind == EventKind::NoteOff) {
-            releases.push_back({.time = event.time, .key = event.key});
+            releases.push_back({.time = event.time, .key = event.note.key});
         }
     }
     CHECK(songEvents == plain.events());
@@ -1571,7 +1605,7 @@ TEST_CASE("Sequence: per-note velocity offset and override apply after dynamics,
     const auto gtrEvents = gtrSeq.events();
     const auto legatoIt = std::ranges::find(gtrEvents, EventKind::Legato, &NoteEvent::kind);
     REQUIRE(legatoIt != gtrEvents.end());
-    CHECK(legatoIt->velocity == 108);
+    CHECK(legatoIt->note.velocity == 108);
 }
 
 TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures and articulations",
@@ -1639,12 +1673,13 @@ TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures 
     // Events reflect shifted starts and ends.
     const auto evs = seq.events();
     const auto onOf = [&](int key) {
-        return std::ranges::find_if(
-            evs, [key](const NoteEvent& e) { return e.kind == EventKind::NoteOn && e.key == key; });
+        return std::ranges::find_if(evs, [key](const NoteEvent& e) {
+            return e.kind == EventKind::NoteOn && e.note.key == key;
+        });
     };
     const auto offOf = [&](int key) {
         return std::ranges::find_if(evs, [key](const NoteEvent& e) {
-            return e.kind == EventKind::NoteOff && e.key == key;
+            return e.kind == EventKind::NoteOff && e.note.key == key;
         });
     };
     REQUIRE(onOf(65) != evs.end());
@@ -1718,4 +1753,195 @@ TEST_CASE("Sequence: played timing offsets and hand-set lengths across measures 
     CHECK_THAT(repSeq.notes()[0].end, WithinAbs(0.5, kEpsilon));
     CHECK_THAT(repSeq.notes()[2].start, WithinAbs(5.0, kEpsilon));
     CHECK_THAT(repSeq.notes()[2].end, WithinAbs(6.0, kEpsilon));
+}
+
+namespace {
+
+// Whether every note struck by the events of a track is let go.
+bool allLetGo(const Sequence& sequence, std::size_t track) {
+    std::array<int, 128> sounding{};
+    for (const NoteEvent& event : sequence.trackEvents(track)) {
+        if (event.kind == EventKind::NoteOn) {
+            ++sounding.at(static_cast<std::size_t>(event.note.key));
+        } else if (event.kind == EventKind::NoteOff) {
+            --sounding.at(static_cast<std::size_t>(event.note.key));
+        }
+    }
+    return std::ranges::all_of(sounding, [](int count) { return count == 0; });
+}
+
+void checkStarts(const Sequence& sequence, const std::vector<std::pair<int, double>>& expected) {
+    REQUIRE(sequence.notes().size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        CHECK(sequence.notes()[i].key == expected[i].first);
+        CHECK_THAT(sequence.notes()[i].start, WithinAbs(expected[i].second, kEpsilon));
+    }
+}
+
+} // namespace
+
+TEST_CASE("Sequence: what a measure holds past its end sounds over the next one",
+          "[audio][sequence]") {
+    // Five quarters in a 4/4 measure at quarter = 120: the fifth sounds with
+    // the first note of the next measure, which starts on time all the same.
+    Song song = pianoSong(2);
+    for (int key = 60; key < 65; ++key) {
+        voice(song, 0).push_back(beat(NoteValue::Quarter, {note(key)}));
+    }
+    for (int key = 65; key < 69; ++key) {
+        voice(song, 1).push_back(beat(NoteValue::Quarter, {note(key)}));
+    }
+    const Sequence sequence(song);
+    checkStarts(sequence, {{60, 0.0},
+                           {61, 0.5},
+                           {62, 1.0},
+                           {63, 1.5},
+                           {64, 2.0},
+                           {65, 2.0},
+                           {66, 2.5},
+                           {67, 3.0},
+                           {68, 3.5}});
+    for (const PlayedNote& played : sequence.notes()) {
+        CHECK_THAT(played.end - played.start, WithinAbs(0.5, kEpsilon));
+    }
+    CHECK(allLetGo(sequence, 0));
+    CHECK_THAT(sequence.duration(), WithinAbs(4.0, kEpsilon));
+
+    // Played twice, it sounds over the first measure's second pass, then over
+    // the second measure.
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(0).repeatTimes = 2;
+    const Sequence repeated(song);
+    std::vector<double> fifth;
+    for (const PlayedNote& played : repeated.notes()) {
+        if (played.key == 64) {
+            fifth.push_back(played.start);
+        }
+    }
+    REQUIRE(fifth.size() == 2);
+    CHECK_THAT(fifth[0], WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(fifth[1], WithinAbs(4.0, kEpsilon));
+    CHECK(allLetGo(repeated, 0));
+}
+
+TEST_CASE("Sequence: a song goes on until what its last measure holds has sounded",
+          "[audio][sequence]") {
+    Song song = pianoSong(1);
+    voice(song, 0) = std::vector<Beat>(5, beat(NoteValue::Quarter, {note(60)}));
+    const Sequence sequence(song);
+    REQUIRE(sequence.notes().size() == 5);
+    CHECK_THAT(sequence.notes().back().start, WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(sequence.notes().back().end, WithinAbs(2.5, kEpsilon));
+    CHECK(allLetGo(sequence, 0));
+    CHECK_THAT(sequence.duration(), WithinAbs(2.5, kEpsilon));
+}
+
+TEST_CASE("Sequence: a song goes on until what any measure holds past its end has sounded",
+          "[audio][sequence]") {
+    // Six quarters in a 4/4 measure at quarter = 120, then a last measure of
+    // 1/4: the sixth quarter sounds from 2.5 s, where that one ends, to 3 s.
+    Song song = pianoSong(2);
+    song.measureHeader(1).timeSignature = TimeSignature(1, 4);
+    voice(song, 0) = std::vector<Beat>(6, beat(NoteValue::Quarter, {note(60)}));
+    voice(song, 1).push_back(beat(NoteValue::Quarter, {note(72)}));
+    const Sequence sequence(song);
+    CHECK_THAT(sequence.measures().back().end, WithinAbs(2.5, kEpsilon));
+    CHECK(allLetGo(sequence, 0));
+    CHECK_THAT(sequence.duration(), WithinAbs(3.0, kEpsilon));
+
+    // Over two short measures, it ends where the second does.
+    song.appendMeasures(1);
+    song.measureHeader(2).timeSignature = TimeSignature(1, 4);
+    CHECK_THAT(Sequence(song).duration(), WithinAbs(3.0, kEpsilon));
+}
+
+TEST_CASE("Sequence: a measure made shorter moves no other track's notes", "[audio][sequence]") {
+    // Four quarters and two halves left in a measure cut to 2/4: the second
+    // measure's notes start with it, at 1 s, in both tracks.
+    Song song = pianoSong(2);
+    song.addTrack(Track("Bass", Instrument{.kind = InstrumentKind::Keyboard}, {Staff{}}));
+    for (std::size_t m = 0; m < 2; ++m) {
+        const int up = m == 0 ? 0 : 12;
+        voice(song, m) = std::vector<Beat>(4, beat(NoteValue::Quarter, {note(60 + up)}));
+        song.track(1).staff(0).measure(m).voices[0].beats = {
+            beat(NoteValue::Half, {note(36 + up)}), beat(NoteValue::Half, {note(38 + up)})};
+    }
+    song.measureHeader(0).timeSignature = TimeSignature(2, 4);
+    const Sequence sequence(song);
+    const auto firstOf = [&sequence](int key) {
+        const auto found = std::ranges::find(sequence.notes(), key, &PlayedNote::key);
+        REQUIRE(found != sequence.notes().end());
+        return *found;
+    };
+    CHECK_THAT(firstOf(72).start, WithinAbs(1.0, kEpsilon));
+    CHECK_THAT(firstOf(48).start, WithinAbs(1.0, kEpsilon));
+    CHECK_THAT(firstOf(48).end, WithinAbs(2.0, kEpsilon));
+    CHECK_THAT(firstOf(38).start, WithinAbs(1.0, kEpsilon));
+    CHECK(allLetGo(sequence, 0));
+    CHECK(allLetGo(sequence, 1));
+}
+
+TEST_CASE("Sequence: a triplet feel leaves a written triplet even", "[audio][sequence][feel]") {
+    // ADR-0104: at quarter = 120 each note of an eighth triplet lasts a sixth
+    // of a second; the pair of eighths after it swings.
+    Song song = pianoSong(1);
+    song.measureHeader(0).tripletFeel = TripletFeel::Eighth;
+    Beat third = beat(NoteValue::Eighth, {note(60)});
+    third.duration = Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet(3, 2));
+    const Beat eighth = beat(NoteValue::Eighth, {note(62)});
+    voice(song, 0) = {third, third, third, eighth, eighth};
+    const Sequence sequence(song);
+    const std::array lengths{1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 1.0 / 3.0, 1.0 / 6.0};
+    REQUIRE(sequence.notes().size() == lengths.size());
+    double start = 0.0;
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        CAPTURE(i);
+        const PlayedNote& played = sequence.notes()[i];
+        CHECK_THAT(played.start, WithinAbs(start, kEpsilon));
+        CHECK_THAT(played.end - played.start, WithinAbs(lengths[i], kEpsilon));
+        start += lengths[i];
+    }
+}
+
+TEST_CASE("Sequence: a place in a measure is played when its note starts", "[audio][sequence]") {
+    // The cursor and starting from a note follow what stretches time inside
+    // the measure: a fermata (ADR-0085), a tempo change, a triplet feel.
+    const auto checkPlaces = [](const Sequence& sequence, const std::vector<double>& shares) {
+        REQUIRE(sequence.notes().size() == shares.size());
+        for (std::size_t i = 0; i < shares.size(); ++i) {
+            CAPTURE(i);
+            const double start = sequence.notes()[i].start;
+            const std::optional<double> at = sequence.secondsAt(0, shares[i]);
+            REQUIRE(at.has_value());
+            CHECK_THAT(*at, WithinAbs(start, kEpsilon));
+            CHECK_THAT(sequence.shareAt(0, start), WithinAbs(shares[i], kEpsilon));
+        }
+        CHECK(sequence.shareAt(0, 0.0) == 0.0);
+        CHECK(sequence.shareAt(0, sequence.measures()[0].end) == 1.0);
+        CHECK(sequence.secondsIn(0, 1.0) == sequence.measures()[0].end);
+    };
+    const std::vector<double> quarters{0.0, 0.25, 0.5, 0.75};
+    const Beat quarter = beat(NoteValue::Quarter, {note(60)});
+
+    Song held = pianoSong(1);
+    voice(held, 0) = {quarter, quarter, quarter, quarter};
+    voice(held, 0)[1].effects.fermata = Fermata::Long;
+    const Sequence fermata(held);
+    checkStarts(fermata, {{60, 0.0}, {60, 0.5}, {60, 2.0}, {60, 2.5}});
+    checkPlaces(fermata, quarters);
+    // At half speed, the same place in the music.
+    CHECK_THAT(carriedPosition(fermata, 2.0, Sequence(held, {.speed = 0.5})),
+               WithinAbs(4.0, kEpsilon));
+
+    Song slowed = pianoSong(1);
+    voice(slowed, 0) = {quarter, quarter, quarter, quarter};
+    slowed.measureHeader(0).tempoChanges = {
+        TempoChange{.offset = Fraction(1, 2), .tempo = Tempo(40.0)}};
+    checkPlaces(Sequence(slowed), quarters);
+
+    Song swung = pianoSong(1);
+    swung.measureHeader(0).tripletFeel = TripletFeel::Eighth;
+    voice(swung, 0) = std::vector<Beat>(8, beat(NoteValue::Eighth, {note(60)}));
+    checkPlaces(Sequence(swung), {0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875});
 }

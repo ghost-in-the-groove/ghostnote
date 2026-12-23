@@ -27,6 +27,7 @@
 #include <QModelIndex>
 #include <QObject>
 #include <QString>
+#include <QTranslator>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -1094,4 +1095,55 @@ TEST_CASE("rig editor: a held macro is let go in each exit", "[app][rig]") {
         CHECK(score.rigPreview().value.has_value());
     }
     CHECK_FALSE(score.rigPreview().value.has_value());
+}
+
+TEST_CASE("app.rig editor: a built-in rig's words show in the window's language", "[app][rig]") {
+    QTranslator spanish;
+    REQUIRE(spanish.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+    REQUIRE(QCoreApplication::installTranslator(&spanish));
+    SongToEdit song("new");
+    RigEditor editor;
+    editor.setDocument(&song.score);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("lead")));
+
+    const QVariantList macros = editor.macros();
+    REQUIRE_FALSE(macros.isEmpty());
+    CHECK(macros.first().toMap().value(QStringLiteral("name")).toString() ==
+          QStringLiteral("Ganancia"));
+    // The song keeps its own words.
+    CHECK(rigOfTrack(song.score).macros.front().name == "Gain");
+}
+
+TEST_CASE("rig editor: a block left on B says so while another one is open", "[app][rig]") {
+    WithRig w;
+    const int first = idOfRow(w.editor, 0);
+    const int second = idOfRow(w.editor, 1);
+    REQUIRE(w.editor.setProperty("openId", first));
+    CHECK_FALSE(w.editor.isOnB(first));
+    w.editor.switchAB();
+    CHECK(w.editor.isOnB(first));
+    REQUIRE(w.editor.setProperty("openId", second));
+    CHECK(w.editor.isOnB(first));
+    CHECK_FALSE(w.editor.isOnB(second));
+    REQUIRE(w.editor.setProperty("openId", first));
+    w.editor.switchAB();
+    CHECK_FALSE(w.editor.isOnB(first));
+}
+
+TEST_CASE("rig editor: what a view keeps of a rig stays with its track", "[app][rig]") {
+    SongToEdit song("band.gp");
+    REQUIRE(song.score.song()->trackCount() >= 2);
+    RigEditor editor;
+    editor.setDocument(&song.score);
+    song.score.setCaretTrack(0);
+    const QString other = editor.lookKey();
+    song.score.setCaretTrack(1);
+    const QString own = editor.lookKey();
+    REQUIRE(own != other);
+    song.score.removeTrack(0);
+    REQUIRE(song.score.caretTrack() == 0);
+    CHECK(editor.lookKey() == own);
+    song.score.undo();
+    song.score.setCaretTrack(0);
+    CHECK(editor.lookKey() == other);
 }

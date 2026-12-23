@@ -14,6 +14,7 @@ Rectangle {
     color: RigIcons.panel
 
     Row {
+        id: start
         x: 18
         y: 8
         spacing: 10
@@ -40,13 +41,16 @@ Rectangle {
         }
         RigTool {
             id: choice
-            width: Math.max(40, Math.min(choiceText.implicitWidth + 32, 178, root.width - tools.width - (root.narrow ? 42 : scenes.width + 120)))
+            width: Math.max(40, Math.min(choiceText.implicitWidth + 32, 178,
+                                          root.narrow ? root.width - tools.width - 42 : tools.width - 72))
             height: 38
             tip: root.editor.rigName
+            ToolTip.visible: (hovered || visualFocus) && !choices.visible
             contentItem: Row {
                 spacing: 6
                 PlainLabel {
                     id: choiceText
+                    tells: false
                     width: Math.max(0, choice.width - 30)
                     height: parent.height
                     text: root.editor.rigName
@@ -92,9 +96,12 @@ Rectangle {
         id: scenes
         objectName: "rigSnapshots"
         editor: root.editor
-        anchors.horizontalCenter: parent.horizontalCenter
+        // All between the name and the buttons, its box in the middle of the
+        // bar while it fits there.
+        x: root.narrow ? 12 : start.x + start.width + 14
         y: root.narrow ? 48 : 8
-        width: Math.max(40, root.narrow ? root.width - 24 : root.width - 2 * (tools.width + 24))
+        width: Math.max(40, root.narrow ? root.width - 24 : tools.x - 14 - x)
+        centre: root.width / 2 - x
     }
 
     Row {

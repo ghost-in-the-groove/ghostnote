@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <initializer_list>
+#include <iterator>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -299,4 +300,130 @@ TEST_CASE("Voices: the articulations of two voices go outside, on the side of th
     };
     CHECK(clean(twoVoices({triplet("B4"), triplet("C5"), triplet("E5")},
                           {triplet("A4"), triplet("B4"), triplet("D5")})));
+}
+
+namespace {
+
+std::vector<GlyphItem> glyphsOf(const DisplayList& list, Role role) {
+    std::vector<GlyphItem> found;
+    std::ranges::copy_if(list.glyphs, std::back_inserter(found),
+                         [role](const GlyphItem& item) { return item.role == role; });
+    std::ranges::stable_sort(found, {}, [](const GlyphItem& item) { return item.origin.x; });
+    return found;
+}
+
+double leftOf(const GlyphItem& item) {
+    return item.origin.x + bravura().metrics(item.glyph).box.southWest.x;
+}
+
+double rightOf(const GlyphItem& item) {
+    return item.origin.x + bravura().metrics(item.glyph).box.northEast.x;
+}
+
+double topOf(const GlyphItem& item) {
+    return item.origin.y - bravura().metrics(item.glyph).box.northEast.y;
+}
+
+double bottomOf(const GlyphItem& item) {
+    return item.origin.y - bravura().metrics(item.glyph).box.southWest.y;
+}
+
+} // namespace
+
+TEST_CASE("notation.voices: a unison with two alterations is two noteheads, each with its own",
+          "[notation][voices]") {
+    // F sharp over F, then an F: it shows its natural again.
+    const Song song = twoVoices({beat({"F#5"}), beat({"F5"})}, {beat({"F5"})});
+    const DisplayList list = laid(song);
+    const auto heads = headsAt(list, kF5);
+    REQUIRE(heads.size() == 3);
+    CHECK(leftOf(heads[1]) >= rightOf(heads[0]) - kEpsilon);
+    const auto accidentals = glyphsOf(list, Role::Accidental);
+    REQUIRE(accidentals.size() == 3);
+    // In the order of their notes, clear of each other and of both.
+    CHECK(accidentals[0].glyph == Glyph::AccidentalSharp);
+    CHECK(accidentals[1].glyph == Glyph::AccidentalNatural);
+    CHECK(rightOf(accidentals[0]) < leftOf(accidentals[1]));
+    CHECK(rightOf(accidentals[1]) < leftOf(heads[0]));
+    CHECK(accidentals[2].glyph == Glyph::AccidentalNatural);
+    CHECK(leftOf(accidentals[2]) > rightOf(heads[1]));
+
+    // The same alteration in both is still one notehead with one accidental.
+    CHECK(headsAt(laid(twoVoices({beat({"F#5"})}, {beat({"F#5"})})), kF5).size() == 2);
+    CHECK(stems(laid(twoVoices({beat({"F#5"})}, {beat({"F#5"})}))).size() == 2);
+}
+
+TEST_CASE("notation.voices: a rest moves by whole spaces off the notes of the other voice",
+          "[notation][voices]") {
+    SECTION("the upper voice's goes up") {
+        const DisplayList list = laid(twoVoices({rest()}, {beat({"D5"})}));
+        const auto rests = glyphsOf(list, Role::Rest);
+        REQUIRE(rests.size() == 1);
+        CHECK(bottomOf(rests[0]) < kD5 - 0.5);
+        CHECK(rests[0].origin.y == std::round(rests[0].origin.y));
+    }
+    SECTION("the lower voice's goes down") {
+        const DisplayList list = laid(twoVoices({beat({"A3"})}, {rest()}));
+        const auto rests = glyphsOf(list, Role::Rest);
+        REQUIRE(rests.size() == 1);
+        CHECK(topOf(rests[0]) > 6.0 + 0.5);
+        CHECK(rests[0].origin.y == std::round(rests[0].origin.y));
+    }
+    SECTION("one with room stays two spaces off the middle") {
+        const DisplayList list = laid(twoVoices({beat({"D5"})}, {rest()}));
+        const auto rests = glyphsOf(list, Role::Rest);
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].origin.y == 4.0);
+    }
+    SECTION("a third voice's too, clear of the rest of the first") {
+        Song song = twoVoices({rest()}, {beat({"C5"})});
+        song.track(0).staff(0).measure(0).voices[2].beats = {rest(NoteValue::Eighth)};
+        const auto rests = glyphsOf(laid(song), Role::Rest);
+        REQUIRE(rests.size() == 2);
+        const bool apart =
+            bottomOf(rests[0]) < topOf(rests[1]) || bottomOf(rests[1]) < topOf(rests[0]);
+        CHECK(apart);
+        CHECK(bottomOf(rests[0]) < kC5 - 0.5);
+        CHECK(bottomOf(rests[1]) < kC5 - 0.5);
+    }
+    SECTION("a whole rest off the staff hangs from a ledger line") {
+        const DisplayList list = laid(twoVoices(
+            {rest(NoteValue::Whole)}, {beat({"G4"}, NoteValue::Half), rest(NoteValue::Half)}));
+        const auto found = std::ranges::find(list.glyphs, Glyph::RestWhole, &GlyphItem::glyph);
+        REQUIRE(found != list.glyphs.end());
+        CHECK(found->origin.y < 0.0);
+        CHECK(std::ranges::any_of(list.lines, [&](const LineItem& line) {
+            return line.role == Role::LedgerLine && line.from.y == found->origin.y &&
+                   line.from.x < leftOf(*found) && line.to.x > rightOf(*found);
+        }));
+    }
+}
+
+TEST_CASE("notation.voices: a mark over the staff is of the voice that has it",
+          "[notation][voices]") {
+    const auto ringing = [](Beat made) {
+        made.notes.front().effects.letRing = true;
+        made.effects.golpe = true;
+        return made;
+    };
+    const auto voicesOf = [](const DisplayList& list) {
+        std::vector<int> found;
+        for (const auto& text : list.texts) {
+            if (text.text == "let ring") {
+                found.push_back(text.voice);
+            }
+        }
+        for (const GlyphItem& glyph : list.glyphs) {
+            if (glyph.glyph == Glyph::GuitarGolpe) {
+                found.push_back(glyph.voice);
+            }
+        }
+        return found;
+    };
+    const Beat high = beat({"E5"});
+    const Beat low = beat({"C4"});
+    CHECK(voicesOf(laid(twoVoices({ringing(high)}, {low}))) == std::vector<int>{1, 1});
+    CHECK(voicesOf(laid(twoVoices({high}, {ringing(low)}))) == std::vector<int>{2, 2});
+    // One mark for both is neither's.
+    CHECK(voicesOf(laid(twoVoices({ringing(high)}, {ringing(low)}))) == std::vector<int>{0, 0});
 }

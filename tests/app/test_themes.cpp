@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <QColor>
 #include <QMetaProperty>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QSet>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
@@ -10,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
 
 using ghostnote::app::kTrackColourContrast;
@@ -415,6 +418,39 @@ TEST_CASE("Themes: each theme's colours read against what they lie on", "[app][t
             s.accentInkSurface, s.accentInkBar, s.accentInkWash, s.dangerInkSurface, s.dangerInkBar,
             s.dangerInkDangerSurface, s.successInkSurface, s.successInkWash, s.warningSurface,
             s.tintDanger, s.tintSolo, s.gaugeMin, s.lineMin, s.disabledMin, s.trackMin);
+    }
+}
+
+TEST_CASE("Themes: the voice chosen reads on the command bar of every theme", "[app][themes]") {
+    // The bar is dark in the light themes too.
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(
+        "import QtQuick\nimport Ghostnote.App\n"
+        "QtObject { property var hues: [2, 3, 4].map(voice => Theme.voiceHue(voice, false)) }",
+        QUrl(QStringLiteral("hues.qml")));
+    const std::unique_ptr<QObject> object(component.create());
+    INFO(component.errorString().toStdString());
+    REQUIRE(object);
+    const QVariantList hues = object->property("hues").toList();
+    REQUIRE(hues.size() == 3);
+    Themes themes;
+    for (const Theme& theme : Themes::all()) {
+        REQUIRE(themes.choose(theme.id));
+        for (const QVariant& choice : themes.palettes()) {
+            const QString palette = choice.toMap().value(QStringLiteral("id")).toString();
+            themes.setPalette(palette);
+            const ThemeColours colours = themes.colours();
+            QVariantList written = hues;
+            written.append(colours.lilac); // the first voice's
+            for (const QVariant& each : written) {
+                const auto hue = each.value<QColor>();
+                INFO(theme.id.toStdString()
+                     << "/" << palette.toStdString() << " " << hue.name().toStdString());
+                // On the wash of itself that marks the voice (EntryBar.qml).
+                CHECK(contrast(hue, over(hue, 0.14F, colours.night)) >= 4.5);
+            }
+        }
     }
 }
 

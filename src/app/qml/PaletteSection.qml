@@ -12,6 +12,8 @@ Item {
     required property SymbolPanel panel
     required property CaretEditor editor
     required property var group
+    /// Its heading, which stays over the top of the list.
+    required property real headingHeight
     /// How far the list is scrolled, and how tall what is in sight is.
     required property real scrolled
     required property real sight
@@ -60,7 +62,7 @@ Item {
         z: 1
         y: Math.max(0, Math.min(root.scrolled - root.y, root.height - height))
         width: parent.width
-        height: Theme.scaled(20) + 14
+        height: root.headingHeight
         color: Theme.bar
 
         PlainLabel {

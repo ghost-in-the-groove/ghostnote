@@ -63,6 +63,7 @@ AppDialog {
             Layout.fillWidth: true
             clip: true
             contentWidth: availableWidth
+            rightPadding: 12 // the scroll bar's room
             ScrollBar.vertical: Scroll {}
 
             ColumnLayout {
@@ -84,10 +85,14 @@ AppDialog {
                     }
 
                     Repeater {
-                        model: root.controller.options
+                        // By their place, so that an option set keeps the keyboard.
+                        model: root.controller.options.length
                         delegate: ColumnLayout {
                             id: option
-                            required property var modelData
+                            required property int index
+                            /// The option as text, which changes only when it does.
+                            readonly property string source: JSON.stringify(root.controller.options[index] ?? {})
+                            readonly property var modelData: JSON.parse(source)
                             readonly property var choices: {
                                 const list = [];
                                 for (const entry of (modelData.options ?? [])) {
@@ -102,14 +107,17 @@ AppDialog {
                             Layout.fillWidth: true
                             Heading {
                                 id: optionName
-                                text: option.modelData.name || option.modelData.id
+                                text: option.modelData.name || option.modelData.id || ""
                             }
                             PopupComboBox {
                                 popupWidthLimit: Math.min(Theme.scaled(240), root.availableWidth - 20)
                                 enabled: !root.controller.busy
                                 Accessible.name: optionName.text
                                 model: option.choices.map(item => item.name || item.value)
-                                currentIndex: option.choices.findIndex(item => item.value === option.modelData.currentValue)
+                                readonly property int chosen: option.choices.findIndex(item => item.value === option.modelData.currentValue)
+                                currentIndex: chosen
+                                // A box given other choices starts at the first.
+                                onModelChanged: currentIndex = Qt.binding(() => chosen)
                                 onActivated: index => root.controller.setOption(option.modelData.id, option.choices[index].value)
                             }
                         }

@@ -34,12 +34,12 @@ one is written with General MIDI's programs.**
   keyswitch key or a controller number (`TechniqueControl`), and for `Plain` the
   keyswitch that brings plain notes back. `MidiOptions::techniques` holds one
   per track, by track; none, or one with nothing carried, means no library.
-  `audio::trackTechniques(song, libraries)` makes it: the last of the layers that
-  plays the track (as `stackSoundBanks()` lets later layers win), from
+  `audio::trackTechniques()` makes it. The app asks the bank that plays the
+  song (`SoundBank::choose()`); the CLI, which plays nothing, takes the last of
+  the layers that plays the track, by the rule of `stackSoundBanks()`, from
   `audio::readSfzLibraries()`, which reads each `.sfz` without its samples
-  (`SfzTechniques`, found by the names of ADR-0068, which now also finds `plain`,
-  `tapping`, `slap` and `pop`: the sampler does not play the last three, only
-  the export writes them).
+  (`SfzTechniques`, found by the names of ADR-0068, which now also finds the
+  keyswitches of plain notes, taps, slaps and pops).
 - **What plain notes are.** The keyswitch a library starts on (`sw_default`),
   else the first one named "sustain", "normal", "open" or "plain". A keyswitch
   stays selected until another is struck, so without a way back the notes after
@@ -104,8 +104,9 @@ one is written with General MIDI's programs.**
 - A library that names its keyswitches in another way than ADR-0068's words is
   not seen: its tracks use the programs. A mapping by hand can come with the
   one ADR-0068 foresaw.
-- The sampler still does not play tapping, slap and pop: a track in Ghostnote
-  with a slap library hears them plain, and a DAW with it hears them slapped.
+- The sampler plays the same techniques the export writes, from the one table
+  (`SfzTechniques`, by `core::Technique`): what a DAW with the library slaps,
+  Ghostnote slaps (amended 2026-12-23; the sampler played them plain before).
 - Tests: `io.Export as it sounds with keyswitches…`, `io.Export as it sounds
   with no library…` (the techniques each note carries, read back from the file,
   against what `Sequence` says), `audio.SFZ techniques…`, `audio.Sequence: the

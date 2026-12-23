@@ -268,3 +268,19 @@ TEST_CASE("Pasting onto fewer strings keeps a tie on the string of its attack",
     const auto issues = ghostnote::core::validate(doc.song());
     CHECK(std::ranges::find(issues, IssueKind::TieWithoutPrevious, &Issue::kind) == issues.end());
 }
+
+TEST_CASE("Paste: a clef change takes the octave of the staff it lands on", "[core][clipboard]") {
+    Song song;
+    song.addTrack(preset("piano"));
+    song.addTrack(preset("electric-guitar"));
+    song.addTrack(preset("flute"));
+    song.appendMeasures(2);
+    song.track(0).staff(0).measure(1).clef = Clef::Bass;
+    Document doc(song);
+
+    doc.execute(makePaste(doc.song(), copyMeasures(song, 1, 1, 0, 1), 1, 1));
+    CHECK(doc.song().track(1).staff(0).measure(1).clef == Clef::Bass8vb);
+    // And back: a staff without an octave writes the plain clef.
+    doc.execute(makePaste(doc.song(), copyMeasures(doc.song(), 1, 1, 1, 1), 1, 2));
+    CHECK(doc.song().track(2).staff(0).measure(1).clef == Clef::Bass);
+}

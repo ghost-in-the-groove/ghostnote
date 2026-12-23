@@ -46,15 +46,17 @@ FileFacts describeResponse(const core::AssetRef& file) {
     const auto bytes = std::as_bytes(file->bytes());
     const auto info = audio::wavInfo(bytes);
     if (!info) {
-        facts.problem = AssetLoader::tr("%1: %2").arg(QString::fromStdString(file->about().name),
-                                                      QString::fromStdString(info.error()));
+        facts.problem = AssetLoader::tr("%1 could not be used: %2.")
+                            .arg(QString::fromStdString(file->about().name),
+                                 QString::fromStdString(info.error()));
         return facts;
     }
     facts.wav = *info;
     const std::array<core::AssetRef, 1> one{file};
     auto curve = audio::cabinetCurve(one, 0.0, kCurveRate);
     if (!curve) {
-        facts.problem = QString::fromStdString(curve.error());
+        facts.problem = AssetLoader::tr("The response could not be used: %1.")
+                            .arg(QString::fromStdString(curve.error()));
         return facts;
     }
     facts.curve = std::move(curve->decibels);
@@ -67,8 +69,9 @@ FileFacts describeCaptureFile(const core::AssetRef& file) {
     facts.kind = core::AssetKind::Capture;
     const auto about = audio::describeCapture(file->bytes());
     if (!about) {
-        facts.problem = AssetLoader::tr("%1 %2.").arg(QString::fromStdString(file->about().name),
-                                                      QString::fromStdString(about.error()));
+        facts.problem = AssetLoader::tr("%1 could not be used: %2.")
+                            .arg(QString::fromStdString(file->about().name),
+                                 QString::fromStdString(about.error()));
         return facts;
     }
     facts.capture = *about;

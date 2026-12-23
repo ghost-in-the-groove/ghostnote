@@ -127,7 +127,7 @@ Sheet {
     contentItem: ColumnLayout {
         spacing: 10
 
-        Label {
+        PlainLabel {
             Layout.fillWidth: true
             text: qsTr("Track colour")
             font.pixelSize: Theme.fontBody
@@ -241,6 +241,8 @@ Sheet {
                 color: Theme.inkSoft
             }
             Flickable {
+                id: songView
+
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(96, songSwatches.implicitHeight)
                 contentHeight: songSwatches.implicitHeight

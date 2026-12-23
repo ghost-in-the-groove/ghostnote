@@ -5,6 +5,10 @@
 // synthesizer comes back (ADR-0043, ADR-0066). That the window is given the
 // sound the command line names is the smoke test's (`app.smoke_soundfont`,
 // `app.smoke_sfz`); what the sound does once opened is not (ADR-0181).
+#include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/instrument.hpp>
+
 #include "audio_controller.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
@@ -14,6 +18,10 @@
 #include <QString>
 #include <QStringList>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <cstddef>
+#include <tuple>
 
 namespace {
 
@@ -57,6 +65,107 @@ TEST_CASE("sound files: a SoundFont opens and a missing one fails without replac
     audio.useBuiltinSound();
     CHECK(audio.soundFont().isEmpty());
     CHECK(audio.soundFontName().isEmpty());
+}
+
+TEST_CASE("sound files: an instrument is told the sound its own track would play") {
+    AudioController audio;
+    audio.setSoundFont(soundFontFile());
+    audio.setSfz(QStringLiteral("guitars"), sfzFile());
+    REQUIRE(opened(audio));
+    const auto status = [&audio](const char* kind, int program, const char* field) {
+        return audio.instrumentSoundStatus(QString::fromLatin1(kind), program)
+            .value(QString::fromLatin1(field))
+            .toString();
+    };
+    CHECK(status("fretted", 25, "resolvedSound") == QStringLiteral("test-guitar"));
+    CHECK(status("fretted", 25, "sourceName") == QStringLiteral("test-guitar"));
+    // The guitars' instrument plays no piano and no drums.
+    CHECK(status("keyboard", 0, "resolvedSound") == QStringLiteral("Test Piano"));
+    CHECK(status("keyboard", 0, "sourceName") == QStringLiteral("test-soundfont"));
+    CHECK(status("keyboard", 0, "message").isEmpty());
+    CHECK(status("percussion", 0, "resolvedSound") == QStringLiteral("Test Kit"));
+    // A program the SoundFont has not is played by the nearest, and it says so.
+    CHECK(status("pitched", 40, "resolvedSound") == QStringLiteral("Test Piano"));
+    CHECK_FALSE(status("pitched", 40, "message").isEmpty());
+
+    audio.useBuiltinSound();
+    CHECK(status("fretted", 25, "resolvedSound") == QStringLiteral("guitar"));
+    CHECK_FALSE(status("fretted", 25, "message").isEmpty());
+}
+
+TEST_CASE("sound files: the last sound asked for is the one used, the ones before let go") {
+    AudioController audio;
+    audio.setSfz(QStringLiteral("guitars"), sfzFile() + QStringLiteral(".missing"));
+    audio.setSfz(QStringLiteral("guitars"), sfzFile());
+    audio.setSfz(QStringLiteral("basses"), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(audio.errorMessage().isEmpty());
+    CHECK(audio.guitarSfz() == sfzFile());
+    CHECK(audio.bassSfz() == sfzFile());
+    // The guitars and the basses share the one instrument.
+    using ghostnote::core::Instrument;
+    using ghostnote::core::InstrumentKind;
+    const Instrument guitar{.kind = InstrumentKind::Fretted, .midiProgram = 25};
+    const Instrument bass{.kind = InstrumentKind::Fretted, .midiProgram = 33};
+    CHECK(audio.soundBank()->choose(guitar).sources == audio.soundBank()->choose(bass).sources);
+
+    audio.setSfz(QStringLiteral("guitars"), sfzFile() + QStringLiteral(".missing"));
+    audio.clearSfz(QStringLiteral("guitars"));
+    REQUIRE(opened(audio));
+    CHECK(audio.guitarSfz().isEmpty());
+    CHECK(audio.errorMessage().isEmpty());
+}
+
+TEST_CASE("sound files: an instrument both parts choose again is still in memory once") {
+    using ghostnote::core::Instrument;
+    using ghostnote::core::InstrumentKind;
+    const Instrument guitar{.kind = InstrumentKind::Fretted, .midiProgram = 25};
+    const Instrument bass{.kind = InstrumentKind::Fretted, .midiProgram = 33};
+    AudioController audio;
+    const auto holds = [&audio](std::size_t bytes) {
+        QElapsedTimer clock;
+        clock.start();
+        while (audio.sampleBytes() != bytes && clock.elapsed() < 10000) {
+            QCoreApplication::processEvents();
+        }
+        return audio.sampleBytes() == bytes;
+    };
+    const auto sources = [&audio](const Instrument& instrument) {
+        return audio.soundBank()->choose(instrument).sources;
+    };
+    audio.setSfz(QStringLiteral("guitars"), sfzFile());
+    audio.setSfz(QStringLiteral("basses"), sfzFile());
+    REQUIRE(opened(audio));
+    const std::size_t once = audio.sampleBytes();
+    REQUIRE(once > 0);
+
+    // One part, then the other: the first has it read again, the second
+    // shares that reading.
+    const auto [first, second] =
+        GENERATE(table<const char*, const char*>({{"guitars", "basses"}, {"basses", "guitars"}}));
+    audio.setSfz(QString::fromLatin1(first), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(sources(guitar) != sources(bass));
+    CHECK(holds(2 * once));
+    audio.setSfz(QString::fromLatin1(second), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(audio.errorMessage().isEmpty());
+    CHECK(sources(guitar) == sources(bass));
+    CHECK(holds(once));
+}
+
+TEST_CASE("sound files: a track with a rig is named without the bank's drive") {
+    SongToEdit song("new");
+    song.score.newSong(QStringLiteral("distortion-guitar"));
+    REQUIRE(song.laidOut());
+    AudioController audio;
+    audio.setDocument(&song.score);
+    audio.setSfz(QStringLiteral("guitars"), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(audio.trackSound(0) == QStringLiteral("test-guitar + distortion"));
+    REQUIRE(song.score.executeEdit(ghostnote::core::addRig(*song.score.song(), 0, "Test")));
+    REQUIRE(song.laidOut());
+    CHECK(audio.trackSound(0) == QStringLiteral("test-guitar"));
 }
 
 TEST_CASE("sound files: an SFZ instrument plays the basses and the others keep their sound") {

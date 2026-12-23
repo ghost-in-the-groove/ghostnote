@@ -35,7 +35,7 @@ Item {
     readonly property int cardRoom: height - 10 - 12 - labelHeight
     /// The card with its macros: four knobs along it and a row under them.
     readonly property int faceWidth: 232
-    readonly property int faceHeight: 128
+    readonly property int faceHeight: 132
     /// The cards grow into their faces (ADR-0413) while the strip is tall
     /// enough, however many they are: the strip scrolls. Not while a full view
     /// is open, which shows the macros itself.
@@ -276,8 +276,6 @@ Item {
                                     }
                                 }
                                 PlainLabel {
-                                    id: levelWhyLabel
-
                                     objectName: "rigLevelWhy"
                                     visible: text.length > 0
                                     width: parent.width
@@ -287,13 +285,6 @@ Item {
                                     text: root.editor.costs.levelWhy
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.dangerInk
-
-                                    HoverHandler {
-                                        id: levelWhyHover
-                                    }
-                                    ToolTip.visible: levelWhyHover.hovered && levelWhyLabel.truncated
-                                    ToolTip.delay: Theme.tipDelay
-                                    ToolTip.text: levelWhyLabel.text
                                 }
                                 PlainLabel {
                                     objectName: "rigCostText"

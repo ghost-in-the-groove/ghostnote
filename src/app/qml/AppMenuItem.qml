@@ -41,7 +41,9 @@ MenuItem {
     /// Whether it is in its menu now. Hide an item with this, not with
     /// `visible`: the command palette lists the menus' items while they are
     /// closed, when every item reads as not visible (ADR-0135).
-    property bool shown: true
+    /// The row of a submenu goes by its menu's own `shown`: `visible` on a
+    /// Menu opens it.
+    property bool shown: subMenu?.shown ?? true
 
     readonly property color ink: Theme.ink
 
@@ -100,6 +102,7 @@ MenuItem {
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, parent.width)
+                tells: root.enabled || root.disabledReason.length === 0
                 text: root.text
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontBody

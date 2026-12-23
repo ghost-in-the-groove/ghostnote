@@ -177,7 +177,7 @@ Popup {
                 path: root.meterPage ? Icons.tuner : root.headPage ? Icons.instrument("electric-guitar") : Icons.gear
                 color: Theme.accentInk
             }
-            Label {
+            PlainLabel {
                 Layout.fillWidth: true
                 text: root.labels[root.page]
                 color: Theme.ink
@@ -286,7 +286,7 @@ Popup {
                 RowLayout {
                     visible: root.meterPage
                     Layout.fillWidth: true
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         text: qsTr("Reference A4")
                         color: Theme.inkSoft
@@ -299,7 +299,6 @@ Popup {
                         value: root.draftA4
                         Accessible.name: qsTr("Reference A4")
                         textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                        valueFromText: (text, locale) => parseInt(text)
                         onValueModified: root.draftA4 = value
                     }
                 }

@@ -42,8 +42,12 @@ become seconds, so notes that meet in the score meet in the event list.
 - A note lasts its length in whole notes over the measures played after its
   attack, so a note tied across an end repeat sounds over the start of the
   section it goes back to.
+- What a measure holds past its end sounds as far into the measures played
+  after it; past the last one, the song goes on until it has sounded.
 - Seconds are doubles; the audio thread turns them into sample frames at its
-  own rate.
+  own rate. Where the player stands is the exact time asked for while it is on
+  that frame, and exactly the duration at the end, so that the start of a
+  measure is never read as the end of the one before.
 
 Articulations (bends, slides, palm mute, let ring...) are not applied yet: they
 are the roadmap's next playback item and will add events, not change these.

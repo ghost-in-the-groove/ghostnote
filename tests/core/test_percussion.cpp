@@ -90,6 +90,14 @@ TEST_CASE("Percussion: the lane follows the hand while Enter leaves the pedal al
     REQUIRE(first(doc).notes.size() == 1);
     CHECK(drumId(first(doc).notes[0]) == 44);
 }
+
+TEST_CASE("Percussion: the hand that strikes is drawn anew", "[core][percussion]") {
+    auto doc = kitDocument();
+    const Caret snare{.string = drumLaneOf(38)};
+    doc.execute(enterDrum(doc.song(), snare, Duration(NoteValue::Quarter), 38, false).command);
+    doc.execute(setSticking(doc.song(), snare, Sticking::Right).command);
+    CHECK(doc.lastChanges().notation);
+}
 TEST_CASE("Percussion: the open kit index follows replacements and undo", "[core][percussion]") {
     auto doc = kitDocument();
     DrumIndex index;

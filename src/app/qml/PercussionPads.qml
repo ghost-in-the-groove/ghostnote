@@ -6,6 +6,7 @@ import Ghostnote.App
 GridView {
     id: pads
 
+    objectName: "percussionPads"
     required property PercussionEditor editor
     signal strike(int code, int piece)
     readonly property var defaults: [36, 38, 42, 46, 44, 49, 51, 53, 50, 47, 43, 57, 63, 64, 60, 61]
@@ -13,14 +14,16 @@ GridView {
     cellHeight: Math.max(58, Math.min(96, height / 2))
     boundsBehavior: Flickable.StopAtBounds
     clip: true
-    model: {
-        const used = editor.strokes.filter(row => row.used);
-        return used.length ? used : editor.strokes.filter(row => defaults.includes(row.code));
-    }
-    ScrollBar.vertical: ScrollBar {}
+    /// The usual pieces, and the others the track has.
+    readonly property var shown: editor.strokes.filter(row => row.used || defaults.includes(row.code))
+    // By their number: a stroke written leaves each pad in its place, with the
+    // keyboard.
+    model: shown.length
+    ScrollBar.vertical: Scroll {}
     delegate: Item {
         id: pad
-        required property var modelData
+        required property int index
+        readonly property var modelData: pads.shown[index] ?? ({ name: "", code: -1, piece: -1, family: "" })
         width: pads.cellWidth
         height: pads.cellHeight
 

@@ -143,6 +143,25 @@ bool inPopup(const QQuickItem* item) {
     return false;
 }
 
+const QQuickItem* viewHiding(const QQuickItem* item) {
+    // What half a pixel of rounding leaves over the edge is in view.
+    constexpr double kSlack = 0.5;
+    const auto shows = [](double from, double to, double size) {
+        return (from >= -kSlack && to <= size + kSlack) || (from <= kSlack && to >= size - kSlack);
+    };
+    for (const QQuickItem* view = item->parentItem(); view != nullptr; view = view->parentItem()) {
+        if (!view->inherits("QQuickFlickable")) {
+            continue;
+        }
+        const QRectF box = item->mapRectToItem(view, QRectF(0, 0, item->width(), item->height()));
+        if (!shows(box.left(), box.right(), view->width()) ||
+            !shows(box.top(), box.bottom(), view->height())) {
+            return view;
+        }
+    }
+    return nullptr;
+}
+
 AccessibleControls::Type AccessibleControls::typeOf(const QMetaObject* meta) {
     // The types met last, before the table: a walk meets a few types again
     // and again.

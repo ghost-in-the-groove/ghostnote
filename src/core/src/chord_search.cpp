@@ -498,6 +498,12 @@ ChordSearchCache::StoredSearch runSearch(const ChordSearchRequest& req,
                 ++out.stats.rejectedByFingering;
                 return;
             }
+            // Named by the chord's degrees; the key signature spells the rest.
+            for (StringFingering& entry : fingering.strings) {
+                if (entry.midi) {
+                    entry.pitch = spellInChord(*entry.midi, req.chord, req.spelling);
+                }
+            }
             ChordSearchCandidate cand;
             cand.relativeFrets = current;
             cand.shapeText = formatFretShape(current);

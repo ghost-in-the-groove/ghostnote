@@ -130,7 +130,7 @@ ApplicationWindow {
         function widthAfter(event: var): int {
             const other = grows > 0 ? rightDock : leftDock;
             return keyed && event.modifiers === Qt.NoModifier
-                    ? window.noteEffectsWidthAfter(event.key, window.sideBudget() - other.width) : 0;
+                    ? window.noteEffectsWidthAfter(event.key, panelLayout.sideBudget - other.width) : 0;
         }
         // Home, which stops the player elsewhere, is the edge's here.
         Keys.onShortcutOverride: event => event.accepted = widthAfter(event) > 0
@@ -152,10 +152,10 @@ ApplicationWindow {
             if (entry) {
                 const delta = grows * (mapToItem(null, mouse.x, mouse.y).x - pressedAt);
                 const other = grows > 0 ? rightDock : leftDock;
-                const most = window.sideBudget() - other.width;
+                const most = panelLayout.sideBudget - other.width;
                 entry.width = dock.held === "note-effects"
                         ? window.noteEffectsWidth(widthAtPress + delta, most)
-                        : Math.max(window.minimumSideWidth(dock.held),
+                        : Math.max(entry.minimumWidth,
                                    Math.min(most, Math.round(widthAtPress + delta)));
             }
         }
@@ -178,6 +178,10 @@ ApplicationWindow {
     ToolTipStyle {}
 
     Component.onCompleted: {
+        const titles = [];
+        for (let at = 0; at < menuBar.count; ++at)
+            titles.push(menuBar.menuAt(at).title);
+        KeyMap.menuTitles = titles;
         KeyMap.remember = rememberSettings;
         MixerStyle.remember = rememberSettings;
         BlockBarState.remember = rememberSettings;
@@ -229,6 +233,7 @@ ApplicationWindow {
     }
 
     onClosing: close => {
+        keyboard.writeField();
         if (closing || !documents.unsaved)
             return;
         close.accepted = false;
@@ -237,6 +242,7 @@ ApplicationWindow {
 
     /// Closes the song shown, asking first whether to save its changes.
     function closeSong() {
+        keyboard.writeField();
         documents.requestClose(documents.currentIndex);
     }
 
@@ -314,37 +320,6 @@ ApplicationWindow {
             panelLayout.show("piano-roll");
     }
 
-    /// `name` if its panel can show now: with a song, or the tuner; "" otherwise.
-    function dockable(name: string): string {
-        return name.length > 0 && (hasScore || name === "tuner") ? name : "";
-    }
-
-    // Reserve room for the rails and score even after restoring a wide layout
-    // on a smaller display. Shrinking the window leaves saved widths intact.
-    function sideBudget(): int {
-        return Math.max(320, width - 400);
-    }
-
-    function minimumSideWidth(name: string): int {
-        if (!name)
-            return 0;
-        if (name === "note-effects")
-            return palette.stripWidth;
-        return name === "song" || name === "track" || name === "tuner" ? 280 : 200;
-    }
-
-    function fittedSideWidth(name: string, other: string): int {
-        const preferred = sideWidth(name);
-        const spare = sideBudget() - minimumSideWidth(name) - minimumSideWidth(other);
-        const extra = preferred - minimumSideWidth(name);
-        const total = extra + sideWidth(other) - minimumSideWidth(other);
-        if (total <= spare || total <= 0)
-            return preferred;
-        const fitted = minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
-        // Between its strip and its first stop there is no palette.
-        return name === "note-effects" && fitted < palette.stops[0] ? palette.stripWidth : fitted;
-    }
-
     // What the note effects answer, asked for here: within an item,
     // `palette` is the item's own.
     function noteEffectsWidth(wanted: real, most: real): int {
@@ -357,56 +332,14 @@ ApplicationWindow {
         palette.find();
     }
 
-    function sideWidth(name: string): real {
-        const entry = name ? panelLayout.panel(name) : null;
-        if (entry && entry.width > 0)
-            return Math.max(minimumSideWidth(name), entry.width);
-        switch (name) {
-        case "":
-            return 0;
-        case "note-effects":
-            return palette.fullWidth;
-        case "song":
-        case "track":
-            return rightDock.songWidth;
-        case "tuner":
-            // Read from a metre, it is wider in a wide window (ADR-0290):
-            // 320 up to a window 1280 wide, 440 from 1600, and in proportion
-            // between.
-            return Math.round(Math.max(320, Math.min(440, 320 + (window.width - 1280)
-                                                     * (440 - 320) / (1600 - 1280))));
-        }
-        return 440;
-    }
-
-    /// The size of panel `name`'s window the first time it has one.
-    function panelWindowSize(name: string): size {
-        if (PanelNames.isLower(name))
-            return Qt.size(760, 400);
-        if (name === "chat")
-            return Qt.size(420, 660);
-        if (name === "tuner")
-            return Qt.size(440, 600);
-        if (name === "song" || name === "track")
-            return Qt.size(rightDock.songWidth + 20, 680);
-        return Qt.size(Math.round(palette.fullWidth) + 20, 640);
-    }
-
     /// Where the item of panel `name` goes (the note effects, the song panel
     /// and the tuner are made once and move): its window's slot, or its
     /// edge's.
     function slotFor(name: string): Item {
         const entry = panelLayout.panel(name);
-        if (entry.detached) {
-            const host = name === "note-effects" ? panelHosts.noteEffects
-                                                 : name === "song" ? panelHosts.song
-                                                 : name === "track" ? panelHosts.track
-                                                                   : name === "chat" ? panelHosts.chat : panelHosts.tuner;
-            if (host)
-                return host;
-        }
-        return entry.place === "left" ? leftSlot : entry.place === "right" ? rightSlot
-                                                                           : bottomSlot;
+        const host = entry.detached ? panelHosts.slots[name] : null;
+        return host ?? (entry.place === "left" ? leftSlot : entry.place === "right" ? rightSlot
+                                                                                    : bottomSlot);
     }
 
     /// Whether the item of panel `name` shows where it is: in its window, or
@@ -434,7 +367,8 @@ ApplicationWindow {
             return;
         if (centre) {
             const kept = entry.windowGeometry;
-            const size = kept.width > 0 ? Qt.size(kept.width, kept.height) : panelWindowSize(name);
+            const size = kept.width > 0 ? Qt.size(kept.width, kept.height)
+                                        : panelLayout.firstSize(name);
             entry.windowGeometry = Qt.rect(Math.round(centre.x - size.width / 2),
                                            Math.round(centre.y - 16), size.width, size.height);
         }
@@ -472,12 +406,23 @@ ApplicationWindow {
     /// song panel, or the lower panel of `lower`, the loader of the edge or
     /// the window that shows it.
     function makePanel(name: string, lower: PanelLoader) {
-        if (name === "song")
-            made(songPaneLoader);
-        else if (name === "track")
-            made(trackPaneLoader);
-        else if (PanelNames.isLower(name) && lower)
-            made(lower);
+        const loaders = {"song": songPaneLoader, "track": trackPaneLoader};
+        const loader = PanelNames.isLower(name) ? lower : loaders[name];
+        if (loader)
+            made(loader);
+    }
+
+    /// Shows the piano roll with the lane of `parameter` of track `track`, at
+    /// measure `measure` unless it is -1.
+    function showMixLane(track: int, parameter: string, measure: int) {
+        score.setCaretTrack(track);
+        lowerLanes.show(parameter, true);
+        panelLayout.show("piano-roll");
+        if (measure >= 0 && panelHosts.rollShown) {
+            const panel = window.lowerPanel();
+            if (panel)
+                Qt.callLater(() => panel.axis.showMeasure(measure));
+        }
     }
 
     function trackPane(): SongPane {
@@ -617,8 +562,49 @@ ApplicationWindow {
         showSongPane = true;
     }
 
+    /// Shows the song templates (IT-11, IT-12): to choose the one a new song
+    /// starts from, or, with `mode` "save", to save the song shown as one.
+    function showSongTemplates(mode: string) {
+        const dialog = made(songTemplateDialogLoader);
+        if (!dialog)
+            return;
+        documents.offerAsTemplate(dialog.chooser);
+        dialog.mode = mode;
+        dialog.open();
+    }
+
     /// The menu items that name a command (ADR-0202), whose keys run them.
     property list<AppMenuItem> commandItems
+
+    // Kept off the window, as a property more there would move its signals onto
+    // those of each frame (ADR-0265).
+    QtObject {
+        id: keyboard
+
+        /// The panel's own window that has the keyboard, if one has it.
+        property PanelWindow panel: null
+        /// Whether a popup in that window has it, which holds the commands' keys.
+        readonly property bool inPanelPopup: panel?.popupHasKeyboard ?? false
+        /// Whether something typed in that field is not in the song yet.
+        readonly property bool typed: panel?.typed ?? windowKeyboard.typed
+
+        /// What is typed in the field that has the keyboard, here or in a
+        /// panel's own window, goes into the song as if the field were left: a
+        /// key or a press that leaves it the keyboard may take the song as it is.
+        function writeField() {
+            if (panel)
+                panel.writeField();
+            else
+                windowKeyboard.writeField();
+        }
+    }
+
+    WindowKeyboard {
+        id: windowKeyboard
+
+        overlay: window.Overlay.overlay
+        home: scoreView
+    }
 
     /// The items of the menu bar's menus and of their submenus that name a
     /// command, in the menus' order.
@@ -695,9 +681,11 @@ ApplicationWindow {
         let first = score.selectionFirst;
         let last = score.selectionLast;
         if (audio.looping) {
-            first = score.measureAt(audio.loopFrom);
-            last = Math.max(first,
-                            score.measureAt(Math.max(audio.loopFrom, audio.loopTo - 0.001)));
+            // Every written measure the loop plays: back over a repeat, the
+            // ones its ends are in would leave some out.
+            const written = score.playedMeasures.writtenMeasuresIn(audio.loopFrom, audio.loopTo);
+            first = written.length === 2 ? written[0] : -1;
+            last = written.length === 2 ? written[1] : -1;
         } else if (!score.hasSelection) {
             return;
         }
@@ -716,14 +704,19 @@ ApplicationWindow {
 
     /// Saves to the song's own file, or asks where when it has none.
     function save() {
+        keyboard.writeField();
         if (score.savesInPlace)
             documents.saveTo(score, score.source);
         else
             saveAs(score);
     }
 
+    /// Asks where to save `document`, suggesting its own file or, before it
+    /// has one, its title: the dialog would else keep the name of the song
+    /// saved last, and offer to replace that one.
     function saveAs(document) {
         saveDialog.document = document;
+        saveDialog.selectedFile = document.exportFile("ghost");
         saveDialog.open();
     }
 
@@ -973,6 +966,13 @@ ApplicationWindow {
 
         objectName: "panelLayout"
         roomy: window.roomy
+        viewWidth: window.width
+        hasSong: window.hasScore
+        // The note effects measure themselves by their cards: between their
+        // strip and their first stop there is no palette.
+        noteEffects.minimumWidth: palette.stripWidth
+        noteEffects.ownWidth: palette.fullWidth
+        noteEffects.narrowestOpen: palette.stops[0]
     }
 
     // The song panel and the tuner follow the layout (`showSongPane`,
@@ -1005,11 +1005,8 @@ ApplicationWindow {
     QtObject {
         id: panelHosts
 
-        property Item noteEffects: null
-        property Item song: null
-        property Item track: null
-        property Item tuner: null
-        property Item chat: null
+        /// The slot of each panel in a window of its own, by its name.
+        property var slots: ({})
         property LowerPanel rollInWindow: null
         /// The lower panel showing the piano roll, wherever it is; null while
         /// none has been made there.
@@ -1024,21 +1021,11 @@ ApplicationWindow {
 
         /// Where panel `name` goes in a window of its own: `slot`, or nothing.
         function take(name: string, slot: Item) {
-            if (name === "note-effects") {
-                noteEffects = slot;
-            } else if (name === "song") {
-                song = slot;
-                if (slot)
-                    window.makePanel(name, null);
-            } else if (name === "track") {
-                track = slot;
-                if (slot)
-                    window.makePanel(name, null);
-            } else if (name === "tuner") {
-                tuner = slot;
-            } else if (name === "chat") {
-                chat = slot;
-            }
+            const next = Object.assign({}, slots);
+            next[name] = slot;
+            slots = next;
+            if (slot)
+                window.makePanel(name, null);
         }
     }
 
@@ -1118,6 +1105,14 @@ ApplicationWindow {
             current = open;
             show();
             inspectorRequested();
+        }
+        /// Shows the chain of `track`, the score going to its part.
+        function showTrack(track: int) {
+            pinnedTrack = -1;
+            score.focusTrack(track);
+            openId = 0;
+            chain = "track";
+            show();
         }
         /// Shows the chain of the bus `bus` ("reverb" or "delay"), where the
         /// track's send to it is set, closing any full view.
@@ -1528,6 +1523,26 @@ ApplicationWindow {
         }
     }
 
+    // A new song from a built-in or personal template, and the song shown
+    // saved as one (ADR-0439).
+    Loader {
+        id: songTemplateDialogLoader
+
+        objectName: "songTemplateDialogLoader"
+        active: false
+        sourceComponent: SongTemplateDialog {
+            id: songTemplateDialog
+
+            parent: window.contentItem
+            anchors.centerIn: parent
+            remember: window.rememberSettings
+            onTemplateChosen: templateId => {
+                documents.newSongFromTemplate(songTemplateDialog.chooser, templateId);
+                window.showSongPane = true;
+            }
+        }
+    }
+
     Loader {
         id: unsavedDialogLoader
 
@@ -1547,7 +1562,10 @@ ApplicationWindow {
             onAccepted: documents.saveClosing()
             onDiscarded: {
                 close();
-                documents.discardClosing();
+                // Qt closes a dialog once this handler returns, which would
+                // take with it the question about the next song to close: that
+                // one is asked afterwards.
+                Qt.callLater(() => documents.discardClosing());
             }
             onRejected: documents.cancelClosing()
 
@@ -1596,7 +1614,7 @@ ApplicationWindow {
                 target: documents
 
                 function onRecoveryFinished(file, recovered) {
-                    recoveryDialogLoader.item.settled(file, recovered);
+                    recoveryDialogLoader.item.settled(file, recovered, !recovered);
                 }
             }
         }
@@ -1617,6 +1635,7 @@ ApplicationWindow {
             title: qsTr("About Ghostnote")
             standardButtons: Dialog.Close
 
+            // One item, which the dialog takes its size from.
             ColumnLayout {
                 spacing: 8
 
@@ -1639,20 +1658,20 @@ ApplicationWindow {
                     text: qsTr("Music font: Bravura (SIL OFL). Text font: Arimo (SIL OFL).")
                     color: Theme.inkSoft
                 }
-            }
-            // The publisher's ghost beside the copyright (ADR-0227).
-            RowLayout {
-                Layout.topMargin: 6
-                spacing: 8
+                // The publisher's ghost beside the copyright (ADR-0227).
+                RowLayout {
+                    Layout.topMargin: 6
+                    spacing: 8
 
-                PublisherLogo {
-                    Layout.preferredHeight: 22
-                    Layout.preferredWidth: 22 * aspect
-                    color: Theme.ink
-                }
-                Label {
-                    text: "© 2026 Ghost in the Groove"
-                    color: Theme.inkSoft
+                    PublisherLogo {
+                        Layout.preferredHeight: 22
+                        Layout.preferredWidth: 22 * aspect
+                        color: Theme.ink
+                    }
+                    Label {
+                        text: "© 2026 Ghost in the Groove"
+                        color: Theme.inkSoft
+                    }
                 }
             }
         }
@@ -1821,7 +1840,8 @@ ApplicationWindow {
                             parts.push(qsTr("the spacing of %n measure(s)", "", counts.spacing));
                         if (counts.breaks > 0)
                             parts.push(qsTr("%n break(s)", "", counts.breaks));
-                        return qsTr("This clears %1.").arg(parts.join(", "));
+                        // A list, whose number no verb has to agree with.
+                        return qsTr("This clears the following: %1.").arg(parts.join(", "));
                     }
                 }
             }
@@ -1860,6 +1880,7 @@ ApplicationWindow {
             document: score
             playback: audio
             hasScore: window.hasScore
+            typed: keyboard.typed
             commandsShown: commandPalette.visible
             onOpenRequested: window.openScore()
             onSaveRequested: window.save()
@@ -1888,6 +1909,11 @@ ApplicationWindow {
                         command: "file.new"
                         text: qsTr("New song")
                         onTriggered: window.newSong()
+                    }
+                    AppMenuItem {
+                        command: "file.newFromTemplate"
+                        text: qsTr("New from template…")
+                        onTriggered: window.showSongTemplates("choose")
                     }
                     AppMenuItem {
                         command: "file.open"
@@ -1938,7 +1964,8 @@ ApplicationWindow {
                         command: "file.save"
                         text: qsTr("Save")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("All changes have been saved.")
-                        enabled: window.hasScore && (score.modified || !score.savesInPlace)
+                        enabled: window.hasScore && (score.modified || !score.savesInPlace
+                                                     || keyboard.typed)
                         onTriggered: window.save()
                     }
                     AppMenuItem {
@@ -1947,6 +1974,13 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: window.saveAs(score, null)
+                    }
+                    AppMenuItem {
+                        command: "file.saveAsTemplate"
+                        text: qsTr("Save as template…")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        onTriggered: window.showSongTemplates("save")
                     }
                     AppMenuSeparator {}
                     AppMenu {
@@ -2027,7 +2061,7 @@ ApplicationWindow {
                             // One at a time: the status bar stops the one rendered.
                             text: qsTr("Export as audio (%1)").arg(window.audioFormatName(audio.audioFormat))
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Wait for the current export or stop it.")
-                            enabled: window.hasScore && !score.audioExporting
+                            enabled: window.hasScore && !documents.audioExporter
                             onTriggered: audio.exportAudioNow()
                         }
                         AppMenuItem {
@@ -2036,7 +2070,7 @@ ApplicationWindow {
                             // chain, normalising.
                             text: qsTr("Export as audio…")
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Wait for the current export or stop it.")
-                            enabled: window.hasScore && !score.audioExporting
+                            enabled: window.hasScore && !documents.audioExporter
                             onTriggered: window.exportAudio()
                         }
                     }
@@ -2951,8 +2985,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.new"
                             text: qsTr("New chat")
-                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
-                                                        || !chatPaneLoader.item.canStop)
+                            enabled: window.hasScore && chatPaneLoader.item?.canStop !== true
                             disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2960,8 +2993,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.history"
                             text: qsTr("Chat history")
-                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
-                                                        || !chatPaneLoader.item.canStop)
+                            enabled: window.hasScore && chatPaneLoader.item?.canStop !== true
                             disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2976,8 +3008,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.send"
                             text: qsTr("Send message")
-                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
-                                     && chatPaneLoader.item.canSend
+                            enabled: window.hasScore && chatPaneLoader.item?.canSend === true
                             disabledReason: window.hasScore ? qsTr("Write a message and choose a destination first.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2985,8 +3016,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.stop"
                             text: qsTr("Stop reply")
-                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
-                                     && chatPaneLoader.item.canStop
+                            enabled: window.hasScore && chatPaneLoader.item?.canStop === true
                             disabledReason: window.hasScore ? qsTr("No reply is in progress.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -2994,8 +3024,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.undo"
                             text: qsTr("Undo chat changes")
-                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
-                                     && chatPaneLoader.item.canUndo
+                            enabled: window.hasScore && chatPaneLoader.item?.canUndo === true
                             disabledReason: window.hasScore ? qsTr("There are no chat changes to undo.")
                                                             : menuBar.songHint
                             onTriggered: window.runChat(command)
@@ -4129,14 +4158,13 @@ ApplicationWindow {
             looping: audio.looping
             loopFrom: audio.loopFrom
             loopTo: audio.loopTo
-            sections: score.sectionMarks
-            measureStarts: score.measureStarts
+            sections: score.playedSectionMarks
             onLoopMeasuresAdjusted: (first, last) => {
                 const span = score.playedLoopSpan(first, last);
                 if (span.length === 2 && audio.looping)
                     audio.setLoop(span[0], span[1]);
             }
-            caretSeconds: window.hasScore && score.measureStarts.length > 0
+            caretSeconds: window.hasScore && score.playedMeasures.count > 0
                           ? score.measureStart(score.caretMeasure) : -1
             marker: window.hasScore ? commandBar.playingMeasure : ""
             // Moved on the string, playback shows its cursor on the score.
@@ -4229,7 +4257,7 @@ ApplicationWindow {
                 Picker {
                     id: trackPicker
                     editableIcons: true
-                    ToolTip.visible: hovered && !popup.visible
+                    ToolTip.visible: hovered && !popup.visible && !nameCut
                     ToolTip.text: qsTr("Right-click to change the track icon")
                     ToolTip.delay: Theme.tipDelay
                     TrackIconPicker {
@@ -4251,29 +4279,9 @@ ApplicationWindow {
                     swatches: score.trackNames.map((name, index) => Theme.trackHue(index))
                     icons: score.tracks.map(track => Icons.instrument(track.icon ?? ""))
                     iconSolid: true
+                    currentIndex: Math.max(0, score.multiTrack ? score.caretTrack : score.track)
                     onActivated: index => score.focusTrack(index)
-                    // Set after the model has been replaced: a new model resets
-                    // the index, which would undo a binding.
-                    onModelChanged: Qt.callLater(showTrack)
                     Accessible.name: qsTr("Track")
-
-                    function showTrack() {
-                        const active = score.multiTrack ? score.caretTrack : score.track;
-                        if (active >= 0 && active < count)
-                            currentIndex = active;
-                    }
-
-                    Connections {
-                        target: score
-
-                        function onTrackChanged() {
-                            trackPicker.showTrack();
-                        }
-                        function onCaretChanged() {
-                            if (score.multiTrack)
-                                trackPicker.showTrack();
-                        }
-                    }
                 }
             }
 
@@ -4295,7 +4303,10 @@ ApplicationWindow {
             height: implicitHeight
             visible: documents.count > 1
             songs: documents
-            onCloseRequested: index => documents.requestClose(index)
+            onCloseRequested: index => {
+                keyboard.writeField();
+                documents.requestClose(index);
+            }
         }
     }
 
@@ -4314,6 +4325,7 @@ ApplicationWindow {
             recentScores: recent.scores
             onOpenRequested: window.openScore()
             onNewRequested: window.newSong()
+            onTemplateRequested: window.showSongTemplates("choose")
             onRecentRequested: file => window.openFiles([file])
             onForgetRequested: file => recent.remove(file)
             onClearRequested: recent.clear()
@@ -4357,19 +4369,15 @@ ApplicationWindow {
 
             objectName: "leftDock"
             /// The panel it shows, or "".
-            readonly property string panel: window.dockable(panelLayout.left.shown)
+            readonly property string panel: panelLayout.left.visiblePanel
             /// The one it showed last, which stays in it while it closes.
-            property string held
-            readonly property real fullWidth: window.fittedSideWidth(held, rightDock.panel)
+            readonly property string held: panelLayout.left.heldPanel
+            readonly property real fullWidth: panelLayout.left.width
             /// How far it has slid in, from 0 to 1.
             property real slid: panel.length > 0 ? 1 : 0
 
-            onPanelChanged: {
-                if (panel.length > 0)
-                    held = panel;
-            }
             onHeldChanged: window.makePanel(held, leftLowerLoader)
-            Component.onCompleted: held = panel
+            Component.onCompleted: window.makePanel(held, leftLowerLoader)
 
             z: 1
             anchors.top: parent.top
@@ -4572,23 +4580,17 @@ ApplicationWindow {
 
             objectName: "rightDock"
             /// The panel it shows, or "".
-            readonly property string panel: window.dockable(panelLayout.right.shown)
+            readonly property string panel: panelLayout.right.visiblePanel
             /// The one it showed last, which stays in it while it closes.
-            property string held
-            /// Default width before the first drag.
-            readonly property real songWidth: 320
-            readonly property real fullWidth: window.fittedSideWidth(held, leftDock.panel)
+            readonly property string held: panelLayout.right.heldPanel
+            readonly property real fullWidth: panelLayout.right.width
             /// How far it has slid in, from 0 to 1. Only opening and closing
             /// slide: a change of the window's width changes the tuner's at
             /// once, so that it follows the window's edge.
             property real slid: panel.length > 0 ? 1 : 0
 
-            onPanelChanged: {
-                if (panel.length > 0)
-                    held = panel;
-            }
             onHeldChanged: window.makePanel(held, rightLowerLoader)
-            Component.onCompleted: held = panel
+            Component.onCompleted: window.makePanel(held, rightLowerLoader)
 
             z: 1
             anchors.top: parent.top
@@ -4645,23 +4647,11 @@ ApplicationWindow {
                         tab: 1
                         onCloseRequested: panelLayout.hide("track")
                         meters: meterHub
-                        onEffectsRequested: {
-                            effectChain.openId = 0;
-                            effectChain.chain = "track";
-                            effectChain.show();
-                        }
+                        onEffectsRequested: track => effectChain.showTrack(track)
                         onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
                         onSendRequested: (track, bus) => effectChain.showSend(track, bus)
-                        onMixLaneRequested: (track, parameter, measure) => {
-                            score.setCaretTrack(track);
-                            lowerLanes.show(parameter, true);
-                            panelLayout.show("piano-roll");
-                            if (measure >= 0 && panelHosts.rollShown) {
-                                const panel = window.lowerPanel();
-                                if (panel)
-                                    Qt.callLater(() => panel.axis.showMeasure(measure));
-                            }
-                        }
+                        onMixLaneRequested: (track, parameter, measure) =>
+                                                window.showMixLane(track, parameter, measure)
                     }
                 }
 
@@ -4677,6 +4667,11 @@ ApplicationWindow {
                         songs: documents
                         transport: audio
                         onCloseRequested: panelLayout.chat.open = false
+                        onScoreRequested: {
+                            // From the panel's own window too.
+                            window.requestActivate();
+                            scoreView.forceActiveFocus(Qt.OtherFocusReason);
+                        }
                         outside: outsideChat.item as ChatController
                         external: outsideChat.active
                         initialAskTools: outsideChat.rules
@@ -4812,6 +4807,8 @@ ApplicationWindow {
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong
                 onTabRequested: tab => panelLayout.show(tab)
+                onMixLaneRequested: (track, parameter) => window.showMixLane(track, parameter, -1)
+                onEffectsRequested: track => effectChain.showTrack(track)
                 onTuningRequested: track => {
                     const pane = window.trackPane();
                     if (pane)
@@ -4843,16 +4840,23 @@ ApplicationWindow {
                 active: panelLayout.panel(modelData).detached
 
                 delegate: PanelWindow {
+                    id: panelWindow
+
                     panel: windowMaker.modelData
                     layout: panelLayout
                     transientParent: window
-                    commands: window.commandItems
                     lowerComponent: lowerPanelComponent
-                    firstSize: window.panelWindowSize(windowMaker.modelData)
+                    firstSize: panelLayout.firstSize(windowMaker.modelData)
                     firstCentre: content.mapToGlobal(content.width / 2, content.height / 2)
                     onLowerMade: panel => {
                         if (windowMaker.modelData === "piano-roll")
                             panelHosts.rollInWindow = panel as LowerPanel;
+                    }
+                    onHasKeyboardChanged: {
+                        if (panelWindow.hasKeyboard)
+                            keyboard.panel = panelWindow;
+                        else if (keyboard.panel === panelWindow)
+                            keyboard.panel = null;
                     }
                     Component.onCompleted: panelHosts.take(windowMaker.modelData, slot)
                     Component.onDestruction: {
@@ -5093,6 +5097,7 @@ ApplicationWindow {
         objectName: "statusBar"
         visible: window.hasScore
         document: score
+        exporter: documents.audioExporter
         editor: caretEditor
         view: scoreView
         audio: audio
@@ -5121,8 +5126,10 @@ ApplicationWindow {
 
     // The keys of every command (ADR-0202): a Shortcut for each menu item
     // that names one, with the keys the key map gives it, running the item
-    // while it can run. Held down, the Layout menu's keys repeat through the
-    // layout lane, which lays out only the newest request (ADR-0110, ADR-0152).
+    // while it can run. They are matched in the panels' own windows too, which
+    // belong to this one (ADR-0421); what they open here takes the keyboard.
+    // Held down, the Layout menu's keys repeat through the layout lane, which
+    // lays out only the newest request (ADR-0110, ADR-0152).
     Instantiator {
         objectName: "commandKeys"
         model: window.commandItems
@@ -5131,8 +5138,18 @@ ApplicationWindow {
             required property AppMenuItem modelData
 
             sequences: KeyMap.sequences[modelData.command] ?? []
-            enabled: modelData.enabled && modelData.shown
-            onActivated: modelData.triggered()
+            enabled: modelData.enabled && modelData.shown && !keyboard.inPanelPopup
+            onActivated: {
+                keyboard.writeField();
+                modelData.triggered();
+            }
         }
+    }
+    // With nothing to undo its key still gives back what the hand is dragging,
+    // which would be written over what can be redone.
+    Shortcut {
+        sequences: KeyMap.sequences["edit.undo"] ?? []
+        enabled: window.hasScore && !score.canUndo && !keyboard.inPanelPopup
+        onActivated: score.undo()
     }
 }

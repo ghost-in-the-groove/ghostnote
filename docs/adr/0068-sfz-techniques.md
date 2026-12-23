@@ -40,8 +40,11 @@ plays the touch on it, for that note alone.**
   recorded only on the lower strings, a controller range that silences the
   note), the note is played as before: the current keyswitch and the
   sampler's imitation. A technique never makes a note silent.
-- `ghostnote-cli sfz` reports the techniques: `"techniques": {"palm-mute",
-  "dead", "harmonic"}`, each `{"keyswitch" or "cc": N, "label"}` or null.
+- A tap, a slap and a pop take a keyswitch named for them the same way
+  (amended 2026-12-23). The sampler has nothing of its own to imitate them
+  with: without one, or without a region for the key, they play plain.
+- `ghostnote-cli sfz` reports the techniques: `"techniques": {"plain",
+  "palm-mute", "dead", "harmonic", "tap", "slap", "pop", "legato"}`, each `{"keyswitch" or "cc": N, "label"}` or null.
 
 ## Consequences
 

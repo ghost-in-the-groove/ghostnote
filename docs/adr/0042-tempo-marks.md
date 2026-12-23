@@ -49,17 +49,19 @@ not 1. Grace and cue notes will use it too.
   and `cli.render_both` counts the corpus file's mark.
 - **Editing.** `ghostnote-cli edit "tempo-from <m> <bpm>"` sets the tempo that
   starts measure `m` (`none` removes it); changes later inside the measure, as
-  Guitar Pro writes them, stay. The new tempo counts in the beat unit in force
-  there, so a dotted quarter in 6/8 stays one. On measure 0 it sets the song's
-  own tempo, in the beat the song counts in, as `tempo <bpm>` and the app do,
-  and `none` changes nothing: the first measure always has a tempo (a change
-  written at its very start, as Guitar Pro files have, is the one changed or
-  taken away). It is one "Change tempo" undo step, and
-  `edit --json` lists it as the measure's `"tempo"` (`cli.edit_tempo`,
-  `cli.sequence_tempo`, `cli.render_tempo`).
-  `core::changeTempo()` makes that edit, for the CLI and the app, the first
-  measure's included (`core.A tempo change ...`, `core.The first measure's
-  tempo ...`). In the app the measure popup shows the tempo the caret's
-  measure starts with, in its beat unit; a new value starts a change there and
-  a cross takes it away again. On the first measure the field sets the song's
-  tempo, keeping its beat unit, as the song pane's tempo does.
+  Guitar Pro writes them, stay. On measure 0 it sets the song's own tempo, as
+  `tempo <bpm>` and the app do, and `none` changes nothing: the first measure
+  always has a tempo. A change written over it at its very start, as some files
+  have, is what plays there: `none` takes it away, and a new tempo becomes the
+  song's own, with no change written over it. It is one "Change tempo" undo
+  step, and `edit --json` lists it as the measure's `"tempo"`
+  (`cli.edit_tempo`, `cli.sequence_tempo`, `cli.render_tempo`).
+- **One recipe.** Every edit of a written tempo goes through `tempo_edit.hpp`:
+  the tempo map, the song pane, the score and the edit steps. It validates the
+  position and the values it is given, answers with a status that names why it
+  refuses, and keeps what it is not given: a point's bpm, beat unit and ramp
+  (ADR-0082). A new point takes the tempo in force there. An edit that leaves
+  what plays as it was makes no undo step (`core.Tempo edit ...`). A song with
+  no measures has its first point, the song's own tempo. In the app the measure
+  popup shows the tempo the caret's measure starts with, in its beat unit; a new
+  value starts a change there and a cross takes it away again.

@@ -187,3 +187,49 @@ Text {
         CHECK(factory.blockedCount() >= 5);
     }
 }
+
+TEST_CASE("QML security: dressed shared tooltips render markup as plain text without fetching "
+          "images",
+          "[app][security]") {
+    ProbeServer probe;
+    probe.start();
+    const QString markup =
+        QStringLiteral("Probe <img src=\"http://127.0.0.1:%1/probe.png\">").arg(probe.port());
+
+    QQmlEngine engine;
+    QmlNetworkAccessManagerFactory factory;
+    engine.setNetworkAccessManagerFactory(&factory);
+
+    QQuickWindow window;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+Item {
+    property string markup: ""
+    width: 320
+    height: 120
+    ToolTipStyle {}
+    Item {
+        width: 80
+        height: 28
+        ToolTip.visible: parent.markup.length > 0
+        ToolTip.delay: 0
+        ToolTip.text: parent.markup
+    }
+}
+)",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem*>(component.create()));
+    REQUIRE(item != nullptr);
+    item->setParentItem(window.contentItem());
+    window.show();
+    item->setProperty("markup", markup);
+    waitFor([] { return false; }, 200);
+    INFO(factory.firstBlockedUrl().toStdString());
+    CHECK(probe.connections == 0);
+    CHECK(factory.blockedCount() == 0);
+}

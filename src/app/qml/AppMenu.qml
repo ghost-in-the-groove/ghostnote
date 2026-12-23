@@ -8,8 +8,13 @@ Menu {
     id: root
 
     property string disabledReason
+    /// Whether, as a submenu, it has a row in the menu that holds it.
+    property bool shown: true
     property string previewTitle
     property string previewDetail
+    /// The lines the card keeps for its detail.
+    property int detailLines: 1
+    readonly property int cardHeight: Theme.scaled(54 + 15 * (detailLines - 1))
     property string previewIcon
     // For mutually exclusive choices, the selected row is the baseline.
     property bool previewChoices: false
@@ -54,7 +59,7 @@ Menu {
     }
 
     topPadding: 5
-    bottomPadding: hasResults ? Theme.scaled(58) + 5 : 5
+    bottomPadding: hasResults ? cardHeight + Theme.scaled(4) + 5 : 5
     leftPadding: 5
     rightPadding: 5
     // Keep cascading menus in the same viewport and leave the parent
@@ -88,6 +93,19 @@ Menu {
 
     delegate: AppMenuItem {}
 
+    // The style's own list, with a bar that stays: a menu cut by a short
+    // window would otherwise end as if there were no more of it.
+    contentItem: ListView {
+        implicitHeight: contentHeight
+        model: root.contentModel
+        currentIndex: root.currentIndex
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+
+        ScrollBar.vertical: Scroll { follows: false }
+    }
+
     enter: Transition {
         NumberAnimation {
             property: "opacity"
@@ -96,13 +114,10 @@ Menu {
             duration: Theme.quick
         }
     }
-    exit: Transition {
-        NumberAnimation {
-            property: "opacity"
-            to: 0
-            duration: 80
-        }
-    }
+    // No fade as it goes: gone at once, it has given the keyboard back before
+    // the menu beside it opens. A menu still fading out would take the
+    // keyboard from that one to the score.
+    exit: null
 
     background: Rectangle {
         implicitWidth: 180
@@ -122,12 +137,13 @@ Menu {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: 5
-            height: Theme.scaled(54)
+            height: root.cardHeight
 
             sourceComponent: PreviewCard {
                 objectName: "menuResult"
                 title: root.resultTitle === root.title ? root.title.replace("&", "") : root.resultTitle
                 detail: root.resultDetail
+                detailLines: root.detailLines
                 swatches: root.candidate?.swatches ?? null
                 icon: root.proposed ? (root.candidate.previewIcon || root.previewIcon) : root.previewIcon
                 visible: title.length > 0

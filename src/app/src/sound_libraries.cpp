@@ -16,12 +16,6 @@ constexpr int kMaxFolders = 32;
 SoundLibraries::SoundLibraries(QObject* parent)
     : QObject(parent), lane_(this, [this] { emit busyChanged(); }) {}
 
-SoundLibraries::~SoundLibraries() {
-    if (stop_) {
-        stop_->store(true, std::memory_order_relaxed);
-    }
-}
-
 void SoundLibraries::openLibrary(bool remember) {
     remember_ = remember;
     if (remember_) {
@@ -57,22 +51,18 @@ void SoundLibraries::saveFolders() {
 }
 
 void SoundLibraries::rescan() {
-    if (stop_) {
-        stop_->store(true, std::memory_order_relaxed);
-    }
-    stop_ = std::make_shared<std::atomic<bool>>(false);
     lane_.request(
-        [folders = folders_, token = stop_] {
+        [folders = folders_](const StoppableLane<Result>::Stop& stop) {
             auto roots = audio::libraryRoots();
             for (const auto& folder : folders) {
                 roots.push_back(QFileInfo(folder).filesystemFilePath());
             }
-            const auto scan = audio::scanLibraries(roots, token.get());
+            const auto scan = audio::scanLibraries(roots, stop.get());
             Result result;
             result.partial = scan.truncated || scan.unavailable != 0;
             result.entries.reserve(static_cast<qsizetype>(scan.entries.size()));
             for (const auto& entry : scan.entries) {
-                if (token->load(std::memory_order_relaxed)) {
+                if (stop->load(std::memory_order_relaxed)) {
                     break;
                 }
                 const QFileInfo file(entry.path);

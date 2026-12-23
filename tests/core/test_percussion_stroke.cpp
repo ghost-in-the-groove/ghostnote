@@ -176,3 +176,12 @@ TEST_CASE("Percussion stroke: a kit piece is called what its stroke is", "[core]
     CHECK(drumPieces().size() == 12);
     CHECK(drumPieces().front().name == "High crash");
 }
+
+TEST_CASE("Percussion stroke: open and muted strokes have a sign over their note",
+          "[core][percussion]") {
+    CHECK(drumSound(46).mark == DrumMark::Open);
+    CHECK(drumSound(42).mark == DrumMark::None);
+    CHECK(drumSound(38).mark == DrumMark::None);
+    CHECK(drumSound(80).mark == DrumMark::Closed); // a muted triangle
+    CHECK(drumSound(81).mark == DrumMark::None);   // an open one
+}

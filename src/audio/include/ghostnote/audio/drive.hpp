@@ -2,7 +2,7 @@
 // An amplifier's drive for a clean sampled guitar (ADR-0203).
 #pragma once
 
-#include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/audio/track_sound.hpp>
 
 #include <cstdint>
 #include <memory>

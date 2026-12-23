@@ -63,8 +63,8 @@
 <line class="barline" x1="35.743" y1="78.894" x2="35.743" y2="82.894" stroke-width="0.5"/>
 <line class="barline" x1="15.247" y1="27.576" x2="15.247" y2="82.894" stroke-width="0.16"/>
 <text class="clef" x="15.767" y="30.576" stroke="none">&#xE052;</text>
-<text class="timeSignature" x="19.351" y="28.576" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="19.351" y="30.576" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.423" y="28.576" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.423" y="30.576" stroke="none">&#xE084;</text>
 <text class="notehead" x="22.933" y="30.076" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="25.933" y="29.576" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="28.933" y="28.576" stroke="none">&#xE0A4;</text>
@@ -82,16 +82,16 @@
 <text class="dynamic" x="22.267" y="56.337" stroke="none">&#xE522;</text>
 <text class="clef" x="15.779" y="60.252" stroke="none">&#xE06E;</text>
 <text class="clef" x="15.767" y="69.51" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="19.351" y="67.51" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="19.351" y="69.51" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.423" y="67.51" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.423" y="69.51" stroke="none">&#xE084;</text>
 <text class="notehead" x="22.933" y="72.51" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="25.933" y="72.01" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="28.933" y="71.01" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="31.933" y="70.51" stroke="none">&#xE0A4;</text>
 <text class="dynamic" x="22.267" y="75.286" stroke="none">&#xE522;</text>
 <text class="clef" x="15.767" y="80.894" stroke="none">&#xE069;</text>
-<text class="timeSignature" x="18.195" y="79.894" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="18.195" y="81.894" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.423" y="79.894" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="19.423" y="81.894" stroke="none">&#xE084;</text>
 <text class="notehead" x="22.933" y="82.394" stroke="none">&#xE0A3;</text>
 <text class="notehead" x="28.933" y="80.394" stroke="none">&#xE0A3;</text>
 <text class="dynamic" x="22.267" y="85.694" stroke="none">&#xE522;</text>

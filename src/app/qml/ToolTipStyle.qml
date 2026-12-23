@@ -50,7 +50,16 @@ Item {
         const content = contentComponent.createObject(root, {
             tip: shared
         });
+        const oldContent = shared.contentItem;
         shared.contentItem = content;
+        // Replacing contentItem leaves the style's own Text alive and bound to
+        // shared.text with AutoText, so markup in a tip would still parse HTML.
+        if (oldContent && oldContent !== content) {
+            if (oldContent.textFormat !== undefined)
+                oldContent.textFormat = Text.PlainText;
+            if (oldContent.text !== undefined)
+                oldContent.text = "";
+        }
         content.parent = shared.background.parent;
         shared.enter = fadeIn.createObject(shared);
         shared.exit = fadeOut.createObject(shared);
@@ -142,8 +151,6 @@ Item {
             id: content
 
             required property var tip
-            /// Plain text where a tip names a file or a title.
-            property int textFormat: Text.AutoText
             readonly property var parts: content.tip.text.split(root.separator)
             readonly property real room: root.maxWidth - content.tip.leftPadding - content.tip.rightPadding
 
@@ -167,7 +174,8 @@ Item {
 
                     width: Math.min(Math.ceil(natural.advanceWidth) + 1, content.room - (content.parts.length > 1 ? keycap.width + row.spacing : 0))
                     text: content.parts[0]
-                    textFormat: content.textFormat
+                    // A tip may name a file or a song: never styled text.
+                    textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     color: Theme.ink
                     font.pixelSize: Theme.fontSmall

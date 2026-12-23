@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cstdint>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace ghostnote::core {
@@ -36,18 +38,40 @@ enum class Refusal : std::uint8_t {
     OutOfRange,
     /// A tie with no note before it to continue.
     NoNoteToTie,
+    /// A hammer-on or pull-off with no earlier note on its string.
+    NoNoteBefore,
     /// A natural harmonic at a fret near no node.
     NoNaturalHarmonic,
     /// A trill more than an octave away.
     TrillTooWide,
+    /// Another note is where a note would go: one it cannot join in a chord, or
+    /// one of the same key.
+    Occupied,
+    /// A note moved or copied before the start of the song, past its end or
+    /// into a measure repeat.
+    NoRoom,
+    /// A voice moved onto one that has notes of its own in the measure.
+    VoiceTaken,
 };
 template <>
 struct EnumNames<Refusal> {
     static constexpr auto kNames = std::to_array<std::string_view>(
         {"nothing-at-caret", "needs-strings", "needs-drums", "no-note-names", "no-string",
-         "off-the-neck", "out-of-range", "no-note-to-tie", "no-natural-harmonic",
-         "trill-too-wide"});
+         "off-the-neck", "out-of-range", "no-note-to-tie", "no-note-before", "no-natural-harmonic",
+         "trill-too-wide", "occupied", "no-room", "voice-taken"});
 };
-static_assert(namesEnd(Refusal::TrillTooWide));
+static_assert(namesEnd(Refusal::VoiceTaken));
+
+/// The exception an edit throws when it is one the player can ask for: an
+/// invalid argument that also says why by code, so that a window can word it
+/// (what() stays in English).
+class Refused : public std::invalid_argument {
+public:
+    Refused(Refusal why, const std::string& words) : std::invalid_argument(words), why_(why) {}
+    [[nodiscard]] Refusal why() const noexcept { return why_; }
+
+private:
+    Refusal why_;
+};
 
 } // namespace ghostnote::core

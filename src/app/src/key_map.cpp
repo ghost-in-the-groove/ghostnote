@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "key_map.hpp"
 
+#include "key_names.hpp"
 #include "keyboard_guide.hpp"
 #include "score_key_rules.hpp"
 #include <QKeyCombination>
@@ -409,6 +410,14 @@ void KeyMap::setSettingsFile(const QString& file) {
     settingsFile_ = file;
 }
 
+void KeyMap::setMenuTitles(const QStringList& titles) {
+    if (titles == menuTitles_) {
+        return;
+    }
+    menuTitles_ = titles;
+    emit menuTitlesChanged();
+}
+
 bool KeyMap::takenByChosen(const QString& key) const {
     for (auto it = chosen_.constBegin(); it != chosen_.constEnd(); ++it) {
         if (it->contains(key)) {
@@ -500,6 +509,16 @@ QString KeyMap::refusal(const QString& key) const {
                   "other keys.")
             .arg(label(QKeySequence(*pressed).toString(QKeySequence::PortableText)));
     }
+    // The menu bar takes its menus' keys first (none on macOS, where a title
+    // has no such letter).
+    const QKeySequence wanted(*pressed);
+    for (const QString& title : menuTitles_) {
+        if (QKeySequence::mnemonic(title) == wanted) {
+            return tr("%1 opens the “%2” menu: choose other keys.")
+                .arg(label(wanted.toString(QKeySequence::PortableText)),
+                     QString(title).remove(QLatin1Char('&')));
+        }
+    }
     return {};
 }
 
@@ -525,11 +544,10 @@ QString KeyMap::label(const QString& key) const {
     const QKeySequence sequence(key, QKeySequence::PortableText);
     // Shift with Tab arrives as Backtab: written as the keys pressed.
     if (sequence.count() == 1 && sequence[0].key() == Qt::Key_Backtab) {
-        return QKeySequence(QKeyCombination(sequence[0].keyboardModifiers() | Qt::ShiftModifier,
-                                            Qt::Key_Tab))
-            .toString(QKeySequence::NativeText);
+        return nativeKeys(QKeySequence(
+            QKeyCombination(sequence[0].keyboardModifiers() | Qt::ShiftModifier, Qt::Key_Tab)));
     }
-    return sequence.toString(QKeySequence::NativeText);
+    return nativeKeys(sequence);
 }
 
 QString KeyMap::tip(const QString& text, const QString& keys) const {

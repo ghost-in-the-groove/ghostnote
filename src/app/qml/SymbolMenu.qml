@@ -31,7 +31,7 @@ Sheet {
         open();
     }
 
-    width: Theme.scaled(364)
+    width: widthInside(Theme.scaled(364))
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onOpened: closeButton.forceActiveFocus(Qt.PopupFocusReason)
@@ -183,11 +183,17 @@ Sheet {
 
                         Chip {
                             required property int index
-                            readonly property var choice: form.group.choices[index] ?? ({ name: "", on: false })
+                            readonly property var choice: form.group.choices[index]
+                                                          ?? ({ name: "", on: false, refusal: "" })
 
                             objectName: "symbolMenuForm-" + form.index + "-" + index
                             text: choice.name
                             on: choice.on
+                            // As beside the score: one that cannot go there is
+                            // dimmed, and says why.
+                            tip: choice.refusal
+                            opacity: choice.refusal.length > 0 ? 0.38 : 1
+                            Accessible.description: choice.refusal
                             Accessible.role: form.group.many ? Accessible.CheckBox : Accessible.RadioButton
                             onClicked: {
                                 if (form.group.many || !on)

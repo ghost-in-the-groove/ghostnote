@@ -66,12 +66,16 @@ change, or to the end of the system; the systems the ramp crosses carry the
 line on from their first measure. A ramp to the same speed, or with no change
 after it, draws nothing more.
 
-**Editing.** `changeTempoGradual()` makes the change that starts a measure
+**Editing.** The tempo recipe (ADR-0042, `tempo_edit.hpp`) makes a change
 gradual or sudden again ("Change tempo"); on a measure without one it starts
-one at the tempo in force, as Guitar Pro does, and `changeTempo()` keeps a
-change gradual when its tempo changes. The command line types `tempo-gradual
-<m> on|off`; the app's measure popup has a Gradual chip under the tempo. The
-measures of `ghostnote-cli edit --json` show `"gradual": true`.
+one at the tempo in force, as Guitar Pro does, and a change stays gradual when
+its tempo changes. The first point can be gradual like any other: the model
+holds it, playback times it and imported files have it, so the tempo map,
+`tempo-gradual 0 on`, `tempo-from 0 <bpm> gradual` and the score's symbol card
+all set it. Only a song with no measures, which has nowhere to write the change,
+refuses. The command line types `tempo-gradual <m> on|off`; the app's measure
+popup has a Gradual chip under the tempo. The measures of
+`ghostnote-cli edit --json` show `"gradual": true`.
 
 ## Consequences
 
@@ -85,7 +89,7 @@ measures of `ghostnote-cli edit --json` show `"gradual": true`.
   to the next tempo` and `io.MIDI export steps a gradual tempo change along the
   way` (read back, two quarters from quarter = 100 to 140 last 3 ln 1.4 s), the
   `notation.Tempo marks: a gradual change ...` layout tests (which way it goes,
-  what it leaves out, and the line across systems), `core.A tempo change can be
-  made gradual and sudden again`, `cli.edit_gradual_tempo` with
+  what it leaves out, and the line across systems), `core.Tempo edit: the first point can be
+  gradual, and its ramp plays`, `cli.edit_tempo_gradual_first_measure`, `cli.edit_gradual_tempo` with
   `cli.sequence_gradual_tempo` (9.545 s: 8 ln 2 s for the ramp over two
   measures) and `cli.render_gradual_tempo`, and the app's smoke test.

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <ghostnote/core/song_template.hpp>
+#include <ghostnote/io/loss.hpp>
 
 #include <cstdint>
 #include <expected>
@@ -43,7 +44,7 @@ struct TemplateFileProblem {
 struct PersonalTemplateFileEntry {
     std::filesystem::path path{};
     core::SongTemplate tmpl{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
 
     friend bool operator==(const PersonalTemplateFileEntry&,
                            const PersonalTemplateFileEntry&) = default;

@@ -13,19 +13,19 @@ namespace ghostnote::core {
 
 namespace {
 
-std::vector<std::string> mergeWarnings(const SongTemplate& tmpl, std::vector<std::string> extra) {
-    std::vector<std::string> merged;
+std::vector<Loss> mergeWarnings(const SongTemplate& tmpl, std::vector<Loss> extra) {
+    std::vector<Loss> merged;
     merged.reserve(tmpl.missingSounds.size() + extra.size());
+    const auto take = [&merged](Loss loss) {
+        if (std::ranges::find(merged, loss) == merged.end()) {
+            merged.push_back(std::move(loss));
+        }
+    };
     for (const std::string& missing : tmpl.missingSounds) {
-        std::string msg = "Missing optional sound: " + missing;
-        if (std::ranges::find(merged, msg) == merged.end()) {
-            merged.push_back(std::move(msg));
-        }
+        take(Loss{.what = kMissingSoundPhrase, .args = {missing}});
     }
-    for (std::string& item : extra) {
-        if (!item.empty() && std::ranges::find(merged, item) == merged.end()) {
-            merged.push_back(std::move(item));
-        }
+    for (Loss& item : extra) {
+        take(std::move(item));
     }
     return merged;
 }

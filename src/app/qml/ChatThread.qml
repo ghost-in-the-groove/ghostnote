@@ -13,7 +13,7 @@ ListView {
     clip: true
     reuseItems: true
     spacing: Theme.scaled(15)
-    ScrollBar.vertical: ScrollBar {
+    ScrollBar.vertical: Scroll {
         id: scroll
         objectName: "chatScroll"
         onPressedChanged: if (!pressed) thread.following = thread.atYEnd
@@ -69,10 +69,9 @@ ListView {
                 visible: active
                 service: thread.controller.speakerName
             }
-            Label {
+            PlainLabel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: line.answer ? (thread.controller.speakerName || qsTr("Reply"))
                       : line.speaker === "thought" ? qsTr("Thinking")

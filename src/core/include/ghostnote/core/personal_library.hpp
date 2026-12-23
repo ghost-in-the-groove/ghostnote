@@ -91,12 +91,14 @@ template <class Taken>
 }
 
 /// The name a copy of `name` gets: "<name> (Copy)", then "<name> (Copy 2)",
-/// "<name> (Copy 3)", ... while `taken` says it is used.
+/// "<name> (Copy 3)", ... while `taken` says it is used; `word` is "Copy" in
+/// the caller's language.
 template <class Taken>
-[[nodiscard]] std::string personalCopyName(std::string_view name, const Taken& taken) {
-    std::string candidate = std::format("{} (Copy)", name);
+[[nodiscard]] std::string personalCopyName(std::string_view name, const Taken& taken,
+                                           std::string_view word = "Copy") {
+    std::string candidate = std::format("{} ({})", name, word);
     for (int n = 2; taken(std::string_view(candidate)); ++n) {
-        candidate = std::format("{} (Copy {})", name, n);
+        candidate = std::format("{} ({} {})", name, word, n);
     }
     return candidate;
 }
@@ -234,8 +236,10 @@ public:
     }
 
     /// Adds an editable copy of the personal or built-in entry `sourceId`,
-    /// called `newName`, or personalCopyName() of its name when that is empty.
-    Result duplicate(std::string_view sourceId, std::string_view newName = {}) {
+    /// called `newName`, or personalCopyName() of its name with `copyWord` when
+    /// that is empty.
+    Result duplicate(std::string_view sourceId, std::string_view newName = {},
+                     std::string_view copyWord = "Copy") {
         const Entry* source = findAny(sourceId);
         if (source == nullptr) {
             return failure(
@@ -245,7 +249,8 @@ public:
         Entry copy = *source;
         if (newName.empty()) {
             Traits::name(copy) = personalCopyName(
-                Traits::name(*source), [&](std::string_view name) { return nameTaken(name); });
+                Traits::name(*source), [&](std::string_view name) { return nameTaken(name); },
+                copyWord);
         } else {
             Traits::name(copy) = std::string(trimAscii(newName));
             if (Traits::name(copy).empty()) {

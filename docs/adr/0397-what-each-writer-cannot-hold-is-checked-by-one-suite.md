@@ -20,10 +20,16 @@ how to see that part in a song read back. For each writer it exports the song,
 reads it back, and requires that the feature either comes back or is named in the
 writer's warnings; the native file has no warnings, so it must keep every feature.
 
-- A part of the model that no feature uses fails the suite: every key the native
-  file writes for the rich song of the native tests (`tests/io/rich_song.hpp`)
-  must be one that some feature's song writes. A new part of the model joins by
-  adding its feature, and each writer decides then.
+- A part of the model that no feature uses fails the suite. The suite binds every
+  member of the model's types (those of `Song`, `Track` and `Staff` through
+  `core::Members`, their friend), so a member added does not compile until it is
+  named there, and then fails until some feature gives it a value. Every key the
+  native file writes for the rich song of the native tests
+  (`tests/io/rich_song.hpp`) must also be one that some feature's song writes. A
+  new part of the model joins by adding its feature, and each writer decides then.
+- What only Ghostnote's own file holds beside the music (the tracks' icons and
+  chosen colours, the attached recording) is named too, once for the song: the
+  other writers say they leave it out.
 - A feature that iterates an enumeration (accents, slides, harmonics, pedals,
   jumps, triplet feels, effect buses...) covers a new value of it by itself.
 - Losses nobody has fixed are listed in `kKnownLosses`, a writer and a feature

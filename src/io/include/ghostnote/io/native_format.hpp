@@ -54,7 +54,9 @@ decodeNative(std::span<const std::uint8_t> bytes);
 readNative(std::span<const std::uint8_t> bytes);
 
 /// Writes a native file atomically: a temporary file next to `path`, then a
-/// rename over it. Throws std::runtime_error (with the path) on I/O failure.
+/// rename over it. Throws std::runtime_error on I/O failure (with the path)
+/// and, writing nothing, for a song that is not well formed
+/// (core::malformation()), which would not open again.
 void saveNative(const core::Song& song, const std::filesystem::path& path);
 [[nodiscard]] std::expected<core::Song, FormatError> loadNative(const std::filesystem::path& path);
 /// A native file's song with readSongJson()'s warnings: what openFile() gives for a .ghost file.
@@ -66,7 +68,7 @@ openNative(const std::filesystem::path& path);
 /// read, which stays in its block without its bytes, ADR-0447).
 struct RigImport {
     core::Rig rig{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
     /// Whether something was left out on reading, so that writing the rig over
     /// its file would lose it. A missing file is not: it is written as it was.
     bool leftOut = false;
@@ -110,7 +112,7 @@ inline constexpr std::size_t kMaxPresetFileBytes = 1024 * 1024;
 /// does not know.
 struct PresetImport {
     core::PresetFile preset{};
-    std::vector<std::string> warnings{};
+    std::vector<Loss> warnings{};
     /// Whether something was left out on reading, so that writing the preset
     /// over its file would lose it.
     bool leftOut = false;

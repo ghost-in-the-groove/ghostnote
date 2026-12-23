@@ -525,8 +525,7 @@ GpChoice GpCatalog::choose(const core::Instrument& instrument) const {
     return result;
 }
 
-std::expected<std::shared_ptr<const SfzBank>, std::string>
-GpCatalog::open(const GpChoice& choice) const {
+OpenedBank GpCatalog::open(const GpChoice& choice, BankLoader& loader, const StopFlag& stop) const {
     const auto id = normal(choice.id);
     if (choice.kit) {
         const auto found = sets_.find(id);
@@ -549,12 +548,12 @@ GpCatalog::open(const GpChoice& choice) const {
                 }
             }
         }
-        return openGpKit(pieces, choice.id, choice.voice.brushes);
+        return openGpKit(pieces, choice.id, choice.voice.brushes, loader, stop);
     }
     auto found = banks_.find(id);
     if (found == banks_.end()) {
         return std::unexpected("Unknown local instrument");
     }
-    return openGpInstrument(found->second, choice.voice);
+    return openGpInstrument(found->second, choice.voice, loader, stop);
 }
 } // namespace ghostnote::audio

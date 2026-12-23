@@ -12,8 +12,10 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <format>
 #include <iostream>
@@ -84,6 +86,32 @@ std::vector<std::string> namesInMessage(std::string_view message) {
         set.remove_prefix(std::min(comma + 1, set.size()));
     }
     return names;
+}
+
+// CLI11 takes "nan" and "inf" for numbers, and its ranges compare with < and >,
+// which NaN passes: every option of `command` and its subcommands that takes a
+// number with a decimal point refuses what is not finite. Text that is not a
+// number at all is left to the option's own type.
+void requireFiniteNumbers(CLI::App& command) {
+    const CLI::Validator finite(
+        [](std::string& value) -> std::string {
+            char* end = nullptr;
+            const double number = std::strtod(value.c_str(), &end);
+            const bool whole = !value.empty() && end == value.c_str() + value.size();
+            if (whole && !std::isfinite(number)) {
+                return std::format("Value {} is not a finite number", value);
+            }
+            return {};
+        },
+        "");
+    for (CLI::Option* option : command.get_options()) {
+        if (option->get_type_name().find("FLOAT") != std::string::npos) {
+            option->check(finite);
+        }
+    }
+    for (CLI::App* sub : command.get_subcommands([](CLI::App*) { return true; })) {
+        requireFiniteNumbers(*sub);
+    }
 }
 
 // What a call the parser refuses says with --json (ADR-0230): the parser's
@@ -194,6 +222,7 @@ int main(int argc, char** argv) {
     addRenderCommands(app, context);
     addPedalCommands(app, context);
     addUpdateCommands(app, context);
+    requireFiniteNumbers(app);
 
     try {
         app.parse(argc, argv);

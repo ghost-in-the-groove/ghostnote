@@ -6,19 +6,24 @@
 #include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/core/well_formed.hpp>
 
+#include "beat_parts.hpp"
 #include "held_bytes.hpp"
+#include "lost_ties.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -69,116 +74,6 @@ void RemoveTrack::revert(Song& song) {
 
 namespace {
 
-// Whether beats `a` and `b` play the same: they differ at most in what does
-// not sound, chord symbols, beat texts, lyrics and room (measure.hpp).
-bool soundTheSame(const Beat& a, const Beat& b) {
-    if (a == b) {
-        return true;
-    }
-    Beat x = a;
-    Beat y = b;
-    for (Beat* beat : {&x, &y}) {
-        beat->room = 0;
-        beat->chord.reset();
-        beat->text.reset();
-        beat->lyrics.reset();
-    }
-    return x == y;
-}
-
-// Whether measures `a` and `b` play the same. Only beats that differ are
-// copied, to be compared without what does not sound.
-bool soundTheSame(const Measure& a, const Measure& b) {
-    if (a.clef != b.clef || a.repeat != b.repeat) {
-        return false;
-    }
-    for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
-        const std::vector<Beat>& x = a.voices[v].beats;
-        const std::vector<Beat>& y = b.voices[v].beats;
-        if (x.size() != y.size()) {
-            return false;
-        }
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!soundTheSame(x[i], y[i])) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-// Whether note effects `a` and `b` draw the same notation: everything except
-// per-note velocity and played timing overrides (ADR-0303, ADR-0306).
-bool notationTheSame(const NoteEffects& a, const NoteEffects& b) noexcept {
-    return a.bend == b.bend && a.harmonic == b.harmonic && a.trill == b.trill &&
-           a.tiedFromPrevious == b.tiedFromPrevious &&
-           a.legatoFromPrevious == b.legatoFromPrevious && a.slideIn == b.slideIn &&
-           a.slideOut == b.slideOut && a.vibrato == b.vibrato && a.palmMute == b.palmMute &&
-           a.deadNote == b.deadNote && a.ghost == b.ghost && a.letRing == b.letRing &&
-           a.staccato == b.staccato && a.staccatissimo == b.staccatissimo && a.tenuto == b.tenuto &&
-           a.accent == b.accent && a.dynamic == b.dynamic && a.ornament == b.ornament &&
-           a.fingering == b.fingering && a.pluck == b.pluck;
-}
-
-bool notationTheSame(const Note& a, const Note& b) noexcept {
-    return a.pitch == b.pitch && a.position == b.position &&
-           a.drumArticulation == b.drumArticulation && notationTheSame(a.effects, b.effects);
-}
-
-bool notationTheSame(const std::vector<Note>& a, const std::vector<Note>& b) noexcept {
-    if (a.size() != b.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        if (!notationTheSame(a[i], b[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool notationTheSame(const Grace& a, const Grace& b) noexcept {
-    return a.duration == b.duration && a.onBeat == b.onBeat && notationTheSame(a.notes, b.notes);
-}
-
-bool notationTheSame(const Beat& a, const Beat& b) {
-    if (a == b) {
-        return true;
-    }
-    if (a.duration != b.duration || a.room != b.room || a.effects != b.effects ||
-        a.chord != b.chord || a.text != b.text || a.lyrics != b.lyrics ||
-        !notationTheSame(a.notes, b.notes) || a.graces.size() != b.graces.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.graces.size(); ++i) {
-        if (!notationTheSame(a.graces[i], b.graces[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-// Whether measures `a` and `b` draw the same notation: they differ at most in
-// per-note velocity and played timing overrides.
-bool notationTheSame(const Measure& a, const Measure& b) {
-    if (a.tuning != b.tuning || a.clef != b.clef || a.repeat != b.repeat) {
-        return false;
-    }
-    for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
-        const std::vector<Beat>& x = a.voices[v].beats;
-        const std::vector<Beat>& y = b.voices[v].beats;
-        if (x.size() != y.size()) {
-            return false;
-        }
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!notationTheSame(x[i], y[i])) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 // `header` with the signs and the jump of `marks`.
 MeasureHeader withNavigation(MeasureHeader header, const NavigationMarks& marks) {
     for (const NavigationSign sign : enumValues<NavigationSign>()) {
@@ -196,12 +91,12 @@ void ReplaceMeasure::apply(Song& song) {
         const Measure& target =
             std::as_const(song).track(track_).staff(staff_).measure(measure_); // throws first
         if (soundChange_ == SoundChange::Unknown) {
-            soundChange_ = soundTheSame(target, content_.get()) ? SoundChange::Unchanged
-                                                                : SoundChange::Changed;
+            soundChange_ = detail::heardTheSame(target, content_.get()) ? SoundChange::Unchanged
+                                                                        : SoundChange::Changed;
         }
         if (layoutChange_ == LayoutChange::Unknown) {
-            layoutChange_ = notationTheSame(target, content_.get()) ? LayoutChange::Unchanged
-                                                                    : LayoutChange::Changed;
+            layoutChange_ = detail::drawnTheSame(target, content_.get()) ? LayoutChange::Unchanged
+                                                                         : LayoutChange::Changed;
         }
     }
     swapWith(song);
@@ -328,6 +223,39 @@ CommandGroup::CommandGroup(std::string name, std::vector<std::unique_ptr<Command
             throw std::invalid_argument("CommandGroup: null command");
         }
     }
+}
+
+std::unique_ptr<Command> replaceMeasures(const Song& before, const Song& after,
+                                         std::string_view name) {
+    if (before.trackCount() != after.trackCount() ||
+        before.measureCount() != after.measureCount()) {
+        throw std::invalid_argument("replaceMeasures: the songs have other tracks or measures");
+    }
+    std::vector<std::unique_ptr<Command>> commands;
+    for (std::size_t t = 0; t < before.trackCount(); ++t) {
+        const Track& track = before.track(t);
+        if (track.staffCount() != after.track(t).staffCount()) {
+            throw std::invalid_argument("replaceMeasures: the songs have other staves");
+        }
+        for (std::size_t s = 0; s < track.staffCount(); ++s) {
+            const Staff& from = track.staff(s);
+            const Staff& to = after.track(t).staff(s);
+            for (std::size_t m = 0; m < from.measureCount(); ++m) {
+                const SharedValue<Measure>& content = to.sharedMeasure(m);
+                if (!from.sharedMeasure(m).shares(content) && from.measure(m) != to.measure(m)) {
+                    commands.push_back(
+                        std::make_unique<ReplaceMeasure>(t, s, m, content, std::string(name)));
+                }
+            }
+        }
+    }
+    if (commands.empty()) {
+        return nullptr;
+    }
+    if (commands.size() == 1) {
+        return std::move(commands.front());
+    }
+    return std::make_unique<CommandGroup>(std::string(name), std::move(commands));
 }
 
 // ---- What the history holds (ADR-0121) -------------------------------------------
@@ -666,75 +594,6 @@ std::unique_ptr<Command> changeKeySignature(const Song& song, std::size_t from, 
 
 std::unique_ptr<Command> changeTripletFeel(const Song& song, std::size_t from, TripletFeel feel) {
     return changeRun(song, from, feel, &MeasureHeader::tripletFeel, edit_names::kChangeTripletFeel);
-}
-
-// ---- Tempo -------------------------------------------------------------------
-
-std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
-                                     std::optional<double> bpm, std::optional<Duration> beatUnit) {
-    if (measure >= song.measureCount() && measure != 0) {
-        throw std::out_of_range("Change tempo: no such measure");
-    }
-    const auto atStart = [](const TempoChange& change) {
-        return change.offset == Fraction{};
-    };
-    if (measure == 0 && (song.measureCount() == 0 ||
-                         std::ranges::none_of(song.measureHeader(0).tempoChanges, atStart))) {
-        // The song's own tempo starts the first measure, which always has one
-        // (ADR-0042); a new one counts in `beatUnit` or the beat it counts in.
-        if (!bpm) {
-            return nullptr;
-        }
-        const Tempo tempo(
-            *bpm, beatUnit.value_or(song.startTempo().beatUnit())); // Tempo checks the range
-        if (tempo == song.startTempo()) {
-            return nullptr;
-        }
-        return std::make_unique<SetStartTempo>(tempo);
-    }
-    MeasureHeader header = song.measureHeader(measure);
-    // A new tempo stays gradual (ADR-0082).
-    const bool gradual = std::ranges::any_of(header.tempoChanges, [](const TempoChange& change) {
-        return change.offset == Fraction{} && change.gradual;
-    });
-    std::erase_if(header.tempoChanges, atStart);
-    if (bpm) {
-        // Tempo checks the range.
-        const Tempo tempo(*bpm, beatUnit.value_or(song.tempoAt(measure).beatUnit()));
-        header.tempoChanges.insert(header.tempoChanges.begin(),
-                                   TempoChange{.offset = {}, .tempo = tempo, .gradual = gradual});
-    }
-    if (header == song.measureHeader(measure)) {
-        return nullptr;
-    }
-    std::vector<std::unique_ptr<Command>> steps;
-    steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTempo), std::move(steps));
-}
-
-std::unique_ptr<Command> changeTempoGradual(const Song& song, std::size_t measure, bool gradual) {
-    if (measure >= song.measureCount()) {
-        throw std::out_of_range("Change tempo: no such measure");
-    }
-    if (measure == 0) {
-        throw std::invalid_argument("Change tempo: the first measure plays at the song's tempo");
-    }
-    MeasureHeader header = song.measureHeader(measure);
-    auto& changes = header.tempoChanges;
-    if (changes.empty() || changes.front().offset != Fraction{}) {
-        if (!gradual) {
-            return nullptr;
-        }
-        changes.insert(changes.begin(),
-                       TempoChange{.offset = {}, .tempo = song.tempoAt(measure), .gradual = true});
-    } else if (changes.front().gradual == gradual) {
-        return nullptr;
-    } else {
-        changes.front().gradual = gradual;
-    }
-    std::vector<std::unique_ptr<Command>> steps;
-    steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTempo), std::move(steps));
 }
 
 std::unique_ptr<Command> changeCredit(const Song& song, Credit credit, std::string text) {
@@ -1188,10 +1047,14 @@ std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at, std::s
     if (count == 0) {
         return nullptr;
     }
-    if (count > std::vector<MeasureHeader>{}.max_size() - song.measureCount()) {
-        throw std::length_error("Song: too many measures");
+    if (!hasRoomForMeasures(song, count)) {
+        throw std::length_error(
+            std::format("a song holds at most {} measures, {} over all its staves",
+                        kMaxFileMeasures, kMaxSongMeasureSlots));
     }
-    return std::make_unique<InsertMeasures>(at, count);
+    return detail::strikeLostTies(
+        song, std::make_unique<InsertMeasures>(at, count),
+        {{.after = {.measure = at + count}, .before = detail::Seam::Place{.measure = at}}});
 }
 
 std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::size_t count) {
@@ -1201,12 +1064,19 @@ std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::s
     if (count == 0) {
         return nullptr;
     }
-    return std::make_unique<RemoveMeasures>(at, count);
+    return detail::strikeLostTies(
+        song, std::make_unique<RemoveMeasures>(at, count),
+        {{.after = {.measure = at}, .before = detail::Seam::Place{.measure = at + count}}});
 }
 
 std::unique_ptr<Command> insertTrack(const Song& song, std::size_t at, Track track) {
     if (at > song.trackCount()) {
         throw std::out_of_range("Song: track index past the end");
+    }
+    if (!hasRoomForTrack(song, track.staffCount())) {
+        throw std::length_error(
+            std::format("a song holds at most {} tracks, and {} measures over all its staves",
+                        kMaxSongTracks, kMaxSongMeasureSlots));
     }
     const std::size_t measures = song.measureCount();
     for (std::size_t s = 0; s < track.staffCount(); ++s) {

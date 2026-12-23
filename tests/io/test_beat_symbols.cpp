@@ -89,7 +89,7 @@ void checkNative(const Song& song) {
 // Through MusicXML and back, with what it warned of.
 Song throughMusicXml(const Song& song, const std::vector<std::string>& warnings) {
     const auto exported = exportMusicXml(song);
-    CHECK(exported.warnings == warnings);
+    CHECK(ghostnote::core::toStrings(exported.warnings) == warnings);
     auto back = importMusicXml(exported.data);
     REQUIRE(back.has_value());
     CHECK(back->warnings.empty());
@@ -123,6 +123,14 @@ TEST_CASE("Beat symbols: song.json refuses a strum that takes too long", "[io][n
 TEST_CASE("Beat symbols: MusicXML keeps those it has a mark for", "[musicxml][export]") {
     CHECK(throughMusicXml(drumSong(), {}) == drumSong());
     CHECK(throughMusicXml(violinSong(), {}) == violinSong());
+    // On any instrument, not only the one they are usual for.
+    Song guitar = songOf("electric-guitar");
+    Note note{.pitch = Pitch::fromMidi(64)};
+    note.position = FretPosition{.string = 1, .fret = 0};
+    note.effects.sticking = Sticking::Left;
+    beatsOf(guitar) = {Beat{.duration = Duration(NoteValue::Whole), .notes = {note}}};
+    beatsOf(guitar)[0].effects.pizzicato = Pizzicato::Pizzicato;
+    CHECK(throughMusicXml(guitar, {}) == guitar);
 
     // How long a strum takes, fades, scrapes and the bar have none.
     Song kept = guitarSong();

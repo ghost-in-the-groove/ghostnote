@@ -61,12 +61,17 @@ Item {
         objectName: "multibandEditor"
         editor: root.editor
     }
+    HeldDrag {
+        held: mb.held >= 0
+        onEscaped: mb.cancel(mb.held)
+    }
 
     // The gains along the left edge.
     Repeater {
         model: {
-            mb.bands;
-            return mb.gridGains();
+            // Compiled, a value a binding only reads is no dependency of it: each
+            // binding here uses the one it runs again for.
+            return mb.bands > 0 ? mb.gridGains() : [];
         }
 
         delegate: Text {
@@ -79,26 +84,18 @@ Item {
             text: modelData > 0 ? "+" + modelData : String(modelData)
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.inkSoft
             Accessible.ignored: true
         }
     }
 
     // The frequencies under the display.
-    Repeater {
-        model: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
-
-        delegate: Text {
-            required property var modelData
-
-            x: plot.x + mb.frequencyShare(modelData) * plot.width - width / 2
-            y: plot.y + plot.height + 2
-            text: root.frequencyLabel(modelData)
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.faint
-            Accessible.ignored: true
-        }
+    AxisMarks {
+        x: plot.x
+        y: plot.y + plot.height + 2
+        width: plot.width
+        marks: [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
+                   hz => ({ "share": mb.frequencyShare(hz), "text": root.frequencyLabel(hz) }))
     }
 
     Rectangle {
@@ -203,14 +200,14 @@ Item {
 
                 required property int index
                 readonly property real taken: {
-                    display.reduction;
-                    return display.reductionOf(index);
+                    return isFinite(display.reduction) ? display.reductionOf(index) : 0;
                 }
 
                 objectName: "multibandCaption"
-                x: mb.bandLeft(index) * plot.width + 6
+                x: mb.lowCrossover > 0 ? mb.bandLeft(index) * plot.width + 6 : 0
                 y: plot.height - height - 4
-                width: Math.max(0, (mb.bandRight(index) - mb.bandLeft(index)) * plot.width - 12)
+                width: mb.lowCrossover > 0
+                       ? Math.max(0, (mb.bandRight(index) - mb.bandLeft(index)) * plot.width - 12) : 0
                 elide: Text.ElideRight
                 text: taken >= 0.05
                       ? qsTr("%1  -%2 dB").arg(root.bandName(index, mb.bands)).arg(taken.toFixed(1))
@@ -258,13 +255,12 @@ Item {
                 required property int modelData
                 readonly property int band: modelData - MultibandEditor.LowGain
                 readonly property real shareY: {
-                    mb.bands;
-                    return mb.gainY(band);
+                    return mb.lowCrossover > 0 ? mb.gainY(band) : 0;
                 }
-                readonly property real columnLeft: mb.bandLeft(band)
-                readonly property real columnRight: mb.bandRight(band)
-                readonly property string valueText: root.editor.formatValue(mb.placeOf(modelData),
-                                                                            mb.gain(band))
+                readonly property real columnLeft: mb.lowCrossover > 0 ? mb.bandLeft(band) : 0
+                readonly property real columnRight: mb.lowCrossover > 0 ? mb.bandRight(band) : 0
+                readonly property string valueText: mb.lowCrossover > 0
+                    ? root.editor.formatValue(mb.placeOf(modelData), mb.gain(band)) : ""
                 // With two bands the second is the rest, and is the middle one's.
                 readonly property bool heard: band < mb.bands
 
@@ -372,9 +368,6 @@ Item {
                     case Qt.Key_Right:
                     case Qt.Key_Up:
                         mb.nudge(gainHandle.modelData, 1, fine);
-                        break;
-                    case Qt.Key_Escape:
-                        mb.cancel(gainHandle.modelData);
                         break;
                     default:
                         return;

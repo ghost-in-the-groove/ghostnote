@@ -10,6 +10,9 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: root
+
     /// The score whose shown track the tuner follows; none without one.
     property ScoreDocument document: null
     property AudioController playback: null
@@ -526,9 +529,6 @@ Rectangle {
                         elide: Text.ElideRight
                         Accessible.name: text
                         activeFocusOnTab: truncated
-                        HoverHandler { id: reasonHover }
-                        ToolTip.visible: truncated && (reasonHover.hovered || activeFocus)
-                        ToolTip.text: text
                     }
                     TextButton {
                         objectName: "tunerRetryButton"
@@ -566,7 +566,7 @@ Rectangle {
                             icons: tuner.tuningLabels.map((s, i) => i ? Icons.instrument("electric-guitar") : Icons.tuner)
                             onActivated: index => tuner.tuning = index
                             Accessible.name: qsTr("Instrument and tuning")
-                            ToolTip.visible: hovered
+                            ToolTip.visible: hovered && !nameCut
                             ToolTip.delay: Theme.tipDelay
                             ToolTip.text: displayText
                         }
@@ -628,10 +628,6 @@ Rectangle {
                         color: Theme.inkSoft
                         font.pixelSize: Theme.fontCaption
                         elide: Text.ElideRight
-                        HoverHandler { id: deviceHover }
-                        ToolTip.visible: deviceHover.hovered && truncated
-                        ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: text
                     }
                 }
             }

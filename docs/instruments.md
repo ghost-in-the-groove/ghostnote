@@ -94,6 +94,8 @@ own name, program, clef, tuning and written offset untouched.
 | Crash cymbal | 49 (57) | A5, ledger line above | x |
 | Hi-hat pedal | 44 | D4, space below | x |
 
+  A muted triangle, cuica or surdo has a "+" above, as an open hi-hat its "o".
+
 - Voices: hands in voice 1 (stems up), feet in voice 2 (stems down). This is a
   default of the drum map, not a rule of the model.
 - Entry (ADR-0035): the caret moves over one lane per kit piece of the table

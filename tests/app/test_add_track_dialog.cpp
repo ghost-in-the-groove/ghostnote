@@ -946,6 +946,17 @@ TEST_CASE("Add track dialog: audition, setup, missing-sound notice, compatible t
         QMetaObject::invokeMethod(dialog, "chooseTuning", Q_ARG(QString, QStringLiteral("E2 A2"))));
     CHECK(tuningError->isVisible());
     CHECK(dialog->property("draftTuningPreset").toString() == QStringLiteral("guitar"));
+    // It scrolls into view, whatever the column of details showed.
+    const QQuickItem* column = tuningError->parentItem();
+    while (column != nullptr && !column->inherits("QQuickFlickable")) {
+        column = column->parentItem();
+    }
+    REQUIRE(column != nullptr);
+    CHECK(column->property("contentHeight").toDouble() > column->height());
+    CHECK(settle([&] {
+        const double top = tuningError->mapToItem(column, QPointF(0, 0)).y();
+        return top >= 0.0 && top + tuningError->height() <= column->height() + 0.5;
+    }));
 
     // Valid compatible tuning clears the error.
     REQUIRE(QMetaObject::invokeMethod(dialog, "chooseTuning",

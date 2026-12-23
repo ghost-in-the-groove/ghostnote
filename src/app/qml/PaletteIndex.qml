@@ -110,6 +110,13 @@ Rectangle {
         interactive: root.narrow
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.horizontal: Scroll {
+            policy: ScrollBar.AlwaysOff
+        }
+        SidewaysWheel {
+            view: strip
+            enabled: strip.interactive
+        }
         Accessible.role: Accessible.PageTabList
         Accessible.name: qsTranslate("EffectsPalette", "Groups of symbols")
 

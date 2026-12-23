@@ -144,12 +144,14 @@ TEST_CASE("Delay geometry: a tick shows what the cuts leave of the highs or the 
     std::vector<ArcVertex> out;
     // The highs: the first repeat's, 6 dB under its bar's top; the second's
     // is where its bar's top is, and is left out.
-    CHECK(appendRepeatTicks(out, repeats, axes, true) == 2);
-    CHECK(out[0].y == Approx(static_cast<float>(axes.y(-9.0))));
-    CHECK(out[1].y == out[0].y);
-    CHECK(out[1].x > out[0].x);
+    // A band of two units across the bar, as triangles.
+    CHECK(appendRepeatTicks(out, repeats, axes, true) == 6);
+    CHECK(out[0].y == Approx(static_cast<float>(axes.y(-9.0) - 1.0)));
+    CHECK(out[1].y == Approx(static_cast<float>(axes.y(-9.0) + 1.0)));
+    CHECK(out[2].y == out[0].y);
+    CHECK(out[2].x > out[0].x);
     // The lows: the second's only.
     out.clear();
-    CHECK(appendRepeatTicks(out, repeats, axes, false) == 2);
-    CHECK(out[0].y == Approx(static_cast<float>(axes.y(-20.0))));
+    CHECK(appendRepeatTicks(out, repeats, axes, false) == 6);
+    CHECK(out[0].y == Approx(static_cast<float>(axes.y(-20.0) - 1.0)));
 }

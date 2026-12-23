@@ -18,12 +18,13 @@
 namespace ghostnote::app {
 
 /// A node drawing in `mode` (QSGGeometry::DrawLines, DrawTriangles, ...) with
-/// no vertices yet.
-inline QSGGeometryNode* newGeometryNode(unsigned int mode, float lineWidth = 1.0f) {
+/// no vertices yet. Lines are one wide, as not every graphics API draws them
+/// wider: a thicker stroke is triangles.
+inline QSGGeometryNode* newGeometryNode(unsigned int mode) {
     auto* node = new QSGGeometryNode;
     auto* geometry = new QSGGeometry(QSGGeometry::defaultAttributes_ColoredPoint2D(), 0);
     geometry->setDrawingMode(mode);
-    geometry->setLineWidth(lineWidth);
+    geometry->setLineWidth(1.0f);
     node->setGeometry(geometry);
     node->setMaterial(new QSGVertexColorMaterial);
     node->setFlags(QSGNode::OwnsGeometry | QSGNode::OwnsMaterial);

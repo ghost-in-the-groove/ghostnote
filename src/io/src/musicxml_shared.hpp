@@ -4,8 +4,11 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/effects.hpp>
+#include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/signature.hpp>
+
+#include "midi_shared.hpp"
 
 #include <algorithm>
 #include <array>
@@ -275,6 +278,22 @@ inline constexpr std::array<core::NoteValue, 3> kTremoloSpeeds{
         return static_cast<int>(found - kTremoloSpeeds.begin()) + 1;
     }
     return speed < kTremoloSpeeds.front() ? 1 : static_cast<int>(kTremoloSpeeds.size());
+}
+
+/// The kind of instrument a part is read as, which MusicXML does not say:
+/// drums, a guitar or a bass with a tuning, a keyboard with two staves or a
+/// piano's sound, and anything else. `program` is its MIDI program from 0,
+/// nullopt when the part has none.
+[[nodiscard]] constexpr core::InstrumentKind
+kindOfPart(bool percussion, bool tuned, std::size_t staves, std::optional<int> program) noexcept {
+    if (percussion) {
+        return core::InstrumentKind::Percussion;
+    }
+    if (tuned) {
+        return core::InstrumentKind::Fretted;
+    }
+    const bool piano = program && kindForProgram(*program, false) == core::InstrumentKind::Keyboard;
+    return staves >= 2 || piano ? core::InstrumentKind::Keyboard : core::InstrumentKind::Pitched;
 }
 
 /// The marks in <dynamics> of the model's levels (ADR-0044), in core::Dynamic

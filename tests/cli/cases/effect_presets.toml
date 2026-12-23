@@ -47,7 +47,7 @@ makes = 'cli-presets-folder'
 
 [[case]]
 name = 'preset_files_save_chain'
-run = '--json preset-save {out}/cli-presets-song.ghost 0 --name "My chain" --out {out}/cli-my-chain.ghostpreset'
+run = '--json preset-save {out}/cli-presets-song.ghost 0 --name "My chain" --out {out}/cli-my-chain.ghostpreset --force'
 json_has = '{"saved":"{out}/cli-my-chain.ghostpreset","name":"My chain","effects":2}'
 makes = 'cli-my-chain.ghostpreset'
 
@@ -133,3 +133,86 @@ makes = 'cli-presets-gone'
 name = 'preset_files_remove'
 run = '--json presets --folder {out}/cli-presets-gone --remove Gone.ghostpreset --search gone'
 json_has = '{"shown":0}'
+
+# The player's own default for a kind (ADR-0457): a preset of theirs tagged
+# default. With --presets, effect-reset and block-reset go back to it; a step
+# that ends with factory, or a run with no folder, goes to the kind's own
+# values. The song's compressor stands at threshold -33, its only change.
+[[case]]
+name = 'own_default_saved'
+run = '--json preset-save {out}/cli-presets-song.ghost 0 0 --name Mine --tags default --folder {out}/cli-own-defaults --replace Mine.ghostpreset'
+json_has = '{"saved":"Mine.ghostpreset","name":"Mine","kind":"compressor"}'
+makes = 'cli-own-defaults'
+
+[[case]]
+name = 'own_default_reset'
+run = '--json edit --presets {out}/cli-own-defaults --in {out}/cli-presets-song.ghost --out {out}/cli-own-reset.ghost "effect-set 0 0 threshold -10" "effect-reset 0 0"'
+json_has = '{"undo":{"count":2,"next":"Reset effect"}}'
+makes = 'cli-own-reset.ghost'
+
+[[case]]
+name = 'own_default_reset_read'
+run = 'effects {out}/cli-own-reset.ghost'
+stdout = ['\n  0 compressor threshold -33 dB']
+
+[[case]]
+name = 'own_default_reset_factory'
+run = '--json edit --presets {out}/cli-own-defaults --in {out}/cli-presets-song.ghost --out {out}/cli-factory-reset.ghost "effect-set 0 0 threshold -10" "effect-reset 0 0 factory"'
+json_has = '{"undo":{"count":2,"next":"Reset effect"}}'
+makes = 'cli-factory-reset.ghost'
+
+[[case]]
+name = 'own_default_reset_factory_read'
+run = 'effects {out}/cli-factory-reset.ghost'
+stdout = ['\n  0 compressor\n']
+absent = ['threshold -33', 'threshold -10']
+
+# No folder given: the kind's own values, as before.
+[[case]]
+name = 'own_default_reset_no_folder'
+run = '--json edit --in {out}/cli-presets-song.ghost --out {out}/cli-nofolder-reset.ghost "effect-reset 0 0"'
+json_has = '{"undo":{"count":1,"next":"Reset effect"}}'
+makes = 'cli-nofolder-reset.ghost'
+
+[[case]]
+name = 'own_default_reset_no_folder_read'
+run = 'effects {out}/cli-nofolder-reset.ghost'
+stdout = ['\n  0 compressor\n']
+absent = ['threshold -33']
+
+# Named parameters only: the threshold goes to the player's value, the knee
+# stays where it was put.
+[[case]]
+name = 'own_default_reset_named'
+run = '--json edit --presets {out}/cli-own-defaults --in {out}/cli-presets-song.ghost --out {out}/cli-named-reset.ghost "effect-set 0 0 threshold -10" "effect-set 0 0 knee 3" "effect-reset 0 0 threshold"'
+json_has = '{"undo":{"count":3,"next":"Reset effect"}}'
+makes = 'cli-named-reset.ghost'
+
+[[case]]
+name = 'own_default_reset_named_read'
+run = 'effects {out}/cli-named-reset.ghost'
+stdout = ['\n  0 compressor threshold -33 dB[^\n]*knee 3']
+
+# A rig's block, the same.
+[[case]]
+name = 'own_default_block_reset'
+run = '--json edit --presets {out}/cli-own-defaults --out {out}/cli-own-block.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Cards" "block-add 0 1 compressor" "block-values 0 1 1 threshold -10" "block-reset 0 1 1"'
+json_has = '{"undo":{"count":6,"next":"Reset block"}}'
+makes = 'cli-own-block.ghost'
+
+[[case]]
+name = 'own_default_block_reset_read'
+run = '--json rigs {out}/cli-own-block.ghost'
+json_has = '{"id":1,"kind":"compressor","values":{"threshold":-33}}'
+
+[[case]]
+name = 'own_default_block_reset_factory'
+run = '--json edit --presets {out}/cli-own-defaults --out {out}/cli-own-block-factory.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Cards" "block-add 0 1 compressor" "block-values 0 1 1 threshold -10" "block-reset 0 1 1 factory"'
+json_has = '{"undo":{"count":6,"next":"Reset block"}}'
+makes = 'cli-own-block-factory.ghost'
+
+[[case]]
+name = 'own_default_block_reset_factory_read'
+run = '--json rigs {out}/cli-own-block-factory.ghost'
+json_has = '{"id":1,"kind":"compressor","values":{"threshold":-18}}'
+absent = ['"threshold":-33']

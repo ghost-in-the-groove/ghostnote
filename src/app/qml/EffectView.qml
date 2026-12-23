@@ -11,6 +11,8 @@
 // response (TransientView), a utility its image and lows (UtilityView), a
 // multiband its bands, crossovers and gain reduction (MultibandView, ADR-0450)
 // and a capture's or a cabinet's block the files it plays (CaptureView, CabinetView).
+// The graph stays over the knobs, which scroll under it; in a short view the
+// graph takes the room there is and scrolls away with them.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -45,219 +47,243 @@ Item {
         tint: root.tint
     }
 
-    // An equaliser's curve, made only while one is open.
-    Loader {
-        id: curveLoader
+    /// What is left under the header.
+    readonly property real room: Math.max(0, height - header.height)
+    /// Too little of it to keep a graph in sight over a row of knobs.
+    readonly property bool cramped: room < 240
+    readonly property real graphMost: Math.max(120, room)
 
-        objectName: "eqViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(150, Math.min(340, (root.height - header.height) * 0.62)) : 0
-        active: root.editor.openKind === "eq"
-        visible: active
-        sourceComponent: EqView {
-            objectName: "eqView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-        }
+    /// A graph's height: its share of the room between `least` and `most`, and
+    /// never more than there is.
+    function graphHeight(least: real, most: real, share: real): real {
+        return Math.min(graphMost, Math.max(least, Math.min(most, room * share)));
     }
 
-    // A compressor's levels and curve, made only while one is open.
-    Loader {
-        id: compressorLoader
+    Item {
+        id: graphSlot
 
-        objectName: "compressorViewLoader"
         y: header.height
         width: parent.width
-        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.5)) : 0
-        active: root.editor.openKind === "compressor"
-        visible: active
-        sourceComponent: CompressorView {
-            objectName: "compressorView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-        }
+        height: root.cramped ? 0 : graphs.height
     }
 
-    // A saturation's curve and harmonics, made only while one is open.
-    Loader {
-        id: saturationLoader
+    // The graph of the open effect: over the knobs, or in what scrolls with
+    // them in a short view.
+    Item {
+        id: graphs
 
-        objectName: "saturationViewLoader"
-        y: header.height
-        width: parent.width
-        // The room the splits' display takes comes on top, while the sound is split.
-        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5))
-                         + (item !== null ? item.splitsRoom : 0)
-                       : 0
-        active: root.editor.openKind === "saturation"
-        visible: active
-        sourceComponent: SaturationView {
-            objectName: "saturationView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+        parent: root.cramped ? body.contentItem : graphSlot
+        width: root.width
+        height: curveLoader.height + compressorLoader.height + saturationLoader.height
+                + reverbLoader.height + delayLoader.height + limiterLoader.height
+                + transientLoader.height + utilityLoader.height + multibandLoader.height
+                + captureLoader.height + cabinetLoader.height
+
+        // An equaliser's curve, made only while one is open.
+        Loader {
+            id: curveLoader
+
+            objectName: "eqViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(150, 340, 0.62) : 0
+            active: root.editor.openKind === "eq"
+            visible: active
+            sourceComponent: EqView {
+                objectName: "eqView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A reverb's decay and tail, made only while one is open.
-    Loader {
-        id: reverbLoader
+        // A compressor's levels and curve, made only while one is open.
+        Loader {
+            id: compressorLoader
 
-        objectName: "reverbViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
-        active: root.editor.openKind === "reverb"
-        visible: active
-        sourceComponent: ReverbView {
-            objectName: "reverbView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "compressorViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(150, 260, 0.5) : 0
+            active: root.editor.openKind === "compressor"
+            visible: active
+            sourceComponent: CompressorView {
+                objectName: "compressorView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A delay's repeats, made only while one is open.
-    Loader {
-        id: delayLoader
+        // A saturation's curve and harmonics, made only while one is open.
+        Loader {
+            id: saturationLoader
 
-        objectName: "delayViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
-        active: root.editor.openKind === "delay"
-        visible: active
-        sourceComponent: DelayView {
-            objectName: "delayView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "saturationViewLoader"
+            width: graphs.width
+            // The room the splits' display takes comes on top, while the sound is split.
+            height: active ? root.graphHeight(170, 260, 0.5)
+                             + (item !== null ? item.splitsRoom : 0)
+                           : 0
+            active: root.editor.openKind === "saturation"
+            visible: active
+            sourceComponent: SaturationView {
+                objectName: "saturationView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A limiter's levels and ceiling, made only while one is open.
-    Loader {
-        id: limiterLoader
+        // A reverb's decay and tail, made only while one is open.
+        Loader {
+            id: reverbLoader
 
-        objectName: "limiterViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.5)) : 0
-        active: root.editor.openKind === "limiter"
-        visible: active
-        sourceComponent: LimiterView {
-            objectName: "limiterView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "reverbViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(170, 260, 0.5) : 0
+            active: root.editor.openKind === "reverb"
+            visible: active
+            sourceComponent: ReverbView {
+                objectName: "reverbView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A transient shaper's followers and response, made only while one is open.
-    Loader {
-        id: transientLoader
+        // A delay's repeats, made only while one is open.
+        Loader {
+            id: delayLoader
 
-        objectName: "transientViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
-        active: root.editor.openKind === "transient-shaper"
-        visible: active
-        sourceComponent: TransientView {
-            objectName: "transientView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "delayViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(170, 260, 0.5) : 0
+            active: root.editor.openKind === "delay"
+            visible: active
+            sourceComponent: DelayView {
+                objectName: "delayView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A utility's image and lows, made only while one is open.
-    Loader {
-        id: utilityLoader
+        // A limiter's levels and ceiling, made only while one is open.
+        Loader {
+            id: limiterLoader
 
-        objectName: "utilityViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
-        active: root.editor.openKind === "utility"
-        visible: active
-        sourceComponent: UtilityView {
-            objectName: "utilityView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "limiterViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(150, 260, 0.5) : 0
+            active: root.editor.openKind === "limiter"
+            visible: active
+            sourceComponent: LimiterView {
+                objectName: "limiterView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A capture's file and what it is, made only while one is open.
-    Loader {
-        id: captureLoader
+        // A transient shaper's followers and response, made only while one is open.
+        Loader {
+            id: transientLoader
 
-        objectName: "captureViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(120, Math.min(item ? item.implicitHeight : 200,
-                                                (root.height - header.height) * 0.62)) : 0
-        active: root.editor.openKind === "capture" && root.files !== null
-        visible: active
-        sourceComponent: CaptureView {
-            objectName: "captureView"
-            editor: root.editor
-            files: root.files
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "transientViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(170, 260, 0.5) : 0
+            active: root.editor.openKind === "transient-shaper"
+            visible: active
+            sourceComponent: TransientView {
+                objectName: "transientView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A cabinet's responses and their curves, made only while one is open.
-    Loader {
-        id: cabinetLoader
+        // A utility's image and lows, made only while one is open.
+        Loader {
+            id: utilityLoader
 
-        objectName: "cabinetViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(120, Math.min(item ? item.implicitHeight : 200,
-                                                (root.height - header.height) * 0.62)) : 0
-        active: root.editor.openKind === "cabinet" && root.files !== null
-        visible: active
-        sourceComponent: CabinetView {
-            objectName: "cabinetView"
-            editor: root.editor
-            files: root.files
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "utilityViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(170, 260, 0.5) : 0
+            active: root.editor.openKind === "utility"
+            visible: active
+            sourceComponent: UtilityView {
+                objectName: "utilityView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
-    }
 
-    // A multiband's bands and crossovers, made only while one is open.
-    Loader {
-        id: multibandLoader
+        // A capture's file and what it is, made only while one is open.
+        Loader {
+            id: captureLoader
 
-        objectName: "multibandViewLoader"
-        y: header.height
-        width: parent.width
-        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.55)) : 0
-        active: root.editor.openKind === "multiband"
-        visible: active
-        sourceComponent: MultibandView {
-            objectName: "multibandView"
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
+            objectName: "captureViewLoader"
+            width: graphs.width
+            height: active ? Math.min(root.graphMost,
+                                     Math.max(120, Math.min(item ? item.implicitHeight : 200,
+                                                            root.room * 0.62))) : 0
+            active: root.editor.openKind === "capture" && root.files !== null
+            visible: active
+            sourceComponent: CaptureView {
+                objectName: "captureView"
+                editor: root.editor
+                files: root.files
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
+        }
+
+        // A cabinet's responses and their curves, made only while one is open.
+        Loader {
+            id: cabinetLoader
+
+            objectName: "cabinetViewLoader"
+            width: graphs.width
+            height: active ? Math.min(root.graphMost,
+                                     Math.max(120, Math.min(item ? item.implicitHeight : 200,
+                                                            root.room * 0.62))) : 0
+            active: root.editor.openKind === "cabinet" && root.files !== null
+            visible: active
+            sourceComponent: CabinetView {
+                objectName: "cabinetView"
+                editor: root.editor
+                files: root.files
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
+        }
+
+        // A multiband's bands and crossovers, made only while one is open.
+        Loader {
+            id: multibandLoader
+
+            objectName: "multibandViewLoader"
+            width: graphs.width
+            height: active ? root.graphHeight(150, 260, 0.55) : 0
+            active: root.editor.openKind === "multiband"
+            visible: active
+            sourceComponent: MultibandView {
+                objectName: "multibandView"
+                editor: root.editor
+                meters: root.meters
+                chainPoint: root.chainPoint
+                tint: root.tint
+            }
         }
     }
 
@@ -265,14 +291,11 @@ Item {
         id: body
 
         objectName: "effectViewBody"
-        y: header.height + curveLoader.height + compressorLoader.height + saturationLoader.height
-           + reverbLoader.height + delayLoader.height + limiterLoader.height
-           + transientLoader.height + utilityLoader.height + multibandLoader.height
-           + captureLoader.height + cabinetLoader.height
+        y: header.height + graphSlot.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width
-        contentHeight: sections.height + 16
+        contentHeight: sections.y + sections.height + 10
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // Drags turn knobs; the wheel over a knob turns it, elsewhere
@@ -285,7 +308,7 @@ Item {
             id: sections
 
             x: 10
-            y: 6
+            y: (root.cramped ? graphs.height : 0) + 6
             width: body.width - 20
             spacing: 10
 
@@ -326,8 +349,9 @@ Item {
                     readonly property bool expert: modelData.expert
                     property bool folded: expert
                     readonly property bool atDefaults: {
-                        root.editor.openValues;
-                        return root.editor.sectionAtDefaults(index);
+                        // Compiled, a value a binding only reads is no dependency of it: each
+                        // binding here uses the one it runs again for.
+                        return root.editor.openValues.length >= 0 && root.editor.sectionAtDefaults(index);
                     }
 
                     objectName: "effectSection"
@@ -410,6 +434,9 @@ Item {
                                                          section.modelData.parameters.length))
                             columnSpacing: 6
                             rowSpacing: 8
+                            // A name on two lines keeps its dial and value in
+                            // line with its neighbours'.
+                            verticalItemAlignment: root.inspector ? Grid.AlignBottom : Grid.AlignTop
 
                             Repeater {
                                 model: section.modelData.parameters
@@ -427,6 +454,7 @@ Item {
 
                                         Knob {
                                             objectName: "effectKnob"
+                                            width: root.inspector ? 76 : implicitWidth
                                             editor: root.editor
                                             parameter: control.modelData
                                             value: root.editor.openValues[control.modelData.place] ?? 0
@@ -443,14 +471,21 @@ Item {
                                             readonly property bool on: (root.editor.openValues[control.modelData.place]
                                                                         ?? 0) >= 0.5
 
-                                            implicitWidth: 76
+                                            // As wide as its name takes, outside
+                                            // the narrow inspector's columns.
+                                            implicitWidth: root.inspector
+                                                           ? 76 : Math.max(76, chip.implicitWidth)
                                             implicitHeight: 82
 
                                             Chip {
+                                                id: chip
+
                                                 objectName: "effectSwitch"
                                                 anchors.centerIn: parent
                                                 width: Math.min(implicitWidth, parent.width)
                                                 text: control.modelData.name
+                                                wraps: root.inspector
+                                                fontSize: root.inspector ? Theme.fontCaption : Theme.fontBody
                                                 on: parent.on
                                                 onClicked: root.editor.commit(control.modelData.place,
                                                                               on ? 0 : 1)
@@ -463,6 +498,14 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // Another effect opens at its top.
+    Connections {
+        target: root.editor
+        function onOpenChanged() {
+            body.contentY = 0;
         }
     }
 

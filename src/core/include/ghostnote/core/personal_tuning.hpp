@@ -112,10 +112,12 @@ public:
                   bool confirmReplace = false);
 
     /// Creates an editable copy of a built-in or personal preset. When `newName`
-    /// is empty, picks "<name> (Copy)" or "<name> (Copy N)".
+    /// is empty, picks "<name> (Copy)" or "<name> (Copy N)", with `copyWord`
+    /// for "Copy".
     [[nodiscard]] TuningPresetOperationResult duplicate(std::string_view sourceId,
-                                                        std::string_view newName = {}) {
-        return library_.duplicate(sourceId, newName);
+                                                        std::string_view newName = {},
+                                                        std::string_view copyWord = "Copy") {
+        return library_.duplicate(sourceId, newName, copyWord);
     }
 
     /// Renames a personal preset; rejects built-in presets and colliding names.

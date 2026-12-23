@@ -77,7 +77,7 @@ Sheet {
 
     width: 336
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     Connections {
         target: root.document
@@ -119,7 +119,7 @@ Sheet {
             fifths: signatures.proposedFifths
             clef: clefPicker.popup.visible && clefPicker.highlightedIndex >= 0
                   ? clefPicker.highlightedIndex : root.clef
-            bpm: tempoField.value
+            bpm: tempoField.value / 10
             beatSymbol: root.beatSymbol
             section: sectionField.text
             detail: root.kind === "key" ? signatures.proposedKey : qsTr("Measure %1").arg(root.measure + 1)
@@ -170,18 +170,15 @@ Sheet {
                 text: "="
                 color: Theme.inkSoft
             }
-            Stepper {
+            TempoStepper {
                 id: tempoField
                 objectName: "symbolTempo"
                 Layout.preferredWidth: Theme.scaled(108)
-                from: 10
-                to: 999
-                value: root.tempo.bpm ?? 120
-                onValueModified: root.document.setTempoFrom(root.measure, value)
+                bpm: root.tempo.bpm ?? 120
+                onBpmModified: bpm => root.document.setTempoFrom(root.measure, bpm)
                 Accessible.name: qsTr("Beats per minute")
             }
             Chip {
-                visible: root.tempo.first !== true
                 text: qsTr("Gradual")
                 on: root.tempo.gradual === true
                 tip: qsTr("Speed up or slow down to the next tempo change")

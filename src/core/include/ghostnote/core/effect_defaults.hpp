@@ -17,9 +17,12 @@ namespace ghostnote::core {
 /// (EffectParameter::initial). Its identifier, its switch and its changes
 /// during the song do not count: an effect is not compared with
 /// Effect::of(), whose identifier differs (ADR-0415). A place its kind lacks
-/// is left out.
+/// is left out. With `to` (a kind's every value, in order: the player's own
+/// defaults for it, ADR-0457) they stand where `to` says instead; `to` of
+/// another size than the kind's is not used.
 [[nodiscard]] bool effectAtDefaults(const Effect& effect,
-                                    std::span<const std::size_t> parameters = {}) noexcept;
+                                    std::span<const std::size_t> parameters = {},
+                                    std::span<const double> to = {}) noexcept;
 
 /// Puts the parameters at the places `parameters` (every one when empty) of
 /// effect `index` of the chain at `place` back to their defaults: "Reset
@@ -28,7 +31,8 @@ namespace ghostnote::core {
 /// missing effect or a parameter its kind lacks.
 [[nodiscard]] std::unique_ptr<Command> resetEffect(const Song& song, ChainPlace place,
                                                    std::size_t index,
-                                                   std::span<const std::size_t> parameters = {});
+                                                   std::span<const std::size_t> parameters = {},
+                                                   std::span<const double> to = {});
 
 /// Puts the parameters at the places `parameters` (every one when empty) of a
 /// rig's block back to their defaults: "Reset block". Its identifier, its
@@ -38,6 +42,7 @@ namespace ghostnote::core {
 /// parameter its kind lacks.
 [[nodiscard]] std::unique_ptr<Command> resetRigBlock(const Song& song, std::size_t track, RigId rig,
                                                      RigBlockId block,
-                                                     std::span<const std::size_t> parameters = {});
+                                                     std::span<const std::size_t> parameters = {},
+                                                     std::span<const double> to = {});
 
 } // namespace ghostnote::core

@@ -7,12 +7,13 @@
 #include <ghostnote/core/effects.hpp>
 
 #include "dynamics_lane.hpp"
+#include "lane_item.hpp"
 #include "lower_panel.hpp"
 #include <QColor>
 #include <QFont>
+#include <QList>
 #include <QPointF>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QtQmlIntegration>
 
 #include <cstddef>
@@ -32,7 +33,7 @@ class ScoreDocument;
 /// Painted interactive dynamics lane in the lower panel.
 /// Repaints only on view, song, track, caret, selection, hover, drag, focus,
 /// size, or colour changes — never on playback cursor ticks.
-class DynamicsLaneView : public QQuickPaintedItem {
+class DynamicsLaneView : public LaneItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(DynamicsLaneView)
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
@@ -82,6 +83,9 @@ public:
     Q_INVOKABLE void applyContextDynamic(int dynamic);
     Q_INVOKABLE void applyContextHairpin(int hairpin);
     Q_INVOKABLE void applyContextResetVelocity();
+    /// Where the names fff, mf and ppp of the scale beside a lane `height`
+    /// pixels tall stand (dynamicsScaleYs()).
+    Q_INVOKABLE [[nodiscard]] QList<double> scaleYs(double height) const;
 
 signals:
     void axisChanged();

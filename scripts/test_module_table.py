@@ -40,6 +40,37 @@ class TheTableAgreesWithTheRepository(unittest.TestCase):
         self.assertIn("module_table: x", out.getvalue())
 
 
+class PropertiesReadForNothing(unittest.TestCase):
+    def test_a_read_on_a_line_of_its_own_is_found(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "A.qml"
+            path.write_text("model: {\n    comp.top;\n    void a.b.c; // again\n    comp.reset();\n"
+                            "    return comp.top;\n}\n", encoding="utf-8")
+            found = verify_architecture.bare_reads(Path(temp))
+        self.assertEqual([line.split(": ", 1)[0] for line in found], ["src/A.qml:2", "src/A.qml:3"])
+
+
+class LabelsCutWithNoTip(unittest.TestCase):
+    def test_a_bare_label_that_elides_is_found(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "A.qml"
+            path.write_text('Item {\n'
+                            '    Label { text: "{"; elide: Text.ElideRight }\n'
+                            '    PlainLabel { elide: Text.ElideRight }\n'
+                            '    Label {\n'
+                            '        textFormat: Text.StyledText\n'
+                            '        elide: Text.ElideRight\n'
+                            '    }\n'
+                            '    Label { Text { elide: Text.ElideRight } } // elide: no\n'
+                            '    component Caption: Label {}\n'
+                            '    Caption {\n'
+                            '        elide: Text.ElideMiddle\n'
+                            '    }\n'
+                            '}\n', encoding="utf-8")
+            found = verify_architecture.cut_labels(Path(temp))
+        self.assertEqual([line.split(": ", 1)[0] for line in found], ["src/A.qml:2", "src/A.qml:10"])
+
+
 class DifferencesAreFound(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()

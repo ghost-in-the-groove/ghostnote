@@ -371,7 +371,8 @@ Rectangle {
                 }
                 PlainLabel {
                     x: 36
-                    width: parent.width - 36 - 26
+                    // The star's room is the name's while there is no star.
+                    width: parent.width - 36 - (starIcon.visible ? 26 : 6)
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     text: chip.modelData.name
@@ -381,6 +382,8 @@ Rectangle {
                     Accessible.ignored: true
                 }
                 Icon {
+                    id: starIcon
+
                     visible: chip.starred || chipHover.hovered
                     x: parent.width - width - 8
                     y: (parent.height - height) / 2

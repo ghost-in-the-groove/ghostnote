@@ -73,8 +73,8 @@
 <text class="chord" x="33.167" y="25.424" style="font-size:4.4px" stroke="none">&#xE85A;</text>
 <text class="clef" x="22.537" y="47.521" stroke="none">&#xE06D;</text>
 <text class="clef" x="22.525" y="59.765" stroke="none">&#xE069;</text>
-<text class="timeSignature" x="24.953" y="58.765" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="24.953" y="60.765" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="29.961" y="58.765" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="29.961" y="60.765" stroke="none">&#xE084;</text>
 <text class="notehead" x="35.079" y="57.265" stroke="none">&#xE0A9;</text>
 <text class="notehead" x="35.079" y="61.265" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="38.079" y="57.265" stroke="none">&#xE0A9;</text>

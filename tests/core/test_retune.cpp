@@ -140,6 +140,19 @@ TEST_CASE("Retuning moves notes off missing or unreachable strings", "[core][ret
     }
 }
 
+TEST_CASE("A natural harmonic retuned to an artificial one keeps the notes tied to it",
+          "[core][retune]") {
+    Song song = band({{{2, 7}}, {{2, 7}}});
+    song.track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.harmonic = {
+        .kind = HarmonicKind::Natural, .fretTenths = 70};
+    song.track(0).staff(0).measure(1).voices[0].beats[0].notes[0].effects.tiedFromPrevious = true;
+    Document doc = retuned(song, {.track = 0, .tuning = tuning("guitar-half-step-down")});
+    CHECK(chordOf(doc.song())[0].effects.harmonic.kind == HarmonicKind::Artificial);
+    CHECK(positionsOf(doc.song()) == std::vector<FretPosition>{at(2, 1)});
+    CHECK(positionsOf(doc.song(), 1) == positionsOf(doc.song()));
+    CHECK(pitchesOf(doc.song(), 1) == pitchesOf(doc.song()));
+}
+
 TEST_CASE("Retuning can keep the frets and change the pitches", "[core][retune]") {
     // G2 and B2 on the two lowest strings; in drop D the low string plays F2.
     const Song song = band({{{6, 3}, {5, 2}}, {{6, 4}}});

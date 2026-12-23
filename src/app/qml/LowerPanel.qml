@@ -48,6 +48,11 @@ Rectangle {
     property bool dimInactiveVoices: true
     property string masterPosition: "bottom"
     property int tracksRowHeight: 44
+    /// Keeps the keyboard in the panel when what had it goes (ADR-0482): a
+    /// lane that is hidden, a folded one that opens.
+    readonly property Item keyboardRest: ({ "tracks": tracksTab, "piano-roll": rollTab,
+                                            "instrument": instrumentTab, "rig": rigTab,
+                                            "effects": effectsTab })[activeTab] ?? null
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
     readonly property TimeAxis axis: timeAxis
@@ -63,6 +68,10 @@ Rectangle {
     signal masterPositionChosen(string position)
     signal tracksRowHeightChosen(int height)
     signal tabRequested(string tab)
+    /// The tracks list asks for a track's lane of `parameter` under the piano roll.
+    signal mixLaneRequested(int track, string parameter)
+    /// The tracks list asks for a track's effects.
+    signal effectsRequested(int track)
     /// The window button asks for the tab in a window of its own.
     signal detachRequested
     /// A tab's menu was asked for (right click): where it docks, its window.
@@ -111,13 +120,6 @@ Rectangle {
     property int notesGridDen: 0
     property var notesLaneItem: null
     property var recordingLaneItem: null
-    property int syncTick: 0
-    readonly property var trackEffects: {
-        const _ = root.syncTick;
-        return root.document && root.document.caretTrack >= 0
-               ? root.document.trackEffectParameters(root.document.caretTrack)
-               : [];
-    }
 
     readonly property var instrumentOpts: {
         const raw = root.lanes ? root.lanes.instrumentOptions : "";
@@ -164,12 +166,6 @@ Rectangle {
         if (next.left)
             tokens.push("left=1");
         root.lanes.instrumentOptions = tokens.join(";");
-    }
-
-    function syncLanes() {
-        if (root.lanes)
-            root.lanes.syncWithDocument(root.document);
-        root.syncTick += 1;
     }
 
     function currentSongFolder(): string {
@@ -233,29 +229,15 @@ Rectangle {
             masterPopup.close();
         }
     }
-    onDocumentChanged: syncLanes()
-    onLanesChanged: syncLanes()
     onRecordingControllerChanged: syncRecordingBinding()
     onRecordingLaneItemChanged: syncRecordingBinding()
     Component.onCompleted: {
         focusCaret();
-        syncLanes();
         syncRecordingBinding();
     }
     Component.onDestruction: {
         if (root.recordingController)
             root.recordingController.bindLaneView(null);
-    }
-
-    Connections {
-        target: root.document
-
-        function onSongChanged() {
-            root.syncLanes();
-        }
-        function onCaretChanged() {
-            root.syncLanes();
-        }
     }
 
     color: Theme.bar
@@ -308,12 +290,18 @@ Rectangle {
         }
 
         property string glyph: PanelNames.icon(panel)
+        readonly property bool showLabel: tabButton.active || root.width >= 520
+        readonly property bool showIcon: !showLabel || root.width >= 680
         // Leave room for the choosers after the tabs in a narrow panel.
-        implicitWidth: tabContent.implicitWidth + (root.width < 560 ? 8 : 14)
+        implicitWidth: showLabel ? tabContent.implicitWidth + (root.width < 680 ? 8 : 14)
+                                 : Math.max(Theme.toolSmall, tabContent.implicitWidth + 8)
         padding: 0
         implicitHeight: Theme.panelRow - 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
+        ToolTip.visible: hovered && !showLabel
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: tabButton.text
         Accessible.role: Accessible.PageTab
         Accessible.name: text
         Accessible.selected: active
@@ -327,6 +315,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
+                anchors.bottomMargin: toolRow.overflows ? 4 : 0 // the bar is there
                 height: 2
                 radius: 1
                 visible: tabButton.active
@@ -342,13 +331,14 @@ Rectangle {
                 spacing: 4
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.width >= 560
+                    visible: tabButton.showIcon
                     path: tabButton.glyph
                     solid: tabButton.panel === "instrument" && instrumentEditor.caretOnDrums
                     color: tabButton.active ? Theme.accentInk : Theme.inkSoft
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: tabButton.showLabel
                     text: tabButton.text
                     font.pixelSize: Theme.fontBody
                     font.weight: tabButton.active ? Font.DemiBold : Font.Normal
@@ -636,10 +626,6 @@ Rectangle {
                 stepSize: 5
                 Accessible.name: pctCtrl.title
                 textFromValue: (value, locale) => qsTr("%1 %").arg(value)
-                valueFromText: (text, locale) => {
-                    const parsed = parseInt(text.replace("%", "").trim(), 10);
-                    return isNaN(parsed) ? value : Math.max(0, Math.min(100, parsed));
-                }
                 validator: RegularExpressionValidator {
                     regularExpression: /[0-9]{0,3}\s*%?/
                 }
@@ -714,7 +700,7 @@ Rectangle {
         id: masterTools
 
         readonly property bool inlineMaster: root.masterPosition === "header"
-            && root.width >= tabRow.implicitWidth + windowTools.implicitWidth
+            && root.width >= tabRow.implicitWidth + windowTools.implicitWidth + panelButtons.width
                              + masterHeader.width + positionButton.width + 36
         readonly property bool asButton: root.masterPosition === "button"
             || (root.masterPosition === "header" && !inlineMaster)
@@ -724,8 +710,8 @@ Rectangle {
         }
 
         visible: root.activeTab === "tracks"
-        anchors.right: parent.right
-        anchors.rightMargin: 6
+        anchors.right: panelButtons.left
+        anchors.rightMargin: 2
         anchors.verticalCenter: toolRow.verticalCenter
         spacing: 2
 
@@ -816,9 +802,23 @@ Rectangle {
         }
     }
 
-    // The tool row: what the panel shows, then its zoom, its lanes and Close.
+    // The line under the tool row, where the tab has no ruler.
+    Rectangle {
+        y: Theme.panelRow - 1
+        width: parent.width
+        height: 1
+        color: Theme.line
+        visible: root.activeTab === "tracks" || root.activeTab === "instrument"
+                 || root.activeTab === "rig" || root.activeTab === "effects"
+    }
+
+    // The tool row: what the panel shows, then its zoom and its lanes. In a
+    // narrow panel it scrolls beside the panel's own buttons.
     Flickable {
         id: toolRow
+
+        readonly property bool overflows: contentWidth > width
+
         clip: true
         contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + 24)
         contentHeight: height
@@ -831,14 +831,16 @@ Rectangle {
 
         objectName: "lowerToolRow"
         y: 1
-        width: Math.max(0, parent.width - (masterTools.visible ? masterTools.width + 8 : 0))
+        width: Math.max(0, panelButtons.x - (masterTools.visible ? masterTools.width + 2 : 0))
         height: Theme.panelRow - 1
 
         /// What is left between the last tab and the window's own buttons for
         /// a chooser that follows the tabs (the rig's name, the chain's
         /// picker), past its divider.
-        readonly property real chooserRoom: root.width - windowTools.width - 6
-                                            - (effectsTab.x + effectsTab.width + 10) - 8 - 15
+        readonly property real chooserRoom: width - windowTools.width - 2
+                                            - (effectsTab.x + effectsTab.width + 17) - 4
+
+        SidewaysWheel { view: toolRow }
 
         Row {
             id: tabRow
@@ -848,6 +850,8 @@ Rectangle {
             spacing: 2
 
             TabPill {
+                id: tracksTab
+
                 objectName: "lowerTabTracks"
                 panel: "tracks"
                 text: qsTr("Tracks")
@@ -855,6 +859,8 @@ Rectangle {
                 onClicked: root.tabRequested("tracks")
             }
             TabPill {
+                id: rollTab
+
                 objectName: "lowerTabPianoRoll"
                 panel: "piano-roll"
                 text: qsTr("Piano roll")
@@ -862,6 +868,8 @@ Rectangle {
                 onClicked: root.tabRequested("piano-roll")
             }
             TabPill {
+                id: instrumentTab
+
                 objectName: "lowerTabInstrument"
                 panel: "instrument"
                 glyph: instrumentEditor.caretOnDrums ? Icons.instrument(root.caretIcon)
@@ -872,6 +880,8 @@ Rectangle {
                 onClicked: root.tabRequested("instrument")
             }
             TabPill {
+                id: rigTab
+
                 objectName: "lowerTabRig"
                 panel: "rig"
                 text: qsTr("Rig")
@@ -912,7 +922,8 @@ Rectangle {
                         width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
-                        tip: qsTr("Choose a rig")
+                        // A long name is cut: the tip says it whole.
+                        tip: Accessible.name
                         Accessible.name: root.rig.hasRig
                                          ? qsTr("Rig %1, choose another").arg(root.rig.rigName)
                                          : qsTr("Choose a rig")
@@ -1088,7 +1099,7 @@ Rectangle {
             id: windowTools
 
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: 2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
@@ -1498,41 +1509,6 @@ Rectangle {
                     }
                 }
             }
-
-            IconButton {
-                objectName: "lowerDetach"
-                visible: root.docked
-                iconPath: Icons.popOut
-                tip: qsTr("In a window of its own")
-                onClicked: root.detachRequested()
-            }
-
-            IconButton {
-                objectName: "lowerFullWidth"
-                visible: root.atBottom
-                iconPath: Icons.expandWidth
-                tip: root.fullWidth ? qsTr("Panel as wide as the score")
-                                    : qsTr("Panel across the whole window")
-                checked: root.fullWidth
-                onClicked: root.fullWidthToggled()
-            }
-
-            IconButton {
-                objectName: "lowerClose"
-                iconPath: Icons.close
-                tip: qsTr("Close")
-                keys: KeyMap.labels["view.pianoRoll"] ?? ""
-                onClicked: root.closeRequested()
-            }
-        }
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.line
-            visible: root.activeTab === "tracks" || root.activeTab === "instrument"
-                     || root.activeTab === "rig" || root.activeTab === "effects"
         }
 
         AppMenu {
@@ -1620,19 +1596,24 @@ Rectangle {
 
         AppMenu {
             id: lanesMenu
+            objectName: "lowerLanesMenu"
             previewTitle: root.effectsTrackName
             previewIcon: Icons.trackList
 
-            property bool wanted: false
+            // The effects of the caret's track, with a map for each of their
+            // parameters: listed as the menu opens, not at every edit.
+            property var trackEffects: []
 
             onAboutToShow: {
-                if (!wanted)
-                    wanted = true;
-                root.syncLanes();
+                trackEffects = root.document && root.document.caretTrack >= 0
+                               ? root.document.trackEffectParameters(root.document.caretTrack)
+                               : [];
                 fitWidth();
             }
 
-            Repeater {
+            // Not a Repeater: it stacks a new row after one the menu has
+            // already moved into its list.
+            Instantiator {
                 model: root.lanes
 
                 delegate: AppMenuItem {
@@ -1649,6 +1630,8 @@ Rectangle {
                     marked: !shown && hasPoints
                     onTriggered: root.lanes.show(lane, !shown)
                 }
+                onObjectAdded: (index, object) => lanesMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => lanesMenu.removeItem(object)
             }
             AppMenuSeparator {}
             AppMenu {
@@ -1657,10 +1640,10 @@ Rectangle {
                 previewIcon: Icons.tuning
 
                 title: qsTr("Effect parameters")
-                enabled: root.trackEffects.length > 0
+                enabled: lanesMenu.trackEffects.length > 0
 
                 Instantiator {
-                    model: lanesMenu.wanted ? root.trackEffects : []
+                    model: lanesMenu.trackEffects
 
                     delegate: AppMenu {
                         id: fxMenu
@@ -1895,6 +1878,42 @@ Rectangle {
         }
     }
 
+    // The panel's own buttons, always in view.
+    Row {
+        id: panelButtons
+
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: toolRow.verticalCenter
+        spacing: 2
+
+        IconButton {
+            objectName: "lowerDetach"
+            visible: root.docked
+            iconPath: Icons.popOut
+            tip: qsTr("In a window of its own")
+            onClicked: root.detachRequested()
+        }
+
+        IconButton {
+            objectName: "lowerFullWidth"
+            visible: root.atBottom
+            iconPath: Icons.expandWidth
+            tip: root.fullWidth ? qsTr("Panel as wide as the score")
+                                : qsTr("Panel across the whole window")
+            checked: root.fullWidth
+            onClicked: root.fullWidthToggled()
+        }
+
+        IconButton {
+            objectName: "lowerClose"
+            iconPath: Icons.close
+            tip: qsTr("Close")
+            keys: KeyMap.labels["view.pianoRoll"] ?? ""
+            onClicked: root.closeRequested()
+        }
+    }
+
     // The tracks visibility and mix list, shown under the Tracks tab.
     Loader {
         id: tracksPaneLoader
@@ -1909,7 +1928,12 @@ Rectangle {
             objectName: "tracksPane"
             masterAbove: root.masterPosition === "top"
             masterHost: masterTools.inlineMaster ? masterHeader : masterTools.asButton ? masterPopupHost : null
-            onMasterMenuRequested: masterMenu.popup()
+            onMasterMenuRequested: under => {
+                if (under)
+                    masterMenu.popup(under, 0, under.height);
+                else
+                    masterMenu.popup();
+            }
             position: root.cursorSeconds
             speed: root.cursorSpeed
             playing: root.playing
@@ -1917,21 +1941,8 @@ Rectangle {
             meters: root.meters
             onSeekRequested: seconds => root.seekRequested(seconds)
             document: root.document
-            onMixLaneRequested: (track, parameter) => {
-                if (root.document)
-                    root.document.setCaretTrack(track);
-                if (root.lanes)
-                    root.lanes.show(parameter, true);
-                root.tabRequested("piano-roll");
-            }
-            onEffectsRequested: track => {
-                root.document.focusTrack(track);
-                if (root.effects) {
-                    root.effects.openId = 0;
-                    root.effects.chain = "track";
-                }
-                root.tabRequested("effects");
-            }
+            onMixLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter)
+            onEffectsRequested: track => root.effectsRequested(track)
             onTuningRequested: track => root.tuningRequested(track)
             onAddTrackRequested: root.addTrackRequested()
         }
@@ -2106,14 +2117,22 @@ Rectangle {
                 color: Theme.inkSoft
             }
             Flickable {
+                id: foldedChips
+
                 anchors.left: foldedHeading.right
                 anchors.leftMargin: 6
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                height: 22
+                height: contentWidth > width ? 26 : 22 // its bar under the chips
                 contentWidth: foldedChipRow.width
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
+                ScrollBar.horizontal: Scroll {
+                    implicitHeight: 3
+                    padding: 0
+                }
+
+                SidewaysWheel { view: foldedChips }
 
                 Row {
                     id: foldedChipRow
@@ -2231,20 +2250,46 @@ Rectangle {
 
                         // The lane's name at the left, and Hide.
                         Rectangle {
+                            id: laneNames
+
+                            // A lane with values at its top and bottom, tall
+                            // enough to name them beside the drawing: Hide then
+                            // stands at the top left and the name under it,
+                            // between the two, with the header's width.
+                            readonly property bool scaled: (laneRow.kind === "dynamics"
+                                                            || ((laneRow.kind === "mix"
+                                                                 || laneRow.kind === "effect")
+                                                                && mixLoader.item !== null))
+                                                           && height >= Theme.scaled(52)
+                            /// The room the scale's names take at the right.
+                            readonly property real scaleRoom: !scaled ? 0
+                                : laneRow.kind === "dynamics" ? fffName.implicitWidth + 12
+                                : Math.max(maxName.implicitWidth, minName.implicitWidth) + 12
+                            readonly property bool twoLines: scaled && height >= Theme.scaled(62)
+
                             width: Theme.laneHeader
                             height: laneRow.kind === "notes" ? 26 : parent.height
                             color: Theme.bar
 
-                            Label {
+                            PlainLabel {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 14
-                                anchors.right: recordingOptionsButton.visible
-                                               && parent.height < 48
-                                               ? recordingOptionsButton.left : hideButton.left
-                                anchors.rightMargin: recordingOptionsButton.visible
-                                                     && parent.height < 48 ? 2 : 0
-                                y: laneRow.kind === "notes" ? 5 : 8
+                                anchors.right: laneNames.scaled ? parent.right
+                                               : recordingOptionsButton.visible
+                                                 && parent.height < 48
+                                                 ? recordingOptionsButton.left : hideButton.left
+                                // Only the dynamics' own names reach
+                                // the middle of a lane.
+                                anchors.rightMargin: laneNames.scaled
+                                                     ? (laneRow.kind === "dynamics"
+                                                        ? laneNames.scaleRoom : 8)
+                                                     : recordingOptionsButton.visible
+                                                       && parent.height < 48 ? 2 : 0
+                                y: laneRow.kind === "notes" ? 5 : laneNames.scaled ? 16 : 8
                                 text: laneRow.name
+                                wrapMode: laneNames.twoLines ? Text.WordWrap : Text.NoWrap
+                                maximumLineCount: laneNames.twoLines ? 2 : 1
+                                lineHeight: 0.95
                                 elide: Text.ElideRight
                                 font.pixelSize: Theme.fontSmall
                                 color: Theme.inkSoft
@@ -2252,12 +2297,12 @@ Rectangle {
                             IconButton {
                                 id: hideButton
 
-                                anchors.right: parent.right
-                                anchors.rightMargin: 4
-                                y: laneRow.kind === "notes" ? 1 : 4
+                                objectName: "lowerHideLane_" + laneRow.lane
+                                x: laneNames.scaled ? 8 : parent.width - width - 4
+                                y: laneRow.kind === "notes" ? 1 : laneNames.scaled ? 0 : 4
                                 implicitWidth: Theme.toolSmall
-                                implicitHeight: 24
-                                padding: 4
+                                implicitHeight: laneNames.scaled ? 16 : 24
+                                padding: laneNames.scaled ? 1 : 4
                                 iconPath: laneRow.removable && laneRow.hasPoints
                                           ? Icons.minus : Icons.close
                                 tip: laneRow.removable && !laneRow.hasPoints
@@ -2322,43 +2367,56 @@ Rectangle {
                                        ? Theme.dangerInk : Theme.inkSoft
                                 opacity: 0.85
                             }
+                            // Each value's name stands at the height the drawing
+                            // puts that value.
                             Item {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
+                                anchors.fill: parent
                                 anchors.rightMargin: 8
-                                anchors.top: hideButton.bottom
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 3
-                                visible: (laneRow.kind === "mix" || laneRow.kind === "effect")
-                                         && height >= 2 * (Theme.fontCaption + 4) && mixLoader.item !== null
+                                visible: laneNames.scaled && laneRow.kind !== "dynamics"
 
                                 Label {
+                                    id: maxName
+
+                                    readonly property real at: mixLoader.item
+                                                               ? mixLoader.item.scalePad : 0
+
                                     anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    text: mixLoader.item ? mixLoader.item.maxLabel : ""
+                                    y: Math.max(0, at - height / 2)
+                                    text: mixLoader.item && laneRow.kind !== "dynamics"
+                                          ? mixLoader.item.maxLabel : ""
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
                                 }
                                 Label {
+                                    id: minName
+
                                     anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    text: mixLoader.item ? mixLoader.item.minLabel : ""
+                                    y: Math.min(parent.height - height,
+                                                parent.height - maxName.at - height / 2)
+                                    text: mixLoader.item && laneRow.kind !== "dynamics"
+                                          ? mixLoader.item.minLabel : ""
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
                                 }
                             }
                             Item {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
+                                id: dynamicsScale
+
+                                /// Where fff, mf and ppp are drawn.
+                                readonly property var at: dynamicsLoader.item
+                                                          ? dynamicsLoader.item.scaleYs(height)
+                                                          : [0, 0, 0]
+
+                                anchors.fill: parent
                                 anchors.rightMargin: 8
-                                anchors.top: hideButton.bottom
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 3
-                                visible: laneRow.kind === "dynamics" && height >= 2 * (Theme.fontCaption + 4)
+                                visible: laneNames.scaled && laneRow.kind === "dynamics"
+                                         && dynamicsLoader.item !== null
 
                                 Label {
+                                    id: fffName
+
                                     anchors.right: parent.right
-                                    anchors.top: parent.top
+                                    y: dynamicsScale.at[0] - height / 2
                                     text: "fff"
                                     font.pixelSize: Theme.fontCaption
                                     font.italic: true
@@ -2366,8 +2424,10 @@ Rectangle {
                                 }
                                 Label {
                                     anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    visible: parent.height >= 3 * (Theme.fontCaption + 4)
+                                    y: dynamicsScale.at[1] - height / 2
+                                    // Only with room between it and the other two.
+                                    visible: dynamicsScale.at[1] - dynamicsScale.at[0] >= height
+                                             && dynamicsScale.at[2] - dynamicsScale.at[1] >= height
                                     text: "mf"
                                     font.pixelSize: Theme.fontCaption
                                     font.italic: true
@@ -2375,7 +2435,8 @@ Rectangle {
                                 }
                                 Label {
                                     anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
+                                    y: Math.min(parent.height - height,
+                                                dynamicsScale.at[2] - height / 2)
                                     text: "ppp"
                                     font.pixelSize: Theme.fontCaption
                                     font.italic: true
@@ -2529,9 +2590,10 @@ Rectangle {
                                         iconPath: Icons.foldNotes
                                         Accessible.role: Accessible.CheckBox
                                         Accessible.checked: checked
-                                        tip: qsTr("Show only pitches in use")
+                                        tip: notesLoader.item?.percussion ?? false
+                                             ? qsTr("Show only the sounds in use")
+                                             : qsTr("Show only pitches in use")
                                         checked: root.notesFolded
-                                        visible: !(notesLoader.item?.percussion ?? false)
                                         onClicked: root.notesFolded = !root.notesFolded
                                     }
                                 }
@@ -2606,6 +2668,7 @@ Rectangle {
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Pane
                                     Accessible.name: laneRow.name
+                                    FocusRing {}
                                     Component.onCompleted: root.notesLaneItem = notesView
                                     Component.onDestruction: {
                                         if (root.notesLaneItem === notesView)
@@ -2644,6 +2707,8 @@ Rectangle {
                             }
                         }
                         Loader {
+                            id: dynamicsLoader
+
                             x: Theme.laneHeader
                             width: parent.width - x
                             height: parent.height
@@ -2665,6 +2730,7 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                FocusRing {}
                                 onContextMenuRequested: (x, y, hasTarget, currentDynamic,
                                                          currentHairpin, onWedge,
                                                          hasCustomVelocity) => {
@@ -2704,6 +2770,7 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                FocusRing {}
                                 onContextMenuRequested: (x, y, onPoint, gradual) => {
                                     mixContextMenu.targetLane = mixView;
                                     mixContextMenu.onPoint = onPoint;
@@ -2737,6 +2804,7 @@ Rectangle {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: laneRow.name
+                                FocusRing {}
                                 Component.onCompleted: root.recordingLaneItem = recordingView
                                 Component.onDestruction: {
                                     if (root.recordingLaneItem === recordingView)
@@ -3384,10 +3452,6 @@ Rectangle {
                     enabled: root.recordingController !== null
                     Accessible.name: qsTr("Reference A4 (Hz)")
                     textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                    valueFromText: (text, locale) => {
-                        const parsed = parseInt(text.replace(/hz/i, "").trim(), 10);
-                        return isNaN(parsed) ? value : Math.max(415, Math.min(466, parsed));
-                    }
                     validator: RegularExpressionValidator {
                         regularExpression: /[0-9]{0,3}\s*([Hh][Zz])?/
                     }

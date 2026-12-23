@@ -8,7 +8,10 @@
 #include <ghostnote/core/parameter_text.hpp>
 
 #include "effect_view.hpp"
+#include "failure_text.hpp"
 #include "mix_lane.hpp"
+#include "score_document.hpp"
+#include "song_memory.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -19,6 +22,7 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -162,10 +166,12 @@ void EffectEditor::showRows(std::vector<Row> rows, bool placeMoved,
             beginInsertRows({}, row, row);
             rows_ = std::move(rows);
             endInsertRows();
+            renumbered(row + 1, count() - 1);
         } else {
             beginRemoveRows({}, row, row);
             rows_ = std::move(rows);
             endRemoveRows();
+            renumbered(row, count() - 1);
         }
     } else if (countMoved) {
         beginResetModel();
@@ -233,6 +239,7 @@ void EffectEditor::syncSameCount(std::vector<Row> rows) {
                 std::rotate(begin + from, begin + to, begin + to + 1);
             }
             endMoveRows();
+            renumbered(static_cast<int>(first), static_cast<int>(last));
         } else {
             beginResetModel();
             rows_ = std::move(rows);
@@ -247,6 +254,12 @@ void EffectEditor::syncSameCount(std::vector<Row> rows) {
             const QModelIndex changed = index(static_cast<int>(r));
             emit dataChanged(changed, changed);
         }
+    }
+}
+
+void EffectEditor::renumbered(int first, int last) {
+    if (first <= last) {
+        emit dataChanged(index(first), index(last), {RowRole});
     }
 }
 
@@ -331,7 +344,22 @@ QVariantList EffectEditor::openMacros() const {
 
 bool EffectEditor::openAtDefaults() const {
     const core::Effect* effect = openEffect();
-    return effect == nullptr || core::effectAtDefaults(*effect);
+    return effect == nullptr || core::effectAtDefaults(*effect, {}, ownStart(effect->kind));
+}
+
+std::vector<double> EffectEditor::ownStart(core::EffectKind kind) const {
+    if (!defaultsOffered()) {
+        return {};
+    }
+    const std::optional<EffectPresetStore::Entry> own = store_->defaultOf(kind);
+    if (!own || !own->preset) {
+        return {};
+    }
+    const std::span<const double> values = core::presetValues(*own->preset);
+    if (values.size() != core::effectParameters(kind).size()) {
+        return {};
+    }
+    return {values.begin(), values.end()};
 }
 
 void EffectEditor::syncOpen(bool placeShown) {
@@ -393,10 +421,14 @@ void EffectEditor::syncOpen(bool placeShown) {
     }
     const bool tempoMoved = whole != openWhole_;
     openWhole_ = whole;
+    // Another effect, with the same values or not, has its own preset and A/B.
+    QString key = effect != nullptr ? keptKey(openId_) : QString{};
+    const bool other = key != openKey_;
+    openKey_ = std::move(key);
     if (reopened) {
         emit openChanged();
     }
-    if (reopened || tempoMoved || values != openValues_ || bypassed != openBypassed_) {
+    if (reopened || tempoMoved || other || values != openValues_ || bypassed != openBypassed_) {
         openValues_ = std::move(values);
         openBypassed_ = bypassed;
         emit openValuesChanged();
@@ -667,21 +699,24 @@ std::vector<std::size_t> EffectEditor::sectionPlaces(int section) const {
 }
 
 void EffectEditor::resetOpen() {
-    if (open() >= 0) {
-        writeReset(openId_, {});
+    const core::Effect* effect = openEffect();
+    if (open() >= 0 && effect != nullptr) {
+        writeReset(openId_, {}, ownStart(effect->kind));
     }
 }
 
 bool EffectEditor::sectionAtDefaults(int section) const {
     const core::Effect* effect = openEffect();
     const std::vector<std::size_t> places = sectionPlaces(section);
-    return effect == nullptr || places.empty() || core::effectAtDefaults(*effect, places);
+    return effect == nullptr || places.empty() ||
+           core::effectAtDefaults(*effect, places, ownStart(effect->kind));
 }
 
 void EffectEditor::resetSection(int section) {
     const std::vector<std::size_t> places = sectionPlaces(section);
-    if (open() >= 0 && !places.empty()) {
-        writeReset(openId_, places);
+    const core::Effect* effect = openEffect();
+    if (open() >= 0 && effect != nullptr && !places.empty()) {
+        writeReset(openId_, places, ownStart(effect->kind));
     }
 }
 
@@ -741,66 +776,75 @@ bool EffectEditor::writeValues(core::EffectId /*id*/,
     return false;
 }
 
+ScoreDocument* EffectEditor::songDocument() const {
+    return property("document").value<ScoreDocument*>();
+}
+
 QString EffectEditor::keptKey(core::EffectId id) const {
     const QString place = presetPlace();
     return place.isEmpty() ? QString{} : QStringLiteral("%1:%2").arg(place).arg(id);
 }
 
-const EffectEditor::Kept* EffectEditor::openKept() const {
+const KeptEffect* EffectEditor::openKept() const {
     const core::Effect* effect = openEffect();
     const QString key = effect != nullptr ? keptKey(openId_) : QString{};
-    if (key.isEmpty()) {
+    ScoreDocument* document = songDocument();
+    if (key.isEmpty() || document == nullptr) {
         return nullptr;
     }
-    const auto found = kept_.find(key.toStdString());
-    return found != kept_.end() && found->second.kind == effect->kind ? &found->second : nullptr;
+    const auto& kept = SongMemory::of(*document).effects;
+    const auto found = kept.find(key.toStdString());
+    return found != kept.end() && found->second->kind == effect->kind ? found->second.get()
+                                                                      : nullptr;
 }
 
-EffectEditor::Kept* EffectEditor::openKept(bool make) {
+std::shared_ptr<KeptEffect> EffectEditor::openKept(bool make) {
     const core::Effect* effect = openEffect();
     const QString key = effect != nullptr ? keptKey(openId_) : QString{};
-    if (key.isEmpty()) {
+    ScoreDocument* document = songDocument();
+    if (key.isEmpty() || document == nullptr) {
         return nullptr;
     }
-    const auto found = kept_.find(key.toStdString());
-    if (found != kept_.end() && found->second.kind == effect->kind) {
-        return &found->second;
+    auto& kept = SongMemory::of(*document).effects;
+    const auto found = kept.find(key.toStdString());
+    if (found != kept.end() && found->second->kind == effect->kind) {
+        return found->second;
     }
     if (!make) {
         return nullptr;
     }
     // A new effect, or another kind under an identifier used before.
-    Kept& kept = kept_[key.toStdString()];
-    kept = Kept{};
-    kept.kind = effect->kind;
-    return &kept;
+    auto made = std::make_shared<KeptEffect>();
+    made->kind = effect->kind;
+    kept[key.toStdString()] = made;
+    return made;
 }
 
 QString EffectEditor::openPreset() const {
-    const Kept* kept = openKept();
+    const KeptEffect* kept = openKept();
     return kept != nullptr ? kept->preset : QString{};
 }
 
 bool EffectEditor::openPresetMine() const {
-    const Kept* kept = openKept();
-    return kept != nullptr && !kept->presetFile.isEmpty();
+    const KeptEffect* kept = openKept();
+    // Deleted from another song's window, it is no file to write over.
+    return kept != nullptr && !kept->presetFile.isEmpty() && store_->holds(kept->presetFile);
 }
 
 bool EffectEditor::openPresetEdited() const {
-    const Kept* kept = openKept();
+    const KeptEffect* kept = openKept();
     const core::Effect* effect = openEffect();
     return kept != nullptr && effect != nullptr && !kept->preset.isEmpty() &&
            effect->values != kept->presetValues;
 }
 
 QString EffectEditor::abSide() const {
-    const Kept* kept = openKept();
+    const KeptEffect* kept = openKept();
     return kept != nullptr && kept->onB ? QStringLiteral("B") : QStringLiteral("A");
 }
 
 void EffectEditor::forgetPresets() {
     endPresetPreview();
-    kept_.clear();
     presetList_.clear();
     emit presetChanged();
 }
@@ -908,7 +952,7 @@ bool EffectEditor::choosePreset(int row) {
         presetHeardId_ = 0;
     }
     effect = openEffect();
-    Kept* kept = openKept(true);
+    const std::shared_ptr<KeptEffect> kept = openKept(true);
     if (effect == nullptr || kept == nullptr) {
         return changed;
     }
@@ -921,9 +965,9 @@ bool EffectEditor::choosePreset(int row) {
 }
 
 bool EffectEditor::savePreset() {
-    Kept* kept = openKept(false);
+    const std::shared_ptr<KeptEffect> kept = openKept(false);
     const core::Effect* effect = openEffect();
-    if (kept == nullptr || effect == nullptr || kept->presetFile.isEmpty()) {
+    if (kept == nullptr || effect == nullptr || !openPresetMine()) {
         return false;
     }
     try {
@@ -935,12 +979,18 @@ bool EffectEditor::savePreset() {
             return false;
         }
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     kept->presetValues = effect->values;
     emit presetChanged();
     return true;
+}
+
+bool EffectEditor::hasPreset(const QString& name) {
+    const core::Effect* effect = openEffect();
+    return effect != nullptr && presetsOffered() &&
+           store_->playersNamed(effect->kind, name.trimmed()).has_value();
 }
 
 bool EffectEditor::savePresetAs(const QString& name, const QString& tags) {
@@ -954,20 +1004,28 @@ bool EffectEditor::savePresetAs(const QString& name, const QString& tags) {
                               .arg(static_cast<int>(core::kMaxPresetName)));
         return false;
     }
+    const std::optional<EffectPresetStore::Entry> had = store_->playersNamed(effect->kind, title);
     core::PresetFile preset;
     try {
-        preset = core::effectPresetOf(*effect, title.toStdString(),
-                                      core::presetTags(tags.toStdString()));
+        std::vector<std::string> words = core::presetTags(tags.toStdString());
+        // The player's default stays their default when it is written over.
+        const std::string mine(EffectPresetStore::kDefaultTag);
+        if (had && had->preset &&
+            std::ranges::find(had->preset->tags, mine) != had->preset->tags.end() &&
+            std::ranges::find(words, mine) == words.end()) {
+            words.push_back(mine);
+        }
+        preset = core::effectPresetOf(*effect, title.toStdString(), std::move(words));
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
-    auto saved = store_->save(preset);
+    auto saved = store_->save(preset, had ? had->file : QString{});
     if (!saved) {
         emit presetFailed(saved.error());
         return false;
     }
-    Kept* kept = openKept(true);
+    const std::shared_ptr<KeptEffect> kept = openKept(true);
     if (kept != nullptr) {
         kept->preset = title;
         kept->presetFile = *saved;
@@ -991,14 +1049,22 @@ bool EffectEditor::removePreset(int row) {
         emit presetFailed(removed.error());
         return false;
     }
-    for (auto& each : kept_) {
-        if (each.second.presetFile == file) {
-            each.second.presetFile.clear(); // no longer a file Save writes over
-        }
-    }
+    forgetFile(file);
     presetList_.clear();
     emit presetChanged();
     return true;
+}
+
+void EffectEditor::forgetFile(const QString& file) {
+    ScoreDocument* document = songDocument();
+    if (document == nullptr) {
+        return;
+    }
+    for (auto& each : SongMemory::of(*document).effects) {
+        if (each.second->presetFile == file) {
+            each.second->presetFile.clear(); // no longer a file Save writes over
+        }
+    }
 }
 
 bool EffectEditor::openHasDefault() const {
@@ -1022,11 +1088,13 @@ bool EffectEditor::saveDefault() {
             return false;
         }
     } catch (const std::invalid_argument& refused) {
-        emit presetFailed(QString::fromUtf8(refused.what()));
+        emit presetFailed(failureText(refused));
         return false;
     }
     presetList_.clear();
     emit presetChanged();
+    // What Reset goes back to is this now.
+    emit openValuesChanged();
     return true;
 }
 
@@ -1043,38 +1111,47 @@ bool EffectEditor::clearDefault() {
         emit presetFailed(removed.error());
         return false;
     }
-    for (auto& each : kept_) {
-        if (each.second.presetFile == had->file) {
-            each.second.presetFile.clear();
-        }
-    }
+    forgetFile(had->file);
     presetList_.clear();
     emit presetChanged();
+    emit openValuesChanged();
     return true;
 }
 
 void EffectEditor::switchAB() {
     const core::Effect* effect = openEffect();
-    Kept* kept = openKept(true);
+    const std::shared_ptr<KeptEffect> kept = openKept(true);
     if (effect == nullptr || kept == nullptr) {
         return;
     }
+    const bool toB = !kept->onB;
     std::vector<double> shown = effect->values;
-    kept->onB = !kept->onB;
     if (kept->other.empty()) {
         // The first switch: both settings start as the one shown.
+        kept->onB = toB;
         kept->other = std::move(shown);
         emit presetChanged();
         return;
     }
-    const std::vector<double> target = std::exchange(kept->other, std::move(shown));
-    writeOpenValues(target, core::edit_names::kChangeEffect);
+    const std::vector<double> target = kept->other;
+    ScoreDocument* document = songDocument();
+    // The side shown goes with the values, through undo and redo.
+    document->followNextEdit([kept, toB, shown, target](bool done) {
+        kept->onB = done ? toB : !toB;
+        kept->other = done ? shown : target;
+    });
+    const bool changed = writeOpenValues(target, core::edit_names::kChangeEffect);
+    document->followNextEdit({});
+    if (!changed) {
+        kept->onB = toB;
+        kept->other = std::move(shown);
+    }
     emit presetChanged();
 }
 
 void EffectEditor::copyAB() {
     const core::Effect* effect = openEffect();
-    Kept* kept = openKept(true);
+    const std::shared_ptr<KeptEffect> kept = openKept(true);
     if (effect == nullptr || kept == nullptr) {
         return;
     }

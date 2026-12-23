@@ -10,7 +10,8 @@ AppDialog {
     readonly property var mix: document && visible ? document.caretMix : ({})
 
     title: qsTr("Mixer appearance")
-    implicitWidth: Theme.scaled(336) + 40
+    // Its content, its margins and the room of the scroll bar.
+    implicitWidth: Theme.scaled(336) + 52
     standardButtons: Dialog.Ok | Dialog.Cancel
     onAboutToShow: options.begin()
     onOpened: standardButton(Dialog.Ok).text = qsTr("Apply")
@@ -27,6 +28,8 @@ AppDialog {
     }
 
     contentItem: Flickable {
+        id: page
+
         implicitHeight: Math.min(content.implicitHeight, Math.max(130, (root.parent?.height ?? 720) - 154))
         contentWidth: width
         contentHeight: content.implicitHeight
@@ -37,7 +40,7 @@ AppDialog {
         Column {
             id: content
 
-            width: parent.width
+            width: parent.width - 12
             spacing: 12
             Flow {
                 width: parent.width

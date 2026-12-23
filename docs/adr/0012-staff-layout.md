@@ -47,7 +47,10 @@ always reach the middle line.
 
 **Beams.** Eighth notes and shorter of one voice are beamed within one beat of
 the meter (a dotted quarter in compound meters such as 6/8 and 12/8); rests and
-notes that cross the beat break the group. The beam slants by half the interval
+notes that cross the beat break the group. Other meters of eighths or shorter
+have beats of two of them (of four in 4/16 and 8/16), 3/8 is one beat, and an
+odd meter such as 5/8 or 7/8 has one beat of three, where it leaves the fewest
+notes without a beam, the first when that is all the same. The beam slants by half the interval
 between its outer notes, at most one staff space, and lies flat when an inner
 note reaches beyond both. It sits so that every stem is at least 3.5 staff
 spaces long (0.5 more for each extra beam) and reaches the middle line.
@@ -58,6 +61,11 @@ points right at the start of the group and left elsewhere.
 an earlier note on the same line or space in the measure (in any voice, in time
 order) already gives its alteration. Tied notes carry theirs over without one.
 In a chord, accidentals stack in columns that keep three staff spaces apart.
+
+**Rests.** With one voice a rest stands on the middle of the staff. With
+several, it stands two spaces to its voice's side of the middle, and as many
+whole spaces more as leave it clear of the notes, stems and rests of the
+others; a whole or half rest off the staff has a ledger line.
 
 **Drums.** Percussion staves place General MIDI keys with the default drum map
 of `docs/instruments.md` (position, notehead, hand or foot).

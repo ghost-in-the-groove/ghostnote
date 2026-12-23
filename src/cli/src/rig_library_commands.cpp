@@ -68,7 +68,7 @@ int runRigLibrary(bool json, const RigLibraryOptions& options) {
     const std::filesystem::path folder = files::pathFromUtf8(options.folder);
     auto listing = io::listRigLibrary(folder);
     if (!listing) {
-        return fail(listing.error());
+        return fail(listing.error().message);
     }
     core::RigLibraryIndex index = std::move(listing->index);
 
@@ -95,19 +95,19 @@ int runRigLibrary(bool json, const RigLibraryOptions& options) {
         if (!opened) {
             return editFailed(std::format("cannot open {}: {}", path, opened.error().message));
         }
-        for (const std::string& warning : opened->warnings) {
-            std::cerr << std::format("warning: {}: {}\n", path, warning);
+        for (const io::Loss& warning : opened->warnings) {
+            std::cerr << std::format("warning: {}: {}\n", path, toString(warning));
         }
         auto saved = io::saveRigInLibrary(folder, index, opened->rig, opened->tags);
         if (!saved) {
-            return editFailed(saved.error());
+            return editFailed(saved.error().message);
         }
     }
     for (std::size_t i = 0; i < options.rename.size(); i += 2) {
         if (auto done =
                 io::renameRigInLibrary(folder, index, options.rename[i], options.rename[i + 1]);
             !done) {
-            return editFailed(done.error());
+            return editFailed(done.error().message);
         }
     }
     for (std::size_t i = 0; i < options.tags.size(); i += 3) {
@@ -125,27 +125,27 @@ int runRigLibrary(bool json, const RigLibraryOptions& options) {
             }
         }
         if (auto done = io::setRigLibraryTags(folder, index, options.tags[i], tags); !done) {
-            return editFailed(done.error());
+            return editFailed(done.error().message);
         }
     }
     for (const std::string& file : options.favourite) {
         if (auto done = io::setRigLibraryFavourite(folder, index, file, true); !done) {
-            return editFailed(done.error());
+            return editFailed(done.error().message);
         }
     }
     for (const std::string& file : options.unfavourite) {
         if (auto done = io::setRigLibraryFavourite(folder, index, file, false); !done) {
-            return editFailed(done.error());
+            return editFailed(done.error().message);
         }
     }
     for (const std::string& file : options.use) {
         if (auto done = io::noteRigLibraryRecent(folder, index, file); !done) {
-            return editFailed(done.error());
+            return editFailed(done.error().message);
         }
     }
     for (const std::string& file : options.remove) {
         if (auto done = io::removeRigFromLibrary(folder, index, file); !done) {
-            return editFailed(done.error());
+            return editFailed(done.error().message);
         }
     }
 

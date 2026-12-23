@@ -118,6 +118,18 @@ TEST_CASE("Drum entry: a lane's piece is added on the free slot, joins a beat, t
     CHECK(beats(doc.song(), 0).empty());
 }
 
+TEST_CASE("Drum entry: the last hit taken off a beat takes its roll with it", "[core][entry]") {
+    Song song = drumSong();
+    Beat roll{.duration = kQuarter, .notes = {hit(kCrash), hit(kSnare)}};
+    roll.effects.tremoloPicking = NoteValue::Sixteenth;
+    song.track(0).staff(0).measure(0).voices[0].beats = {roll};
+    Document doc(std::move(song));
+    run(doc, toggleDrum(doc.song(), at(0, 0, lane(kCrash)), kQuarter));
+    CHECK(beats(doc.song(), 0).at(0).effects == roll.effects);
+    run(doc, toggleDrum(doc.song(), at(0, 0, lane(kSnare)), kQuarter));
+    CHECK(beats(doc.song(), 0) == std::vector<Beat>{Beat{.duration = kQuarter}});
+}
+
 TEST_CASE("Drum entry: delete removes the lane's piece only", "[core][entry]") {
     Document doc(drumSong());
     run(doc, toggleDrum(doc.song(), at(0, 0, lane(kBassDrum)), kQuarter));

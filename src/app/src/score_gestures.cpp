@@ -95,28 +95,11 @@ int ScoreGestures::creditUnder(int page, double x, double y) const {
     if (!list || !document_->song() || (!list->systems.empty() && y > list->systems.front().y)) {
         return -1;
     }
-    const auto& info = document_->song()->info();
-    const std::array fields{core::Credit::Title, core::Credit::Subtitle, core::Credit::Artist,
-                            core::Credit::Words, core::Credit::Music};
-    std::size_t line = 0;
-    int linesLeft = 0;
     for (const auto& item : list->texts) {
-        if (item.role != notation::Role::Credit) {
+        // Layout numbers the lines of a credit by its field, from 1; what it
+        // does not number (a page number, the copyright) is not edited here.
+        if (item.role != notation::Role::Credit || item.symbol == 0) {
             continue;
-        }
-        while (line < fields.size() && core::creditOf(info, fields[line]).empty()) {
-            ++line;
-        }
-        if (line == fields.size()) {
-            break;
-        }
-        const auto field = fields[line];
-        if (linesLeft == 0) {
-            linesLeft = 1 + static_cast<int>(std::min<std::ptrdiff_t>(
-                                31, std::ranges::count(core::creditOf(info, field), '\n')));
-        }
-        if (--linesLeft == 0) {
-            ++line;
         }
         if (y < item.origin.y - item.size || y > item.origin.y + 0.25 * item.size) {
             continue;
@@ -126,7 +109,7 @@ int ScoreGestures::creditUnder(int page, double x, double y) const {
                                              : item.align == notation::TextAlign::Right ? width
                                                                                         : 0.0);
         if (x >= left && x <= left + width) {
-            return static_cast<int>(field);
+            return static_cast<int>(item.symbol) - 1;
         }
     }
     return -1;

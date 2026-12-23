@@ -5,17 +5,34 @@
 
 #include <algorithm>
 #include <exception>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
 namespace ghostnote::core {
 
+namespace {
+
+// The track or measure of a note that was removed with it.
+constexpr std::size_t kNowhere = std::numeric_limits<std::size_t>::max();
+
+// The beat `caret` is on, which is no free slot.
+const Beat& beatOf(const Song& song, const Caret& caret) {
+    return song.track(caret.track)
+        .staff(caret.staff)
+        .measure(caret.measure)
+        .voices.at(caret.voice)
+        .beats.at(caret.beat);
+}
+
+} // namespace
+
 void EditSession::start(std::size_t track) noexcept {
     caret_ = Caret{.track = track};
     input_ = Duration{};
     typed_.reset();
-    anchor_.reset();
+    selected_ = std::monostate{};
     landed_ = {};
 }
 
@@ -31,10 +48,43 @@ void EditSession::songChanged(const Song& song, const Changes& changes) {
     if (shown_) {
         shown_ = changes.tracks.followOrNext(*shown_, landed_.shown);
     }
-    if (anchor_) {
-        anchor_ = changes.measures.followOrNext(*anchor_);
+    if (Range* const range = std::get_if<Range>(&selected_)) {
+        range->anchor = changes.measures.followOrNext(range->anchor);
+    } else if (Chosen* const chosen = std::get_if<Chosen>(&selected_)) {
+        if (changes.tracks.kind == IndexMove::Kind::Unknown ||
+            changes.measures.kind == IndexMove::Kind::Unknown) {
+            selected_ = std::monostate{};
+        } else if (changes.tracks.moves() || changes.measures.moves()) {
+            // A note whose track or measure was removed is none the song has.
+            const auto follow = [&changes](RollNoteRef& note) {
+                note.track = changes.tracks.follow(note.track).value_or(kNowhere);
+                note.measure = changes.measures.follow(note.measure).value_or(kNowhere);
+            };
+            std::ranges::for_each(chosen->notes, follow);
+            follow(chosen->focus);
+            follow(chosen->anchor);
+        }
     }
     fit(song);
+}
+
+void EditSession::undo(Document& document) {
+    step(document, &Document::undo);
+}
+
+void EditSession::redo(Document& document) {
+    step(document, &Document::redo);
+}
+
+void EditSession::step(Document& document, void (Document::*back)()) {
+    const Song& before = document.song();
+    const bool followed = hasCaret(before) && !onFreeSlot(before, caret_) &&
+                          beatOf(before, caret_).duration == input_;
+    (document.*back)();
+    songChanged(document.song(), document.lastChanges());
+    if (followed && hasCaret(document.song())) {
+        followBeat(document.song());
+    }
 }
 
 void EditSession::move(const Song& song, CaretMove move) {
@@ -42,7 +92,7 @@ void EditSession::move(const Song& song, CaretMove move) {
         return;
     }
     typed_.reset();
-    anchor_.reset();
+    selected_ = std::monostate{};
     caret_ = moveCaret(song, caret_, move);
     followBeat(song);
 }
@@ -52,6 +102,7 @@ bool EditSession::setVoice(const Song& song, std::size_t voice) {
         return false;
     }
     typed_.reset();
+    clearNotes();
     caret_.voice = voice;
     caret_ = clampCaret(song, caret_);
     followBeat(song);
@@ -62,7 +113,7 @@ void EditSession::place(const Song& song, const Caret& caret) {
     if (!hasCaret(song)) {
         return;
     }
-    anchor_.reset();
+    selected_ = std::monostate{};
     moveTo(song, caret);
 }
 
@@ -73,19 +124,70 @@ void EditSession::moveTo(const Song& song, const Caret& caret) {
 }
 
 EditSession::Measures EditSession::selection() const noexcept {
-    if (!anchor_) {
-        return {.first = caret_.measure, .count = 1};
+    if (const Chosen* const chosen = std::get_if<Chosen>(&selected_)) {
+        const auto [first, last] =
+            std::ranges::minmax_element(chosen->notes, {}, &RollNoteRef::measure);
+        return {.first = first->measure, .count = last->measure - first->measure + 1};
     }
-    const std::size_t first = std::min(*anchor_, caret_.measure);
-    return {.first = first, .count = std::max(*anchor_, caret_.measure) - first + 1};
+    const Range* const range = std::get_if<Range>(&selected_);
+    const std::size_t from = range != nullptr ? range->anchor : caret_.measure;
+    const std::size_t first = std::min(from, caret_.measure);
+    return {.first = first, .count = std::max(from, caret_.measure) - first + 1};
+}
+
+const std::vector<RollNoteRef>& EditSession::notes() const noexcept {
+    static const std::vector<RollNoteRef> kNone;
+    const Chosen* const chosen = std::get_if<Chosen>(&selected_);
+    return chosen != nullptr ? chosen->notes : kNone;
+}
+
+std::optional<RollNoteRef> EditSession::focusedNote() const noexcept {
+    const Chosen* const chosen = std::get_if<Chosen>(&selected_);
+    return chosen != nullptr ? std::optional(chosen->focus) : std::nullopt;
+}
+
+std::optional<RollNoteRef> EditSession::anchorNote() const noexcept {
+    const Chosen* const chosen = std::get_if<Chosen>(&selected_);
+    return chosen != nullptr ? std::optional(chosen->anchor) : std::nullopt;
+}
+
+void EditSession::selectNotes(const Song& song, std::vector<RollNoteRef> notes,
+                              const std::optional<RollNoteRef>& focus,
+                              const std::optional<RollNoteRef>& anchor) {
+    std::ranges::sort(notes);
+    const auto twice = std::ranges::unique(notes);
+    notes.erase(twice.begin(), twice.end());
+    std::erase_if(notes, [&song](const RollNoteRef& note) { return !noteAt(song, note); });
+    if (notes.empty()) {
+        selected_ = std::monostate{};
+        return;
+    }
+    const auto among = [&notes](const std::optional<RollNoteRef>& note) {
+        return note && std::ranges::binary_search(notes, *note);
+    };
+    Chosen chosen{.notes = {}, .focus = among(focus) ? *focus : notes.back(), .anchor = {}};
+    chosen.anchor = among(anchor) ? *anchor : chosen.focus;
+    if (among(focus)) {
+        moveTo(song, caretOn(song, chosen.focus));
+    }
+    chosen.notes = std::move(notes);
+    selected_ = std::move(chosen);
+}
+
+bool EditSession::clearNotes() noexcept {
+    const bool had = std::holds_alternative<Chosen>(selected_);
+    if (had) {
+        selected_ = std::monostate{};
+    }
+    return had;
 }
 
 void EditSession::extendSelection(const Song& song, long long measures) {
     if (!hasCaret(song) || measures == 0) {
         return;
     }
-    if (!anchor_) {
-        anchor_ = caret_.measure;
+    if (!hasSelection()) {
+        selected_ = Range{.anchor = caret_.measure};
     }
     const auto last = static_cast<long long>(song.measureCount()) - 1;
     Caret caret = caret_;
@@ -99,7 +201,7 @@ void EditSession::selectAll(const Song& song) {
     if (!hasCaret(song)) {
         return;
     }
-    anchor_ = song.measureCount() - 1;
+    selected_ = Range{.anchor = song.measureCount() - 1};
     Caret caret = caret_;
     caret.measure = 0;
     caret.beat = 0;
@@ -107,8 +209,8 @@ void EditSession::selectAll(const Song& song) {
 }
 
 bool EditSession::clearSelection() noexcept {
-    const bool had = anchor_.has_value();
-    anchor_.reset();
+    const bool had = !std::holds_alternative<std::monostate>(selected_);
+    selected_ = std::monostate{};
     return had;
 }
 
@@ -142,11 +244,11 @@ bool EditSession::paste(Document& document, PasteMode mode) {
     Caret caret = caret_;
     caret.measure = at + clip->measureCount() - 1;
     caret.beat = 0;
-    anchor_ = at;
+    selected_ = Range{.anchor = at};
     try {
         return enter(document, Entry{.command = std::move(command), .caret = caret}).changed;
     } catch (...) {
-        anchor_.reset();
+        selected_ = std::monostate{};
         throw;
     }
 }
@@ -168,6 +270,33 @@ bool EditSession::transpose(Document& document, int semitones) {
 }
 
 EntryResult EditSession::enter(Document& document, Entry entry) {
+    clearNotes();
+    return run(document, std::move(entry));
+}
+
+EntryResult EditSession::enter(Document& document, NoteGroupEdit edit) {
+    typed_.reset();
+    EntryResult result{.changed = false, .refused = edit.refused};
+    if (edit.refused) {
+        return result;
+    }
+    if (edit.command) {
+        document.execute(std::move(edit.command));
+        result.changed = true;
+    }
+    std::vector<RollNoteRef> notes;
+    notes.reserve(edit.notes.size());
+    for (const PlacedNote& note : edit.notes) {
+        notes.push_back(note.ref);
+    }
+    const std::optional<RollNoteRef> first =
+        notes.empty() ? std::nullopt : std::optional(notes.front());
+    selectNotes(document.song(), std::move(notes), first);
+    fit(document.song());
+    return result;
+}
+
+EntryResult EditSession::run(Document& document, Entry entry) {
     typed_.reset();
     caret_ = entry.caret;
     EntryResult result{.changed = false, .refused = entry.refused};
@@ -229,19 +358,33 @@ EntryResult EditSession::setInput(Document& document, Duration duration) {
     if (!hasCaret(document.song())) {
         return {};
     }
-    return enter(document, setBeatDuration(document.song(), caret_, input_));
+    return run(document, setBeatDuration(document.song(), caret_, input_));
 }
 
 void EditSession::fit(const Song& song) {
     if (!hasCaret(song)) {
+        clearNotes();
         return;
     }
     if (shown_) {
         caret_.track = *shown_;
     }
     caret_ = clampCaret(song, caret_);
-    if (anchor_) {
-        anchor_ = std::min(*anchor_, song.measureCount() - 1);
+    if (Range* const range = std::get_if<Range>(&selected_)) {
+        range->anchor = std::min(range->anchor, song.measureCount() - 1);
+    } else if (Chosen* const chosen = std::get_if<Chosen>(&selected_)) {
+        std::erase_if(chosen->notes,
+                      [&song](const RollNoteRef& note) { return !noteAt(song, note); });
+        if (chosen->notes.empty()) {
+            selected_ = std::monostate{};
+            return;
+        }
+        if (!std::ranges::binary_search(chosen->notes, chosen->focus)) {
+            chosen->focus = chosen->notes.back();
+        }
+        if (!std::ranges::binary_search(chosen->notes, chosen->anchor)) {
+            chosen->anchor = chosen->focus;
+        }
     }
 }
 
@@ -249,12 +392,7 @@ void EditSession::followBeat(const Song& song) {
     if (onFreeSlot(song, caret_)) {
         return;
     }
-    const Duration duration = song.track(caret_.track)
-                                  .staff(caret_.staff)
-                                  .measure(caret_.measure)
-                                  .voices.at(caret_.voice)
-                                  .beats.at(caret_.beat)
-                                  .duration;
+    const Duration duration = beatOf(song, caret_).duration;
     const Tuplet tuplet = duration.tuplet();
     const bool offered =
         tuplet.isNone() || std::ranges::any_of(kInputTuplets, [&tuplet](const InputTuplet& item) {

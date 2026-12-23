@@ -513,7 +513,7 @@ TEST_CASE("MusicXML: imported attack and release drive audio::Sequence onset and
     const auto events = seq.events();
     const auto findEvent = [&](audio::EventKind kind, int key) {
         return std::ranges::find_if(events, [kind, key](const audio::NoteEvent& ev) {
-            return ev.kind == kind && ev.key == key;
+            return ev.kind == kind && ev.note.key == key;
         });
     };
     const auto dOn = findEvent(audio::EventKind::NoteOn, 62);

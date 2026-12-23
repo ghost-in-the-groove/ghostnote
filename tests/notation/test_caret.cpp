@@ -4,6 +4,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/notation/caret.hpp>
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
@@ -297,6 +298,35 @@ TEST_CASE("On standard notation the caret spans the staff", "[notation][caret]")
     REQUIRE(onTab.has_value());
     const auto& tabStaff = both.staves[1];
     CHECK_THAT(centreOf(*onTab).y, WithinAbs(tabStaff.y + kLineSpace * 2, kEpsilon));
+}
+
+TEST_CASE("On standard notation the caret reaches the notes off the staff", "[notation][caret]") {
+    // A5 and C6 as written, over the treble clef's top line, and C3 under it.
+    const auto written = [](int midi) {
+        return Beat{.duration = Duration(NoteValue::Quarter),
+                    .notes = {Note{.pitch = Pitch::fromMidi(midi)}}};
+    };
+    const Song song = guitar({{written(69), written(72), written(36), written(59)}});
+    const DisplayList list = ghostnote::notation::layoutStaff(song, 0, 0, bravura());
+    std::vector<Rect> heads;
+    for (const auto& glyph : list.glyphs) {
+        if (glyph.role == Role::Notehead) {
+            heads.push_back(ghostnote::notation::itemInk(glyph, bravura()));
+        }
+    }
+    std::ranges::sort(heads, {}, &Rect::x);
+    REQUIRE(heads.size() == 4);
+    CHECK(heads[0].y < -1.0);
+    CHECK(heads[2].y > 5.0);
+    for (std::size_t beat = 0; beat < heads.size(); ++beat) {
+        INFO("beat " << beat);
+        const auto box = caretBox(list, song, Caret{.beat = beat}, bravura());
+        REQUIRE(box.has_value());
+        CHECK(box->y < heads[beat].y);
+        CHECK(box->y + box->height > heads[beat].y + heads[beat].height);
+        CHECK(box->y < 0.0);
+        CHECK(box->y + box->height > 4.0);
+    }
 }
 
 TEST_CASE("The caret's band says its beat across every view of its staff", "[notation][caret]") {

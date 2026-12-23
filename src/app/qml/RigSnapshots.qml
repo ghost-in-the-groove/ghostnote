@@ -16,6 +16,12 @@ Item {
 
     required property RigEditor editor
 
+    /// Where the middle of its box goes, as long as it fits.
+    property real centre: width / 2
+
+    /// A chip's menu or name field is open over the row: no tip covers it.
+    readonly property bool popupOpen: (menuLoader.item?.visible ?? false) || (renameLoader.item?.visible ?? false)
+
     implicitHeight: flow.height + (notice.visible ? notice.height + 4 : 0)
 
     /// The menu of snapshot `slot`, under `item`.
@@ -44,6 +50,13 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Snapshots")
 
+    // Scrolls the strip as little as shows the whole of `chip`. The strip's, not
+    // the chip's: it is asked for later too, when the chip may be gone.
+    function showChip(chip: Item) {
+        if (chip && chip.parent === slots)
+            stripBar.show(chip);
+    }
+
     component Scene: AbstractButton {
         id: scene
         required property bool on
@@ -52,15 +65,27 @@ Item {
         focusPolicy: Qt.TabFocus
         Accessible.checked: on
         ToolTip.text: tip
-        ToolTip.visible: hovered
+        ToolTip.visible: hovered && !root.popupOpen
         ToolTip.delay: Theme.tipDelay
-        onActiveFocusChanged: {
-            if (activeFocus)
-                strip.contentX = Math.max(0, Math.min(x, Math.max(strip.contentX, x + width - strip.width)));
+        /// Shows the chip of the snapshot heard, once the row has placed it.
+        function follow() {
+            if (scene.on)
+                Qt.callLater(root.showChip, scene);
+        }
+        onOnChanged: follow()
+        onXChanged: follow()
+        onWidthChanged: follow()
+        Component.onCompleted: follow()
+        Connections {
+            target: strip
+            function onWidthChanged() {
+                scene.follow();
+            }
         }
         height: 30
         width: Math.min(140, Math.max(60, Math.ceil(contentItem.implicitWidth) + 32))
         contentItem: PlainLabel {
+            tells: false
             text: scene.text
             color: scene.on ? "#0e1a18" : RigIcons.silver
             font.pixelSize: Theme.fontBody
@@ -78,22 +103,32 @@ Item {
 
     Rectangle {
         id: flow
-        width: Math.min(root.width, slots.implicitWidth + 8)
+        width: Math.min(root.width, slots.implicitWidth + store.width + 11)
         height: 38
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.max(0, Math.min(root.width - width, root.centre - width / 2))
         color: RigIcons.well
         border.color: RigIcons.edge
         radius: 8
+        SidewaysWheel { view: strip }
         Flickable {
             id: strip
-            anchors.fill: parent
+            objectName: "snapshotStrip"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: store.left
             anchors.margins: 4
+            anchors.rightMargin: 3
             clip: true
             contentWidth: slots.implicitWidth
             contentHeight: height
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.horizontal: ScrollBar {
-                height: 3
+            // Stays while some are out of sight.
+            ScrollBar.horizontal: Scroll {
+                id: stripBar
+                implicitHeight: 3
+                padding: 0
+                policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
 
             Row {
@@ -109,12 +144,16 @@ Item {
                     onClicked: root.editor.pickSnapshot(-1)
                 }
                 Repeater {
-                    model: root.editor.snapshots
+                    // By their number: the one picked keeps its chip, and the
+                    // keyboard.
+                    model: root.editor.snapshots.length
 
                     delegate: Scene {
                         id: chip
 
-                        required property var modelData
+                        required property int index
+                        readonly property var modelData: root.editor.snapshots[index]
+                                                         ?? ({slot: -1, name: "", shown: false, playing: false})
 
                         objectName: "snapshotChip"
                         text: modelData.name
@@ -141,20 +180,24 @@ Item {
                         }
                     }
                 }
-                IconButton {
-                    objectName: "snapshotStore"
-                    nightBar: true
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconPath: Icons.plus
-                    implicitWidth: Theme.toolSmall
-                    implicitHeight: Theme.toolSmall
-                    enabled: root.editor.canStore
-                    tip: root.editor.canStore ? qsTr("Store the rig as it stands as a snapshot") : root.editor.storeReason
-                    Accessible.name: qsTr("Store a snapshot")
-                    Accessible.description: root.editor.canStore ? "" : root.editor.storeReason
-                    onClicked: root.editor.storeSnapshot()
-                }
             }
+        }
+        // Outside the strip, so that it is always at hand.
+        IconButton {
+            id: store
+            objectName: "snapshotStore"
+            nightBar: true
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            iconPath: Icons.plus
+            implicitWidth: Theme.toolSmall
+            implicitHeight: Theme.toolSmall
+            enabled: root.editor.canStore
+            tip: root.editor.canStore ? qsTr("Store the rig as it stands as a snapshot") : root.editor.storeReason
+            Accessible.name: qsTr("Store a snapshot")
+            Accessible.description: root.editor.canStore ? "" : root.editor.storeReason
+            onClicked: root.editor.storeSnapshot()
         }
     }
 
@@ -165,11 +208,12 @@ Item {
         objectName: "snapshotNotice"
         visible: root.editor.heardInstead.length > 0
         y: flow.height + 4
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.max(8 - root.x, Math.min(root.parent.width - 8 - root.x - width, root.centre - width / 2))
         width: Math.min(root.parent.width - 16, noticeRow.implicitWidth + 16)
         height: noticeRow.implicitHeight + 8
         radius: Theme.radiusSmall
-        color: Theme.accentWash
+        // Opaque: it stands on the stage, which is dark in every theme.
+        color: Qt.tint(Theme.surface, Theme.accentWash)
         Accessible.role: Accessible.StaticText
         Accessible.name: root.editor.heardInstead
 

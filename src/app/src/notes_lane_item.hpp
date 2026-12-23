@@ -7,6 +7,7 @@
 
 #include <ghostnote/core/signature.hpp>
 
+#include "lane_item.hpp"
 #include "lower_panel.hpp"
 #include "notes_lane.hpp"
 #include <QColor>
@@ -40,7 +41,7 @@ class ScoreDocument;
 /// Painted interactive piano roll notes lane in the lower panel.
 /// Repaints only on view, song, track, caret, selection, fold, scroll, hover,
 /// size, or colour changes — never on playback cursor ticks.
-class NotesLaneView : public QQuickPaintedItem {
+class NotesLaneView : public LaneItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(NotesLaneView)
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)

@@ -15,6 +15,9 @@ import Ghostnote.App
 Rectangle {
     id: root
 
+    /// Has the keyboard when what had it in the panel goes (WindowKeyboard).
+    readonly property Item keyboardRest: root
+
     required property ScoreDocument document
 
     signal closeRequested
@@ -47,12 +50,11 @@ Rectangle {
     /// the notation or the tablature and the command bar's track picker.
     readonly property int trackIndex: document.multiTrack ? document.caretTrack : document.track
     /// That track's row of the document's list, empty for none.
-    readonly property var info: {
-        if (!trackMade)
-            return {};
-        // Visibility can change without an edit or a move of the caret.
-        void document.visibleTrackCount;
-        return document.tracks[trackIndex] ?? {};
+    readonly property var info: trackMade ? infoOf(trackIndex, document.visibleTrackCount) : {}
+    // Visibility can change without an edit or a move of the caret, so how many
+    // tracks show is handed over: the row is read again with it.
+    function infoOf(track, shown) {
+        return document.tracks[track] ?? {};
     }
     /// How many tracks the song has.
     readonly property int trackCount: trackMade ? document.tracks.length : 0
@@ -153,7 +155,7 @@ Rectangle {
             }
 
             contentItem: Item {
-                Label {
+                PlainLabel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - (dot.visible ? 30 : 18)
                     text: heading.text
@@ -189,7 +191,7 @@ Rectangle {
     }
 
     // The name before a field.
-    component FieldLabel: Label {
+    component FieldLabel: PlainLabel {
         Layout.preferredWidth: root.labelWidth
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
@@ -215,6 +217,7 @@ Rectangle {
             text: credit.credits[credit.line] ?? ""
             Accessible.name: credit.name
             onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(credit.line, value))
+            writesOnLeaving: true
             onEditingFinished: root.finish()
         }
     }
@@ -247,7 +250,7 @@ Rectangle {
 
         implicitHeight: 18
 
-        Label {
+        PlainLabel {
             id: laneName
 
             width: 58
@@ -384,7 +387,7 @@ Rectangle {
             Layout.rightMargin: 6
             Layout.preferredHeight: 40
 
-            Label {
+            PlainLabel {
                 Layout.fillWidth: true
                 text: PanelNames.title(root.tab === 1 ? "track" : "song")
                 font.pixelSize: Theme.fontBody
@@ -456,6 +459,7 @@ Rectangle {
                             text: root.document.songTitle
                             Accessible.name: qsTr("Title")
                             onTextEdited: root.remember(text, (doc, track, value) => doc.setSongTitle(value))
+                            writesOnLeaving: true
                             onEditingFinished: root.finish()
                         }
                     }
@@ -468,11 +472,13 @@ Rectangle {
                             text: qsTr("Artist")
                         }
                         Field {
+                            objectName: "songArtist"
                             Layout.preferredHeight: Theme.tool
                             Layout.fillWidth: true
                             text: root.document.artist
                             Accessible.name: qsTr("Artist")
                             onTextEdited: root.remember(text, (doc, track, value) => doc.setArtist(value))
+                            writesOnLeaving: true
                             onEditingFinished: root.finish()
                         }
                     }
@@ -485,16 +491,13 @@ Rectangle {
                             text: qsTr("Tempo")
                         }
 
-                        Stepper {
+                        TempoStepper {
                             Layout.preferredHeight: Theme.tool
                             Layout.fillWidth: true
                             Accessible.name: qsTr("Tempo")
-                            from: 10
-                            to: 999
-                            value: root.document.tempo
-                            textFromValue: (value, locale) => qsTr("♩ = %1").arg(value)
-                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
-                            onValueModified: root.document.setTempo(value)
+                            bpm: root.document.tempo
+                            pattern: qsTr("♩ = %1")
+                            onBpmModified: bpm => root.document.setTempo(bpm)
                             ToolTip.visible: hovered
                             ToolTip.delay: Theme.tipDelay
                             ToolTip.text: qsTr("Quarter notes per minute")
@@ -504,6 +507,7 @@ Rectangle {
                     GroupHeading {
                         id: creditsGroup
 
+                        objectName: "songCredits"
                         open: false
                         marked: fields.hasCredits
                         text: qsTr("Credits")
@@ -536,6 +540,10 @@ Rectangle {
                     T.TextArea {
                         id: notes
 
+                        /// As a Field's.
+                        readonly property bool writesOnLeaving: true
+
+                        objectName: "songNotes"
                         Layout.fillWidth: true
                         visible: creditsGroup.open
                         implicitHeight: Math.max(64, contentHeight + 16)
@@ -619,7 +627,6 @@ Rectangle {
                             to: 9999
                             value: root.document.measureCount
                             textFromValue: (value, locale) => qsTr("%n measure(s)", "", value)
-                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
                             onValueModified: root.document.setMeasureCount(value)
                         }
                     }
@@ -665,17 +672,8 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
 
-                ScrollBar.vertical: Scroll {}
-
-                /// Scrolls so that all of `item` shows.
-                function reveal(item: Item) {
-                    const top = item.mapToItem(trackFlick.contentItem, 0, 0).y;
-                    const bottom = top + item.height + 12;
-                    if (bottom > contentY + height) {
-                        contentY = Math.min(top - 12, bottom - height);
-                    } else if (top < contentY) {
-                        contentY = Math.max(0, top - 12);
-                    }
+                ScrollBar.vertical: Scroll {
+                    id: trackBar
                 }
 
                 ColumnLayout {
@@ -751,6 +749,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Track name")
                                 onTextEdited: root.remember(text, (doc, track, value) => doc.setTrackName(track, value))
+                                writesOnLeaving: true
                                 onEditingFinished: root.finish()
                                 text: trackPanel.name
                             }
@@ -770,6 +769,7 @@ Rectangle {
                                     focusTint: trackPanel.hue
                                     text: trackPanel.info.shortName ?? ""
                                     placeholderText: MixerStyle.abbreviate(trackPanel.name)
+                                    writesOnLeaving: true
                                     onEditingFinished: {
                                         if (text !== (trackPanel.info.shortName ?? ""))
                                             root.document.setTrackName(trackPanel.index, text, true);
@@ -839,10 +839,10 @@ Rectangle {
                         id: viewRow
 
                         // The track's view, read again when any view changes.
-                        readonly property int view: {
-                            void root.document.view;
-                            void root.document.mixedViews;
-                            return root.document.trackView(trackPanel.index);
+                        readonly property int view: viewOf(trackPanel.index, root.document.view,
+                                                           root.document.mixedViews)
+                        function viewOf(track, shared, mixed) {
+                            return root.document.trackView(track);
                         }
                         readonly property bool notation: view !== ScoreDocument.Tablature
                         readonly property bool tablature: view !== ScoreDocument.Standard
@@ -922,10 +922,11 @@ Rectangle {
                             padding: (Theme.toolSmall - Theme.icon) / 2
                             iconPath: Icons.tabRhythm
                             tip: qsTr("Tablature rhythm: first voice with notes.")
-                            checked: {
-                                void root.document.tabRhythm;
-                                void root.document.mixedTabRhythms;
-                                return root.document.trackTabRhythm(trackPanel.index) !== ScoreDocument.TabRhythmHide;
+                            // Read again when any track's rhythm changes.
+                            checked: shows(trackPanel.index, root.document.tabRhythm,
+                                           root.document.mixedTabRhythms)
+                            function shows(track, shared, mixed) {
+                                return root.document.trackTabRhythm(track) !== ScoreDocument.TabRhythmHide;
                             }
                             Accessible.role: Accessible.CheckBox
                             Accessible.name: qsTr("Tablature rhythm")
@@ -986,7 +987,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: item ? item.implicitHeight : 0
                         active: trackPanel.tuningOpen
-                        onLoaded: Qt.callLater(() => trackFlick.reveal(tuning))
+                        onLoaded: Qt.callLater(() => trackBar.show(tuning))
 
                         sourceComponent: TuningFields {
                             objectName: "tuningFields"

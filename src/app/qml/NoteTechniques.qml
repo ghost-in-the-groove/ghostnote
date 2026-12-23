@@ -27,6 +27,9 @@ Item {
 
     /// Asks for the menu of the note's symbols.
     signal menuRequested
+    /// A handle was clicked and not dragged: the click is for what lies under
+    /// it, at `at` in staff spaces.
+    signal clickedThrough(at: point, modifiers: int)
 
     /// Lets go of a handle without changing anything.
     function cancel() {
@@ -76,6 +79,8 @@ Item {
             property point at: Qt.point(info.x, info.y)
             property point grab
             property var told: ({})
+            // Whether it has left the place it was pressed at.
+            property bool moved: false
 
             function follow(x: real, y: real) {
                 const px = (handle.x + x) / root.unit - grab.x;
@@ -98,17 +103,30 @@ Item {
                 grab = Qt.point((mouse.x - width / 2) / root.unit, (mouse.y - height / 2) / root.unit);
                 at = Qt.point(info.x, info.y);
                 told = ({});
+                moved = false;
                 root.held = handle;
             }
             onPositionChanged: mouse => {
-                if (dragged)
+                if (!dragged)
+                    return;
+                // A hand that shakes as it clicks drags nothing.
+                moved = moved || Math.hypot(mouse.x - width / 2 - grab.x * root.unit,
+                                            mouse.y - height / 2 - grab.y * root.unit) >= 4;
+                if (moved)
                     follow(mouse.x, mouse.y);
             }
-            onReleased: {
-                const moved = dragged && told.label !== undefined;
+            onReleased: mouse => {
+                const clicked = dragged && !moved;
+                const dropped = dragged && moved && told.label !== undefined;
+                const under = Qt.point((x + mouse.x) / root.unit, (y + mouse.y) / root.unit);
                 root.held = null;
-                if (moved)
+                if (dropped)
                     root.note.drag(index, at, true);
+                else if (clicked) {
+                    // The note under it lets go of this one, and of its handles.
+                    const modifiers = mouse.modifiers;
+                    Qt.callLater(() => root.clickedThrough(under, modifiers));
+                }
             }
             onCanceled: root.held = null
 
@@ -196,7 +214,7 @@ Item {
             Technique { effect: 6; iconPath: Icons.deadNote }
             IconButton {
                 objectName: "noteTechniqueMore"
-                enabled: root.editor.caretEffects !== 0
+                enabled: root.note.marked
                 iconPath: Icons.more
                 tip: qsTr("Its symbols: form, drawing and colour")
                 onClicked: root.menuRequested()

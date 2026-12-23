@@ -3,10 +3,10 @@
 // drawn (ADR-0476).
 #pragma once
 
-#include <ghostnote/core/entry.hpp>
 #include <ghostnote/notation/symbol_note.hpp>
 
 #include "score_document.hpp"
+#include "symbol_catalogue.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -14,17 +14,17 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
-#include <functional>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
 
 /// The symbols of the note at a document's caret, one of them looked at: what
-/// it is called, the forms the note may have it in and how to take it off.
-/// Each change is an edit of the song, entered through the document, and can
-/// be undone. How every symbol of its kind is drawn is not here but in
-/// SymbolPreferences.
+/// it is called, what the catalogue of symbols has for it (ADR-0477) and how
+/// to take it off. Each change goes on every note chosen, as from the panel
+/// beside the score, and can be undone. How every symbol of its kind is drawn
+/// is not here but in SymbolPreferences.
 class NoteSymbols : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -42,9 +42,10 @@ class NoteSymbols : public QObject {
     /// How many beats in a row have it, for a symbol written once for a
     /// passage (palm mute, let ring); 0 for one of a note.
     Q_PROPERTY(int passage READ passage NOTIFY changed)
-    /// The forms it may have: groups with a `name` (empty when it needs none)
-    /// and `choices`, each a `name` and whether it is `on`; `many` when more
-    /// than one of the group may be on. Empty for a symbol of one form.
+    /// What it may be: groups with a `name` (empty when it needs none) and
+    /// `choices`, each a `name`, whether it is `on` (every note chosen has it)
+    /// and the `refusal` that says why none of them can; `many` when more than
+    /// one of the group may be on. Empty for a symbol of one form.
     Q_PROPERTY(QVariantList forms READ forms NOTIFY changed)
 
 public:
@@ -61,10 +62,10 @@ public:
     [[nodiscard]] int passage() const;
     [[nodiscard]] QVariantList forms() const;
 
-    /// Gives the note choice `choice` of group `group` of `forms`; in a group
-    /// of `many`, one that is on goes off.
+    /// Gives the notes choice `choice` of group `group` of `forms`; in a group
+    /// of `many`, one they all have goes off.
     Q_INVOKABLE void choose(int group, int choice);
-    /// Takes the symbol off the note, or off its whole passage.
+    /// Takes the symbol off the notes, or off their whole passages.
     Q_INVOKABLE void remove();
 
 signals:
@@ -72,11 +73,13 @@ signals:
     void changed();
 
 private:
-    using Make = std::function<core::Entry(const core::Song&, const core::Caret&)>;
     struct Choice {
+        Symbol symbol = Symbol::Tie;
+        std::string_view form{}; ///< empty for an amount alone
+        int amount = 0;          ///< in cents, 0 for a form
         QString name;
         bool on = false;
-        Make make;
+        QString refusal{};
     };
     struct Group {
         QString name;
@@ -88,11 +91,14 @@ private:
     [[nodiscard]] const core::Song* song() const;
     [[nodiscard]] const core::Caret& caret() const { return document_->session().caret(); }
     [[nodiscard]] std::optional<notation::SymbolKind> kind() const;
-    [[nodiscard]] std::vector<Group> groups() const;
-    void enter(const Make& make);
+    /// offered(), kept until something changes.
+    [[nodiscard]] const std::vector<Group>& groups() const;
+    [[nodiscard]] std::vector<Group> offered() const;
+    void refresh();
 
     QPointer<ScoreDocument> document_;
     QString asked_;
+    mutable std::optional<std::vector<Group>> groups_;
 };
 
 } // namespace ghostnote::app

@@ -48,6 +48,7 @@ add_library(ghostnote_core STATIC
   src/builtin_cabinets.cpp
   src/builtin_rigs.cpp
   ${GHOSTNOTE_CABINET_DATA}
+  src/beat_parts.cpp
   src/clipboard.cpp
   src/colour.cpp
   src/commands.cpp
@@ -56,6 +57,7 @@ add_library(ghostnote_core STATIC
   src/saturation_curve.cpp
   src/document.cpp
   src/duration.cpp
+  src/edit_places.cpp
   src/edit_session.cpp
   src/effect_address.cpp
   src/effect_defaults.cpp
@@ -73,6 +75,7 @@ add_library(ghostnote_core STATIC
   src/instrument.cpp
   src/percussion.cpp
   src/percussion_edit.cpp
+  src/lost_ties.cpp
   src/lyrics.cpp
   src/measure.cpp
   src/measure_batch.cpp
@@ -95,6 +98,7 @@ add_library(ghostnote_core STATIC
   src/section_passage.cpp
   src/signature.cpp
   src/song.cpp
+  src/song_changes.cpp
   src/song_extend.cpp
   src/song_template.cpp
   src/song_templates.cpp

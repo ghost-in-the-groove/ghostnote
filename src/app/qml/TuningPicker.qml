@@ -110,14 +110,14 @@ PopupComboBox {
             topPadding: 5
             spacing: 0
 
-            Label {
+            PlainLabel {
                 width: parent.width
                 text: choice.modelData.name
                 font.pixelSize: Theme.fontBody
                 color: Theme.ink
                 elide: Text.ElideRight
             }
-            Label {
+            PlainLabel {
                 width: parent.width
                 text: choice.modelData.notes
                 font.pixelSize: Theme.fontCaption

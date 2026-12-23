@@ -288,7 +288,7 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
         .maxPhysicalFret = options.maxFret,
         .filters = std::move(filters),
         .reservedStrings = reservedStrings,
-        .spelling = options.flats ? core::SpellingPreference::Flats : spelling,
+        .spelling = spelling,
         .bounds =
             core::ChordSearchBounds{
                 .maxVisitedNodes = options.maxNodes,

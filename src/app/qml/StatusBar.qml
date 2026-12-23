@@ -17,6 +17,8 @@ Rectangle {
     required property ScoreView view
     /// The transport, whose device times the song's rigs.
     property AudioController audio: null
+    /// The song whose audio export runs, shown or not; null when none does.
+    property ScoreDocument exporter: null
 
     /// A click on the changes made on import asks to read them.
     signal importWarningsRequested
@@ -113,8 +115,11 @@ Rectangle {
         color: Theme.line
     }
 
-    // At the centre of the seam above the status bar: the lower panel, opened
-    // and closed (up when closed, down when open).
+    // Hanging from the seam above the status bar, inside the bar so that it
+    // covers nothing of what stands above: the lower panel, opened and closed
+    // (up when closed, down when open). At the centre, or as near to it as the
+    // room kept for it in the bar's row leaves it: it covers nothing there
+    // either.
     AbstractButton {
         id: lowerPanelChevron
 
@@ -127,8 +132,12 @@ Rectangle {
                                         : qsTr("Show the lower panel")
 
         objectName: "lowerPanelChevron"
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: -Math.round(height / 2)
+        x: {
+            const first = statusRow.x + chevronRoom.x;
+            const last = first + chevronRoom.width - width;
+            return Math.round(Math.max(first, Math.min((root.width - width) / 2, last)));
+        }
+        y: 0
         implicitWidth: Theme.scaled(40)
         implicitHeight: Theme.scaled(16)
         hoverEnabled: true
@@ -177,7 +186,10 @@ Rectangle {
         }
     }
 
+    // Only where typing goes gives way when the bar is narrow.
     RowLayout {
+        id: statusRow
+
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 8
@@ -194,17 +206,13 @@ Rectangle {
             }
             color: Theme.ink
             elide: Text.ElideRight
+            // A layout narrows only what fills it; this one never past its text.
+            Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: Math.max(Theme.scaled(120),
-                                          Math.min(root.width * 0.5,
-                                                   root.width / 2 - lowerPanelChevron.width / 2 - 20))
-            ToolTip.visible: caretHover.hovered && truncated
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: text
-
-            HoverHandler {
-                id: caretHover
-            }
+            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth),
+                                          Math.max(Theme.scaled(120),
+                                                   Math.min(root.width * 0.5,
+                                                            root.width / 2 - lowerPanelChevron.width / 2 - 20)))
         }
         // Typing inserts beats instead of changing them.
         Label {
@@ -214,9 +222,13 @@ Rectangle {
             font.pixelSize: Theme.fontSmall
             font.weight: Font.DemiBold
             color: Theme.accentInk
+            Layout.minimumWidth: implicitWidth
         }
         Item {
+            id: chevronRoom
+
             Layout.fillWidth: true
+            Layout.minimumWidth: lowerPanelChevron.width
         }
 
         // Keep the detail menu out of the window until the score has a notice.
@@ -227,6 +239,7 @@ Rectangle {
 
             active: imports > 0 || root.document.measureIssueCount > 0 || root.document.layoutIssueCount > 0
             visible: active
+            Layout.minimumWidth: implicitWidth
 
             sourceComponent: StatusNotices {
                 document: root.document
@@ -248,11 +261,12 @@ Rectangle {
         }
         Note {
             objectName: "rigLoadNote"
-            visible: rigLoad.present && !root.document.audioExporting
+            visible: rigLoad.present && !root.exporter
             text: rigLoad.text
             color: rigLoad.warning ? Theme.dangerInk : Theme.inkSoft
             Accessible.role: Accessible.StaticText
             Accessible.name: rigLoad.text
+            Layout.minimumWidth: implicitWidth
             ToolTip.visible: loadHover.hovered && visible
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: rigLoad.tip
@@ -262,15 +276,16 @@ Rectangle {
             }
         }
         Dot {
-            visible: rigLoad.present && !root.document.audioExporting
+            visible: rigLoad.present && !root.exporter
         }
 
         // Give the export the space normally used by page and song totals.
         Note {
             id: pageNumber
 
-            visible: !root.document.showsStrips && !root.document.audioExporting
+            visible: !root.document.showsStrips && !root.exporter
             text: qsTr("Page %1 of %2").arg(root.view.currentPage).arg(root.document.pageCount)
+            Layout.minimumWidth: implicitWidth
         }
         Dot {
             visible: pageNumber.visible && measureTotal.visible
@@ -278,15 +293,17 @@ Rectangle {
         Note {
             id: measureTotal
 
-            visible: !root.document.audioExporting && (root.width >= 940 || !pageNumber.visible)
+            visible: !root.exporter && (root.width >= 940 || !pageNumber.visible)
             text: qsTr("%n measure(s)", "", root.document.measureCount)
+            Layout.minimumWidth: implicitWidth
         }
 
         // An audio export rendering on the worker (ADR-0250): how far it got,
         // and a button that stops it. Made only while there is one.
         Loader {
-            active: root.document.audioExporting
+            active: root.exporter !== null
             visible: active
+            Layout.minimumWidth: implicitWidth
 
             sourceComponent: Row {
                 spacing: 6
@@ -295,32 +312,25 @@ Rectangle {
                     objectName: "audioExportLabel"
                     width: Math.min(implicitWidth, root.width * 0.22)
                     elide: Text.ElideMiddle
-                    ToolTip.visible: exportHover.hovered && truncated
-                    ToolTip.delay: Theme.tipDelay
-                    ToolTip.text: text
-
-                    HoverHandler {
-                        id: exportHover
-                    }
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Exporting %1 · %2 %").arg(root.document.audioExportName)
-                                                       .arg(Math.floor(root.document.audioExportProgress * 100))
+                    text: qsTr("Exporting %1 · %2 %").arg(root.exporter?.audioExportName ?? "")
+                                                       .arg(Math.floor((root.exporter?.audioExportProgress ?? 0) * 100))
                 }
                 ProgressBar {
                     objectName: "audioExportProgress"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.width >= 940
                     width: 72
-                    value: root.document.audioExportProgress
+                    value: root.exporter?.audioExportProgress ?? 0
                     Accessible.name: qsTr("Audio export")
                 }
                 SmallTool {
                     objectName: "stopAudioExportButton"
-                    enabled: root.document.audioExportCanStop
+                    enabled: root.exporter?.audioExportCanStop ?? false
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.close
                     tip: qsTr("Stop exporting")
-                    onClicked: root.document.stopAudioExport()
+                    onClicked: root.exporter?.stopAudioExport()
                 }
             }
         }
@@ -328,6 +338,8 @@ Rectangle {
         // Score orientation: reading direction, page vs continuous view, paper summary.
         ScoreOrientationMenu {
             id: scoreOrientationMenu
+
+            Layout.minimumWidth: implicitWidth
 
             onReadingDirectionChosen: direction => {
                 root.view.readHorizontally(direction === "horizontal");
@@ -342,6 +354,9 @@ Rectangle {
 
         // Zoom: out, the level (a click fits the width), in.
         Group {
+            objectName: "statusZoom"
+            Layout.minimumWidth: implicitWidth
+
             SmallTool {
                 enabled: root.view.zoom > root.view.minZoom
                 iconPath: Icons.zoomOut

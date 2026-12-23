@@ -497,10 +497,10 @@ public:
         }
         const InstrumentKind readBack = kindReadBack();
         if (readBack != track_.instrument().kind && song_.measureCount() > 0) {
-            warnings_.add(track_.name(),
-                          std::format("{} instrument read back as {}",
-                                      nameOf(track_.instrument().kind), nameOf(readBack)),
-                          0);
+            warnings_.addWith(
+                track_.name(), "{} instrument read back as {}",
+                {std::string(nameOf(track_.instrument().kind)), std::string(nameOf(readBack))},
+                detail::Warnings::Location::atMeasure(0));
         }
     }
 
@@ -509,6 +509,9 @@ public:
         xml.attribute("id", id_);
         xml.endOpen();
         xml.text("part-name", track_.name());
+        if (!track_.shortName().empty()) {
+            xml.text("part-abbreviation", track_.shortName());
+        }
         const auto instrument = [&](int number, std::string_view name) {
             xml.start("score-instrument");
             xml.attribute("id", std::format("{}-I{}", id_, number));
@@ -516,12 +519,15 @@ public:
             xml.text("instrument-name", name);
             xml.close("score-instrument");
         };
-        const auto midi = [&](int number, int channel, int program, std::optional<int> key) {
+        const auto midi = [&](int number, int channel, std::optional<int> program,
+                              std::optional<int> key) {
             xml.start("midi-instrument");
             xml.attribute("id", std::format("{}-I{}", id_, number));
             xml.endOpen();
             xml.number("midi-channel", channel);
-            xml.number("midi-program", program + 1);
+            if (program) {
+                xml.number("midi-program", *program + 1);
+            }
             if (key) {
                 xml.number("midi-unpitched", *key + 1);
             }
@@ -536,7 +542,6 @@ public:
             }
             xml.close("midi-instrument");
         };
-        const int program = core::clampMidi(track_.instrument().midiProgram);
         if (percussion_ && !drumKeys_.empty()) {
             for (const int key : drumKeys_) {
                 instrument(key + 1, drumName(key));
@@ -546,7 +551,7 @@ public:
             }
         } else {
             instrument(1, track_.instrument().name);
-            midi(1, percussion_ ? 10 : channel_, percussion_ ? 0 : program, std::nullopt);
+            midi(1, percussion_ ? 10 : channel_, partProgram(), std::nullopt);
         }
         xml.close("score-part");
     }
@@ -565,7 +570,7 @@ public:
 
 private:
     // Notes of the TAB copy repeat the standard staff: report them once.
-    void warn(std::string_view what, std::size_t measure) {
+    void warn(LossPhrase what, std::size_t measure) {
         if (!tabPass_) {
             warnings_.add(track_.name(), what, measure);
         }
@@ -581,7 +586,7 @@ private:
         }
         int offset = instrument.writtenOffset;
         const Clef clef = track_.staff(0).clef();
-        if (clef == Clef::Treble8vb || clef == Clef::Bass8vb) {
+        if (core::hasOctave(clef)) {
             offset -= core::kSemitonesPerOctave; // the octave clef holds that octave (ADR-0008)
         }
         constexpr int kMaxSemitones = 59; // what <octave-change> -4..4 can carry
@@ -648,13 +653,19 @@ private:
             percussionClef = percussionClef || track_.staff(s).clef() == Clef::Percussion;
             fretted = fretted || track_.staff(s).isFretted();
         }
-        if ((percussion_ && !drumKeys_.empty()) || percussionClef) {
-            return InstrumentKind::Percussion;
+        return detail::kindOfPart((percussion_ && !drumKeys_.empty()) || percussionClef,
+                                  fretted && !percussion_, track_.staffCount(), partProgram());
+    }
+
+    /// The MIDI program the part is written with. An instrument that is no
+    /// keyboard and has the first piano's, as one read from a part without a
+    /// program, is written without it: with it, it would come back as a piano.
+    [[nodiscard]] std::optional<int> partProgram() const {
+        const int program = percussion_ ? 0 : core::clampMidi(track_.instrument().midiProgram);
+        if (program == 0 && track_.instrument().kind == InstrumentKind::Pitched) {
+            return std::nullopt;
         }
-        if (fretted && !percussion_) {
-            return InstrumentKind::Fretted;
-        }
-        return track_.staffCount() >= 2 ? InstrumentKind::Keyboard : InstrumentKind::Pitched;
+        return program;
     }
 
     /// The written key that the importer turns back into `concert`.
@@ -991,7 +1002,10 @@ private:
         if (s >= staffCount_) {
             sign("TAB", 5, 0);
         } else {
-            switch (track_.staff(static_cast<std::size_t>(s)).clefAt(m)) {
+            const Staff& staff = track_.staff(static_cast<std::size_t>(s));
+            // The octave its own clef stands for, in every clef (ADR-0087).
+            const int octave = core::hasOctave(staff.clef()) ? -1 : 0;
+            switch (staff.clefAt(m)) {
             case Clef::Treble:
                 sign("G", 2, 0);
                 break;
@@ -1005,10 +1019,10 @@ private:
                 sign("F", 4, -1);
                 break;
             case Clef::Alto:
-                sign("C", 3, 0);
+                sign("C", 3, octave);
                 break;
             case Clef::Tenor:
-                sign("C", 4, 0);
+                sign("C", 4, octave);
                 break;
             case Clef::Percussion:
                 sign("percussion", 0, 0);
@@ -1974,6 +1988,10 @@ private:
         if (fx.velocity.isCustom() || attackTicks.has_value() || releaseTicks.has_value()) {
             xml.start("note");
             if (fx.velocity.isCustom()) {
+                if (fx.velocity.mode == core::VelocityMode::Offset) {
+                    warn("velocities relative to the dynamics written as fixed ones",
+                         place.measure);
+                }
                 xml.attribute("dynamics", static_cast<std::int64_t>(
                                               std::lround(effectiveVelocity(fx) * 100.0 / 90.0)));
             }
@@ -2045,8 +2063,18 @@ private:
         const bool tapped = firstNote && (beatFx.bassTechnique == BassTechnique::Tap ||
                                           beatFx.bassTechnique == BassTechnique::LeftTap);
         const bool golpe = firstNote && beatFx.golpe;
-        const bool wah = firstNote && beatFx.wah != Wah::None;
-        const bool technical = tapped || golpe || wah ||
+        constexpr int kHiHat = 42; // the piece of a kit its strokes are of
+        bool wah = firstNote && beatFx.wah != Wah::None;
+        if (wah && percussion_ && core::drumSound(core::drumId(note)).piece == kHiHat) {
+            // On a hi-hat "o" and "+" say how it is struck: read back, the
+            // mark would be another stroke.
+            warn("wah marks on hi-hats dropped", place.measure);
+            wah = false;
+        }
+        // A half-open hat sounds the open one's key: its mark tells them apart.
+        constexpr int kHalfOpenHat = 92;
+        const bool halfOpen = percussion_ && core::drumId(note) == kHalfOpenHat;
+        const bool technical = tapped || golpe || wah || halfOpen ||
                                (firstNote && beatFx.pickStroke != PickStroke::None) ||
                                fx.sticking != core::Sticking::None || fx.legatoFromPrevious ||
                                legatoStart.has_value() || (note.position && !percussion_) ||
@@ -2116,6 +2144,9 @@ private:
                 if (wah) {
                     // "o" and "+" as brass mutes are written (ADR-0429).
                     xml.empty(beatFx.wah == Wah::Open ? "open" : "stopped");
+                }
+                if (halfOpen) {
+                    xml.empty("half-muted");
                 }
                 if (fx.legatoFromPrevious) {
                     const bool pull =
@@ -2549,7 +2580,7 @@ struct Document {
     std::string text;
     std::size_t head = 0;
     std::vector<std::string> parts;
-    std::vector<std::string> warnings;
+    std::vector<Loss> warnings;
 
     /// The document in reading order, without joining it.
     [[nodiscard]] std::vector<std::string_view> pieces() const {
@@ -2587,6 +2618,7 @@ Document writeDocument(const Song& original, const MusicXmlExportOptions& option
     detail::reportLayoutDropped(original, scoreWarnings);
     detail::reportEffectsDropped(original, scoreWarnings);
     detail::reportLoopsDropped(original, scoreWarnings);
+    detail::reportOwnDataDropped(original, scoreWarnings);
     const std::optional<Song> written = writtenOut(original, scoreWarnings);
     const Song& song = written ? *written : original;
     const SongScan songScan = scan(song);
@@ -2663,7 +2695,7 @@ Document writeDocument(const Song& original, const MusicXmlExportOptions& option
     for (const PartWriter& part : parts) {
         scoreWarnings.append(part.warnings());
     }
-    document.warnings = scoreWarnings.lines();
+    document.warnings = scoreWarnings.losses();
     return document;
 }
 
@@ -2686,8 +2718,8 @@ ExportResult exportMusicXml(const Song& song, const MusicXmlExportOptions& optio
     return result;
 }
 
-std::vector<std::string> exportMusicXmlFile(const Song& song, const std::filesystem::path& path,
-                                            const MusicXmlExportOptions& options) {
+std::vector<Loss> exportMusicXmlFile(const Song& song, const std::filesystem::path& path,
+                                     const MusicXmlExportOptions& options) {
     MusicXmlExportOptions chosen = options;
     chosen.compressed = lowercase(files::utf8(path.extension())) == ".mxl";
     if (chosen.compressed) {

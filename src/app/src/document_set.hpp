@@ -5,6 +5,7 @@
 #include <ghostnote/core/clipboard.hpp>
 
 #include "score_document.hpp"
+#include "song_template_chooser.hpp"
 #include <QAbstractListModel>
 #include <QByteArray>
 #include <QHash>
@@ -43,6 +44,10 @@ class DocumentSet : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     /// Whether a song has changes no file holds, or a save being written.
     Q_PROPERTY(bool unsaved READ unsaved NOTIFY unsavedChanged)
+    /// The song whose audio export is rendered or waits to be, shown or not;
+    /// null when none is (ADR-0250).
+    Q_PROPERTY(
+        ghostnote::app::ScoreDocument* audioExporter READ audioExporter NOTIFY audioExporterChanged)
     /// Where the songs are copied while they have unsaved changes (ADR-0106).
     Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY
                    recoveryFolderChanged)
@@ -67,6 +72,7 @@ public:
     void setCurrentIndex(int index);
     [[nodiscard]] int count() const { return static_cast<int>(entries_.size()); }
     [[nodiscard]] bool unsaved() const;
+    [[nodiscard]] ScoreDocument* audioExporter() const;
 
     /// Song `index`, in the order of the tabs; null out of range.
     Q_INVOKABLE [[nodiscard]] ghostnote::app::ScoreDocument* at(int index) const;
@@ -87,6 +93,14 @@ public:
     /// (ScoreDocument::newSong()) and shows it: in the song shown when that
     /// one is empty, else in one of its own after the others.
     Q_INVOKABLE void newSong(const QString& presetId);
+    /// Starts a new song from the template `templateId` of `chooser`, built in
+    /// or personal (ADR-0439), and shows it, as newSong() does. A template that
+    /// is not there opens nothing and says so through failed().
+    Q_INVOKABLE void newSongFromTemplate(ghostnote::app::SongTemplateChooser* chooser,
+                                         const QString& templateId);
+    /// Gives `chooser` a copy of the song shown, which it can save as a
+    /// template; none while no song is open.
+    Q_INVOKABLE void offerAsTemplate(ghostnote::app::SongTemplateChooser* chooser) const;
     /// Opens the text the system clipboard holds as text tablature
     /// (openTablature()); an empty clipboard opens nothing and says so
     /// through failed().
@@ -143,6 +157,7 @@ signals:
     void currentChanged();
     void countChanged();
     void unsavedChanged();
+    void audioExporterChanged();
     void recoveryFolderChanged();
     void recoveryFinished(const QString& file, bool recovered);
     /// Requests the UI to ask the user whether to save, discard, or cancel
@@ -193,6 +208,9 @@ private:
     QString recoveryFolder_;
     std::shared_ptr<RecoveryStore> recoveryListing_;
     std::shared_ptr<core::Clipboard> clipboard_ = std::make_shared<core::Clipboard>();
+    /// The song that exported as audio last, told to every song.
+    std::shared_ptr<QPointer<ScoreDocument>> audioExporter_ =
+        std::make_shared<QPointer<ScoreDocument>>();
     QPointer<ScoreDocument> prompting_;
     bool promptingQuit_ = false;
     QPointer<ScoreDocument> awaitingPath_;

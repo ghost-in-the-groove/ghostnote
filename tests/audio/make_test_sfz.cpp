@@ -4,7 +4,8 @@
 // two plucked-string samples made here, so no sample sits in the repository,
 // test-flac.sfz, whose one sample libFLAC encodes (through libsndfile), and
 // test-legato.sfz, with a keyswitch for hammer-ons and pull-offs (ADR-0070),
-// and test-takes.sfz, whose two takes play at random (lorand, hirand).
+// test-takes.sfz, whose two takes play at random (lorand, hirand), and
+// test-partial.sfz, which names a sample that is not there.
 #include <ghostnote/audio/wav_writer.hpp>
 
 #include <sndfile.h>
@@ -134,6 +135,11 @@ lfo01_pitch_oncc1=50 // vibrato on the wheel, idle while it stands at 0
 <group> pitch_keycenter=57
 <region> sample=samples/pluck-a3.wav lorand=0 hirand=0.5
 <region> sample=samples/pluck-a3.flac lorand=0.5 hirand=1
+)");
+    ok =
+        ok && writeText(folder / "test-partial.sfz", R"(// A guitar with a sample that is not there.
+<region> sample=samples/pluck-a3.wav lokey=0 hikey=60 pitch_keycenter=57
+<region> sample=samples/lost.wav lokey=61 hikey=127 pitch_keycenter=69
 )");
     return ok ? 0 : 1;
 }

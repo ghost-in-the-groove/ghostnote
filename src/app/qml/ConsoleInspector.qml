@@ -27,7 +27,9 @@ Rectangle {
             path: root.desk.channelIcon(root.desk.channel)
             checked: true
             tint: root.tint
-            hint: solid ? qsTr("Choose channel · Right-click to change icon") : qsTr("Choose channel")
+            // The name first: a long one is cut on the button.
+            hint: text + "\n" + (solid ? qsTr("Choose channel · Right-click to change icon")
+                                       : qsTr("Choose channel"))
             Keys.onMenuPressed: root.desk.editIcon(root.desk.channel, channelButton)
             TapHandler {
                 enabled: channelButton.solid

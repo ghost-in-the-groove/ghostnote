@@ -19,6 +19,7 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlComponent>
@@ -41,6 +42,14 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+// What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow* window, QEvent::Type type, int key,
+                                    Qt::KeyboardModifiers modifiers, const QString& text,
+                                    bool autorepeat, ushort count);
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k,
+                                               Qt::KeyboardModifiers mods, const QString& text,
+                                               bool autorep, ushort count);
 
 namespace {
 
@@ -545,7 +554,18 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
         CHECK(editSpy.count == 0);
         CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
 
-        sendKey(rig.window, Qt::Key_Escape);
+        // As a key typed, the window's shortcuts first: what gives a drag up
+        // is one of them.
+        rig.window.requestActivate();
+        REQUIRE(settle([&] { return QGuiApplication::focusWindow() == &rig.window; }));
+        if (!qt_sendShortcutOverrideEvent(&rig.window, 0, Qt::Key_Escape, Qt::NoModifier, {}, false,
+                                          1)) {
+            qt_handleKeyEvent(&rig.window, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, {},
+                              false, 1);
+        }
+        qt_handleKeyEvent(&rig.window, QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier, {},
+                          false, 1);
+        QCoreApplication::processEvents();
         QMouseEvent release(QEvent::MouseButtonRelease, dragEnd, dragEnd, QPointF(), Qt::LeftButton,
                             Qt::NoButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&rig.window, &release);
@@ -872,8 +892,21 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
         sendKey(rig.window, Qt::Key_Return);
         REQUIRE(settle([&] { return !rig.score.busy(); }));
     };
+    // With nothing clipped, the pointer over the volume's number is the
+    // number's, not the peak reset's that lies over it.
+    auto* number = findItem(volume, QStringLiteral("trackVolumeReadout"));
+    REQUIRE(number);
+    const QPointF over = number->mapToScene(number->boundingRect().center());
+    QMouseEvent hover(QEvent::MouseMove, over, over, QPointF(), Qt::NoButton, Qt::NoButton,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(&rig.window, &hover);
+    CHECK(settle([number] { return number->property("hovered").toBool(); }));
     typeValue(QStringLiteral("trackVolumeReadout"), QStringLiteral("editVolumeValue"),
               QStringLiteral("72"));
+    // The Enter that confirmed it opens no second entry on the fader.
+    auto* entry = volume->findChild<QObject*>(volume->property("popupObjectName").toString());
+    REQUIRE(entry);
+    CHECK_FALSE(entry->property("visible").toBool());
     typeValue(QStringLiteral("trackPanValue"), QStringLiteral("editPanValue"),
               QStringLiteral("-25"));
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.72));
@@ -885,7 +918,7 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
     SignalCounter edits(&rig.score, &ScoreDocument::songChanged);
     SignalCounter audio(&rig.score, &ScoreDocument::mixPreviewed);
     for (auto* control : {volume, pan}) {
-        REQUIRE(QMetaObject::invokeMethod(control, "openMenu"));
+        REQUIRE(QMetaObject::invokeMethod(control, "openMenu", Q_ARG(QVariant, false)));
         auto* sheet = control->findChild<QObject*>(
             control == volume ? QStringLiteral("volumeSettings") : QStringLiteral("panSettings"));
         REQUIRE(sheet);

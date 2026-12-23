@@ -51,22 +51,49 @@ Popup {
             editor.choosePreset(rows[index].row);
         close();
     }
+    // A preset's file cannot be had back once deleted or written over: both
+    // are asked first.
     function remove(index: int) {
         if (index < 0 || index >= rows.length)
             return;
-        const removed = chainMode ? chainEditor.removeChainPreset(rows[index].row)
-                                  : editor.removePreset(rows[index].row);
+        confirm(false, rows[index].title, rows[index].row);
+    }
+    function removeNow(row: int) {
+        const removed = chainMode ? chainEditor.removeChainPreset(row) : editor.removePreset(row);
         if (removed)
             refresh();
+        search.forceActiveFocus();
     }
     function saveAs() {
+        const name = nameField.text.trim();
+        if (chainMode ? chainEditor.hasChainPreset(name) : editor.hasPreset(name))
+            confirm(true, name, -1);
+        else
+            saveNow();
+    }
+    function confirm(replacing: bool, name: string, row: int) {
+        askLoader.active = true;
+        const dialog = askLoader.item;
+        dialog.replacing = replacing;
+        dialog.presetName = name;
+        dialog.row = row;
+        dialog.open();
+    }
+    function saveNow() {
         failure = "";
         const saved = chainMode ? chainEditor.saveChainPresetAs(nameField.text, tagsField.text)
                                 : editor.savePresetAs(nameField.text, tagsField.text);
         if (saved) {
-            saving = false;
+            stopSaving();
             refresh();
+        } else {
+            nameField.forceActiveFocus();
         }
+    }
+    // The fields go: the keyboard goes back to the search, over the list.
+    function stopSaving() {
+        saving = false;
+        search.forceActiveFocus();
     }
 
     objectName: "effectPresetPopup"
@@ -125,6 +152,52 @@ Popup {
                 list.currentIndex = 0;
             }
             Keys.onReturnPressed: root.choose(list.currentIndex >= 0 ? list.currentIndex : 0)
+        }
+
+        Loader {
+            id: askLoader
+
+            active: false
+            sourceComponent: AppDialog {
+                id: ask
+
+                property bool replacing: false
+                property string presetName
+                property int row: -1
+
+                objectName: "presetAskDialog"
+                parent: Overlay.overlay
+                anchors.centerIn: parent
+                // A fixed width: the buttons and the words would size each other.
+                width: Theme.scaled(308) + leftPadding + rightPadding
+                title: replacing ? qsTr("Replace preset") : qsTr("Delete preset")
+                standardButtons: Dialog.Ok | Dialog.Cancel
+                onAccepted: replacing ? root.saveNow() : root.removeNow(row)
+                onAboutToShow: {
+                    const ok = standardButton(Dialog.Ok);
+                    if (ok)
+                        ok.text = replacing ? qsTr("Replace") : qsTr("Delete");
+                }
+
+                contentItem: Column {
+                    spacing: 10
+                    PreviewCard {
+                        width: ask.availableWidth
+                        title: ask.presetName
+                        icon: ask.replacing ? Icons.save : Icons.trash
+                        tint: Theme.dangerInk
+                    }
+                    PlainLabel {
+                        width: ask.availableWidth
+                        wrapMode: Text.Wrap
+                        text: ask.replacing
+                              ? qsTr("You already have a preset of that name. Its file is written over. This cannot be undone.")
+                              : qsTr("Its file is deleted from your presets folder. This cannot be undone.")
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.ink
+                    }
+                }
+            }
         }
 
         PreviewCard {
@@ -271,8 +344,9 @@ Popup {
             color: Theme.dangerInk
         }
 
-        Row {
+        Flow {
             visible: !root.saving
+            width: parent.width
             spacing: 6
 
             TextButton {
@@ -300,10 +374,12 @@ Popup {
             }
         }
 
-        // The player's own default for the kind (a rig's blocks): a block of it
-        // is made from these values.
-        Row {
+        // The player's own default for the kind (a chain's effects and a rig's
+        // blocks): one of it is made from these values, and Reset goes back to them.
+        // Each on a line of its own where the two do not fit one.
+        Flow {
             visible: !root.saving && !root.chainMode && (root.editor?.defaultsOffered ?? false)
+            width: parent.width
             spacing: 6
 
             TextButton {
@@ -311,7 +387,7 @@ Popup {
                 text: qsTr("Make it my default")
                 ToolTip.visible: hovered
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: qsTr("New blocks of this kind start from these values")
+                ToolTip.text: qsTr("New ones of this kind start from these values, and Reset goes back to them")
                 onClicked: {
                     if (root.editor.saveDefault())
                         root.refresh();
@@ -323,7 +399,7 @@ Popup {
                 text: qsTr("Forget my default")
                 ToolTip.visible: hovered
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: qsTr("New blocks of this kind start from the usual values again")
+                ToolTip.text: qsTr("New ones of this kind start from the usual values again, and so does Reset")
                 onClicked: {
                     if (root.editor.clearDefault())
                         root.refresh();
@@ -359,10 +435,7 @@ Popup {
 
                 TextButton {
                     text: qsTr("Cancel")
-                    onClicked: {
-                        root.saving = false;
-                        search.forceActiveFocus();
-                    }
+                    onClicked: root.stopSaving()
                 }
                 TextButton {
                     objectName: "presetSaveConfirm"

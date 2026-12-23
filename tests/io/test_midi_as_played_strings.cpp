@@ -220,21 +220,22 @@ std::vector<Voice> voicesOf(const Sequence& sequence, std::size_t track) {
     for (const ghostnote::audio::NoteEvent& event : sequence.trackEvents(track)) {
         switch (event.kind) {
         case EventKind::NoteOn:
-            if (const auto found = open.find(event.key); found != open.end()) {
+            if (const auto found = open.find(event.note.key); found != open.end()) {
                 voices[found->second].off = event.time;
             }
-            open[event.key] = voices.size();
-            voices.push_back({.key = event.key, .on = event.time, .off = event.time, .moves = {}});
+            open[event.note.key] = voices.size();
+            voices.push_back(
+                {.key = event.note.key, .on = event.time, .off = event.time, .moves = {}});
             break;
         case EventKind::NoteOff:
-            if (const auto found = open.find(event.key); found != open.end()) {
+            if (const auto found = open.find(event.note.key); found != open.end()) {
                 voices[found->second].off = event.time;
                 open.erase(found);
             }
             break;
         case EventKind::Pitch:
         case EventKind::Legato:
-            if (const auto found = open.find(event.key); found != open.end()) {
+            if (const auto found = open.find(event.note.key); found != open.end()) {
                 voices[found->second].moves.push_back(
                     {event.time,
                      event.kind == EventKind::Pitch ? static_cast<double>(event.glide) : 0.0,
@@ -587,9 +588,8 @@ TEST_CASE("Export as it sounds, a channel a string: a bend past the widest range
     const auto result = ghostnote::io::exportMidiAsPlayed(guitar.song, sequence.performance(),
                                                           sequence.performedPitch(),
                                                           {.threads = 1, .stringChannels = true});
-    CHECK(std::ranges::find(result.warnings,
-                            "Electric Guitar: pitch bends beyond 24 semitones cut there") !=
-          result.warnings.end());
+    CHECK(std::ranges::contains(ghostnote::core::toStrings(result.warnings),
+                                "Electric Guitar: pitch bends beyond 24 semitones cut there"));
     CHECK(bendsOf(guitar.song).range == 24);
 }
 
@@ -611,9 +611,9 @@ TEST_CASE("Export as it sounds, a channel a string: a track whose strings do not
         ghostnote::io::exportMidiAsPlayed(song, sequence.performance(), sequence.performedPitch(),
                                           {.threads = 1, .stringChannels = true});
     const std::string crowded = "strings share one channel: MIDI's channels are all taken";
-    CHECK(std::ranges::any_of(result.warnings, [&](const std::string& line) {
-        return line.find(crowded) != std::string::npos;
-    }));
+    CHECK(std::ranges::any_of(
+        ghostnote::core::toStrings(result.warnings),
+        [&](const std::string& line) { return line.find(crowded) != std::string::npos; }));
     // The one that did not fit plays as it sounds on one channel: the notes
     // are there, its bends are not.
     const detail::MidiFile file = parse(result.data);

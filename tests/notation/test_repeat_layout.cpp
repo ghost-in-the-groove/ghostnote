@@ -425,3 +425,43 @@ TEST_CASE("Repeat layout: systems with repeats still fill the page width", "[not
         }
     }
 }
+
+TEST_CASE("notation.repeats: a count goes over the bracket when the numbers fill it",
+          "[notation][repeats]") {
+    Song song = quarters(3);
+    song.track(0).staff(0).measure(1).voices[0].beats = {Beat{
+        .duration = Duration(NoteValue::Whole), .notes = {Note{.pitch = *Pitch::parse("B4")}}}};
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).repeatTimes = 5;
+    song.measureHeader(1).alternateEndings = 0b10101;
+    song.measureHeader(2).alternateEndings = 0b01010;
+    const DisplayList list = layout(song);
+    const auto counts = texts(list, Role::Repeat);
+    const auto labels = texts(list, Role::Volta);
+    const auto tops = verticals(lines(list, Role::Volta), false);
+    REQUIRE(counts.size() == 1);
+    REQUIRE(labels.size() == 2);
+    REQUIRE(tops.size() == 2);
+    CHECK(labels[0].origin.x + ghostnote::notation::textWidth(labels[0]) <= tops[0].to.x);
+    const bool beside = counts[0].origin.x - ghostnote::notation::textWidth(counts[0]) >
+                        labels[0].origin.x + ghostnote::notation::textWidth(labels[0]);
+    const bool above = counts[0].origin.y < tops[0].from.y;
+    CHECK((beside || above));
+    CHECK(list.top < counts[0].origin.y - 0.5 * counts[0].size);
+}
+
+TEST_CASE("Repeat layout: a long ending list stays inside a short bracket", "[notation][repeats]") {
+    Song song = quarters(3);
+    song.track(0).staff(0).measure(1).voices[0].beats = {Beat{
+        .duration = Duration(NoteValue::Whole), .notes = {Note{.pitch = *Pitch::parse("B4")}}}};
+    song.measureHeader(1).alternateEndings = 0b11111;
+    const DisplayList list = layout(song);
+
+    const auto labels = texts(list, Role::Volta);
+    REQUIRE(labels.size() == 1);
+    CHECK(labels[0].text == "1.\xe2\x80\x93"
+                            "5.");
+    const auto tops = verticals(lines(list, Role::Volta), false);
+    REQUIRE(tops.size() == 1);
+    CHECK(labels[0].origin.x + ghostnote::notation::textWidth(labels[0]) <= tops[0].to.x);
+}

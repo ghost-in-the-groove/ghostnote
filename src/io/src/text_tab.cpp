@@ -72,6 +72,34 @@ bool blank(std::string_view line) {
     return trimmed(line).empty();
 }
 
+// `text` with each tab as the spaces up to the next eighth column, as lines
+// typed with tabs line up, and each no-break space, which a page copied from
+// the web has, as a space.
+std::string spaced(std::string_view text) {
+    constexpr std::size_t kTabStop = 8;
+    std::string result;
+    result.reserve(text.size());
+    std::size_t column = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '\t') {
+            // A file of tabs alone would grow eightfold: past the limit, one.
+            const std::size_t width =
+                result.size() < kMaxTextBytes ? kTabStop - column % kTabStop : 1;
+            result.append(width, ' ');
+            column += width;
+        } else if (c == '\xC2' && i + 1 < text.size() && text[i + 1] == '\xA0') {
+            result += ' ';
+            ++column;
+            ++i;
+        } else {
+            result += c;
+            column = c == '\n' || c == '\r' ? 0 : column + 1;
+        }
+    }
+    return result;
+}
+
 // A note name written in a tab: a letter and an optional sharp or flat.
 struct Letter {
     core::Step step = core::Step::E;
@@ -97,6 +125,66 @@ std::optional<std::pair<Letter, std::size_t>> letterAt(std::string_view text, st
     return std::pair(letter, length);
 }
 
+// A word and the column it starts at.
+struct Token {
+    std::size_t column = 0;
+    std::string_view text{};
+};
+
+// How many times a passage is played, as "x2", "2x", "(x3)", "x 4" and "4 times"
+// say.
+std::optional<int> timesOf(std::string_view token) {
+    std::string text = lowercase(token);
+    std::erase_if(text, [](char c) { return c == '(' || c == ')' || c == ' '; });
+    if (text.ends_with("times")) {
+        text.resize(text.size() - 4); // "4t", read as "4x"
+        text.back() = 'x';
+    }
+    if (text.size() < 2 || text.size() > 4) {
+        return std::nullopt;
+    }
+    std::string_view digits;
+    if (text.front() == 'x') {
+        digits = std::string_view(text).substr(1);
+    } else if (text.back() == 'x') {
+        digits = std::string_view(text).substr(0, text.size() - 1);
+    } else {
+        return std::nullopt;
+    }
+    if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) {
+        return std::nullopt;
+    }
+    const int times = std::stoi(std::string(digits));
+    return times >= 2 && times <= 255 ? std::optional(times) : std::nullopt;
+}
+
+// The words of a line; how many times to play is one of them, "x 4" too.
+std::vector<Token> tokensOf(std::string_view line) {
+    std::vector<Token> tokens;
+    std::size_t i = 0;
+    while (i < line.size()) {
+        if (line[i] == ' ' || line[i] == '\t' || line[i] == '|') {
+            ++i;
+            continue;
+        }
+        const std::size_t start = i;
+        while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '|') {
+            ++i;
+        }
+        if (!tokens.empty() && (isDigit(line[start]) || lowerOf(line[start]) == 't') &&
+            tokens.back().column + tokens.back().text.size() + 1 == start) {
+            const std::size_t before = tokens.back().column;
+            const std::string_view both = line.substr(before, i - before);
+            if (timesOf(both) && !timesOf(tokens.back().text)) {
+                tokens.back().text = both;
+                continue;
+            }
+        }
+        tokens.push_back(Token{start, line.substr(start, i - start)});
+    }
+    return tokens;
+}
+
 // One line of a staff: a string, its label and where its music is.
 struct StringLine {
     std::optional<Letter> label{};
@@ -109,8 +197,37 @@ bool staffMark(char c) noexcept {
     return std::string_view("hpbrst/\\~xX<>[]()*:.=^v ").find(c) != std::string_view::npos;
 }
 
+// What follows the last bar line of `music` is not of the staff: a repeat
+// count ("| x4", "|x4"), or words a space after it ("| <- let it ring").
+bool trailingText(std::string_view music, std::size_t bar) {
+    const std::string_view after = music.substr(bar + 1);
+    const std::string_view text = trimmed(after);
+    if (const auto words = tokensOf(text); !words.empty() && timesOf(words.front().text)) {
+        return true;
+    }
+    const auto isLetter = [](char c) {
+        return lowerOf(c) >= 'a' && lowerOf(c) <= 'z';
+    };
+    return after.starts_with(' ') && std::ranges::any_of(text, isLetter) &&
+           text.find("--") == std::string_view::npos &&
+           music.substr(0, bar).find("--") != std::string_view::npos;
+}
+
+// A labelled line with a bar line and dashes: a string of a staff, when
+// stringLine() does not take it, lost rather than prose.
+bool nearlyString(std::string_view line) {
+    std::size_t at = line.find_first_not_of(' ');
+    const auto letter = at == std::string_view::npos ? std::nullopt : letterAt(line, at);
+    if (!letter) {
+        return false;
+    }
+    at += letter->second;
+    return at < line.size() && line[at] == '|' && line.find("--", at) != std::string_view::npos;
+}
+
 // A line of tablature: dashes, bar lines and frets, after an optional
-// string label ("e|", "Eb|", "B-"), up to two spaces or the end.
+// string label ("e|", "Eb|", "B-"), up to two spaces, or the words or repeat
+// count after the last bar line, or the end.
 std::optional<StringLine> stringLine(std::string_view line) {
     std::size_t at = 0;
     while (at < line.size() && line[at] == ' ') {
@@ -136,7 +253,16 @@ std::optional<StringLine> stringLine(std::string_view line) {
     while (end > result.body && line[end - 1] == ' ') {
         --end;
     }
+    const std::string_view music = line.substr(result.body, end - result.body);
+    if (const std::size_t bar = music.rfind('|');
+        bar != std::string_view::npos && trailingText(music, bar)) {
+        end = result.body + bar + 1;
+    }
     result.end = end;
+    // A line with a label or a bar line first is meant as a string: its marks
+    // may be in capitals ("3H5P3"), and words it does not know are told as
+    // marks not understood, not read as a reason to leave the string out.
+    const bool strung = result.label || (result.body < line.size() && line[result.body] == '|');
     std::size_t dashes = 0;
     std::size_t bars = 0;
     std::size_t known = 0;
@@ -145,13 +271,13 @@ std::optional<StringLine> stringLine(std::string_view line) {
         const char c = line[i];
         dashes += c == '-' ? 1 : 0;
         bars += c == '|' ? 1 : 0;
-        const bool mark = staffMark(c);
+        const bool mark = staffMark(c) || (strung && staffMark(lowerOf(c)));
         known += c == '-' || c == '|' || isDigit(c) || mark ? 1U : 0U;
         letters += !mark && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) ? 1 : 0;
     }
     const std::size_t total = end - result.body;
     if (total < 4 || dashes + bars < 3 || (dashes + bars) * 5 < total || known * 10 < total * 9 ||
-        letters > 1) {
+        (letters > 1 && !strung)) {
         return std::nullopt;
     }
     return result;
@@ -411,29 +537,6 @@ std::optional<core::Duration> rhythmLetter(std::string_view token) {
     return core::Duration(static_cast<core::NoteValue>(value + 1), static_cast<int>(dots));
 }
 
-// A word and the column it starts at.
-struct Token {
-    std::size_t column = 0;
-    std::string_view text{};
-};
-
-std::vector<Token> tokensOf(std::string_view line) {
-    std::vector<Token> tokens;
-    std::size_t i = 0;
-    while (i < line.size()) {
-        if (line[i] == ' ' || line[i] == '\t' || line[i] == '|') {
-            ++i;
-            continue;
-        }
-        const std::size_t start = i;
-        while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '|') {
-            ++i;
-        }
-        tokens.push_back(Token{start, line.substr(start, i - start)});
-    }
-    return tokens;
-}
-
 bool chordName(std::string_view token) {
     const auto parts = core::splitChordName(token);
     if (!parts || token.size() > 12) {
@@ -441,28 +544,6 @@ bool chordName(std::string_view token) {
     }
     return token.substr(1).find_first_not_of("#b0123456789majindugsMA+-()/ABCDEFG") ==
            std::string_view::npos;
-}
-
-// "x2", "x 4", "2x", "(x3)": how many times a passage is played.
-std::optional<int> timesOf(std::string_view token) {
-    std::string text = lowercase(token);
-    std::erase_if(text, [](char c) { return c == '(' || c == ')'; });
-    if (text.size() < 2 || text.size() > 4) {
-        return std::nullopt;
-    }
-    std::string_view digits;
-    if (text.front() == 'x') {
-        digits = std::string_view(text).substr(1);
-    } else if (text.back() == 'x') {
-        digits = std::string_view(text).substr(0, text.size() - 1);
-    } else {
-        return std::nullopt;
-    }
-    if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) {
-        return std::nullopt;
-    }
-    const int times = std::stoi(std::string(digits));
-    return times >= 2 && times <= 255 ? std::optional(times) : std::nullopt;
 }
 
 // --------------------------------------------------------------------------- the reader
@@ -572,7 +653,8 @@ private:
 
     const TextTabOptions& options_;
     detail::BudgetCounter budget_;
-    std::vector<std::string_view> lines_;
+    std::string spaced_;                  // the text with its tabs and no-break spaces as spaces
+    std::vector<std::string_view> lines_; // into the text, or into spaced_
     // The block being read: its lines, and their music from column origin_.
     std::vector<StringLine> strings_;
     std::vector<std::string_view> music_;
@@ -594,6 +676,11 @@ private:
 void Reader::splitLines(std::string_view text) {
     if (text.starts_with("\xEF\xBB\xBF")) {
         text.remove_prefix(3);
+    }
+    if (text.find('\t') != std::string_view::npos ||
+        text.find("\xC2\xA0") != std::string_view::npos) {
+        spaced_ = spaced(text);
+        text = spaced_;
     }
     std::size_t start = 0;
     while (start <= text.size()) {
@@ -841,7 +928,7 @@ std::vector<Event> Reader::eventsOf(std::size_t string, std::span<const std::siz
             c += length - 1;
             continue;
         }
-        switch (ch) {
+        switch (lowerOf(ch)) {
         case 'h':
         case 'p':
             if (adjacent(c)) {
@@ -886,7 +973,7 @@ std::vector<Event> Reader::eventsOf(std::size_t string, std::span<const std::siz
         case 's':
             if (adjacent(c)) {
                 await = Await::Slide;
-                slide = ch == 's' ? '\\' : ch;
+                slide = lowerOf(ch) == 's' ? '\\' : ch;
                 chainEnd = c + 1;
             } else if (isDigit(next())) {
                 slideIn = ch == '\\' ? core::SlideIn::FromAbove : core::SlideIn::FromBelow;
@@ -911,9 +998,19 @@ std::vector<Event> Reader::eventsOf(std::size_t string, std::span<const std::siz
                 unknown[segment] = 1;
             }
             break;
+        case '(':
+            // "7b(9)", "7b9r(7)": the fret a bend or its release reaches, in
+            // brackets.
+            if ((await == Await::BendTarget || await == Await::ReleaseTarget) && adjacent(c) &&
+                isDigit(next()) &&
+                (at(string, c + 2) == ')' ||
+                 (isDigit(at(string, c + 2)) && at(string, c + 3) == ')'))) {
+                chainEnd = c + 1;
+                break;
+            }
+            [[fallthrough]];
         case '<':
         case '[':
-        case '(':
             settle();
             bracket = ch == '<'   ? Bracket::Natural
                       : ch == '[' ? Bracket::Artificial
@@ -2036,11 +2133,9 @@ void Reader::readRun(std::size_t first, std::size_t count) {
     for (const std::size_t part : parts) {
         readBlock(line, part, line == first ? notes : rhythm, run);
         if (line == first) {
-            warnings_.add({},
-                          std::format("{} lines with no blank line between read as staves of {} "
-                                      "lines",
-                                      count, sizes),
-                          run.start);
+            warnings_.addWith({}, "{} lines with no blank line between read as staves of {} lines",
+                              {std::to_string(count), sizes},
+                              detail::Warnings::Location::atMeasure(run.start));
         }
         line += part;
     }
@@ -2051,6 +2146,12 @@ std::expected<ImportResult, FormatError> Reader::read() {
     std::size_t i = 0;
     while (i < lines_.size()) {
         if (!stringLine(lines_[i])) {
+            if (nearlyString(lines_[i])) {
+                warnings_.add({},
+                              "a line like a string of a staff, with much else in it, "
+                              "read as text",
+                              detail::Warnings::Location::atLine(i));
+            }
             readProse(lines_[i], i);
             ++i;
             continue;
@@ -2063,14 +2164,15 @@ std::expected<ImportResult, FormatError> Reader::read() {
             readRun(i, count);
             ++staves;
         } else if (count >= 2) {
-            warnings_.add({}, std::format("{} lines of tablature read as text, not a staff", count),
-                          detail::Warnings::Location::atLine(i));
+            warnings_.addWith({}, "{} lines of tablature read as text, not a staff",
+                              {std::to_string(count)}, detail::Warnings::Location::atLine(i));
         }
         i += count;
     }
     if (staves == 0 || headers_.empty()) {
         return std::unexpected(
-            FormatError{"no tablature found: no block of four to eight lines of dashes and frets"});
+            FormatError{"no tablature found: no block of four to eight lines of dashes and frets",
+                        FormatProblem::NoTablature});
     }
 
     ImportResult result;
@@ -2103,7 +2205,7 @@ std::expected<ImportResult, FormatError> Reader::read() {
             staff.measure(m) = std::move(data.measures[m]);
         }
     }
-    result.warnings = warnings_.lines();
+    result.warnings = warnings_.losses();
     return result;
 }
 

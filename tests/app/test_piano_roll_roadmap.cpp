@@ -25,6 +25,7 @@
 #include "notes_lane_item.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QEvent>
@@ -39,6 +40,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -71,6 +73,7 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
 using ghostnote::app::VelocityStalk;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::PlayedNote;
 using ghostnote::audio::Sequence;
@@ -576,9 +579,16 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     CHECK(caretCenterY <= kViewH);
     CHECK(std::abs(caretCenterY - kViewH * 0.5) <= wideView.rowHeight);
 
-    // 3. Drums: shows only played kit pieces and zooms to fit them.
-    const std::vector<PitchRow> drumRows =
+    // 3. Drums: zooms to fit the whole kit, or the played pieces while it is folded to them.
+    const std::vector<PitchRow> kitRows =
         notesLaneRows(seq, song, 2, song.measureHeader(0).keySignature, false);
+    REQUIRE(kitRows.size() == 12);
+    const NotesLaneInitialView kitView = notesLaneInitialView(kitRows, kViewH, 36, seq, 2);
+    CHECK(12.0 * kitView.rowHeight <= kViewH);
+    CHECK(kitView.rowHeight > 12.0);
+    CHECK(kitView.scrollY == 0.0);
+    const std::vector<PitchRow> drumRows =
+        notesLaneRows(seq, song, 2, song.measureHeader(0).keySignature, true);
     REQUIRE(drumRows.size() == 2);
     const NotesLaneInitialView drumView = notesLaneInitialView(drumRows, kViewH, 36, seq, 2);
     CHECK(drumView.rowHeight == 22.0);
@@ -597,7 +607,7 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 57);
     doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
     REQUIRE(loaded.laidOut());
-    loaded.editor.setDynamic(static_cast<int>(Dynamic::PP));
+    putSymbol(doc, "dynamic", "pp");
     REQUIRE(loaded.laidOut());
     // A new note added in the roll inherits the PP dynamic in force.
     doc.addRollNoteAt(0, 0, 0, 0, 1, 2, 64);
@@ -653,7 +663,6 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
 
 TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal message, and undo",
           "[app][lower][piano_roll]") {
-    using ghostnote::core::BendForm;
     using ghostnote::core::PickStroke;
     using ghostnote::core::Strum;
 
@@ -667,15 +676,17 @@ TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal messa
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64); // string 1 open E4
     doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 59); // string 2 open B3
     REQUIRE(loaded.laidOut());
-    loaded.editor.setStrum(static_cast<int>(Strum::Down));
-    loaded.editor.setWhammy(static_cast<int>(BendForm::BendRelease), -300);
-    loaded.editor.setPickStroke(static_cast<int>(PickStroke::Down));
+    putSymbol(doc, "strum", "down");
+    putSymbol(doc, "whammy", "dip", 300);
+    putSymbol(doc, "pick-stroke", "down");
     loaded.editor.setBeatText(QStringLiteral("Chorus"));
     loaded.editor.setVerse(0, 0, QStringLiteral("go_"));
     loaded.editor.setChordSymbol(QStringLiteral("Em"));
-    loaded.editor.toggleGraceNote();
-    loaded.editor.setFingering(static_cast<int>(Finger::Middle));
-    loaded.editor.setAccent(static_cast<int>(Accent::Accent));
+    putSymbol(doc, "grace", "before");
+    // The strings are open, where the catalogue puts no finger: a file may.
+    const std::array finger{Finger::Middle};
+    doc.enter(ghostnote::core::setFingering(*doc.editedSong(), doc.caret(), finger));
+    putSymbol(doc, "accent");
     REQUIRE(loaded.laidOut());
     const Song beforeChordMove = *doc.song();
     doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
@@ -729,7 +740,7 @@ TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal messa
     }
     REQUIRE(harmDoc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].position ==
             FretPosition{.string = 4, .fret = 12});
-    harmLoaded.editor.setHarmonic(static_cast<int>(HarmonicKind::Natural));
+    putSymbol(harmDoc, "harmonic", "natural");
     REQUIRE(harmLoaded.laidOut());
 
     QString lastFailure;

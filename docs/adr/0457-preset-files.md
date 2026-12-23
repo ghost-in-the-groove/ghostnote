@@ -74,8 +74,26 @@ store.
     `default` ("Make it my default" in the list; "Forget my default" deletes
     the file); there is no second format. A block of that kind added to a
     rig is made from its values in the same "Add block"
-    (`addRigBlock(..., start)`); Reset and the command line keep the kind's
-    own values. A chain's effects have no such default yet.
+    (`addRigBlock(..., start)`). Item 11 says where else it is used.
+11. **The own default in a chain, and in Reset** (2026-12-20). A chain's
+    effects have it too: the presets list of every effect and block offers
+    "Make it my default" and "Forget my default", and an effect added to a
+    chain starts from it in the same "Add effect" (`addEffect(..., start)`).
+    Reset, for every value or a section's, goes back to it when the player
+    made one for the kind, else to the kind's own values, in a chain, in a
+    rig's block and in a snapshot's values (`resetEffect(..., to)`: "Reset
+    effect" or "Reset block"); whether the Reset button and a section's offer
+    anything is judged against the same values. Giving the default up
+    ("Forget my default") is how to reset to the kind's own again. A knob's
+    double click still goes to the kind's own value, and the command line
+    keeps the kind's own values unless it is given the player's presets
+    folder: `ghostnote-cli edit --presets DIR` makes `effect-reset` and
+    `block-reset` use the first readable preset of the kind in it tagged
+    `default`, and a reset step that ends with `factory` uses the kind's own
+    values either way (`effect-add` and `block-add` still add the kind's own).
+    Which preset is the default when a folder holds several is the first by
+    file name in the command line, by title in the window; the window keeps
+    to one file by writing over it.
 
 ## Consequences
 

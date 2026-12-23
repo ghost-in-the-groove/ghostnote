@@ -67,9 +67,9 @@ const core::Note& noteAt(const ImportResult& result, std::size_t measure, std::s
 }
 
 bool warned(const ImportResult& result, std::string_view text) {
-    return std::ranges::any_of(result.warnings, [text](const std::string& warning) {
-        return warning.find(text) != std::string::npos;
-    });
+    return std::ranges::any_of(
+        ghostnote::core::toStrings(result.warnings),
+        [text](const std::string& warning) { return warning.find(text) != std::string::npos; });
 }
 
 std::string readText(const std::filesystem::path& path) {
@@ -247,6 +247,23 @@ TEST_CASE("Text tab: repeats from |* and *| and from x2 after a bar", "[io][text
     CHECK(song.measureHeader(2).repeatStart);
     CHECK(warned(result, "repeat with no start written"));
     CHECK(song.playOrder() == std::vector<std::size_t>{0, 1, 0, 1, 2, 3, 2, 3, 2, 3, 2, 3});
+}
+
+TEST_CASE("Text tab: a repeat count one space or none after the last bar line is read",
+          "[io][texttab]") {
+    for (const char* mark : {" x4", "x4", " (x4)", " 4x", " x4 softly", " x 4", "x 4", " (x 4)",
+                             " 4 times", " x 4 softly"}) {
+        const ImportResult result = parse(std::string("e|*-0-0-0-0-*|") + mark +
+                                          "\n"
+                                          "B|*-0-0-0-0-*|\n"
+                                          "G|*-0-0-0-0-*|\n"
+                                          "D|*-0-0-0-0-*|\n"
+                                          "A|*-0-0-0-0-*|\n"
+                                          "E|*-0-0-0-0-*|\n");
+        INFO("mark: " << mark);
+        REQUIRE(result.song.measureCount() == 1);
+        CHECK(result.song.measureHeader(0).repeatTimes == 4);
+    }
 }
 
 TEST_CASE("Text tab: a rhythm line gives the rhythm", "[io][texttab]") {
@@ -656,4 +673,62 @@ TEST_CASE("Text tab: damaged text never crashes and imports to loadable songs", 
             check(damaged);
         }
     }
+}
+
+TEST_CASE("Text tab: the fret a bend reaches may be written in brackets", "[io][texttab]") {
+    const std::string rest = "B|--------------|\nG|--------------|\nD|--------------|\n"
+                             "A|--------------|\nE|--------------|\n";
+    const auto onlyNote = [](const ImportResult& result) {
+        std::vector<core::Note> notes;
+        for (const core::Beat& beat :
+             result.song.track(0).staff(0).measure(0).voices.front().beats) {
+            notes.insert(notes.end(), beat.notes.begin(), beat.notes.end());
+        }
+        REQUIRE(notes.size() == 1);
+        return notes.front();
+    };
+    const ImportResult half = parse("e|--3b(4)-------|\n" + rest);
+    CHECK(core::bendForm(onlyNote(half).effects.bend) == core::BendForm::Bend);
+    CHECK(onlyNote(half).effects.bend.maxCents() == 100);
+    const ImportResult released = parse("e|--7b(9)r(7)---|\n" + rest);
+    CHECK(core::bendForm(onlyNote(released).effects.bend) == core::BendForm::BendRelease);
+    CHECK(onlyNote(released).effects.bend.maxCents() == 200);
+    CHECK_FALSE(warned(released, "marks not understood"));
+    CHECK_FALSE(warned(released, "bend without"));
+}
+
+TEST_CASE("Text tab: capital marks and words after the last bar keep a string", "[io][texttab]") {
+    const std::string top = "e|--0---0---0---0--|\nB|--1---1---1---1--|\n"
+                            "G|--0---0---0---0--|\nD|--2---2---2---2--|\n";
+    const std::string low = "E|-----------------|\n";
+    for (const char* fifth : {"A|--3H5P3------3---|\n", "A|--3---3---3---3--| <- let it ring\n",
+                              "A|--3---3---3---3--| Play 3 times\n"}) {
+        CAPTURE(fifth);
+        const ImportResult result = parse(top + fifth + low);
+        REQUIRE(result.song.trackCount() == 1);
+        CHECK(result.song.track(0).staff(0).tuning() == core::Tuning::standardGuitar());
+        CHECK_FALSE(warned(result, "read as text"));
+    }
+    const ImportResult capitals = parse(top + "A|--3H5P3------3---|\n" + low);
+    CHECK_FALSE(warned(capitals, "marks not understood"));
+    // A string left out for what else it holds is said.
+    const ImportResult lost = parse(top + "A|--3--tremolo-picked-very-fast--|\n" + low + "\n" +
+                                    top + "A|-----------------|\n" + low);
+    CHECK(warned(lost, "like a string of a staff"));
+}
+
+TEST_CASE("Text tab: tabs and no-break spaces read as spaces", "[io][texttab]") {
+    const std::array<std::string, 6> lines{"e|--5---7---|", "B|----------|", "G|----------|",
+                                           "D|----------|", "A|----------|", "E|--0-------|"};
+    std::string plain;
+    std::string indented;
+    std::string copied;
+    for (const std::string& line : lines) {
+        plain += line + "\n";
+        indented += "\t" + line + "\n";
+        copied += line + "\xC2\xA0\n";
+    }
+    const std::string expected = ghostnote::io::songToJson(parse(plain).song);
+    CHECK(ghostnote::io::songToJson(parse(indented).song) == expected);
+    CHECK(ghostnote::io::songToJson(parse(copied).song) == expected);
 }

@@ -17,10 +17,10 @@ namespace ghostnote::app {
 enum class ScoreKeyAction {
     TurnPage,   // Page Down and Page Up, as a page-turner pedal types them (ADR-0199)
     Voice,      // Alt+1 to 4: the voice typing goes into
-    Transpose,  // Alt+Up or Down: a semitone, or the selected measures; Ctrl an octave
+    Transpose,  // Alt+Up or Down: what is selected, or the caret's note; Ctrl an octave
     SelectLeft, // Shift+Left: one more measure selected
     SelectRight,
-    ClearSelection, // Escape, with measures selected
+    ClearSelection, // Escape, with something selected or marked
     NoteName,       // A to G type that note; with Shift it joins the beat's chord
     Effect,         // a letter or sign that toggles a note effect (ADR-0038)
     Digit,          // 0 to 9: a fret
@@ -31,10 +31,10 @@ enum class ScoreKeyAction {
     PreviousBeat,
     StringUp,
     StringDown,
-    NoteStringUp, // Ctrl+Up: the note moves to the string above
+    NoteStringUp, // Ctrl+Up: the selected notes, or the caret's, go to the string above
     NoteStringDown,
     DeleteBeat,
-    DeleteNote,
+    DeleteNote, // Delete or Backspace: the selected notes, or the caret's
     InsertRest,
     ToggleDrum, // Return: on drums, the lane's hit
     LongerDuration,

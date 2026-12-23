@@ -1608,9 +1608,11 @@ public:
         const std::int64_t formatVersion =
             integer(root, "formatVersion", 1, std::numeric_limits<int>::max());
         if (formatVersion > kNativeFormatVersion) {
-            fail(std::format("made by a newer version of Ghostnote (format {}; this version reads "
-                             "format {})",
-                             formatVersion, kNativeFormatVersion));
+            throw FormatError{
+                std::format("made by a newer version of Ghostnote (format {}; this version reads "
+                            "format {})",
+                            formatVersion, kNativeFormatVersion),
+                FormatProblem::Newer};
         }
     }
 
@@ -1626,7 +1628,7 @@ public:
     [[nodiscard]] const std::string& generator() const { return generator_; }
 
     /// What the song last read held that this Ghostnote leaves out.
-    [[nodiscard]] std::vector<std::string>& warnings() { return warnings_; }
+    [[nodiscard]] std::vector<Loss>& warnings() { return warnings_; }
     // Whether a warning says something that writing it again would lose.
     [[nodiscard]] bool leftOut() const noexcept { return warnings_.size() > kept_; }
 
@@ -2192,7 +2194,7 @@ private:
                 RigBlock block;
                 block.id = static_cast<RigBlockId>(integer(blockJson, "id", 1, kMaxRigIdentifier));
                 highest = std::max(highest, block.id);
-                std::optional<Effect> effect = readEffect(blockJson, kBlockKeys, "a block");
+                std::optional<Effect> effect = readEffect(blockJson, kBlockKeys, true);
                 block.from = readCables(blockJson);
                 block.at = readBoardCell(blockJson);
                 if (effect) {
@@ -2201,7 +2203,7 @@ private:
                         readEffectChanges(blockJson, nameOf(block.effect.kind), *song,
                                           block.effect);
                     } else if (yyjson_obj_get(blockJson, "changes") != nullptr) {
-                        warnings_.push_back("a block's changes during the song left out");
+                        warnings_.push_back(lossOf("a block's changes during the song left out"));
                     }
                     block.follows = readFollows(blockJson, block.effect.kind);
                     block.files = readBlockFiles(blockJson, block.effect.kind);
@@ -2260,9 +2262,9 @@ private:
                     const std::optional<std::size_t> parameter =
                         held != nullptr ? parameterIndex(held->effect.kind, name) : std::nullopt;
                     if (!parameter) {
-                        warnings_.push_back(std::format(
+                        warnings_.push_back(lossOf(
                             "a macro's target this Ghostnote does not know left out: block {} {}",
-                            block, name));
+                            {std::to_string(block), std::string(name)}));
                         return;
                     }
                     macro.targets.push_back({.block = block,
@@ -2273,7 +2275,7 @@ private:
             }
             if (yyjson_val* changes = optionalArray(json, "changes")) {
                 if (song == nullptr) {
-                    warnings_.push_back("a macro's changes during the song left out");
+                    warnings_.push_back(lossOf("a macro's changes during the song left out"));
                 } else {
                     Scope inChanges(*this, "changes");
                     const auto last = static_cast<std::int64_t>(song->measureCount()) - 1;
@@ -2328,9 +2330,9 @@ private:
                     const std::optional<std::size_t> parameter =
                         held != nullptr ? parameterIndex(held->effect.kind, name) : std::nullopt;
                     if (!parameter) {
-                        warnings_.push_back(std::format(
+                        warnings_.push_back(lossOf(
                             "a snapshot's value this Ghostnote does not know left out: block {} {}",
-                            block, name));
+                            {std::to_string(block), std::string(name)}));
                         return;
                     }
                     const EffectParameter& described =
@@ -2364,10 +2366,9 @@ private:
                     const auto block =
                         static_cast<RigBlockId>(integer(switchJson, "block", 1, kMaxRigIdentifier));
                     if (rig.find(block) == nullptr) {
-                        warnings_.push_back(std::format(
-                            "a snapshot's switch of a block this Ghostnote does not know left "
-                            "out: {}",
-                            block));
+                        warnings_.push_back(lossOf("a snapshot's switch of a block this Ghostnote "
+                                                   "does not know left out: {}",
+                                                   {std::to_string(block)}));
                         return;
                     }
                     snapshot.switches.push_back(
@@ -2392,9 +2393,9 @@ private:
             const std::string_view chosen = keyOf(value);
             const auto found = std::ranges::find(parameter.choices, chosen);
             if (found == parameter.choices.end()) {
-                warnings_.push_back(
-                    std::format("a choice this Ghostnote does not know left out: {} {} {}",
-                                kindName, parameter.name, chosen));
+                warnings_.push_back(lossOf(
+                    "a choice this Ghostnote does not know left out: {} {} {}",
+                    {std::string(kindName), std::string(parameter.name), std::string(chosen)}));
                 return std::nullopt;
             }
             return static_cast<double>(found - parameter.choices.begin());
@@ -2427,9 +2428,9 @@ private:
         }
         Scope scope(*this, "assets");
         std::size_t wrong = 0;
-        const auto warn = [&](std::string_view what) {
+        const auto warn = [&](LossPhrase what, std::vector<std::string> args = {}) {
             if (++wrong <= kMostListWarnings) {
-                warnings_.push_back(std::format("{}: {}", path_.toString(), what));
+                warnings_.push_back(lossOf(what, std::move(args), path_.toString()));
             }
         };
         forEach(entries, [&](std::size_t, yyjson_val* entry) {
@@ -2468,7 +2469,8 @@ private:
                 const std::string_view whole = text(key).value_or("");
                 const std::string_view kept = assetText(whole);
                 if (kept.size() != whole.size()) {
-                    warn(std::format("a file's {} longer than {} bytes cut", key, kMaxAssetText));
+                    warn("a file's {} longer than {} bytes cut",
+                         {std::string(key), std::to_string(kMaxAssetText)});
                 }
                 return std::string(kept);
             };
@@ -2478,8 +2480,9 @@ private:
             file.builtin = assetText(text("builtin").value_or(""));
         });
         if (wrong > kMostListWarnings) {
-            warnings_.push_back(std::format("{}: {} more problems like these", path_.toString(),
-                                            wrong - kMostListWarnings));
+            warnings_.push_back(lossOf("{} more problems like these",
+                                       {std::to_string(wrong - kMostListWarnings)},
+                                       path_.toString()));
         }
     }
 
@@ -2512,13 +2515,13 @@ private:
             const ListedFile& file = fileOf(*hash, blockFiles(kind).kind);
             if (file.asset->missing()) {
                 const std::string& name = file.about.name;
-                warnKept(std::format("{}: the file {} could not be read ({}): it is kept in the "
-                                     "song by its name and hash, and the sound goes past it",
-                                     path_.toString(),
-                                     name.empty()
-                                         ? hexOf(*hash).substr(0, 12)
-                                         : std::format("{} ({})", name, hexOf(*hash).substr(0, 12)),
-                                     file.why));
+                Loss lost = file.why;
+                lost.who = path_.toString();
+                lost.args.insert(lost.args.begin(),
+                                 name.empty()
+                                     ? hexOf(*hash).substr(0, 12)
+                                     : std::format("{} ({})", name, hexOf(*hash).substr(0, 12)));
+                warnKept(std::move(lost));
             }
             if (file.asset->kind() == blockFiles(kind).kind) {
                 files.emplace_back(file.asset);
@@ -2540,7 +2543,7 @@ private:
         AssetAbout about{};
         std::string builtin; // the name it comes with the program by (ADR-0436)
         std::shared_ptr<const Asset> asset;
-        std::string why;
+        Loss why{};
     };
 
     // The file of `hash`, its bytes read and hashed the first time a block (of
@@ -2568,9 +2571,9 @@ private:
         if (!file.asset) {
             file.asset = Asset::withoutBytes(hash, file.about);
         } else if (!file.listed) {
-            warnKept(std::format("{}: the file {} is not listed in \"assets\": read without its "
-                                 "name, author and licence",
-                                 path_.toString(), hexOf(hash).substr(0, 12)));
+            warnKept(lossOf("the file {} is not listed in \"assets\": read without its "
+                            "name, author and licence",
+                            {hexOf(hash).substr(0, 12)}, path_.toString()));
         }
         return file;
     }
@@ -2579,8 +2582,8 @@ private:
     // checked against it; null with the reason in `file.why` when they are not
     // there or not it.
     std::shared_ptr<const Asset> readFile(const Sha256& hash, ListedFile& file) const {
-        const auto failure = [&file](std::string reason) {
-            file.why = std::move(reason);
+        const auto failure = [&file](LossPhrase reason, std::vector<std::string> args = {}) {
+            file.why = lossOf(reason, std::move(args));
             return nullptr;
         };
         // A cabinet that comes with the program is not in the archive: this
@@ -2588,42 +2591,54 @@ private:
         if (!file.builtin.empty()) {
             const std::optional<std::size_t> place = findBuiltinCabinet(file.builtin);
             if (!place) {
-                return failure(
-                    std::format("the built-in cabinet {} is not in this version", file.builtin));
+                return failure("the file {} could not be read (the built-in cabinet {} is not in "
+                               "this version): it is kept in the "
+                               "song by its name and hash, and the sound goes past it",
+                               {file.builtin});
             }
             std::shared_ptr<const Asset> own = builtinCabinetAsset(*place);
             if (own->hash() != hash) {
-                return failure(
-                    std::format("the built-in cabinet {} is not the one it was", file.builtin));
+                return failure("the file {} could not be read (the built-in cabinet {} is not the "
+                               "one it was): it is kept in the "
+                               "song by its name and hash, and the sound goes past it",
+                               {file.builtin});
             }
             return own;
         }
         if (entries_ == nullptr) {
-            return failure("missing");
+            return failure("the file {} could not be read (missing): it is kept in the "
+                           "song by its name and hash, and the sound goes past it");
         }
         std::optional<std::string> entry;
         try {
             entry = (*entries_)(std::format("assets/{}.{}", hexOf(hash), file.about.extension));
         } catch (const FormatError& error) {
-            return failure(error.message);
+            return failure("the file {} could not be read ({}): it is kept in the "
+                           "song by its name and hash, and the sound goes past it",
+                           {error.message});
         }
         if (!entry) {
-            return failure("missing");
+            return failure("the file {} could not be read (missing): it is kept in the "
+                           "song by its name and hash, and the sound goes past it");
         }
         if (entry->size() > kMaxAssetBytes) {
-            return failure(std::format("larger than {} MiB", kMaxAssetBytes >> 20U));
+            return failure("the file {} could not be read (larger than {} MiB): it is kept in the "
+                           "song by its name and hash, and the sound goes past it",
+                           {std::to_string(kMaxAssetBytes >> 20U)});
         }
         std::vector<std::uint8_t> bytes(entry->begin(), entry->end());
         entry.reset();
         std::shared_ptr<const Asset> asset = Asset::ofHash(hash, std::move(bytes), file.about);
         if (!asset) {
-            return failure("damaged: its bytes do not match its hash");
+            return failure("the file {} could not be read (damaged: its bytes do not match its "
+                           "hash): it is kept in the "
+                           "song by its name and hash, and the sound goes past it");
         }
         return asset;
     }
 
     // A warning of something that saving keeps all the same.
-    void warnKept(std::string warning) {
+    void warnKept(Loss warning) {
         warnings_.push_back(std::move(warning));
         ++kept_;
     }
@@ -2683,9 +2698,8 @@ private:
             const std::optional<std::size_t> parameter = parameterIndex(kind, parameterName);
             const std::optional<LaneSource> lane = parseName<LaneSource>(laneName);
             if (!parameter || !lane) {
-                warnings_.push_back(
-                    std::format("a lane this Ghostnote does not know left out: {} {}",
-                                parameterName, laneName));
+                warnings_.push_back(lossOf("a lane this Ghostnote does not know left out: {} {}",
+                                           {std::string(parameterName), std::string(laneName)}));
                 return;
             }
             follows.push_back({.parameter = *parameter, .source = *lane});
@@ -2746,15 +2760,17 @@ private:
     // left out with a warning, and a parameter or a choice it does not know
     // is left at its default with a warning (ADR-0139).
     std::optional<Effect> readEffect(yyjson_val* entry, std::span<const std::string_view> keys,
-                                     std::string_view what = "an effect") {
+                                     bool block = false) {
         if (!yyjson_is_obj(entry)) {
             fail("expected an object");
         }
         const std::string_view kindName = requiredText(entry, "kind");
         const std::optional<EffectKind> kind = parseName<EffectKind>(kindName);
         if (!kind) {
-            warnings_.push_back(
-                std::format("{} this Ghostnote does not know left out: {}", what, kindName));
+            const LossPhrase unknown =
+                block ? LossPhrase{"a block this Ghostnote does not know left out: {}"}
+                      : LossPhrase{"an effect this Ghostnote does not know left out: {}"};
+            warnings_.push_back(lossOf(unknown, {std::string(kindName)}));
             return std::nullopt;
         }
         Effect effect = Effect::of(*kind);
@@ -2767,8 +2783,9 @@ private:
             }
             const std::optional<std::size_t> p = parameterIndex(*kind, field);
             if (!p) {
-                warnings_.push_back(std::format(
-                    "a {} parameter this Ghostnote does not know left out: {}", kindName, field));
+                warnings_.push_back(
+                    lossOf("a {} parameter this Ghostnote does not know left out: {}",
+                           {std::string(kindName), std::string(field)}));
                 continue;
             }
             const EffectParameter& parameter = effectParameters(*kind)[*p];
@@ -2784,9 +2801,9 @@ private:
                 const std::string_view chosen = keyOf(value);
                 const auto found = std::ranges::find(parameter.choices, chosen);
                 if (found == parameter.choices.end()) {
-                    warnings_.push_back(std::format(
+                    warnings_.push_back(lossOf(
                         "a choice this Ghostnote does not know left at its default: {} {} {}",
-                        kindName, field, chosen));
+                        {std::string(kindName), std::string(field), std::string(chosen)}));
                     continue;
                 }
                 effect.values[*p] = static_cast<double>(found - parameter.choices.begin());
@@ -2834,9 +2851,9 @@ private:
             const std::string_view name = requiredText(change, "parameter");
             const std::optional<std::size_t> p = parameterIndex(effect.kind, name);
             if (!p) {
-                warnings_.push_back(std::format(
-                    "a change of a {} parameter this Ghostnote does not know left out: {}",
-                    kindName, name));
+                warnings_.push_back(
+                    lossOf("a change of a {} parameter this Ghostnote does not know left out: {}",
+                           {std::string(kindName), std::string(name)}));
                 return;
             }
             const EffectParameter& parameter = parameters[*p];
@@ -2849,9 +2866,9 @@ private:
                 const std::string_view chosen = keyOf(value);
                 const auto found = std::ranges::find(parameter.choices, chosen);
                 if (found == parameter.choices.end()) {
-                    warnings_.push_back(std::format(
+                    warnings_.push_back(lossOf(
                         "a change to a choice this Ghostnote does not know left out: {} {} {}",
-                        kindName, name, chosen));
+                        {std::string(kindName), std::string(name), std::string(chosen)}));
                     return;
                 }
                 changed = static_cast<double>(found - parameter.choices.begin());
@@ -3691,7 +3708,7 @@ private:
 
     JsonPath path_;
     detail::BudgetCounter budget_;
-    std::vector<std::string> warnings_;
+    std::vector<Loss> warnings_;
     detail::ChordPool chords_;
     std::string generator_;
     std::size_t kept_ = 0; // the warnings of warnKept()
@@ -3725,7 +3742,7 @@ std::optional<Version> versionOf(std::string_view text) {
 
 // What reading a song written by `generator` cannot keep (ADR-0139): a newer
 // Ghostnote can have added data this one does not read.
-std::optional<std::string> newerWarning(std::string_view generator) {
+std::optional<Loss> newerWarning(std::string_view generator) {
     if (!generator.starts_with(kGeneratorName)) {
         return std::nullopt;
     }
@@ -3734,9 +3751,9 @@ std::optional<std::string> newerWarning(std::string_view generator) {
     if (!theirs || !ours || *theirs <= *ours) {
         return std::nullopt;
     }
-    return std::format("saved by {}, newer than this one ({}): what it added is not shown, and "
-                       "saving here leaves it out",
-                       generator, version());
+    return lossOf("saved by {}, newer than this one ({}): what it added is not shown, and "
+                  "saving here leaves it out",
+                  {std::string(generator), std::string(version())});
 }
 
 Song songOf(ImportResult&& read) {
@@ -3819,7 +3836,7 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
             if (auto warning = newerWarning(reader.generator())) {
                 result.warnings.push_back(std::move(*warning));
             }
-            for (std::string& warning : reader.warnings()) {
+            for (Loss& warning : reader.warnings()) {
                 result.warnings.push_back(std::move(warning));
             }
             return result;
@@ -3957,7 +3974,7 @@ std::expected<RigImport, FormatError> readRigJson(std::string& json, const Asset
             result.warnings.push_back(std::move(*warning));
             result.leftOut = true;
         }
-        for (std::string& warning : reader.warnings()) {
+        for (Loss& warning : reader.warnings()) {
             result.warnings.push_back(std::move(warning));
         }
         return result;
@@ -3996,7 +4013,7 @@ std::expected<PresetImport, FormatError> readPresetJson(std::string_view json) {
             result.warnings.push_back(std::move(*warning));
             result.leftOut = true;
         }
-        for (std::string& warning : reader.warnings()) {
+        for (Loss& warning : reader.warnings()) {
             result.warnings.push_back(std::move(warning));
         }
         return result;
@@ -4032,6 +4049,10 @@ std::expected<Song, FormatError> decodeNative(std::span<const std::uint8_t> byte
 }
 
 void saveNative(const Song& song, const std::filesystem::path& path) {
+    // What would not open again is not written over what does.
+    if (const std::optional<std::string> what = core::malformation(song)) {
+        throw std::runtime_error(std::format("the song cannot be saved: {}", *what));
+    }
     const std::vector<std::uint8_t> bytes = encodeNative(song);
     detail::writeFileAtomically(
         path, std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));

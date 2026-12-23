@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/clipboard.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/measure_batch.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/utf8.hpp>
 #include <ghostnote/core/well_formed.hpp>
@@ -13,6 +16,7 @@
 #include <format>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -175,4 +179,41 @@ TEST_CASE("Well formed: what an edit makes opens again", "[core][well-formed]") 
     CHECK(fault(doc.song()) == "");
     CHECK(doc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.trill ==
           Trill{.semitones = -2});
+}
+
+TEST_CASE("Well formed: an edit past a limit is refused, so the song still saves",
+          "[core][well-formed]") {
+    const InstrumentPreset* piano = findInstrumentPreset("piano");
+    REQUIRE(piano != nullptr);
+
+    SECTION("one track too many") {
+        Song song;
+        song.appendMeasures(1);
+        for (std::size_t t = 0; t < kMaxSongTracks; ++t) {
+            song.addTrack(Track::fromPreset(*piano));
+        }
+        REQUIRE(fault(song) == "");
+        CHECK_FALSE(hasRoomForTrack(song, 1));
+        CHECK_THROWS_AS((void)insertTrack(song, song.trackCount(), Track::fromPreset(*piano)),
+                        std::length_error);
+    }
+    SECTION("measures over all the staves") {
+        // Ten pianos of two staves: 20 staves, so 25000 measures at most.
+        Song song;
+        for (int t = 0; t < 10; ++t) {
+            song.addTrack(Track::fromPreset(*piano));
+        }
+        const std::size_t most = kMaxSongMeasureSlots / 20;
+        song.appendMeasures(most);
+        CHECK(fault(song) == "");
+        CHECK(hasRoomForMeasures(song, 0));
+        CHECK_FALSE(hasRoomForMeasures(song, 1));
+        CHECK_THROWS_AS((void)insertMeasures(song, 0, 1), std::length_error);
+        CHECK_FALSE(hasRoomForTrack(song, 1));
+        const MeasureClip clip = copyMeasures(song, 0, 1, 0, 1);
+        CHECK_THROWS_AS((void)makePaste(song, clip, 0, 0, PasteMode::Insert), std::length_error);
+        CHECK(makePaste(song, clip, 0, 0, PasteMode::Replace) != nullptr);
+        CHECK(previewDuplicateLastMeasure(song, 1, kMaxFileMeasures).status ==
+              MeasureBatchStatus::ExceedsMeasureLimit);
+    }
 }

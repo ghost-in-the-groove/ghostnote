@@ -7,6 +7,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
@@ -18,6 +19,7 @@
 #include "notes_lane_item.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "symbols_on.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QCursor>
@@ -69,6 +71,7 @@ using ghostnote::app::PlayedTime;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
+using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Beat;
@@ -242,7 +245,7 @@ TEST_CASE("Notes lane rows: key spelling, unfolded/folded pitched, and drum kit"
         CHECK(folded[2].key == 60);
     }
 
-    SECTION("percussion track folds away unused kit pieces and shows full kit when empty") {
+    SECTION("percussion track shows its full kit, and folds away the pieces not in use") {
         Song song;
         song.addTrack(Track("Drums",
                             Instrument{.name = "Drums", .kind = InstrumentKind::Percussion},
@@ -262,8 +265,12 @@ TEST_CASE("Notes lane rows: key spelling, unfolded/folded pitched, and drum kit"
             makeBeat(NoteValue::Quarter, {pitchedNote(57)}),
         };
         const Sequence playedSeq(song);
-        const std::vector<PitchRow> activeDrums =
+        const std::vector<PitchRow> whole =
             notesLaneRows(playedSeq, song, 0, KeySignature{}, false);
+        REQUIRE(whole.size() == ghostnote::core::drumPieces().size() + 1);
+        CHECK(whole.back().key == 57); // Non-kit key appended
+        const std::vector<PitchRow> activeDrums =
+            notesLaneRows(playedSeq, song, 0, KeySignature{}, true);
         REQUIRE(activeDrums.size() == 3);
         CHECK(activeDrums[0].key == 38); // Snare precedes Bass drum in drumPieces() order
         CHECK(activeDrums[1].key == 36);
@@ -502,6 +509,51 @@ TEST_CASE("ScoreDocument caretToNote and caretKeyName sync", "[app][lower]") {
         CHECK(doc.caret().string >= 1);
         CHECK(doc.caret().string <= static_cast<int>(ghostnote::core::drumPieces().size()));
     }
+}
+
+TEST_CASE("The caret goes to the lane of a drum's stroke, not to that of the key it sounds",
+          "[app][lower]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.newSong(QStringLiteral("drum-kit"));
+    REQUIRE(loaded.laidOut());
+    // A half-open hat: written with the closed one, it sounds the open one's key.
+    doc.moveCaret(ScoreDocument::CaretMove::StringDown);
+    doc.typeDigit(2);
+    REQUIRE(loaded.laidOut());
+    const Note hat = doc.song()->track(0).staff(0).measure(0).voices[0].beats.front().notes.at(0);
+    REQUIRE(ghostnote::core::drumLane(hat) == 2);
+    REQUIRE(ghostnote::core::drumLaneOf(hat.pitch.midiNumber()) == 3);
+
+    doc.moveCaret(ScoreDocument::CaretMove::StringDown);
+    doc.caretToNote(0, 0, 0, 0, 0, 0);
+    CHECK(doc.caret().string == 2);
+
+    // The same from the roll of another kit, where it shows behind.
+    doc.addTrack(QStringLiteral("drum-kit"));
+    doc.setTrack(1);
+    REQUIRE(loaded.laidOut());
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(500.0);
+    axis.showWholeSong();
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(500.0, 800.0));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    QImage image(500, 800, QImage::Format_ARGB32_Premultiplied);
+    {
+        QPainter painter(&image);
+        lane.paint(&painter);
+    }
+    REQUIRE(lane.bars().size() == 1);
+    const NoteBar bar = lane.bars().front();
+    REQUIRE(bar.ghost);
+    const double y = (static_cast<double>(bar.row) + 0.5) * lane.rowHeight() - lane.scrollY();
+    REQUIRE(sendLeftClick(lane, QPointF(static_cast<double>(bar.x) + 2.0, y)));
+    CHECK(doc.caretTrack() == 0);
+    CHECK(doc.caret().string == 2);
 }
 
 TEST_CASE("NotesLaneView & PitchHeaderView: paint, zero cursor repaints, click, fold, scroll",
@@ -961,7 +1013,7 @@ TEST_CASE("NotesLaneView paints all note techniques and keeps cached geometry on
 
     // Beat 0: bend + palm mute.
     doc.typeDigit(5);
-    editor.setBend(static_cast<int>(BendForm::Bend), 200);
+    putSymbol(doc, "bend", "bend", 200);
     editor.toggleEffect(static_cast<int>(NoteEffect::PalmMute));
 
     // Beat 1: hammer-on from beat 0 + vibrato.
@@ -979,23 +1031,23 @@ TEST_CASE("NotesLaneView paints all note techniques and keeps cached geometry on
     // Beat 3: natural harmonic at fret 7 + slide out downwards.
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     doc.typeDigit(7);
-    editor.setHarmonic(static_cast<int>(HarmonicKind::Natural));
-    editor.setSlideOut(static_cast<int>(SlideOut::Downwards));
+    putSymbol(doc, "harmonic", "natural");
+    putSymbol(doc, "slide-out", "down");
 
     // Measure 1 Beat 0: 16th tremolo picking.
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     doc.typeDigit(7);
-    editor.setTremolo(16);
+    putSymbol(doc, "tremolo", "16");
 
     // Measure 1 Beat 1: trill.
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     doc.typeDigit(5);
-    editor.toggleTrill();
+    putSymbol(doc, "trill");
 
     // Measure 1 Beat 2: whammy bar dive.
     doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
     doc.typeDigit(5);
-    editor.setWhammy(static_cast<int>(BendForm::BendRelease), -300);
+    putSymbol(doc, "whammy", "dip", 300);
 
     REQUIRE(loaded.laidOut());
 

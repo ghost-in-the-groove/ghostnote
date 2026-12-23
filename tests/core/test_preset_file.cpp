@@ -191,6 +191,52 @@ TEST_CASE("Preset files: a chain preset replaces the chain as one step, with new
     CHECK_THROWS_AS(ghostnote::core::applyChainPreset(song, master, one), std::invalid_argument);
 }
 
+TEST_CASE("Preset files: a return's fader stays out of a chain preset and through one",
+          "[core][presets]") {
+    ghostnote::core::Song song;
+    song.appendMeasures(1);
+    const ChainPlace reverb = ChainPlace::ofBus(Bus::Reverb);
+    Effect fader = Effect::of(EffectKind::Utility);
+    fader.id = ghostnote::core::kReturnFaderId;
+    fader.values[ghostnote::core::UtilityParameter::kGain] = -18.5;
+    // Moved ahead of the others: it is still no effect of the chain.
+    Effect equalizer = Effect::of(EffectKind::Equalizer);
+    equalizer.id = 1;
+    song.setEffects(reverb, {equalizer, fader, compressorAt(-12.0)});
+    const std::vector<Effect> before = song.effects(reverb);
+
+    const PresetFile saved = ghostnote::core::chainPresetOf(before, "Return");
+    REQUIRE(saved.effects.size() == 2);
+    CHECK(saved.effects[0].kind == EffectKind::Equalizer);
+    CHECK(saved.effects[1].kind == EffectKind::Compressor);
+    CHECK(ghostnote::core::chainPresetFits(before, saved));
+    // The chain holds the preset's effects already.
+    CHECK(ghostnote::core::applyChainPreset(song, reverb, saved) == nullptr);
+
+    const PresetFile space = ghostnote::core::chainPresetOf(
+        std::vector<Effect>{Effect::of(EffectKind::Delay), Effect::of(EffectKind::Reverb)},
+        "Space");
+    CHECK_FALSE(ghostnote::core::chainPresetFits(before, space));
+    auto edit = ghostnote::core::applyChainPreset(song, reverb, space);
+    REQUIRE(edit != nullptr);
+    edit->apply(song);
+    const std::vector<Effect>& after = song.effects(reverb);
+    REQUIRE(after.size() == 3);
+    CHECK(after[0].kind == EffectKind::Delay);
+    CHECK(after[1].kind == EffectKind::Reverb);
+    CHECK(after[2] == before[1]);
+    for (const Effect& effect : {after[0], after[1]}) {
+        CHECK_FALSE(ghostnote::core::isReturnFader(effect));
+        CHECK(ghostnote::core::effectIndexOf(before, effect.id) == std::nullopt);
+    }
+    edit->revert(song);
+    CHECK(song.effects(reverb) == before);
+
+    // A return with nothing but its fader has no chain to keep.
+    CHECK_THROWS_AS(ghostnote::core::chainPresetOf(std::vector<Effect>{fader}, "Level"),
+                    std::invalid_argument);
+}
+
 TEST_CASE("Preset files: a chain preset of the chain's kinds is heard before it is chosen",
           "[core][presets]") {
     using ghostnote::core::chainPresetFits;

@@ -43,6 +43,11 @@ which Delete then removed.
   notes selected in the roll follow both moves, those in a track or measure
   removed leaving the selection. After an unknown move the track indices are
   only kept inside the song, as before, and the roll's selection is cleared.
+- What the window remembers of a track beside the song (the other setting of
+  A/B, a chain switched off, the solos to recall, a rig's look) goes by a number
+  of the track's own, which `SongMemory` gives it while the song is open and
+  `SongMemory::follow()` keeps with it: a track removed and brought back by an
+  undo has its number again.
 
 ## Consequences
 

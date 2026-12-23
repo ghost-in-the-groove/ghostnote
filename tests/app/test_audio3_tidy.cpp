@@ -114,27 +114,18 @@ private:
     ghostnote::audio::AudioSource* source_ = nullptr;
 };
 
-class TrackedSound final : public ghostnote::audio::TrackSound {
+class TrackedSound final : public ghostnote::audio::WrappedSound {
 public:
     TrackedSound(std::unique_ptr<ghostnote::audio::TrackSound> inner, std::shared_ptr<int> token)
-        : inner_(std::move(inner)), token_(std::move(token)) {}
+        : WrappedSound(std::move(inner)), token_(std::move(token)) {}
 
-    void noteOn(int key, int velocity, ghostnote::audio::Touch touch) noexcept override {
-        inner_->noteOn(key, velocity, touch);
-    }
-    void noteOff(int key) noexcept override { inner_->noteOff(key); }
-    void glide(int key, double cents, double seconds) noexcept override {
-        inner_->glide(key, cents, seconds);
-    }
-    void releaseAll() noexcept override { inner_->releaseAll(); }
-    void reset() noexcept override { inner_->reset(); }
-    void render(std::span<float> out) noexcept override { inner_->render(out); }
-    [[nodiscard]] std::size_t activeVoices() const noexcept override {
-        return inner_->activeVoices();
+    void render(std::span<float> out) noexcept override { inner().render(out); }
+    [[nodiscard]] bool stereo() const noexcept override { return inner().stereo(); }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        inner().renderStereo(left, right);
     }
 
 private:
-    std::unique_ptr<ghostnote::audio::TrackSound> inner_;
     std::shared_ptr<int> token_;
 };
 
@@ -148,18 +139,21 @@ public:
     }
 
     [[nodiscard]] std::unique_ptr<ghostnote::audio::TrackSound>
-    sound(const ghostnote::core::Instrument& instrument, double sampleRate) const override {
+    make(const ghostnote::core::Instrument& instrument, double sampleRate,
+         bool driven) const override {
         auto token = std::make_shared<int>(made_.fetch_add(1) + 1);
         {
             const std::scoped_lock lock(mutex_);
             tokens_.push_back(token);
         }
         return std::make_unique<TrackedSound>(
-            ghostnote::audio::builtinBank()->sound(instrument, sampleRate), std::move(token));
+            ghostnote::audio::builtinBank()->make(instrument, sampleRate, driven),
+            std::move(token));
     }
-    [[nodiscard]] std::string
-    soundName(const ghostnote::core::Instrument& instrument) const override {
-        return ghostnote::audio::builtinBank()->soundName(instrument);
+    [[nodiscard]] ghostnote::audio::SoundChoice
+    choose(const ghostnote::core::Instrument& instrument) const override {
+        return {.name = ghostnote::audio::builtinBank()->choose(instrument).name,
+                .sources = {this}};
     }
 
 private:

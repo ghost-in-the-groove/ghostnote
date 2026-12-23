@@ -72,7 +72,7 @@ Finding a note, a technique or an issue meant reading the whole song.
    C major, the tempo 120 to the quarter, the dynamic mf, an empty voice.
 4. **The tempo steps write every change read**: `tempo <bpm> [beat <d>]`,
    `tempo-from <m> <bpm|none> [at <n/d>] [beat <d>] [gradual]`. A tempo
-   that names no beat counts in the one in force before it; `read` names the
+   new to the song that names no beat counts in the one in force before it; `read` names the
    beat only where a change counts in another.
 5. **`ghostnote-cli find FILE`** filters in Ghostnote and prints the matches
    only, with how many there are: `--notes` (a pitch `E4`, a pitch in any

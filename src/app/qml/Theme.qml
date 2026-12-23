@@ -136,19 +136,20 @@ QtObject {
         return index >= 0 && index < trackHues.length ? trackHues[index] : accent;
     }
 
-    /// Semantic hue for voices 1 to 4: voice 1 keeps the theme/page accent,
-    /// while voices 2 to 4 use distinct, legible hues for active carets and pills.
+    /// Semantic hue for voices 1 to 4: voice 1 keeps the page's accent, or the
+    /// command bar's, while voices 2 to 4 use distinct, legible hues for active
+    /// carets and pills. The bar is dark in every theme.
     function voiceHue(voice: int, onPage: bool): color {
-        const isLight = onPage ? !pageDark : !dark;
+        const isLight = onPage && !pageDark;
         switch (voice) {
         case 2:
-            return isLight ? "#1B7D54" : "#2E9E6E";
+            return isLight ? "#1B7D54" : onPage ? "#2E9E6E" : "#66D1A4";
         case 3:
-            return isLight ? "#94540A" : "#D48A29";
+            return isLight ? "#94540A" : onPage ? "#D48A29" : "#EFB464";
         case 4:
-            return isLight ? "#6F42A6" : "#9B6BCC";
+            return isLight ? "#6F42A6" : onPage ? "#9B6BCC" : "#CBAEF0";
         default:
-            return onPage ? pageAccentInk : accentInk;
+            return onPage ? pageAccentInk : lilac;
         }
     }
 

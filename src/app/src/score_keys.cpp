@@ -44,15 +44,9 @@ bool ScoreKeys::press(int key, int modifiers, const QString& text) {
         case Action::Voice:
             score.setCaretVoice(key - Qt::Key_0);
             break;
-        case Action::Transpose: {
-            const int semitones = (key == Qt::Key_Up ? 1 : -1) * (control ? 12 : 1);
-            if (score.hasSelection()) {
-                score.transposeSelection(semitones);
-            } else {
-                editor.shiftPitch(semitones);
-            }
+        case Action::Transpose:
+            editor.shiftPitch((key == Qt::Key_Up ? 1 : -1) * (control ? 12 : 1));
             break;
-        }
         case Action::SelectRight:
             score.extendSelection(1);
             break;
@@ -60,12 +54,15 @@ bool ScoreKeys::press(int key, int modifiers, const QString& text) {
             score.extendSelection(-1);
             break;
         case Action::ClearSelection:
-            // Without measures selected, Escape is not the score's.
-            if (!score.hasSelection()) {
+            // With nothing to let go of, Escape is not the score's.
+            if (score.hasRollSelection() || score.hasSelection()) {
+                score.clearSelection();
+            } else if (score.hasHighlights()) {
+                score.clearHighlights();
+            } else {
                 continue;
             }
-            score.clearSelection();
-            break;
+            return true; // the caret stays, in view or not
         case Action::NoteName:
             editor.typeNoteName(
                 static_cast<int>(QStringLiteral("CDEFGAB").indexOf(text, 0, Qt::CaseInsensitive)),

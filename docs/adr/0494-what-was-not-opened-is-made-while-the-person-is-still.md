@@ -36,7 +36,9 @@ different for who opens something before the queue reaches it.
 it shows with the first song, whose first frame waited for them. They show once
 they are all made, about 0.2 s later: used by halves, the panel did not know its
 own field yet and kept the keyboard from it. What needs them, the key that goes to
-their field, finishes them.
+their field, finishes them. Nothing closed is begun meanwhile: Qt gives each slice
+to the newest `Loader`, so the open panel stayed empty until all of it was made, 9 s
+after the first page instead of 2.5 in a debug build.
 
 **The console makes its channels a few at a time**, 8 ms of them in each frame,
 until they fill the panel. Each takes 5 to 10 ms and 25 fit across a wide window: a

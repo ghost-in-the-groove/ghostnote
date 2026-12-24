@@ -50,7 +50,9 @@ Item {
         objectName: "songMapWindow"
         x: (root.axis?.start ?? 0) * root.scale
         y: 1
-        width: Math.max(6, Math.min((root.axis?.span ?? 0) * root.scale, parent.width - x))
+        // The map is as wide as the time that shows; the axis is wider while an
+        // edge moves.
+        width: Math.max(6, Math.min(root.axis ? root.width / root.axis.pixelsPerSecond * root.scale : 0, parent.width - x))
         height: parent.height - 2
         radius: 3
         color: root.alone ? "transparent" : Theme.accentWash

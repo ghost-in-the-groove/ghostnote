@@ -221,6 +221,7 @@ NotesLaneView::NotesLaneView(QQuickItem* parent) : LaneItem(parent) {
     connect(this, &NotesLaneView::looksChanged, this, [this] { update(); });
     connect(this, &NotesLaneView::stringsLooked, this, [this] { update(); });
     connect(this, &NotesLaneView::runningChanged, this, &NotesLaneView::updateLit);
+    connect(this, &NotesLaneView::roomChanged, this, &NotesLaneView::polish);
 }
 
 void NotesLaneView::countPaint() {

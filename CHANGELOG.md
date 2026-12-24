@@ -53,7 +53,8 @@ writes songs.
 - The fretboard has the colours of the strings, marks where the hand is and, on a rest,
   shows the next notes.
 - Dragging the edge of the symbols panel is smooth: only the symbols in sight follow it,
-  and the rest settle when it stops.
+  and the rest settle when it stops. With the piano roll under the score it is too: its
+  notes and lanes are not drawn again at each step.
 - The Tracks and Effects tabs come back at once: they are kept while the song stays, and
   neither works nor paints while it is hidden.
 - The Effects panel, made again. The console and one track are two ways to look at the

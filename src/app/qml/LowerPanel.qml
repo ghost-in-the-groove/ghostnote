@@ -125,7 +125,34 @@ Rectangle {
     readonly property bool rollMini: rollShown && restHeight < Theme.scaled(250)
     readonly property real slimLane: Theme.scaled(22)
     readonly property bool fretAids: rollState.guitar && (notesLaneItem?.fretted ?? false)
-    readonly property real timeWidth: Math.max(1, width - rollHead - rollGutter)
+    /// The room for the time, and how wide it is drawn. Every width paints all
+    /// the time shows again, so while an edge moves it is drawn a little wider
+    /// than its room and cut off there, and to its room once the edge rests
+    /// (ADR-0489).
+    readonly property real timeRoom: Math.max(1, width - rollHead - rollGutter)
+    readonly property real timeWidth: timeHeld > 0 ? timeHeld : timeRoom
+    property real timeHeld: 0
+    onTimeRoomChanged: {
+        if (edgeMoves.running && rollShown && timeRoom > timeHeld)
+            timeHeld = timeRoom + 256;
+        edgeMoves.restart();
+    }
+    Timer {
+        id: edgeMoves
+
+        objectName: "edgeMoves"
+        interval: 120
+        onTriggered: root.timeHeld = 0
+    }
+    /// The gutter over the time drawn wider than its room.
+    component TimeCut: Rectangle {
+        objectName: "timeCut"
+        anchors.right: parent.right
+        width: root.rollGutter
+        height: parent.height
+        visible: root.timeWidth > root.timeRoom
+        color: Theme.bar
+    }
 
     onTracksRowHeightChanged: {
         if (trackSettings.rowHeight !== tracksRowHeight)
@@ -736,6 +763,9 @@ Rectangle {
                     notesContextMenu.popup(tabView, x, y);
                 }
             }
+        }
+        TimeCut {
+            color: tabLine.color
         }
         WheelHandler {
             acceptedModifiers: Qt.ControlModifier
@@ -2042,6 +2072,7 @@ Rectangle {
         y: rollStrip.y + rollStrip.height
         width: parent.width
         height: visible ? ruler.wantedHeight : 0
+        clip: root.timeWidth > root.timeRoom
         color: Theme.surface
         visible: root.rollShown && root.paned && !root.rollMini
 
@@ -2111,6 +2142,9 @@ Rectangle {
             onSeekRequested: seconds => root.seekRequested(seconds / root.cursorSpeed)
             onLoopRequested: (from, to) => root.loopRequested(from / root.cursorSpeed,
                                                               to / root.cursorSpeed)
+        }
+        TimeCut {
+            color: rulerRow.color
         }
         WheelHandler {
             acceptedModifiers: Qt.ControlModifier
@@ -2263,6 +2297,7 @@ Rectangle {
         width: parent.width
         height: Math.max(0, mapRow.y - y)
         visible: root.rollShown && root.paned && !root.rollMini
+        clip: root.timeWidth > root.timeRoom
 
         TimeGrid {
             objectName: "lowerGrid"
@@ -2472,6 +2507,7 @@ Rectangle {
                         // puts that value.
                         Item {
                             x: parent.width - width
+                            z: 1
                             width: root.rollGutter
                             height: parent.height
                             visible: !laneRow.slim && laneRow.kind !== "notes"
@@ -2560,6 +2596,7 @@ Rectangle {
                                     objectName: "notesLane"
                                     x: root.rollHead
                                     width: root.timeWidth
+                                    room: root.timeRoom
                                     height: parent.height
                                     axis: timeAxis
                                     document: root.document
@@ -2614,6 +2651,8 @@ Rectangle {
                                     anchors.right: parent.right
                                     width: root.rollGutter
                                     height: parent.height
+
+                                    TimeCut {}
 
                                     component Hidden: AbstractButton {
                                         id: hidden
@@ -2805,11 +2844,14 @@ Rectangle {
                                 }
                             }
                         }
+                        TimeCut {
+                            visible: laneRow.kind !== "notes" && root.timeWidth > root.timeRoom
+                        }
                         // A folded lane is looked at, not edited: a click opens it.
                         MouseArea {
                             Accessible.ignored: true
                             x: root.rollHead
-                            width: root.timeWidth
+                            width: root.timeRoom
                             height: parent.height
                             visible: laneRow.slim
                             cursorShape: Qt.PointingHandCursor
@@ -2888,12 +2930,12 @@ Rectangle {
 
             delegate: Rectangle {
                 required property int index
-                readonly property real edge: Math.max(0, Math.min(root.timeWidth, (
+                readonly property real edge: Math.max(0, Math.min(root.timeRoom, (
                     (index === 0 ? root.loopFrom : root.loopTo) * root.cursorSpeed - timeAxis.start)
                     * timeAxis.pixelsPerSecond))
 
                 x: root.rollHead + (index === 0 ? 0 : edge)
-                width: index === 0 ? edge : root.timeWidth - edge
+                width: index === 0 ? edge : root.timeRoom - edge
                 height: parent.height
                 color: Qt.alpha(Theme.desk, 0.45)
             }
@@ -2933,7 +2975,7 @@ Rectangle {
         SongMap {
             objectName: "songMap"
             x: root.rollHead
-            width: root.timeWidth
+            width: root.timeRoom
             height: parent.height
             axis: timeAxis
             document: root.document

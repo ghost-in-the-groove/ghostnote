@@ -21,6 +21,9 @@ Sheet {
     // Over a staff these have one drawing: what is chosen is the tablature's.
     readonly property bool drawnOnStaff: ["palm-mute", "let-ring", "stroke"].includes(note.symbol)
     readonly property bool staffAlone: document.view === ScoreDocument.Standard
+    // What the chosen notes can have, asked while the menu shows: closed, it
+    // is kept and every edit would work it out again.
+    property var forms: []
 
     /// Asks for the page of the settings with every symbol, at this one.
     signal settingsRequested(string symbol)
@@ -34,6 +37,7 @@ Sheet {
     width: widthInside(Theme.scaled(364))
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    onAboutToShow: forms = note.forms
     onOpened: closeButton.forceActiveFocus(Qt.PopupFocusReason)
 
     NoteSymbols {
@@ -42,6 +46,8 @@ Sheet {
         document: root.document
         // The note has no symbol left, or the caret went elsewhere.
         onChanged: {
+            if (root.visible)
+                root.forms = note.forms;
             if (root.opened && note.symbol.length === 0)
                 root.close();
         }
@@ -154,13 +160,13 @@ Sheet {
         }
 
         Repeater {
-            model: note.forms.length
+            model: root.forms.length
 
             ColumnLayout {
                 id: form
 
                 required property int index
-                readonly property var group: note.forms[index] ?? ({ name: "", choices: [], many: false })
+                readonly property var group: root.forms[index] ?? ({ name: "", choices: [], many: false })
 
                 Layout.fillWidth: true
                 spacing: 4

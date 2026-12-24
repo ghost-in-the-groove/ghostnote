@@ -499,6 +499,21 @@ void PanelLayout::settleSides(std::vector<std::function<void()>>& changes) {
             visible[at] = data.chosen;
         }
     }
+    // Beside what the other side shows; no width at the bottom.
+    const auto widthAt = [&](Place side, std::optional<std::size_t> panel) {
+        return side == Place::bottom
+                   ? 0
+                   : fittedWidth(panel, visible[static_cast<std::size_t>(
+                                            side == Place::left ? Place::right : Place::left)]);
+    };
+    for (std::size_t panel = 0; panel < entries_.size(); ++panel) {
+        PanelEntry& entry = *entries_[panel];
+        const int width = widthAt(panels_[panel].place, panel);
+        if (width != entry.sideWidth_) {
+            entry.sideWidth_ = width;
+            changes.emplace_back([&entry] { emit entry.sideWidthChanged(); });
+        }
+    }
     for (std::size_t at = 0; at < data_.size(); ++at) {
         PanelPlace& place = *places_[at];
         const QString now =
@@ -511,12 +526,7 @@ void PanelLayout::settleSides(std::vector<std::function<void()>>& changes) {
             place.held_ = now;
             changes.emplace_back([&place] { emit place.heldPanelChanged(); });
         }
-        const auto side = static_cast<Place>(at);
-        const int width = side == Place::bottom
-                              ? 0
-                              : fittedWidth(indexOf(place.held_),
-                                            visible[static_cast<std::size_t>(
-                                                side == Place::left ? Place::right : Place::left)]);
+        const int width = widthAt(static_cast<Place>(at), indexOf(place.held_));
         if (width != place.width_) {
             place.width_ = width;
             changes.emplace_back([&place] { emit place.widthChanged(); });

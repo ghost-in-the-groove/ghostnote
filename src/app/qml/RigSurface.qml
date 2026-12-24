@@ -190,12 +190,16 @@ FocusScope {
         } else {
             const copy = Object.assign({}, points)
             let added = -2
-            for (const n of nodes) {
-                if (!copy[n.id]) {
-                    copy[n.id] = Layout.vacant(nodes, copy, n.id, n, (width / 2 - panX) / zoom,
-                                                   (room / 2 - panY) / zoom, grid)
-                    added = n.id
-                }
+            // A new one stands between those before and after it in the signal, which
+            // the input and the output end.
+            for (let i = 0; i < nodes.length; ++i) {
+                const n = nodes[i]
+                if (copy[n.id])
+                    continue
+                const from = copy[nodes[i - 1].id]
+                const to = copy[nodes.find((m, at) => at > i && copy[m.id]).id]
+                copy[n.id] = Layout.vacant(nodes, copy, n.id, n, (from.x + to.x) / 2, (from.y + to.y) / 2, grid)
+                added = n.id
             }
             points = copy
             if (added > 0)

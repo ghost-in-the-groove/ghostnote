@@ -383,6 +383,43 @@ TEST_CASE_METHOD(RigSurface, "Free rig keeps the boxes put by hand while its pan
     CHECK(head->position() == moved);
 }
 
+TEST_CASE_METHOD(RigSurface, "Free rig puts a new path around its block after a move by hand",
+                 "[rig][surface]") {
+    editor.setView(QStringLiteral("free:0"));
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1440, 610);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("parent"), QVariant::fromValue(window.contentItem())},
+         {QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("width"), 1440},
+         {QStringLiteral("height"), 610}}));
+    REQUIRE(pane);
+    window.show();
+    QCoreApplication::processEvents();
+    auto* surface = pane->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
+    REQUIRE(surface);
+    const auto middle = [&](const QString& kind) {
+        const auto* device =
+            visualChild(*surface, QStringLiteral("rigDevice%1").arg(editor.surfaceTarget(kind)));
+        REQUIRE(device);
+        return device->x() + (device->width() / 2);
+    };
+    const int amp = editor.surfaceTarget(QStringLiteral("amp"));
+    REQUIRE(QMetaObject::invokeMethod(surface, "nudge", Q_ARG(int, amp), Q_ARG(double, 48.0),
+                                      Q_ARG(double, 24.0)));
+    editor.setOpenId(amp);
+    editor.setCurrent(editor.open());
+    REQUIRE(editor.addPathAroundCurrent());
+    QCoreApplication::processEvents();
+    CHECK(middle(QStringLiteral("split")) < middle(QStringLiteral("amp")));
+    CHECK(middle(QStringLiteral("amp")) < middle(QStringLiteral("mix")));
+}
+
 TEST_CASE_METHOD(RigSurface, "Free rig lights the setting in force on the device",
                  "[rig][surface]") {
     editor.setView(QStringLiteral("free:0"));

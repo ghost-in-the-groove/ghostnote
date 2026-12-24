@@ -1507,9 +1507,13 @@ void Startup::queueSymbolPanel() {
         }
         return false;
     });
-    steps_.emplace_back([this, check, item] {
-        const auto* eye = item("sightEye");
-        check(eye != nullptr && eye->isVisible(), "the tracks in view have no eyes");
+    steps_.emplace_back([this, item] {
+        // An edge that was closed slides open from no width at all.
+        if (const auto* eye = item("sightEye"); eye == nullptr || !eye->isVisible()) {
+            again_ = true;
+            againWhy_ = QStringLiteral("the tracks in view have no eyes");
+            return false;
+        }
         controls_.walk(window_->contentItem());
         if (auto* layout = window_->findChild<PanelLayout*>()) {
             layout->show(QStringLiteral("note-effects"));

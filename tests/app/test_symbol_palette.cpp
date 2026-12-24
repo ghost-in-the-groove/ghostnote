@@ -44,9 +44,12 @@ constexpr int kFaded = 500; // ms, by when a popup that closes is gone
 QStringList problems;
 
 void listen(QtMsgType type, const QMessageLogContext&, const QString& text) {
-    // The machine the tests run on may have no fonts of Qt's own.
+    // The machine the tests run on may have no fonts of Qt's own, and Qt speaks of
+    // its own timer when an animation ends off the screen.
     if (type != QtDebugMsg && type != QtInfoMsg &&
-        !text.startsWith(QStringLiteral("QFontDatabase:"))) {
+        !text.startsWith(QStringLiteral("QFontDatabase:")) &&
+        !text.startsWith(QStringLiteral("Populating font family aliases took")) &&
+        !text.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver"))) {
         problems.append(text);
     }
 }

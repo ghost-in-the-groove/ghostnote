@@ -1238,7 +1238,7 @@ PouredLyrics LyricSheet::pour(std::size_t row, std::string_view text, const Care
             continue;
         }
         case LyricTextKind::Blank:
-            if (n > 0 && s < stanzas_.size() && blockFrom(i + 1) > phrasesFrom(n)) {
+            if (n > 0 && s + 1 < stanzas_.size() && blockFrom(i + 1) > phrasesFrom(n)) {
                 ++s;
                 n = 0;
             }

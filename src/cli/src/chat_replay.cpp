@@ -96,7 +96,7 @@ int replay(const Replay& options, bool json) {
 
 void addChatReplay(CLI::App& app, Context& context) {
     auto* command = app.add_subcommand("chat-replay", "Replay a chat recording");
-    command->preparse_callback([command, &context](std::size_t) {
+    declareWhenCalled(*command, [command, &context] {
         auto options = std::make_shared<Replay>();
         command->add_option("file", options->file, "Recorded replies, one per line")->required();
         command->add_option("--session", options->session, "Resume or load this session");

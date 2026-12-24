@@ -1141,12 +1141,7 @@ void addRenderCommands(CLI::App& app, Context& context) {
     auto* render = app.add_subcommand(
         "render", "Lay out staves in standard notation, tablature or both, on one line or on "
                   "pages: print the display list or write SVG or PDF");
-    render->preparse_callback([render, options,
-                               attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*render, [render, options] {
         addSongFile(*render, options->file);
         auto* track = render->add_option("--track", options->track, "Track index (0 = first)")
                           ->capture_default_str();

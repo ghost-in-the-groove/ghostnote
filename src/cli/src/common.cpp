@@ -20,9 +20,11 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <iostream>
 #include <system_error>
+#include <utility>
 
 namespace ghostnote::cli {
 
@@ -125,6 +127,38 @@ std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool forc
                                               files::utf8(out))};
     }
     return std::nullopt;
+}
+
+void requireFiniteNumbers(CLI::App& command) {
+    const CLI::Validator finite(
+        [](std::string& value) -> std::string {
+            char* end = nullptr;
+            const double number = std::strtod(value.c_str(), &end);
+            const bool whole = !value.empty() && end == value.c_str() + value.size();
+            if (whole && !std::isfinite(number)) {
+                return std::format("Value {} is not a finite number", value);
+            }
+            return {};
+        },
+        "");
+    for (CLI::Option* option : command.get_options()) {
+        if (option->get_type_name().find("FLOAT") != std::string::npos) {
+            option->check(finite);
+        }
+    }
+    for (CLI::App* sub : command.get_subcommands([](CLI::App*) { return true; })) {
+        requireFiniteNumbers(*sub);
+    }
+}
+
+void declareWhenCalled(CLI::App& command, std::function<void()> declare) {
+    command.preparse_callback(
+        [&command, declare = std::move(declare), declared = false](std::size_t) mutable {
+            if (!std::exchange(declared, true)) {
+                declare();
+                requireFiniteNumbers(command);
+            }
+        });
 }
 
 CLI::Option* addSongFile(CLI::App& command, std::string& file) {

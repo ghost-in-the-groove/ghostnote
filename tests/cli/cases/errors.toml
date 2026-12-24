@@ -228,6 +228,13 @@ run = 'pitch C4 --a4 nan'
 exit = 2
 stderr = '--a4: Value nan is not a finite number'
 
+# Also an option its command declares only once it is called.
+[[case]]
+name = 'error_late_option_not_finite'
+run = 'rigs none.ghost --rate nan'
+exit = 2
+stderr = '--rate: Value nan is not a finite number'
+
 # The same for a step's numbers.
 [[case]]
 name = 'error_step_not_finite'

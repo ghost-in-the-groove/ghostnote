@@ -926,12 +926,7 @@ void registerChordCommands(CLI::App& app, Context& context) {
     auto nameOption = std::make_shared<CLI::Option*>(nullptr);
     auto* chordCommand =
         app.add_subcommand("chord", "Describe a chord symbol or list the chord vocabulary");
-    chordCommand->preparse_callback([chordCommand, options, nameOption,
-                                     attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*chordCommand, [chordCommand, options, nameOption] {
         *nameOption = chordCommand->add_option(
             "name", options->name, "Chord symbol such as Cmaj7, C/E, Cadd9, G7b9, or C5");
         chordCommand->add_flag("--vocabulary", options->vocabulary,

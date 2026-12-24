@@ -111,7 +111,7 @@ int serve(const Options& options) {
 
 void addMcpCommands(CLI::App& app, Context& context) {
     auto* command = app.add_subcommand("mcp", "Serve score tools");
-    command->preparse_callback([command, &context](std::size_t) {
+    declareWhenCalled(*command, [command, &context] {
         auto options = std::make_shared<Options>();
         command->add_option("--in", options->in, "Song to open in memory");
         command->add_option("--out", options->out, "Only path allowed for save");

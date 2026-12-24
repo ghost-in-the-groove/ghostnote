@@ -34,6 +34,7 @@ namespace ghostnote::app {
 
 class ScoreDocument;
 class SongMemory;
+struct EffectSetting;
 struct KeptEffect;
 
 /// A list of effects that the frame of the Effects tab shows and edits: a card
@@ -462,6 +463,12 @@ protected:
     /// changed. An editor that offers presets answers it.
     virtual bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
                              std::string_view name);
+    /// The open effect as A/B keeps it, and the edit that puts it back, one
+    /// "Change effect". Returns whether the song changed.
+    [[nodiscard]] virtual EffectSetting openSetting() const;
+    virtual bool writeOpenSetting(const EffectSetting& setting);
+    /// Whether effect `id` is on its B setting.
+    [[nodiscard]] bool onB(core::EffectId id) const;
     /// What names the place of the effects shown, so that A/B and the preset
     /// chosen stay with an effect of that place ("track:2"); empty for none.
     [[nodiscard]] virtual QString presetPlace() const { return {}; }
@@ -528,7 +535,8 @@ private:
     [[nodiscard]] QString keptKey(core::EffectId id) const;
     /// What is kept of the open effect beyond the song: the preset chosen last
     /// into it and its values then, and A/B. None when nothing is (or `make`).
-    [[nodiscard]] const KeptEffect* openKept() const;
+    [[nodiscard]] const KeptEffect* openKept() const { return keptOf(openId_); }
+    [[nodiscard]] const KeptEffect* keptOf(core::EffectId id) const;
     std::shared_ptr<KeptEffect> openKept(bool make);
     /// The player's `file` is gone: no effect of the song has it to write over.
     void forgetFile(const QString& file);

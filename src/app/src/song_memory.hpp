@@ -20,11 +20,19 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::app {
 
 class ScoreDocument;
+
+/// One of the two settings A/B compares: an effect's values and, of a rig's
+/// block, where the macros that move it stand, by slot.
+struct EffectSetting {
+    std::vector<double> values;
+    std::vector<std::pair<int, double>> macros;
+};
 
 /// What an editor of effects keeps of one of them.
 struct KeptEffect {
@@ -34,7 +42,7 @@ struct KeptEffect {
     std::vector<double> presetValues;
     std::vector<std::string> presetTags;
     bool onB = false;
-    std::vector<double> other; // the setting not shown; empty until the first switch
+    EffectSetting other; // the setting not shown; no values until the first switch
 };
 
 /// How the mixing console was left showing a song: its tracks by number.

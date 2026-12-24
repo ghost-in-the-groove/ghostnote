@@ -22,10 +22,13 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -223,4 +226,65 @@ TEST_CASE("rig presets: a block of a kind starts from the player's own default",
     CHECK(f.store.playerCount() == 0);
     const int third = f.addBlock(QStringLiteral("compressor"));
     CHECK(blockOf(f.score(), third).effect.values == Effect::of(EffectKind::Compressor).values);
+}
+
+TEST_CASE("rig presets: A/B takes the macros that move the block with it", "[app][rig][presets]") {
+    Fixture f;
+    const int amp = f.editor.surfaceTarget(QStringLiteral("amp"));
+    REQUIRE(amp > 0);
+    // As the rig has it, then in a snapshot, which holds macros of its own.
+    if (GENERATE(false, true)) {
+        const core::Rig& rig = f.score().song()->track(0).rigs().front();
+        REQUIRE_FALSE(rig.snapshots.empty());
+        f.editor.pickSnapshot(rig.snapshots.front().slot);
+    }
+    f.editor.setOpenId(amp);
+    REQUIRE(f.editor.openId() == amp);
+    const core::Rig before = f.score().song()->track(0).rigs().front();
+    const auto rig = [&]() -> const core::Rig& {
+        return f.score().song()->track(0).rigs().front();
+    };
+    const auto moves = std::ranges::find_if(before.macros, [amp](const core::RigMacro& macro) {
+        return std::ranges::contains(macro.targets, static_cast<core::RigBlockId>(amp),
+                                     &core::MacroTarget::block);
+    });
+    REQUIRE(moves != before.macros.end());
+    const QVariantList asA = f.editor.openValues();
+
+    f.editor.switchAB(); // B, as A until something moves
+    f.editor.commitRigKnob(QStringLiteral("macro"), moves->slot, 0.93);
+    const QVariantList asB = f.editor.openValues();
+    REQUIRE(asB != asA);
+    const core::Rig turned = rig();
+
+    f.editor.switchAB();
+    CHECK(f.editor.abSide() == QStringLiteral("A"));
+    CHECK(f.editor.openValues() == asA);
+    CHECK(f.score().undoName() == ScoreDocument::tr("Change effect"));
+    f.editor.switchAB();
+    CHECK(f.editor.openValues() == asB);
+
+    // One step each, the setting in force with it.
+    f.score().undo();
+    CHECK(f.editor.abSide() == QStringLiteral("A"));
+    CHECK(f.editor.openValues() == asA);
+    f.score().undo();
+    CHECK(f.editor.abSide() == QStringLiteral("B"));
+    CHECK(rig() == turned);
+}
+
+TEST_CASE("rig presets: another rig starts with settings of its own", "[app][rig][presets]") {
+    Fixture f;
+    const int amp = f.editor.surfaceTarget(QStringLiteral("amp"));
+    f.editor.setOpenId(amp);
+    f.editor.switchAB();
+    REQUIRE(f.editor.isOnB(amp));
+    // The rig that takes its place has an amp of the same number.
+    core::Rig next = f.score().song()->track(0).rigs().front();
+    next.name = "Next";
+    REQUIRE(f.editor.chooseRig(std::move(next)).has_value());
+    REQUIRE(f.editor.surfaceTarget(QStringLiteral("amp")) == amp);
+    CHECK_FALSE(f.editor.isOnB(amp));
+    f.editor.setOpenId(amp);
+    CHECK(f.editor.abSide() == QStringLiteral("A"));
 }

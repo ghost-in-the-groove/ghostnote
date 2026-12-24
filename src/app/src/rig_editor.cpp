@@ -4,6 +4,7 @@
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/effect_macros.hpp>
@@ -21,6 +22,7 @@
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
 #include "rig_costs.hpp"
+#include "song_memory.hpp"
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -34,6 +36,7 @@
 #include <memory>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -63,17 +66,6 @@ RigEditor::RigEditor(QObject* parent) : EffectEditor(parent), costs_(new RigCost
     connect(this, &RigEditor::placeChanged, this, &RigEditor::clearNotice);
     // The view of the open block going lets go of what was heard through it.
     connect(this, &EffectEditor::openChanged, this, &RigEditor::letAllGo);
-    connect(this, &EffectEditor::presetChanged, this, [this] {
-        if (openId() <= 0) {
-            return;
-        }
-        const QString block = lookKey() + QLatin1Char('/') + QString::number(openId());
-        if (abSide() == QStringLiteral("B")) {
-            onB_.insert(block);
-        } else {
-            onB_.remove(block);
-        }
-    });
     // Choosing another block on its own gives a range up.
     connect(this, &EffectEditor::currentChanged, this, [this] {
         if (!extending_) {
@@ -232,7 +224,7 @@ QVariantMap RigEditor::keptLook(const QString& key, const QString& name) const {
 }
 
 bool RigEditor::isOnB(int block) const {
-    return onB_.contains(lookKey() + QLatin1Char('/') + QString::number(block));
+    return block > 0 && onB(static_cast<core::EffectId>(block));
 }
 
 int RigEditor::rigId() const noexcept {
@@ -1672,6 +1664,12 @@ std::optional<std::size_t> RigEditor::chooseRig(core::Rig rig) {
     if (!document_->executeEdit(std::move(command))) {
         return std::nullopt;
     }
+    // A block of the rig that comes may have the kind and the number of one of
+    // the rig that goes, whose preset and other setting are not its own.
+    const std::string gone = rigPlace(place).toStdString() + ':';
+    std::erase_if(SongMemory::of(*document_).effects,
+                  [&](const auto& kept) { return kept.first.starts_with(gone); });
+    emit presetChanged();
     return lost;
 }
 
@@ -1879,41 +1877,97 @@ bool RigEditor::writeMacro(core::EffectId id, std::size_t macro, double position
     });
 }
 
-bool RigEditor::writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
-                            std::string_view name) {
-    const core::Rig* rig = rigNow();
-    if (rig == nullptr) {
-        return false;
+std::unique_ptr<core::Command>
+RigEditor::valuesCommand(const core::Song& song, std::size_t track, core::RigId rig,
+                         core::EffectId id, std::span<const core::ParameterValue> values,
+                         std::string_view name) const {
+    const core::Rig* held = core::findRig(song.track(track).rigs(), rig);
+    if (held == nullptr) {
+        return nullptr;
     }
     // What a macro drives stays with the macro, as it does for a knob.
     std::vector<core::ParameterValue> free;
     for (const core::ParameterValue& one : values) {
-        if (core::macroDriving(*rig, id, one.parameter).macro == nullptr) {
+        if (core::macroDriving(*held, id, one.parameter).macro == nullptr) {
             free.push_back(one);
         }
     }
     if (free.empty()) {
-        return false;
+        return nullptr;
     }
     if (snapshot_) {
         // Into the snapshot shown, as a knob's value is.
-        const std::uint8_t slot = *snapshot_;
-        return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
-            return core::setRigSnapshotValues(song, at, of, slot, id, free);
-        });
+        return core::setRigSnapshotValues(song, track, rig, *snapshot_, id, free);
     }
+    return core::setRigBlockParameters(song, track, rig, id, free, name);
+}
+
+bool RigEditor::writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
+                            std::string_view name) {
     return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
-        return core::setRigBlockParameters(song, at, of, id, free, name);
+        return valuesCommand(song, at, of, id, values, name);
     });
+}
+
+EffectSetting RigEditor::openSetting() const {
+    EffectSetting setting = EffectEditor::openSetting();
+    if (const core::Rig* rig = rigNow()) {
+        for (const core::RigMacro& macro : rig->macros) {
+            if (std::ranges::contains(macro.targets, static_cast<core::RigBlockId>(openId()),
+                                      &core::MacroTarget::block)) {
+                setting.macros.emplace_back(
+                    macro.slot,
+                    core::rigMacroValue(*rig, macro, core::RigMoment{.snapshot = snapshot_}));
+            }
+        }
+    }
+    return setting;
+}
+
+bool RigEditor::writeOpenSetting(const EffectSetting& setting) {
+    std::vector<core::ParameterValue> values;
+    values.reserve(setting.values.size());
+    for (std::size_t p = 0; p < setting.values.size(); ++p) {
+        values.push_back({.parameter = p, .value = setting.values[p]});
+    }
+    return edit([&](const core::Song& song, std::size_t at,
+                    core::RigId of) -> std::unique_ptr<core::Command> {
+        // The values and each macro one after another in a copy, whose rigs are the one step.
+        core::Song after = song;
+        bool changed = false;
+        const auto take = [&](const std::unique_ptr<core::Command>& step) {
+            if (step) {
+                step->apply(after);
+                changed = true;
+            }
+        };
+        take(valuesCommand(after, at, of, static_cast<core::EffectId>(openId()), values,
+                           core::edit_names::kChangeEffect));
+        for (const auto& [slot, position] : setting.macros) {
+            const core::Rig* rig = core::findRig(after.track(at).rigs(), of);
+            if (rig != nullptr && rig->macro(static_cast<std::uint8_t>(slot)) != nullptr) {
+                take(macroCommand(after, at, of, slot, position));
+            }
+        }
+        if (!changed) {
+            return nullptr;
+        }
+        return std::make_unique<core::SetRigs>(at, after.track(at).rigs(),
+                                               std::string(core::edit_names::kChangeEffect));
+    });
+}
+
+QString RigEditor::rigPlace(const Shown& place) const {
+    return QStringLiteral("rig:%1:%2")
+        .arg(trackNumber(static_cast<int>(place.track)))
+        .arg(place.rig);
 }
 
 QString RigEditor::presetPlace() const {
     if (!shown_) {
         return {};
     }
-    QString place = QStringLiteral("rig:%1:%2")
-                        .arg(trackNumber(static_cast<int>(shown_->track)))
-                        .arg(shown_->rig);
+    QString place = rigPlace(*shown_);
     if (snapshot_) {
         place += QStringLiteral(":%1").arg(static_cast<int>(*snapshot_));
     }

@@ -17,6 +17,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickPaintedItem>
 #include <QQuickWindow>
 #include <QString>
 #include <QVariant>
@@ -228,6 +229,16 @@ TEST_CASE("panel costs: going back to Tracks or Effects finds the pane as it was
     CHECK(pane("effectsPaneLoader") == nullptr);
 
     show("effects");
+    // What the piano roll paints as wide as the panel waits while it is hidden.
+    const std::vector<QQuickItem*> eager =
+        under(qobject_cast<QQuickItem*>(made.get()), [](QQuickItem* item) {
+            return qobject_cast<QQuickPaintedItem*>(item) != nullptr &&
+                   qobject_cast<PaintedItem*>(item) == nullptr && !item->isVisible() &&
+                   item->width() > 500 && item->height() > 0;
+        });
+    for (const QQuickItem* item : eager) {
+        FAIL_CHECK(item->metaObject()->className());
+    }
     const QObject* effects = pane("effectsPaneLoader");
     REQUIRE(effects != nullptr);
     const auto sendsShown = [&] {

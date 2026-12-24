@@ -15,21 +15,12 @@
 
 namespace ghostnote::app {
 
-SongMapView::SongMapView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+SongMapView::SongMapView(QQuickItem* parent) : PaintedItem(parent) {
     connect(this, &SongMapView::looksChanged, this, &SongMapView::redraw);
 }
 
 void SongMapView::redraw() {
-    if (isVisible()) {
-        update();
-    }
-}
-
-void SongMapView::itemChange(ItemChange change, const ItemChangeData& value) {
-    QQuickPaintedItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged) {
-        redraw(); // what changed while it was hidden is not painted yet
-    }
+    update();
 }
 
 void SongMapView::setAxis(TimeAxis* axis) {

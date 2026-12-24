@@ -500,13 +500,13 @@ private:
 
 /// The notes that sound, lit over the lane: apart from it, so that playback
 /// only repaints when they change, and only them.
-class LitNotesView : public QQuickPaintedItem {
+class LitNotesView : public PaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(LitNotesView)
     Q_PROPERTY(ghostnote::app::NotesLaneView* lane READ lane WRITE setLane NOTIFY laneChanged)
 
 public:
-    using QQuickPaintedItem::QQuickPaintedItem;
+    using PaintedItem::PaintedItem;
     [[nodiscard]] NotesLaneView* lane() const { return lane_; }
     void setLane(NotesLaneView* lane);
     void paint(QPainter* painter) override;

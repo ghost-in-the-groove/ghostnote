@@ -2383,9 +2383,7 @@ void LitNotesView::setLane(NotesLaneView* lane) {
     lane_ = lane;
     if (lane_ != nullptr) {
         const auto redraw = [this] {
-            if (isVisible()) {
-                update();
-            }
+            update();
         };
         connect(lane_, &NotesLaneView::litChanged, this, redraw);
         connect(lane_, &NotesLaneView::scrollYChanged, this, redraw);

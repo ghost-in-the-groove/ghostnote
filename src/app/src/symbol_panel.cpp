@@ -590,7 +590,7 @@ void SymbolPanel::readPlace(const CaretSymbols& caret, At& at) const {
         at.note = CaretEditor::laneName(where.string);
         return;
     }
-    at.note = CaretEditor::pitchText(note->pitch);
+    at.note = pitchText(note->pitch);
     at.pitch = note->pitch;
     at.key = song.measureHeader(where.measure).keySignature;
     core::Fraction offset;
@@ -895,7 +895,7 @@ QVariantMap SymbolPanel::spread(const QString& id) const {
     for (const core::Note* note : spread->notes) {
         notes.append(note->effects.deadNote ? QStringLiteral("X")
                      : note->position ? QString::number(static_cast<int>(note->position->fret))
-                                      : CaretEditor::pitchText(note->pitch));
+                                      : pitchText(note->pitch));
     }
     return {
         {QStringLiteral("on"), spread->on},       {QStringLiteral("lowFirst"), spread->lowFirst},
@@ -1008,7 +1008,7 @@ QString SymbolPanel::pitchAt(int semitones) const {
         return at_.note;
     }
     const int midi = at_.pitch->midiNumber() + semitones;
-    return core::isMidi(midi) ? CaretEditor::pitchText(at_.key.spell(midi)) : QString();
+    return core::isMidi(midi) ? pitchText(at_.key.spell(midi)) : QString();
 }
 
 void SymbolPanel::act(Symbol symbol) {

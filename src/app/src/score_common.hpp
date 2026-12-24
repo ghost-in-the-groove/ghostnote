@@ -5,6 +5,7 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -36,6 +37,20 @@ namespace ghostnote::app {
         // A worker can throw a type without an error message.
     }
     return QCoreApplication::translate("JobLane", "The worker job failed.");
+}
+
+/// With music signs and the octave: "B1", "F♯2", "E♭4". For text a person
+/// reads; core's Pitch::toString() is the one that can be parsed back.
+[[nodiscard]] inline QString pitchText(const core::Pitch& pitch) {
+    constexpr std::string_view kLetters = "CDEFGAB";
+    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
+    for (int i = 0; i < pitch.alter(); ++i) {
+        text += QChar(0x266F);
+    }
+    for (int i = 0; i > pitch.alter(); --i) {
+        text += QChar(0x266D);
+    }
+    return text + QString::number(pitch.octave());
 }
 
 /// 1 for a whole note, 2 for a half note... 64.

@@ -21,16 +21,37 @@ Item {
     property color tint: Theme.accent
     /// Whether the spectra show; the hub works one out only while they do.
     property bool spectra: true
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int gainRoom: 30
-    readonly property int frequencyRoom: 16
-    readonly property int pianoHeight: 12
+    readonly property int gainRoom: compact ? 0 : 30
+    /// Compact, the room is for the words lows, mids and highs, where it is tall
+    /// enough to spare it.
+    readonly property int frequencyRoom: !compact ? 16 : height > 90 && enabled ? 17 : 0
+    readonly property int pianoHeight: compact ? 0 : 12
     /// The point inside the chain at the open equaliser: "<chain>:before:<id>".
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
     }
 
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
+    }
+
     implicitHeight: 220
+    /// Its bands, for what chooses one outside the drawing.
+    readonly property alias bands: eq
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Equaliser")
 
@@ -46,7 +67,7 @@ Item {
         model: {
             // Compiled, a value a binding only reads is no dependency of it: each
             // binding here uses the one it runs again for.
-            return eq.range > 0 ? eq.gridGains() : [];
+            return !root.compact && eq.range > 0 ? eq.gridGains() : [];
         }
 
         delegate: Text {
@@ -66,6 +87,7 @@ Item {
 
     // The frequencies under the piano.
     AxisMarks {
+        visible: !root.compact
         x: plot.x
         y: piano.y + piano.height + 1
         width: plot.width
@@ -76,6 +98,7 @@ Item {
     Rectangle {
         id: well
 
+        visible: !root.compact
         x: plot.x
         y: plot.y
         width: plot.width
@@ -91,9 +114,10 @@ Item {
 
         objectName: "eqPlot"
         x: root.gainRoom
-        y: 4
-        width: Math.max(0, root.width - x - 8)
-        height: Math.max(0, root.height - y - root.pianoHeight - root.frequencyRoom - 2)
+        y: root.compact ? 0 : 4
+        width: Math.max(0, root.width - x - (root.compact ? 0 : 8))
+        height: Math.max(0, root.height - y - root.pianoHeight - root.frequencyRoom
+                            - (root.compact ? 0 : 2))
         clip: true
         // From the keyboard, Enter adds a bell at 1 kHz, as a press on the
         // curve adds one where it falls.
@@ -231,6 +255,15 @@ Item {
                 readonly property bool held: grip.pressed
                 /// Its frequency being typed.
                 property bool typing: false
+                /// Its frequency's place among the effect's parameters: after the
+                /// output, six values a band.
+                readonly property int place: 2 + band * 6
+                /// Any of its band's values lights it.
+                readonly property bool lit: root.litHandle >= 1
+                                            && Math.floor((root.litHandle - 1) / 6) === band
+                readonly property bool touched: grip.pressed || grip.containsMouse
+                onTouchedChanged: root.point(place, touched)
+                Component.onDestruction: root.point(place, false)
 
                 /// Takes its band out; the keyboard stays, on the curve.
                 function remove() {
@@ -240,16 +273,18 @@ Item {
                 }
 
                 objectName: "eqNode"
-                x: nodeX * plot.width - width / 2
-                y: nodeY * plot.height - height / 2
+                x: root.compact ? root.within(nodeX * plot.width - width / 2, 0, plot.width - width)
+                                : nodeX * plot.width - width / 2
+                y: root.compact ? root.within(nodeY * plot.height - height / 2, 0, plot.height - height)
+                                : nodeY * plot.height - height / 2
                 width: 16
                 height: 16
                 radius: 8
                 z: chosen ? 2 : 1
-                color: chosen ? root.tint : Theme.surface
-                opacity: bypassed ? 0.5 : 1
+                color: lit ? Theme.ink : chosen ? root.tint : Theme.surface
+                opacity: !enabled ? 0 : bypassed ? 0.5 : 1
                 border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Slider
                 Accessible.name: node.text
@@ -265,15 +300,24 @@ Item {
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
-                    color: node.chosen ? Theme.accentText : root.tint
+                    color: node.lit ? Theme.surface : node.chosen ? Theme.accentText : root.tint
                     Accessible.ignored: true
                 }
 
                 // Its values beside it while it is chosen.
                 Rectangle {
                     visible: node.chosen && (node.held || grip.containsMouse || node.activeFocus)
-                    x: node.x + node.width + width + 4 > plot.width ? -width - 4 : node.width + 4
-                    y: node.y < height ? node.height : -height
+                    x: {
+                        const side = node.x + node.width + width + 4 > plot.width ? -width - 4
+                                                                                   : node.width + 4;
+                        return root.compact ? root.within(side, -node.x, plot.width - node.x - width)
+                                            : side;
+                    }
+                    y: {
+                        const side = node.y < height ? node.height : -height;
+                        return root.compact ? root.within(side, -node.y, plot.height - node.y - height)
+                                            : side;
+                    }
                     width: readout.implicitWidth + 10
                     height: readout.implicitHeight + 4
                     radius: Theme.radiusSmall
@@ -290,9 +334,9 @@ Item {
                             let words = eq.frequencyText(node.frequency) + " Hz  "
                                         + eq.noteText(node.frequency);
                             if (node.shaped)
-                                words += "  " + (node.gain > 0 ? "+" : "") + node.gain.toFixed(1) + " dB";
+                                words += "  " + (node.gain > 0 ? "+" : "") + node.gain.toLocaleString(Qt.locale(), "f", 1) + " dB";
                             if (node.shape !== "low-shelf" && node.shape !== "high-shelf")
-                                words += "  Q " + node.q.toFixed(2);
+                                words += "  Q " + node.q.toLocaleString(Qt.locale(), "f", 2);
                             return words;
                         }
                         textFormat: Text.PlainText
@@ -306,7 +350,11 @@ Item {
                 Loader {
                     active: node.typing
                     visible: active
-                    x: node.x + node.width + 124 > plot.width ? -124 : node.width + 4
+                    x: {
+                        const side = node.x + node.width + 124 > plot.width ? -124 : node.width + 4;
+                        return root.compact ? root.within(side, -node.x, plot.width - node.x - 120)
+                                            : side;
+                    }
                     y: node.y < 34 ? node.height : -34
                     z: 3
                     sourceComponent: Field {
@@ -423,10 +471,46 @@ Item {
         }
     }
 
+    // Compact: what part of the sound is where, and the ticks between.
+    Repeater {
+        model: root.compact && root.height > 90 && root.enabled
+               ? [{ "name": qsTr("lows"), "from": 20, "to": 250 },
+                  { "name": qsTr("mids"), "from": 250, "to": 3000 },
+                  { "name": qsTr("highs"), "from": 3000, "to": 20000 }] : []
+
+        delegate: Item {
+            id: part
+
+            required property var modelData
+
+            x: eq.xOf(modelData.from) * plot.width
+            y: plot.height
+            width: eq.xOf(modelData.to) * plot.width - x
+            height: root.frequencyRoom
+
+            Rectangle {
+                visible: part.modelData.from > 20
+                width: 1
+                height: part.height
+                color: Theme.line
+                Accessible.ignored: true
+            }
+            Text {
+                anchors.centerIn: parent
+                text: part.modelData.name
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontCaption
+                color: Theme.inkSoft
+                Accessible.ignored: true
+            }
+        }
+    }
+
     // A piano along the frequency axis.
     Rectangle {
         id: piano
 
+        visible: !root.compact
         x: plot.x
         y: plot.y + plot.height + 2
         width: plot.width
@@ -445,10 +529,10 @@ Item {
     // The gain the auto gain adds, while it is on.
     Text {
         objectName: "eqAutoGain"
-        visible: eq.autoGainOn
+        visible: eq.autoGainOn && !root.compact
         x: plot.x + plot.width - width - 6
         y: plot.y + 4
-        text: qsTr("Auto gain %1 dB").arg((eq.autoGain > 0 ? "+" : "") + eq.autoGain.toFixed(1))
+        text: qsTr("Auto gain %1 dB").arg((eq.autoGain > 0 ? "+" : "") + eq.autoGain.toLocaleString(Qt.locale(), "f", 1))
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
         color: Theme.inkSoft

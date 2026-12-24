@@ -1378,6 +1378,58 @@ TEST_CASE("A chain of effects edited during playback is heard without stopping",
     CHECK(rig.audio.playingSong());
 }
 
+TEST_CASE("The song is heard without its effects while the player asks for it", "[app][effects]") {
+    // A utility at -48 dB silences the track: without effects it sounds, and
+    // neither the song nor its undo steps change.
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15);
+    };
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+    const auto quiet = [&peak, open] {
+        return peak() < open * 0.05f;
+    };
+    const auto loud = [&peak, open] {
+        return peak() > open * 0.5f;
+    };
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    chain.setValue(0, QStringLiteral("gain"), -48.0);
+    REQUIRE(settle(quiet));
+
+    const auto written = rig.score.song();
+    rig.audio.setDry(true);
+    CHECK(rig.audio.dry());
+    REQUIRE(settle(loud));
+    CHECK(rig.score.song() == written);
+
+    // An edit meanwhile is heard without effects too.
+    chain.setValue(0, QStringLiteral("gain"), -40.0);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    CHECK(loud());
+
+    rig.audio.setDry(false);
+    REQUIRE(settle(quiet));
+    CHECK(rig.audio.playingSong());
+
+    // One effect alone, the other way while its button is held: no edit either.
+    const auto before = rig.score.song();
+    const QString step = rig.score.undoName();
+    rig.audio.compare(0, static_cast<int>(rig.score.song()->track(0).effects().at(0).id));
+    REQUIRE(settle(loud));
+    CHECK(rig.score.song() == before);
+    CHECK(rig.score.undoName() == step);
+    rig.audio.compare(0, 0);
+    REQUIRE(settle(quiet));
+}
+
 TEST_CASE("A track's rig edited during playback is heard without stopping", "[app][rig]") {
     // A rig of one utility block on the track: its value, its switch, a snapshot
     // a rig change plays and a macro are heard as they are edited, the song

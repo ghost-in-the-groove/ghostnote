@@ -1635,6 +1635,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         sends and effect parameters
   - [x] Instrument icons chosen per track and shared across the console,
         inspector and track lists (ADR-0474)
+  - [x] The panel at any height: the console, one track and a line of 48 px, the
+        inspector in pages, a drawing for every effect, and the song heard
+        without its effects (ADR-0484)
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case

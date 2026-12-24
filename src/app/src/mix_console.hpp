@@ -18,6 +18,8 @@ class MixConsole : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
+    /// Whether a track is heard alone, which silences the ones that are not.
+    Q_PROPERTY(bool soloing READ soloing NOTIFY changed)
     Q_PROPERTY(
         ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY changed)
 public:
@@ -34,7 +36,10 @@ public:
     Q_INVOKABLE void copyEffect(int channel, int id);
     Q_INVOKABLE bool pasteEffect(int channel);
     Q_INVOKABLE void bypass(int channel, bool bypassed);
-    Q_INVOKABLE QVariantList senders(int channel) const;
+    /// The most each track sends to the return `channel`, in track order: what
+    /// its mix holds, or a change of it as the song plays.
+    [[nodiscard]] Q_INVOKABLE QVariantList sendsTo(int channel) const;
+    [[nodiscard]] bool soloing() const;
     Q_INVOKABLE bool toggleSolos();
     /// How the console was left showing the song (SongMemory): `automating`,
     /// `mode`, `channel`, `order`, `hidden`, `linked`, `sides` and

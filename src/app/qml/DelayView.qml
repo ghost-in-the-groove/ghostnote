@@ -17,15 +17,25 @@ Item {
     required property EffectEditor editor
     /// The track's hue, or the accent on a bus.
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
     /// Not used: a delay's view has no live level, but every view takes the
     /// window's meters and the chain's point alike.
     property MeterHub meters: null
     property string chainPoint
 
-    readonly property int levelRoom: 34
-    readonly property int headRoom: 24
+    readonly property int levelRoom: compact ? 0 : 34
+    readonly property int headRoom: compact ? 0 : 24
     readonly property int footRoom: 18
-    readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18)
+    /// Compact: the beats under the drawing, where it is tall enough.
+    readonly property int stripRoom: compact && height > 90 && enabled ? 16 : 0
+    readonly property real plotHeight: Math.max(0, compact ? height - stripRoom
+                                                          : height - headRoom - footRoom - 18)
     readonly property var handleNames: [qsTr("First repeat, time"), qsTr("Second repeat, feedback")]
     readonly property color barColour: root.editor.openBypassed ? Theme.faint : root.tint
     /// How many beats apart the beat numbers are written: few enough to read.
@@ -35,7 +45,17 @@ Item {
     }
 
     function decibelText(value) {
-        return isFinite(value) ? value.toFixed(1) + " dB" : qsTr("silent");
+        return isFinite(value) ? value.toLocaleString(Qt.locale(), "f", 1) + " dB" : qsTr("silent");
+    }
+
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
     }
 
     implicitHeight: 200
@@ -56,6 +76,7 @@ Item {
     // ---- The repeats --------------------------------------------------------------------
     Text {
         objectName: "delayRepeatsCaption"
+        visible: !root.compact
         x: repeatsDisplay.x
         y: 2
         height: root.headRoom - 4
@@ -79,7 +100,7 @@ Item {
     }
 
     Repeater {
-        model: [0, -12, -24, -36, -48, -60]
+        model: root.compact ? [] : [0, -12, -24, -36, -48, -60]
 
         delegate: Text {
             required property var modelData
@@ -98,7 +119,7 @@ Item {
     // The beats' numbers under the display.
     Repeater {
         model: {
-            if (del.version < 0)
+            if (del.version < 0 || (root.compact && root.stripRoom === 0))
                 return 0;
             return Math.ceil(del.beats / root.numberEvery);
         }
@@ -108,7 +129,11 @@ Item {
 
             readonly property int beatNumber: index * root.numberEvery
 
-            x: repeatsDisplay.x + repeatsDisplay.width * beatNumber / Math.max(1, del.beats) - width / 2
+            x: {
+                const at = repeatsDisplay.x
+                           + repeatsDisplay.width * beatNumber / Math.max(1, del.beats) - width / 2;
+                return root.compact ? root.within(at, 0, root.width - width) : at;
+            }
             y: repeatsDisplay.y + repeatsDisplay.height + 1
             text: String(beatNumber)
             textFormat: Text.PlainText
@@ -119,6 +144,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: repeatsDisplay.x
         y: repeatsDisplay.y
         width: repeatsDisplay.width
@@ -135,7 +161,7 @@ Item {
         objectName: "delayRepeats"
         x: root.levelRoom
         y: root.headRoom
-        width: Math.max(0, root.width - x - 14)
+        width: Math.max(0, root.width - x - (root.compact ? 0 : 14))
         height: Math.max(0, root.plotHeight)
         editor: del
         grid: Theme.line
@@ -177,19 +203,35 @@ Item {
                     return del.yOf(index);
                 }
 
+                readonly property int place: {
+                    if (del.version < 0)
+                        return -1;
+                    return del.parameterOf(index);
+                }
+                opacity: enabled ? 1 : 0
+                readonly property bool lit: root.litHandle === place
+                readonly property bool touched: area.pressed || area.containsMouse
+                onTouchedChanged: root.point(place, touched)
+
                 objectName: "delayHandle" + index
                 visible: del.active
                 enabled: del.active
-                x: shareX * repeatsDisplay.width - width / 2
-                y: Math.max(-height / 2, Math.min(repeatsDisplay.height - height / 2,
-                                                  shareY * repeatsDisplay.height - height / 2))
+                x: root.compact ? root.within(shareX * repeatsDisplay.width - width / 2, 0,
+                                              repeatsDisplay.width - width)
+                                : shareX * repeatsDisplay.width - width / 2
+                y: {
+                    // The full view lets half of it past an edge.
+                    const past = root.compact ? 0 : height / 2;
+                    return root.within(shareY * repeatsDisplay.height - height / 2, -past,
+                                       repeatsDisplay.height - height + past);
+                }
                 width: 16
                 height: 16
                 radius: index === 0 ? 3 : 8
                 z: 2
-                color: area.pressed ? root.tint : Theme.surface
+                color: lit ? Theme.ink : area.pressed ? root.tint : Theme.surface
                 border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
                 activeFocusOnTab: del.active
                 Accessible.role: Accessible.Slider
                 Accessible.name: qsTr("%1, %2").arg(root.handleNames[index]).arg(valueText)
@@ -203,15 +245,25 @@ Item {
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
-                    color: area.pressed ? Theme.accentText : root.tint
+                    color: grab.lit ? Theme.surface : area.pressed ? Theme.accentText : root.tint
                     Accessible.ignored: true
                 }
 
                 // Its value beside it while it is held or pointed at.
                 Rectangle {
                     visible: area.pressed || area.containsMouse || grab.activeFocus
-                    x: grab.x + grab.width + width + 4 > repeatsDisplay.width ? -width - 4 : grab.width + 4
-                    y: grab.y < height ? grab.height : -height
+                    x: {
+                        const side = grab.x + grab.width + width + 4 > repeatsDisplay.width
+                                     ? -width - 4 : grab.width + 4;
+                        return root.compact
+                               ? root.within(side, -grab.x, repeatsDisplay.width - grab.x - width) : side;
+                    }
+                    y: {
+                        const side = grab.y < height ? grab.height : -height;
+                        return root.compact
+                               ? root.within(side, -grab.y, repeatsDisplay.height - grab.y - height)
+                               : side;
+                    }
                     width: readout.implicitWidth + 10
                     height: readout.implicitHeight + 4
                     radius: Theme.radiusSmall
@@ -291,6 +343,7 @@ Item {
     // The values in words, and what the bars are not.
     Text {
         objectName: "delayCaption"
+        visible: !root.compact
         x: repeatsDisplay.x
         y: repeatsDisplay.y + repeatsDisplay.height + 14
         width: Math.max(0, root.width - x - 8)

@@ -18,15 +18,33 @@ Item {
     /// The point after the chain, as the meters name it ("track:2").
     property string chainPoint
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int plotX: 12
-    readonly property real plotWidth: Math.max(0, Math.min(width * 0.6, 520) - plotX)
+    readonly property int plotX: compact ? 0 : 12
+    readonly property real plotWidth: compact ? width
+                                              : Math.max(0, Math.min(width * 0.6, 520) - plotX)
     /// The line the correlation's name takes for itself when it does not fit
     /// between the two ends: the image above gives it the room.
-    readonly property real captionLine: opposed.width + named.implicitWidth + same.width + 16 > field.width
+    readonly property real captionLine: !compact && opposed.width + named.implicitWidth + same.width + 16 > field.width
                                         ? Math.ceil(named.implicitHeight) : 0
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
+    }
+
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
     }
 
     implicitHeight: 170
@@ -46,6 +64,7 @@ Item {
 
     // A handle on one of the displays, dragged across.
     component Grip: Rectangle {
+        opacity: enabled ? 1 : 0
         id: grip
 
         required property UtilityEditor handles
@@ -56,6 +75,10 @@ Item {
         required property string name
         required property string valueText
         property real centreY: area.height / 2
+        /// Whether its value must stay inside a view with no room above.
+        property bool bounded: false
+        property bool lit: false
+        readonly property bool touched: pad.pressed || pad.containsMouse
 
         enabled: handles.active
         visible: handles.active
@@ -65,9 +88,9 @@ Item {
         height: 16
         radius: 8
         z: 2
-        color: pad.pressed ? tint : Theme.surface
+        color: lit ? Theme.ink : pad.pressed ? tint : Theme.surface
         border.width: activeFocus ? 2 : 1.5
-        border.color: activeFocus ? Theme.accentInk : tint
+        border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : tint
         activeFocusOnTab: handles.active
         Accessible.role: Accessible.Slider
         Accessible.name: qsTr("%1, %2").arg(name).arg(valueText)
@@ -78,7 +101,7 @@ Item {
             visible: pad.pressed || pad.containsMouse || grip.activeFocus
             x: Math.max(-grip.x, Math.min(grip.area.width - grip.x - width,
                                           (grip.width - width) / 2))
-            y: -height - 3
+            y: grip.bounded && grip.area.y + grip.y < height + 3 ? grip.height + 3 : -height - 3
             width: tip.implicitWidth + 10
             height: tip.implicitHeight + 4
             radius: Theme.radiusSmall
@@ -157,13 +180,14 @@ Item {
 
         objectName: "utilityImage"
         x: root.plotX
-        y: 20
+        y: root.compact ? 0 : 20
         width: root.plotWidth
-        height: 40 - root.captionLine
+        height: root.compact ? Math.max(0, field.y - 2) : 40 - root.captionLine
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Stereo image, width %1").arg(root.editor.formatValue(3, util.width))
 
         Rectangle {
+            visible: !root.compact
             anchors.fill: parent
             radius: Theme.radiusSmall
             color: Qt.alpha(Theme.ink, 0.035)
@@ -203,6 +227,11 @@ Item {
 
         Grip {
             objectName: "utilityWidth"
+            bounded: root.compact
+            lit: root.litHandle === 3
+            onTouchedChanged: root.point(3, touched)
+            x: root.compact ? root.within(shareX * area.width - width / 2, 0, area.width - width)
+                            : shareX * area.width - width / 2
             handles: util
             tint: root.tint
             which: UtilityEditor.Width
@@ -214,6 +243,7 @@ Item {
     }
 
     Text {
+        visible: !root.compact
         x: image.x
         y: 4
         text: qsTr("Width %1").arg(root.editor.formatValue(3, util.width))
@@ -223,6 +253,7 @@ Item {
         Accessible.ignored: true
     }
     Text {
+        visible: !root.compact
         x: image.x + 4
         y: image.y + image.height + 2
         text: qsTr("L")
@@ -232,6 +263,7 @@ Item {
         Accessible.ignored: true
     }
     Text {
+        visible: !root.compact
         x: image.x + image.width - width - 4
         y: image.y + image.height + 2
         text: qsTr("R")
@@ -253,9 +285,9 @@ Item {
 
         objectName: "utilityCorrelation"
         x: image.x
-        y: image.y + image.height + 16
+        y: root.compact ? lowsAxis.y - height - 2 : image.y + image.height + 16
         width: image.width
-        height: 20
+        height: root.compact ? 12 : 20
         hub: root.meters
         point: root.pointAt("after")
         before: root.pointAt("before")
@@ -270,6 +302,7 @@ Item {
     Text {
         id: opposed
 
+        visible: !root.compact
         x: field.x
         y: field.y + field.height + 1
         text: qsTr("Opposed")
@@ -281,6 +314,7 @@ Item {
     Text {
         id: named
 
+        visible: !root.compact
         x: field.x + (field.width - width) / 2
         y: field.y + field.height + 1 + root.captionLine
         width: Math.min(implicitWidth, field.width)
@@ -294,6 +328,7 @@ Item {
     Text {
         id: same
 
+        visible: !root.compact
         x: field.x + field.width - width
         y: field.y + field.height + 1
         text: qsTr("The same")
@@ -309,7 +344,7 @@ Item {
 
         objectName: "utilityLows"
         x: image.x
-        y: field.y + field.height + 30 + root.captionLine
+        y: root.compact ? root.height - height : field.y + field.height + 30 + root.captionLine
         width: image.width
         height: 20
         Accessible.role: Accessible.Chart
@@ -321,7 +356,7 @@ Item {
             anchors.fill: parent
             radius: Theme.radiusSmall
             color: Qt.alpha(Theme.ink, 0.035)
-            border.width: 1
+            border.width: root.compact ? 0 : 1
             border.color: Theme.line
         }
         // What is mono: from the lowest frequency up to the handle.
@@ -336,6 +371,11 @@ Item {
 
         Grip {
             objectName: "utilityLowsHandle"
+            bounded: root.compact
+            lit: root.litHandle === 5
+            onTouchedChanged: root.point(5, touched)
+            x: root.compact ? root.within(shareX * area.width - width / 2, 0, area.width - width)
+                            : shareX * area.width - width / 2
             handles: util
             tint: root.tint
             which: UtilityEditor.Lows
@@ -346,6 +386,7 @@ Item {
         }
     }
     AxisMarks {
+        visible: !root.compact
         x: lowsAxis.x
         y: lowsAxis.y + lowsAxis.height + 1
         width: lowsAxis.width
@@ -353,6 +394,7 @@ Item {
                    hz => ({ "share": util.lowsShare(hz), "text": String(hz) }))
     }
     Text {
+        visible: !root.compact
         x: lowsAxis.x
         y: lowsAxis.y - height - 2
         text: util.lows > 0 ? qsTr("Lows mono below %1").arg(root.editor.formatValue(5, util.lows))
@@ -368,13 +410,14 @@ Item {
         id: chips
 
         objectName: "utilityChips"
+        visible: !root.compact
         x: image.x + image.width + 24
         y: 8
         width: Math.max(0, root.width - x - 12)
         spacing: 6
 
         Repeater {
-            model: [
+            model: root.compact ? [] : [
                 { "name": qsTr("Gain %1").arg(root.editor.formatValue(0, util.gain)),
                   "on": util.gain !== 0 },
                 { "name": qsTr("Swap"), "on": util.swap },

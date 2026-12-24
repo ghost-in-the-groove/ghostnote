@@ -4,26 +4,30 @@ import QtQuick.Controls
 import QtQuick.Shapes
 import Ghostnote.App
 
+// A track's pan: two triangles that meet in the centre, and the place in words
+// under them where there is height for it.
 Item {
     id: root
     required property var strip
     readonly property var desk: strip.desk
     readonly property int channel: strip.channel
+    readonly property string words: amount.text
 
     GestureSlider {
         id: slider
         objectName: "consolePan" + root.channel
         width: parent.width
-        height: parent.height - legend.height
+        height: parent.height - (legend.visible ? legend.height : 0)
         from: -1
         to: 1
         stepSize: 0.01
         focusPolicy: Qt.StrongFocus
         hoverEnabled: true
         Accessible.name: root.strip.name + " · " + qsTr("Pan")
-        ToolTip.visible: hovered && !pressed
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: qsTr("Double-click to centre · Right-click for automation")
+        ToolTip.visible: hovered && (!pressed || !legend.visible)
+        ToolTip.delay: pressed ? 0 : Theme.tipDelay
+        ToolTip.text: legend.visible ? qsTr("Double-click to centre · Right-click for automation")
+                                     : qsTr("Pan: %1").arg(root.words)
         stored: root.strip.mix.pan ?? 0
         document: root.strip.hand.document
         resettable: true
@@ -101,7 +105,8 @@ Item {
         id: legend
         anchors.bottom: parent.bottom
         width: parent.width
-        height: 17
+        height: Theme.scaled(17)
+        visible: !root.strip.tiny
         PlainLabel {
             width: 13
             height: legend.height
@@ -109,7 +114,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             text: qsTr("L")
             font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
+            color: Theme.faint
         }
         MixValue {
             id: amount
@@ -117,6 +122,8 @@ Item {
             height: legend.height
             padding: 0
             pan: true
+            textSize: Theme.fontSmall
+            ink: slider.value === 0 ? Theme.inkSoft : Theme.ink
             tint: Theme.panInk
             value: slider.value
             onCommit: v => root.strip.change("pan", v)
@@ -130,7 +137,7 @@ Item {
             horizontalAlignment: Text.AlignRight
             text: qsTr("R")
             font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
+            color: Theme.faint
         }
     }
 }

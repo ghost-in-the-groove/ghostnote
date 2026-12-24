@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Templates as T
 import Ghostnote.App
 
+// The settings of the effect unfolded in the chain beside a column (ADR-0484):
+// its drawing and the first page of its controls, as many in a row as fit.
 // Only the unfolded insert of a visible strip owns a parameter editor. Its
 // identity is independent of the inspector and of the other open tracks.
 Column {
@@ -11,7 +11,9 @@ Column {
     required property var strip
     required property int effectId
     required property int row
+    readonly property int columns: Math.max(1, Math.floor(width / Theme.scaled(66)))
     objectName: "consoleSideControls" + strip.channel
+    spacing: 2
     function bindEffect() {
         local.pinnedTrack = strip.channel;
         local.openId = effectId;
@@ -21,74 +23,48 @@ Column {
         id: local
         document: root.strip.desk.editor.document
     }
-    Repeater {
-        model: {
-            const result = [];
-            for (const section of local.openSections) {
-                if (!section.expert)
-                    result.push(...section.parameters);
-            }
-            return result.slice(0, 5);
-        }
-        ConsoleSlider {
-            id: control
-            required property var modelData
-            readonly property int place: modelData.place
-            readonly property real saved: local.openValues[place] ?? modelData.initial
-            readonly property real shown: pressed || !isNaN(pending) ? local.valueAt(place, value) : saved
-            readonly property string display: local.formatValue(place, shown)
-            objectName: "consoleParameter" + root.strip.channel + "_" + place
-            height: 28
-            width: root.width
-            tint: root.strip.hue
-            label: modelData.name
-            readoutWidth: amount.width
-            origin: modelData.min < 0 && modelData.max > 0 ? local.share(place, 0) : 0
-            Accessible.name: modelData.name + " " + display
-            stepSize: modelData.steps > 1 ? 1 / (modelData.steps - 1) : 0.01
-            snapMode: modelData.steps > 1 ? T.Slider.SnapAlways : T.Slider.NoSnap
-            stored: local.share(place, saved)
-            document: local.document
-            resettable: true
-            onHeard: at => local.preview(place, local.valueAt(place, at))
-            onKept: at => local.commit(place, local.valueAt(place, at))
-            onDropped: local.endPreview(place)
-            onReset: local.commit(place, modelData.initial)
-            onMenuRequested: {
-                const fx = local.document.trackEffectParameters(root.strip.channel)
-                    .find(e => e.effectId === root.effectId);
-                const p = fx?.parameters[place];
-                if (p?.active)
-                    root.strip.desk.automate(root.strip.channel, p.name, root.effectId);
-            }
-            ToolTip.visible: hovered && !pressed
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: Accessible.name
-            PlainLabel {
-                id: amount
-                anchors.right: parent.right
-                anchors.rightMargin: control.inset
-                width: Math.min(implicitWidth, control.width * 0.52)
-                height: control.textHeight
-                padding: 0
-                text: control.display
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignRight
-                font.pixelSize: Theme.fontCaption
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: 9
-                color: Theme.ink
+    EffectFace {
+        id: face
+        width: parent.width
+        height: Theme.scaled(84)
+        // The equaliser's curve is drawn over them already.
+        visible: local.openKind !== "eq"
+        editor: local
+        meters: visible ? root.strip.desk.meters : null
+        chainPoint: root.strip.point
+        tint: root.strip.hue
+        lit: grid.pointed
+    }
+    Flow {
+        id: grid
+        property int pointed: -1
+        width: parent.width
+        Repeater {
+            model: local.openPages.length > 0 ? local.pageRows(0).reduce((all, one) => all.concat(one), []) : []
+            EffectCell {
+                required property var modelData
+                objectName: "consoleParameter" + root.strip.channel + "_" + place
+                width: grid.width / root.columns * (share > 1 ? Math.min(2, root.columns) : 1)
+                height: Theme.scaled(56)
+                small: true
+                editor: local
+                parameter: modelData
+                tint: root.strip.hue
+                lit: face.touched >= 0 && face.touched === place
+                onPointedChanged: {
+                    if (pointed)
+                        grid.pointed = place;
+                    else if (grid.pointed === place)
+                        grid.pointed = -1;
+                }
             }
         }
     }
     ConsoleButton {
         width: parent.width
         small: true
-        text: qsTr("Full editor")
-        path: Icons.knob
-        onClicked: {
-            root.strip.desk.inspect(root.strip.channel, root.row);
-            root.strip.desk.changeMode(2);
-        }
+        text: qsTr("All its settings")
+        path: Icons.expandWidth
+        onClicked: root.strip.desk.openInTrack(root.strip.channel, root.row)
     }
 }

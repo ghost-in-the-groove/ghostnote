@@ -21,6 +21,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
+#include <ghostnote/core/song_without_effects.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include "failure_text.hpp"
@@ -580,8 +581,8 @@ bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always)
 // asks about the song of the sequence and the song itself, which differ until
 // the edit is sequenced.
 std::shared_ptr<const ghostnote::core::Song>
-AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
-                           const std::shared_ptr<const Audition>& audition) {
+AudioController::auditionedSong(const std::shared_ptr<const ghostnote::core::Song>& song,
+                                const std::shared_ptr<const Audition>& audition) {
     if (!audition || !song) {
         return song;
     }
@@ -600,6 +601,71 @@ AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& s
         dropAudition(tr("The rig cannot be heard on this track: %1")
                          .arg(ghostnote::app::failureText(error)));
         return nullptr;
+    }
+}
+
+std::shared_ptr<const ghostnote::core::Song>
+AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
+                           const std::shared_ptr<const Audition>& audition) {
+    std::shared_ptr<const ghostnote::core::Song> heard = auditionedSong(song, audition);
+    if (!heard || (!dry_ && !compared_)) {
+        return heard;
+    }
+    for (const Dried& kept : dried_) {
+        if (kept.from == heard) {
+            return kept.song;
+        }
+    }
+    auto dried = std::make_shared<const ghostnote::core::Song>(comparedSong(*heard));
+    dried_[driedNext_] = {.from = std::move(heard), .song = dried};
+    driedNext_ = (driedNext_ + 1) % dried_.size();
+    return dried;
+}
+
+ghostnote::core::Song AudioController::comparedSong(const ghostnote::core::Song& song) const {
+    return dry_ ? ghostnote::core::songWithoutEffects(song)
+                : ghostnote::core::songWithEffectFlipped(song, *compared_);
+}
+
+void AudioController::setDry(bool dry) {
+    if (dry_ == dry) {
+        return;
+    }
+    dry_ = dry;
+    emit dryChanged();
+    hearAgain(true);
+}
+
+void AudioController::compare(int channel, int effect) {
+    namespace core = ghostnote::core;
+    std::optional<core::ChainEffectAddress> wanted;
+    if (effect > 0) {
+        const core::Bus bus = channel == -1   ? core::Bus::Reverb
+                              : channel == -2 ? core::Bus::Delay
+                                              : core::Bus::Master;
+        wanted = core::ChainEffectAddress{
+            .place = channel >= 0 ? core::ChainPlace::ofTrack(static_cast<std::size_t>(channel))
+                                  : core::ChainPlace::ofBus(bus),
+            .effect = static_cast<core::EffectId>(effect)};
+    }
+    if (compared_ != wanted) {
+        compared_ = wanted;
+        hearAgain(false);
+    }
+}
+
+// The bypasses and the sends go over as an edit's do, so that the change is
+// heard at once and without a click. A send that moves with the song is part
+// of what was prepared: that song is prepared again, and so is one on its way.
+void AudioController::hearAgain(bool sends) {
+    dried_ = {};
+    if (!player_ || !document_ || !document_->song()) {
+        return; // the song is prepared as it is to be heard when it loads
+    }
+    dropNextPass(); // the trainer's was made as the song was heard
+    const bool moves = sends && ghostnote::core::movesSends(*document_->song());
+    if (preparing_.busy() || (loaded_ && (moves || !takeEffects(*player_, true)))) {
+        loadSequence();
     }
 }
 
@@ -807,22 +873,20 @@ void AudioController::soloEffect() {
 // rig does, is made on the worker with the same speed and clicks.
 void AudioController::loadSequence() {
     const std::shared_ptr<const Audition> audition = audition_;
-    std::shared_ptr<const ghostnote::core::Song> withRig;
-    if (audition) {
-        withRig = heardSong(document_->sequenceSong(), audition);
-    }
+    std::shared_ptr<const ghostnote::core::Song> heard =
+        heardSong(document_->sequenceSong(), audition);
     // The audition could not be had and ended itself: it asked for the song
     // again, as written, which is the newest request.
-    if (audition && !withRig) {
+    if (audition && !heard) {
         return;
     }
     preparing_.request(
-        [prepare = player_->preparer(), song = document_->sequenceSong(),
-         sequence = document_->sequence(), heard = std::move(withRig)] {
-            if (heard) {
+        [prepare = player_->preparer(), song = std::move(heard), sequence = document_->sequence(),
+         withRig = audition != nullptr] {
+            if (withRig) {
                 const ghostnote::audio::Sequence made(
-                    *heard, {.speed = sequence->speed(), .metronome = sequence->metronome()});
-                return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*heard, made));
+                    *song, {.speed = sequence->speed(), .metronome = sequence->metronome()});
+                return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, made));
             }
             return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, *sequence));
         },
@@ -1150,24 +1214,22 @@ void AudioController::followDeviceRate() {
     }
     // What the player plays is the song with the audition it was made with.
     const std::shared_ptr<const Audition> audition = auditionLoaded_;
-    std::shared_ptr<const ghostnote::core::Song> withRig;
-    if (audition) {
-        withRig = heardSong(document_->sequenceSong(), audition);
-        if (!withRig) {
-            return; // the audition ended: the song loads again as written
-        }
+    std::shared_ptr<const ghostnote::core::Song> heard =
+        heardSong(document_->sequenceSong(), audition);
+    if (!heard) {
+        return; // the audition ended: the song loads again as written
     }
     next_ = std::make_unique<ghostnote::audio::Player>(rate);
     next_->setSoundBank(bank_);
     next_->setCaptureSource(ghostnote::audio::namCaptures());
     next_->setCostStore(timings_->store());
     switching_.request(
-        [prepare = next_->preparer(), song = document_->sequenceSong(), sequence = loaded_,
-         heard = std::move(withRig)] {
-            if (heard) {
+        [prepare = next_->preparer(), song = std::move(heard), sequence = loaded_,
+         withRig = audition != nullptr] {
+            if (withRig) {
                 const ghostnote::audio::Sequence made(
-                    *heard, {.speed = sequence->speed(), .metronome = sequence->metronome()});
-                return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*heard, made));
+                    *song, {.speed = sequence->speed(), .metronome = sequence->metronome()});
+                return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, made));
             }
             return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, *sequence));
         },
@@ -1621,6 +1683,15 @@ void AudioController::makeTrainerSession() {
     session_.emplace(
         *player_, trainer_,
         [this](ghostnote::audio::TrainerSession::Request request) {
+            // The pass is of the document's song, which followPass() hands back
+            // to it; what is heard of it is made ready as the rest.
+            if (dry_) {
+                request.prepare = [prepare = std::move(request.prepare)](
+                                      const ghostnote::core::Song& song,
+                                      const ghostnote::audio::Sequence& sequence) {
+                    return prepare(ghostnote::core::songWithoutEffects(song), sequence);
+                };
+            }
             nextPassLane_.request(
                 [request = std::move(request)] {
                     return std::make_shared<ghostnote::audio::TrainerSession::MadePass>(

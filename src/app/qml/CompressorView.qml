@@ -16,11 +16,22 @@ Item {
     /// The point after the chain, as the meters name it ("track:2").
     property string chainPoint
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int levelRoom: 28
+    readonly property int levelRoom: compact ? 0 : 28
+    /// Compact and too narrow for both, the curve alone shows.
+    readonly property bool wide: width >= 170
+    readonly property real curveWidth: wide ? Math.min(height, width * 0.42) : width
     /// Two lines of room where the sentence under the curve takes two.
     readonly property int captionRoom: caption.lineCount > 1 ? 32 : 18
-    readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
+    readonly property real plotHeight: compact ? height
+                                               : Math.max(0, height - 4 - captionRoom - 8)
     /// The point inside the chain at the open compressor: "<chain>:before:<id>".
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
@@ -45,6 +56,16 @@ Item {
         font.pixelSize: Theme.fontCaption
     }
 
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
+    }
+
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Compressor")
@@ -62,7 +83,7 @@ Item {
 
     // ---- The levels scrolling past ----------------------------------------------
     Repeater {
-        model: [0, -12, -24, -36, -48]
+        model: root.compact ? [] : [0, -12, -24, -36, -48]
 
         delegate: Text {
             required property var modelData
@@ -80,6 +101,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: history.x
         y: history.y
         width: history.width
@@ -106,16 +128,18 @@ Item {
         id: history
 
         objectName: "compressorHistory"
+        visible: !root.compact || root.wide
         x: root.levelRoom
-        y: 4
-        width: Math.max(0, root.width * 0.58 - root.levelRoom)
+        y: root.compact ? 0 : 4
+        width: Math.max(0, root.compact ? root.width - root.curveWidth - 1
+                                        : root.width * 0.58 - root.levelRoom)
         height: root.plotHeight
         hub: root.meters
         point: root.reductionPoint
         before: root.pointAt("before")
         after: root.pointAt("after")
         effectId: root.editor.openId
-        active: root.meters !== null && comp.active
+        active: root.meters !== null && comp.active && (!root.compact || root.wide)
         threshold: comp.threshold
         grid: Theme.line
         input: Qt.alpha(Theme.inkSoft, 0.16)
@@ -130,12 +154,14 @@ Item {
 
     Text {
         objectName: "compressorReduction"
-        x: history.x + history.width - width - 6
+        visible: !root.compact || (root.wide && history.reductionNow > 0.1)
+        x: root.compact ? 6 : history.x + history.width - width - 6
         y: history.y + 4
-        text: qsTr("Reduction %1 dB").arg((-history.reductionNow).toFixed(1))
+        text: root.compact ? qsTr("−%1 dB").arg(history.reductionNow.toLocaleString(Qt.locale(), "f", 1))
+                           : qsTr("Reduction %1 dB").arg((-history.reductionNow).toLocaleString(Qt.locale(), "f", 1))
         textFormat: Text.PlainText
-        font.pixelSize: Theme.fontCaption
-        color: Theme.inkSoft
+        font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontCaption
+        color: root.compact ? Theme.solo : Theme.inkSoft
         Accessible.ignored: true
     }
 
@@ -143,6 +169,7 @@ Item {
     PlotLegend {
         id: legend
 
+        visible: !root.compact
         x: history.x
         y: history.y + history.height + 4
         entries: [{ "name": qsTr("In"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
@@ -155,7 +182,7 @@ Item {
         model: {
             // Compiled, a value a binding only reads is no dependency of it: each
             // binding here uses the one it runs again for.
-            return isFinite(comp.top) ? comp.gridLevels() : [];
+            return !root.compact && isFinite(comp.top) ? comp.gridLevels() : [];
         }
 
         delegate: Text {
@@ -173,7 +200,7 @@ Item {
     }
 
     Repeater {
-        model: [-48, -36, -24, -12, 0]
+        model: root.compact ? [] : [-48, -36, -24, -12, 0]
 
         delegate: Text {
             required property var modelData
@@ -191,7 +218,18 @@ Item {
         }
     }
 
+    // Compact: the line between the history and the curve.
     Rectangle {
+        visible: root.compact && root.wide
+        x: transfer.x - 1
+        width: 1
+        height: root.height
+        color: Theme.line
+        Accessible.ignored: true
+    }
+
+    Rectangle {
+        visible: !root.compact
         x: transfer.x
         y: transfer.y
         width: transfer.width
@@ -206,10 +244,10 @@ Item {
         id: transfer
 
         objectName: "compressorTransfer"
-        x: history.x + history.width + 34
-        y: 4
-        height: Math.max(0, root.plotHeight - 12)
-        width: Math.max(0, Math.min(height, root.width - x - 14))
+        x: root.compact ? root.width - root.curveWidth : history.x + history.width + 34
+        y: root.compact ? 0 : 4
+        height: Math.max(0, root.compact ? root.height : root.plotHeight - 12)
+        width: Math.max(0, root.compact ? root.curveWidth : Math.min(height, root.width - x - 14))
         editor: comp
         hub: root.meters
         point: root.pointAt("before")
@@ -237,18 +275,28 @@ Item {
                     ? root.editor.formatValue(0, comp.threshold)
                     : root.editor.formatValue(1, comp.ratio)
 
+                readonly property int place: isThreshold ? 0 : 1
+                opacity: enabled ? 1 : 0
+                readonly property bool lit: root.litHandle === place
+                readonly property bool touched: grip.pressed || grip.containsMouse
+                onTouchedChanged: root.point(place, touched)
+
                 objectName: isThreshold ? "compressorThreshold" : "compressorRatio"
                 visible: shown
                 enabled: shown
-                x: shareX * transfer.width - width / 2
-                y: shareY * transfer.height - height / 2
+                x: root.compact
+                   ? root.within(shareX * transfer.width - width / 2, 0, transfer.width - width)
+                   : shareX * transfer.width - width / 2
+                y: root.compact
+                   ? root.within(shareY * transfer.height - height / 2, 0, transfer.height - height)
+                   : shareY * transfer.height - height / 2
                 width: 16
                 height: 16
                 radius: 8
                 z: 2
-                color: grip.pressed ? root.tint : Theme.surface
+                color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
                 border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
                 activeFocusOnTab: shown
                 Accessible.role: Accessible.Slider
                 Accessible.name: isThreshold ? qsTr("Threshold, %1").arg(valueText)
@@ -261,16 +309,24 @@ Item {
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
-                    color: grip.pressed ? Theme.accentText : root.tint
+                    color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : root.tint
                     Accessible.ignored: true
                 }
 
                 // Its value beside it while it is held or pointed at.
                 Rectangle {
                     visible: grip.pressed || grip.containsMouse || handle.activeFocus
-                    x: handle.x + handle.width + width + 4 > transfer.width ? -width - 4
-                                                                              : handle.width + 4
-                    y: handle.y < height ? handle.height : -height
+                    x: {
+                        const side = handle.x + handle.width + width + 4 > transfer.width
+                                     ? -width - 4 : handle.width + 4;
+                        const left = transfer.x + handle.x;
+                        return root.compact ? root.within(side, -left, root.width - left - width) : side;
+                    }
+                    y: {
+                        const side = handle.y < height ? handle.height : -height;
+                        return root.compact
+                               ? root.within(side, -handle.y, root.height - handle.y - height) : side;
+                    }
                     width: readout.implicitWidth + 10
                     height: readout.implicitHeight + 4
                     radius: Theme.radiusSmall
@@ -352,6 +408,7 @@ Item {
         id: caption
 
         objectName: "compressorCaption"
+        visible: !root.compact
         // Beside the legend's last word at most, which longer words (a
         // translation's) push past the curve's left edge in a narrow view.
         x: Math.max(transfer.x, legend.x + legend.width)
@@ -363,7 +420,7 @@ Item {
         text: qsTr("Threshold %1   Ratio %2   Takes off %3 dB at 0")
                   .arg(root.editor.formatValue(0, comp.threshold))
                   .arg(root.editor.formatValue(1, comp.ratio))
-                  .arg(comp.reductionAtTop.toFixed(1))
+                  .arg(comp.reductionAtTop.toLocaleString(Qt.locale(), "f", 1))
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
         color: Theme.inkSoft

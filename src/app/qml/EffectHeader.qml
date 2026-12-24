@@ -11,6 +11,9 @@ Item {
     id: root
 
     required property EffectEditor editor
+    /// It heads a sheet over the window, which closes without closing the effect.
+    property bool inSheet: false
+    signal closed()
     property color tint: Theme.accent
     /// Where the preset and A/B go (ADR-0413, sections 6 and 7): items put
     /// here sit between the name and the reset.
@@ -248,6 +251,11 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         iconPath: Icons.close
         tip: qsTr("Close %1").arg(root.editor.openName)
-        onClicked: root.editor.openId = 0
+        onClicked: {
+            if (root.inSheet)
+                root.closed();
+            else
+                root.editor.openId = 0;
+        }
     }
 }

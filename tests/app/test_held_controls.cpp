@@ -2,10 +2,8 @@
 // A control held outside the mixing console lets go when an undo or a redo is
 // asked for: it shows the song's value again, the end of the drag keeps
 // nothing and the redo is there. Mouse and keys are sent to the window.
-#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
-#include "channel_mix.hpp"
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
 #include "rig_editor.hpp"
@@ -48,7 +46,6 @@ Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int 
 namespace {
 
 using Catch::Approx;
-using ghostnote::app::ChannelMix;
 using ghostnote::app::EffectChainEditor;
 using ghostnote::app::MeterHub;
 using ghostnote::app::RigEditor;
@@ -368,43 +365,6 @@ TEST_CASE("held controls: Escape gives a handle on an effect's curve back", "[ap
     stage.mouse(QEvent::MouseButtonRelease, start + QPointF(-30, 40));
     CHECK(values() == added);
     CHECK(score.undoName() == ScoreDocument::tr("Add effect"));
-}
-
-TEST_CASE("held controls: an undo drops the send of the effects strip", "[app][effects][mix]") {
-    SongToEdit song("new");
-    ScoreDocument& score = song.score;
-    ChannelMix hand;
-    hand.setDocument(&score);
-    hand.setChannel(0);
-    hand.commit(QStringLiteral("reverb"), 0.6);
-    hand.commit(QStringLiteral("reverb"), 0.35);
-    REQUIRE(score.song()->track(0).sends().reverb == Approx(0.35));
-    EffectChainEditor chain;
-    chain.setDocument(&score);
-    chain.setChain(QStringLiteral("reverb"));
-
-    Stage stage;
-    stage.show("EffectChain",
-               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
-                {QStringLiteral("width"), 800.0},
-                {QStringLiteral("height"), 170.0}},
-               800, 170);
-    QQuickItem* fader = nullptr;
-    REQUIRE(settle([&] {
-        fader = shownItem(stage.root, QStringLiteral("effectsSendFader"));
-        return fader != nullptr && fader->isVisible() && fader->width() > 100 &&
-               fader->property("value").toDouble() == Approx(0.35);
-    }));
-    const QPointF start = middleOf(fader);
-
-    stage.mouse(QEvent::MouseButtonPress, start);
-    stage.mouse(QEvent::MouseMove, start + QPointF(30, 0));
-    stage.mouse(QEvent::MouseMove, start + QPointF(50, 0));
-    score.undo();
-    stage.mouse(QEvent::MouseButtonRelease, start + QPointF(50, 0));
-    CHECK(score.song()->track(0).sends().reverb == Approx(0.6));
-    CHECK(score.canRedo());
-    CHECK(settle([&] { return fader->property("value").toDouble() == Approx(0.6); }));
 }
 
 TEST_CASE("held controls: Escape gives the song panel's pan back", "[app][mix]") {

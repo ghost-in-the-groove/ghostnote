@@ -19,8 +19,15 @@ Item {
     /// The point after the chain, as the meters name it ("track:2").
     property string chainPoint
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int levelRoom: 28
+    readonly property int levelRoom: compact ? 0 : 28
     /// Under the history: the legend and the caption, whichever takes more lines.
     readonly property int captionRoom: Math.max(18, 4 + Math.ceil(legend.height), Math.ceil(caption.height) - 6)
     readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
@@ -29,6 +36,16 @@ Item {
         ? root.editor.meterPoint(root.chainPoint, "before") : ""
     readonly property color attackColour: Theme.accent
     readonly property color sustainColour: Theme.warning
+
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
+    }
 
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
@@ -47,7 +64,7 @@ Item {
 
     // ---- The followers scrolling past -------------------------------------------
     Repeater {
-        model: [0, -12, -24, -36, -48]
+        model: root.compact ? [] : [0, -12, -24, -36, -48]
 
         delegate: Text {
             required property var modelData
@@ -66,6 +83,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: history.x
         y: history.y
         width: history.width
@@ -80,6 +98,7 @@ Item {
         id: history
 
         objectName: "transientHistory"
+        visible: !root.compact
         x: root.levelRoom
         y: 4
         width: Math.max(0, root.width * 0.58 - root.levelRoom)
@@ -87,7 +106,7 @@ Item {
         hub: root.meters
         point: root.beforePoint
         editor: shaper
-        active: root.meters !== null && shaper.active
+        active: root.meters !== null && shaper.active && !root.compact
         grid: Theme.line
         peak: Qt.alpha(Theme.inkSoft, 0.16)
         fast: root.editor.openBypassed ? Theme.faint : root.tint
@@ -102,9 +121,10 @@ Item {
 
     Text {
         objectName: "transientGain"
+        visible: !root.compact
         x: history.x + history.width - width - 6
         y: history.y + history.height * 0.74
-        text: qsTr("Gain %1 dB").arg(history.gainNow.toFixed(1))
+        text: qsTr("Gain %1 dB").arg(history.gainNow.toLocaleString(Qt.locale(), "f", 1))
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
         color: Theme.inkSoft
@@ -115,6 +135,7 @@ Item {
     PlotLegend {
         id: legend
 
+        visible: !root.compact
         x: history.x
         y: history.y + history.height + 4
         width: history.width
@@ -128,7 +149,7 @@ Item {
 
     // ---- The response ------------------------------------------------------------------
     Repeater {
-        model: [24, 12, 0, -12, -24]
+        model: root.compact ? [] : [24, 12, 0, -12, -24]
 
         delegate: Text {
             required property var modelData
@@ -155,6 +176,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: response.x
         y: response.y
         width: response.width
@@ -170,10 +192,10 @@ Item {
         id: response
 
         objectName: "transientResponse"
-        x: history.x + history.width + 38
-        y: 4
-        height: Math.max(0, root.plotHeight - 12)
-        width: Math.max(0, Math.min(height * 1.3, root.width - x - 14))
+        x: root.compact ? 0 : history.x + history.width + 38
+        y: root.compact ? 0 : 4
+        height: Math.max(0, root.compact ? root.height : root.plotHeight - 12)
+        width: Math.max(0, root.compact ? root.width : Math.min(height * 1.3, root.width - x - 14))
         hub: root.meters
         point: root.beforePoint
         editor: shaper
@@ -199,18 +221,28 @@ Item {
                 readonly property string valueText: root.editor.formatValue(
                     isAttack ? 0 : 1, isAttack ? shaper.attack : shaper.sustain)
 
+                readonly property int place: isAttack ? 0 : 1
+                opacity: enabled ? 1 : 0
+                readonly property bool lit: root.litHandle === place
+                readonly property bool touched: grip.pressed || grip.containsMouse
+                onTouchedChanged: root.point(place, touched)
+
                 objectName: isAttack ? "transientAttack" : "transientSustain"
                 visible: shaper.active
                 enabled: shaper.active
-                x: shareX * response.width - width / 2
-                y: shareY * response.height - height / 2
+                x: root.compact
+                   ? root.within(shareX * response.width - width / 2, 0, response.width - width)
+                   : shareX * response.width - width / 2
+                y: root.compact
+                   ? root.within(shareY * response.height - height / 2, 0, response.height - height)
+                   : shareY * response.height - height / 2
                 width: 16
                 height: 16
                 radius: 8
                 z: 2
-                color: grip.pressed ? root.tint : Theme.surface
+                color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
                 border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
                 activeFocusOnTab: shaper.active
                 Accessible.role: Accessible.Slider
                 Accessible.name: isAttack ? qsTr("Attack, %1").arg(valueText)
@@ -223,15 +255,31 @@ Item {
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
-                    color: grip.pressed ? Theme.accentText : root.tint
+                    color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : root.tint
                     Accessible.ignored: true
                 }
 
                 // Its value beside it while it is held or pointed at.
                 Rectangle {
                     visible: grip.pressed || grip.containsMouse || handle.activeFocus
-                    x: handle.isAttack ? -width - 4 : handle.width + 4
-                    y: -height / 2 + handle.height / 2
+                    x: {
+                        const before = -width - 4;
+                        const after = handle.width + 4;
+                        if (!root.compact)
+                            return handle.isAttack ? before : after;
+                        // The other side where its own has no room.
+                        const fitsBefore = handle.x + before >= 0;
+                        const fitsAfter = handle.x + after + width <= response.width;
+                        const side = handle.isAttack ? (fitsBefore ? before : after)
+                                                     : (fitsAfter ? after : before);
+                        return root.within(side, -handle.x, response.width - handle.x - width);
+                    }
+                    y: {
+                        const level = -height / 2 + handle.height / 2;
+                        return root.compact
+                               ? root.within(level, -handle.y, response.height - handle.y - height)
+                               : level;
+                    }
                     width: readout.implicitWidth + 10
                     height: readout.implicitHeight + 4
                     radius: Theme.radiusSmall
@@ -310,6 +358,7 @@ Item {
     Text {
         id: sustainSide
 
+        visible: !root.compact
         x: response.x + 4
         y: response.y + response.height - height - 3
         width: Math.max(0, Math.min(implicitWidth, response.width - 8))
@@ -321,6 +370,7 @@ Item {
         Accessible.ignored: true
     }
     Text {
+        visible: !root.compact
         x: response.x + response.width - width - 4
         y: sustainSide.y - (width + sustainSide.width + 16 > response.width ? height : 0)
         width: Math.max(0, Math.min(implicitWidth, response.width - 8))
@@ -337,6 +387,7 @@ Item {
         id: caption
 
         objectName: "transientCaption"
+        visible: !root.compact
         x: response.x
         y: response.y + response.height + 6
         width: Math.max(0, root.width - x - 8)

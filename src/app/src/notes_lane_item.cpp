@@ -256,6 +256,7 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
     if (document == document_) {
         return;
     }
+    cancelDrag(); // let go over the other song, it would edit that one
     if (document_ != nullptr) {
         disconnect(document_, nullptr, this, nullptr);
     }

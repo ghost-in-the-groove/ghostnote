@@ -2540,6 +2540,21 @@ TEST_CASE("Notes lane: a drag ends when the song changes under it", "[app][lower
     CHECK(view.note().position == ghostnote::core::FretPosition{.string = 5, .fret = 7});
 }
 
+TEST_CASE("Notes lane: a drag ends when another song is shown", "[app][lower]") {
+    GuitarLane view;
+    GuitarLane other;
+    const auto before = other.note();
+    const auto name = other.doc.undoName();
+    const QPointF from(static_cast<double>(view.lane.bars().front().x) + 4.0, view.middle(4));
+    const QPointF to(from.x(), view.middle(3));
+    view.mouse(QEvent::MouseButtonPress, from);
+    view.mouse(QEvent::MouseMove, to);
+    view.lane.setDocument(&other.doc);
+    view.mouse(QEvent::MouseButtonRelease, to);
+    CHECK(other.doc.undoName() == name);
+    CHECK(other.note() == before);
+}
+
 TEST_CASE("Notes lane: the strum turns round while its note stays selected", "[app][lower]") {
     using ghostnote::core::Strum;
     GuitarLane view;

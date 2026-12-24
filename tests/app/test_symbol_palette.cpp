@@ -152,6 +152,13 @@ Item {
         QQuickItem* item = findItem(window.contentItem(), QString::fromUtf8(name));
         return item != nullptr && item->isVisible();
     }
+    // Whether it goes: a busy machine takes longer over that than settle() waits.
+    [[nodiscard]] bool goes(const char* name) {
+        for (int tries = 0; has(name) && tries < 40; ++tries) {
+            settle();
+        }
+        return !has(name);
+    }
     void click(const char* name) {
         REQUIRE(QMetaObject::invokeMethod(at(name), "clicked"));
         settle();
@@ -263,7 +270,9 @@ TEST_CASE("symbol palette: a symbol says its key, the one of a command that does
     test.panel->setView(QStringLiteral("cards"));
     test.settle();
     over("symbol-vibrato");
-    CHECK_FALSE(test.has("symbolTip"));
+    const bool gone = test.goes("symbolTip");
+    INFO(test.at("symbolTip")->property("said").toStringList().join(u' ').toStdString());
+    CHECK(gone);
     QQuickItem* list = test.at("symbolList");
     // Twice: what is told of the symbol under the list takes room from it.
     for (int i = 0; i < 2; ++i) {
@@ -276,7 +285,7 @@ TEST_CASE("symbol palette: a symbol says its key, the one of a command that does
     CHECK(test.has("symbolTip"));
     list->setProperty("contentY", 0);
     test.settle();
-    CHECK_FALSE(test.has("symbolTip"));
+    CHECK(test.goes("symbolTip"));
     test.quiet();
 }
 

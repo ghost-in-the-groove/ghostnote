@@ -7,6 +7,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/parameter_text.hpp>
 
+#include "effect_pages.hpp"
 #include "effect_view.hpp"
 #include "failure_text.hpp"
 #include "mix_lane.hpp"
@@ -290,6 +291,18 @@ void EffectEditor::setOpenId(int id) {
     if (openId_ == wanted) {
         return;
     }
+    // What a hand holds is of the effect that shows: kept or let go before
+    // another does, or playback would go on with it.
+    if (openEffect() != nullptr) {
+        emit historyStepping();
+    }
+    openAs(wanted);
+}
+
+void EffectEditor::openAs(core::EffectId wanted) {
+    if (openId_ == wanted) {
+        return;
+    }
     endPresetPreview();
     openId_ = wanted;
     if (!lit_.isEmpty()) {
@@ -362,6 +375,106 @@ std::vector<double> EffectEditor::ownStart(core::EffectKind kind) const {
     return {values.begin(), values.end()};
 }
 
+namespace {
+
+// A parameter as the window's knobs, switches and choices need it.
+// `own`: its name without the band it is of, for a page that says which.
+QVariantMap shownParameter(core::EffectKind kind, std::size_t place, bool own = false) {
+    const core::EffectParameter& parameter = core::effectParameters(kind)[place];
+    QStringList choices;
+    for (std::size_t c = 0; c < parameter.choices.size(); ++c) {
+        choices.push_back(formatEffectValue(parameter, static_cast<double>(c)));
+    }
+    const bool discrete = parameter.unit == core::ParameterUnit::Switch ||
+                          parameter.unit == core::ParameterUnit::Choice;
+    QVariantMap shown{
+        {QStringLiteral("place"), static_cast<int>(place)},
+        {QStringLiteral("name"),
+         own ? formatEffectFieldName(kind, place) : formatEffectParamName(kind, place)},
+        {QStringLiteral("unit"), QString::fromUtf8(core::nameOf(parameter.unit))},
+        {QStringLiteral("min"), parameter.min},
+        {QStringLiteral("max"), parameter.max},
+        {QStringLiteral("initial"), parameter.initial},
+        {QStringLiteral("choices"), choices},
+        {QStringLiteral("steps"),
+         discrete ? static_cast<int>(parameter.max - parameter.min) + 1 : 0},
+    };
+    // An equaliser band's shape is drawn: by its native name.
+    if (kind == core::EffectKind::Equalizer && parameter.name.ends_with("-shape")) {
+        QStringList shapes;
+        for (const std::string_view name : parameter.choices) {
+            shapes.push_back(QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
+        }
+        shown.insert(QStringLiteral("shapes"), shapes);
+    }
+    return shown;
+}
+
+} // namespace
+
+QVariantList EffectEditor::openPages() const {
+    if (!openKind_) {
+        return {};
+    }
+    if (openPages_.isEmpty()) {
+        for (const EffectPage& page : effectPages(*openKind_)) {
+            openPages_.push_back(QVariantMap{
+                {QStringLiteral("title"), page.title},
+                {QStringLiteral("group"), page.group},
+                {QStringLiteral("rows"), static_cast<int>(page.rows.size())},
+            });
+        }
+    }
+    return openPages_;
+}
+
+QVariantList EffectEditor::pageRows(int page) const {
+    QVariantList rows;
+    if (!openKind_) {
+        return rows;
+    }
+    if (page < 0) {
+        // An equaliser without a band chosen: what is of all of them.
+        if (openKind_ == core::EffectKind::Equalizer) {
+            using P = core::EqParameter;
+            rows.push_back(QVariant(QVariantList{shownParameter(*openKind_, P::kOutput),
+                                                 shownParameter(*openKind_, P::kWarmth),
+                                                 shownParameter(*openKind_, P::kAutoGain)}));
+        }
+        return rows;
+    }
+    const std::vector<EffectPage> pages = effectPages(*openKind_);
+    if (static_cast<std::size_t>(page) >= pages.size()) {
+        return rows;
+    }
+    for (const auto& places : pages[static_cast<std::size_t>(page)].rows) {
+        QVariantList row;
+        row.reserve(static_cast<qsizetype>(places.size()));
+        for (const std::size_t place : places) {
+            row.push_back(
+                shownParameter(*openKind_, place, openKind_ == core::EffectKind::Equalizer));
+        }
+        rows.push_back(QVariant(row));
+    }
+    return rows;
+}
+
+bool EffectEditor::pageAtDefaults(int page) const {
+    const core::Effect* effect = openEffect();
+    if (!openKind_ || effect == nullptr || page < 0) {
+        return true;
+    }
+    const std::vector<EffectPage> pages = effectPages(*openKind_);
+    if (static_cast<std::size_t>(page) >= pages.size()) {
+        return true;
+    }
+    std::vector<std::size_t> places;
+    for (const auto& row : pages[static_cast<std::size_t>(page)].rows) {
+        places.insert(places.end(), row.begin(), row.end());
+    }
+    return core::effectAtDefaults(*effect, places, ownStart(effect->kind));
+}
+
 void EffectEditor::syncOpen(bool placeShown) {
     const core::Effect* effect = openEffect();
     const std::optional<core::EffectKind> kind =
@@ -370,30 +483,13 @@ void EffectEditor::syncOpen(bool placeShown) {
     if (kind != openKind_) {
         openKind_ = kind;
         openSections_.clear();
+        openPages_.clear();
         if (kind) {
-            const std::span<const core::EffectParameter> parameters = core::effectParameters(*kind);
             for (const EffectSection& section : effectSections(*kind)) {
                 QVariantList shown;
                 shown.reserve(static_cast<qsizetype>(section.parameters.size()));
                 for (const std::size_t p : section.parameters) {
-                    const core::EffectParameter& parameter = parameters[p];
-                    QStringList choices;
-                    for (std::size_t c = 0; c < parameter.choices.size(); ++c) {
-                        choices.push_back(formatEffectValue(parameter, static_cast<double>(c)));
-                    }
-                    const bool discrete = parameter.unit == core::ParameterUnit::Switch ||
-                                          parameter.unit == core::ParameterUnit::Choice;
-                    shown.push_back(QVariantMap{
-                        {QStringLiteral("place"), static_cast<int>(p)},
-                        {QStringLiteral("name"), formatEffectParamName(*kind, p)},
-                        {QStringLiteral("unit"), QString::fromUtf8(core::nameOf(parameter.unit))},
-                        {QStringLiteral("min"), parameter.min},
-                        {QStringLiteral("max"), parameter.max},
-                        {QStringLiteral("initial"), parameter.initial},
-                        {QStringLiteral("choices"), choices},
-                        {QStringLiteral("steps"),
-                         discrete ? static_cast<int>(parameter.max - parameter.min) + 1 : 0},
-                    });
+                    shown.push_back(shownParameter(*kind, p));
                 }
                 openSections_.push_back(QVariantMap{
                     {QStringLiteral("title"), section.title},
@@ -438,7 +534,7 @@ void EffectEditor::syncOpen(bool placeShown) {
 
 QString EffectEditor::formatValue(int parameter, double value) const {
     const core::EffectParameter* spec = openParameter(parameter);
-    return spec != nullptr ? formatEffectValue(*spec, value) : QString();
+    return spec != nullptr ? withLocalDecimals(formatEffectValue(*spec, value)) : QString();
 }
 
 double EffectEditor::parseValue(int parameter, const QString& text) const {
@@ -520,8 +616,8 @@ QVariantList EffectEditor::macrosOf(const Row& row) {
             {QStringLiteral("position"), position},
             {QStringLiteral("initial"), core::macroDefaultPosition(row.kind, macro)},
             {QStringLiteral("origin"), origin},
-            {QStringLiteral("text"),
-             formatEffectValue(lead, core::macroLeadValue(row.kind, macro, position))},
+            {QStringLiteral("text"), withLocalDecimals(formatEffectValue(
+                                         lead, core::macroLeadValue(row.kind, macro, position)))},
             {QStringLiteral("unit"), QStringLiteral("macro")},
             {QStringLiteral("min"), 0.0},
             {QStringLiteral("max"), 1.0},
@@ -543,8 +639,9 @@ QString EffectEditor::macroText(int effectId, int macro, double position) const 
         return {};
     }
     const core::Macro& chosen = table[static_cast<std::size_t>(macro)];
-    return formatEffectValue(core::effectParameters(effect->kind)[chosen.moves.front().parameter],
-                             core::macroLeadValue(effect->kind, chosen, position));
+    return withLocalDecimals(
+        formatEffectValue(core::effectParameters(effect->kind)[chosen.moves.front().parameter],
+                          core::macroLeadValue(effect->kind, chosen, position)));
 }
 
 bool EffectEditor::previewMacro(int effectId, int macro, double position) {
@@ -847,6 +944,10 @@ void EffectEditor::forgetPresets() {
     endPresetPreview();
     presetList_.clear();
     emit presetChanged();
+}
+
+bool EffectEditor::changeOpen(std::span<const core::ParameterValue> values) {
+    return openId_ != 0 && !values.empty() && writeValues(openId_, values, "Change effect");
 }
 
 bool EffectEditor::writeOpenValues(std::span<const double> values, std::string_view name) {

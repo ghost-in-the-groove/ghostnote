@@ -8,21 +8,24 @@ Rectangle {
 
     required property RigEditor editor
     signal catalogRequested
-    readonly property bool compact: width < 820
+    readonly property bool compact: width < 880
+    readonly property bool wide: width > 1140
+    readonly property int inset: wide ? 34 : 14
+    readonly property int topInset: wide ? 13 : 6
     readonly property bool narrow: width < 600
-    implicitHeight: Math.max(38, scenes.implicitHeight) + (narrow ? 56 : 16)
+    implicitHeight: Math.max(38, scenes.implicitHeight) + (narrow ? 56 : topInset * 2)
     color: RigIcons.panel
 
     Row {
         id: start
-        x: 18
-        y: 8
+        x: root.inset
+        y: root.topInset
         spacing: 10
         Icon {
             anchors.verticalCenter: parent.verticalCenter
-            path: Icons.rig
+            path: RigIcons.plug
             color: RigIcons.mint
-            visible: !root.compact
+            visible: root.wide
         }
         PlainLabel {
             anchors.verticalCenter: parent.verticalCenter
@@ -99,7 +102,7 @@ Rectangle {
         // All between the name and the buttons, its box in the middle of the
         // bar while it fits there.
         x: root.narrow ? 12 : start.x + start.width + 14
-        y: root.narrow ? 48 : 8
+        y: root.narrow ? 48 : root.topInset
         width: Math.max(40, root.narrow ? root.width - 24 : tools.x - 14 - x)
         centre: root.width / 2 - x
     }
@@ -107,9 +110,21 @@ Rectangle {
     Row {
         id: tools
         anchors.right: parent.right
-        anchors.rightMargin: 12
-        y: 8
+        anchors.rightMargin: root.inset
+        y: root.topInset
         spacing: 6
+        RigTool {
+            id: direct
+            objectName: "rigDirect"
+            anchors.verticalCenter: parent.verticalCenter
+            path: RigIcons.direct
+            text: !root.wide ? "" : "DI"
+            tip: qsTr("Listen to the instrument without the rig")
+            selected: root.editor.direct
+            enabled: root.editor.audio !== null
+            framed: true
+            onClicked: root.editor.direct = !root.editor.direct
+        }
         RigTool {
             objectName: "rigClearClips"
             anchors.verticalCenter: parent.verticalCenter
@@ -119,17 +134,6 @@ Rectangle {
             labelColor: "#ff9b96"
             framed: true
             onClicked: root.editor.costs.clearClips()
-        }
-        RigTool {
-            objectName: "rigDirect"
-            anchors.verticalCenter: parent.verticalCenter
-            path: RigIcons.direct
-            text: root.compact ? "" : "DI"
-            tip: qsTr("Listen to the instrument without the rig")
-            selected: root.editor.direct
-            enabled: root.editor.audio !== null
-            framed: true
-            onClicked: root.editor.direct = !root.editor.direct
         }
         RigTool {
             objectName: "rigCatalog"

@@ -1046,6 +1046,9 @@ ApplicationWindow {
         /// Every bottom-edge tab has moved into a window of its own.
         readonly property bool allDetached: !available && panelLayout.bottom.panels.length > 0
         property alias height: windowState.lowerPanelHeight
+        /// The least height of the tab it shows: the Effects tab folds to a line
+        /// (ADR-0484), and the others keep their row, their ruler and a lane.
+        readonly property int least: tab === "effects" ? Theme.scaled(48) : Theme.panelRow + Theme.ruler + 56
         /// It spans the window, under the side panels (they end at its top).
         property alias fullWidth: windowState.lowerPanelFullWidth
         /// The score keeps Theme.scoreRoom over it: in a short window it gives
@@ -4509,7 +4512,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.left: lowerPanelState.full ? parent.left : leftDock.right
             anchors.right: lowerPanelState.full ? parent.right : rightDock.left
-            height: lowerPanelState.shown ? Math.min(lowerPanelState.height,
+            height: lowerPanelState.shown ? Math.min(Math.max(lowerPanelState.least, lowerPanelState.height),
                                                      content.height - Theme.scoreRoom) : 0
             visible: lowerPanelState.shown
 
@@ -4556,7 +4559,7 @@ ApplicationWindow {
                 }
                 onPositionChanged: mouse => {
                     if (pressed)
-                        lowerPanelState.height = Math.max(WindowState.kLowestPanel, Math.min(
+                        lowerPanelState.height = Math.max(lowerPanelState.least, Math.min(
                             Math.round(heightAtPress - (mapToItem(null, mouse.x, mouse.y).y
                                                         - pressedAt)),
                             content.height - Theme.scoreRoom));

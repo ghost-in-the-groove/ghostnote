@@ -54,8 +54,9 @@ class EffectChainEditor : public EffectEditor {
     /// The most effects a chain holds (core::kMaxEffects).
     Q_PROPERTY(int most READ most CONSTANT)
     /// The kinds an effect can be, as the Add menu lists them: each a map of
-    /// `kind` (its name in the native format) and `name` (as the window
-    /// writes it).
+    /// `kind` (its name in the native format), `name` (as the window writes
+    /// it), the `group` it is listed under, `about` (what it does) and `words`
+    /// it is found by besides.
     Q_PROPERTY(QVariantList kinds READ kinds CONSTANT)
     /// The view kept from one run to the next: "<chain>:<identifier>" of the
     /// open effect ("track:3"), or empty for none. Setting it shows that

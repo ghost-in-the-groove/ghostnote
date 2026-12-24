@@ -534,7 +534,7 @@ TEST_CASE("Tracks pane: UX-05 fixed master strip alignment, folding, scrolling, 
 
     // 7. Short panel (lowest panel height minus tool row = 80px) keeps master reachable &
     // unclipped.
-    pane->setHeight(ghostnote::app::WindowState::kLowestPanel - 40);
+    pane->setHeight(ghostnote::app::WindowState::kLowestLanes - 40);
     QCoreApplication::processEvents();
     CHECK(master->isVisible());
     CHECK(master->y() >= 0.0);

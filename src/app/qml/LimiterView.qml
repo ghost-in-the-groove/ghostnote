@@ -17,11 +17,19 @@ Item {
     /// The point after the chain, as the meters name it ("track:2").
     property string chainPoint
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int levelRoom: 28
+    readonly property int levelRoom: compact ? 0 : 28
     /// Under the history: the legend and the caption, whichever takes more lines.
     readonly property int captionRoom: Math.max(18, 4 + Math.ceil(Math.max(legend.height, caption.height)))
-    readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
+    readonly property real plotHeight: compact ? height
+                                               : Math.max(0, height - 4 - captionRoom - 8)
     /// The point inside the chain (or the rig) at the open limiter.
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
@@ -30,10 +38,20 @@ Item {
         ? root.editor.reductionPoint(root.chainPoint) : ""
     /// A loudness or a peak as written, "-" for nothing yet.
     function written(value, unit) {
-        return isFinite(value) ? value.toFixed(1) + " " + unit : "-";
+        return isFinite(value) ? value.toLocaleString(Qt.locale(), "f", 1) + " " + unit : "-";
     }
     readonly property bool overCeiling: isFinite(numbers.truePeak) && lim.active
         && numbers.truePeak > lim.ceiling + 0.05
+
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
+    }
 
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
@@ -52,7 +70,7 @@ Item {
 
     // ---- The levels scrolling past ----------------------------------------------
     Repeater {
-        model: [0, -12, -24, -36, -48]
+        model: root.compact ? [] : [0, -12, -24, -36, -48]
 
         delegate: Text {
             required property var modelData
@@ -71,6 +89,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: history.x
         y: history.y
         width: history.width
@@ -98,8 +117,8 @@ Item {
 
         objectName: "limiterHistory"
         x: root.levelRoom
-        y: 4
-        width: Math.max(0, root.width * 0.64 - root.levelRoom)
+        y: root.compact ? 0 : 4
+        width: Math.max(0, root.compact ? root.width : root.width * 0.64 - root.levelRoom)
         height: root.plotHeight
         hub: root.meters
         point: root.reductionPoint
@@ -119,24 +138,43 @@ Item {
         Accessible.description: qsTr("The last eight seconds, with the ceiling as a line")
     }
 
+    // Compact: the reduction now, while there is some.
+    Text {
+        visible: root.compact && history.reductionNow > 0.1
+        x: 6
+        y: 4
+        text: qsTr("−%1 dB").arg(history.reductionNow.toLocaleString(Qt.locale(), "f", 1))
+        textFormat: Text.PlainText
+        font.pixelSize: Theme.fontSmall
+        color: Theme.solo
+        Accessible.ignored: true
+    }
+
     // The ceiling's handle, on its line at the right end of the history.
     Rectangle {
         id: handle
 
         objectName: "limiterCeiling"
+        readonly property int place: 1
+        opacity: enabled ? 1 : 0
+        readonly property bool lit: root.litHandle === place
+        readonly property bool touched: grip.pressed || grip.containsMouse
+        onTouchedChanged: root.point(place, touched)
         readonly property string valueText: root.editor.formatValue(1, lim.ceiling)
 
         visible: lim.active
         enabled: lim.active
         x: history.x + history.width - width - 4
-        y: history.y + lim.ceilingY * history.height - height / 2
+        y: root.compact
+           ? root.within(lim.ceilingY * history.height - height / 2, 0, history.height - height)
+           : history.y + lim.ceilingY * history.height - height / 2
         width: 40
         height: 16
         radius: 8
         z: 2
-        color: grip.pressed ? root.tint : Theme.surface
+        color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
         border.width: activeFocus ? 2 : 1.5
-        border.color: activeFocus ? Theme.accentInk : root.tint
+        border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
         activeFocusOnTab: lim.active
         Accessible.role: Accessible.Slider
         Accessible.name: qsTr("Ceiling, %1").arg(valueText)
@@ -147,7 +185,7 @@ Item {
             text: handle.valueText
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontCaption
-            color: grip.pressed ? Theme.accentText : Theme.ink
+            color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : Theme.ink
             Accessible.ignored: true
         }
 
@@ -208,6 +246,7 @@ Item {
     PlotLegend {
         id: legend
 
+        visible: !root.compact
         x: history.x
         y: history.y + history.height + 4
         width: history.width
@@ -224,13 +263,14 @@ Item {
         objectName: "limiterNumbers"
         hub: root.meters
         point: root.pointAt("after")
-        active: root.meters !== null && lim.active
+        active: root.meters !== null && lim.active && !root.compact
     }
 
     Column {
         id: readouts
 
         objectName: "limiterReadouts"
+        visible: !root.compact
         x: history.x + history.width + 18
         y: 4
         width: Math.max(0, root.width - x - 12)
@@ -248,7 +288,7 @@ Item {
             root.written(numbers.integrated, qsTr("LUFS")),
             root.written(numbers.truePeak, qsTr("dBTP")),
             root.editor.formatValue(1, lim.ceiling),
-            qsTr("%1 dB").arg((-history.reductionNow).toFixed(1))]
+            qsTr("%1 dB").arg((-history.reductionNow).toLocaleString(Qt.locale(), "f", 1))]
 
         FontMetrics {
             id: letters
@@ -257,7 +297,7 @@ Item {
         }
 
         Repeater {
-            model: readouts.names.length
+            model: root.compact ? 0 : readouts.names.length
 
             delegate: Item {
                 id: line
@@ -304,6 +344,7 @@ Item {
         id: caption
 
         objectName: "limiterCaption"
+        visible: !root.compact
         x: readouts.x
         y: history.y + history.height + 4
         width: readouts.width

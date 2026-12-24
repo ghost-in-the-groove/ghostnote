@@ -193,6 +193,7 @@ QtObject {
     readonly property string trackMarker: "M2 6 H22 L12 18 Z"
     readonly property string trackNarrow: "M14 7 L9 12 L14 17"
     readonly property string trackDensity: "M3 5 H13 M3 12 H13 M3 19 H13 M16 3 L19 7 L22 3 M16 21 L19 17 L22 21"
+    readonly property string chevronLeft: "M14 7 L9 12 L14 17"
     readonly property string chevronRight: "M10 7 L15 12 L10 17"
     /// On and off: an effect heard, or passed by (ADR-0413).
     readonly property string power: "M12 3.5 L12 11 M7.05 8.05 A7 7 0 1 0 16.95 8.05"
@@ -203,6 +204,52 @@ QtObject {
     readonly property string noInput: "M9.5 6.5 A2.5 2.5 0 0 1 14.5 6.5 L14.5 11 A2.5 2.5 0 0 1 9.5 11 Z M6.5 11 A5.5 5.5 0 0 0 17.5 11 M12 16.5 L12 20 M9 20 L15 20 M4.5 4 L19.5 19"
     /// The tuner's arrow, filled: the way the note has to go.
     readonly property string towards: "M8 5.5 L17.5 12 L8 18.5 Z"
+
+    /// The mixing console and hearing the song without its effects (ADR-0484).
+    readonly property string desk: "M6 3.6v16.8M12 3.6v16.8M18 3.6v16.8M3.6 14.4h4.8M9.6 8.4h4.8M15.6 13.2h4.8"
+    readonly property string listen: "M7.2 9.6a4.8 4.8 0 0 1 9.6 0c0 3.6 -3.6 3.6 -3.6 7.2a2.4 2.4 0 0 1 -4.8 0M10.2 10.2a1.8 1.8 0 0 1 3.6 0"
+    /// Where a bus takes what is sent to it.
+    readonly property string route: "M4.8 5.4v13.2M8.4 12h11.4M16.2 7.8 20.4 12l-4.2 4.2"
+    /// How a band of an equaliser bends the sound, by its shape's name.
+    readonly property var bandShapes: ({
+        "bell": "M2 16C8 16 8.7 7.3 12 7.3S16 16 22 16",
+        "low-shelf": "M2 8H6C10.7 8 10.7 14.7 15.3 14.7H22",
+        "high-shelf": "M2 14.7H8.7C13.3 14.7 13.3 8 18 8H22",
+        "low-cut": "M2 18.7C6 18.7 6.7 9.3 11.3 9.3H22",
+        "high-cut": "M2 9.3H12.7C17.3 9.3 18 18.7 22 18.7",
+        "notch": "M2 8H7.3C10.7 8 10.7 18 12 18S13.3 8 16.7 8H22"
+    })
+    function bandShape(name: string): string {
+        return bandShapes[name] ?? "";
+    }
+    /// The kinds of effect a chain holds, each by the shape of what it does.
+    readonly property var effects: ({
+        "eq": "M2.4 15.6h4.8l3 -8.4 3.6 10.8 2.4 -4.8H21.6",
+        "compressor": "M3.6 20.4 12 10.8l8.4 -3M3.6 10.8h4.8",
+        "limiter": "M3.6 6h16.8M3.6 19.2l4.8 -8.4 3.6 4.8 3.6 -9.6 4.8 9.6",
+        "multiband": "M4.8 19.2V10.8M12 19.2V6M19.2 19.2v-6M8.4 3.6v16.8M15.6 3.6v16.8",
+        "transient-shaper": "M3.6 19.2h2.4L8.4 4.8l3.6 9.6 3.6 2.4h4.8",
+        "saturation": "M3.6 16.8c3.6 0 3.6 -9.6 8.4 -9.6s4.8 9.6 8.4 9.6",
+        "overdrive": "M3.6 16.8c2.4 0 2.4 -9.6 6 -9.6h4.8c3.6 0 3.6 9.6 6 9.6",
+        "distortion": "M3.6 16.8 7.2 7.2h4.8v9.6h4.8l3.6 -9.6",
+        "fuzz": "M2.4 16.8l3.6 -9.6v9.6l3.6 -9.6v9.6l3.6 -9.6v9.6l3.6 -9.6v9.6l3.6 -9.6",
+        "amp": "M3.6 4.8h16.8v14.4H3.6zM3.6 9h16.8M12 16.8a2.64 2.64 0 1 0 0 -5.28 2.64 2.64 0 0 0 0 5.28",
+        "chorus": "M2.4 9.6c3.6 -4.8 6 4.8 9.6 0s6 4.8 9.6 0M2.4 15.6c3.6 -4.8 6 4.8 9.6 0s6 4.8 9.6 0",
+        "flanger": "M2.4 12c2.4 -7.2 4.8 -7.2 7.2 0s4.8 7.2 7.2 0 3.6 -4.8 4.8 -2.4",
+        "phaser": "M12 12a2.4 2.4 0 1 1 2.4 -2.4 6 6 0 1 1 -6 6 8.4 8.4 0 0 0 13.2 -6",
+        "tremolo": "M3.6 9.6v4.8M7.2 6v12M10.8 9.6v4.8M14.4 6v12M18 9.6v4.8M21.6 10.8v2.4",
+        "rotary": "M12 3.6a8.4 8.4 0 1 0 8.4 8.4M12 3.6l3.6 -1.8M12 3.6l2.4 3.6",
+        "wah": "M3.6 16.8 18 7.2l2.4 3.6L7.2 19.2z",
+        "reverb": "M3.6 19.2V4.8M7.8 19.2V8.4M12 19.2V11.4M16.2 19.2v-4.8M20.4 19.2v-2.4",
+        "delay": "M3.6 4.8v14.4M9.6 8.4v7.2M15.6 10.2v3.6M21.6 11.4v1.2",
+        "utility": "M12 18 4.8 6M12 18l7.2 -12M12 18V4.8",
+        "volume": "M3.6 18 20.4 10.8v7.2z"
+    })
+
+    /// The icon of the effects of `kind` (EffectEditor's names).
+    function effect(kind: string): string {
+        return effects[kind] ?? knob;
+    }
 
     function instrument(name: string): string {
         return TrackIcons.path(name);

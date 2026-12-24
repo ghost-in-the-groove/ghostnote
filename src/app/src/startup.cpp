@@ -241,6 +241,19 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
     return nullptr;
 }
 
+// What the full view of the open effect holds by `name`, or null while it is
+// not over the window: a tile of the chain may hold one too (ADR-0484).
+QQuickItem* findInSheet(QQuickItem* contents, const QString& name) {
+    QQuickItem* view = findItem(contents, QStringLiteral("effectView"));
+    return view != nullptr ? findItem(view, name) : nullptr;
+}
+
+// Opens the full view of the open effect; false without the Effects tab.
+bool openSheet(QQuickItem* contents) {
+    QQuickItem* console = findItem(contents, QStringLiteral("effectsConsole"));
+    return console != nullptr && QMetaObject::invokeMethod(console, "openSheet");
+}
+
 // How many items named `name` are under `item`, searching the items it shows.
 int countItems(const QQuickItem* item, const QString& name) {
     if (item == nullptr) {
@@ -3080,9 +3093,10 @@ void Startup::queueLowerPanel() {
         int dynamicsPaints = 0;
         int windowHeight = 0;
         int minimumHeight = 0;
-        qint64 wheelAt = -1;  // when the wheel turned a macro on a card
-        QString lastStep;     // what undo named before that
-        int extraEffects = 0; // effects added to make the chain too long
+        qint64 wheelAt = -1;    // when the wheel turned a control of a card
+        QString lastStep;       // what undo named before that
+        int extraEffects = 0;   // effects added to make the chain too long
+        bool fullWidth = false; // of the panel, before the effects' steps
     };
     auto before = std::make_shared<Before>();
     const auto scoreView = [this] {
@@ -3332,7 +3346,7 @@ void Startup::queueLowerPanel() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, check, before] {
         auto* field = findItem(window_->contentItem(), QStringLiteral("trackVolumePercent"));
         check(field != nullptr && field->isVisible(), "the track volume field did not open");
         if (field && score_->song() && score_->song()->trackCount() > 0) {
@@ -3349,6 +3363,10 @@ void Startup::queueLowerPanel() {
         }
         // Two independent side racks, with the score following an explicit track selection.
         score_->addTrack(QStringLiteral("electric-guitar"));
+        // Across the window, so that the console and its inspector fit in the
+        // smallest one: a screen of 1024 x 768 gives no larger.
+        before->fullWidth = lowerPanel("fullWidth").toBool();
+        setLowerPanel("fullWidth", true);
         setLowerPanel("tab", QStringLiteral("effects"));
         return true;
     });
@@ -3358,8 +3376,19 @@ void Startup::queueLowerPanel() {
             again_ = true;
             return false;
         }
-        const auto key = [this, console](Qt::Key code) {
+        // Below its lowest height with effects beside a channel there are none.
+        if (!console->property("sidesVisible").toBool()) {
+            againWhy_ = QStringLiteral("a console %1 x %2 in a panel of %3 has no room for a "
+                                       "channel's effects beside it")
+                            .arg(console->width())
+                            .arg(console->height())
+                            .arg(lowerPanel("height").toInt());
+            again_ = true;
+            return false;
+        }
+        const auto key = [this, check, console](Qt::Key code) {
             console->forceActiveFocus();
+            check(console->hasActiveFocus(), "the console did not take the keyboard");
             QKeyEvent event(QEvent::KeyPress, code, Qt::NoModifier);
             QCoreApplication::sendEvent(window_, &event);
         };
@@ -3436,7 +3465,7 @@ void Startup::queueLowerPanel() {
               "its Effects tab has no chain, or not an empty one");
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("compressor")), "its Effects tab added no effect");
-            auto* side = findItem(console, QStringLiteral("consoleSideToggle"));
+            auto* side = findItem(console, QStringLiteral("consoleDrawer0"));
             if (side) {
                 QMetaObject::invokeMethod(side, "click");
                 auto* controls = findItem(console, QStringLiteral("consoleSideControls0"));
@@ -3444,16 +3473,18 @@ void Startup::queueLowerPanel() {
                       "the side rack did not show compressor parameters");
                 auto* threshold = findItem(console, QStringLiteral("consoleParameter0_0"));
                 check(threshold && threshold->property("tint") == channel->property("hue"),
-                      "the threshold slider is missing or has the wrong channel colour");
+                      "the threshold's knob is missing or has the wrong channel colour");
                 if (threshold && chain->count() == 1) {
                     const auto value = [this] {
                         return score_->song()->track(0).effects().front().values.front();
                     };
                     const double initial = value();
-                    threshold->forceActiveFocus();
-                    QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
-                    QCoreApplication::sendEvent(window_, &right);
-                    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Right, Qt::NoModifier);
+                    if (auto* knob = findItem(threshold, QStringLiteral("effectKnob"))) {
+                        knob->forceActiveFocus();
+                    }
+                    QKeyEvent press(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
+                    QCoreApplication::sendEvent(window_, &press);
+                    QKeyEvent release(QEvent::KeyRelease, Qt::Key_End, Qt::NoModifier);
                     QCoreApplication::sendEvent(window_, &release);
                     check(value() != initial, "the side rack did not edit the effect");
                     if (value() != initial) {
@@ -3466,30 +3497,47 @@ void Startup::queueLowerPanel() {
             check(side && findItem(console, QStringLiteral("consolePan0")),
                   "the console has no rack switch or pan field");
         }
-        auto* inspector = findItem(console, QStringLiteral("consoleInspectorToggle"));
-        auto* automation = findItem(console, QStringLiteral("consoleAutomationToggle"));
-        check(inspector && automation && findItem(console, QStringLiteral("consoleVolume0")),
-              "the console is missing its track fader or toolbar");
-        if (inspector && automation) {
-            QMetaObject::invokeMethod(inspector, "click");
-            auto* close = findItem(console, QStringLiteral("closeConsoleInspector"));
-            check(close && close->isVisible() && chain && chain->open() == 0,
-                  "the inspector did not open the selected compressor");
-            if (close) {
-                QMetaObject::invokeMethod(close, "click");
-            }
-            check(!console->property("inspecting").toBool(), "the inspector did not fold away");
-            QMetaObject::invokeMethod(automation, "click");
-            check(findItem(console, QStringLiteral("consoleAutomationLane")) != nullptr,
-                  "the channel has no automation lane");
-            QMetaObject::invokeMethod(automation, "click");
+        check(findItem(console, QStringLiteral("consoleVolume0")) != nullptr,
+              "the console is missing its track fader");
+        // The height at which the inspector has room.
+        setLowerPanel("height", WindowState::kLowerPanelHeight);
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
+        auto* inspector = findItem(findItem(window_->contentItem(), QStringLiteral("effectsTools")),
+                                   QStringLiteral("consoleInspectorToggle"));
+        // Its button comes with the width, its room with the height
+        // (kInspectorHeight in console_layout.cpp).
+        if (console == nullptr || inspector == nullptr || !inspector->isVisible() ||
+            console->height() < 226) {
+            again_ = true;
+            return false;
         }
+        QMetaObject::invokeMethod(inspector, "click");
+        const auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        const auto* close = findItem(console, QStringLiteral("closeConsoleInspector"));
+        check(close != nullptr && close->isVisible() && chain != nullptr && chain->open() == 0,
+              "the inspector did not open the selected compressor");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        if (console == nullptr) {
+            return true;
+        }
+        if (auto* close = findItem(console, QStringLiteral("closeConsoleInspector"))) {
+            QMetaObject::invokeMethod(close, "click");
+        }
+        check(!console->property("inspecting").toBool(), "the inspector did not fold away");
+        console->setProperty("automating", true);
+        check(findItem(console, QStringLiteral("consoleAutomationLane")) != nullptr,
+              "the channel has no automation lane");
+        console->setProperty("automating", false);
         if (chain) {
             chain->setOpenId(0);
         }
-        // The racks can enlarge a compact dock. Restore the normal fixture for
-        // the chain and the later drag checks, whose geometry depends on it.
-        setLowerPanel("height", WindowState::kLowerPanelHeight);
         console->setProperty("mode", 1);
         return true;
     });
@@ -3505,11 +3553,24 @@ void Startup::queueLowerPanel() {
               "its Effects tab shows no card for the effect added");
         check(findItem(window_->contentItem(), QStringLiteral("effectAdd")) != nullptr,
               "its Effects tab has no card to add an effect");
-        check(findItem(window_->contentItem(), QStringLiteral("effectOpen")) != nullptr,
+        check(card->property("chosen").toBool() &&
+                  findItem(card, QStringLiteral("effectBar0")) != nullptr,
+              "its effect is not the one chosen, or has no control in sight");
+        // Its controls that do not fit are a click away.
+        const auto* rest = findItem(card, QStringLiteral("effectOpen"));
+        check(rest != nullptr && rest->isVisible(),
               "its effect's card has no door to its full view");
+        // The compressor's gain reduction on its card and the mixer's levels
+        // beside the chain: asked of the window's hub while they show, read
+        // only while the song plays (ADR-0413).
+        const auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
+        if (reduction == nullptr) {
+            again_ = true;
+            return false;
+        }
         // An icon button makes its tooltip when the pointer first rests on it,
         // not before (IconButton).
-        if (auto* power = findItem(window_->contentItem(), QStringLiteral("effectPower"))) {
+        if (auto* power = findItem(window_->contentItem(), QStringLiteral("lowerDetach"))) {
             const auto move = [this](QPointF at) {
                 QMouseEvent event(QEvent::MouseMove, at, at, window_->mapToGlobal(at), Qt::NoButton,
                                   Qt::NoButton, Qt::NoModifier);
@@ -3523,96 +3584,39 @@ void Startup::queueLowerPanel() {
                   "an icon button made no tooltip for the pointer resting on it");
             move(QPointF(1, 1));
         }
-        // The meters at the strip's end, the chain's point and the master's,
-        // and the compressor's gain reduction on its card: asked of the
-        // window's hub while they show, read only while the song plays
-        // (ADR-0413).
-        auto* meterStrip = findItem(window_->contentItem(), QStringLiteral("effectMeters"));
-        auto* reduction = findItem(window_->contentItem(), QStringLiteral("effectReduction"));
-        if (meterStrip == nullptr || reduction == nullptr) {
-            again_ = true;
-            return false;
-        }
         const auto* meterHub =
             window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
-        check(meterStrip->isVisible() && reduction->isVisible(),
-              "its Effects tab shows no meters, or no gain reduction on its compressor");
-        check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
-              "its meters are not the track's and the master's");
-        // The numbers of the decibel scale stand beside their own ticks, one
-        // above the other without touching: an id named like an Item's own
-        // property once put them all at the top.
-        auto* decibelScale = findItem(meterStrip, QStringLiteral("meterScale"));
-        QList<QQuickItem*> scaleLabels;
-        const auto collectLabels = [&scaleLabels](const auto& self, QQuickItem* each) -> void {
-            if (each->objectName() == QLatin1String("meterScaleLabel")) {
-                scaleLabels.push_back(each);
-            }
-            for (QQuickItem* child : each->childItems()) {
-                self(self, child);
-            }
-        };
-        collectLabels(collectLabels, meterStrip);
-        check(decibelScale != nullptr && scaleLabels.size() >= 2,
-              "the meters' decibel scale has no numbers");
-        if (decibelScale != nullptr) {
-            const QVariantList ticks = decibelScale->property("ticks").toList();
-            QQuickItem* above = nullptr;
-            for (QQuickItem* label : scaleLabels) {
-                double at = -1.0;
-                for (const QVariant& tick : ticks) {
-                    const QVariantMap each = tick.toMap();
-                    if (each.value(QStringLiteral("label")).toString() ==
-                        label->property("text").toString()) {
-                        at = each.value(QStringLiteral("at")).toDouble();
-                    }
-                }
-                const double centre = label->y() + label->height() / 2;
-                check(at >= 0.0 && std::abs(centre - (decibelScale->y() + at)) < 1.0,
-                      "a number of the meters' decibel scale is not beside its tick");
-                check(above == nullptr || label->y() >= above->y() + above->height(),
-                      "two numbers of the meters' decibel scale touch");
-                above = label;
-            }
-        }
-        check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() == 2 &&
-                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
+        check(reduction->isVisible(), "its Effects tab shows no gain reduction on its compressor");
+        // The mixer beside the chain shows every channel's level.
+        check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() >= 2 &&
+                  meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) >= 1 &&
                   !meterHub->running() && meterHub->meters() == 0,
               "its meters did not ask for their points, or read while the song is paused");
-        // Its macros, while the strip has room for them (ADR-0417): one
-        // turned from the keyboard is one "Change effect", and undone.
-        const auto* stripRoot = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
-        auto* macro = findItem(window_->contentItem(), QStringLiteral("effectMacro"));
-        const bool faces = stripRoot != nullptr && stripRoot->property("faces").toBool();
-        if (faces && (macro == nullptr || !macro->isVisible())) {
-            again_ = true;
-            return false;
+        // Its first control: turned from the keyboard it is one "Change
+        // effect", and undone.
+        auto* bar = findItem(card, QStringLiteral("effectBar0"));
+        if (bar == nullptr) {
+            return true;
         }
-        if (faces) {
-            const QString lastMacro = score_->undoName();
-            macro->forceActiveFocus(Qt::TabFocusReason);
-            QKeyEvent end(QEvent::KeyPress, Qt::Key_End, Qt::NoModifier);
-            QCoreApplication::sendEvent(macro, &end);
-            check(score_->undoName() == ScoreDocument::tr("Change effect") &&
-                      score_->undoName() != lastMacro,
-                  "a macro of its card turned changes nothing");
-            score_->undo();
-            check(score_->undoName() == lastMacro, "a macro turned was not one undo step");
-            // The wheel over it turns it too: the knob takes the wheel
-            // before the strip, which would scroll instead.
-            auto* dial = findItem(macro, QStringLiteral("knobDial"));
-            check(dial != nullptr, "a macro of its card has no dial");
-            if (dial != nullptr) {
-                const QPointF at = dial->mapToScene(QPointF(dial->width() / 2, dial->height() / 2));
-                QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, 120),
-                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-                QCoreApplication::sendEvent(window_, &wheel);
-                check(macro->property("held").toBool(),
-                      "the wheel over a macro of its card did not turn it");
-                before->wheelAt = clock_.elapsed();
-                before->lastStep = lastMacro;
-            }
+        const QString lastTurn = score_->undoName();
+        bar->forceActiveFocus(Qt::TabFocusReason);
+        for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+            QKeyEvent left(type, Qt::Key_Left, Qt::NoModifier);
+            QCoreApplication::sendEvent(bar, &left);
         }
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastTurn,
+              "a control of its card turned changes nothing");
+        score_->undo();
+        check(score_->undoName() == lastTurn, "a control turned was not one undo step");
+        // The wheel over it turns it too: it takes the wheel before the
+        // strip, which would scroll instead.
+        const QPointF at = bar->mapToScene(QPointF(bar->width() / 4, bar->height() / 2));
+        QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window_, &wheel);
+        before->wheelAt = clock_.elapsed();
+        before->lastStep = lastTurn;
         return true;
     });
     // The wheel's turn is kept after its pause: one "Change effect". Then a
@@ -3626,45 +3630,40 @@ void Startup::queueLowerPanel() {
                 again_ = true;
                 return false;
             }
-            check(kept, "a macro the wheel turned was not kept after its pause");
+            check(kept, "a control the wheel turned was not kept after its pause");
             if (kept) {
                 score_->undo();
             }
             before->wheelAt = -1;
         }
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
-        const auto* strip = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
-        auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
-        if (chain == nullptr || strip == nullptr || cards == nullptr) {
+        const auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
+        if (chain == nullptr || cards == nullptr) {
             check(false, "its Effects tab lost its strip");
             return true;
         }
-        const int pitch = std::max(1, strip->property("pitch").toInt());
-        const int more = static_cast<int>(cards->width()) / pitch + 2;
-        for (int i = 0; i < more; ++i) {
-            if (chain->add(QStringLiteral("compressor"))) {
-                ++before->extraEffects;
-            }
+        while (!chain->full() && chain->add(QStringLiteral("compressor"))) {
+            ++before->extraEffects;
         }
+        chain->setCurrent(0);
+        chain->setOpenId(chain->currentId());
         return true;
     });
     steps_.emplace_back([this, check, before] {
         auto* cards = findItem(window_->contentItem(), QStringLiteral("effectCards"));
-        const auto* strip = findItem(window_->contentItem(), QStringLiteral("effectStrip"));
         auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
-        if (cards == nullptr || strip == nullptr || card == nullptr ||
+        if (cards == nullptr || card == nullptr ||
             cards->property("contentWidth").toDouble() <= cards->width()) {
             again_ = true;
             return false;
         }
         cards->setProperty("contentX", 0.0);
-        const double gap = strip->property("gap").toDouble();
-        const QPointF at = card->mapToScene(QPointF(card->width() + gap / 2, card->height() / 2));
+        const QPointF at = card->mapToScene(QPointF(card->width() / 2, 14.0));
         QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
                           Qt::NoModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(window_, &wheel);
         check(cards->property("contentX").toDouble() > 0.5,
-              "the wheel between the cards of a long chain did not scroll it");
+              "the wheel over a card of a long chain, off its controls, did not scroll it");
         cards->setProperty("contentX", 0.0);
         for (; before->extraEffects > 0; --before->extraEffects) {
             score_->undo();
@@ -3672,18 +3671,16 @@ void Startup::queueLowerPanel() {
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
         check(chain != nullptr && chain->count() == 1,
               "the effects added for a long chain were not undone");
-        // Its full view opened, as "Open" on the card does (ADR-0413).
-        if (chain != nullptr) {
-            chain->setCurrent(0);
-            chain->setOpenId(chain->currentId());
-        }
+        // Its full view opened, as its card does (ADR-0484).
+        check(openSheet(window_->contentItem()), "its effect opened no full view");
         return true;
     });
-    // In a window 800 px wide the Effects tab's chain picker stays clear of the
+    // In a window 800 px wide the Effects tab's own tools stay clear of the
     // window's own buttons in the tool row; the window goes back to its size.
     auto narrow = std::make_shared<QSize>();
     steps_.emplace_back([this, narrow] {
         *narrow = window_->size();
+        setLowerPanel("fullWidth", false); // beside the other panels
         window_->resize(800, window_->height());
         return false;
     });
@@ -3697,21 +3694,28 @@ void Startup::queueLowerPanel() {
         if (row != nullptr) {
             polishShown(row->parentItem() != nullptr ? row->parentItem() : row);
         }
-        auto* picker = findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
+        auto* picker = findItem(window_->contentItem(), QStringLiteral("effectsTools"));
         auto* detach = findItem(window_->contentItem(), QStringLiteral("lowerDetach"));
         if (picker != nullptr && detach != nullptr && detach->isVisible()) {
             check(picker->mapToScene(QPointF(picker->width(), 0)).x() <=
                       detach->mapToScene(QPointF(0, 0)).x(),
-                  "in a window 800 px wide the chain picker reaches the window's buttons");
+                  "in a window 800 px wide the tab's own tools reach the window's buttons");
+            const auto* chains =
+                findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
+            check(chains == nullptr || !chains->isVisible() ||
+                      chains->mapToScene(QPointF(chains->width(), 0)).x() <=
+                          picker->mapToScene(QPointF(0, 0)).x(),
+                  "in a window 800 px wide the channel's name reaches the tab's own tools");
         } else {
-            check(false, "its Effects tab has no chain picker or no window buttons");
+            check(false, "its Effects tab has no tools or no window buttons");
         }
+        setLowerPanel("fullWidth", true);
         window_->resize(*narrow);
         return false;
     });
     steps_.emplace_back([this, check] {
         auto* view = findItem(window_->contentItem(), QStringLiteral("effectView"));
-        auto* knob = findItem(window_->contentItem(), QStringLiteral("effectKnob"));
+        auto* knob = view != nullptr ? findItem(view, QStringLiteral("effectKnob")) : nullptr;
         if (view == nullptr || knob == nullptr || !knob->isVisible()) {
             again_ = true;
             return false;
@@ -3748,11 +3752,12 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("eq")), "its Effects tab added no equaliser");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* display = findItem(window_->contentItem(), QStringLiteral("eqDisplay"));
+        auto* display = findInSheet(window_->contentItem(), QStringLiteral("eqDisplay"));
         auto* eq = window_->findChild<ghostnote::app::EqEditor*>(QStringLiteral("eqEditor"));
         if (display == nullptr || eq == nullptr || !display->isVisible() ||
             display->width() <= 0.0 || display->height() <= 0.0) {
@@ -3766,7 +3771,7 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr && hub != nullptr) {
             const auto inside = ghostnote::app::meterPointOf(
                 QStringLiteral("track:%1:before:%2").arg(chain->track()).arg(chain->openId()));
-            check(inside && hub->spectrumAskers(*inside) == 1,
+            check(inside && hub->spectrumAskers(*inside) >= 1,
                   "the equaliser's view asks for no spectrum before it");
         }
         // A band added by a press on its curve: one "Add band", a node.
@@ -3777,7 +3782,7 @@ void Startup::queueLowerPanel() {
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* node = findItem(window_->contentItem(), QStringLiteral("eqNode"));
+        auto* node = findInSheet(window_->contentItem(), QStringLiteral("eqNode"));
         if (node == nullptr) {
             again_ = true;
             return false;
@@ -3789,7 +3794,7 @@ void Startup::queueLowerPanel() {
         QCoreApplication::sendEvent(node, &press);
         check(score_->undoName() == ScoreDocument::tr("Remove band"),
               "Delete on an equaliser's node did not take its band out");
-        const auto* curve = findItem(window_->contentItem(), QStringLiteral("eqPlot"));
+        const auto* curve = findInSheet(window_->contentItem(), QStringLiteral("eqPlot"));
         check(curve != nullptr && curve->hasFocus(),
               "the keyboard did not stay on the equaliser's curve with its band gone");
         score_->undo();
@@ -3802,12 +3807,13 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("compressor")), "its Effects tab added no compressor");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* transfer = findItem(window_->contentItem(), QStringLiteral("compressorTransfer"));
-        auto* handle = findItem(window_->contentItem(), QStringLiteral("compressorThreshold"));
+        auto* transfer = findInSheet(window_->contentItem(), QStringLiteral("compressorTransfer"));
+        auto* handle = findInSheet(window_->contentItem(), QStringLiteral("compressorThreshold"));
         auto* comp = window_->findChild<ghostnote::app::CompressorEditor*>(
             QStringLiteral("compressorEditor"));
         if (transfer == nullptr || handle == nullptr || comp == nullptr || !transfer->isVisible() ||
@@ -3846,13 +3852,15 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("saturation")), "its Effects tab added no saturation");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* transfer = findItem(window_->contentItem(), QStringLiteral("saturationTransfer"));
-        auto* handle = findItem(window_->contentItem(), QStringLiteral("saturationDrive"));
-        auto* harmonics = findItem(window_->contentItem(), QStringLiteral("saturationHarmonics"));
+        auto* transfer = findInSheet(window_->contentItem(), QStringLiteral("saturationTransfer"));
+        auto* handle = findInSheet(window_->contentItem(), QStringLiteral("saturationDrive"));
+        auto* harmonics =
+            findInSheet(window_->contentItem(), QStringLiteral("saturationHarmonics"));
         auto* sat = window_->findChild<ghostnote::app::SaturationEditor*>(
             QStringLiteral("saturationEditor"));
         if (transfer == nullptr || handle == nullptr || harmonics == nullptr || sat == nullptr ||
@@ -3893,9 +3901,9 @@ void Startup::queueLowerPanel() {
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* plot = findItem(window_->contentItem(), QStringLiteral("saturationSplitsDisplay"));
-        auto* low = findItem(window_->contentItem(), QStringLiteral("saturationLowSplit"));
-        auto* high = findItem(window_->contentItem(), QStringLiteral("saturationHighSplit"));
+        auto* plot = findInSheet(window_->contentItem(), QStringLiteral("saturationSplitsDisplay"));
+        auto* low = findInSheet(window_->contentItem(), QStringLiteral("saturationLowSplit"));
+        auto* high = findInSheet(window_->contentItem(), QStringLiteral("saturationHighSplit"));
         auto* splits = window_->findChild<ghostnote::app::SaturationSplitEditor*>(
             QStringLiteral("saturationSplitEditor"));
         if (plot == nullptr || low == nullptr || high == nullptr || splits == nullptr ||
@@ -3946,13 +3954,14 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("reverb")), "its Effects tab added no reverb");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* decay = findItem(window_->contentItem(), QStringLiteral("reverbDecay"));
-        auto* tail = findItem(window_->contentItem(), QStringLiteral("reverbTail"));
-        auto* handle = findItem(window_->contentItem(), QStringLiteral("reverbHandle0"));
+        auto* decay = findInSheet(window_->contentItem(), QStringLiteral("reverbDecay"));
+        auto* tail = findInSheet(window_->contentItem(), QStringLiteral("reverbTail"));
+        auto* handle = findInSheet(window_->contentItem(), QStringLiteral("reverbHandle0"));
         auto* rev =
             window_->findChild<ghostnote::app::ReverbEditor*>(QStringLiteral("reverbEditor"));
         if (decay == nullptr || tail == nullptr || handle == nullptr || rev == nullptr ||
@@ -3991,13 +4000,14 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("delay")), "its Effects tab added no delay");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* repeats = findItem(window_->contentItem(), QStringLiteral("delayRepeats"));
-        auto* handle = findItem(window_->contentItem(), QStringLiteral("delayHandle0"));
-        auto* second = findItem(window_->contentItem(), QStringLiteral("delayHandle1"));
+        auto* repeats = findInSheet(window_->contentItem(), QStringLiteral("delayRepeats"));
+        auto* handle = findInSheet(window_->contentItem(), QStringLiteral("delayHandle0"));
+        auto* second = findInSheet(window_->contentItem(), QStringLiteral("delayHandle1"));
         auto* del = window_->findChild<ghostnote::app::DelayEditor*>(QStringLiteral("delayEditor"));
         if (repeats == nullptr || handle == nullptr || second == nullptr || del == nullptr ||
             !repeats->isVisible() || repeats->width() <= 0.0 || repeats->height() <= 0.0) {
@@ -4038,13 +4048,14 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("limiter")), "its Effects tab added no limiter");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* history = findItem(window_->contentItem(), QStringLiteral("limiterHistory"));
-        auto* handle = findItem(window_->contentItem(), QStringLiteral("limiterCeiling"));
-        auto* readouts = findItem(window_->contentItem(), QStringLiteral("limiterReadouts"));
+        auto* history = findInSheet(window_->contentItem(), QStringLiteral("limiterHistory"));
+        auto* handle = findInSheet(window_->contentItem(), QStringLiteral("limiterCeiling"));
+        auto* readouts = findInSheet(window_->contentItem(), QStringLiteral("limiterReadouts"));
         auto* lim =
             window_->findChild<ghostnote::app::LimiterEditor*>(QStringLiteral("limiterEditor"));
         if (history == nullptr || handle == nullptr || readouts == nullptr || lim == nullptr ||
@@ -4089,14 +4100,15 @@ void Startup::queueLowerPanel() {
             check(chain->add(QStringLiteral("transient-shaper")),
                   "its Effects tab added no transient shaper");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* history = findItem(window_->contentItem(), QStringLiteral("transientHistory"));
-        auto* response = findItem(window_->contentItem(), QStringLiteral("transientResponse"));
-        auto* attack = findItem(window_->contentItem(), QStringLiteral("transientAttack"));
-        auto* sustain = findItem(window_->contentItem(), QStringLiteral("transientSustain"));
+        auto* history = findInSheet(window_->contentItem(), QStringLiteral("transientHistory"));
+        auto* response = findInSheet(window_->contentItem(), QStringLiteral("transientResponse"));
+        auto* attack = findInSheet(window_->contentItem(), QStringLiteral("transientAttack"));
+        auto* sustain = findInSheet(window_->contentItem(), QStringLiteral("transientSustain"));
         auto* shaper =
             window_->findChild<ghostnote::app::TransientEditor*>(QStringLiteral("transientEditor"));
         if (history == nullptr || response == nullptr || attack == nullptr || sustain == nullptr ||
@@ -4144,13 +4156,14 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("utility")), "its Effects tab added no utility");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* image = findItem(window_->contentItem(), QStringLiteral("utilityImage"));
-        auto* width = findItem(window_->contentItem(), QStringLiteral("utilityWidth"));
-        auto* lows = findItem(window_->contentItem(), QStringLiteral("utilityLowsHandle"));
+        auto* image = findInSheet(window_->contentItem(), QStringLiteral("utilityImage"));
+        auto* width = findInSheet(window_->contentItem(), QStringLiteral("utilityWidth"));
+        auto* lows = findInSheet(window_->contentItem(), QStringLiteral("utilityLowsHandle"));
         auto* util =
             window_->findChild<ghostnote::app::UtilityEditor*>(QStringLiteral("utilityEditor"));
         if (image == nullptr || width == nullptr || lows == nullptr || util == nullptr ||
@@ -4200,15 +4213,16 @@ void Startup::queueLowerPanel() {
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("multiband")), "its Effects tab added no multiband");
             chain->setOpenId(chain->currentId());
+            check(openSheet(window_->contentItem()), "its effect opened no full view");
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
-        auto* display = findItem(window_->contentItem(), QStringLiteral("multibandDisplay"));
-        auto* low = findItem(window_->contentItem(), QStringLiteral("multibandLowCrossover"));
-        auto* high = findItem(window_->contentItem(), QStringLiteral("multibandHighCrossover"));
-        auto* gain = findItem(window_->contentItem(), QStringLiteral("multibandGain"));
-        auto* knob = findItem(window_->contentItem(), QStringLiteral("multibandKnob"));
+    steps_.emplace_back([this, check, before] {
+        auto* display = findInSheet(window_->contentItem(), QStringLiteral("multibandDisplay"));
+        auto* low = findInSheet(window_->contentItem(), QStringLiteral("multibandLowCrossover"));
+        auto* high = findInSheet(window_->contentItem(), QStringLiteral("multibandHighCrossover"));
+        auto* gain = findInSheet(window_->contentItem(), QStringLiteral("multibandGain"));
+        auto* knob = findInSheet(window_->contentItem(), QStringLiteral("multibandKnob"));
         auto* band =
             window_->findChild<ghostnote::app::MultibandEditor*>(QStringLiteral("multibandEditor"));
         if (display == nullptr || low == nullptr || high == nullptr || gain == nullptr ||
@@ -4262,6 +4276,7 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the multiband added was not undone, or its view stayed open");
+        setLowerPanel("fullWidth", before->fullWidth);
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         // The track's card in the song panel (ADR-0413, PR 11) next: an
@@ -4322,15 +4337,14 @@ void Startup::queueLowerPanel() {
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* fader = findItem(window_->contentItem(), QStringLiteral("effectsSendFader"));
+        auto* fader = findItem(window_->contentItem(), QStringLiteral("consoleInput0"));
         if (fader == nullptr || !fader->isVisible()) {
             again_ = true;
             return false;
         }
         check(fader->activeFocusOnTab(), "the send's fader is not reached by Tab");
         // The fader sets the send: one step, and the card follows.
-        fader->setProperty("value", 0.7);
-        QMetaObject::invokeMethod(fader, "released");
+        QMetaObject::invokeMethod(fader, "kept", Q_ARG(double, 0.7));
         check(score_->undoName() == ScoreDocument::tr("Change sends") &&
                   std::abs(score_->song()->track(0).sends().reverb - 0.7) < 1e-9,
               "the send's fader changed no send");
@@ -4367,7 +4381,7 @@ void Startup::queueLowerPanel() {
     });
     steps_.emplace_back([this, check] {
         auto* strip = findItem(window_->contentItem(), QStringLiteral("rigCards"));
-        auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
+        auto* card = findItem(window_->contentItem(), QStringLiteral("rigQuickFace"));
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         if (strip == nullptr || card == nullptr || rig == nullptr || !card->isVisible()) {
             again_ = true;
@@ -4378,18 +4392,20 @@ void Startup::queueLowerPanel() {
               "its Rig tab has no card to add a block");
         check(findItem(window_->contentItem(), QStringLiteral("rigEffectsDoor")) != nullptr,
               "its Rig tab has no door to the effects");
-        // Its costs (ADR-0441, section 8): asked for while the tab shows a rig, a card
-        // says what it costs, and the status bar says the song's share.
+        // The status bar reports the song as a whole.
         check(rig->costs() != nullptr && rig->costs()->wanted(),
               "its Rig tab does not ask for the rig's costs while it is shown");
-        const auto* cost = findItem(window_->contentItem(), QStringLiteral("effectCost"));
-        check(cost == nullptr || !cost->property("text").toString().isEmpty(),
-              "a card of its Rig tab has a cost with no words");
+        check(findItem(strip, QStringLiteral("effectCost")) == nullptr,
+              "its quick view still shows the mixer's card");
         const auto* load = findItem(window_->contentItem(), QStringLiteral("rigLoadNote"));
         check(load != nullptr && load->isVisible() && !load->property("text").toString().isEmpty(),
               "its status bar says nothing of the song's rig");
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());
+        auto* button = findItem(window_->contentItem(), QStringLiteral("rigMacrosButton"));
+        check(button != nullptr && button->isVisible() &&
+                  QMetaObject::invokeMethod(button, "clicked"),
+              "its rig cannot open the input and macros");
         return true;
     });
     // Its macros and snapshots (ADR-0441, section 5): the macros as knobs, the
@@ -4410,6 +4426,7 @@ void Startup::queueLowerPanel() {
               "its Rig tab does not hold the rig's macros and snapshots");
         check(macro->activeFocusOnTab() && trim->activeFocusOnTab() && store->isEnabled(),
               "its macros, trim or store button cannot be reached");
+        pressKey(Qt::Key_Escape);
         rig->pickSnapshot(1);
         return true;
     });
@@ -4518,7 +4535,7 @@ void Startup::queueLowerPanel() {
         check(board->activeFocusOnTab() && cables->width() > 0.0,
               "its board cannot be reached by Tab or has no cables");
         check(findItem(window_->contentItem(), QStringLiteral("rigBoardButton")) != nullptr &&
-                  findItem(window_->contentItem(), QStringLiteral("rigMacros")) != nullptr,
+                  findItem(window_->contentItem(), QStringLiteral("rigMacrosButton")) != nullptr,
               "its board lost the door back or the macros");
         check(model->cursor() == rig->current() + 1 && model->cursorOnBlock(),
               "the board's cursor is not on the block chosen");
@@ -4573,10 +4590,12 @@ void Startup::queueLowerPanel() {
     };
     steps_.emplace_back([this, check, dragOnBoard] {
         auto* bar = findItem(window_->contentItem(), QStringLiteral("blockBar"));
-        // In a low panel with a block's view open the bar folds by itself; a click
-        // on its button opens it anyway, which this does.
-        if (bar != nullptr && bar->property("squeezed").toBool()) {
-            bar->setProperty("openedByHand", true);
+        if (bar != nullptr && !bar->isVisible()) {
+            auto* add = findItem(window_->contentItem(), QStringLiteral("rigBoardAdd"));
+            check(add != nullptr && QMetaObject::invokeMethod(add, "clicked"),
+                  "its board cannot open the blocks");
+            again_ = true;
+            return false;
         }
         auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
         if (bar == nullptr || chip == nullptr || !bar->isVisible() || !chip->isVisible()) {
@@ -4779,6 +4798,10 @@ void Startup::queueLowerPanel() {
                 QStringLiteral("cabinet")) {
                 rig->setCurrent(row);
                 rig->setOpenId(rig->currentId());
+                auto* more = findItem(window_->contentItem(), QStringLiteral("rigAllParameters"));
+                check(more != nullptr && more->isVisible() &&
+                          QMetaObject::invokeMethod(more, "clicked"),
+                      "the cabinet has no door to its full view");
                 return true;
             }
         }
@@ -4832,13 +4855,14 @@ void Startup::queueLowerPanel() {
               "a capture block with no file shows one");
         check(choose->activeFocusOnTab(),
               "the button that chooses a capture cannot be reached by Tab");
+        pressKey(Qt::Key_Escape);
         score_->undo(); // the capture block goes, and its view with it
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* view = findItem(window_->contentItem(), QStringLiteral("rigView"));
+        auto* view = findItem(window_->contentItem(), QStringLiteral("rigInspector"));
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         if (view == nullptr || rig == nullptr || !view->isVisible()) {
             again_ = true;

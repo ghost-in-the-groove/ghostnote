@@ -55,6 +55,9 @@ FocusScope {
     readonly property int which: isRigKnob ? (parameter.slot ?? 0) : place
     /// Smaller, with its name (and its value while turned) under the dial.
     property bool compact: false
+    /// Its three lines close together, for a row of them of a set height.
+    property bool tight: false
+    property int dialSize: compact ? 32 : 44
     /// A macro under the pointer moves this parameter: it is lit.
     property bool lit: false
     /// The pointer is over the dial.
@@ -336,7 +339,7 @@ FocusScope {
         // In a narrow column a name takes a second line, and a word too long
         // even for a compact knob's smallest size is broken rather than cut.
         wrapMode: Text.Wrap
-        maximumLineCount: 2
+        maximumLineCount: root.tight ? 1 : 2
         lineHeight: root.compact ? 0.85 : 1
         font: root.compact ? Theme.figures(root.nameSize) : Theme.figuresCaption
         color: root.compact && root.held ? Theme.accentInk : Theme.inkSoft
@@ -349,11 +352,11 @@ FocusScope {
         id: dial
 
         objectName: "knobDial"
-        y: root.compact ? 0 : label.height + 2
+        y: root.compact ? 0 : root.tight ? Math.max(0, (root.height - height) / 2) : label.height + 2
         x: (root.width - width) / 2
-        width: root.compact ? 32 : 44
+        width: root.dialSize
         height: width
-        thickness: root.compact ? 3 : 3.5
+        thickness: root.compact || root.dialSize < 36 ? 3 : 3.5
         track: Theme.faint
         colour: root.tint
         pointer: Theme.ink
@@ -403,7 +406,7 @@ FocusScope {
         id: readout
 
         objectName: "knobValue"
-        y: dial.y + dial.height + 2
+        y: root.tight ? root.height - height : dial.y + dial.height + 2
         width: root.width
         horizontalAlignment: Text.AlignHCenter
         visible: !root.compact && root.field === null

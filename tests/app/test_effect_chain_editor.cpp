@@ -469,9 +469,9 @@ TEST_CASE("effects view: a value typed as its unit is written", "[app][effects]"
     CHECK(std::isnan(chain.parseValue(gain, QStringLiteral("loud"))));
     CHECK(
         chain.formatValue(gain, -6.0) ==
-        ghostnote::app::formatEffectValue(
+        ghostnote::app::withLocalDecimals(ghostnote::app::formatEffectValue(
             ghostnote::core::effectParameters(EffectKind::Utility)[static_cast<std::size_t>(gain)],
-            -6.0));
+            -6.0)));
 }
 
 TEST_CASE("effects view: the header's switch and reset are one undo step each", "[app][effects]") {

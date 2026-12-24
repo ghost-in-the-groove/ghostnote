@@ -27,7 +27,7 @@ Rectangle {
                                        ? card.editor.costs.textOf(card.block.effectId) : ""
     readonly property string costTip: card.costText.length > 0
                                       ? card.editor.costs.tipOf(card.block.effectId) : ""
-    readonly property bool clipped: card.costsWanted
+    readonly property bool clipped: card.editor.costs.wanted && card.editor.costs.revision >= 0
                                     && card.editor.costs.clippedOf(card.block.effectId)
     readonly property string clipTip: card.clipped
                                      ? card.editor.costs.clipTipOf(card.block.effectId) : ""
@@ -37,7 +37,7 @@ Rectangle {
                    + (clipLight.visible ? clipLight.width + 2 : 0)
     implicitHeight: 34
     radius: Theme.radiusSmall
-    color: card.current ? Theme.accentWash : Theme.surface
+    color: card.current ? "#213832" : "#20252a"
     border.width: card.activeFocus || card.opened ? 2 : 1
     border.color: card.activeFocus ? Theme.accentInk
                                    : card.opened ? card.tint

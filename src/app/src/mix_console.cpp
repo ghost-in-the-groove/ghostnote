@@ -5,11 +5,13 @@
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/names.hpp>
 
+#include "effect_pages.hpp"
 #include "mix_lane.hpp"
 #include "song_memory.hpp"
 #include "track_icons.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -43,6 +45,23 @@ std::optional<ChainPlace> channelPlace(const ScoreDocument* document, int channe
 // A return's fader is no insert: switching its chain off leaves it be.
 bool faderOfReturn(const ChainPlace& place, const Effect& effect) {
     return !place.track && place.bus != Bus::Master && isReturnFader(effect);
+}
+
+/// How far along its range the value that says most of `effect` is, from 0 to
+/// 1; -1 for a kind without one.
+double amountOf(const Effect& effect) {
+    // Every channel's inserts are read at each change of the mix.
+    static const auto kMain = [] {
+        std::array<std::optional<std::size_t>, kEnumCount<EffectKind>> main{};
+        for (std::size_t kind = 0; kind < main.size(); ++kind) {
+            main[kind] = mainParameter(static_cast<EffectKind>(kind));
+        }
+        return main;
+    }();
+    const auto at = kMain[static_cast<std::size_t>(effect.kind)];
+    return at && *at < effect.values.size()
+               ? effectShare(effectParameters(effect.kind)[*at], effect.values[*at])
+               : -1.0;
 }
 
 using Edits = std::vector<std::unique_ptr<Command>>;
@@ -249,6 +268,7 @@ QVariantList MixConsole::inserts(int channel) const {
                             {QStringLiteral("name"), formatEffectName(effect.kind)},
                             {QStringLiteral("kind"), QString::fromUtf8(core::nameOf(effect.kind))},
                             {QStringLiteral("off"), effect.bypassed},
+                            {QStringLiteral("amount"), amountOf(effect)},
                             {QStringLiteral("fader"), faderOfReturn(*place, effect)}});
         }
     }
@@ -335,27 +355,37 @@ void MixConsole::bypass(int channel, bool bypassed) {
         std::string(bypassed ? core::edit_names::kBypassEffect : core::edit_names::kTurnEffectOn)));
 }
 
-// Inspect a return on demand. A track whose send starts at zero can still
-// feed the return later in the song.
-QVariantList MixConsole::senders(int channel) const {
-    QVariantList senders;
+QVariantList MixConsole::sendsTo(int channel) const {
+    QVariantList sends;
     if ((channel != -1 && channel != -2) || !document_ || !document_->editedSong()) {
-        return senders;
+        return sends;
     }
     const auto& song = *document_->editedSong();
-    const auto parameter =
+    sends.reserve(static_cast<qsizetype>(song.trackCount()));
+    const auto moved =
         channel == -1 ? core::MixParameter::ReverbSend : core::MixParameter::DelaySend;
     for (std::size_t i = 0; i < song.trackCount(); ++i) {
         const auto& track = song.track(i);
-        const double initial = channel == -1 ? track.sends().reverb : track.sends().delay;
-        if (initial > 0 ||
-            std::ranges::any_of(track.mixChanges(), [parameter](const core::MixChange& change) {
-                return change.parameter == parameter && change.value > 0;
-            })) {
-            senders.append(static_cast<int>(i));
+        double most = channel == -1 ? track.sends().reverb : track.sends().delay;
+        for (const auto& change : track.mixChanges()) {
+            most = change.parameter == moved ? std::max(most, change.value) : most;
+        }
+        sends.append(most);
+    }
+    return sends;
+}
+
+bool MixConsole::soloing() const {
+    if (!document_ || !document_->editedSong()) {
+        return false;
+    }
+    const auto& song = *document_->editedSong();
+    for (std::size_t i = 0; i < song.trackCount(); ++i) {
+        if (song.track(i).mix().solo) {
+            return true;
         }
     }
-    return senders;
+    return false;
 }
 
 bool MixConsole::toggleSolos() {

@@ -9,6 +9,8 @@ AbstractButton {
     required property real value
     required property color tint
     property int horizontalAlignment: Text.AlignHCenter
+    property color ink: Theme.ink
+    property int textSize: Theme.fontCaption
     property bool pan: false
     property bool editing: false
     /// Whether it showed that it had the keyboard as its number was opened.
@@ -69,10 +71,10 @@ AbstractButton {
     contentItem: PlainLabel {
         visible: !root.editing
         text: root.text
-        color: Theme.ink
+        color: root.ink
         horizontalAlignment: root.horizontalAlignment
         verticalAlignment: Text.AlignVCenter
-        font.pixelSize: Theme.fontCaption
+        font.pixelSize: root.textSize
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 9
     }

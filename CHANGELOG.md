@@ -13,6 +13,19 @@ writes songs.
 
 ### Interface
 
+- The Effects panel, made again. The console and one track are two ways to look at the
+  same thing, and both work at any height, down to a line of 48 px. The buses and the
+  master are always in sight, with many tracks too.
+- In the Effects panel's Track view, the chosen effect has its drawing and its controls
+  open in the chain itself. "N more" shows all of them over the panel.
+- The inspector shows an effect's main controls first and the rest in pages, and opening
+  it no longer changes the width of the channels. A double click on a channel opens it.
+- Every effect has a drawing, drives, modulations, wah, gate and volume included, with a
+  handle to turn it.
+- Effects are added from a list in groups that says what each does and finds them by other
+  words than their name.
+- "Hear without effects" plays the song with none of them, to compare, and changes
+  nothing in it.
 - Save is offered as soon as you type in one of the song's fields: with the song saved,
   a title typed and not confirmed left it greyed out and its key did nothing.
 - Saving a song for the first time, or with another name, leaves the keyboard in the

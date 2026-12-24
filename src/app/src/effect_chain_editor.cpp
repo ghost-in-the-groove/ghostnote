@@ -34,19 +34,103 @@ namespace ghostnote::app {
 
 namespace {
 
-// The kinds as the Add menu lists them: what a song built around guitars
-// needs most first (docs/effects-study.md, section 10), the utility last.
-constexpr std::array kMenuOrder{
-    core::EffectKind::Equalizer,       core::EffectKind::Compressor, core::EffectKind::Saturation,
-    core::EffectKind::Reverb,          core::EffectKind::Delay,      core::EffectKind::Limiter,
-    core::EffectKind::TransientShaper, core::EffectKind::Multiband,  core::EffectKind::Overdrive,
-    core::EffectKind::Distortion,      core::EffectKind::Fuzz,       core::EffectKind::Amp,
-    core::EffectKind::Chorus,          core::EffectKind::Flanger,    core::EffectKind::Phaser,
-    core::EffectKind::Tremolo,         core::EffectKind::Rotary,     core::EffectKind::Wah,
-    core::EffectKind::Volume,          core::EffectKind::Utility,
+// The kinds as the Add menu lists them, in groups by what they do to the sound:
+// a kind's group, what it does in a few words, and other words it is found by.
+struct Offered {
+    core::EffectKind kind;
+    const char* group;
+    const char* about;
+    const char* words;
+};
+constexpr std::array kOffered{
+    Offered{
+        core::EffectKind::Equalizer, QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Tone"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor",
+                          "Takes out what is too much and brings up what is missing"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "eq tone bass mid treble filter")},
+    Offered{core::EffectKind::Wah, QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Tone"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "The vowel that speaks"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "filter pedal cry")},
+    Offered{
+        core::EffectKind::Compressor,
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Dynamics"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Brings the quiet nearer the loud"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "comp sustain even level")},
+    Offered{core::EffectKind::Limiter,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Dynamics"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A ceiling that nothing passes"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "maximum peak loud")},
+    Offered{core::EffectKind::Multiband,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Dynamics"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor",
+                              "A compressor for each part of the range"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "comp bands zones")},
+    Offered{core::EffectKind::TransientShaper,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Dynamics"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor",
+                              "More hit or more tail, at the same volume"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "attack punch snap")},
+    Offered{core::EffectKind::Saturation,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Colour"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor",
+                              "Warmth and grain, from tape to crusher"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "tube valve tape warm")},
+    Offered{core::EffectKind::Overdrive,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Colour"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A soft pedal, full of mids"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "drive gain screamer")},
+    Offered{core::EffectKind::Distortion,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Colour"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A hard pedal, with more gain"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "drive gain metal")},
+    Offered{core::EffectKind::Fuzz,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Colour"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A torn pedal, almost a saw"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "drive gain")},
+    Offered{core::EffectKind::Amp, QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Colour"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor",
+                              "An amplifier with its tone controls"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "amplifier head valve gain")},
+    Offered{
+        core::EffectKind::Chorus,
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Movement"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Several copies that drift apart"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "double wide")},
+    Offered{core::EffectKind::Flanger,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Movement"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A metal sweep, like a jet"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "jet comb")},
+    Offered{core::EffectKind::Phaser,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Movement"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A soft swirl"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "phase")},
+    Offered{core::EffectKind::Tremolo,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Movement"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "The volume beats"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "pulse")},
+    Offered{core::EffectKind::Rotary,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Movement"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "A loudspeaker that turns"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "organ speaker")},
+    Offered{core::EffectKind::Reverb,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Space"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "The room it is played in"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "room hall plate spring echo")},
+    Offered{core::EffectKind::Delay,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Space"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Repeats what is played"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "echo repeat")},
+    Offered{core::EffectKind::Volume,
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Level"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "The volume, under the foot"),
+            QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "pedal swell")},
+    Offered{
+        core::EffectKind::Utility, QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Level"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "Gain, width and the lows in mono"),
+        QT_TRANSLATE_NOOP("ghostnote::app::EffectChainEditor", "gain width mono phase swap")},
 };
 // The kinds that sit only in a rig (core::onlyInRig()) are never in a chain.
-static_assert(kMenuOrder.size() == core::chainKindCount(),
+static_assert(kOffered.size() == core::chainKindCount(),
               "every kind of effect a chain takes is offered");
 
 std::optional<core::Bus> busNamed(const QString& chain) {
@@ -108,6 +192,9 @@ void EffectChainEditor::setChain(const QString& chain) {
     if (chain_ == known) {
         return;
     }
+    if (openId() != 0) {
+        emit historyStepping(); // what is held is of the chain that shows
+    }
     chain_ = known;
     emit chainChanged();
     if (openId() != 0) {
@@ -122,11 +209,14 @@ int EffectChainEditor::track() const noexcept {
 
 QVariantList EffectChainEditor::kinds() {
     QVariantList kinds;
-    kinds.reserve(static_cast<qsizetype>(kMenuOrder.size()));
-    for (const core::EffectKind kind : kMenuOrder) {
+    kinds.reserve(static_cast<qsizetype>(kOffered.size()));
+    for (const Offered& offered : kOffered) {
         kinds.push_back(QVariantMap{
-            {QStringLiteral("kind"), QString::fromUtf8(core::nameOf(kind))},
-            {QStringLiteral("name"), formatEffectName(kind)},
+            {QStringLiteral("kind"), QString::fromUtf8(core::nameOf(offered.kind))},
+            {QStringLiteral("name"), formatEffectName(offered.kind)},
+            {QStringLiteral("group"), tr(offered.group)},
+            {QStringLiteral("about"), tr(offered.about)},
+            {QStringLiteral("words"), tr(offered.words)},
         });
     }
     return kinds;

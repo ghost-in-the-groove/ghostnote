@@ -1637,6 +1637,10 @@
         <translation>Los últimos ocho segundos</translation>
     </message>
     <message>
+        <source>−%1 dB</source>
+        <translation>−%1 dB</translation>
+    </message>
+    <message>
         <source>Reduction %1 dB</source>
         <translation>Reducción %1 dB</translation>
     </message>
@@ -1755,6 +1759,20 @@
     </message>
 </context>
 <context>
+    <name>ConsoleChainList</name>
+    <message numerus="yes">
+        <source>%1: %n effect(s)</source>
+        <translation>
+            <numerusform>%1: %n efecto</numerusform>
+            <numerusform>%1: %n efectos</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add an effect</source>
+        <translation>Añadir un efecto</translation>
+    </message>
+</context>
+<context>
     <name>ConsoleFader</name>
     <message>
         <source>Utility gain</source>
@@ -1770,63 +1788,40 @@
     </message>
 </context>
 <context>
+    <name>ConsoleGlance</name>
+    <message>
+        <source>%1 %2 %</source>
+        <translation>%1 %2 %</translation>
+    </message>
+    <message>
+        <source>Into %1: %2</source>
+        <translation>Qué entra en %1: %2</translation>
+    </message>
+    <message>
+        <source>nothing</source>
+        <translation>nada</translation>
+    </message>
+    <message>
+        <source>Inputs</source>
+        <translation>Entradas</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleInput</name>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleInputs</name>
+    <message>
+        <source>Into %1</source>
+        <translation>Qué entra en %1</translation>
+    </message>
+</context>
+<context>
     <name>ConsoleInsert</name>
-    <message>
-        <source>Comp</source>
-        <translation>Comp</translation>
-    </message>
-    <message>
-        <source>Sat</source>
-        <translation>Sat</translation>
-    </message>
-    <message>
-        <source>Trans</source>
-        <translation>Trans</translation>
-    </message>
-    <message>
-        <source>Multi</source>
-        <translation>Multi</translation>
-    </message>
-    <message>
-        <source>Lim</source>
-        <translation>Lim</translation>
-    </message>
-    <message>
-        <source>Reverb</source>
-        <translation>Reverb</translation>
-    </message>
-    <message>
-        <source>Delay</source>
-        <translation>Delay</translation>
-    </message>
-    <message>
-        <source>Util</source>
-        <translation>Util</translation>
-    </message>
-    <message>
-        <source>Drive</source>
-        <translation>Drive</translation>
-    </message>
-    <message>
-        <source>Dist</source>
-        <translation>Dist</translation>
-    </message>
-    <message>
-        <source>Cab</source>
-        <translation>Cab</translation>
-    </message>
-    <message>
-        <source>Trem</source>
-        <translation>Trém</translation>
-    </message>
-    <message>
-        <source>Flang</source>
-        <translation>Flang</translation>
-    </message>
-    <message>
-        <source>Oct</source>
-        <translation>Oct</translation>
-    </message>
     <message>
         <source>%1 · Drag to move, Ctrl+drag to copy</source>
         <translation>%1 · Arrastra para mover, Ctrl+arrastrar para copiar</translation>
@@ -1834,10 +1829,6 @@
     <message>
         <source>Quick controls</source>
         <translation>Controles rápidos</translation>
-    </message>
-    <message>
-        <source>Full editor</source>
-        <translation>Editor completo</translation>
     </message>
     <message>
         <source>Copy effect</source>
@@ -1856,6 +1847,22 @@
         <translation>Duplicar</translation>
     </message>
     <message>
+        <source>Turn on %1</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn off %1</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>Its settings</source>
+        <translation>Sus ajustes</translation>
+    </message>
+    <message>
+        <source>Open in Track view</source>
+        <translation>Abrir en la vista Pista</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Eliminar</translation>
     </message>
@@ -1863,52 +1870,43 @@
 <context>
     <name>ConsoleInspector</name>
     <message>
-        <source>Choose channel</source>
-        <translation>Elegir canal</translation>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
     </message>
     <message>
-        <source>Choose channel · Right-click to change icon</source>
-        <translation>Elegir canal · Clic derecho para cambiar el icono</translation>
+        <source>%1. Choose another channel</source>
+        <translation>%1. Elegir otro canal</translation>
     </message>
     <message>
-        <source>Chain presets</source>
-        <translation>Preajustes de cadena</translation>
-    </message>
-    <message>
-        <source>Full editor</source>
-        <translation>Editor completo</translation>
-    </message>
-    <message>
-        <source>Hide inspector</source>
-        <translation>Ocultar inspector</translation>
-    </message>
-    <message>
-        <source>Select effect</source>
-        <translation>Seleccionar efecto</translation>
+        <source>Effects of %1</source>
+        <translation>Efectos de %1</translation>
     </message>
     <message>
         <source>Add effect</source>
         <translation>Añadir efecto</translation>
     </message>
     <message>
-        <source>Previous effect</source>
-        <translation>Efecto anterior</translation>
+        <source>Close the inspector (I)</source>
+        <translation>Cerrar el inspector (I)</translation>
     </message>
     <message>
-        <source>Next effect</source>
-        <translation>Efecto siguiente</translation>
-    </message>
-    <message>
-        <source>Presets</source>
-        <translation>Preajustes</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Restablecer</translation>
+        <source>Drag to change the width; double-click for the automatic one</source>
+        <translation>Arrastra para cambiar el ancho; doble clic para el automático</translation>
     </message>
     <message>
         <source>Inspector width</source>
         <translation>Ancho del inspector</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleLink</name>
+    <message>
+        <source>%1, off</source>
+        <translation>%1, anulado</translation>
+    </message>
+    <message>
+        <source>%1 · Drag to move it</source>
+        <translation>%1 · Arrástralo para moverlo</translation>
     </message>
 </context>
 <context>
@@ -1922,6 +1920,10 @@
         <translation>Doble clic para centrar · Clic derecho para automatizar</translation>
     </message>
     <message>
+        <source>Pan: %1</source>
+        <translation>Paneo: %1</translation>
+    </message>
+    <message>
         <source>L</source>
         <translation>I</translation>
     </message>
@@ -1931,34 +1933,18 @@
     </message>
 </context>
 <context>
-    <name>ConsoleSideRack</name>
+    <name>ConsolePanBar</name>
     <message>
-        <source>Full editor</source>
-        <translation>Editor completo</translation>
+        <source>Pan</source>
+        <translation>Paneo</translation>
+    </message>
+    <message>
+        <source>Double-click to centre · Right-click for automation</source>
+        <translation>Doble clic para centrar · Clic derecho para automatizar</translation>
     </message>
 </context>
 <context>
-    <name>ConsoleStrip</name>
-    <message>
-        <source>Enable chain</source>
-        <translation>Activar cadena</translation>
-    </message>
-    <message>
-        <source>Bypass chain</source>
-        <translation>Desactivar cadena</translation>
-    </message>
-    <message>
-        <source>Effects</source>
-        <translation>Efectos</translation>
-    </message>
-    <message>
-        <source>Add effect to %1</source>
-        <translation>Añadir efecto a %1</translation>
-    </message>
-    <message>
-        <source>Add effect</source>
-        <translation>Añadir efecto</translation>
-    </message>
+    <name>ConsoleSend</name>
     <message>
         <source>Reverb</source>
         <translation>Reverb</translation>
@@ -1968,20 +1954,42 @@
         <translation>Delay</translation>
     </message>
     <message>
+        <source>Send to %1</source>
+        <translation>Envío a %1</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
         <source>Send (%)</source>
         <translation>Envío (%)</translation>
     </message>
+</context>
+<context>
+    <name>ConsoleSideRack</name>
     <message>
-        <source>Stereo out</source>
-        <translation>Salida estéreo</translation>
+        <source>All its settings</source>
+        <translation>Todos sus ajustes</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleStrip</name>
+    <message>
+        <source>%1 · Double-click for its inspector · Ctrl+click to link channels</source>
+        <translation>%1 · Doble clic para su inspector · Ctrl+clic para vincular canales</translation>
     </message>
     <message>
-        <source>Inputs</source>
-        <translation>Entradas</translation>
+        <source>%1 · Double-click for its inspector</source>
+        <translation>%1 · Doble clic para su inspector</translation>
     </message>
     <message>
-        <source>%1 · Ctrl+click to link channels · Right-click to change icon</source>
-        <translation>%1 · Ctrl+clic para vincular canales · Clic derecho para cambiar el icono</translation>
+        <source>Turn on every effect of %1</source>
+        <translation>Activar todos los efectos de %1</translation>
+    </message>
+    <message>
+        <source>Turn off every effect of %1</source>
+        <translation>Anular todos los efectos de %1</translation>
     </message>
     <message>
         <source>Fold effects for %1 (R)</source>
@@ -1992,13 +2000,46 @@
         <translation>Mostrar efectos a la derecha de %1 (R)</translation>
     </message>
     <message>
-        <source>Open chain</source>
-        <translation>Abrir cadena</translation>
+        <source>See the %1 effects of %2</source>
+        <translation>Ver los %1 efectos de %2</translation>
     </message>
     <message>
-        <source>Find tracks feeding this return</source>
-        <translation>Ver pistas que envían señal a este retorno</translation>
+        <source>Add an effect</source>
+        <translation>Añadir un efecto</translation>
     </message>
+    <message>
+        <source>Add an effect to %1</source>
+        <translation>Añadir un efecto a %1</translation>
+    </message>
+    <message>
+        <source>%1 more</source>
+        <translation>%1 más</translation>
+    </message>
+    <message>
+        <source>more</source>
+        <translation>más</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n effect(s) further up</source>
+        <translation>
+            <numerusform>%n efecto más arriba</numerusform>
+            <numerusform>%n efectos más arriba</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n effect(s) further down</source>
+        <translation>
+            <numerusform>%n efecto más abajo</numerusform>
+            <numerusform>%n efectos más abajo</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add an effect, further down</source>
+        <translation>Añadir un efecto, más abajo</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleSwitches</name>
     <message>
         <source>Solo · Ctrl+click to clear or recall solos</source>
         <translation>Solo · Ctrl+clic para quitar o recuperar los solos</translation>
@@ -2217,6 +2258,36 @@
     </message>
 </context>
 <context>
+    <name>EffectAddMenu</name>
+    <message>
+        <source>Search by name or by what it does</source>
+        <translation>Busca por nombre o por lo que hace</translation>
+    </message>
+    <message>
+        <source>Paste effect</source>
+        <translation>Pegar efecto</translation>
+    </message>
+    <message>
+        <source>No effect is called that or does that</source>
+        <translation>Ningún efecto se llama así ni hace eso</translation>
+    </message>
+</context>
+<context>
+    <name>EffectBar</name>
+    <message>
+        <source>%1, type a value</source>
+        <translation>%1, escribe un valor</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>sí</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>no</translation>
+    </message>
+</context>
+<context>
     <name>EffectCard</name>
     <message>
         <source>%1, effect %2 of %3, off</source>
@@ -2272,121 +2343,14 @@
     </message>
 </context>
 <context>
-    <name>EffectChain</name>
+    <name>EffectCell</name>
     <message>
-        <source>Effects</source>
-        <translation>Efectos</translation>
+        <source>on</source>
+        <translation>sí</translation>
     </message>
     <message>
-        <source>%1 sends to the reverb</source>
-        <translation>%1 envía a la reverb</translation>
-    </message>
-    <message>
-        <source>%1 sends to the delay</source>
-        <translation>%1 envía al delay</translation>
-    </message>
-    <message>
-        <source>Reverb send of %1: %2 %</source>
-        <translation>Envío a la reverb de %1: %2 %</translation>
-    </message>
-    <message>
-        <source>Delay send of %1: %2 %</source>
-        <translation>Envío al delay de %1: %2 %</translation>
-    </message>
-    <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Add effect</source>
-        <translation>Añadir efecto</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n effects at most</source>
-        <translation>
-            <numerusform>%n efecto como máximo</numerusform>
-            <numerusform>%n efectos como máximo</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Chain presets</source>
-        <translation>Preajustes de cadena</translation>
-    </message>
-    <message>
-        <source>Presets of the whole chain</source>
-        <translation>Preajustes de la cadena completa</translation>
-    </message>
-    <message>
-        <source>Choose a whole chain of effects, or save this one</source>
-        <translation>Elige una cadena de efectos completa, o guarda esta</translation>
-    </message>
-    <message>
-        <source>Rig: %1</source>
-        <translation>Rig: %1</translation>
-    </message>
-    <message>
-        <source>Open the guitar rig %1</source>
-        <translation>Abrir el rig de guitarra %1</translation>
-    </message>
-    <message>
-        <source>Put the caret on a track to see the effects its sound goes through.</source>
-        <translation>Pon el cursor de edición en una pista para ver los efectos por los que pasa su sonido.</translation>
-    </message>
-    <message>
-        <source>No effects on the reverb bus yet. What the tracks send to it goes through its effects from left to right.</source>
-        <translation>Aún no hay efectos en el bus de reverberación. Lo que le envían las pistas pasa por sus efectos de izquierda a derecha.</translation>
-    </message>
-    <message>
-        <source>No effects on the delay bus yet. What the tracks send to it goes through its effects from left to right.</source>
-        <translation>Aún no hay efectos en el bus de retardo. Lo que le envían las pistas pasa por sus efectos de izquierda a derecha.</translation>
-    </message>
-    <message>
-        <source>No effects on the master yet. The whole mix goes through its effects from left to right.</source>
-        <translation>Aún no hay efectos en el máster. Toda la mezcla pasa por sus efectos de izquierda a derecha.</translation>
-    </message>
-    <message>
-        <source>No effects on %1 yet. Add one to shape how it sounds: its sound goes through them from left to right.</source>
-        <translation>Aún no hay efectos en %1. Añade uno para dar forma a su sonido: pasa por ellos de izquierda a derecha.</translation>
-    </message>
-    <message>
-        <source>Reverb</source>
-        <translation>Reverberación</translation>
-    </message>
-    <message>
-        <source>Delay</source>
-        <translation>Retardo</translation>
-    </message>
-    <message>
-        <source>Position %1 of %2</source>
-        <translation>Posición %1 de %2</translation>
-    </message>
-    <message>
-        <source>Turn on</source>
-        <translation>Activar</translation>
-    </message>
-    <message>
-        <source>Turn off</source>
-        <translation>Anular</translation>
-    </message>
-    <message>
-        <source>On</source>
-        <translation>Activado</translation>
-    </message>
-    <message>
-        <source>Bypassed</source>
-        <translation>Desactivado</translation>
-    </message>
-    <message>
-        <source>Move earlier</source>
-        <translation>Mover antes</translation>
-    </message>
-    <message>
-        <source>Move later</source>
-        <translation>Mover después</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>Quitar</translation>
+        <source>off</source>
+        <translation>no</translation>
     </message>
 </context>
 <context>
@@ -2470,6 +2434,108 @@
     <message>
         <source>Close %1</source>
         <translation>Cerrar %1</translation>
+    </message>
+</context>
+<context>
+    <name>EffectMenu</name>
+    <message>
+        <source>Position %1 of %2</source>
+        <translation>Posición %1 de %2</translation>
+    </message>
+    <message>
+        <source>All its settings</source>
+        <translation>Todos sus ajustes</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activar</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Anular</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicar</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+</context>
+<context>
+    <name>EffectPane</name>
+    <message>
+        <source>Turn %1 off; hold it to hear the difference</source>
+        <translation>Anular %1; mantenlo pulsado para oír la diferencia</translation>
+    </message>
+    <message>
+        <source>Turn %1 on; hold it to hear the difference</source>
+        <translation>Activar %1; mantenlo pulsado para oír la diferencia</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Preajustes</translation>
+    </message>
+    <message>
+        <source>%1 (changed)</source>
+        <translation>%1 (cambiado)</translation>
+    </message>
+    <message>
+        <source>Presets of %1</source>
+        <translation>Preajustes de %1</translation>
+    </message>
+    <message>
+        <source>Two settings to compare</source>
+        <translation>Dos ajustes para comparar</translation>
+    </message>
+    <message>
+        <source>Setting %1 of two</source>
+        <translation>Ajuste %1 de dos</translation>
+    </message>
+    <message>
+        <source>Switch to setting %1</source>
+        <translation>Pasar al ajuste %1</translation>
+    </message>
+    <message>
+        <source>More for %1</source>
+        <translation>Más de %1</translation>
+    </message>
+    <message>
+        <source>All its settings</source>
+        <translation>Todos sus ajustes</translation>
+    </message>
+    <message>
+        <source>Copy A to B</source>
+        <translation>Copiar A en B</translation>
+    </message>
+    <message>
+        <source>Copy B to A</source>
+        <translation>Copiar B en A</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
     </message>
 </context>
 <context>
@@ -2580,6 +2646,87 @@
     </message>
 </context>
 <context>
+    <name>EffectTabs</name>
+    <message>
+        <source>%1, changed</source>
+        <translation>%1, cambiado</translation>
+    </message>
+    <message>
+        <source>Basic</source>
+        <translation>Básico</translation>
+    </message>
+    <message>
+        <source>Band %1</source>
+        <translation>Banda %1</translation>
+    </message>
+    <message>
+        <source>Add a band</source>
+        <translation>Añadir una banda</translation>
+    </message>
+    <message>
+        <source>Click the curve to add a band</source>
+        <translation>Haz clic en la curva para añadir una banda</translation>
+    </message>
+    <message>
+        <source>Turn this band off</source>
+        <translation>Anular esta banda</translation>
+    </message>
+    <message>
+        <source>Turn this band on</source>
+        <translation>Activar esta banda</translation>
+    </message>
+    <message>
+        <source>Take this band out</source>
+        <translation>Quitar esta banda</translation>
+    </message>
+</context>
+<context>
+    <name>EffectTile</name>
+    <message>
+        <source>%1, effect %2 of %3</source>
+        <translation>%1, efecto %2 de %3</translation>
+    </message>
+    <message>
+        <source>%1, effect %2 of %3, off</source>
+        <translation>%1, efecto %2 de %3, anulado</translation>
+    </message>
+    <message>
+        <source>Turn %1 off; hold it to hear the difference</source>
+        <translation>Anular %1; mantenlo pulsado para oír la diferencia</translation>
+    </message>
+    <message>
+        <source>Turn %1 on; hold it to hear the difference</source>
+        <translation>Activar %1; mantenlo pulsado para oír la diferencia</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n band(s)</source>
+        <translation>
+            <numerusform>%n banda</numerusform>
+            <numerusform>%n bandas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 more</source>
+        <translation>%1 más</translation>
+    </message>
+    <message>
+        <source>All the settings of %1</source>
+        <translation>Todos los ajustes de %1</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Preajustes</translation>
+    </message>
+    <message>
+        <source>Presets of %1</source>
+        <translation>Preajustes de %1</translation>
+    </message>
+    <message>
+        <source>%1 menu</source>
+        <translation>Menú de %1</translation>
+    </message>
+</context>
+<context>
     <name>EffectView</name>
     <message>
         <source>%1, all its values</source>
@@ -2603,6 +2750,69 @@
     </message>
 </context>
 <context>
+    <name>EffectsBar</name>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>One track&apos;s effects, with all their detail (2)</source>
+        <translation>Los efectos de una pista, con todo su detalle (2)</translation>
+    </message>
+    <message>
+        <source>Console</source>
+        <translation>Mesa</translation>
+    </message>
+    <message>
+        <source>Every track at once, with its effects and sends (1)</source>
+        <translation>Todas las pistas a la vez, con sus efectos y envíos (1)</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Ver</translation>
+    </message>
+    <message>
+        <source>What the columns show</source>
+        <translation>Qué se ve en las columnas</translation>
+    </message>
+    <message>
+        <source>Playing without effects</source>
+        <translation>Sonando sin efectos</translation>
+    </message>
+    <message>
+        <source>Hear without effects</source>
+        <translation>Oír sin efectos</translation>
+    </message>
+    <message>
+        <source>Hear without effects: hold it to compare, or click to leave it so</source>
+        <translation>Oír sin efectos: mantenlo pulsado para comparar, o haz clic para dejarlo así</translation>
+    </message>
+    <message>
+        <source>Chains</source>
+        <translation>Cadenas</translation>
+    </message>
+    <message>
+        <source>Chain presets</source>
+        <translation>Preajustes de cadena</translation>
+    </message>
+    <message>
+        <source>Inspector</source>
+        <translation>Inspector</translation>
+    </message>
+    <message>
+        <source>The chosen effect, beside the console (I)</source>
+        <translation>El efecto elegido, junto a la mesa (I)</translation>
+    </message>
+    <message>
+        <source>Lower panel</source>
+        <translation>Panel más bajo</translation>
+    </message>
+    <message>
+        <source>Taller panel</source>
+        <translation>Panel más alto</translation>
+    </message>
+</context>
+<context>
     <name>EffectsConsole</name>
     <message>
         <source>Reverb</source>
@@ -2617,18 +2827,6 @@
         <translation>Máster</translation>
     </message>
     <message>
-        <source>Console</source>
-        <translation>Mesa</translation>
-    </message>
-    <message>
-        <source>Chain</source>
-        <translation>Cadena</translation>
-    </message>
-    <message>
-        <source>Editor</source>
-        <translation>Editor</translation>
-    </message>
-    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
@@ -2641,92 +2839,8 @@
         <translation>Mezcla</translation>
     </message>
     <message>
-        <source>Side</source>
-        <translation>Lateral</translation>
-    </message>
-    <message>
-        <source>Side effects rack for %1 (R)</source>
-        <translation>Efectos laterales de %1 (R)</translation>
-    </message>
-    <message>
-        <source>Choose a track to open its effects</source>
-        <translation>Selecciona una pista para abrir sus efectos</translation>
-    </message>
-    <message>
         <source>Automation</source>
         <translation>Automatización</translation>
-    </message>
-    <message>
-        <source>Find channel (Ctrl+Alt+C)</source>
-        <translation>Buscar canal (Ctrl+Alt+C)</translation>
-    </message>
-    <message>
-        <source>Arrange channels</source>
-        <translation>Organizar canales</translation>
-    </message>
-    <message>
-        <source>Chain presets</source>
-        <translation>Preajustes de cadena</translation>
-    </message>
-    <message>
-        <source>Inspector</source>
-        <translation>Inspector</translation>
-    </message>
-    <message>
-        <source>Inspector (I)</source>
-        <translation>Inspector (I)</translation>
-    </message>
-    <message>
-        <source>Compact</source>
-        <translation>Compacta</translation>
-    </message>
-    <message>
-        <source>Normal</source>
-        <translation>Normal</translation>
-    </message>
-    <message>
-        <source>Expanded</source>
-        <translation>Ampliada</translation>
-    </message>
-    <message>
-        <source>Paste effect</source>
-        <translation>Pegar efecto</translation>
-    </message>
-    <message>
-        <source>Fold all side racks</source>
-        <translation>Plegar todos los laterales</translation>
-    </message>
-    <message>
-        <source>Previous track (←)</source>
-        <translation>Pista anterior (←)</translation>
-    </message>
-    <message>
-        <source>Next track (→)</source>
-        <translation>Pista siguiente (→)</translation>
-    </message>
-    <message>
-        <source>Reset all peaks</source>
-        <translation>Restablecer todos los picos</translation>
-    </message>
-    <message>
-        <source>Pin master</source>
-        <translation>Fijar máster</translation>
-    </message>
-    <message>
-        <source>Pin returns</source>
-        <translation>Fijar retornos</translation>
-    </message>
-    <message>
-        <source>Channel width · %1</source>
-        <translation>Ancho de canal · %1</translation>
-    </message>
-    <message>
-        <source>Move left</source>
-        <translation>Mover a la izquierda</translation>
-    </message>
-    <message>
-        <source>Move right</source>
-        <translation>Mover a la derecha</translation>
     </message>
     <message>
         <source>Hide %1</source>
@@ -2745,12 +2859,104 @@
         <translation>Desvincular canales</translation>
     </message>
     <message>
-        <source>Channel layouts</source>
-        <translation>Distribuciones de canales</translation>
+        <source>Comp</source>
+        <translation>Comp</translation>
     </message>
     <message>
-        <source>Inputs to %1</source>
-        <translation>Entradas de %1</translation>
+        <source>Sat</source>
+        <translation>Sat</translation>
+    </message>
+    <message>
+        <source>Lim</source>
+        <translation>Lim</translation>
+    </message>
+    <message>
+        <source>Trans</source>
+        <translation>Trans</translation>
+    </message>
+    <message>
+        <source>Multi</source>
+        <translation>Multi</translation>
+    </message>
+    <message>
+        <source>Util</source>
+        <translation>Util</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Drive</translation>
+    </message>
+    <message>
+        <source>Dist</source>
+        <translation>Dist</translation>
+    </message>
+    <message>
+        <source>Cab</source>
+        <translation>Cab</translation>
+    </message>
+    <message>
+        <source>Trem</source>
+        <translation>Trém</translation>
+    </message>
+    <message>
+        <source>Flang</source>
+        <translation>Flang</translation>
+    </message>
+    <message>
+        <source>Oct</source>
+        <translation>Oct</translation>
+    </message>
+    <message>
+        <source>Vol</source>
+        <translation>Vol</translation>
+    </message>
+    <message>
+        <source>Rotor</source>
+        <translation>Rotor</translation>
+    </message>
+    <message>
+        <source>Open its inspector</source>
+        <translation>Abrir su inspector</translation>
+    </message>
+    <message>
+        <source>Open in Track view</source>
+        <translation>Abrir en la vista Pista</translation>
+    </message>
+    <message>
+        <source>Add an effect…</source>
+        <translation>Añadir un efecto…</translation>
+    </message>
+    <message>
+        <source>Chain presets…</source>
+        <translation>Preajustes de cadena…</translation>
+    </message>
+    <message>
+        <source>Change icon…</source>
+        <translation>Cambiar el icono…</translation>
+    </message>
+    <message>
+        <source>Fold the chains beside</source>
+        <translation>Plegar las cadenas laterales</translation>
+    </message>
+    <message>
+        <source>Turn off the peak lights</source>
+        <translation>Apagar las luces de pico</translation>
+    </message>
+    <message>
+        <source>Find a channel…</source>
+        <translation>Buscar un canal…</translation>
+    </message>
+    <message>
+        <source>Move %1 left</source>
+        <translation>Mover %1 a la izquierda</translation>
+    </message>
+    <message>
+        <source>Move %1 right</source>
+        <translation>Mover %1 a la derecha</translation>
+    </message>
+    <message>
+        <source>Channel layouts…</source>
+        <translation>Disposiciones de canales…</translation>
     </message>
     <message>
         <source>Channel name or number</source>
@@ -2779,6 +2985,21 @@
     <message>
         <source>Delete layout</source>
         <translation>Eliminar distribución</translation>
+    </message>
+</context>
+<context>
+    <name>EffectsEmpty</name>
+    <message>
+        <source>%1 plays as it is, without effects.</source>
+        <translation>%1 suena tal cual, sin efectos.</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+    <message>
+        <source>Or start from a whole chain</source>
+        <translation>O empieza con una cadena entera</translation>
     </message>
 </context>
 <context>
@@ -5469,6 +5690,18 @@
         <translation>Frecuencia de la banda %1</translation>
     </message>
     <message>
+        <source>lows</source>
+        <translation>graves</translation>
+    </message>
+    <message>
+        <source>mids</source>
+        <translation>medios</translation>
+    </message>
+    <message>
+        <source>highs</source>
+        <translation>agudos</translation>
+    </message>
+    <message>
         <source>Auto gain %1 dB</source>
         <translation>Ganancia automática %1 dB</translation>
     </message>
@@ -5891,6 +6124,10 @@
         <translation>Los últimos ocho segundos, con el techo como una línea</translation>
     </message>
     <message>
+        <source>−%1 dB</source>
+        <translation>−%1 dB</translation>
+    </message>
+    <message>
         <source>Ceiling, %1</source>
         <translation>Techo, %1</translation>
     </message>
@@ -6081,10 +6318,6 @@
         <translation>Rig %1, %2</translation>
     </message>
     <message>
-        <source>Previous track (←)</source>
-        <translation>Pista anterior (←)</translation>
-    </message>
-    <message>
         <source>Reverb bus</source>
         <translation>Bus de reverberación</translation>
     </message>
@@ -6119,10 +6352,6 @@
     <message>
         <source>Chain of effects</source>
         <translation>Cadena de efectos</translation>
-    </message>
-    <message>
-        <source>Next track (→)</source>
-        <translation>Pista siguiente (→)</translation>
     </message>
     <message>
         <source>Change icon</source>
@@ -11784,35 +12013,35 @@
         <translation>Tablero del rig %1</translation>
     </message>
     <message>
-        <source>Rig: %1</source>
-        <translation>Rig: %1</translation>
+        <source>Zoom out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>Reset zoom</source>
+        <translation>Restablecer zoom</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation>Ajustar todo</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Bloque</translation>
+    </message>
+    <message>
+        <source>Show the bar of blocks</source>
+        <translation>Mostrar la barra de bloques</translation>
     </message>
 </context>
 <context>
     <name>RigBoardCard</name>
     <message>
-        <source>Turn %1 on</source>
-        <translation>Activar %1</translation>
-    </message>
-    <message>
-        <source>Turn %1 off</source>
-        <translation>Anular %1</translation>
-    </message>
-    <message>
         <source>Missing: %1</source>
         <translation>Falta: %1</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Desactivado</translation>
-    </message>
-    <message>
-        <source>Changes nothing yet</source>
-        <translation>Aún no cambia nada</translation>
-    </message>
-    <message>
-        <source>Changes during the song</source>
-        <translation>Cambia durante la canción</translation>
     </message>
 </context>
 <context>
@@ -12232,6 +12461,96 @@
     </message>
 </context>
 <context>
+    <name>RigInspector</name>
+    <message>
+        <source>All parameters</source>
+        <translation>Todos los parámetros</translation>
+    </message>
+</context>
+<context>
+    <name>RigInspectorBar</name>
+    <message>
+        <source>Bypass %1</source>
+        <translation>Desactivar %1</translation>
+    </message>
+    <message>
+        <source>Enable %1</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Previous amplifier</source>
+        <translation>Amplificador anterior</translation>
+    </message>
+    <message>
+        <source>Choose a circuit</source>
+        <translation>Elegir un circuito</translation>
+    </message>
+    <message>
+        <source>All parameters</source>
+        <translation>Todos los parámetros</translation>
+    </message>
+    <message>
+        <source>Next amplifier</source>
+        <translation>Amplificador siguiente</translation>
+    </message>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Light crunch</source>
+        <translation>Crunch suave</translation>
+    </message>
+    <message>
+        <source>Classic crunch</source>
+        <translation>Crunch clásico</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solista</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Alta ganancia</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Comparar</translation>
+    </message>
+    <message>
+        <source>Compare %1</source>
+        <translation>Comparar %1</translation>
+    </message>
+    <message>
+        <source>Copy to the other version</source>
+        <translation>Copiar a la otra versión</translation>
+    </message>
+    <message>
+        <source>Reset this block</source>
+        <translation>Restablecer este bloque</translation>
+    </message>
+    <message>
+        <source>Input and macros</source>
+        <translation>Entrada y macros</translation>
+    </message>
+    <message>
+        <source>Knobs</source>
+        <translation>Mandos</translation>
+    </message>
+    <message>
+        <source>Sliders</source>
+        <translation>Deslizadores</translation>
+    </message>
+    <message>
+        <source>Show inspector</source>
+        <translation>Abrir inspector</translation>
+    </message>
+    <message>
+        <source>Fold inspector</source>
+        <translation>Plegar inspector</translation>
+    </message>
+</context>
+<context>
     <name>RigLibrary</name>
     <message>
         <source>Pedals</source>
@@ -12288,6 +12607,13 @@
     <message>
         <source>Neural Amp Modeler (*.nam)</source>
         <translation>Neural Amp Modeler (*.nam)</translation>
+    </message>
+</context>
+<context>
+    <name>RigLook</name>
+    <message>
+        <source>Cab %1</source>
+        <translation>Caja %1</translation>
     </message>
 </context>
 <context>
@@ -12382,6 +12708,13 @@
     </message>
 </context>
 <context>
+    <name>RigQuickCard</name>
+    <message>
+        <source>Missing: %1</source>
+        <translation>Falta %1</translation>
+    </message>
+</context>
+<context>
     <name>RigSnapshots</name>
     <message>
         <source>Snapshots</source>
@@ -12471,10 +12804,6 @@
         <translation>Rig %1</translation>
     </message>
     <message>
-        <source>Rig: %1</source>
-        <translation>Rig: %1</translation>
-    </message>
-    <message>
         <source>Choose an amp</source>
         <translation>Elegir un amplificador</translation>
     </message>
@@ -12483,24 +12812,20 @@
         <translation>Elegir una pantalla</translation>
     </message>
     <message>
-        <source>It gives the rig its tone and its gain.</source>
-        <translation>Da al rig su tono y su ganancia.</translation>
-    </message>
-    <message>
-        <source>It turns the amp&apos;s sound into a speaker&apos;s.</source>
-        <translation>Convierte el sonido del amplificador en el de un altavoz.</translation>
-    </message>
-    <message>
-        <source>Add a block to %1</source>
-        <translation>Añadir un bloque a %1</translation>
-    </message>
-    <message>
-        <source>Effects</source>
-        <translation>Efectos</translation>
+        <source>Output</source>
+        <translation>Salida</translation>
     </message>
     <message>
         <source>Open the effects of the track</source>
         <translation>Abrir los efectos de la pista</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Bloque</translation>
+    </message>
+    <message>
+        <source>Add a block</source>
+        <translation>Añadir un bloque</translation>
     </message>
     <message numerus="yes">
         <source>A rig holds %n blocks at most.</source>
@@ -13120,6 +13445,25 @@
     <message>
         <source>Name section</source>
         <translation>Nombrar sección</translation>
+    </message>
+</context>
+<context>
+    <name>ShapeView</name>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>What %1 does</source>
+        <translation>Qué hace %1</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Drag it on the drawing, or use the arrows or the wheel</source>
+        <translation>Arrástralo en el dibujo, o usa las flechas o la rueda</translation>
     </message>
 </context>
 <context>
@@ -14753,6 +15097,48 @@
     </message>
 </context>
 <context>
+    <name>TrackJoint</name>
+    <message>
+        <source>Add an effect here</source>
+        <translation>Añadir un efecto aquí</translation>
+    </message>
+</context>
+<context>
+    <name>TrackLine</name>
+    <message>
+        <source>Previous track</source>
+        <translation>Pista anterior</translation>
+    </message>
+    <message>
+        <source>%1. Choose another channel</source>
+        <translation>%1. Elegir otro canal</translation>
+    </message>
+    <message>
+        <source>Next track</source>
+        <translation>Pista siguiente</translation>
+    </message>
+    <message>
+        <source>Turn on %1</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn off %1</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>%1: all its settings</source>
+        <translation>%1: todos sus ajustes</translation>
+    </message>
+    <message>
+        <source>No effects</source>
+        <translation>Sin efectos</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+</context>
+<context>
     <name>TrackMeter</name>
     <message>
         <source>%1 dBFS</source>
@@ -14831,6 +15217,32 @@
     </message>
 </context>
 <context>
+    <name>TrackMixer</name>
+    <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
+        <source>Buses</source>
+        <translation>Buses</translation>
+    </message>
+</context>
+<context>
+    <name>TrackOutput</name>
+    <message>
+        <source>Output</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Paneo</translation>
+    </message>
+    <message>
+        <source>What comes in</source>
+        <translation>Qué entra</translation>
+    </message>
+</context>
+<context>
     <name>TrackTile</name>
     <message>
         <source>Colour and icon of %1</source>
@@ -14846,6 +15258,28 @@
     <message>
         <source>Timeline scroll</source>
         <translation>Desplazamiento de cronología</translation>
+    </message>
+</context>
+<context>
+    <name>TrackView</name>
+    <message>
+        <source>What comes in</source>
+        <translation>Qué entra</translation>
+    </message>
+    <message>
+        <source>Open the guitar rig %1</source>
+        <translation>Abrir el rig de guitarra %1</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n effects at most</source>
+        <translation>
+            <numerusform>%n efecto como máximo</numerusform>
+            <numerusform>%n efectos como máximo</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -16324,6 +16758,190 @@
 </context>
 <context>
     <name>ghostnote::app::EffectChainEditor</name>
+    <message>
+        <source>Tone</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Takes out what is too much and brings up what is missing</source>
+        <translation>Quita lo que sobra y levanta lo que falta</translation>
+    </message>
+    <message>
+        <source>eq tone bass mid treble filter</source>
+        <translation>eq tono graves medios agudos brillo filtro</translation>
+    </message>
+    <message>
+        <source>The vowel that speaks</source>
+        <translation>La vocal que habla</translation>
+    </message>
+    <message>
+        <source>filter pedal cry</source>
+        <translation>filtro pedal cry baby</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Brings the quiet nearer the loud</source>
+        <translation>Acerca lo flojo a lo fuerte</translation>
+    </message>
+    <message>
+        <source>comp sustain even level</source>
+        <translation>comp sustain igualar volumen</translation>
+    </message>
+    <message>
+        <source>A ceiling that nothing passes</source>
+        <translation>Un techo que nada pasa</translation>
+    </message>
+    <message>
+        <source>maximum peak loud</source>
+        <translation>máximo tope pico</translation>
+    </message>
+    <message>
+        <source>A compressor for each part of the range</source>
+        <translation>Un compresor para cada zona</translation>
+    </message>
+    <message>
+        <source>comp bands zones</source>
+        <translation>comp bandas zonas</translation>
+    </message>
+    <message>
+        <source>More hit or more tail, at the same volume</source>
+        <translation>Más golpe o más cola, con el mismo volumen</translation>
+    </message>
+    <message>
+        <source>attack punch snap</source>
+        <translation>ataque golpe pegada</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Warmth and grain, from tape to crusher</source>
+        <translation>Calor y grano, de cinta a trituradora</translation>
+    </message>
+    <message>
+        <source>tube valve tape warm</source>
+        <translation>válvula cinta calor cálido</translation>
+    </message>
+    <message>
+        <source>A soft pedal, full of mids</source>
+        <translation>Un pedal suave, con medios</translation>
+    </message>
+    <message>
+        <source>drive gain screamer</source>
+        <translation>drive overdrive ganancia screamer</translation>
+    </message>
+    <message>
+        <source>A hard pedal, with more gain</source>
+        <translation>Un pedal duro, con más ganancia</translation>
+    </message>
+    <message>
+        <source>drive gain metal</source>
+        <translation>drive ganancia metal</translation>
+    </message>
+    <message>
+        <source>A torn pedal, almost a saw</source>
+        <translation>Un pedal roto, casi una sierra</translation>
+    </message>
+    <message>
+        <source>drive gain</source>
+        <translation>drive ganancia</translation>
+    </message>
+    <message>
+        <source>An amplifier with its tone controls</source>
+        <translation>Un ampli con sus tonos</translation>
+    </message>
+    <message>
+        <source>amplifier head valve gain</source>
+        <translation>amplificador cabezal válvula ganancia</translation>
+    </message>
+    <message>
+        <source>Movement</source>
+        <translation>Movimiento</translation>
+    </message>
+    <message>
+        <source>Several copies that drift apart</source>
+        <translation>Varias copias que se separan</translation>
+    </message>
+    <message>
+        <source>double wide</source>
+        <translation>doblar ancho</translation>
+    </message>
+    <message>
+        <source>A metal sweep, like a jet</source>
+        <translation>Un barrido metálico, de avión</translation>
+    </message>
+    <message>
+        <source>jet comb</source>
+        <translation>avión peine</translation>
+    </message>
+    <message>
+        <source>A soft swirl</source>
+        <translation>Un remolino suave</translation>
+    </message>
+    <message>
+        <source>phase</source>
+        <translation>fase</translation>
+    </message>
+    <message>
+        <source>The volume beats</source>
+        <translation>El volumen late</translation>
+    </message>
+    <message>
+        <source>pulse</source>
+        <translation>temblor pulso</translation>
+    </message>
+    <message>
+        <source>A loudspeaker that turns</source>
+        <translation>Un altavoz que gira</translation>
+    </message>
+    <message>
+        <source>organ speaker</source>
+        <translation>leslie órgano altavoz</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Espacio</translation>
+    </message>
+    <message>
+        <source>The room it is played in</source>
+        <translation>La sala donde suena</translation>
+    </message>
+    <message>
+        <source>room hall plate spring echo</source>
+        <translation>eco sala ambiente iglesia placa muelle</translation>
+    </message>
+    <message>
+        <source>Repeats what is played</source>
+        <translation>Repite lo que tocas</translation>
+    </message>
+    <message>
+        <source>echo repeat</source>
+        <translation>eco repetición</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivel</translation>
+    </message>
+    <message>
+        <source>The volume, under the foot</source>
+        <translation>El volumen, con el pie</translation>
+    </message>
+    <message>
+        <source>pedal swell</source>
+        <translation>pedal expresión</translation>
+    </message>
+    <message>
+        <source>Gain, width and the lows in mono</source>
+        <translation>Ganancia, anchura y graves en mono</translation>
+    </message>
+    <message>
+        <source>gain width mono phase swap</source>
+        <translation>ganancia volumen anchura mono fase estéreo</translation>
+    </message>
     <message numerus="yes">
         <source>A chain holds %n effects at most.</source>
         <translation>
@@ -16532,6 +17150,61 @@
     <message>
         <source>Threshold</source>
         <translation>Umbral</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::EffectPages</name>
+    <message>
+        <source>Shape</source>
+        <translation>Forma</translation>
+    </message>
+    <message>
+        <source>Listens to</source>
+        <translation>Escucha</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Bands</source>
+        <translation>Bandas</translation>
+    </message>
+    <message>
+        <source>Timing</source>
+        <translation>Tiempos</translation>
+    </message>
+    <message>
+        <source>Fine</source>
+        <translation>Fino</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>División</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
+        <source>Decay</source>
+        <translation>Caída</translation>
+    </message>
+    <message>
+        <source>Speakers</source>
+        <translation>Altavoces</translation>
+    </message>
+    <message>
+        <source>Envelope</source>
+        <translation>Envolvente</translation>
+    </message>
+    <message>
+        <source>Band %1</source>
+        <translation>Banda %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Más</translation>
     </message>
 </context>
 <context>

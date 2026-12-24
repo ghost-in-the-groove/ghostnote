@@ -46,12 +46,39 @@
     </message>
 </context>
 <context>
-    <name>EffectChain</name>
+    <name>ConsoleChainList</name>
     <message numerus="yes">
-        <source>%n effects at most</source>
+        <source>%1: %n effect(s)</source>
         <translation>
-            <numerusform>%n effect at most</numerusform>
-            <numerusform>%n effects at most</numerusform>
+            <numerusform>%1: %n effect</numerusform>
+            <numerusform>%1: %n effects</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleStrip</name>
+    <message numerus="yes">
+        <source>%n effect(s) further up</source>
+        <translation>
+            <numerusform>%n effect further up</numerusform>
+            <numerusform>%n effects further up</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n effect(s) further down</source>
+        <translation>
+            <numerusform>%n effect further down</numerusform>
+            <numerusform>%n effects further down</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>EffectTile</name>
+    <message numerus="yes">
+        <source>%n band(s)</source>
+        <translation>
+            <numerusform>%n band</numerusform>
+            <numerusform>%n bands</numerusform>
         </translation>
     </message>
 </context>
@@ -273,6 +300,16 @@
         <translation>
             <numerusform>Go to measure %1 · Played %n time</numerusform>
             <numerusform>Go to measure %1 · Played %n times</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>TrackView</name>
+    <message numerus="yes">
+        <source>%n effects at most</source>
+        <translation>
+            <numerusform>%n effect at most</numerusform>
+            <numerusform>%n effects at most</numerusform>
         </translation>
     </message>
 </context>

@@ -90,6 +90,11 @@ struct MeterBars {
     /// no band or a size under 2 pixels.
     [[nodiscard]] static MeterShapes reduction(std::span<const float> bands, double width,
                                                double height, double ratio) noexcept;
+    /// The deepest of `bands` as a bare line that grows from the right edge,
+    /// whole at kReductionLine dB: what fits along the foot of a console insert.
+    [[nodiscard]] static MeterShapes reductionLine(std::span<const float> bands, double width,
+                                                   double height, double ratio) noexcept;
+    static constexpr double kReductionLine = 16.0;
 };
 
 /// Sample level for the tracks panel. The peak latch belongs to the display,

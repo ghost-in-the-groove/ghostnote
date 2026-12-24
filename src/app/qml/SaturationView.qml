@@ -21,14 +21,25 @@ Item {
     /// The point after the chain, as the meters name it ("track:2").
     property string chainPoint
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int levelRoom: 30
-    readonly property int headRoom: 24
+    readonly property int levelRoom: compact ? 0 : 30
+    readonly property int headRoom: compact ? 0 : 24
+    /// Compact and too narrow for both, the curve alone shows.
+    readonly property bool wide: width >= 170
+    readonly property real curveWidth: wide ? Math.min(height, width * 0.42) : width
     readonly property int footRoom: 18
     /// The room the splits' display takes under the rest, only while the sound
     /// is split; the view above it keeps its size.
-    readonly property int splitsRoom: sat.bands > 1 ? 88 : 0
-    readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18 - splitsRoom)
+    readonly property int splitsRoom: !compact && sat.bands > 1 ? 88 : 0
+    readonly property real plotHeight: compact ? height
+        : Math.max(0, height - headRoom - footRoom - 18 - splitsRoom)
     /// The point inside the chain before the open saturation: "<chain>:before:<id>".
     readonly property string beforePoint: root.editor.openId > 0
         ? root.editor.meterPoint(root.chainPoint, "before") : ""
@@ -45,7 +56,7 @@ Item {
         return hz >= 1000 ? (hz / 1000) + "k" : String(hz);
     }
     function gridText(value) {
-        return Math.abs(value) < 1e-9 ? "0" : String(Number(value.toFixed(2)));
+        return Math.abs(value) < 1e-9 ? "0" : Number(value.toFixed(2)).toLocaleString(Qt.locale(), "g", 4);
     }
     // What the harmonics say, in words, for a screen reader.
     function harmonicsText() {
@@ -57,9 +68,19 @@ Item {
         for (let n = 1; n <= 8; ++n) {
             const level = sat.harmonicLevel(n);
             parts.push(harmonicNames[n - 1] + " " + (level <= -119 ? qsTr("none")
-                                                                   : level.toFixed(0) + " dB"));
+                                                                   : level.toLocaleString(Qt.locale(), "f", 0) + " dB"));
         }
         return parts.join(", ");
+    }
+
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
     }
 
     implicitHeight: 200 + splitsRoom
@@ -100,7 +121,7 @@ Item {
         spacing: 6
 
         Repeater {
-            model: sat.bands > 1 ? sat.bands : 0
+            model: !root.compact && sat.bands > 1 ? sat.bands : 0
 
             delegate: Rectangle {
                 id: chip
@@ -153,6 +174,7 @@ Item {
 
     Text {
         objectName: "saturationCurveOf"
+        visible: !root.compact
         x: transfer.x + (sat.bands > 1 ? bandRow.width + 10 : 0)
         y: 2
         height: root.headRoom - 4
@@ -176,7 +198,7 @@ Item {
     // ---- The transfer curve ----------------------------------------------------------
     Repeater {
         model: {
-            return sat.top > 0 ? sat.gridOutputs() : [];
+            return !root.compact && sat.top > 0 ? sat.gridOutputs() : [];
         }
 
         delegate: Text {
@@ -194,7 +216,7 @@ Item {
     }
 
     Repeater {
-        model: [-1, 0, 1]
+        model: root.compact ? [] : [-1, 0, 1]
 
         delegate: Text {
             required property var modelData
@@ -209,7 +231,18 @@ Item {
         }
     }
 
+    // Compact: the line between the harmonics and the curve.
     Rectangle {
+        visible: root.compact && root.wide
+        x: transfer.x - 1
+        width: 1
+        height: root.height
+        color: Theme.line
+        Accessible.ignored: true
+    }
+
+    Rectangle {
+        visible: !root.compact
         x: transfer.x
         y: transfer.y
         width: transfer.width
@@ -224,10 +257,11 @@ Item {
         id: transfer
 
         objectName: "saturationTransfer"
-        x: root.levelRoom
+        x: root.compact ? root.width - root.curveWidth : root.levelRoom
         y: root.headRoom
         height: Math.max(0, root.plotHeight)
-        width: Math.max(0, Math.min(height, root.width * 0.5 - root.levelRoom))
+        width: Math.max(0, root.compact ? root.curveWidth
+                                        : Math.min(height, root.width * 0.5 - root.levelRoom))
         editor: sat
         hub: root.meters
         point: root.beforePoint
@@ -255,18 +289,30 @@ Item {
             }
             readonly property string valueText: root.editor.formatValue(sat.driveParameter, sat.drive)
 
+            readonly property int place: sat.driveParameter
+            opacity: enabled ? 1 : 0
+            readonly property bool lit: root.litHandle === place
+            readonly property bool touched: grip.pressed || grip.containsMouse
+            onTouchedChanged: root.point(place, touched)
+
             objectName: "saturationDrive"
             visible: sat.active
             enabled: sat.active
-            x: shareX * transfer.width - width / 2
-            y: Math.max(-height / 2, Math.min(transfer.height - height / 2, shareY * transfer.height - height / 2))
+            x: root.compact ? root.within(shareX * transfer.width - width / 2, 0, transfer.width - width)
+                            : shareX * transfer.width - width / 2
+            y: {
+                // The full view lets half of it past an edge.
+                const past = root.compact ? 0 : height / 2;
+                return root.within(shareY * transfer.height - height / 2, -past,
+                                   transfer.height - height + past);
+            }
             width: 16
             height: 16
             radius: 8
             z: 2
-            color: grip.pressed ? root.tint : Theme.surface
+            color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
             border.width: activeFocus ? 2 : 1.5
-            border.color: activeFocus ? Theme.accentInk : root.tint
+            border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
             activeFocusOnTab: sat.active
             Accessible.role: Accessible.Slider
             Accessible.name: qsTr("Drive, %1").arg(valueText)
@@ -278,15 +324,24 @@ Item {
                 textFormat: Text.PlainText
                 font.pixelSize: 9
                 font.weight: Font.DemiBold
-                color: grip.pressed ? Theme.accentText : root.tint
+                color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : root.tint
                 Accessible.ignored: true
             }
 
             // Its value beside it while it is held or pointed at.
             Rectangle {
                 visible: grip.pressed || grip.containsMouse || handle.activeFocus
-                x: handle.x + handle.width + width + 4 > transfer.width ? -width - 4 : handle.width + 4
-                y: handle.y < height ? handle.height : -height
+                x: {
+                    const side = handle.x + handle.width + width + 4 > transfer.width ? -width - 4
+                                                                                       : handle.width + 4;
+                    const left = transfer.x + handle.x;
+                    return root.compact ? root.within(side, -left, root.width - left - width) : side;
+                }
+                y: {
+                    const side = handle.y < height ? handle.height : -height;
+                    return root.compact ? root.within(side, -handle.y, root.height - handle.y - height)
+                                        : side;
+                }
                 width: readout.implicitWidth + 10
                 height: readout.implicitHeight + 4
                 radius: Theme.radiusSmall
@@ -361,13 +416,14 @@ Item {
     // ---- The harmonics ----------------------------------------------------------------
     Text {
         objectName: "saturationHarmonicsCaption"
+        visible: !root.compact
         x: harmonics.x
         y: transfer.y - 1
         width: harmonics.width
         height: 14
         elide: Text.ElideRight
-        text: sat.harmonicsLive ? qsTr("Harmonics of a sine at %1 dB, the level now").arg(sat.harmonicsLevel.toFixed(1))
-                                : qsTr("Harmonics of a sine at %1 dB").arg(sat.harmonicsLevel.toFixed(1))
+        text: sat.harmonicsLive ? qsTr("Harmonics of a sine at %1 dB, the level now").arg(sat.harmonicsLevel.toLocaleString(Qt.locale(), "f", 1))
+                                : qsTr("Harmonics of a sine at %1 dB").arg(sat.harmonicsLevel.toLocaleString(Qt.locale(), "f", 1))
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
         color: Theme.inkSoft
@@ -375,7 +431,7 @@ Item {
     }
 
     Repeater {
-        model: [0, -24, -48, -72]
+        model: root.compact ? [] : [0, -24, -48, -72]
 
         delegate: Text {
             required property var modelData
@@ -395,10 +451,11 @@ Item {
         id: harmonics
 
         objectName: "saturationHarmonics"
-        x: transfer.x + transfer.width + 44
-        y: transfer.y + 16
-        width: Math.max(0, root.width - x - 14)
-        height: Math.max(0, transfer.height - 16)
+        visible: !root.compact || root.wide
+        x: root.compact ? 0 : transfer.x + transfer.width + 44
+        y: root.compact ? 0 : transfer.y + 16
+        width: Math.max(0, root.compact ? transfer.x - 1 : root.width - x - 14)
+        height: Math.max(0, root.compact ? root.height : transfer.height - 16)
         editor: sat
         grid: Theme.line
         bar: Qt.alpha(root.tint, 0.85)
@@ -409,6 +466,7 @@ Item {
     }
 
     AxisMarks {
+        visible: !root.compact
         x: harmonics.x
         y: harmonics.y + harmonics.height + 1
         width: harmonics.width
@@ -420,7 +478,7 @@ Item {
         id: splitsArea
 
         objectName: "saturationSplits"
-        visible: splits.bands > 1
+        visible: !root.compact && splits.bands > 1
         x: transfer.x
         y: root.height - root.splitsRoom + 2
         width: Math.max(0, root.width - x - 14)
@@ -508,7 +566,7 @@ Item {
 
             // The name of each band at the foot of its column.
             Repeater {
-                model: splits.bands > 1 ? splits.bands : 0
+                model: !root.compact && splits.bands > 1 ? splits.bands : 0
 
                 delegate: Text {
                     required property int index
@@ -527,7 +585,8 @@ Item {
             }
 
             Repeater {
-                model: [SaturationSplitEditor.LowSplit, SaturationSplitEditor.HighSplit]
+                model: root.compact ? []
+                                    : [SaturationSplitEditor.LowSplit, SaturationSplitEditor.HighSplit]
 
                 delegate: CrossoverHandle {
                     id: split
@@ -556,7 +615,7 @@ Item {
         AxisMarks {
             y: splitsPlot.height + 2
             width: splitsPlot.width
-            marks: [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
+            marks: root.compact ? [] : [50, 100, 200, 500, 1000, 2000, 5000, 10000].map(
                        hz => ({ "share": splits.frequencyShare(hz), "text": root.frequencyLabel(hz) }))
         }
     }
@@ -564,6 +623,7 @@ Item {
     // The values in words, and what the curve is not.
     Text {
         objectName: "saturationCaption"
+        visible: !root.compact
         x: transfer.x
         y: transfer.y + transfer.height + 14
         width: Math.max(0, root.width - x - 8)
@@ -571,7 +631,7 @@ Item {
         text: {
             let line = qsTr("Drive %1   Bends from %2 dB")
                            .arg(root.editor.formatValue(sat.driveParameter, sat.drive))
-                           .arg(sat.kneeDb.toFixed(1));
+                           .arg(sat.kneeDb.toLocaleString(Qt.locale(), "f", 1));
             if (!sat.heard)
                 line += "   " + qsTr("This band is not heard: it is muted or left out by a solo");
             else if (sat.filtered)

@@ -20,10 +20,18 @@ Item {
     /// The point after the chain, as the meters name it ("track:2").
     property string chainPoint
     property color tint: Theme.accent
+    /// The drawing alone, for a small place: no numbers round it, no legend.
+    property bool compact: false
+    /// The parameter whose handle the host lights, -1 for none.
+    property int litHandle: -1
+    /// The parameter of the handle under the pointer or held, -1 for none.
+    readonly property int touchedPlace: pointed
+    property int pointed: -1
 
-    readonly property int gainRoom: 30
-    readonly property int frequencyRoom: 16
-    readonly property int knobsRoom: 164
+    readonly property int gainRoom: compact ? 0 : 30
+    /// Compact, the room is for the bands' names, where it is tall enough.
+    readonly property int frequencyRoom: !compact || height > 90 ? 16 : 0
+    readonly property int knobsRoom: compact ? 0 : 164
     /// The point inside the chain (or the rig) at the open multiband.
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
@@ -51,6 +59,16 @@ Item {
         return undefined;
     }
 
+    function point(place, on) {
+        if (on)
+            root.pointed = place;
+        else if (root.pointed === place)
+            root.pointed = -1;
+    }
+    function within(value, low, high) {
+        return Math.max(low, Math.min(high, value));
+    }
+
     implicitHeight: 170
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Multiband dynamics")
@@ -71,7 +89,7 @@ Item {
         model: {
             // Compiled, a value a binding only reads is no dependency of it: each
             // binding here uses the one it runs again for.
-            return mb.bands > 0 ? mb.gridGains() : [];
+            return !root.compact && mb.bands > 0 ? mb.gridGains() : [];
         }
 
         delegate: Text {
@@ -91,6 +109,7 @@ Item {
 
     // The frequencies under the display.
     AxisMarks {
+        visible: !root.compact
         x: plot.x
         y: plot.y + plot.height + 2
         width: plot.width
@@ -99,6 +118,7 @@ Item {
     }
 
     Rectangle {
+        visible: !root.compact
         x: plot.x
         y: plot.y
         width: plot.width
@@ -114,10 +134,11 @@ Item {
 
         objectName: "multibandPlot"
         x: root.gainRoom
-        y: 4
-        width: Math.max(0, root.width - x - root.knobsRoom - 12)
-        height: Math.max(0, root.height - y - root.frequencyRoom - 4)
-        clip: true
+        y: root.compact ? 0 : 4
+        width: Math.max(0, root.width - x - root.knobsRoom - (root.compact ? 0 : 12))
+        height: Math.max(0, root.height - y - root.frequencyRoom - (root.compact ? 0 : 4))
+        // Compact, the names stand under it.
+        clip: !root.compact
         // From the keyboard, the arrows pick a band; Tab goes on to the
         // crossovers and the gains.
         activeFocusOnTab: mb.active
@@ -193,7 +214,7 @@ Item {
 
         // What each band's name and reduction say, at the foot of its column.
         Repeater {
-            model: mb.bands
+            model: root.compact && root.frequencyRoom === 0 ? 0 : mb.bands
 
             delegate: Text {
                 id: caption
@@ -205,12 +226,14 @@ Item {
 
                 objectName: "multibandCaption"
                 x: mb.lowCrossover > 0 ? mb.bandLeft(index) * plot.width + 6 : 0
-                y: plot.height - height - 4
+                y: root.compact ? plot.height + (root.frequencyRoom - height) / 2
+                                : plot.height - height - 4
+                horizontalAlignment: root.compact ? Text.AlignHCenter : Text.AlignLeft
                 width: mb.lowCrossover > 0
                        ? Math.max(0, (mb.bandRight(index) - mb.bandLeft(index)) * plot.width - 12) : 0
                 elide: Text.ElideRight
-                text: taken >= 0.05
-                      ? qsTr("%1  -%2 dB").arg(root.bandName(index, mb.bands)).arg(taken.toFixed(1))
+                text: taken >= 0.05 && !root.compact
+                      ? qsTr("%1  -%2 dB").arg(root.bandName(index, mb.bands)).arg(taken.toLocaleString(Qt.locale(), "f", 1))
                       : root.bandName(index, mb.bands)
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontCaption
@@ -229,7 +252,25 @@ Item {
                 required property int modelData
                 readonly property bool low: modelData === MultibandEditor.LowCrossover
 
+                opacity: enabled ? 1 : 0
+                readonly property bool lit: root.litHandle === place
+                readonly property bool touched: over.hovered || mb.held === modelData
+                onTouchedChanged: root.point(place, touched)
+
                 objectName: low ? "multibandLowCrossover" : "multibandHighCrossover"
+                x: root.compact ? root.within(shareX * plot.width - width / 2, 0, plot.width - width)
+                                : shareX * plot.width - width / 2
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
+
+                HoverHandler {
+                    id: over
+
+                    margin: 4
+                }
+                Binding {
+                    cross.color: Theme.ink
+                    when: cross.lit
+                }
                 handles: mb
                 editor: root.editor
                 display: plot
@@ -264,20 +305,28 @@ Item {
                 // With two bands the second is the rest, and is the middle one's.
                 readonly property bool heard: band < mb.bands
 
+                readonly property int place: mb.placeOf(modelData)
+                opacity: enabled ? 1 : 0
+                readonly property bool lit: root.litHandle === place
+                readonly property bool touched: grip.pressed || grip.containsMouse
+                onTouchedChanged: root.point(place, touched)
+
                 objectName: "multibandGain"
                 visible: mb.active && heard
                 enabled: mb.active && heard
                 x: Math.max(columnLeft * plot.width + 2,
                             Math.min((columnLeft + columnRight) / 2 * plot.width - width / 2,
                                      columnRight * plot.width - width - 2))
-                y: shareY * plot.height - height / 2
+                y: root.compact
+                   ? root.within(shareY * plot.height - height / 2, 0, plot.height - height)
+                   : shareY * plot.height - height / 2
                 width: 16
                 height: 16
                 radius: 8
                 z: 2
-                color: grip.pressed ? root.tint : Theme.surface
+                color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
                 border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
+                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
                 activeFocusOnTab: visible
                 Accessible.role: Accessible.Slider
                 Accessible.name: qsTr("%1 band gain, %2").arg(root.bandName(band, mb.bands))
@@ -294,16 +343,27 @@ Item {
                     textFormat: Text.PlainText
                     font.pixelSize: 9
                     font.weight: Font.DemiBold
-                    color: grip.pressed ? Theme.accentText : root.tint
+                    color: gainHandle.lit ? Theme.surface
+                                          : grip.pressed ? Theme.accentText : root.tint
                     Accessible.ignored: true
                 }
 
                 // Its value beside it while it is held or pointed at.
                 Rectangle {
                     visible: grip.pressed || grip.containsMouse || gainHandle.activeFocus
-                    x: gainHandle.x + gainHandle.width + width + 4 > plot.width ? -width - 4
-                                                                                : gainHandle.width + 4
-                    y: gainHandle.y < height ? gainHandle.height : -height + 4
+                    x: {
+                        const side = gainHandle.x + gainHandle.width + width + 4 > plot.width
+                                     ? -width - 4 : gainHandle.width + 4;
+                        return root.compact
+                               ? root.within(side, -gainHandle.x, plot.width - gainHandle.x - width)
+                               : side;
+                    }
+                    y: {
+                        const side = gainHandle.y < height ? gainHandle.height : -height + 4;
+                        return root.compact
+                               ? root.within(side, -gainHandle.y, plot.height - gainHandle.y - height)
+                               : side;
+                    }
                     width: gainReadout.implicitWidth + 10
                     height: gainReadout.implicitHeight + 4
                     radius: Theme.radiusSmall
@@ -387,7 +447,7 @@ Item {
         y: 4
         width: root.knobsRoom
         height: Math.max(0, root.height - y)
-        visible: mb.active
+        visible: mb.active && !root.compact
 
         Row {
             id: chips
@@ -395,7 +455,7 @@ Item {
             spacing: 4
 
             Repeater {
-                model: mb.bands
+                model: root.compact ? 0 : mb.bands
 
                 delegate: Chip {
                     required property int index
@@ -424,10 +484,11 @@ Item {
             Accessible.name: qsTr("Knobs of the %1 band").arg(root.bandName(mb.selected, mb.bands))
 
             Repeater {
-                model: [{ "place": mb.thresholdPlace(mb.selected), "name": qsTr("Threshold") },
-                        { "place": mb.ratioPlace(mb.selected), "name": qsTr("Ratio") },
-                        { "place": mb.gainPlace(mb.selected), "name": qsTr("Gain") },
-                        { "place": mb.depthPlace(), "name": qsTr("Depth") }]
+                model: root.compact ? [] : [
+                    { "place": mb.thresholdPlace(mb.selected), "name": qsTr("Threshold") },
+                    { "place": mb.ratioPlace(mb.selected), "name": qsTr("Ratio") },
+                    { "place": mb.gainPlace(mb.selected), "name": qsTr("Gain") },
+                    { "place": mb.depthPlace(), "name": qsTr("Depth") }]
 
                 delegate: Loader {
                     id: knobSlot

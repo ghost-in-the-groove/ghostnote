@@ -11,6 +11,14 @@ AbstractButton {
     property color tint: Theme.accentInk
     property bool struck: false
     property bool small: false
+    property int textSize: small ? Theme.fontCaption : Theme.fontSmall
+    property int iconSize: small ? 15 : 18
+    /// The word and the icon, off and checked, and what lies under them checked.
+    property color ink: Theme.ink
+    property color inkOn: Qt.tint(tint, Qt.alpha(Theme.ink, 0.48))
+    property color iconInk: Theme.inkSoft
+    property color wash: Qt.alpha(tint, 0.18)
+    property int rounding: Theme.radiusSmall
     /// Set by a press, which may open a menu where the tip would be: the tip
     /// stays away until the pointer has left.
     property bool quiet: false
@@ -42,40 +50,40 @@ AbstractButton {
     }
     Keys.onPressed: event => linking = (event.modifiers & Qt.ControlModifier) !== 0
     background: Rectangle {
-        radius: Theme.radiusSmall
-        color: root.pressed ? Theme.pressed : root.hovered ? Theme.hover
-            : root.checked ? Qt.alpha(root.tint, 0.18) : "transparent"
+        radius: root.rounding
+        color: root.checked ? Qt.tint(root.wash, root.hovered ? Theme.hover : "transparent")
+             : root.pressed ? Theme.pressed : root.hovered ? Theme.hover : "transparent"
         border.width: root.visualFocus ? 2 : 0
         border.color: Theme.accentInk
     }
     contentItem: Item {
-        implicitWidth: label.implicitWidth + (root.path ? 18 + (root.text ? 4 : 0) : 0)
+        implicitWidth: label.implicitWidth + (root.path ? root.iconSize + (root.text ? 4 : 0) : 0)
         Row {
             anchors.centerIn: parent
             spacing: 4
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.path.length > 0
-                width: root.small ? 15 : 18
+                width: root.iconSize
                 height: width
                 path: root.path
                 solid: root.solid
-                color: root.checked ? root.tint : Theme.inkSoft
+                color: root.checked ? root.tint : root.iconInk
             }
             PlainLabel {
                 id: label
                 tells: root.hint.length === 0
                 visible: root.text.length > 0
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, Math.max(0, root.width - (root.path ? 24 : 4)))
+                width: Math.min(implicitWidth, Math.max(0, root.width - (root.path ? root.iconSize + 6 : 4)))
                 text: root.text
-                font.pixelSize: root.small ? Theme.fontCaption : Theme.fontSmall
+                font.pixelSize: root.textSize
                 height: root.height
                 padding: 0
                 verticalAlignment: Text.AlignVCenter
                 font.strikeout: root.struck
                 font.weight: root.checked ? Font.DemiBold : Font.Normal
-                color: root.checked ? Qt.tint(root.tint, Qt.alpha(Theme.ink, 0.48)) : Theme.ink
+                color: root.checked ? root.inkOn : root.ink
                 elide: Text.ElideRight
             }
         }

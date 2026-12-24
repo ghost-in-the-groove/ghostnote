@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A picker goes on naming the choice its owner has when its list is made again.
+#include <QCoreApplication>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -128,4 +131,35 @@ TEST_CASE("app.picker: the key signature keeps its sharps when the mode changes"
     CHECK(shown(key) != major);
     fields->setProperty("minor", false);
     CHECK(shown(key) == major);
+}
+
+TEST_CASE("app.picker: major and minor stay inside the fields however wide they are", "[app]") {
+    QQuickWindow window;
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData("import Ghostnote.App\nSignatureFields {}", QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> made(component.create());
+    auto* fields = qobject_cast<QQuickItem*>(made.get());
+    REQUIRE(fields != nullptr);
+    fields->setParentItem(window.contentItem());
+    auto* mode = fields->findChild<QQuickItem*>(QStringLiteral("modeBesideKey"));
+    REQUIRE(mode != nullptr);
+    // As in another language, or in a system whose letters are wider.
+    mode->setProperty("labels", QStringList{"Major, wider", "Minor, wider"});
+    window.resize(700, 200);
+    window.show();
+    bool beside = false;
+    for (int width = 240; width <= 600; width += 5) {
+        fields->setWidth(width);
+        QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+        if (mode->isVisible()) {
+            beside = true;
+            INFO("width " << width);
+            CHECK(mode->mapToItem(fields, {mode->width(), 0}).x() <= width + 0.5);
+        }
+    }
+    CHECK(beside);
 }

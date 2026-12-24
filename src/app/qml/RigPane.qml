@@ -129,50 +129,16 @@ Item {
         }
     }
     Loader {
-        id: macrosLoader
-
-        objectName: "rigMacrosLoader"
-        anchors.right: parent.right
-        y: strip.y
-        width: active && item ? item.implicitWidth : 0
-        height: strip.height
-        active: root.editor.hasRig && !root.editor.freeView && root.editor.macros.length > 0
-        visible: active
-        sourceComponent: RigMacros {
-            objectName: "rigMacros"
-            editor: root.editor
-            tint: root.editor.track >= 0 ? Theme.trackHue(root.editor.track) : Theme.accent
-        }
-    }
-    Loader {
-        id: strip
-
-        objectName: "rigStripLoader"
-        y: snapshotsLoader.y + snapshotsLoader.height + 4
-        width: parent.width - macrosLoader.width
+        y: snapshotsLoader.height
+        width: parent.width
         height: Math.max(0, parent.height - y)
-        active: root.editor.hasRig && !root.editor.board && !root.editor.freeView
+        active: root.editor.hasRig && !root.editor.freeView
         visible: active
-        sourceComponent: RigStrip {
-            objectName: "rigStrip"
+        sourceComponent: RigRoute {
             editor: root.editor
             meters: root.meters
+            portraits: root.portraits
             onEffectsRequested: root.effectsRequested()
-            onBoardRequested: root.editor.board = true
-        }
-    }
-    Loader {
-        id: boardLoader
-
-        objectName: "rigBoardLoader"
-        y: strip.y
-        width: strip.width
-        height: strip.height
-        active: root.editor.hasRig && root.editor.board
-        visible: active
-        sourceComponent: RigBoard {
-            objectName: "rigBoard"
-            editor: root.editor
         }
     }
 
@@ -322,6 +288,7 @@ Item {
         anchors.fill: parent
         active: root.editor.browsing
         visible: active
+        focus: active
         sourceComponent: RigBrowserView {
             objectName: "rigBrowser"
             editor: root.editor

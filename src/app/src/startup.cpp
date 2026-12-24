@@ -4367,7 +4367,7 @@ void Startup::queueLowerPanel() {
     });
     steps_.emplace_back([this, check] {
         auto* strip = findItem(window_->contentItem(), QStringLiteral("rigCards"));
-        auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
+        auto* card = findItem(window_->contentItem(), QStringLiteral("rigQuickFace"));
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         if (strip == nullptr || card == nullptr || rig == nullptr || !card->isVisible()) {
             again_ = true;
@@ -4378,18 +4378,20 @@ void Startup::queueLowerPanel() {
               "its Rig tab has no card to add a block");
         check(findItem(window_->contentItem(), QStringLiteral("rigEffectsDoor")) != nullptr,
               "its Rig tab has no door to the effects");
-        // Its costs (ADR-0441, section 8): asked for while the tab shows a rig, a card
-        // says what it costs, and the status bar says the song's share.
+        // The status bar reports the song as a whole.
         check(rig->costs() != nullptr && rig->costs()->wanted(),
               "its Rig tab does not ask for the rig's costs while it is shown");
-        const auto* cost = findItem(window_->contentItem(), QStringLiteral("effectCost"));
-        check(cost == nullptr || !cost->property("text").toString().isEmpty(),
-              "a card of its Rig tab has a cost with no words");
+        check(findItem(strip, QStringLiteral("effectCost")) == nullptr,
+              "its quick view still shows the mixer's card");
         const auto* load = findItem(window_->contentItem(), QStringLiteral("rigLoadNote"));
         check(load != nullptr && load->isVisible() && !load->property("text").toString().isEmpty(),
               "its status bar says nothing of the song's rig");
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());
+        auto* button = findItem(window_->contentItem(), QStringLiteral("rigMacrosButton"));
+        check(button != nullptr && button->isVisible() &&
+                  QMetaObject::invokeMethod(button, "clicked"),
+              "its rig cannot open the input and macros");
         return true;
     });
     // Its macros and snapshots (ADR-0441, section 5): the macros as knobs, the
@@ -4410,6 +4412,7 @@ void Startup::queueLowerPanel() {
               "its Rig tab does not hold the rig's macros and snapshots");
         check(macro->activeFocusOnTab() && trim->activeFocusOnTab() && store->isEnabled(),
               "its macros, trim or store button cannot be reached");
+        pressKey(Qt::Key_Escape);
         rig->pickSnapshot(1);
         return true;
     });
@@ -4518,7 +4521,7 @@ void Startup::queueLowerPanel() {
         check(board->activeFocusOnTab() && cables->width() > 0.0,
               "its board cannot be reached by Tab or has no cables");
         check(findItem(window_->contentItem(), QStringLiteral("rigBoardButton")) != nullptr &&
-                  findItem(window_->contentItem(), QStringLiteral("rigMacros")) != nullptr,
+                  findItem(window_->contentItem(), QStringLiteral("rigMacrosButton")) != nullptr,
               "its board lost the door back or the macros");
         check(model->cursor() == rig->current() + 1 && model->cursorOnBlock(),
               "the board's cursor is not on the block chosen");
@@ -4573,10 +4576,12 @@ void Startup::queueLowerPanel() {
     };
     steps_.emplace_back([this, check, dragOnBoard] {
         auto* bar = findItem(window_->contentItem(), QStringLiteral("blockBar"));
-        // In a low panel with a block's view open the bar folds by itself; a click
-        // on its button opens it anyway, which this does.
-        if (bar != nullptr && bar->property("squeezed").toBool()) {
-            bar->setProperty("openedByHand", true);
+        if (bar != nullptr && !bar->isVisible()) {
+            auto* add = findItem(window_->contentItem(), QStringLiteral("rigBoardAdd"));
+            check(add != nullptr && QMetaObject::invokeMethod(add, "clicked"),
+                  "its board cannot open the blocks");
+            again_ = true;
+            return false;
         }
         auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
         if (bar == nullptr || chip == nullptr || !bar->isVisible() || !chip->isVisible()) {
@@ -4779,6 +4784,10 @@ void Startup::queueLowerPanel() {
                 QStringLiteral("cabinet")) {
                 rig->setCurrent(row);
                 rig->setOpenId(rig->currentId());
+                auto* more = findItem(window_->contentItem(), QStringLiteral("rigAllParameters"));
+                check(more != nullptr && more->isVisible() &&
+                          QMetaObject::invokeMethod(more, "clicked"),
+                      "the cabinet has no door to its full view");
                 return true;
             }
         }
@@ -4832,13 +4841,14 @@ void Startup::queueLowerPanel() {
               "a capture block with no file shows one");
         check(choose->activeFocusOnTab(),
               "the button that chooses a capture cannot be reached by Tab");
+        pressKey(Qt::Key_Escape);
         score_->undo(); // the capture block goes, and its view with it
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());
         return true;
     });
     steps_.emplace_back([this, check] {
-        auto* view = findItem(window_->contentItem(), QStringLiteral("rigView"));
+        auto* view = findItem(window_->contentItem(), QStringLiteral("rigInspector"));
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         if (view == nullptr || rig == nullptr || !view->isVisible()) {
             again_ = true;

@@ -319,6 +319,12 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigWorkspace.qml
     qml/RigSurface.qml
     qml/RigHardware.qml
+    qml/RigLook.qml
+    qml/RigRoute.qml
+    qml/RigInspector.qml
+    qml/RigInspectorBar.qml
+    qml/RigControl.qml
+    qml/RigQuickCard.qml
     qml/RigDial.qml
     qml/RigCable.qml
     qml/RigCatalog.qml
@@ -377,6 +383,11 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TempoPlot.qml
     qml/TempoPointList.qml
   RESOURCES
+    rig/board-comp.png
+    rig/board-drive.png
+    rig/board-delay.png
+    rig/board-reverb.png
+    rig/board-cab.png
     tuner/classic.svg
     tuner/inline.svg
     tuner/nut.svg
@@ -423,7 +434,7 @@ qt_add_qml_module(ghostnote_app_qml
     rig/forge-off.png
     rig/forge-on.png
     rig/forge.png
-    rig/grid.svg
+    rig/grid.png
     rig/jack.png
     rig/modern-dial.png
     rig/modern-off.png

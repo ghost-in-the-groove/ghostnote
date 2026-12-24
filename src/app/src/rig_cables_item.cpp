@@ -2,11 +2,13 @@
 #include "rig_cables_item.hpp"
 
 #include "geometry_node.hpp"
+#include <QPointF>
 #include <QSGGeometry>
 #include <QSGGeometryNode>
 #include <QSGNode>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -40,10 +42,12 @@ void RigCablesItem::setBoard(RigBoardModel* board) {
         connection_ = connect(board_, &RigBoardModel::cablesChanged, this, [this] {
             dirty_ = true;
             update();
+            emit pathsChanged();
         });
     }
     dirty_ = true;
     update();
+    emit pathsChanged();
     emit boardChanged();
 }
 
@@ -63,17 +67,20 @@ void RigCablesItem::setDrag(RigBoardDrag* drag) {
             if (drag_ && drag_->drawing()) {
                 dirty_ = true;
                 update();
+                emit pathsChanged();
             }
         }));
         for (const auto signal : {&RigBoardDrag::verdictChanged, &RigBoardDrag::activeChanged}) {
             dragConnections_.append(connect(drag_, signal, this, [this] {
                 dirty_ = true;
                 update();
+                emit pathsChanged();
             }));
         }
     }
     dirty_ = true;
     update();
+    emit pathsChanged();
     emit dragChanged();
 }
 
@@ -86,6 +93,7 @@ void RigCablesItem::look(Value& member, const Value& value) {
     member = value;
     dirty_ = true;
     update();
+    emit pathsChanged();
     emit lookChanged();
 }
 
@@ -112,6 +120,57 @@ void RigCablesItem::setTaper(qreal pixels) {
 }
 void RigCablesItem::setLitCable(int cable) {
     look(litCable_, cable);
+}
+
+QVariantList RigCablesItem::paths() const {
+    QVariantList list;
+    if (!board_) {
+        return list;
+    }
+    const auto append = [&](const CableRoute& route, bool highlighted) {
+        std::array<BoardPoint, kMaxRoutePoints> base;
+        const auto count = routePoints(route, base);
+        const auto mark = cableMark(route, static_cast<float>(taper_));
+        const auto line = [&](qreal offset) {
+            const auto point = [&](BoardPoint p) {
+                return QPointF(static_cast<qreal>(p.x), static_cast<qreal>(p.y) + offset);
+            };
+            QVariantList points;
+            points.reserve(static_cast<qsizetype>(count) + 1);
+            for (std::size_t i = 0; i < count; ++i) {
+                if (mark && i + 1 == count) {
+                    points.append(point(*mark));
+                    offset = 0;
+                }
+                points.append(point(base[i]));
+            }
+            list.append(QVariantMap{
+                {QStringLiteral("points"), points},
+                {QStringLiteral("colour"), highlighted    ? lit_
+                                           : route.stereo ? stereo_
+                                                          : mono_},
+            });
+        };
+        if (route.stereo) {
+            line(-gap_ / 2);
+            line(gap_ / 2);
+        } else {
+            line(0);
+        }
+    };
+    const bool dragging = drag_ && drag_->active();
+    const int highlight = dragging ? drag_->lit() : litCable_;
+    int index = 0;
+    for (const auto& route : board_->routes()) {
+        append(route, index == highlight);
+        ++index;
+    }
+    if (dragging) {
+        if (const auto route = drag_->route()) {
+            append(*route, true);
+        }
+    }
+    return list;
 }
 
 QSGNode* RigCablesItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {

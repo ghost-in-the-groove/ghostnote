@@ -125,14 +125,15 @@ FocusScope {
         scaleAt(zoom * factor, width / 2, room / 2);
     }
     function resize() {
-        if (automatic)
+        // The view can be unloaded between the resize and the deferred layout.
+        if (automatic && editor && editor.freeView && visible)
             pack(true);
     }
     onWidthChanged: Qt.callLater(resize)
     onHeightChanged: Qt.callLater(resize)
 
     function sync() {
-        if (cards.count !== editor.count || !editor.hasRig)
+        if (!editor || !editor.freeView || !editor.hasRig || cards.count !== editor.count)
             return;
         const key = editor.lookKey();
         const ends = {
@@ -353,7 +354,7 @@ FocusScope {
     }
     Image {
         visible: root.grid
-        source: "../rig/grid.svg"
+        source: "../rig/grid.png"
         fillMode: Image.Tile
         readonly property real pitch: 24 * root.zoom
         x: (root.panX % pitch) - pitch * 1.5

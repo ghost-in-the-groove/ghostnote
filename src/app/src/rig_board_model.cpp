@@ -124,6 +124,10 @@ void RigBoardModel::setMetric(float BoardMetrics::* member, qreal value) {
         return;
     }
     metrics_.*member = wanted;
+    // A taller or wider card moves its pins even when its top-left corner stays put.
+    if (member == &BoardMetrics::cardHeight || member == &BoardMetrics::cardWidth) {
+        drawn_.clear();
+    }
     emit metricsChanged();
     refresh();
 }

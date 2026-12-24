@@ -183,8 +183,8 @@ void LyricRowItem::layOut() {
     for (const LyricRowWords::Part& part : words_.parts) {
         content_.widths.push_back(
             words.horizontalAdvance(words_.text.mid(part.begin, part.end - part.begin)));
-        content_.wordStart.push_back(part.wordStart ? 1 : 0);
-        content_.wordEnd.push_back(part.wordEnd ? 1 : 0);
+        content_.wordStart.push_back(part.wordStart ? char{1} : char{0});
+        content_.wordEnd.push_back(part.wordEnd ? char{1} : char{0});
     }
     geometry_ = layOutLyricRow(content_, style());
     const Heights parts = heights();

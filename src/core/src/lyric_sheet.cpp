@@ -451,7 +451,7 @@ SyllableRule syllableRuleOf(const Staff& staff, SyllableRule preferred) {
                 const std::vector<LineSyllable> parts =
                     lineSyllables(syllable.text, SyllableRule::Spanish);
                 const std::vector<std::size_t> together(parts.size());
-                wrong += crowded(parts, together) > 0 ? 1 : 0;
+                wrong += crowded(parts, together) > 0 ? 1U : 0U;
             }
         }
     }
@@ -472,7 +472,7 @@ SyllableRule syllableRuleOf(std::string_view text, SyllableRule preferred) {
             const std::string_view word(part);
             if (!word.empty()) {
                 ++words;
-                foreign += speltAsSpanish(word) ? 0 : 1;
+                foreign += speltAsSpanish(word) ? 0U : 1U;
             }
         }
     }
@@ -754,7 +754,7 @@ LyricLine LyricSheet::read(std::span<const LyricNote> notes) const {
             if (i > p && !known) {
                 line.text.insert(at + added, 1, '-');
                 for (std::size_t& tie : ties) {
-                    tie += tie >= at + added ? 1 : 0;
+                    tie += tie >= at + added ? 1U : 0U;
                 }
                 ++added;
             }
@@ -1190,7 +1190,7 @@ PouredLyrics LyricSheet::pour(std::size_t row, std::string_view text, const Care
         for (; i < lines.size() &&
                (lines[i].kind == LyricTextKind::Sung || lines[i].kind == LyricTextKind::Chords);
              ++i) {
-            count += lines[i].kind == LyricTextKind::Sung ? 1 : 0;
+            count += lines[i].kind == LyricTextKind::Sung ? 1U : 0U;
         }
         return count;
     };

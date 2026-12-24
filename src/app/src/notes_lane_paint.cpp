@@ -12,12 +12,17 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPoint>
 #include <QPolygonF>
+#include <QRect>
+#include <QRectF>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
+#include <map>
 #include <utility>
 
 namespace ghostnote::app {
@@ -30,6 +35,8 @@ constexpr double kTwinRoom = 34.0;
 /// A thinner bar is a plain block: of a shape, a border or a name nothing would
 /// show, and a view of the whole song has thousands of them.
 constexpr double kPlainWidth = 4.0;
+/// How round the bars of the other tracks are.
+constexpr double kGhostRadius = 3.0;
 /// Between notes that start closer than this no line is drawn.
 constexpr double kJoinRoom = 6.0;
 /// A string silent longer than this is only followed when it is looked at.
@@ -44,6 +51,19 @@ QFont sized(QFont font, int pixels, QFont::Weight weight = QFont::Normal) {
 QColor faded(QColor colour, double alpha) {
     colour.setAlphaF(colour.alphaF() * static_cast<float>(alpha));
     return colour;
+}
+
+/// The bar of another track in a place `width` wide of a row `rowHeight` high.
+QRectF ghostBox(double width, double rowHeight) {
+    const double inset = rowHeight < 9.0 ? 0.5 : 1.5;
+    return {1.0, inset, width - 2.0, rowHeight - 2.0 * inset};
+}
+
+void drawGhostBox(QPainter& painter, const QRectF& box, const QColor& hue, bool hovered) {
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(QPen(faded(hue, hovered ? 0.6 : 0.5), 1.0));
+    painter.setBrush(faded(hue, hovered ? 0.23 : 0.20));
+    painter.drawRoundedRect(box, kGhostRadius, kGhostRadius);
 }
 
 bool isDark(const QColor& surface) {
@@ -131,11 +151,13 @@ void NotesLaneView::paint(QPainter* painter) {
     signs_.clear();
 
     if (!hasSongAndSequence() || !(width() > 0.0) || !(height() > 0.0)) {
+        dropOthers();
         emit painted();
         return;
     }
     ensureGeometry();
     if (tablature_) {
+        dropOthers();
         drawTablature(painter);
         drawPreview(painter);
         drawDragLabel(painter);
@@ -148,15 +170,12 @@ void NotesLaneView::paint(QPainter* painter) {
     drawSelectionBand(painter);
     drawStringPaths(painter);
     drawCuts(painter);
+    drawOthers(painter);
     // Those selected last, over the others.
     for (const bool selected : {false, true}) {
         for (std::size_t i = 0; i < geometry_.bars.size(); ++i) {
             const NoteBar& bar = geometry_.bars[i];
-            if (bar.ghost) {
-                if (!selected && showOthers_ && !showsStrings()) {
-                    drawGhostBar(painter, bar, hoveredIndex_ == i);
-                }
-            } else if (isMarked(bar.selected, bar.atCaret) == selected) {
+            if (!bar.ghost && isMarked(bar.selected, bar.atCaret) == selected) {
                 drawBar(painter, i, false);
             }
         }
@@ -365,27 +384,135 @@ void NotesLaneView::drawCuts(QPainter* painter) const {
     }
 }
 
-void NotesLaneView::drawGhostBar(QPainter* painter, const NoteBar& bar, bool hovered) const {
+void NotesLaneView::dropOthers() {
+    others_ = {};
+    othersImage_ = {};
+}
+
+void NotesLaneView::drawOthers(QPainter* painter) {
+    if (!showOthers_ || showsStrings()) {
+        dropOthers();
+        return;
+    }
+    const double ratio = painter->device()->devicePixelRatio();
+    Others now{.rowHeight = rowHeight_,
+               .scrollY = scrollY_,
+               .hues = trackHues_,
+               .accent = accent_,
+               .toPixels = painter->worldTransform() * QTransform::fromScale(ratio, ratio),
+               .size = QSize(painter->device()->width(), painter->device()->height())};
+    for (const NoteBar& bar : geometry_.bars) {
+        if (bar.ghost) {
+            now.bars.push_back(
+                {.x = bar.x, .width = bar.width, .row = bar.row, .track = bar.track});
+        }
+    }
+    if (now.bars.empty()) {
+        dropOthers();
+        return;
+    }
+    if (now != others_ || othersImage_.isNull()) {
+        othersImage_ = QImage(now.size, QImage::Format_ARGB32_Premultiplied);
+        othersImage_.fill(Qt::transparent);
+        QPainter own(&othersImage_);
+        drawGhosts(own, now.toPixels);
+        own.end();
+        othersImage_.setDevicePixelRatio(ratio);
+        others_ = std::move(now);
+    }
+    painter->save();
+    painter->resetTransform();
+    painter->drawImage(QPointF(0.0, 0.0), othersImage_);
+    painter->restore();
+    if (!hoveredIndex_ || *hoveredIndex_ >= geometry_.bars.size() ||
+        !geometry_.bars[*hoveredIndex_].ghost) {
+        return;
+    }
+    // The one pointed at, over itself and on the same pixels.
+    const NoteBar& bar = geometry_.bars[*hoveredIndex_];
+    if (static_cast<double>(bar.width) < kPlainWidth) {
+        drawPlainGhost(*painter, bar, true);
+        return;
+    }
+    const double scale = others_.toPixels.m11();
+    const QRect place = ghostPlace(bar, others_.toPixels);
+    painter->save();
+    painter->resetTransform();
+    painter->scale(1.0 / ratio, 1.0 / ratio);
+    painter->translate(place.topLeft());
+    painter->scale(scale, scale);
+    drawGhostBox(*painter, ghostBox(place.width() / scale, rowHeight_), hueForTrack(bar.track),
+                 true);
+    painter->restore();
+}
+
+// Where the bar of another track goes, in whole pixels: its row, with room
+// around it for half of its border.
+QRect NotesLaneView::ghostPlace(const NoteBar& bar, const QTransform& toPixels) const {
+    const QRectF place = toPixels.mapRect(QRectF(
+        static_cast<double>(bar.x) - 1.0, static_cast<double>(bar.row) * rowHeight_ - scrollY_,
+        static_cast<double>(bar.width) + 1.0, rowHeight_));
+    const int left = qRound(place.left());
+    return {left, qRound(place.top()), qRound(place.right()) - left,
+            static_cast<int>(std::ceil(rowHeight_ * toPixels.m11()))};
+}
+
+// Rounding each bar was most of a paint in a band. One is drawn for each track
+// and width, and put where the bars go, on whole pixels; the wide ones are the
+// two ends of one with its middle stretched.
+void NotesLaneView::drawGhosts(QPainter& painter, const QTransform& toPixels) const {
+    const double scale = toPixels.m11();
+    const int end = static_cast<int>(std::ceil((kGhostRadius + 2.0) * scale));
+    std::map<std::pair<std::uint32_t, int>, QImage> drawn;
+    for (const NoteBar& bar : geometry_.bars) {
+        if (!bar.ghost) {
+            continue;
+        }
+        if (static_cast<double>(bar.width) < kPlainWidth) {
+            painter.setWorldTransform(toPixels);
+            drawPlainGhost(painter, bar, false);
+            continue;
+        }
+        const QRect place = ghostPlace(bar, toPixels);
+        const int left = place.x();
+        const int top = place.y();
+        const int wide = place.width();
+        const int tall = place.height();
+        if (top > painter.device()->height() || top + tall < 0) {
+            continue;
+        }
+        const int kept = std::min(wide, 2 * end + 1);
+        QImage& one = drawn[{bar.track, kept}];
+        if (one.isNull()) {
+            one = QImage(kept, tall, QImage::Format_ARGB32_Premultiplied);
+            one.fill(Qt::transparent);
+            QPainter own(&one);
+            own.scale(scale, scale);
+            drawGhostBox(own, ghostBox(kept / scale, rowHeight_), hueForTrack(bar.track), false);
+        }
+        painter.resetTransform();
+        if (wide == kept) {
+            painter.drawImage(QPoint(left, top), one);
+            continue;
+        }
+        painter.drawImage(QPoint(left, top), one, QRect(0, 0, end, tall));
+        painter.drawImage(QRect(left + end, top, wide - 2 * end, tall), one,
+                          QRect(end, 0, 1, tall));
+        painter.drawImage(QPoint(left + wide - end, top), one, QRect(end + 1, 0, end, tall));
+    }
+}
+
+// One too narrow for a border. `hovered` goes over the bar as it is without.
+void NotesLaneView::drawPlainGhost(QPainter& painter, const NoteBar& bar, bool hovered) const {
     const double y = static_cast<double>(bar.row) * rowHeight_ - scrollY_;
     if (y > height() || y + rowHeight_ < 0.0) {
         return;
     }
-    const QColor hue = hueForTrack(bar.track);
-    if (static_cast<double>(bar.width) < kPlainWidth) {
-        painter->setRenderHint(QPainter::Antialiasing, false);
-        painter->fillRect(
-            QRectF(static_cast<double>(bar.x), y + 1.0, 2.0, std::max(1.0, rowHeight_ - 2.0)),
-            faded(hue, hovered ? 0.8 : 0.4));
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        return;
-    }
-    painter->setPen(QPen(faded(hue, hovered ? 0.8 : 0.5), 1.0));
-    painter->setBrush(faded(hue, hovered ? 0.38 : 0.20));
-    const double inset = rowHeight_ < 9.0 ? 0.5 : 1.5;
-    painter->drawRoundedRect(QRectF(static_cast<double>(bar.x), y + inset,
-                                    static_cast<double>(std::max(bar.width - 1.0F, 2.0F)),
-                                    rowHeight_ - 2.0 * inset),
-                             3.0, 3.0);
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.fillRect(
+        QRectF(static_cast<double>(bar.x), y + 1.0, 2.0, std::max(1.0, rowHeight_ - 2.0)),
+        faded(hueForTrack(bar.track), hovered ? 0.67 : 0.4));
+    painter.setRenderHint(QPainter::Antialiasing, true);
 }
 
 const NoteBar* NotesLaneView::twinOf(std::size_t index) const {

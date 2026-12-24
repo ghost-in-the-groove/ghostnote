@@ -69,6 +69,9 @@ writes songs.
 - Every lane of the piano roll folds to a thin line that still reads, and so do its keys
   and its ruler. The score folds to a line of tablature over the notes, and the piano
   roll to a map of the song. Ctrl+Shift and the wheel change the height of the rows.
+- The piano roll stays smooth in a song of many tracks: the notes of the others are not
+  drawn again as the pointer moves, an edit does not time the whole song to look for its
+  chords, and with all of it in view what has no room is not worked out.
 - A line under the piano roll says what the mouse and the keys do on what is under the
   pointer, and a guide goes through it a step at a time.
 - Settings shows what each option does: the one you point at is drawn and explained at

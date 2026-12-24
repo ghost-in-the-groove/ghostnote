@@ -273,6 +273,11 @@ QtObject {
     readonly property string expandWidth: "M4 12 L20 12 M7.5 8.5 L4 12 L7.5 15.5 M16.5 8.5 L20 12 L16.5 15.5"
     readonly property string trackMarker: "M2 6 H22 L12 18 Z"
     readonly property string trackNarrow: "M14 7 L9 12 L14 17"
+    /// The staves of several tracks under their bracket, in three strokes: with
+    /// one track shown at a time the lower one fades.
+    readonly property string stavesBracket: "M5.6 2.6 Q3.4 2.6 3.4 4.6 V19.4 Q3.4 21.4 5.6 21.4"
+    readonly property string stavesUpper: "M7.8 4.2 H21 M7.8 6.8 H21 M7.8 9.4 H21"
+    readonly property string stavesLower: "M7.8 14.6 H21 M7.8 17.2 H21 M7.8 19.8 H21"
     readonly property string trackDensity: "M3 5 H13 M3 12 H13 M3 19 H13 M16 3 L19 7 L22 3 M16 21 L19 17 L22 21"
     readonly property string chevronLeft: "M14 7 L9 12 L14 17"
     readonly property string chevronRight: "M10 7 L15 12 L10 17"

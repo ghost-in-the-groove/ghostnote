@@ -170,7 +170,7 @@ public:
     /// the Effects tab folds to a line (ADR-0484).
     static constexpr int kLowestLanes = 120;
     static constexpr int kHighestPanel = preferences::get("lowerPanelHeight").high;
-    /// Compact default track row height, and bounds.
+    /// The height of a row of Tracks: 0, by the number of tracks; and its bounds.
     static constexpr int kTracksRowHeight = preferences::get("tracksRowHeight").defaultNumber;
     static constexpr int kMinTracksRowHeight = preferences::get("tracksRowHeight").low;
     static constexpr int kMaxTracksRowHeight = preferences::get("tracksRowHeight").high;

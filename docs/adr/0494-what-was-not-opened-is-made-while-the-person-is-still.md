@@ -18,7 +18,7 @@ audio device.
 
 **One queue makes them ahead, in one place** (`MakeAhead.qml`, declared at the
 end of `Main.qml` with what it makes, in the order it is most used): the lower
-panel and its Tracks and Effects panes, the song and track panels, Add track, the
+panel and its Tracks and Effects panes, the song, track and Tracks in view panels, Add track, the
 settings and the chord explorer; and the object that plays, which opens no device.
 It makes one at a time, by turning on its `Loader` asynchronously, so that Qt
 makes it in slices between frames.

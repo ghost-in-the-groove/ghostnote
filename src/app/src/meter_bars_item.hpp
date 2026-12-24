@@ -224,7 +224,11 @@ class TrackPeakItem : public MeterItem {
     Q_PROPERTY(QColor marker MEMBER marker_ NOTIFY paletteChanged)
     Q_PROPERTY(double peak READ peak NOTIFY numbersChanged)
     Q_PROPERTY(double level READ level NOTIFY numbersChanged)
+    /// How loud it sounds, from 0 to 1 in twelfths: a light that follows it
+    /// binds to this, which changes far less often than the levels.
+    Q_PROPERTY(double glow READ glow NOTIFY glowChanged)
 public:
+    [[nodiscard]] double glow() const noexcept { return glow_; }
     [[nodiscard]] double leftLevel() const noexcept { return left_.level; }
     [[nodiscard]] double rightLevel() const noexcept { return right_.level; }
     [[nodiscard]] double heldLeft() const noexcept { return left_.held; }
@@ -237,6 +241,7 @@ public:
 signals:
     void paletteChanged();
     void sampleChanged();
+    void glowChanged();
 
 protected:
     void take(const MeterLevels* levels, bool numbers) override;
@@ -250,8 +255,11 @@ private:
     ChannelPeak right_;
     double peak_ = LevelValues::kNothing;
     double level_ = LevelValues::kNothing;
+    double glow_ = 0;
     bool dots_ = false;
     bool stereo_ = false;
+
+    void setGlow(double decibels);
 };
 
 } // namespace ghostnote::app

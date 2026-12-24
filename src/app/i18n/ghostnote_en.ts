@@ -95,20 +95,6 @@
 <context>
     <name>LowerPanel</name>
     <message numerus="yes">
-        <source>%n tracks</source>
-        <translation>
-            <numerusform>%n track</numerusform>
-            <numerusform>%n tracks</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n tracks, %1 in the score</source>
-        <translation>
-            <numerusform>%n track, %1 in the score</numerusform>
-            <numerusform>%n tracks, %1 in the score</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n note(s) above</source>
         <translation>
             <numerusform>%n note above</numerusform>
@@ -402,6 +388,23 @@
         <translation>
             <numerusform>%n effect at most</numerusform>
             <numerusform>%n effects at most</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>TracksMaster</name>
+    <message numerus="yes">
+        <source>%n in solo</source>
+        <translation>
+            <numerusform>%n in solo</numerusform>
+            <numerusform>%n in solo</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n muted</source>
+        <translation>
+            <numerusform>%n muted</numerusform>
+            <numerusform>%n muted</numerusform>
         </translation>
     </message>
 </context>

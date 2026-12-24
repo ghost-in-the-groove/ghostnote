@@ -1742,6 +1742,88 @@ TEST_CASE("editing: multitrack visibility and active track focus") {
     CHECK(score.visibleTrackCount() == 3);
 }
 
+TEST_CASE("editing: one track alone or every track, and back to those before") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    for (const char* preset : {"electric-bass", "piano", "acoustic-guitar"}) {
+        score.addTrack(QString::fromLatin1(preset));
+    }
+    REQUIRE(settle([&] { return score.caretPage() >= 0; }));
+    const auto shown = [&score] {
+        QList<int> tracks;
+        for (int t = 0; t < static_cast<int>(score.trackNames().size()); ++t) {
+            if (score.trackVisible(t)) {
+                tracks << t;
+            }
+        }
+        return tracks;
+    };
+    const auto marked = [&score](int track) {
+        return score.tracks().at(track).toMap().value(QStringLiteral("marked")).toBool();
+    };
+    score.showAllTracks();
+    score.setTrackVisible(1, false);
+    REQUIRE(shown() == QList<int>{0, 2, 3});
+
+    // Alone, and back.
+    score.showOnlyTrack(2);
+    CHECK(shown() == QList<int>{2});
+    CHECK(score.caretTrack() == 2);
+    score.showOnlyTrack(2);
+    CHECK(shown() == QList<int>{0, 2, 3});
+
+    // Every one, and back; an edit between leaves out a track that went.
+    score.toggleAllTracks();
+    CHECK(shown() == QList<int>{0, 1, 2, 3});
+    score.removeTrack(3);
+    score.toggleAllTracks();
+    CHECK(shown() == QList<int>{0, 2});
+
+    // With one track at a time, the others stay marked for when they are back.
+    score.focusTrack(0);
+    score.setMultiTrack(false);
+    CHECK(shown() == QList<int>{0});
+    CHECK(marked(0));
+    CHECK_FALSE(marked(1));
+    CHECK(marked(2));
+    // One not marked, chosen and shown alone, is marked with them.
+    score.setTrack(1);
+    CHECK(shown() == QList<int>{1});
+    score.setMultiTrack(true);
+    CHECK(shown() == QList<int>{0, 1, 2});
+
+    // Hidden, the caret's track leaves the caret to the next one, or to the last.
+    score.focusTrack(0);
+    score.setTrackVisible(0, false);
+    CHECK(score.caretTrack() == 1);
+    score.focusTrack(2);
+    score.setTrackVisible(2, false);
+    CHECK(score.caretTrack() == 1);
+}
+
+TEST_CASE("editing: every mute and solo taken back as one step") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrackMix(0, 0.5, 0.25, true, false);
+    score.setTrackMix(1, 0.6, 0.0, false, true);
+    score.clearMutesAndSolos();
+    for (const std::size_t track : {0U, 1U}) {
+        CHECK_FALSE(score.song()->track(track).mix().mute);
+        CHECK_FALSE(score.song()->track(track).mix().solo);
+    }
+    CHECK(score.song()->track(0).mix().volume == 0.5);
+    CHECK(score.song()->track(0).mix().pan == 0.25);
+    score.undo();
+    CHECK(score.song()->track(0).mix().mute);
+    CHECK(score.song()->track(1).mix().solo);
+    // With none, nothing is done and nothing is left to undo.
+    score.redo();
+    const auto before = score.song();
+    score.clearMutesAndSolos();
+    CHECK(score.song() == before);
+}
+
 TEST_CASE("editing: voice occupancy, swap, move, clear and status bar") {
     Editing editing;
     ScoreDocument& score = editing.score;

@@ -182,6 +182,8 @@ class PanelLayout : public QObject {
     Q_PROPERTY(PanelEntry* instrument READ instrument CONSTANT)
     Q_PROPERTY(PanelEntry* rig READ rig CONSTANT)
     Q_PROPERTY(PanelEntry* effects READ effects CONSTANT)
+    /// Which tracks the score shows (ADR-0492).
+    Q_PROPERTY(PanelEntry* sight READ sight CONSTANT)
     /// Every panel's name, in the order they are listed.
     Q_PROPERTY(QStringList names READ names CONSTANT)
     /// The panels in a window of their own, in the order they went into it.
@@ -219,7 +221,7 @@ public:
         int windowHeight;
         bool needsSong; ///< it shows only with a song open
     };
-    static constexpr std::array<Kind, 10> kPanels{{
+    static constexpr std::array<Kind, 11> kPanels{{
         {"note-effects", Place::left, kStrip, 332, 0, 640, true},
         {"song", Place::right, 280, 320, 0, 680, true},
         {"track", Place::right, 280, 320, 0, 680, true},
@@ -230,6 +232,7 @@ public:
         {"rig", Place::bottom, kNarrowest, 440, 760, 400, true},
         {"effects", Place::bottom, kNarrowest, 440, 760, 400, true},
         {"chat", Place::right, kNarrowest, 440, 420, 660, true},
+        {"sight", Place::left, 68, 296, 0, 640, true},
     }};
 
     explicit PanelLayout(QObject* parent = nullptr);
@@ -247,6 +250,7 @@ public:
     [[nodiscard]] PanelEntry* rig() const { return entries_[7]; }
     [[nodiscard]] PanelEntry* effects() const { return entries_[8]; }
     [[nodiscard]] PanelEntry* chat() const { return entries_[9]; }
+    [[nodiscard]] PanelEntry* sight() const { return entries_[10]; }
     [[nodiscard]] QStringList names() const;
     [[nodiscard]] QStringList detachedPanels() const { return detachedPanels_; }
     [[nodiscard]] bool roomy() const noexcept { return roomy_; }

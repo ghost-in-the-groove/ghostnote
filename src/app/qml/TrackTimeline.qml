@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The tracks in time, beside their mix: the ruler, where each one plays and,
+// once zoomed in, the whole song in little to move through it (ADR-0492).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -14,16 +16,17 @@ Item {
     property bool fitted: true
     required property real rowHeight
     required property real scroll
+    /// Where the rows start and end, under the ruler and over the map.
     required property real header
+    required property real floor
     required property int count
-    property real navigationHeight: 0
-    property bool navigationAbove: false
-    readonly property real scrollHeight: bar.height
-    readonly property real rulerHeight: header - (navigationAbove ? navigationHeight : 0)
-    readonly property real overviewBottom: root.navigationHeight > 0
-                                           ? Math.max(root.header, root.height - (navigationAbove ? 0 : navigationHeight))
-                                           : root.height - bar.height
+    /// Each track's volume over its notes, where it changes.
+    property bool volumes: true
+    readonly property bool mapped: !fitted && trackAxis.duration > trackAxis.span + 1e-6
+    readonly property real mapHeight: Theme.scaled(20)
+
     signal seek(int track, real seconds)
+    signal menuRequested(int track)
     signal rowResizeStarted(int rowIndex)
     signal rowResizeUpdated(real deltaY)
     signal rowResizeReset()
@@ -35,6 +38,25 @@ Item {
     function fit() {
         if (fitted && trackAxis.width > 0 && trackAxis.duration > 0)
             trackAxis.showWholeSong();
+    }
+    function showAll() {
+        fitted = true;
+        fit();
+    }
+    /// Zooms with the time `x` pixels in staying there; out to the whole song,
+    /// it is fitted again.
+    function zoom(factor: real, x: real) {
+        fitted = false;
+        axis.zoomAround(factor, x);
+        if (axis.span >= axis.duration * 0.98)
+            showAll();
+    }
+    function roll(wheel: var) {
+        const delta = wheel.angleDelta.x || wheel.angleDelta.y;
+        if (wheel.modifiers & Qt.ControlModifier)
+            zoom(Math.pow(1.25, delta / 120), wheel.x);
+        else
+            axis.scrollBy(-delta / 120 * axis.span / 8);
     }
 
     TimeAxis {
@@ -60,7 +82,7 @@ Item {
 
     TimeRuler {
         width: parent.width
-        height: root.rulerHeight
+        height: Theme.ruler
         axis: root.axis
         ink: Theme.inkSoft
         tick: Theme.faint
@@ -98,9 +120,12 @@ Item {
         objectName: "tracksOverview"
         y: root.header
         width: parent.width
-        height: Math.max(0, root.overviewBottom - y)
+        height: Math.max(0, root.floor - y)
         axis: root.axis
         hues: Theme.trackHues
+        ink: Theme.ink
+        quiet: Theme.inkSoft
+        volumes: root.volumes
         currentTrack: root.document ? root.document.caretTrack : -1
         rowHeight: root.rowHeight
         scroll: root.scroll
@@ -109,7 +134,7 @@ Item {
     MouseArea {
         property int resizingRow: -1
         property real resizeStartY: 0
-        property bool resized: false
+        property bool seeking: false
 
         function boundaryRowAt(y: real): int {
             if (y < root.header || root.rowHeight <= 0 || root.count <= 0)
@@ -120,125 +145,175 @@ Item {
                 return -1;
             return Math.abs(contentY - nearest * root.rowHeight) <= 3.5 ? nearest - 1 : -1;
         }
+        /// The track at `y`, -1 on the ruler and under the last one.
+        function trackAt(y: real): int {
+            const row = y < root.header ? -1 : Math.floor((y - root.header + root.scroll) / root.rowHeight);
+            return row < root.count ? row : -1;
+        }
 
         width: parent.width
-        height: Math.max(0, root.overviewBottom)
+        height: Math.max(0, root.floor)
         hoverEnabled: true
-        preventStealing: resizingRow >= 0
-        cursorShape: resizingRow >= 0 || boundaryRowAt(mouseY) >= 0 ? Qt.SizeVerCursor : Qt.ArrowCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        preventStealing: pressed
+        cursorShape: resizingRow >= 0 || boundaryRowAt(mouseY) >= 0 ? Qt.SizeVerCursor
+                   : mouseY < root.header ? Qt.PointingHandCursor : Qt.ArrowCursor
         Accessible.ignored: true
         onPressed: mouse => {
-            resized = false;
+            seeking = false;
+            if (mouse.button === Qt.RightButton) {
+                const track = trackAt(mouse.y);
+                if (track >= 0)
+                    root.menuRequested(track);
+                return;
+            }
             const row = boundaryRowAt(mouse.y);
             if (row >= 0) {
                 resizingRow = row;
                 resizeStartY = mapToItem(null, mouse.x, mouse.y).y;
                 root.rowResizeStarted(row);
+            } else {
+                seeking = true;
+                root.seek(trackAt(mouse.y), root.axis.seekAt(mouse.x));
             }
         }
         onPositionChanged: mouse => {
-            if (pressed && resizingRow >= 0) {
-                resized = true;
+            if (resizingRow >= 0)
                 root.rowResizeUpdated(mapToItem(null, mouse.x, mouse.y).y - resizeStartY);
-            }
+            else if (pressed && seeking)
+                root.seek(-1, root.axis.seekAt(Math.max(0, Math.min(width, mouse.x))));
         }
-        onReleased: {
-            resizingRow = -1;
-        }
-        onCanceled: {
-            resizingRow = -1;
-        }
-        onClicked: mouse => {
-            if (resized || boundaryRowAt(mouse.y) >= 0)
-                return;
-            const row = mouse.y < root.header ? -1 : Math.floor((mouse.y - root.header + root.scroll) / root.rowHeight);
-            root.seek(row < root.count ? row : -1, root.axis.seekAt(mouse.x));
-        }
+        onReleased: resizingRow = -1
+        onCanceled: resizingRow = -1
         onDoubleClicked: mouse => {
             if (mouse.y < root.header) {
-                root.fitted = true;
-                root.fit();
+                root.showAll();
             } else if (boundaryRowAt(mouse.y) >= 0) {
                 resizingRow = -1;
                 root.rowResizeReset();
             }
         }
         onWheel: wheel => {
-            const delta = wheel.angleDelta.x || wheel.angleDelta.y;
-            if (wheel.modifiers & Qt.ControlModifier) {
-                root.fitted = false;
-                root.axis.zoomAround(Math.pow(1.25, delta / 120), wheel.x);
-            } else if (wheel.y < root.header || wheel.angleDelta.x || (wheel.modifiers & Qt.ShiftModifier))
-                root.axis.scrollBy(-delta / 120 * root.axis.span / 8);
+            if (wheel.modifiers & (Qt.ControlModifier | Qt.ShiftModifier) || wheel.y < root.header
+                    || wheel.angleDelta.x)
+                root.roll(wheel);
             else
                 wheel.accepted = false;
         }
     }
 
-    Rectangle {
-        id: navStrip
+    // The whole song, with what shows of it: dragged it moves the view, and by
+    // an end of the frame it zooms.
+    Loader {
+        id: map
 
-        objectName: "timelineNavStrip"
-        visible: root.navigationHeight > 0
-        y: root.navigationAbove ? root.rulerHeight : root.overviewBottom
+        active: root.mapped
+        y: root.floor
         width: parent.width
-        height: root.navigationHeight
-        color: Theme.bar
+        height: root.mapHeight
+
+        sourceComponent: Rectangle {
+            id: song
+
+            readonly property real perSecond: root.axis.duration > 0 ? width / root.axis.duration : 0
+
+            objectName: "tracksMap"
+            color: Theme.bar
+            activeFocusOnTab: true
+            Accessible.role: Accessible.ScrollBar
+            Accessible.name: qsTr("The whole song")
+            Keys.onLeftPressed: root.axis.scrollBy(-root.axis.span / 4)
+            Keys.onRightPressed: root.axis.scrollBy(root.axis.span / 4)
+
+            TrackOverview {
+                anchors.fill: parent
+                map: true
+                axis: root.axis
+                hues: Theme.trackHues
+            }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.line
+            }
+            Rectangle {
+                id: frame
+
+                objectName: "tracksMapFrame"
+                x: root.axis.start * song.perSecond
+                y: 2
+                width: Math.max(8, Math.min(root.axis.span * song.perSecond, song.width - x))
+                height: parent.height - 4
+                radius: 4
+                color: Theme.accentWash
+                border.width: song.activeFocus ? 2 : 1.5
+                border.color: Theme.accentInk
+            }
+            MouseArea {
+                /// 1 and 2 for an end of the frame, 0 for the frame, -1 for none.
+                property int held: -1
+                property real grip: 0
+                property real from: 0
+                property real to: 0
+
+                function endAt(x: real): int {
+                    return Math.abs(x - frame.x) < 7 ? 1 : Math.abs(x - frame.x - frame.width) < 7 ? 2 : 0;
+                }
+
+                anchors.fill: parent
+                hoverEnabled: true
+                preventStealing: true
+                Accessible.ignored: true
+                cursorShape: (pressed ? held : endAt(mouseX)) > 0 ? Qt.SizeHorCursor : Qt.PointingHandCursor
+                onPressed: mouse => {
+                    held = endAt(mouse.x);
+                    if (held === 0 && (mouse.x < frame.x || mouse.x > frame.x + frame.width))
+                        root.axis.scrollTo(mouse.x / song.perSecond - root.axis.span / 2);
+                    from = root.axis.start;
+                    to = from + root.axis.span;
+                    grip = mouse.x / song.perSecond - from;
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return;
+                    const at = Math.max(0, Math.min(root.axis.duration, mouse.x / song.perSecond));
+                    if (held === 0) {
+                        root.axis.scrollTo(mouse.x / song.perSecond - grip);
+                        return;
+                    }
+                    // Two seconds at least between the ends.
+                    const left = held === 1 ? Math.max(0, Math.min(at, to - 2)) : from;
+                    const right = held === 2 ? Math.max(at, from + 2) : to;
+                    root.axis.zoomAround(root.axis.span / (right - left), 0);
+                    root.axis.scrollTo(left);
+                }
+                onDoubleClicked: root.showAll()
+                onWheel: wheel => root.roll(wheel)
+            }
+        }
+    }
+
+    // Where playback stands.
+    Item {
+        visible: root.axis.cursorShown
+        x: root.axis.cursorX
+        y: Theme.scaled(20)
+        height: root.floor - y
 
         Rectangle {
-            anchors.top: parent.top
-            width: parent.width
-            height: 1
-            color: Theme.line
+            x: -1
+            width: 2
+            height: parent.height
+            color: Theme.beatInk
         }
-
-        MouseArea {
-            anchors.fill: parent
-            Accessible.ignored: true
-            onClicked: mouse => root.seek(-1, root.axis.seekAt(mouse.x))
-            onDoubleClicked: {
-                root.fitted = true;
-                root.fit();
-            }
-            onWheel: wheel => {
-                const delta = wheel.angleDelta.x || wheel.angleDelta.y;
-                if (wheel.modifiers & Qt.ControlModifier) {
-                    root.fitted = false;
-                    root.axis.zoomAround(Math.pow(1.25, delta / 120), wheel.x);
-                } else {
-                    root.axis.scrollBy(-delta / 120 * root.axis.span / 8);
-                }
-            }
+        Icon {
+            x: -width / 2
+            y: -Theme.scaled(3)
+            width: Theme.scaled(12)
+            height: width
+            solid: true
+            path: Icons.trackMarker
+            color: Theme.beatInk
         }
-    }
-
-    Scroll {
-        id: bar
-
-        readonly property real total: Math.max(root.axis.duration, root.axis.start + root.axis.span)
-        z: 1
-        y: root.navigationHeight > 0
-           ? Math.round(navStrip.y + (navStrip.height - height) / 2)
-           : parent.height - height
-        width: parent.width
-        orientation: Qt.Horizontal
-        Accessible.name: qsTr("Timeline scroll")
-        size: total <= root.axis.span + 1e-8 ? 1 : root.axis.span / total
-        Binding on position {
-            when: !bar.pressed
-            value: root.axis.start / Math.max(0.001, bar.total)
-        }
-        onPositionChanged: {
-            if (pressed)
-                root.axis.scrollTo(position * total);
-        }
-    }
-
-    Rectangle {
-        visible: root.axis.cursorShown
-        x: root.axis.cursorX - 1
-        height: root.navigationHeight > 0 ? root.height : bar.y
-        width: 2
-        color: Theme.success
     }
 }

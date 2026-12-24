@@ -239,9 +239,9 @@ TEST_CASE("Make ahead: what was not opened is made while the person is still, an
     const App app(4);
     app.makeAhead();
     REQUIRE(settle([&] { return !app.pending(); }, 60000));
-    for (const char* loader :
-         {"lowerPanelLoader", "tracksPaneLoader", "effectsPaneLoader", "songPaneLoader",
-          "trackPaneLoader", "addTrackDialogLoader", "preferencesDialogLoader"}) {
+    for (const char* loader : {"lowerPanelLoader", "tracksPaneLoader", "effectsPaneLoader",
+                               "songPaneLoader", "trackPaneLoader", "sightPaneLoader",
+                               "addTrackDialogLoader", "preferencesDialogLoader"}) {
         INFO(loader);
         CHECK(app.heldBy(loader) != nullptr);
     }

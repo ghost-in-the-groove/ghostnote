@@ -85,6 +85,7 @@
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -433,6 +434,15 @@ QString tuningFamily(const core::Track& track) {
         return QStringLiteral("guitar");
     }
     return {};
+}
+
+// The effects of a track's chain, by name and in order.
+QString effectNames(const core::Track& track) {
+    QStringList names;
+    for (const core::Effect& effect : track.effects()) {
+        names << formatEffectName(effect.kind);
+    }
+    return names.join(QStringLiteral(", "));
 }
 
 // "6 strings · E A D G B E", "Percussion", "2 staves".
@@ -842,6 +852,10 @@ void ScoreDocument::setMultiTrack(bool on) {
         return;
     }
     if (on) {
+        // The track shown alone is one of those seen beside the others.
+        if (track_ >= 0 && std::erase(hiddenTracks_, static_cast<std::size_t>(track_)) > 0) {
+            keepHidden();
+        }
         setTrack(kAllTracks);
         return;
     }
@@ -876,61 +890,48 @@ bool ScoreDocument::trackVisible(int track) const {
     return std::ranges::find(hiddenTracks_, static_cast<std::size_t>(track)) == hiddenTracks_.end();
 }
 
-void ScoreDocument::setTrackVisible(int track, bool visible) {
-    if (!states_.song() || track < 0 || track >= static_cast<int>(states_.song()->trackCount())) {
-        return;
-    }
-    const auto idx = static_cast<std::size_t>(track);
+void ScoreDocument::showTracks(const std::vector<std::size_t>& shown) {
     const std::size_t count = states_.song()->trackCount();
     const core::Caret before = session_.caret();
-
-    if (track_ >= 0) {
-        if (!visible || track == track_ || count < 2) {
-            return;
-        }
-        // Comparing a hidden track from single-track view opens multitrack on those two.
-        const auto current = static_cast<std::size_t>(track_);
+    const bool alone = track_ != kAllTracks;
+    if (alone) {
         lastSingleTrack_ = track_;
-        hiddenTracks_.clear();
-        for (std::size_t t = 0; t < count; ++t) {
-            if (t != current && t != idx) {
-                hiddenTracks_.push_back(t);
-            }
-        }
         track_ = kAllTracks;
-        keepHidden();
-        tracksOf_.reset();
-        clampCaret();
-        emit trackChanged();
-        emit trackVisibilityChanged();
-        if (session_.caret() != before) {
-            caretMoved();
-        }
-        relayout();
-        return;
     }
-
-    const bool currentlyVisible = trackVisible(track);
-    if (currentlyVisible == visible) {
-        return;
-    }
-    if (!visible) {
-        if (visibleTrackCount() <= 1) {
-            return;
+    hiddenTracks_.clear();
+    for (std::size_t t = 0; t < count; ++t) {
+        if (std::ranges::find(shown, t) == shown.end()) {
+            hiddenTracks_.push_back(t);
         }
-        hiddenTracks_.push_back(idx);
-        std::ranges::sort(hiddenTracks_);
-    } else {
-        std::erase(hiddenTracks_, idx);
     }
     keepHidden();
     tracksOf_.reset();
     clampCaret();
+    if (alone) {
+        emit trackChanged();
+    }
     emit trackVisibilityChanged();
     if (session_.caret() != before) {
         caretMoved();
     }
     relayout();
+}
+
+void ScoreDocument::setTrackVisible(int track, bool visible) {
+    if (!states_.song() || track < 0 || track >= static_cast<int>(states_.song()->trackCount()) ||
+        trackVisible(track) == visible) {
+        return;
+    }
+    // Beside a track shown alone, only the two of them show.
+    std::vector<std::size_t> shown = visibleTrackIndices(*states_.song());
+    if (visible) {
+        shown.push_back(static_cast<std::size_t>(track));
+    } else if (shown.size() > 1) {
+        std::erase(shown, static_cast<std::size_t>(track));
+    } else {
+        return;
+    }
+    showTracks(shown);
 }
 
 void ScoreDocument::toggleTrackVisible(int track) {
@@ -941,21 +942,59 @@ void ScoreDocument::showAllTracks() {
     if (!states_.song()) {
         return;
     }
-    if (track_ != kAllTracks) {
-        hiddenTracks_.clear();
-        keepHidden();
-        setTrack(kAllTracks);
+    std::vector<std::size_t> every(states_.song()->trackCount());
+    std::iota(every.begin(), every.end(), std::size_t{0});
+    if (track_ != kAllTracks || !hiddenTracks_.empty()) {
+        showTracks(every);
+    }
+}
+
+void ScoreDocument::keepShown(const std::vector<std::size_t>& shown) {
+    shownBefore_.clear();
+    for (const std::size_t track : shown) {
+        shownBefore_.push_back(numbers_.of(track));
+    }
+}
+
+std::vector<std::size_t> ScoreDocument::takeShownBefore() {
+    std::vector<std::size_t> shown;
+    for (const std::uint64_t number : std::exchange(shownBefore_, {})) {
+        if (const auto track = numbers_.at(number)) {
+            shown.push_back(*track);
+        }
+    }
+    return shown;
+}
+
+void ScoreDocument::showOnlyTrack(int track) {
+    if (!states_.song() || track < 0 || track >= static_cast<int>(states_.song()->trackCount())) {
         return;
     }
-    if (hiddenTracks_.empty()) {
+    const std::vector<std::size_t> shown = visibleTrackIndices(*states_.song());
+    const std::vector<std::size_t> only{static_cast<std::size_t>(track)};
+    if (track_ != kAllTracks || shown != only) {
+        keepShown(shown);
+        showTracks(only);
+    } else if (const auto before = takeShownBefore(); !before.empty()) {
+        showTracks(before);
+    }
+}
+
+void ScoreDocument::toggleAllTracks() {
+    if (!states_.song() || states_.song()->trackCount() < 2) {
         return;
     }
-    hiddenTracks_.clear();
-    keepHidden();
-    tracksOf_.reset();
-    clampCaret();
-    emit trackVisibilityChanged();
-    relayout();
+    const std::size_t count = states_.song()->trackCount();
+    if (visibleTrackIndices(*states_.song()).size() < count) {
+        keepShown(shownTracks(*states_.song(), kAllTracks, hiddenTracks_));
+        showAllTracks();
+        return;
+    }
+    std::vector<std::size_t> before = takeShownBefore();
+    if (before.empty() || before.size() >= count) {
+        before = {session_.caret().track};
+    }
+    showTracks(before);
 }
 
 void ScoreDocument::focusTrack(int track) {
@@ -1058,6 +1097,7 @@ void ScoreDocument::openShown() {
     const core::Song& song = *states_.song();
     numbers_.open(song.trackCount(), document_->revision());
     hiddenTracks_.clear();
+    shownBefore_.clear();
     trackViews_ = openingViews(song);
     trackTabRhythms_ = openingTabRhythms(song);
     shown_.clear();
@@ -2058,25 +2098,28 @@ QVariantList ScoreDocument::tracks() const {
         const int program = kit ? -1 : track.instrument().midiProgram;
         const bool visible = trackVisible(static_cast<int>(t));
         const auto automatic = automaticIcon(track);
-        QVariantMap row{{QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
-                        {QStringLiteral("shortName"), qstring(track.shortName())},
-                        {QStringLiteral("program"), program},
-                        {QStringLiteral("sound"), soundName(program)},
-                        {QStringLiteral("detail"), trackDetail(track)},
-                        {QStringLiteral("icon"), trackIcon(track, automatic)},
-                        {QStringLiteral("automaticIcon"), automatic},
-                        {QStringLiteral("volume"), mix.volume},
-                        {QStringLiteral("pan"), mix.pan},
-                        {QStringLiteral("mute"), mix.mute},
-                        {QStringLiteral("solo"), mix.solo},
-                        {QStringLiteral("audible"), states_.song()->audible(t)},
-                        {QStringLiteral("visible"), visible},
-                        {QStringLiteral("canHide"), visible && visibleCount > 1},
-                        {QStringLiteral("fretted"), tuning.value(QStringLiteral("fretted"))},
-                        {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
-                        {QStringLiteral("tuningFamily"), tuning.value(QStringLiteral("family"))},
-                        {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
-                        {QStringLiteral("capo"), tuning.value(QStringLiteral("capo"))}};
+        QVariantMap row{
+            {QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
+            {QStringLiteral("shortName"), qstring(track.shortName())},
+            {QStringLiteral("program"), program},
+            {QStringLiteral("sound"), soundName(program)},
+            {QStringLiteral("detail"), trackDetail(track)},
+            {QStringLiteral("icon"), trackIcon(track, automatic)},
+            {QStringLiteral("automaticIcon"), automatic},
+            {QStringLiteral("volume"), mix.volume},
+            {QStringLiteral("pan"), mix.pan},
+            {QStringLiteral("mute"), mix.mute},
+            {QStringLiteral("solo"), mix.solo},
+            {QStringLiteral("audible"), states_.song()->audible(t)},
+            {QStringLiteral("visible"), visible},
+            {QStringLiteral("canHide"), visible && visibleCount > 1},
+            {QStringLiteral("marked"), visible || !std::ranges::binary_search(hiddenTracks_, t)},
+            {QStringLiteral("effects"), effectNames(track)},
+            {QStringLiteral("fretted"), tuning.value(QStringLiteral("fretted"))},
+            {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
+            {QStringLiteral("tuningFamily"), tuning.value(QStringLiteral("family"))},
+            {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
+            {QStringLiteral("capo"), tuning.value(QStringLiteral("capo"))}};
         if (core::hasLevelChanges(track)) {
             row.insert(QStringLiteral("mixLane"), mixLanes(*states_.song(), t));
         }
@@ -4389,6 +4432,26 @@ void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute,
     }
 }
 
+void ScoreDocument::clearMutesAndSolos() {
+    if (!document_) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    std::vector<std::unique_ptr<core::Command>> edits;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        core::TrackMix mix = song.track(t).mix();
+        mix.mute = false;
+        mix.solo = false;
+        if (auto edit = core::changeTrackMix(song, t, mix)) {
+            edits.push_back(std::move(edit));
+        }
+    }
+    if (!edits.empty()) {
+        execute(std::make_unique<core::CommandGroup>(std::string(core::edit_names::kChangeMix),
+                                                     std::move(edits)));
+    }
+}
+
 int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets,
                                   bool preview) {
     if (!document_ || track < 0 ||
@@ -5696,7 +5759,9 @@ void ScoreDocument::clampCaret() {
         std::optional<std::size_t> target;
         if (!visible.empty() &&
             std::ranges::find(visible, session_.caret().track) == visible.end()) {
-            target = visible.front();
+            // The next one shown, or the last.
+            const auto next = std::ranges::upper_bound(visible, session_.caret().track);
+            target = next != visible.end() ? *next : visible.back();
         }
         session_.showTrack(song, target);
     } else {

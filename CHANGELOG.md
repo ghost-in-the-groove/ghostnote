@@ -13,6 +13,17 @@ writes songs.
 
 ### Interface
 
+- Tracks in view, a new panel at the left: an eye for each track says whether the score
+  shows it, beside its notation and tablature, volume, pan, mute and solo. An eye drawn
+  down opens or closes several, and Alt leaves one alone. It gets smaller to a strip of
+  eyes, and its rows go down to one line when there are many tracks.
+- The Tracks tab, made again. The tracks share the panel's height out, a narrow mix
+  shrinks before it hides anything, the master is in the corner beside the ruler and
+  says how many tracks are muted or in solo, with a click to take them all back.
+- The timeline of the tracks shows the stretches each one plays, how loud, and its
+  volume where it changes; zoomed in, it has a map of the whole song.
+- The table of the tracks writes out sound, tuning, capo and effects, and stays readable
+  in a narrow panel.
 - The measure you are in, the caret, what you select and what sounds each have a colour
   of their own, so that one is not taken for another. Settings ▸ Score changes any of
   them and its opacity, apart for the dark page and the light one, and offers two other
@@ -60,9 +71,10 @@ writes songs.
 - Removing, adding back or moving a track no longer makes every channel of the console
   again.
 - Opening a song or going to another tab no longer holds the window while the Effects
-  panel makes its channels: they come a few at a time. Panels that are closed no longer
-  slow down a change of song. Each song shows the console or one track as it was left,
-  and the automation under the console lists the effects of the song shown.
+  panel makes its channels or the Tracks tab its rows: they come a few at a time. Panels
+  that are closed no longer slow down a change of song. Each song shows the console or one
+  track as it was left, and the automation under the console lists the effects of the song
+  shown.
 - Effects are added from a list in groups that says what each does and finds them by other
   words than their name.
 - "Hear without effects" plays the song with none of them, to compare, and changes

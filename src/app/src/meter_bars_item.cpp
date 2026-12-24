@@ -379,6 +379,7 @@ void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
             emit numbersChanged();
         }
         left_.level = right_.level = level_ = LevelValues::kNothing;
+        setGlow(LevelValues::kNothing);
         if (dots_ && live()) {
             emit sampleChanged();
         }
@@ -388,6 +389,7 @@ void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
     const auto& reading = levels->reading;
     left_.take(reading.leftPeak, kTickSeconds);
     right_.take(reading.rightPeak, kTickSeconds);
+    setGlow(std::max(left_.level, right_.level));
     if (dots_) {
         emit sampleChanged();
     }
@@ -397,6 +399,14 @@ void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
         peak_ = held;
         level_ = std::max(left_.level, right_.level);
         emit numbersChanged();
+    }
+}
+
+void TrackPeakItem::setGlow(double decibels) {
+    const double glow = std::round(std::clamp((decibels + 60) / 60, 0.0, 1.0) * 12) / 12;
+    if (glow != glow_) {
+        glow_ = glow;
+        emit glowChanged();
     }
 }
 

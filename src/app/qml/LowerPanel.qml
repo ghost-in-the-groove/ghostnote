@@ -46,8 +46,9 @@ Rectangle {
     property real cursorSpeed: 1
     property bool playing: false
     property bool dimInactiveVoices: true
-    property string masterPosition: "bottom"
-    property int tracksRowHeight: 44
+    property string masterPosition: "corner"
+    /// 0 for the height shared out by the tracks.
+    property int tracksRowHeight: 0
     /// Keeps the keyboard in the panel when what had it goes (ADR-0482): a
     /// lane that is hidden, a folded one that opens.
     readonly property Item keyboardRest: tabRepeater.count > 0 ? tabRepeater.itemAt(tabs.indexOf(activeTab)) : null
@@ -135,8 +136,8 @@ Rectangle {
         id: trackSettings
         property bool timeline: true
         property int rowHeight: root.tracksRowHeight
-        property bool folded: false
-        property int side: 530
+        property bool volumes: true
+        property int side: Theme.scaled(376)
         onRowHeightChanged: {
             if (rowHeight !== root.tracksRowHeight)
                 root.tracksRowHeightChosen(rowHeight);
@@ -759,8 +760,8 @@ Rectangle {
         readonly property bool withMaster: root.masterPosition === "header" && root.activeTab === "tracks" && !root.folded
                                            && free >= tabsWide(2) + contextWide + trackTools.wide(2, masterButton) + 6 + masterRoom
         readonly property real free: width - panelButtons.width - 14
-        readonly property real contextWide: !context.shown ? 0 : 16 + (trackChip.visible ? trackChip.wide : trackCount.wide)
-        readonly property real contextLeast: !context.shown ? 0 : 14 + (trackChip.visible ? trackChip.least : 0)
+        readonly property real contextWide: !context.shown ? 0 : 16 + trackChip.wide
+        readonly property real contextLeast: !context.shown ? 0 : 14 + trackChip.least
 
         /// How tight it is: 0 all the words, 1 none in the buttons with options,
         /// 2 none in the tools, 3 nor in the other tabs, 4 nor the track's name,
@@ -906,7 +907,7 @@ Rectangle {
         Item {
             id: context
 
-            readonly property bool shown: !root.folded && (trackChip.name.length > 0 || trackCount.visible)
+            readonly property bool shown: !root.folded && root.activeTab !== "tracks" && trackChip.name.length > 0
 
             visible: shown
             x: head.two ? 2 : tabRow.width + 8
@@ -927,7 +928,6 @@ Rectangle {
                 readonly property var desk: root.activeTab === "effects" ? effectsPaneLoader.item : null
                 readonly property int channel: desk ? desk.channel : root.document?.caretTrack ?? -1
 
-                visible: root.activeTab !== "tracks"
                 x: Theme.scaled(8)
                 anchors.verticalCenter: parent.verticalCenter
                 squeezed: head.squeezed
@@ -943,26 +943,6 @@ Rectangle {
                     if (channel >= 0)
                         caretIcons.openFor(channel, trackChip);
                 }
-            }
-            PlainLabel {
-                id: trackCount
-
-                readonly property real wide: Math.ceil(implicitWidth)
-
-                visible: root.activeTab === "tracks" && root.document !== null && !head.squeezed
-                x: Theme.scaled(8) + 4
-                anchors.verticalCenter: parent.verticalCenter
-                tells: false
-                text: {
-                    if (!root.document)
-                        return "";
-                    const total = root.document.trackNames.length;
-                    const shown = root.document.multiTrack ? root.document.visibleTrackCount : 1;
-                    return total < 2 ? qsTr("%n tracks", "", total)
-                                     : qsTr("%n tracks, %1 in the score", "", total).arg(shown);
-                }
-                font.pixelSize: Theme.fontSmall
-                color: Theme.inkSoft
             }
         }
 
@@ -1003,12 +983,19 @@ Rectangle {
 
                 HeadChoice {
                     objectName: "tracksTimeline"
-                    shown: root.width >= 460
-                    labels: [qsTr("Timeline"), qsTr("List")]
+                    labels: [qsTr("Timeline"), qsTr("Table")]
                     symbols: [Icons.timeline, Icons.table]
-                    hints: [qsTr("The tracks beside their music in time"), qsTr("The tracks with all their controls")]
+                    hints: [qsTr("The mix, and the shape of the song"), qsTr("What every track is set to, to compare them")]
                     currentIndex: trackSettings.timeline ? 0 : 1
                     onActivated: index => trackSettings.timeline = index === 0
+                }
+                HeadZoom {
+                    prefix: "tracks"
+                    tight: head.tight
+                    shown: trackSettings.timeline
+                    onZoomOut: trackTools.pane?.zoom(1 / 1.5)
+                    onZoomIn: trackTools.pane?.zoom(1.5)
+                    onShowAll: trackTools.pane?.showWholeSong()
                 }
                 HeadTool {
                     objectName: "lowerAddTrackButton"
@@ -1036,7 +1023,7 @@ Rectangle {
                     id: tracksView
 
                     objectName: "tracksView"
-                    path: Icons.eye
+                    path: Icons.more
                     text: qsTr("View")
                     tip: qsTr("What the tracks show")
                     opens: true
@@ -1098,36 +1085,14 @@ Rectangle {
                     onTriggered: root.document.humanizeSelectedNotes(root.lanes?.humanizeAmount ?? 0.35)
                     onOptionsClicked: humanizePopup.opened ? humanizePopup.close() : humanizePopup.open()
                 }
-                Row {
-                    readonly property bool shown: true
-                    readonly property bool spare: true
-                    readonly property real bare: 3 * Theme.scaled(26)
-                    readonly property real wordRoom: 0
-
-                    visible: head.tight < 3
-
-                    Repeater {
-                        model: [{ name: "lowerZoomOut", icon: Icons.zoomOut, tip: qsTr("Zoom out"), command: "panel.zoomOut",
-                                  can: timeAxis.canZoomOut, act: () => timeAxis.zoomOut() },
-                                { name: "lowerWholeSong", icon: Icons.wholeSong, tip: qsTr("The whole song"),
-                                  command: "panel.wholeSong", can: true, act: () => timeAxis.showWholeSong() },
-                                { name: "lowerZoomIn", icon: Icons.zoomIn, tip: qsTr("Zoom in"), command: "panel.zoomIn",
-                                  can: timeAxis.canZoomIn, act: () => timeAxis.zoomIn() }]
-
-                        delegate: IconButton {
-                            required property var modelData
-
-                            objectName: modelData.name
-                            implicitWidth: Theme.scaled(26)
-                            implicitHeight: Theme.toolSmall
-                            padding: Theme.scaled(4)
-                            iconPath: modelData.icon
-                            tip: modelData.tip
-                            keys: KeyMap.labels[modelData.command] ?? ""
-                            enabled: modelData.can
-                            onClicked: modelData.act()
-                        }
-                    }
+                HeadZoom {
+                    prefix: "lower"
+                    tight: head.tight
+                    canZoomOut: timeAxis.canZoomOut
+                    canZoomIn: timeAxis.canZoomIn
+                    onZoomOut: timeAxis.zoomOut()
+                    onZoomIn: timeAxis.zoomIn()
+                    onShowAll: timeAxis.showWholeSong()
                 }
                 HeadTool {
                     id: rollShowButton
@@ -1447,6 +1412,12 @@ Rectangle {
         chosen: root.masterPosition === place
         onTriggered: root.masterPositionChosen(place)
     }
+    component RowsHeight: AppMenuItem {
+        required property int tall
+
+        chosen: trackSettings.rowHeight === tall
+        onTriggered: trackSettings.rowHeight = tall
+    }
 
     AppMenu {
         id: tracksMenu
@@ -1454,47 +1425,31 @@ Rectangle {
         objectName: "tracksViewMenu"
         title: qsTr("Tracks")
 
-        AppMenuItem {
-            objectName: "tracksDensity"
-            text: qsTr("Compact track rows")
-            chosen: trackSettings.rowHeight <= 36
-            onTriggered: trackSettings.rowHeight = chosen ? 44 : 36
+        AppMenuHeading {
+            title: qsTr("Height of the rows")
+            shown: trackSettings.timeline
+        }
+        RowsHeight { text: qsTr("Shared out by the tracks"); tall: 0; shown: trackSettings.timeline }
+        RowsHeight { text: qsTr("Low"); tall: 30; shown: trackSettings.timeline }
+        RowsHeight { text: qsTr("Medium"); tall: 44; shown: trackSettings.timeline }
+        RowsHeight { text: qsTr("Tall"); tall: 72; shown: trackSettings.timeline }
+        AppMenuSeparator {
+            visible: trackSettings.timeline
+            height: visible ? implicitHeight : 0
         }
         AppMenuItem {
-            objectName: "tracksValues"
-            text: qsTr("Percentages and pan values")
-            enabled: trackTools.pane !== null && trackTools.pane.timeline && !trackTools.pane.folded
-            chosen: trackTools.pane?.showValues ?? false
-            onTriggered: trackTools.pane.resizeSide(chosen ? 318 : 530)
+            objectName: "tracksVolumes"
+            text: qsTr("Volume changes over the notes")
+            shown: trackSettings.timeline
+            chosen: trackSettings.volumes
+            onTriggered: trackSettings.volumes = !trackSettings.volumes
         }
-        AppMenuSeparator {}
-        AppMenu {
-            title: qsTr("Master position")
-
-            MasterPlace { text: qsTr("Below tracks"); place: "bottom" }
-            MasterPlace { text: qsTr("Above tracks"); place: "top" }
-            MasterPlace { text: qsTr("Adaptive header"); place: "header" }
-            MasterPlace { text: qsTr("Button only"); place: "button" }
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            objectName: "lowerOnlyTrack"
-            text: qsTr("Only the chosen track in the score")
-            enabled: root.document !== null
-            chosen: root.document !== null && !root.document.multiTrack
-            onTriggered: root.document.multiTrack = false
-        }
-        AppMenuItem {
-            objectName: "lowerShowAll"
-            text: qsTr("All the tracks in the score")
-            enabled: root.document !== null && root.document.trackNames.length > 1
-            chosen: root.document !== null && root.document.multiTrack
-                    && root.document.visibleTrackCount === root.document.trackNames.length
-            onTriggered: {
-                root.document.multiTrack = true;
-                root.document.showAllTracks();
-            }
-        }
+        AppMenuHeading { title: qsTr("Master") }
+        MasterPlace { text: qsTr("In the corner"); place: "corner" }
+        MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
+        MasterPlace { text: qsTr("Above the tracks"); place: "top" }
+        MasterPlace { text: qsTr("In the header"); place: "header" }
+        MasterPlace { text: qsTr("A button only"); place: "button" }
     }
 
     RollShowMenu {
@@ -1536,29 +1491,11 @@ Rectangle {
         objectName: "masterPositionMenu"
         title: qsTr("Master position")
 
-        AppMenuItem {
-            text: qsTr("Below tracks")
-            chosen: root.masterPosition === "bottom"
-            onTriggered: root.masterPositionChosen("bottom")
-        }
-
-        AppMenuItem {
-            text: qsTr("Above tracks")
-            chosen: root.masterPosition === "top"
-            onTriggered: root.masterPositionChosen("top")
-        }
-
-        AppMenuItem {
-            text: qsTr("Adaptive header")
-            chosen: root.masterPosition === "header"
-            onTriggered: root.masterPositionChosen("header")
-        }
-
-        AppMenuItem {
-            text: qsTr("Button only")
-            chosen: root.masterPosition === "button"
-            onTriggered: root.masterPositionChosen("button")
-        }
+        MasterPlace { text: qsTr("In the corner"); place: "corner" }
+        MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
+        MasterPlace { text: qsTr("Above the tracks"); place: "top" }
+        MasterPlace { text: qsTr("In the header"); place: "header" }
+        MasterPlace { text: qsTr("A button only"); place: "button" }
     }
 
     AppMenu {
@@ -1913,7 +1850,7 @@ Rectangle {
         visible: root.activeTab === "tracks" && root.paned
         sourceComponent: TracksPane {
             objectName: "tracksPane"
-            masterAbove: root.masterPosition === "top"
+            masterPlace: root.masterPosition
             masterHost: head.withMaster ? masterHeader : masterButton.shown ? masterPopupHost : null
             onMasterMenuRequested: under => {
                 if (under)

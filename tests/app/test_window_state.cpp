@@ -34,9 +34,10 @@ TEST_CASE("Window state: master position persists and cannot be hidden", "[app][
     WindowState state;
     state.setSettingsFile(file);
     state.setRemember(true);
-    CHECK(state.property("masterPosition").toString() == QStringLiteral("bottom"));
-    for (const auto& position : {QStringLiteral("top"), QStringLiteral("header"),
-                                 QStringLiteral("button"), QStringLiteral("bottom")}) {
+    CHECK(state.property("masterPosition").toString() == QStringLiteral("corner"));
+    for (const auto& position :
+         {QStringLiteral("top"), QStringLiteral("header"), QStringLiteral("button"),
+          QStringLiteral("bottom"), QStringLiteral("corner")}) {
         REQUIRE(state.setProperty("masterPosition", position));
         state.save();
         WindowState next;
@@ -165,7 +166,7 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
         settings.setValue(QStringLiteral("window/secondDigit"), 900);
         settings.setValue(QStringLiteral("window/interfaceScale"), 999);
         settings.setValue(QStringLiteral("window/lowerPanelHeight"), 20);
-        settings.setValue(QStringLiteral("window/tracksRowHeight"), 5);
+        settings.setValue(QStringLiteral("window/tracksRowHeight"), -5);
     }
     WindowState read;
     read.setSettingsFile(file);
@@ -320,7 +321,7 @@ TEST_CASE("Window state: a value set while the window is open is announced alone
     CHECK_FALSE(next.dimInactiveVoices());
 }
 
-TEST_CASE("Window state: tracksRowHeight defaults compact, saves and clamps",
+TEST_CASE("Window state: tracksRowHeight starts shared out, saves and clamps",
           "[app][window][tracks]") {
     const QTemporaryDir dir;
     REQUIRE(dir.isValid());
@@ -352,10 +353,10 @@ TEST_CASE("Window state: tracksRowHeight defaults compact, saves and clamps",
     int others = 0;
     QObject::connect(&state, &WindowState::tracksRowHeightChanged, [&own] { ++own; });
     QObject::connect(&state, &WindowState::stateChanged, [&others] { ++others; });
-    state.setTracksRowHeight(WindowState::kMinTracksRowHeight - 10);
-    CHECK(state.tracksRowHeight() == WindowState::kMinTracksRowHeight);
     state.setTracksRowHeight(WindowState::kMaxTracksRowHeight + 50);
     CHECK(state.tracksRowHeight() == WindowState::kMaxTracksRowHeight);
+    state.setTracksRowHeight(WindowState::kMinTracksRowHeight - 10);
+    CHECK(state.tracksRowHeight() == WindowState::kMinTracksRowHeight);
     CHECK(own == 2);
     CHECK(others == 0);
 }

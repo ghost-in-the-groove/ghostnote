@@ -115,26 +115,32 @@ ApplicationWindow {
         }
         cursorShape: Qt.SizeHorCursor
         // A pointer's handle, like the lower panel's top edge, but for the note
-        // effects, which the arrows size too (ADR-0477).
-        readonly property bool keyed: dock.held === "note-effects"
+        // effects and the tracks in view, which narrow to a strip and the
+        // arrows size too (ADR-0477, ADR-0492).
+        readonly property bool sight: dock.held === "sight"
+        readonly property bool keyed: dock.held === "note-effects" || sight
 
         activeFocusOnTab: keyed
         Accessible.ignored: !keyed
         Accessible.role: Accessible.Separator
-        Accessible.name: qsTr("Width of the note effects")
+        Accessible.name: sight ? qsTr("Width of the tracks in view") : qsTr("Width of the note effects")
         Accessible.focusable: keyed
         /// The width `event`'s key takes the dock to, 0 for another key.
         function widthAfter(event: var): int {
-            const other = grows > 0 ? rightDock : leftDock;
-            return keyed && event.modifiers === Qt.NoModifier
-                    ? window.noteEffectsWidthAfter(event.key, panelLayout.sideBudget - other.width) : 0;
+            const most = panelLayout.sideBudget - (grows > 0 ? rightDock : leftDock).width;
+            if (!keyed || event.modifiers !== Qt.NoModifier)
+                return 0;
+            if (!sight)
+                return window.noteEffectsWidthAfter(event.key, most);
+            const step = event.key === Qt.Key_Right ? grows : event.key === Qt.Key_Left ? -grows : 0;
+            return step === 0 ? 0 : window.sightWidth(dock.width + step * Theme.scaled(16), most, step);
         }
         // Home, which stops the player elsewhere, is the edge's here.
         Keys.onShortcutOverride: event => event.accepted = widthAfter(event) > 0
         Keys.onPressed: event => {
             const next = widthAfter(event);
             if (next > 0) {
-                panelLayout.noteEffects.width = next;
+                panelLayout.panel(dock.held).width = next;
                 event.accepted = true;
             }
         }
@@ -152,6 +158,7 @@ ApplicationWindow {
                 const most = panelLayout.sideBudget - other.width;
                 entry.width = dock.held === "note-effects"
                         ? window.noteEffectsWidth(widthAtPress + delta, most)
+                        : sight ? window.sightWidth(widthAtPress + delta, most, 0)
                         : Math.max(entry.minimumWidth,
                                    Math.min(most, Math.round(widthAtPress + delta)));
             }
@@ -349,6 +356,16 @@ ApplicationWindow {
     function noteEffectsWidthAfter(key: int, most: real): int {
         return palette.widthAfter(key, most);
     }
+    /// How wide a hand that wants `wanted` leaves the tracks in view, or a key
+    /// that goes `step` (-1 or 1): never between their strip and the least
+    /// their rows need.
+    function sightWidth(wanted: real, most: real, step: int): int {
+        const entry = panelLayout.sight;
+        const least = entry.narrowestOpen;
+        if (most < least || (step <= 0 && wanted < (step < 0 ? least : Theme.scaled(170))))
+            return entry.minimumWidth;
+        return Math.round(Math.max(least, Math.min(most, Theme.scaled(420), wanted)));
+    }
     function findSymbol() {
         palette.find();
     }
@@ -468,7 +485,7 @@ ApplicationWindow {
     /// song panel, or the lower panel of `lower`, the loader of the edge or
     /// the window that shows it.
     function makePanel(name: string, lower: PanelLoader) {
-        const loaders = {"song": songPaneLoader, "track": trackPaneLoader};
+        const loaders = {"song": songPaneLoader, "track": trackPaneLoader, "sight": sightPaneLoader};
         const loader = PanelNames.isLower(name) ? lower : loaders[name];
         if (loader)
             made(loader);
@@ -1082,6 +1099,9 @@ ApplicationWindow {
         noteEffects.minimumWidth: palette.stripWidth
         noteEffects.ownWidth: palette.fullWidth
         noteEffects.narrowestOpen: palette.stops[0]
+        sight.minimumWidth: Theme.scaled(68)
+        sight.ownWidth: Theme.scaled(296)
+        sight.narrowestOpen: Theme.scaled(228)
     }
 
     // The song panel and the tuner follow the layout (`showSongPane`,
@@ -3126,6 +3146,17 @@ ApplicationWindow {
                         onTriggered: window.togglePanel("note-effects")
                     }
                     AppMenuItem {
+                        command: "view.sight"
+                        text: PanelNames.title("sight")
+                        readonly property string paletteWords: "tracks show hide eye visible pistas mostrar ocultar ojo"
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        chosen: window.hasScore && panelLayout.sight.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
+                        onTriggered: window.togglePanel("sight")
+                    }
+                    AppMenuItem {
                         command: "view.findSymbol"
                         text: qsTr("Find a symbol")
                         disabledReason: menuBar.songHint
@@ -4393,7 +4424,6 @@ ApplicationWindow {
             /// What is left for the track picker once the tools have their
             /// room.
             readonly property real spare: width - entryBar.implicitWidth - 44
-                                          - (allTracksToggle.visible ? allTracksToggle.implicitWidth + 8 : 0)
 
             y: commandBar.height
             width: parent.width
@@ -4428,38 +4458,6 @@ ApplicationWindow {
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-
-                IconButton {
-                    id: allTracksToggle
-
-                    objectName: "allTracksToggle"
-                    nightBar: true
-                    visible: score.trackNames.length > 1
-                    implicitWidth: Theme.toolSmall
-                    implicitHeight: Theme.toolSmall
-                    padding: 4
-                    iconPath: Icons.allTracks
-                    checked: score.multiTrack
-                    onClicked: score.multiTrack = !score.multiTrack
-                    tip: score.multiTrack
-                         ? (score.visibleTrackCount < score.trackNames.length
-                            ? qsTr("All tracks (%1 of %2 shown)").arg(score.visibleTrackCount).arg(score.trackNames.length)
-                            : qsTr("All tracks"))
-                         : qsTr("Show all tracks")
-
-                    // Restrained indicator when multitrack is showing a filtered subset.
-                    Rectangle {
-                        width: 5
-                        height: 5
-                        radius: 2.5
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.topMargin: 3
-                        anchors.rightMargin: 3
-                        color: Theme.accent
-                        visible: score.multiTrack && score.visibleTrackCount < score.trackNames.length
-                    }
-                }
 
                 Picker {
                     id: trackPicker
@@ -4560,6 +4558,8 @@ ApplicationWindow {
             layout: panelLayout
             place: panelLayout.left
             hasScore: window.hasScore
+            tracksSeen: score.multiTrack ? score.visibleTrackCount : 1
+            tracks: score.trackNames.length
             onToggleRequested: panel => window.railClicked(panel)
             onMenuRequested: (panel, button) => window.openPanelMenu(panel, button, PanelNames.title(panel))
             onDragMoved: (panel, point) => window.panelDragged(panel, point)
@@ -4627,6 +4627,25 @@ ApplicationWindow {
                     onChordRequested: scoreView.openChordPopupAtCaret()
                     onWideRequested: panelLayout.noteEffects.width = openWidth
                     onOpenedChanged: panelLayout.noteEffects.open = opened
+                }
+
+                // The tracks in view (ADR-0492), wherever they dock.
+                Loader {
+                    id: sightPaneLoader
+
+                    objectName: "sightPaneLoader"
+                    parent: window.slotFor("sight")
+                    anchors.fill: parent
+                    active: false
+                    visible: window.panelVisible("sight")
+                    sourceComponent: SightPane {
+                        objectName: "sightPane"
+                        document: score
+                        meters: meterHub
+                        onCloseRequested: panelLayout.hide("sight")
+                        onLaneRequested: (track, parameter) => window.showMixLane(track, parameter, -1)
+                        onTold: message => toast.show(message)
+                    }
                 }
 
                 PanelLoader {
@@ -5000,6 +5019,8 @@ ApplicationWindow {
                      || panelLayout.bottom.panels.includes("tuner")
             layout: panelLayout
             place: panelLayout.right
+            tracksSeen: leftPanelRail.tracksSeen
+            tracks: leftPanelRail.tracks
             lowerPlace: panelLayout.bottom
             lowerTabs: lowerPanelState.shown && PanelNames.isLower(lowerPanelState.tab)
             hasScore: window.hasScore
@@ -5495,6 +5516,7 @@ ApplicationWindow {
             () => audio.prepareOutput(),
             () => songPaneLoader,
             () => trackPaneLoader,
+            () => sightPaneLoader,
             () => addTrackDialogLoader,
             () => preferencesDialogLoader,
             () => scoreView.chordExplorerLoader

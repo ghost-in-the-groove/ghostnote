@@ -26,6 +26,9 @@ Rectangle {
     property bool lowerTabs: false
     /// Whether there is a song: without one only the tuner's button shows.
     property bool hasScore: false
+    /// How many of the song's tracks the score shows, for the tip of theirs.
+    property int tracksSeen: 0
+    property int tracks: 0
     /// The panel being dragged over the rail, and where it would go: the
     /// part (0 the top, 1 the bottom) and the place in it; -1 for none.
     property string dragged
@@ -128,6 +131,7 @@ Rectangle {
 
         objectName: ({
                 "note-effects": "effectsRailButton",
+                "sight": "sightRailButton",
                 "song": "songPaneRailButton",
                 "track": "trackPaneRailButton",
                 "tuner": "tunerRailButton",
@@ -144,7 +148,9 @@ Rectangle {
         padding: 4
         iconPath: PanelNames.icon(modelData)
         tip: entry && entry.detached ? qsTr("%1 (in a window of its own)").arg(PanelNames.title(modelData))
-                                     : PanelNames.title(modelData)
+             : modelData === "sight" && root.tracks > 0
+               ? qsTr("Tracks in view: %1 of %2").arg(root.tracksSeen).arg(root.tracks)
+               : PanelNames.title(modelData)
         keys: KeyMap.labels[PanelNames.command(modelData)] ?? ""
         checked: entry !== null && entry.open
         opacity: root.dragged === modelData ? 0.4 : 1.0

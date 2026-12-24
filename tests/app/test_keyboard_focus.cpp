@@ -899,6 +899,35 @@ TEST_CASE("Keyboard: a symbol taken off by its chip leaves it in the field that 
     CHECK(shownIn(app.window->contentItem(), QStringLiteral("chipOff-palm-mute")) == nullptr);
 }
 
+TEST_CASE("Keyboard: F2 on a track in view is its name's, not the note effects'",
+          "[app][keyboard]") {
+    const App app;
+    app.window->resize(1300, 860);
+    const auto* layout = app.window->findChild<PanelLayout*>(QStringLiteral("panelLayout"));
+    REQUIRE(layout != nullptr);
+    const auto effectsOpen = [&] {
+        return layout->noteEffects()->property("open").toBool();
+    };
+    REQUIRE(QMetaObject::invokeMethod(app.window, "togglePanel",
+                                      Q_ARG(QString, QStringLiteral("sight"))));
+    QQuickItem* row = nullptr;
+    REQUIRE(settle([&] {
+        row = shownIn(app.window->contentItem(), QStringLiteral("sightRow"));
+        return row != nullptr;
+    }));
+    letPopupsFinish();
+    const bool before = effectsOpen();
+    row->forceActiveFocus(Qt::TabFocusReason);
+    REQUIRE(row->hasActiveFocus());
+    type(app.window, Qt::Key_F2);
+    CHECK(settle([&] {
+        const QQuickItem* now = app.window->activeFocusItem();
+        return now != nullptr && now->objectName() == QStringLiteral("sightRowNameField");
+    }));
+    INFO("the keyboard is with " << holderIn(app.window));
+    CHECK(effectsOpen() == before);
+}
+
 TEST_CASE("Keyboard: Undo in a field is the song's until something is typed in it",
           "[app][keyboard]") {
     const App app;

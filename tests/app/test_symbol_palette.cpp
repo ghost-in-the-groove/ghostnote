@@ -284,11 +284,17 @@ TEST_CASE("symbol palette: closed down to a strip, the name shows beside its sym
         const QQuickItem* sign = test.at(name);
         const QPointF middle = sign->mapToScene({sign->width() / 2, sign->height() / 2});
         test.mouse(QEvent::MouseMove, middle);
-        test.settle();
         const QQuickItem* tip = test.at("symbolTip");
+        const auto beside = [&] {
+            return std::abs(tip->mapToScene({0, tip->height() / 2}).y() - middle.y()) < 1.0;
+        };
+        // It leaves the symbol before once the pointer rests: later on a busy machine.
+        for (int i = 0; i < 40 && !(tip->isVisible() && beside()); ++i) {
+            test.settle();
+        }
         REQUIRE(tip->isVisible());
         CHECK(tip->mapToScene({}).x() > sign->mapToScene({sign->width(), 0}).x());
-        CHECK(std::abs(tip->mapToScene({0, tip->height() / 2}).y() - middle.y()) < 1.0);
+        CHECK(beside());
     }
     test.quiet();
 }

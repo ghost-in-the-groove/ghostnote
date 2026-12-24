@@ -31,7 +31,7 @@ struct Staff : SongToEdit {
         REQUIRE(laidOut());
     }
     bool press(int key, const QString& text = {}, Qt::KeyboardModifiers held = Qt::NoModifier) {
-        const bool taken = caret.press(key, held, text);
+        const bool taken = caret.press(key, static_cast<int>(held.toInt()), text);
         REQUIRE(laidOut());
         return taken;
     }

@@ -247,7 +247,6 @@ struct RecordingCliOptions {
     bool mute = false;
     std::optional<double> a4Hz;
     std::vector<std::string> syncPoints;
-    bool optionsAttached = false;
 };
 
 void addRecordingOptions(CLI::App& command, RecordingCliOptions& options) {
@@ -267,16 +266,6 @@ void addRecordingOptions(CLI::App& command, RecordingCliOptions& options) {
         .add_option("--sync-point", options.syncPoints,
                     "Sync point MEASURE=SECONDS (1-based measure, repeatable)")
         ->type_name("MEASURE=SECONDS");
-}
-
-template <typename Options>
-void attachRecordingOptionsLazily(CLI::App* command, const std::shared_ptr<Options>& options) {
-    command->preparse_callback([command, options](std::size_t) {
-        if (!options->recording.optionsAttached) {
-            options->recording.optionsAttached = true;
-            addRecordingOptions(*command, options->recording);
-        }
-    });
 }
 
 class TempRecordingDir {
@@ -768,11 +757,12 @@ std::string writtenText(const audio::PlayedNote& note) {
 std::vector<bool> unisonTracks(const audio::Sequence& sequence) {
     std::vector<bool> unisons(sequence.metronomeTrack() + 1);
     for (std::size_t t = 0; t < unisons.size(); ++t) {
-        std::map<int, int> held;
+        std::array<int, 256> held{}; // by key
         for (const audio::NoteEvent& event : sequence.trackEvents(t)) {
             if (event.kind == audio::EventKind::NoteOff) {
-                --held[event.note.key];
-            } else if (event.kind == audio::EventKind::NoteOn && ++held[event.note.key] > 1) {
+                --held[static_cast<std::uint8_t>(event.note.key)];
+            } else if (event.kind == audio::EventKind::NoteOn &&
+                       ++held[static_cast<std::uint8_t>(event.note.key)] > 1) {
                 unisons[t] = true;
                 break;
             }
@@ -811,13 +801,6 @@ void writeEvent(JsonWriter& json, const Event& event) {
 }
 
 template <typename Event>
-std::string eventKeyText(const std::vector<bool>& unisons, const Event& event) {
-    return std::format("key {:3}{}", event.note.key,
-                       tellsString(unisons, event) ? std::format(" string {}", event.note.string)
-                                                   : std::string());
-}
-
-template <typename Event>
 std::string eventText(const Event& event) {
     if (event.kind == audio::EventKind::Pitch) {
         return std::format("cents {:5} glide {:.3f}", event.cents, event.glide);
@@ -826,6 +809,16 @@ std::string eventText(const Event& event) {
         return std::format("cents {:5} velocity {:3}", event.cents, event.note.velocity);
     }
     return std::format("velocity {:3}{}", event.note.velocity, touchText(event.note.touch));
+}
+
+// The rest of an event's line, after its key: its string where the key says
+// too little, written only then, and what it does.
+template <typename Event>
+void printAfterKey(const std::vector<bool>& unisons, const Event& event) {
+    if (tellsString(unisons, event)) {
+        std::cout << " string " << int{event.note.string};
+    }
+    std::cout << ' ' << eventText(event) << '\n';
 }
 
 std::string sequenceJson(const audio::Sequence& sequence, const SequenceOptions& options) {
@@ -985,9 +978,9 @@ int runSequence(bool json, const SequenceOptions& options) {
     if (options.events) {
         const std::vector<bool> unisons = unisonTracks(sequence);
         for (const audio::NoteEvent& event : sequence.events()) {
-            std::cout << std::format("{:9.3f} {:3}  track {}  {} {}\n", event.time,
-                                     kindName(event.kind), event.track,
-                                     eventKeyText(unisons, event), eventText(event));
+            std::cout << std::format("{:9.3f} {:3}  track {}  key {:3}", event.time,
+                                     kindName(event.kind), event.track, event.note.key);
+            printAfterKey(unisons, event);
         }
     }
     return kExitOk;
@@ -1588,9 +1581,9 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (options.events) {
         const std::vector<bool> unisons = unisonTracks(sequence);
         for (const audio::LoggedEvent& event : log) {
-            std::cout << std::format("{:10} {:3}  track {}  {} {}\n", event.frame,
-                                     kindName(event.kind), event.track,
-                                     eventKeyText(unisons, event), eventText(event));
+            std::cout << std::format("{:10} {:3}  track {}  key {:3}", event.frame,
+                                     kindName(event.kind), event.track, event.note.key);
+            printAfterKey(unisons, event);
         }
     }
     return kExitOk;
@@ -2482,124 +2475,134 @@ void addAudioCommands(CLI::App& app, Context& context) {
     auto* sequence = app.add_subcommand(
         "sequence", "Play a song through the sequencer without sound: the measures in play order "
                     "(repeats unrolled), its notes and note events, in seconds");
-    addSongFile(*sequence, sequenced->file);
-    sequence->add_flag("--notes", sequenced->notes,
-                       "List the notes as played, with where each is written");
-    sequence->add_flag("--events", sequenced->events, "List the note events for a synthesizer");
-    addPracticeOptions(*sequence, sequenced->practice);
-    sequence->add_option("--count-in-at", sequenced->countInAt,
-                         "Show the count-in for playback from this many seconds");
+    declareWhenCalled(*sequence, [sequence, sequenced] {
+        addSongFile(*sequence, sequenced->file);
+        sequence->add_flag("--notes", sequenced->notes,
+                           "List the notes as played, with where each is written");
+        sequence->add_flag("--events", sequenced->events, "List the note events for a synthesizer");
+        addPracticeOptions(*sequence, sequenced->practice);
+        sequence->add_option("--count-in-at", sequenced->countInAt,
+                             "Show the count-in for playback from this many seconds");
+    });
     sequence->callback(
         [&context, sequenced] { context.exitCode = runSequence(context.json, *sequenced); });
 
     auto rendering = std::make_shared<RenderAudioOptions>();
     auto* renderAudio = app.add_subcommand(
         "render-audio", "Measure a song offline or render a mix or stems to audio files");
-    renderAudio->add_option("file", rendering->file, "A .ghost file or any file import reads")
-        ->required();
-    renderAudio->add_option("--out", rendering->out,
-                            "Output file: WAV, FLAC, MP3 or Ogg Vorbis, as --format says or its "
-                            "extension (.wav, .flac, .mp3, .ogg) names");
-    renderAudio->add_flag("--force", rendering->force, "Replace the files if they exist");
-    renderAudio->add_option("--sample-rate", rendering->sampleRate, "Sample rate in Hz")
-        ->check(CLI::IsMember({44100, 48000, 88200, 96000}))
-        ->capture_default_str();
-    renderAudio->add_option("--tail", rendering->tail, "Seconds rendered after the last measure")
-        ->check(CLI::Range(0.0, 30.0))
-        ->capture_default_str();
-    renderAudio->add_option("--soundfont", rendering->soundFont,
-                            "Play the tracks with this SoundFont (SF2 or SF3)");
-    renderAudio->add_flag("--gp-auto", rendering->autoGp,
-                          "Match tracks to permitted local GP banks");
-    renderAudio->add_option("--sfz,--gp-bank", rendering->sfz, kSfzHelp)
-        ->type_name("[TRACKS=]FILE");
-    renderAudio->add_flag("--events", rendering->events,
-                          "List the note events dispatched, with their sample frames");
-    renderAudio
-        ->add_option("--format", rendering->format,
-                     "wav16, wav24 (integers, dithered), wav32f (floats), flac16, flac24 "
-                     "(lossless, dithered), mp3 or ogg (Vorbis); default: --out's "
-                     "extension, else wav16")
-        ->check(CLI::IsMember({"wav16", "wav24", "wav32f", "flac16", "flac24", "mp3", "ogg"}));
-    renderAudio
-        ->add_option("--quality", rendering->quality,
-                     "mp3 and ogg: 0 (smallest) to 1 (best); 0.8 for MP3, 0.6 for Vorbis "
-                     "by default")
-        ->check(CLI::Range(0.0, 1.0));
-    renderAudio->add_flag("--no-dither", rendering->noDither,
-                          "Round without dither: the same samples always make the same "
-                          "file");
-    auto* renderMeasures =
+    declareWhenCalled(*renderAudio, [renderAudio, rendering] {
+        renderAudio->add_option("file", rendering->file, "A .ghost file or any file import reads")
+            ->required();
+        renderAudio->add_option(
+            "--out", rendering->out,
+            "Output file: WAV, FLAC, MP3 or Ogg Vorbis, as --format says or its "
+            "extension (.wav, .flac, .mp3, .ogg) names");
+        renderAudio->add_flag("--force", rendering->force, "Replace the files if they exist");
+        renderAudio->add_option("--sample-rate", rendering->sampleRate, "Sample rate in Hz")
+            ->check(CLI::IsMember({44100, 48000, 88200, 96000}))
+            ->capture_default_str();
         renderAudio
-            ->add_option("--measures", rendering->measures,
-                         "Only written measures FIRST to LAST (from 1), as they play the "
-                         "first time")
+            ->add_option("--tail", rendering->tail, "Seconds rendered after the last measure")
+            ->check(CLI::Range(0.0, 30.0))
+            ->capture_default_str();
+        renderAudio->add_option("--soundfont", rendering->soundFont,
+                                "Play the tracks with this SoundFont (SF2 or SF3)");
+        renderAudio->add_flag("--gp-auto", rendering->autoGp,
+                              "Match tracks to permitted local GP banks");
+        renderAudio->add_option("--sfz,--gp-bank", rendering->sfz, kSfzHelp)
+            ->type_name("[TRACKS=]FILE");
+        renderAudio->add_flag("--events", rendering->events,
+                              "List the note events dispatched, with their sample frames");
+        renderAudio
+            ->add_option("--format", rendering->format,
+                         "wav16, wav24 (integers, dithered), wav32f (floats), flac16, flac24 "
+                         "(lossless, dithered), mp3 or ogg (Vorbis); default: --out's "
+                         "extension, else wav16")
+            ->check(CLI::IsMember({"wav16", "wav24", "wav32f", "flac16", "flac24", "mp3", "ogg"}));
+        renderAudio
+            ->add_option("--quality", rendering->quality,
+                         "mp3 and ogg: 0 (smallest) to 1 (best); 0.8 for MP3, 0.6 for Vorbis "
+                         "by default")
+            ->check(CLI::Range(0.0, 1.0));
+        renderAudio->add_flag("--no-dither", rendering->noDither,
+                              "Round without dither: the same samples always make the same "
+                              "file");
+        auto* renderMeasures =
+            renderAudio
+                ->add_option("--measures", rendering->measures,
+                             "Only written measures FIRST to LAST (from 1), as they play the "
+                             "first time")
+                ->expected(2)
+                ->type_name("FIRST LAST");
+        renderAudio
+            ->add_option("--loop-named", rendering->loopNamed,
+                         "Only the song's loop of this name, as it plays once")
+            ->excludes(renderMeasures);
+        renderAudio->add_flag("--stems", rendering->stems,
+                              "One file per track heard (mute and solo), named after --out and "
+                              "the track");
+        renderAudio->add_flag("--no-master", rendering->noMaster,
+                              "Leave out the master's chain, the soft limiter: the tracks "
+                              "summed and nothing else");
+        renderAudio
+            ->add_option("--normalize", rendering->normalize,
+                         "peak: the largest sample at --target dBFS (-1 by default); loudness: "
+                         "--target LUFS (-14 by default), the true peak kept at --ceiling dBTP at "
+                         "most. Stems take the mix's gain")
+            ->check(CLI::IsMember({"peak", "loudness"}));
+        renderAudio
+            ->add_option("--target", rendering->target,
+                         "The peak in dBFS or loudness in LUFS --normalize aims at")
+            ->check(CLI::Range(-70.0, 0.0));
+        renderAudio
+            ->add_option("--ceiling", rendering->ceiling,
+                         "With --normalize loudness: the true peak ceiling in dBTP (-1 by "
+                         "default)")
+            ->check(CLI::Range(-24.0, 0.0));
+        renderAudio
+            ->add_option("--audition", rendering->audition,
+                         "A rig on a track throughout, as the window hears it: the track "
+                         "from 0, and builtin:NAME or a rig file")
             ->expected(2)
-            ->type_name("FIRST LAST");
-    renderAudio
-        ->add_option("--loop-named", rendering->loopNamed,
-                     "Only the song's loop of this name, as it plays once")
-        ->excludes(renderMeasures);
-    renderAudio->add_flag("--stems", rendering->stems,
-                          "One file per track heard (mute and solo), named after --out and "
-                          "the track");
-    renderAudio->add_flag("--no-master", rendering->noMaster,
-                          "Leave out the master's chain, the soft limiter: the tracks "
-                          "summed and nothing else");
-    renderAudio
-        ->add_option("--normalize", rendering->normalize,
-                     "peak: the largest sample at --target dBFS (-1 by default); loudness: "
-                     "--target LUFS (-14 by default), the true peak kept at --ceiling dBTP at "
-                     "most. Stems take the mix's gain")
-        ->check(CLI::IsMember({"peak", "loudness"}));
-    renderAudio
-        ->add_option("--target", rendering->target,
-                     "The peak in dBFS or loudness in LUFS --normalize aims at")
-        ->check(CLI::Range(-70.0, 0.0));
-    renderAudio
-        ->add_option("--ceiling", rendering->ceiling,
-                     "With --normalize loudness: the true peak ceiling in dBTP (-1 by "
-                     "default)")
-        ->check(CLI::Range(-24.0, 0.0));
-    renderAudio
-        ->add_option("--audition", rendering->audition,
-                     "A rig on a track throughout, as the window hears it: the track "
-                     "from 0, and builtin:NAME or a rig file")
-        ->expected(2)
-        ->type_name("TRACK RIG");
-    renderAudio->add_option("--audition-snapshot", rendering->auditionSnapshot,
-                            "With --audition: the rig's snapshot slot");
-    addPracticeOptions(*renderAudio, rendering->practice);
-    attachRecordingOptionsLazily(renderAudio, rendering);
+            ->type_name("TRACK RIG");
+        renderAudio->add_option("--audition-snapshot", rendering->auditionSnapshot,
+                                "With --audition: the rig's snapshot slot");
+        addPracticeOptions(*renderAudio, rendering->practice);
+        addRecordingOptions(*renderAudio, rendering->recording);
+    });
     renderAudio->callback(
         [&context, rendering] { context.exitCode = runRenderAudio(context.json, *rendering); });
 
     auto playing = std::make_shared<PlayOptions>();
     auto* playCommand = app.add_subcommand(
         "play", "Play a song through the built-in synthesizer or a SoundFont on an output device");
-    addSongFile(*playCommand, playing->file);
-    playCommand->add_option("--from", playing->from, "Start this many seconds into the song")
-        ->check(CLI::NonNegativeNumber)
-        ->capture_default_str();
-    playCommand->add_option("--seconds", playing->seconds, "Stop after this many seconds")
-        ->check(CLI::NonNegativeNumber);
-    addPracticeOptions(*playCommand, playing->practice);
-    playCommand->add_flag("--count-in", playing->countIn,
-                          "Click one measure of beats before playback starts");
-    playCommand->add_option("--soundfont", playing->soundFont,
-                            "Play the tracks with this SoundFont (SF2 or SF3)");
-    playCommand->add_flag("--gp-auto", playing->autoGp, "Match tracks to permitted local GP banks");
-    playCommand->add_option("--sfz,--gp-bank", playing->sfz, kSfzHelp)->type_name("[TRACKS=]FILE");
-    auto* playLoop =
-        playCommand->add_option("--loop", playing->loop, "Loop from FROM to TO seconds")
-            ->expected(2)
-            ->type_name("FROM TO");
-    playCommand
-        ->add_option("--loop-named", playing->loopNamed,
-                     "Loop the song's loop of this name, from the first time it plays")
-        ->excludes(playLoop);
-    playCommand->add_option("--device", playing->device, kDeviceHelp);
-    attachRecordingOptionsLazily(playCommand, playing);
+    declareWhenCalled(*playCommand, [playCommand, playing] {
+        addSongFile(*playCommand, playing->file);
+        playCommand->add_option("--from", playing->from, "Start this many seconds into the song")
+            ->check(CLI::NonNegativeNumber)
+            ->capture_default_str();
+        playCommand->add_option("--seconds", playing->seconds, "Stop after this many seconds")
+            ->check(CLI::NonNegativeNumber);
+        addPracticeOptions(*playCommand, playing->practice);
+        playCommand->add_flag("--count-in", playing->countIn,
+                              "Click one measure of beats before playback starts");
+        playCommand->add_option("--soundfont", playing->soundFont,
+                                "Play the tracks with this SoundFont (SF2 or SF3)");
+        playCommand->add_flag("--gp-auto", playing->autoGp,
+                              "Match tracks to permitted local GP banks");
+        playCommand->add_option("--sfz,--gp-bank", playing->sfz, kSfzHelp)
+            ->type_name("[TRACKS=]FILE");
+        auto* playLoop =
+            playCommand->add_option("--loop", playing->loop, "Loop from FROM to TO seconds")
+                ->expected(2)
+                ->type_name("FROM TO");
+        playCommand
+            ->add_option("--loop-named", playing->loopNamed,
+                         "Loop the song's loop of this name, from the first time it plays")
+            ->excludes(playLoop);
+        playCommand->add_option("--device", playing->device, kDeviceHelp);
+        addRecordingOptions(*playCommand, playing->recording);
+    });
     playCommand->callback(
         [&context, playing] { context.exitCode = runPlay(context.json, *playing); });
 
@@ -2607,70 +2610,81 @@ void addAudioCommands(CLI::App& app, Context& context) {
     auto* trainerCommand = app.add_subcommand(
         "trainer", "Play a loop pass after pass with the speed trainer, with no device: each "
                    "pass at the speed the trainer gives it, and what each pass played");
-    addSongFile(*trainerCommand, training->file);
-    auto* trainerLoop =
+    declareWhenCalled(*trainerCommand, [trainerCommand, training] {
+        addSongFile(*trainerCommand, training->file);
+        auto* trainerLoop =
+            trainerCommand
+                ->add_option("--loop", training->loop,
+                             "Loop from FROM to TO seconds of the song at the first pass's speed")
+                ->expected(2)
+                ->type_name("FROM TO");
         trainerCommand
-            ->add_option("--loop", training->loop,
-                         "Loop from FROM to TO seconds of the song at the first pass's speed")
+            ->add_option("--loop-named", training->loopNamed,
+                         "Or loop the song's loop of this name, from the first time it plays")
+            ->excludes(trainerLoop);
+        trainerCommand
+            ->add_option(
+                "--speeds", training->speeds,
+                "The speed of the first pass and the one the trainer steps towards, in percent")
             ->expected(2)
-            ->type_name("FROM TO");
-    trainerCommand
-        ->add_option("--loop-named", training->loopNamed,
-                     "Or loop the song's loop of this name, from the first time it plays")
-        ->excludes(trainerLoop);
-    trainerCommand
-        ->add_option(
-            "--speeds", training->speeds,
-            "The speed of the first pass and the one the trainer steps towards, in percent")
-        ->expected(2)
-        ->type_name("FROM TO")
-        ->check(CLI::Range(25, 200))
-        ->capture_default_str();
-    trainerCommand->add_option("--step", training->step, "How far each change goes, in percent")
-        ->check(CLI::Range(1, 175))
-        ->capture_default_str();
-    trainerCommand->add_option("--every", training->every, "Passes played at each speed")
-        ->check(CLI::Range(1, 100))
-        ->capture_default_str();
-    trainerCommand
-        ->add_option("--passes", training->passes,
-                     "Passes to play (default: up to the first at the last speed, that one too)")
-        ->check(CLI::Range(1, 1000));
-    trainerCommand->add_flag("--metronome", training->metronome,
-                             "Click every beat, on a track after the song's last");
-    attachRecordingOptionsLazily(trainerCommand, training);
+            ->type_name("FROM TO")
+            ->check(CLI::Range(25, 200))
+            ->capture_default_str();
+        trainerCommand->add_option("--step", training->step, "How far each change goes, in percent")
+            ->check(CLI::Range(1, 175))
+            ->capture_default_str();
+        trainerCommand->add_option("--every", training->every, "Passes played at each speed")
+            ->check(CLI::Range(1, 100))
+            ->capture_default_str();
+        trainerCommand
+            ->add_option(
+                "--passes", training->passes,
+                "Passes to play (default: up to the first at the last speed, that one too)")
+            ->check(CLI::Range(1, 1000));
+        trainerCommand->add_flag("--metronome", training->metronome,
+                                 "Click every beat, on a track after the song's last");
+        addRecordingOptions(*trainerCommand, training->recording);
+    });
     trainerCommand->callback(
         [&context, training] { context.exitCode = runTrainer(context.json, *training); });
 
     auto libraries = std::make_shared<LibraryOptions>();
     auto* scan = app.add_subcommand("sound-libraries", "Find local sound banks");
-    scan->add_flag("--only", libraries->only, "Skip default installation folders");
-    scan->add_option("folders", libraries->folders, "Additional library folders");
+    declareWhenCalled(*scan, [scan, libraries] {
+        scan->add_flag("--only", libraries->only, "Skip default installation folders");
+        scan->add_option("folders", libraries->folders, "Additional library folders");
+    });
     scan->callback(
         [&context, libraries] { context.exitCode = runLibraries(context.json, *libraries); });
 
     auto font = std::make_shared<SoundFontOptions>();
     auto* soundFont =
         app.add_subcommand("soundfont", "List the presets of a SoundFont (SF2 or SF3)");
-    soundFont->add_option("file", font->file, "An .sf2 or .sf3 file")->required();
+    declareWhenCalled(*soundFont, [soundFont, font] {
+        soundFont->add_option("file", font->file, "An .sf2 or .sf3 file")->required();
+    });
     soundFont->callback([&context, font] { context.exitCode = runSoundFont(context.json, *font); });
 
     auto sfz = std::make_shared<SfzOptions>();
     auto* sfzCommand = app.add_subcommand("sfz", "Read a local SFZ or GP bank");
-    sfzCommand->add_option("file", sfz->file, "An .sfz or licensed .gp7bank file")->required();
-    sfzCommand->add_flag("--no-samples", sfz->noSamples,
-                         "Read the text only: its regions and what of it plays, no sample");
+    declareWhenCalled(*sfzCommand, [sfzCommand, sfz] {
+        sfzCommand->add_option("file", sfz->file, "An .sfz or licensed .gp7bank file")->required();
+        sfzCommand->add_flag("--no-samples", sfz->noSamples,
+                             "Read the text only: its regions and what of it plays, no sample");
+    });
     sfzCommand->callback([&context, sfz] { context.exitCode = runSfz(context.json, *sfz); });
 
     auto render = std::make_shared<RenderOptions>();
     auto* renderTone =
         app.add_subcommand("render-tone", "Render a sine test tone to a 16-bit PCM WAV file");
-    addToneOptions(*renderTone, render->tone);
-    renderTone->add_option("--out", render->out, "Output WAV path")->required();
-    renderTone->add_flag("--force", render->force, "Replace the file if it exists");
-    renderTone->add_option("--sample-rate", render->sampleRate, "Sample rate in Hz")
-        ->check(CLI::IsMember({44100, 48000, 96000}))
-        ->capture_default_str();
+    declareWhenCalled(*renderTone, [renderTone, render] {
+        addToneOptions(*renderTone, render->tone);
+        renderTone->add_option("--out", render->out, "Output WAV path")->required();
+        renderTone->add_flag("--force", render->force, "Replace the file if it exists");
+        renderTone->add_option("--sample-rate", render->sampleRate, "Sample rate in Hz")
+            ->check(CLI::IsMember({44100, 48000, 96000}))
+            ->capture_default_str();
+    });
     renderTone->callback(
         [&context, render] { context.exitCode = runRenderTone(context.json, *render); });
 
@@ -2680,9 +2694,11 @@ void addAudioCommands(CLI::App& app, Context& context) {
 
     auto play = std::make_shared<DeviceToneOptions>();
     auto* tone = app.add_subcommand("tone", "Play a sine test tone on an output device");
-    addToneOptions(*tone, play->tone);
-    tone->add_option("--device", play->device, kDeviceHelp);
-    tone->add_option("--buffer", play->buffer, kBufferHelp)->check(CLI::Range(0, 8192));
+    declareWhenCalled(*tone, [tone, play] {
+        addToneOptions(*tone, play->tone);
+        tone->add_option("--device", play->device, kDeviceHelp);
+        tone->add_option("--buffer", play->buffer, kBufferHelp)->check(CLI::Range(0, 8192));
+    });
     tone->callback([&context, play] { context.exitCode = runTone(context.json, *play); });
 
     auto tuned = std::make_shared<TuneOptions>();
@@ -2690,28 +2706,32 @@ void addAudioCommands(CLI::App& app, Context& context) {
         "tune",
         "Detect the pitch of a WAV or FLAC recording, as a tuner would: the nearest note, how many "
         "cents off, and with --tuning the nearest open string");
-    tune->add_option("file", tuned->file, "A WAV (PCM or float) or FLAC file, any channels")
-        ->required();
-    tune->add_option("--a4", tuned->a4Hz, "Reference frequency of A4 in Hz")
-        ->check(CLI::Range(400.0, 480.0))
-        ->capture_default_str();
-    tune->add_option("--tuning", tuned->tuning,
-                     "Name the nearest open string of a preset (\"guitar\", \"bass-5\") or of "
-                     "open strings (\"D2 A2 D3 G3 B3 E4\")");
+    declareWhenCalled(*tune, [tune, tuned] {
+        tune->add_option("file", tuned->file, "A WAV (PCM or float) or FLAC file, any channels")
+            ->required();
+        tune->add_option("--a4", tuned->a4Hz, "Reference frequency of A4 in Hz")
+            ->check(CLI::Range(400.0, 480.0))
+            ->capture_default_str();
+        tune->add_option("--tuning", tuned->tuning,
+                         "Name the nearest open string of a preset (\"guitar\", \"bass-5\") or of "
+                         "open strings (\"D2 A2 D3 G3 B3 E4\")");
+    });
     tune->callback([&context, tuned] { context.exitCode = runTune(context.json, *tuned); });
 
     auto listening = std::make_shared<ListenOptions>();
     auto* listen = app.add_subcommand(
         "listen", "Tune from the default audio input: print each change of the tuner's reading "
                   "(note, cents, and with --tuning the nearest open string) while listening");
-    listen->add_option("--seconds", listening->seconds, "How long to listen")
-        ->check(CLI::Range(0.1, 3600.0))
-        ->capture_default_str();
-    listen->add_option("--a4", listening->a4Hz, "Reference frequency of A4 in Hz")
-        ->check(CLI::Range(400.0, 480.0))
-        ->capture_default_str();
-    listen->add_option("--tuning", listening->tuning,
-                       "Name the nearest open string of a preset or of open strings");
+    declareWhenCalled(*listen, [listen, listening] {
+        listen->add_option("--seconds", listening->seconds, "How long to listen")
+            ->check(CLI::Range(0.1, 3600.0))
+            ->capture_default_str();
+        listen->add_option("--a4", listening->a4Hz, "Reference frequency of A4 in Hz")
+            ->check(CLI::Range(400.0, 480.0))
+            ->capture_default_str();
+        listen->add_option("--tuning", listening->tuning,
+                           "Name the nearest open string of a preset or of open strings");
+    });
     listen->callback(
         [&context, listening] { context.exitCode = runListen(context.json, *listening); });
 }

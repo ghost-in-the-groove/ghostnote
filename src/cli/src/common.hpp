@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -76,6 +77,17 @@ int printFailure(const Failure& failure, int exitCode);
 /// edits its file in place does not ask.
 [[nodiscard]] std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool force,
                                                    const std::filesystem::path& input = {});
+
+/// CLI11 takes "nan" and "inf" for numbers, and its ranges compare with < and >,
+/// which NaN passes: every option of `command` and its subcommands that takes a
+/// number with a decimal point refuses what is not finite. Text that is not a
+/// number at all is left to the option's own type.
+void requireFiniteNumbers(CLI::App& command);
+
+/// Runs `declare`, which adds options to `command`, only when a call names the
+/// command, so that no other call pays for them at start-up, and gives them the
+/// check of requireFiniteNumbers().
+void declareWhenCalled(CLI::App& command, std::function<void()> declare);
 
 /// Declares the song file a subcommand reads, `file`, with the same help in
 /// every subcommand.

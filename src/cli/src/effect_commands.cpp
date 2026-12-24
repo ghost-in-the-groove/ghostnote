@@ -2019,14 +2019,9 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto* command = app.add_subcommand(
         "effects", "List the kinds of mixing effects and their parameters, or a song's effects "
                    "and sends");
-    command->preparse_callback(
-        [command, file, attached = std::make_shared<bool>(false)](std::size_t) {
-            if (*attached) {
-                return;
-            }
-            *attached = true;
-            command->add_option("file", *file, "A .ghost file or any file import reads");
-        });
+    declareWhenCalled(*command, [command, file] {
+        command->add_option("file", *file, "A .ghost file or any file import reads");
+    });
     command->callback([&context, file] {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
     });
@@ -2057,12 +2052,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto libraryOptions = std::make_shared<RigLibraryOptions>();
     auto* rigs = app.add_subcommand(
         "rigs", "List a song's rigs: their blocks and cables, or with --library the player's own");
-    rigs->preparse_callback([rigs, rigsOptions, libraryOptions, addRigCosts,
-                             attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*rigs, [rigs, rigsOptions, libraryOptions, addRigCosts] {
         addRigCosts(*rigs, *rigsOptions, true);
         addRigLibraryOptions(*rigs, *libraryOptions);
     });
@@ -2081,12 +2071,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto probeOptions = std::make_shared<RigsOptions>();
     auto* rigProbe =
         app.add_subcommand("rig-probe", "Time the heavy blocks of a song's rigs on this machine");
-    rigProbe->preparse_callback([rigProbe, probeOptions, addRigCosts,
-                                 attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*rigProbe, [rigProbe, probeOptions, addRigCosts] {
         addRigCosts(*rigProbe, *probeOptions, false);
         rigProbe->add_flag("--again", probeOptions->again,
                            "Time again what the file already holds");
@@ -2096,12 +2081,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
 
     auto curve = std::make_shared<EqCurveOptions>();
     auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response");
-    eqCurve->preparse_callback([eqCurve, curve,
-                                attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*eqCurve, [eqCurve, curve] {
         addSongFile(*eqCurve, curve->file);
         eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
             ->required();
@@ -2114,25 +2094,19 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto compressorCurve = std::make_shared<EqCurveOptions>();
     compressorCurve->points = 13;
     auto* compressorCurveCommand = app.add_subcommand("compressor-curve", "A compressor's curve");
-    compressorCurveCommand->preparse_callback(
-        [compressorCurveCommand, compressorCurve,
-         attached = std::make_shared<bool>(false)](std::size_t) {
-            if (*attached) {
-                return;
-            }
-            *attached = true;
-            addSongFile(*compressorCurveCommand, compressorCurve->file);
-            compressorCurveCommand
-                ->add_option("at", compressorCurve->at,
-                             "Its chain: master, reverb, delay or a track's number")
-                ->required();
-            compressorCurveCommand
-                ->add_option("effect", compressorCurve->id, "Its identifier, as effects lists it")
-                ->required();
-            compressorCurveCommand
-                ->add_option("--points", compressorCurve->points, "Levels from -60 dB to 0 dB (13)")
-                ->check(CLI::Range(2, 2000));
-        });
+    declareWhenCalled(*compressorCurveCommand, [compressorCurveCommand, compressorCurve] {
+        addSongFile(*compressorCurveCommand, compressorCurve->file);
+        compressorCurveCommand
+            ->add_option("at", compressorCurve->at,
+                         "Its chain: master, reverb, delay or a track's number")
+            ->required();
+        compressorCurveCommand
+            ->add_option("effect", compressorCurve->id, "Its identifier, as effects lists it")
+            ->required();
+        compressorCurveCommand
+            ->add_option("--points", compressorCurve->points, "Levels from -60 dB to 0 dB (13)")
+            ->check(CLI::Range(2, 2000));
+    });
     compressorCurveCommand->callback([&context, compressorCurve] {
         context.exitCode = runCompressorCurve(context.json, *compressorCurve);
     });
@@ -2140,13 +2114,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto transientCurve = std::make_shared<EqCurveOptions>();
     transientCurve->points = 41;
     auto* transientCurveCommand = app.add_subcommand("transient-curve", "A shaper's response");
-    transientCurveCommand->preparse_callback([transientCurveCommand, transientCurve,
-                                              attached =
-                                                  std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*transientCurveCommand, [transientCurveCommand, transientCurve] {
         addSongFile(*transientCurveCommand, transientCurve->file);
         transientCurveCommand
             ->add_option("at", transientCurve->at,
@@ -2166,33 +2134,27 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto saturationCurve = std::make_shared<SaturationCurveOptions>();
     auto* saturationCurveCommand =
         app.add_subcommand("saturation-curve", "A saturation's curve and harmonics");
-    saturationCurveCommand->preparse_callback(
-        [saturationCurveCommand, saturationCurve,
-         attached = std::make_shared<bool>(false)](std::size_t) {
-            if (*attached) {
-                return;
-            }
-            *attached = true;
-            addSongFile(*saturationCurveCommand, saturationCurve->file);
-            saturationCurveCommand
-                ->add_option("at", saturationCurve->at,
-                             "Its chain: master, reverb, delay or a track's number")
-                ->required();
-            saturationCurveCommand
-                ->add_option("effect", saturationCurve->id, "Its identifier, as effects lists it")
-                ->required();
-            saturationCurveCommand
-                ->add_option("--points", saturationCurve->points, "Inputs from -1 to 1 (13)")
-                ->check(CLI::Range(2, 2000));
-            saturationCurveCommand
-                ->add_option("--band", saturationCurve->band,
-                             "The band whose curve to print (mid: the whole sound with one band)")
-                ->check(CLI::IsMember({"low", "mid", "high"}));
-            saturationCurveCommand
-                ->add_option("--level", saturationCurve->level,
-                             "The level of the sine whose harmonics to print, in dB (-12)")
-                ->check(CLI::Range(-60.0, 12.0));
-        });
+    declareWhenCalled(*saturationCurveCommand, [saturationCurveCommand, saturationCurve] {
+        addSongFile(*saturationCurveCommand, saturationCurve->file);
+        saturationCurveCommand
+            ->add_option("at", saturationCurve->at,
+                         "Its chain: master, reverb, delay or a track's number")
+            ->required();
+        saturationCurveCommand
+            ->add_option("effect", saturationCurve->id, "Its identifier, as effects lists it")
+            ->required();
+        saturationCurveCommand
+            ->add_option("--points", saturationCurve->points, "Inputs from -1 to 1 (13)")
+            ->check(CLI::Range(2, 2000));
+        saturationCurveCommand
+            ->add_option("--band", saturationCurve->band,
+                         "The band whose curve to print (mid: the whole sound with one band)")
+            ->check(CLI::IsMember({"low", "mid", "high"}));
+        saturationCurveCommand
+            ->add_option("--level", saturationCurve->level,
+                         "The level of the sine whose harmonics to print, in dB (-12)")
+            ->check(CLI::Range(-60.0, 12.0));
+    });
     saturationCurveCommand->callback([&context, saturationCurve] {
         context.exitCode = runSaturationCurve(context.json, *saturationCurve);
     });
@@ -2202,12 +2164,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
         const bool reverb = name == "reverb-decay";
         auto* curveCommand = app.add_subcommand(
             std::string(name), reverb ? "A reverb's decay by frequency" : "A delay's repeats");
-        curveCommand->preparse_callback([curveCommand, timeCurve, reverb,
-                                         attached = std::make_shared<bool>(false)](std::size_t) {
-            if (*attached) {
-                return;
-            }
-            *attached = true;
+        declareWhenCalled(*curveCommand, [curveCommand, timeCurve, reverb] {
             addSongFile(*curveCommand, timeCurve->file);
             curveCommand
                 ->add_option("at", timeCurve->at,
@@ -2240,12 +2197,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto save = std::make_shared<RigSave>();
     auto* rigSave = app.add_subcommand(
         "rig-save", "Save one of a track's rigs, with the files it plays, as a rig file");
-    rigSave->preparse_callback([rigSave, save,
-                                attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*rigSave, [rigSave, save] {
         rigSave->add_option("file", save->file, "A .ghost file or any file import reads")
             ->required();
         rigSave->add_option("track", save->track, "The track, counted from 0")->required();

@@ -146,11 +146,7 @@ int runFingering(bool json, const FingeringOptions& options) {
 void registerChordFingeringCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<FingeringOptions>();
     auto* cmd = app.add_subcommand("fingering", "Validate a chord fingering");
-    cmd->preparse_callback([cmd, options, attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*cmd, [cmd, options] {
         cmd->add_option("shape", options->shape, "Low-to-high fret shape (e.g. x32010 or 133211)")
             ->required();
         cmd->add_option("--tuning", options->tuning, "Tuning preset or pitches (default guitar)");

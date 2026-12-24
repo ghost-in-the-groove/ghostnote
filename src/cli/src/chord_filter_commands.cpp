@@ -212,11 +212,7 @@ int runChordFilters(bool json, const FilterOptions& options) {
 void registerChordFilterCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<FilterOptions>();
     auto* cmd = app.add_subcommand("chord-filters", "Inspect and validate chord shape filters");
-    cmd->preparse_callback([cmd, options, attached = std::make_shared<bool>(false)](std::size_t) {
-        if (*attached) {
-            return;
-        }
-        *attached = true;
+    declareWhenCalled(*cmd, [cmd, options] {
         cmd->add_option("--preset", options->preset,
                         "Difficulty preset: beginner, intermediate, advanced, custom");
         cmd->add_option("--strings", options->strings, "Instrument string count (default 6)");

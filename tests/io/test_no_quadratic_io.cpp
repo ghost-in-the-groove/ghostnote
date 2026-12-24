@@ -640,5 +640,13 @@ TEST_CASE("SEC-6: MIDI attacks waiting for their note-offs are ended oldest firs
     INFO("MIDI 120k waiting attacks took " << duration.count() << " ms");
     REQUIRE(!imported.has_value());
     CHECK(imported.error().message.contains("120000 notes per beat"));
-    CHECK(duration < std::chrono::seconds(3));
+#ifndef __has_feature // MSVC
+#define __has_feature(name) 0
+#endif
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+    constexpr std::chrono::seconds kLimit(15); // up to 5.4 s in CI
+#else
+    constexpr std::chrono::seconds kLimit(3);
+#endif
+    CHECK(duration < kLimit);
 }

@@ -198,7 +198,8 @@ digit or Escape back to the tablature. The status bar says the note marked.
 A drag selects by where it starts: inside a staff, the beats it goes over, as
 text is, and whole measures once it has every beat of them; anywhere else, or
 with Shift, the notes in a box. A double click selects a measure, Shift and a
-click or an arrow extend it, Ctrl and a click add or take a note.
+click or an arrow extend it, Ctrl and a click add or take a note. Delete takes
+out what is selected: the notes, or every note of the measures.
 
 ## Colours
 

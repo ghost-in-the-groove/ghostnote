@@ -6318,6 +6318,39 @@ void ScoreDocument::removeRollSelection() {
     }
 }
 
+void ScoreDocument::emptySelectedMeasures() {
+    if (!document_ || !hasSelection()) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const core::EditSession::Measures range = session_.selection();
+    std::vector<core::RollNoteRef> notes;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        if (track_ != kAllTracks && t != session_.caret().track) {
+            continue;
+        }
+        for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
+            const core::Staff& staff = song.track(t).staff(s);
+            for (std::size_t m = range.first; m < std::min(range.last() + 1, staff.measureCount());
+                 ++m) {
+                const auto& voices = staff.measure(m).voices;
+                for (std::size_t v = 0; v < voices.size(); ++v) {
+                    for (std::size_t b = 0; b < voices[v].beats.size(); ++b) {
+                        for (std::size_t n = 0; n < voices[v].beats[b].notes.size(); ++n) {
+                            notes.push_back({t, s, m, v, b, n});
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (notes.empty()) {
+        return;
+    }
+    session_.endTyping();
+    execute(core::removeNotes(song, notes).command);
+}
+
 template <typename Use>
 bool ScoreDocument::inSelectedMeasures(Use&& use) const {
     const core::EditSession::Measures range = session_.selection();

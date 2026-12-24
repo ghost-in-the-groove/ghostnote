@@ -52,6 +52,9 @@ public:
     /// takes it by, between the first two staves or under a single one. Empty
     /// when the page does not show it.
     Q_INVOKABLE QVariantMap barlineAt(int page, int measure) const;
+    /// The measure whose barline, as barlineAt() has it, is at most `reach`
+    /// staff spaces to either side of (`x`, `y`), or whose grip is; -1 for none.
+    Q_INVOKABLE int barlineUnder(int page, double x, double y, double reach) const;
 
     // Selecting by the beats a drag goes over (ADR-0491), as text is selected:
     // the notes of the staff it starts on, whole measures once every beat of

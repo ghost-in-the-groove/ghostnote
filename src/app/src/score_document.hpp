@@ -1234,6 +1234,9 @@ public:
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
     Q_INVOKABLE void removeRollSelection();
+    /// Takes every note out of the selected measures, of the track shown alone
+    /// or of every track, as copying them does (ADR-0036).
+    void emptySelectedMeasures();
     Q_INVOKABLE void setRollNoteVelocity(int track, int staff, int measure, int voice, int beat,
                                          int noteIndex, int velocity);
     Q_INVOKABLE void resetSelectedVelocities();

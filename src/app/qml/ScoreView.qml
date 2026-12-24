@@ -1176,8 +1176,9 @@ Item {
         }
         function cancel() {
             root.endDrag(selectionDrag);
+            // Another song may show by now: its selection stays.
             if (!scoreGestures.clearBeats())
-                root.document.clearSelection();
+                root.dragSong?.clearSelection();
         }
 
         PointHandler {

@@ -33,15 +33,9 @@ MouseArea {
     function locate(px: real, py: real) {
         if (pressed || options.item?.visible || view.activeDrag)
             return;
-        const at = gestures.measureUnder(pageIndex, px - 0.5 * width / unitSize, py);
-        const area = view.document.measureBox(pageIndex, at);
-        if (at < 0 || !area.width || Math.abs(px - area.x - area.width) * unitSize > width / 2
-                || py < area.y || py > Math.max(area.y + area.height, (gestures.barlineAt(pageIndex, at).grip ?? 0) + 0.8)) {
-            measure = -1;
-            return;
-        }
-        measure = at;
-        box = area;
+        measure = gestures.barlineUnder(pageIndex, px, py, width / 2 / unitSize);
+        if (measure >= 0)
+            box = view.document.measureBox(pageIndex, measure);
     }
 
     function cancel() {

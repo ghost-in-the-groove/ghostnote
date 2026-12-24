@@ -150,7 +150,9 @@ void StaffCaret::follow() {
     if (song == nullptr) {
         return;
     }
-    const std::vector<core::RollNoteRef> on = core::notesAtCaret(*song, document_->caret());
+    const std::vector<core::RollNoteRef> on = document_->hasRollSelection()
+                                                  ? document_->rollSelection()
+                                                  : core::notesAtCaret(*song, document_->caret());
     if (!on.empty()) {
         set(true, notation::writtenStep(*song, on.front()).value_or(written_));
     }
@@ -182,6 +184,21 @@ void StaffCaret::mark(int page, double x, double y, bool onNote) {
     set(true, onNote ? nearestNote(written).value_or(written) : written);
 }
 
+bool StaffCaret::chooseMarked() {
+    if (!active_ || document_->hasSelection() || document_->hasRollSelection()) {
+        return false;
+    }
+    const std::vector<core::RollNoteRef> all = notes();
+    const auto marked = std::ranges::find_if(all, [this](const core::RollNoteRef& note) {
+        return notation::writtenStep(*document_->editedSong(), note) == written_;
+    });
+    if (marked == all.end()) {
+        return false;
+    }
+    document_->setRollSelection({*marked});
+    return true;
+}
+
 void StaffCaret::put(int written, bool addToChord) {
     if (editor_ != nullptr) {
         editor_->putWritten(written, addToChord);
@@ -195,6 +212,10 @@ bool StaffCaret::press(int key, int modifiers, const QString& text) {
     }
     const Qt::KeyboardModifiers held(modifiers);
     if (held & (Qt::ControlModifier | Qt::AltModifier)) {
+        // The document's, which moves the note marked rather than its string's.
+        if (held.testFlag(Qt::AltModifier) && (key == Qt::Key_Up || key == Qt::Key_Down)) {
+            chooseMarked();
+        }
         return false;
     }
     const bool shift = held.testFlag(Qt::ShiftModifier);
@@ -211,13 +232,16 @@ bool StaffCaret::press(int key, int modifiers, const QString& text) {
             }
             const int bottom = stepUnderTop(*staff) - kStaffSteps;
             document_->endTyping();
+            document_->clearRollSelection();
             set(true, nearestNote(bottom).value_or(bottom));
             return true;
         }
         const int next = written_ + (up ? 1 : -1);
         const auto place = placeOf(next);
-        if (place && stepUnderTop(*place) >= -kOver && stepUnderTop(*place) <= kUnder) {
+        // Back towards the staff from any distance: the beat's note may be further.
+        if (place && (up ? stepUnderTop(*place) >= -kOver : stepUnderTop(*place) <= kUnder)) {
             document_->endTyping();
+            document_->clearRollSelection(); // the mark leaves the note a click chose
             set(true, next);
         }
         return true;
@@ -246,14 +270,9 @@ bool StaffCaret::press(int key, int modifiers, const QString& text) {
             document_->hasRollSelection()) {
             return false;
         }
-        const core::Song& song = *document_->editedSong();
-        const auto marked = std::ranges::find_if(gone, [&](const core::RollNoteRef& note) {
-            return notation::writtenStep(song, note) == written_;
-        });
-        if (marked != gone.end()) {
-            gone = {*marked};
+        if (!chooseMarked()) {
+            document_->setRollSelection(std::move(gone));
         }
-        document_->setRollSelection(std::move(gone));
         editor_->deleteAtCaret();
         return true;
     }

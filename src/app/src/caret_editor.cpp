@@ -359,6 +359,10 @@ void CaretEditor::deleteAtCaret() {
         document_->removeRollSelection();
         return;
     }
+    if (document_ && document_->hasSelection()) {
+        document_->emptySelectedMeasures();
+        return;
+    }
     runEntry([this](const core::Song& song) { return core::deleteAtCaret(song, where()); });
 }
 

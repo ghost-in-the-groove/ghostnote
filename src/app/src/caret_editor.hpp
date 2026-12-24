@@ -85,7 +85,8 @@ public:
     /// A pitch with music signs and its octave: "C♯4", "B♭3".
     [[nodiscard]] static QString pitchText(const core::Pitch& pitch);
 
-    /// Removes the caret's note, or the notes chosen.
+    /// Removes the caret's note, the notes chosen or those of the measures
+    /// selected.
     Q_INVOKABLE void deleteAtCaret();
     /// Removes the caret's beat, or every beat of the notes chosen.
     Q_INVOKABLE void deleteBeat();

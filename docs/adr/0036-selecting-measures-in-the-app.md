@@ -45,8 +45,10 @@ fade, under the caret. The status line starts with the selected range.
 
 - The clipboard lives in the app process; copying between windows or programs
   needs a clipboard format, which this does not define.
-- Cut and clearing measures need a core command that empties measures; until
-  then Delete still works on the caret's note or beat only.
+- Delete takes every note out of the selected measures, with those tied on to
+  them, on the shown track or on every track when all are shown, and leaves the
+  measures selected (`core::removeNotes()`, since a drag inside a staff selects
+  whole measures, ADR-0491). Cutting measures is not there yet.
 - The smoke test selects two measures, checks they are tinted and named in the
   status line, copies them, pastes them before the caret's measure, checks the
   pasted measures are selected, transposes them and undoes back to the start.

@@ -121,6 +121,78 @@ TEST_CASE("app.staff caret is put by a click and writes with a second one there"
     CHECK_FALSE(staff.caret.active());
 }
 
+TEST_CASE("app.staff caret: Delete and Alt with an arrow go for the note marked") {
+    Staff staff;
+    // A chord of A4 and C5 as the staff writes them, the C chosen by a click.
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_A, QStringLiteral("a")));
+    REQUIRE(staff.press(Qt::Key_C, QStringLiteral("C"), Qt::ShiftModifier));
+    REQUIRE(staff.keys() == std::vector{57, 60});
+    const auto choose = [&](int key) {
+        const auto at = staff.score.caret();
+        const auto& notes =
+            staff.score.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes;
+        for (std::size_t n = 0; n < notes.size(); ++n) {
+            if (notes[n].pitch.midiNumber() == key) {
+                staff.score.setRollSelection({{.track = at.track,
+                                               .staff = at.staff,
+                                               .measure = at.measure,
+                                               .voice = at.voice,
+                                               .beat = at.beat,
+                                               .note = n}});
+            }
+        }
+        REQUIRE(staff.score.hasRollSelection());
+    };
+    // As the view does: what the mark does not take is the document's.
+    const auto takeOut = [&] {
+        if (!staff.press(Qt::Key_Delete)) {
+            staff.editor.deleteAtCaret();
+        }
+        REQUIRE(staff.laidOut());
+    };
+    const auto shift = [&](int key) {
+        if (!staff.press(key, {}, Qt::AltModifier)) {
+            staff.editor.shiftPitch(key == Qt::Key_Up ? 1 : -1);
+        }
+        REQUIRE(staff.laidOut());
+        staff.caret.follow();
+    };
+    choose(60);
+    CHECK(staff.press(Qt::Key_Down));
+    CHECK(staff.press(Qt::Key_Down));
+    REQUIRE(staff.name() == QStringLiteral("A4"));
+    REQUIRE(staff.there());
+
+    // Alt moves it, wherever the string of the caret is, and the mark with it.
+    shift(Qt::Key_Down);
+    shift(Qt::Key_Down);
+    CHECK(staff.keys() == std::vector{55, 60});
+    CHECK(staff.name() == QStringLiteral("G4"));
+    takeOut();
+    CHECK(staff.keys() == std::vector{60});
+}
+
+TEST_CASE("app.staff caret comes back from any distance") {
+    Staff staff;
+    staff.score.addTrack(QStringLiteral("eight-string-guitar"));
+    staff.score.setTrack(1);
+    staff.score.setView(ScoreDocument::View::Standard);
+    REQUIRE(staff.laidOut());
+    // The open eighth string, further under the staff than the arrows go.
+    staff.score.caretToNote(1, 0, 0, 0, 0, 8);
+    staff.score.typeDigit(0);
+    staff.score.endTyping();
+    REQUIRE(staff.laidOut());
+    REQUIRE(staff.keys() == std::vector{30});
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.name() == QStringLiteral("F2"));
+    CHECK(staff.press(Qt::Key_Down));
+    CHECK(staff.name() == QStringLiteral("F2"));
+    CHECK(staff.press(Qt::Key_Up));
+    CHECK(staff.name() == QStringLiteral("G2"));
+}
+
 TEST_CASE("app.staff caret leaves with the notation") {
     Staff staff;
     REQUIRE(staff.press(Qt::Key_Up));

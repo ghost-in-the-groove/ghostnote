@@ -71,6 +71,9 @@ private:
     [[nodiscard]] bool tablatureShown() const;
     void set(bool active, int written);
     void put(int written, bool addToChord);
+    /// Chooses the beat's note that is marked, unless something is chosen
+    /// already. Whether it did.
+    bool chooseMarked();
     /// The document's caret or its page changed.
     void refresh();
     void show();

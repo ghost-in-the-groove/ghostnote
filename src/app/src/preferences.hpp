@@ -117,6 +117,11 @@ inline constexpr std::array<int, 4> kInterfaceScales{90, 100, 110, 120};
 /// another key.
 inline constexpr std::array<int, 3> kSecondDigitTimes{700, 1500, 0};
 inline constexpr std::array<std::string_view, 3> kAppearances{"system", "light", "dark"};
+/// The languages the interface is written in, and the system's when it is one
+/// of them.
+inline constexpr std::array<std::string_view, 3> kLanguages{"system", "es", "en"};
+/// What shows when the app starts without a file.
+inline constexpr std::array<std::string_view, 3> kStarts{"welcome", "last", "new"};
 /// What the zoom follows: "" for the zoom chosen by hand.
 inline constexpr std::array<std::string_view, 4> kMasterPositions{"bottom", "top", "header",
                                                                   "button"};
@@ -131,19 +136,23 @@ inline constexpr std::array<std::string_view, notation::kScoreFaces.size()> kFac
 }();
 
 /// The categories of Settings a preference belongs to (PreferencesCatalog.qml).
-inline constexpr std::array<std::string_view, 4> kSections{"appearance", "editor", "score",
-                                                           "advanced"};
+inline constexpr std::array<std::string_view, 6> kSections{"general", "appearance", "editor",
+                                                           "score",   "panels",     "playback"};
 
 /// Every preference of the window. Adding one is a line here, a property on
 /// WindowState with that key, and its row in Settings.
 inline constexpr std::array kAll{
+    names("language", "general", "system", kLanguages), // read as the app starts (main.cpp)
+    names("startWith", "general", "welcome", kStarts),
     names("appearance", "appearance", "system", kAppearances),
     text("lightTheme", "appearance"),
     text("darkTheme", "appearance"),
     text("lightThemePage", "appearance"),
     text("darkThemePage", "appearance"),
     numbers("interfaceScale", "appearance", 100, kInterfaceScales),
+    flag("reduceMotion", "appearance", false),
     numbers("secondDigit", "editor", 700, kSecondDigitTimes),
+    flag("hearOnEntry", "editor", true),
     flag("extendOnWriteAdvance", "editor", false),
     flag("showVoiceGaps", "editor", true),
     flag("fillOnWriteAdvance", "editor", false),
@@ -157,11 +166,12 @@ inline constexpr std::array kAll{
     flag("layoutMarks", "score", false),
     flag("noteTechniques", "score", true),
     flag("dimInactiveVoices", "score", true),
-    flag("lowerPanelFullWidth", "score", false),
     names("zoomFit", "score", "page", kZoomFits),
-    range("lowerPanelHeight", "advanced", 460, 48, 4000),
-    names("masterPosition", "advanced", "bottom", kMasterPositions),
-    range("tracksRowHeight", "advanced", 44, 30, 120),
+    flag("lowerPanelFullWidth", "panels", false),
+    range("lowerPanelHeight", "panels", 460, 48, 4000),
+    names("masterPosition", "panels", "bottom", kMasterPositions),
+    range("tracksRowHeight", "panels", 44, 30, 120),
+    range("metronomeVolume", "playback", 70, 0, 100),
 };
 
 /// The preference with this key; nothing when there is none.

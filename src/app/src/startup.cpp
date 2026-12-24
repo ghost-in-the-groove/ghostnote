@@ -859,9 +859,8 @@ void Startup::queueLayoutSettings() {
 // dialog's edge (20 is drawn; the check leaves room for rounding).
 void Startup::queueDialogMargins() {
     static constexpr std::array kDialogs{
-        "unsavedDialog",        "aboutDialog", "layoutSettingsDialog",
-        "keyboardGuide",        "keysDialog",  "preferencesDialog",
-        "readingOptionsDialog", "pedalDialog", "songTemplateDialog",
+        "unsavedDialog", "aboutDialog",          "layoutSettingsDialog", "keyboardGuide",
+        "keysDialog",    "readingOptionsDialog", "pedalDialog",          "songTemplateDialog",
     };
     for (const char* name : kDialogs) {
         steps_.emplace_back([this, name] {

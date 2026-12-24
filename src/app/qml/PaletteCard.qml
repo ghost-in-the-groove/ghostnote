@@ -185,7 +185,7 @@ Item {
 
             PropertyAction { target: ring; property: "opacity"; value: 1 }
             PauseAnimation { duration: 600 }
-            NumberAnimation { target: ring; property: "opacity"; to: 0; duration: 400 }
+            NumberAnimation { target: ring; property: "opacity"; to: 0; duration: Theme.motion(400) }
         }
     }
 }

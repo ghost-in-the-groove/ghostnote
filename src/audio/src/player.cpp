@@ -343,9 +343,12 @@ struct Player::Loaded {
 
     // A track's level at the song's `frame` with its fader at `fader`, moved
     // by its mix changes (ADR-0191), as the offline render computes it; the
-    // metronome's is fixed.
+    // metronome's moves with the gain of the clicks alone.
     [[nodiscard]] detail::TrackLevel level(const Track& track, const Heard& fader,
                                            std::int64_t frame) const noexcept {
+        if (track.engine.metronome) {
+            return detail::scaled(detail::kMetronomeLevel, static_cast<float>(fader.volume));
+        }
         return track.engine.levelAt(frame, sampleRate, {.volume = fader.volume, .pan = fader.pan},
                                     fader.audible, headroom);
     }
@@ -1197,14 +1200,14 @@ std::size_t Player::effectIds(const core::ChainPlace& place,
 }
 
 void Player::play() noexcept {
-    start(0, 0);
+    start({}, 0);
 }
 
 void Player::play(const CountIn& countIn) noexcept {
-    start(countIn.clicks, std::llround(std::max(countIn.interval, 0.0) * sampleRate_));
+    start(countIn, std::llround(std::max(countIn.interval, 0.0) * sampleRate_));
 }
 
-void Player::start(int clicks, std::int64_t interval) noexcept {
+void Player::start(const CountIn& countIn, std::int64_t interval) noexcept {
     const std::uint64_t before = transport_.load(std::memory_order_acquire);
     if ((before & kPlaying) != 0) {
         return;
@@ -1212,9 +1215,10 @@ void Player::start(int clicks, std::int64_t interval) noexcept {
     if (position() >= duration_) {
         seek(0.0);
     }
-    const bool counting = clicks > 0 && interval > 0;
+    const bool counting = countIn.clicks > 0 && interval > 0;
     if (counting) {
-        countInClicks_.store(clicks, std::memory_order_release);
+        countInClicks_.store(countIn.clicks, std::memory_order_release);
+        countInMeasure_.store(countIn.perMeasure, std::memory_order_release);
         countInInterval_.store(interval, std::memory_order_release);
     }
     const std::uint64_t generation = (before & ~kTransportFlags) + kGenerationStep;
@@ -1324,6 +1328,10 @@ double Player::masterVolume() const noexcept {
     return masterVolume_.load(std::memory_order_relaxed);
 }
 
+void Player::setClickGain(double gain) noexcept {
+    clickGain_.store(static_cast<float>(std::max(gain, 0.0)), std::memory_order_relaxed);
+}
+
 void Player::setLoop(double from, double to) noexcept {
     loop_.store(loopFrames(from, to, duration_, sampleRate_), std::memory_order_release);
 }
@@ -1341,6 +1349,8 @@ void Player::takeOver(const Player& other) noexcept {
     const double volume = other.masterVolume();
     masterVolume_.store(volume, std::memory_order_relaxed);
     masterGainNow_ = static_cast<float>(core::faderGain(volume, core::kMasterUnity));
+    clickGainNow_ = other.clickGain_.load(std::memory_order_relaxed);
+    clickGain_.store(clickGainNow_, std::memory_order_relaxed);
     seek(other.position());
     // The loop in seconds, from the frames at the other player's rate.
     const std::uint64_t loop = other.loop_.load(std::memory_order_acquire);
@@ -1492,13 +1502,15 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
         const int clicks = counting ? countInClicks_.load(std::memory_order_acquire) : 0;
         const std::int64_t interval =
             counting ? countInInterval_.load(std::memory_order_acquire) : 0;
-        // Reading either parameter of a newer start observes the pause
+        const int perMeasure = counting ? countInMeasure_.load(std::memory_order_acquire) : 0;
+        // Reading any parameter of a newer start observes the pause
         // before it. In that case this callback defers the start.
         if (counting && transport_.load(std::memory_order_relaxed) != transport) {
             playing = false;
         } else {
             startGeneration_ = generation;
             clicks_ = clicks;
+            perMeasure_ = perMeasure;
             interval_ = interval;
             countedIn_ = 0;
             countInEnd_ = current_ != nullptr ? static_cast<std::int64_t>(clicks_) * interval_ : 0;
@@ -1551,16 +1563,17 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
 namespace {
 
 // Renders `out` of the count-in synth, `from` frames into the count-in,
-// striking click k at frame k x `interval`, the first one higher.
+// striking click k at frame k x `interval`, the first of each measure higher.
 void renderClicks(Synth& synth, std::int64_t from, std::span<float> out, std::int64_t interval,
-                  int clicks) noexcept {
+                  int clicks, int perMeasure) noexcept {
     const std::int64_t end = from + static_cast<std::int64_t>(out.size());
     std::size_t done = 0;
     for (std::int64_t k = (from + interval - 1) / interval; k < clicks && k * interval < end; ++k) {
         const auto at = static_cast<std::size_t>((k * interval) - from);
         synth.render(out.subspan(done, at - done));
         done = at;
-        synth.noteOn(k == 0 ? kMetronomeAccentKey : kMetronomeKey, k == 0 ? 100 : 80);
+        const bool first = perMeasure > 0 ? k % perMeasure == 0 : k == 0;
+        synth.noteOn(first ? kMetronomeAccentKey : kMetronomeKey, first ? 100 : 80);
     }
     synth.render(out.subspan(done));
 }
@@ -1665,7 +1678,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mark(done, count, true);
             ring(done, count);
             renderClicks(current_->countIn, countedIn_, slice(current_->countInBuffer, done, count),
-                         interval_, clicks_);
+                         interval_, clicks_, perMeasure_);
             holdRecording(done, count);
             countedIn_ += static_cast<std::int64_t>(count);
             done += count;
@@ -1756,8 +1769,13 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     // Each track's fader and sends for the block, and the buses they send to
     // (ADR-0340), opened for it.
     std::array<bool, 2> sending{};
+    const float clickGain = clickGain_.load(std::memory_order_relaxed);
     for (Loaded::Track& track : current_->tracks) {
         track.now = current_->heard(track);
+        if (track.engine.metronome) {
+            track.now.volume = static_cast<double>(clickGain);
+            track.applied = detail::scaled(detail::kMetronomeLevel, clickGainNow_);
+        }
         if (!track.silent) {
             for (std::size_t b = 0; b < sending.size(); ++b) {
                 sending[b] = sending[b] || track.now.sends[b] > 0.0f ||
@@ -1845,8 +1863,11 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             if (!current_->tracks.empty() && current_->tracks.back().engine.metronome) {
                 mixTrack(current_->tracks.back(), past.left, past.right);
             }
-            detail::mixInto(slice(current_->countInBuffer, 0, n), detail::kMetronomeLevel,
-                            detail::kMetronomeLevel, past.left, past.right);
+            detail::mixInto(slice(current_->countInBuffer, 0, n),
+                            detail::scaled(detail::kMetronomeLevel, clickGainNow_),
+                            detail::scaled(detail::kMetronomeLevel, clickGain), past.left,
+                            past.right);
+            clickGainNow_ = clickGain;
             // External recording goes past the master's chain beside clicks so score
             // effects do not color or pump it, while the output guard still bounds
             // the combined mix (ADR-0387).

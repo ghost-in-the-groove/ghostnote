@@ -171,16 +171,22 @@ bool named(std::string_view argument, std::string_view name) {
 
 EarlyArguments readEarlyArguments(int argc, const char* const* argv) {
     EarlyArguments early;
-    constexpr std::string_view kLanguage = "--language";
+    constexpr std::array kValues{
+        std::pair("--language", &EarlyArguments::language),
+        std::pair("--settings", &EarlyArguments::settingsFolder),
+    };
     for (int i = 1; i < argc; ++i) {
         const std::string_view argument = argv[i];
         if (named(argument, "--smoke-test") || named(argument, "--screenshot")) {
             early.renderOnGuiThread = true;
         }
-        if (argument == kLanguage && i + 1 < argc) {
-            early.language = QString::fromLocal8Bit(argv[i + 1]);
-        } else if (named(argument, kLanguage) && argument != kLanguage) {
-            early.language = QString::fromLocal8Bit(argument.data() + kLanguage.size() + 1);
+        for (const auto& [option, member] : kValues) {
+            const std::string_view name = option;
+            if (argument == name && i + 1 < argc) {
+                early.*member = QString::fromLocal8Bit(argv[i + 1]);
+            } else if (named(argument, name) && argument != name) {
+                early.*member = QString::fromLocal8Bit(argument.data() + name.size() + 1);
+            }
         }
     }
     return early;

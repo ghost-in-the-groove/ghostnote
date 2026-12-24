@@ -185,21 +185,17 @@
     </message>
 </context>
 <context>
-    <name>PreferencesDialog</name>
+    <name>PreferenceStage</name>
     <message numerus="yes">
-        <source>%1 · %n update(s) on main</source>
+        <source>Reset %n option(s)?</source>
         <translation>
-            <numerusform>%1 · %n update on main</numerusform>
-            <numerusform>%1 · %n updates on main</numerusform>
+            <numerusform>Reset %n option?</numerusform>
+            <numerusform>Reset %n options?</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n gesture(s)</source>
-        <translation>
-            <numerusform>%n gesture</numerusform>
-            <numerusform>%n gestures</numerusform>
-        </translation>
-    </message>
+</context>
+<context>
+    <name>PreferenceValues</name>
     <message numerus="yes">
         <source>%n page(s)</source>
         <translation>
@@ -212,6 +208,51 @@
         <translation>
             <numerusform>%n measure</numerusform>
             <numerusform>%n measures</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n update(s) on main</source>
+        <translation>
+            <numerusform>%1 · %n update on main</numerusform>
+            <numerusform>%1 · %n updates on main</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>PreferencesDialog</name>
+    <message numerus="yes">
+        <source>%n option(s) found</source>
+        <translation>
+            <numerusform>%n option found</numerusform>
+            <numerusform>%n options found</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n option(s) changed</source>
+        <translation>
+            <numerusform>%n option changed</numerusform>
+            <numerusform>%n options changed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n changed</source>
+        <translation>
+            <numerusform>%n changed</numerusform>
+            <numerusform>%n changed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n option(s) not at their default</source>
+        <translation>
+            <numerusform>%n option not at their default</numerusform>
+            <numerusform>%n options not at their default</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n option(s) back to their default</source>
+        <translation>
+            <numerusform>%n option back to their default</numerusform>
+            <numerusform>%n options back to their default</numerusform>
         </translation>
     </message>
 </context>

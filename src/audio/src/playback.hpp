@@ -114,8 +114,9 @@ struct TrackLevel {
     return static_cast<float>(level * level);
 }
 
-/// The metronome's level (ADR-0024): fixed, in the centre, and left out of
-/// the headroom, so turning it on leaves the song as loud.
+/// The metronome's level (ADR-0024): in the centre and left out of the
+/// headroom, so turning it on leaves the song as loud. Playback scales it by
+/// the gain of the clicks (Player::setClickGain()), a render never.
 inline constexpr TrackLevel kMetronomeLevel{.left = 1.25f, .right = 1.25f};
 
 /// The level of a track with `mix` (ADR-0020), times `headroom`: the fader

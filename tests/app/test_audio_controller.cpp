@@ -924,6 +924,21 @@ TEST_CASE("transport: practice at half speed with the metronome keeps the place 
     CHECK(audio.countIn());
     audio.setCountIn(false);
     CHECK_FALSE(audio.countIn());
+
+    // Off and on again, it counts what was chosen last.
+    audio.setCountInMeasures(2);
+    CHECK(audio.countIn());
+    audio.setCountIn(false);
+    CHECK(audio.countInMeasures() == 0);
+    audio.setCountIn(true);
+    CHECK(audio.countInMeasures() == 2);
+    audio.setCountInMeasures(99);
+    CHECK(audio.countInMeasures() == AudioController::kMostCountIn);
+
+    audio.setClickVolume(130);
+    CHECK(audio.clickVolume() == 100);
+    audio.setClickVolume(-1);
+    CHECK(audio.clickVolume() == 0);
 }
 
 TEST_CASE("transport: the position comes with the speed of the sequence it counts in") {

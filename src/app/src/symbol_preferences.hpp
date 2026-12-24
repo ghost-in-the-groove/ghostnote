@@ -63,6 +63,9 @@ public:
     Q_INVOKABLE void reset(const QString& symbol);
     Q_INVOKABLE void resetAll();
 
+    /// The colours of a palette as a score takes them (DrawnScore's
+    /// `symbolColours`), for a preview of it; empty for one there is not.
+    Q_INVOKABLE [[nodiscard]] QString colouring(const QString& palette) const;
     /// Gives every symbol the colour it has in the palette.
     Q_INVOKABLE void usePalette(const QString& id);
     /// Keeps the colours as a palette of the reader's own called `name`,

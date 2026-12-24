@@ -27,6 +27,7 @@
 #include "failure_text.hpp"
 #include "general_midi.hpp"
 #include "included_sound.hpp"
+#include "panel_sample.hpp"
 #include "recording_controller.hpp"
 #include "recording_lane_item.hpp"
 #include "score_common.hpp"
@@ -144,6 +145,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceSongChanged, this,
                 &AudioController::songEdited);
+        connect(document_, &ghostnote::app::ScoreDocument::noteEntered, this,
+                &AudioController::hearEntry);
         connect(document_, &ghostnote::app::ScoreDocument::mixPreviewed, this,
                 &AudioController::previewMix);
         connect(document_, &ghostnote::app::ScoreDocument::effectPreviewed, this,
@@ -423,6 +426,7 @@ void AudioController::makePlayer() {
     player_->setCaptureSource(ghostnote::audio::namCaptures());
     player_->setCostStore(timings_->store());
     player_->setMasterVolume(masterVolume_);
+    applyClickVolume(*player_);
     attachRecordingToPlayer(player_.get());
     preparing_.drop();
     if (training_ && loop_ == Loop::Looping) {
@@ -1076,10 +1080,11 @@ void AudioController::togglePlayback() {
 // The player plays the song it has from where it is, after a measure of
 // clicks when asked.
 void AudioController::playLoaded() {
-    if (countIn_) {
+    if (countIn()) {
         // From the end it plays from the start, and is counted in there.
         const double from = player_->position();
-        player_->play(loaded_->countInAt(from < player_->duration() ? from : 0.0));
+        player_->play(
+            loaded_->countInAt(from < player_->duration() ? from : 0.0, countInMeasures_));
     } else {
         player_->play();
     }
@@ -1288,10 +1293,54 @@ void AudioController::setMasterVolume(double volume) {
 }
 
 void AudioController::setCountIn(bool countIn) {
-    if (countIn_ != countIn) {
-        countIn_ = countIn;
-        emit countInChanged();
+    setCountInMeasures(countIn ? countInChosen_ : 0);
+}
+
+void AudioController::setCountInMeasures(int measures) {
+    measures = std::clamp(measures, 0, kMostCountIn);
+    if (countInMeasures_ == measures) {
+        return;
     }
+    countInMeasures_ = measures;
+    if (measures > 0) {
+        countInChosen_ = measures;
+    }
+    emit countInChanged();
+}
+
+void AudioController::setClickVolume(int volume) {
+    volume = std::clamp(volume, 0, 100);
+    if (clickVolume_ == volume) {
+        return;
+    }
+    clickVolume_ = volume;
+    if (player_) {
+        applyClickVolume(*player_);
+    }
+    emit clickVolumeChanged();
+}
+
+namespace {
+// As a track's fader: the square of its travel, one at kClickVolume.
+double clickGain(int volume) {
+    const double travel = static_cast<double>(volume) / AudioController::kClickVolume;
+    return travel * travel;
+}
+} // namespace
+
+void AudioController::applyClickVolume(ghostnote::audio::Player& player) const {
+    player.setClickGain(clickGain(clickVolume_));
+}
+
+void AudioController::auditionClicks() {
+    ghostnote::core::Song silent;
+    silent.appendMeasures(1);
+    silent.setStartTempo(ghostnote::core::Tempo(120.0));
+    silent.addTrack(ghostnote::core::Track("", {}, {ghostnote::core::Staff()}));
+    playPhrase({.song = std::make_shared<const ghostnote::core::Song>(std::move(silent)),
+                .to = 2.0,
+                .counted = true,
+                .gain = clickGain(clickVolume_)});
 }
 
 void AudioController::markLoop() {
@@ -1794,6 +1843,7 @@ const QString kGuitarSfzKey = QStringLiteral("audio/guitarSfz");
 const QString kBassSfzKey = QStringLiteral("audio/bassSfz");
 const QString kOutputTypeKey = QStringLiteral("audio/outputDeviceType");
 const QString kOutputNameKey = QStringLiteral("audio/outputDeviceName");
+const QString kBufferKey = QStringLiteral("audio/bufferFrames");
 const QString kAudioFormatKey = QStringLiteral("export/audioFormat");
 
 // The formats an audio export writes, as the CLI names them (ADR-0252).
@@ -2113,6 +2163,7 @@ void AudioController::restoreSound() {
     // Not looked for now: a device that is gone says so on the first play.
     setOutputDevice(settings.value(kOutputTypeKey).toString(),
                     settings.value(kOutputNameKey).toString());
+    setBufferFrames(settings.value(kBufferKey, 0).toInt());
     setAudioFormat(settings.value(kAudioFormatKey, audioFormat_).toString());
     if (!gone.isEmpty()) {
         setErrorMessage(tr("Not found: %1. Another sound plays in its place; choose the file again "
@@ -2130,6 +2181,16 @@ void AudioController::setOutputDevice(const QString& type, const QString& name) 
         QSettings settings;
         settings.setValue(kOutputTypeKey, outputDeviceType());
         settings.setValue(kOutputNameKey, outputDeviceName());
+    }
+}
+
+void AudioController::setBufferFrames(int frames) {
+    if (!device_.setBufferFrames(frames)) {
+        return;
+    }
+    setErrorMessage({});
+    if (rememberSound_) {
+        QSettings().setValue(kBufferKey, bufferFrames());
     }
 }
 
@@ -2387,7 +2448,13 @@ bool AudioController::startPhrase(ghostnote::app::Phrase phrase) {
                  .threads = 1,
                  .bank = bank,
                  .range = std::pair(phrase.from, phrase.to)});
-            return std::make_shared<std::vector<float>>(renderer.renderRest());
+            auto made = std::make_shared<std::vector<float>>(renderer.renderRest());
+            if (phrase.gain != 1.0) {
+                for (float& sample : *made) {
+                    sample *= static_cast<float>(phrase.gain);
+                }
+            }
+            return made;
         },
         [this, rate](const std::shared_ptr<std::vector<float>>& made) {
             if (player_ && !playingSong_ && rate == device_.sampleRate()) {
@@ -2406,6 +2473,18 @@ bool AudioController::startPhrase(ghostnote::app::Phrase phrase) {
             setErrorMessage(ghostnote::app::workerError(error));
         });
     return true;
+}
+
+void AudioController::hearEntry() {
+    if (!hearEntries_ || playingSong_ || !document_ || !document_->editedSong()) {
+        return;
+    }
+    constexpr double kLongest = 1.0; // seconds: a whole note need not hold the next one back
+    if (auto phrase =
+            ghostnote::app::beatPhrase(*document_->editedSong(), document_->caret(), false)) {
+        phrase->to = std::min(phrase->to, phrase->from + kLongest);
+        playPhrase(*std::move(phrase));
+    }
 }
 
 void AudioController::auditionMidi(int midiKey) {

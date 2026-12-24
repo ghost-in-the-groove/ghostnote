@@ -1,515 +1,1342 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Static metadata index for application and window preferences (UX-13):
-// categories, folded sections, labels, descriptions, synonyms, and bilingual
-// terms used by PreferencesDialog and CommandPalette without instantiating
-// hidden category pages.
+// What Settings holds, written once (ADR-0490): the categories, and an entry
+// for each option with its words, its control and the words it is found by. The
+// window draws its rows from here, its search reads it and so does the command
+// palette. What an option is worth now is PreferenceValues.qml's, and what it
+// looks like PreferencePreview.qml's.
+//
+// An entry has: `prefId`, `categoryId`, `section` (its heading), `title`,
+// `description`, `keywords` (in both languages), `kind` ("switch", "segments",
+// "pick", "tiles", "stepper", "slider", "info" or "action") and `scope` (what
+// it applies to, scopeText()). A switch says what it does `on` and `off`; the
+// others give `choices` ({value, name, about}), or `abouts` by value where the
+// choices are listed elsewhere (themes, papers, drawings). Then `art` (the
+// thumbnails of the tiles), `symbol` (whose drawing it is), `min`, `max`,
+// `step` and `unit`, `value` (what an info says), `act` (the words of its
+// button), `listen` (it can be heard), `tip`, `note`, `command` and `command2`
+// (whose keys it tells), `also` (where else it is) and `head` (it stands in the
+// window's header, not in the list).
 pragma Singleton
 import QtQuick
+import Ghostnote.App
 
 QtObject {
     id: root
 
     readonly property var categories: [
-        {
-            id: "general",
-            label: qsTr("General"),
-            summary: qsTr("Language, startup checks, and window state.")
-        },
-        {
-            id: "appearance",
-            label: qsTr("Appearance"),
-            summary: qsTr("Default window colour scheme, themes, paper, interface size, and mixer style.")
-        },
-        {
-            id: "editor",
-            label: qsTr("Editor"),
-            summary: qsTr("Note entry timing, modes, keyboard shortcuts, and mouse gestures.")
-        },
-        {
-            id: "score",
-            label: qsTr("Score"),
-            summary: qsTr("View defaults, guides, lower panel width, and zoom.")
-        },
-        {
-            id: "playback",
-            label: qsTr("Playback"),
-            summary: qsTr("Metronome, count-in, A–B loop, speed, score following, and MIDI pedal.")
-        },
-        {
-            id: "audio",
-            label: qsTr("Audio"),
-            summary: qsTr("Output device, sample rate and buffer status, test tone, and sound sources.")
-        },
-        {
-            id: "files",
-            label: qsTr("Files"),
-            summary: qsTr("Audio export defaults, crash-recovery autosave, and safe saving.")
-        },
-        {
-            id: "advanced",
-            label: qsTr("Advanced"),
-            summary: qsTr("Layout memory, audio performance, graphics diagnostics, and build paths.")
-        }
+        { id: "general", label: qsTr("General"), icon: Icons.knob },
+        { id: "appearance", label: qsTr("Appearance"), icon: Icons.eye },
+        { id: "editor", label: qsTr("Editor"), icon: Icons.notesByClick },
+        { id: "score", label: qsTr("Score"), icon: Icons.notation },
+        { id: "panels", label: qsTr("Panels"), icon: Icons.panelBottom },
+        { id: "playback", label: qsTr("Playback"), icon: Icons.play },
+        { id: "audio", label: qsTr("Audio"), icon: Icons.sound },
+        { id: "files", label: qsTr("Files"), icon: Icons.open },
+        { id: "advanced", label: qsTr("Advanced"), icon: Icons.board }
     ]
-
-    function sectionTitle(sectionId: string): string {
-        switch (sectionId) {
-        case "mixerStyle":
-            return qsTr("Mixer style");
-        case "symbols":
-            return qsTr("Symbols");
-        case "mouseGestures":
-            return qsTr("Mouse gestures");
-        }
-        return "";
-    }
 
     readonly property var entries: [
         {
             prefId: "language",
             categoryId: "general",
-            sectionId: "",
+            section: qsTr("Language"),
             title: qsTr("Interface language"),
-            description: qsTr("Follows your system language (English or Spanish), or uses --language on launch."),
+            description: qsTr("Changes the language of the menus, the buttons and the help. Your songs stay as they are: titles and lyrics are kept as you wrote them."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "system", name: qsTr("Like the system"), about: qsTr("Uses your computer's language when it is English or Spanish; English otherwise.") },
+                { value: "es", name: "Español", about: "Menús, avisos y ayudas en español." },
+                { value: "en", name: "English", about: "Menus, notices and help in English." }
+            ],
+            note: qsTr("Takes effect the next time Ghostnote opens."),
             keywords: "language locale translation english spanish idioma traducción traduccion inglés ingles español espanol"
+        },
+        {
+            prefId: "startWith",
+            categoryId: "general",
+            section: qsTr("When Ghostnote opens"),
+            title: qsTr("What opens"),
+            description: qsTr("Decides what you see as soon as the program opens."),
+            kind: "segments",
+            scope: "app",
+            choices: [
+                { value: "welcome", name: qsTr("Welcome"), about: qsTr("Your recent songs and the buttons to start or open one.") },
+                { value: "last", name: qsTr("Last song"), about: qsTr("Back to the song you had open, at the measure where you left it.") },
+                { value: "new", name: qsTr("New song"), about: qsTr("An empty song with a guitar, ready to write in.") }
+            ],
+            tip: qsTr("If you have been on the same song for weeks, “Last song” saves you two clicks a day."),
+            keywords: "start startup recent reopen session continue empty inicio arranque empezar recientes reabrir sesion sesión continuar"
         },
         {
             prefId: "checkUpdatesAtStart",
             categoryId: "general",
-            sectionId: "",
-            title: qsTr("Check for updates at start"),
-            description: qsTr("Asks GitHub once after launch whether a newer Ghostnote build is available."),
-            keywords: "updates startup launch github version check actualizaciones inicio arranque comprobar"
+            section: qsTr("When Ghostnote opens"),
+            title: qsTr("Check for updates"),
+            description: qsTr("Checks whether there is a newer version. It only tells you: nothing is downloaded or installed."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("Asks GitHub once as it opens and tells you when there is a newer version."),
+            off: qsTr("Asks nothing. You can check whenever you like in Advanced."),
+            keywords: "updates startup launch github version check internet connection actualizaciones inicio arranque comprobar novedades conexion conexión"
         },
         {
             prefId: "panelLayout",
             categoryId: "general",
-            sectionId: "",
+            section: qsTr("Window"),
             title: qsTr("Window and panel layout"),
-            description: qsTr("Saves window position, size, and docked panels automatically, with one-click reset."),
-            keywords: "startup window geometry panels dock restore reset workspace inicio ventana paneles restaurar diseño diseno"
+            description: qsTr("Where the window and the panels are is kept by itself as you close. This button puts them back where they were at first, for when they are in a mess or one is lost."),
+            kind: "action",
+            scope: "window",
+            act: qsTr("Put every panel back"),
+            keywords: "startup window geometry position panels dock restore reset workspace lost floating move inicio ventana posicion posición paneles restaurar perdido flotante mover recolocar diseño diseno"
         },
         {
             prefId: "appearance",
             categoryId: "appearance",
-            sectionId: "",
-            title: qsTr("Window appearance"),
-            description: qsTr("Chooses whether the window follows the system colour scheme or stays light or dark."),
-            keywords: "theme colour color scheme dark light system mode appearance tema apariencia esquema colores modo oscuro claro sistema"
-        },
-        {
-            prefId: "themePalette",
-            categoryId: "appearance",
-            sectionId: "",
-            title: qsTr("Colour palette"),
-            description: qsTr("Choose the colours used by the active theme."),
-            keywords: "palette color colour theme paleta colores tema"
+            section: qsTr("Theme"),
+            title: qsTr("Light or dark"),
+            description: qsTr("Decides when your light theme is used and when the dark one. Both are chosen right below."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "system", name: qsTr("Like the system"), about: qsTr("Changes with your computer: when it goes dark at night, so does Ghostnote.") },
+                { value: "light", name: qsTr("Light"), about: qsTr("Always your light theme.") },
+                { value: "dark", name: qsTr("Dark"), about: qsTr("Always your dark theme.") }
+            ],
+            keywords: "theme colour color scheme dark light system mode night brightness appearance tema apariencia esquema colores modo noche nocturno dia día oscuro claro sistema brillo vista cansada"
         },
         {
             prefId: "lightTheme",
             categoryId: "appearance",
-            sectionId: "",
+            section: qsTr("Theme"),
             title: qsTr("Light theme"),
-            description: qsTr("Selects the colour theme used whenever the window is in light appearance."),
-            keywords: "theme colour color palette daylight light mode tema claro paleta colores"
+            description: qsTr("The colours of the window while it is light."),
+            kind: "tiles",
+            scope: "window",
+            art: "landscape",
+            abouts: {
+                "ghostnote-light": qsTr("White and violet, the house's own."),
+                "sepia": qsTr("Warm paper and brown ink: easier on the eyes in long sessions.")
+            },
+            keywords: "theme colour color palette daylight light mode white warm brown tema claro paleta colores blanco calido cálido marron marrón"
         },
         {
             prefId: "darkTheme",
             categoryId: "appearance",
-            sectionId: "",
+            section: qsTr("Theme"),
             title: qsTr("Dark theme"),
-            description: qsTr("Selects the colour theme used whenever the window is in dark appearance."),
-            keywords: "theme colour color palette midnight dark mode tema oscuro paleta colores"
+            description: qsTr("The colours of the window while it is dark."),
+            kind: "tiles",
+            scope: "window",
+            art: "landscape",
+            abouts: {
+                "ghostnote-dark": qsTr("Bluish grey and violet, the house's own."),
+                "high-contrast": qsTr("White on black and marked edges: for low vision or a room full of light.")
+            },
+            keywords: "theme colour color palette midnight dark mode black accessibility contrast low vision stage tema oscuro paleta colores negro accesibilidad contraste baja vision visión escenario"
+        },
+        {
+            prefId: "themePalette",
+            categoryId: "appearance",
+            section: qsTr("Theme"),
+            title: qsTr("Palette of the theme in use"),
+            description: qsTr("Changes the accent and the tone of the backgrounds within the theme. Each theme remembers its own palette."),
+            kind: "tiles",
+            scope: "window",
+            art: "palette",
+            keywords: "palette color colour accent theme blue green violet ocean jade coral ink clay olive burgundy glacier aurora neon cyan lime pink paleta colores acento tema azul verde violeta océano oceano tinta arcilla oliva burdeos glaciar neón cian lima rosa"
         },
         {
             prefId: "lightThemePage",
             categoryId: "appearance",
-            sectionId: "",
-            title: qsTr("Page in light themes"),
-            description: qsTr("Sets the default score paper style whenever a light theme is active."),
-            keywords: "paper background theme page light default tema papel página pagina fondo claro predeterminado"
+            section: qsTr("Paper of the score"),
+            title: qsTr("Paper in light themes"),
+            description: qsTr("The colour of the page on screen with the light theme. Printed or exported it is always black on white."),
+            kind: "tiles",
+            scope: "window",
+            art: "paper",
+            abouts: {
+                "": qsTr("The paper the light theme comes with."),
+                "white": qsTr("White paper and black ink, as if printed."),
+                "cream": qsTr("Warm paper and brown ink."),
+                "dark": qsTr("Light ink on dark paper."),
+                "black": qsTr("White on nearly black.")
+            },
+            keywords: "paper background theme page sheet light default cream white tema papel página pagina hoja fondo claro predeterminado blanco crema"
         },
         {
             prefId: "darkThemePage",
             categoryId: "appearance",
-            sectionId: "",
-            title: qsTr("Page in dark themes"),
-            description: qsTr("Sets the default score paper style whenever a dark theme is active."),
-            keywords: "paper background theme page dark default tema papel página pagina fondo oscuro predeterminado"
+            section: qsTr("Paper of the score"),
+            title: qsTr("Paper in dark themes"),
+            description: qsTr("The colour of the page on screen with the dark theme. Printed or exported it is always black on white."),
+            kind: "tiles",
+            scope: "window",
+            art: "paper",
+            abouts: {
+                "": qsTr("The paper the dark theme comes with."),
+                "white": qsTr("White paper under a veil that takes the glare off the dark background."),
+                "cream": qsTr("Cream paper under the same veil."),
+                "dark": qsTr("Light ink on dark paper."),
+                "black": qsTr("White on nearly black.")
+            },
+            tip: qsTr("A dark window with a white page is the nearest thing to reading on paper at night."),
+            keywords: "paper background theme page sheet dark default white black tema papel página pagina hoja fondo oscuro predeterminado blanco negro"
         },
         {
             prefId: "interfaceScale",
             categoryId: "appearance",
-            sectionId: "",
+            section: qsTr("Interface"),
             title: qsTr("Interface size"),
-            description: qsTr("Scales shared controls, icons, and text independently of score zoom."),
-            keywords: "scale dpi zoom ui size font text motion animation interface tamaño tamano escala interfaz fuente texto animacion animación"
+            description: qsTr("Makes buttons, icons and letters larger or smaller. The score does not change: it has its own zoom."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: 90, name: "90 %", about: qsTr("Everything smaller: more of the score fits.") },
+                { value: 100, name: "100 %", about: qsTr("The normal size.") },
+                { value: 110, name: "110 %", about: qsTr("Buttons and letters somewhat larger.") },
+                { value: 120, name: "120 %", about: qsTr("The largest: easy from afar or on very dense screens.") }
+            ],
+            keywords: "scale size text font large small dpi zoom ui buttons read escala tamaño tamano letra grande pequeña pequena texto fuente botones leer interfaz"
         },
         {
-            prefId: "mixerDial",
+            prefId: "reduceMotion",
             categoryId: "appearance",
-            sectionId: "mixerStyle",
-            title: qsTr("Mixer pan control"),
-            description: qsTr("Chooses the dial style used for track pan controls in the mixer."),
-            keywords: "mixer pan knob dial arc disc dots style mezclador panorama perilla dial estilo"
+            section: qsTr("Interface"),
+            title: qsTr("Reduce motion"),
+            description: qsTr("Takes away the interface's animations. The playback cursor goes on moving."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("Panels, menus and scrolling appear without sliding."),
+            off: qsTr("Panels and menus slide open."),
+            tip: qsTr("It helps if motion makes you dizzy or the computer is short of power."),
+            keywords: "motion animations transitions dizzy accessibility fast slow animaciones transiciones mareo accesibilidad rapido rápido lento"
         },
         {
-            prefId: "mixerMeter",
+            prefId: "rowDensity",
             categoryId: "appearance",
-            sectionId: "mixerStyle",
-            title: qsTr("Mixer level meter"),
-            description: qsTr("Chooses whether mixer track meters draw continuous bars or luminous dots."),
-            keywords: "mixer meter level bar dots style mezclador medidor nivel barras puntos estilo"
-        },
-        {
-            prefId: "mixerStereo",
-            categoryId: "appearance",
-            sectionId: "mixerStyle",
-            title: qsTr("Mixer meter channels"),
-            description: qsTr("Displays either a combined mono level or separate left and right meter bars."),
-            keywords: "mixer stereo mono channels left right meter style mezclador estéreo estereo mono canales estilo"
+            section: qsTr("Interface"),
+            title: qsTr("Rows of Settings"),
+            description: qsTr("How high the rows of this very window are."),
+            kind: "segments",
+            scope: "settings",
+            head: true,
+            choices: [
+                { value: false, name: qsTr("Comfortable"), about: qsTr("High rows, easy to hit."), icon: "rowsRoomy" },
+                { value: true, name: qsTr("Compact"), about: qsTr("Lower rows: you see more options at once."), icon: "rowsTight" }
+            ],
+            tip: qsTr("Always at hand, beside this window's search."),
+            keywords: "density comfortable compact space rows densidad comoda cómoda compacta espacio filas"
         },
         {
             prefId: "secondDigit",
             categoryId: "editor",
-            sectionId: "",
+            section: qsTr("Writing notes"),
             title: qsTr("Second digit of a fret"),
-            description: qsTr("Sets how long typing waits for a second digit before finishing a fret number."),
-            keywords: "fret entry typing timeout delay second digit tablature traste entrada tiempo espera segundo dígito digito tablatura"
+            description: qsTr("How long the program waits for the second number when you write a fret of two digits, like 12."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: 700, name: qsTr("0.7 s"), about: qsTr("Quick. After more than 0.7 s the second number counts as another fret.") },
+                { value: 1500, name: qsTr("1.5 s"), about: qsTr("Calmer: you have a second and a half to finish the number.") },
+                { value: 0, name: qsTr("No limit"), about: qsTr("Waits until you press another key.") }
+            ],
+            tip: qsTr("If typing 12 gives you a 2, make it longer."),
+            keywords: "timeout timer fret number typing delay wait two digits teclear traste dígito digito dedo dos cifras tiempo espera retardo numero número"
         },
         {
             prefId: "insertMode",
             categoryId: "editor",
-            sectionId: "",
-            title: qsTr("Note entry mode"),
-            description: qsTr("Inserts new beats before the caret instead of replacing existing beats in the open song."),
-            keywords: "insert replace overwrite beat entry typing mode insertar reemplazar modo escritura compas compás"
+            section: qsTr("Writing notes"),
+            title: qsTr("Writing over a note"),
+            description: qsTr("What happens to the note that was already under the cursor."),
+            kind: "segments",
+            scope: "song",
+            command: "edit.insertMode",
+            choices: [
+                { value: false, name: qsTr("Replace"), about: qsTr("What you write takes the place of what was there.") },
+                { value: true, name: qsTr("Insert"), about: qsTr("What you write goes in before it and pushes the rest to the right.") }
+            ],
+            also: qsTr("The command bar"),
+            keywords: "insert replace overwrite note entry mode push insertar reemplazar sobrescribir modo entrada empujar"
         },
         {
             prefId: "notesByClick",
             categoryId: "editor",
-            sectionId: "",
+            section: qsTr("Writing notes"),
             title: qsTr("Notes by click"),
-            description: qsTr("Places a notation note directly when clicking a staff instead of only moving the caret."),
-            keywords: "notes by click mouse staff notation entry pencil chord shift notas clic ratón raton pentagrama"
+            description: qsTr("Write on the staff with the mouse, without the keyboard."),
+            kind: "switch",
+            scope: "session",
+            command: "edit.notesByClick",
+            on: qsTr("A click on the staff writes the note of that height. With Shift it joins the chord."),
+            off: qsTr("A click only moves the cursor."),
+            keywords: "mouse pencil staff click draw place note ratón raton lápiz lapiz pentagrama dibujar poner nota"
+        },
+        {
+            prefId: "hearOnEntry",
+            categoryId: "editor",
+            section: qsTr("Writing notes"),
+            title: qsTr("Hear what you write"),
+            description: qsTr("Sounds the note or the chord as soon as you write it, to catch a mistake at once."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("Every note sounds as you write it, with the sound of its track."),
+            off: qsTr("You write in silence."),
+            listen: qsTr("Listen"),
+            keywords: "sound listen audition preview note typing ear sonar escuchar audicion audición previa nota teclear oido oído"
         },
         {
             prefId: "extendOnWriteAdvance",
             categoryId: "editor",
-            sectionId: "",
-            title: qsTr("Extend song in Write"),
-            description: qsTr("Press Right on the last beat of a complete song to add one measure."),
-            keywords: "right write extend measure derecha ampliar compás"
-        },
-        {
-            prefId: "showVoiceGaps",
-            categoryId: "editor",
-            sectionId: "",
-            title: qsTr("Show voice gaps"),
-            description: qsTr("Mark the remaining time of incomplete voices on the score."),
-            keywords: "gap voice remaining hueco voz tiempo"
+            section: qsTr("At the end of a measure"),
+            title: qsTr("Extend the song as you write"),
+            description: qsTr("Adds a measure when you press → at the end of a complete song."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("The → key on the last beat adds a measure and you go on writing."),
+            off: qsTr("The → key stops at the last beat."),
+            keywords: "measure bar new right end add extend advance compás compas nuevo derecha final añadir anadir ampliar avanzar"
         },
         {
             prefId: "fillOnWriteAdvance",
             categoryId: "editor",
-            sectionId: "",
-            title: qsTr("Fill gaps in Write"),
-            description: qsTr("Press Right in the empty slot after a beat to complete this voice with rests."),
-            keywords: "fill gaps rests voice hueco voz silencio"
+            section: qsTr("At the end of a measure"),
+            title: qsTr("Fill gaps as you write"),
+            description: qsTr("Fills what the voice is short of with rests when you press → after its last beat."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("The → key on the gap fills the rest of the measure with rests."),
+            off: qsTr("The → key goes past it and the gap stays."),
+            keywords: "rest fill empty incomplete measure bar silencio rellenar vacio vacío incompleto compás compas"
+        },
+        {
+            prefId: "showVoiceGaps",
+            categoryId: "editor",
+            section: qsTr("At the end of a measure"),
+            title: qsTr("Show voice gaps"),
+            description: qsTr("Points out the measures that fall short, so that you see at a glance what is missing."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("A shading marks the time that is missing."),
+            off: qsTr("The measure shows no marks even if it does not add up."),
+            keywords: "incomplete missing beat measure add up shading warning incompleto falta tiempo compás compas no suma sombreado aviso"
         },
         {
             prefId: "keyPreset",
             categoryId: "editor",
-            sectionId: "",
-            title: qsTr("Keyboard shortcut preset"),
-            description: qsTr("Selects the default key set for non-typing window commands."),
-            keywords: "shortcuts keys bindings keymap preset keyboard atajos teclado teclas"
+            section: qsTr("Keyboard and mouse"),
+            title: qsTr("Shortcuts as in"),
+            description: qsTr("Starts from the keys of the program you come from. What writes in the score (frets, durations) does not change."),
+            kind: "pick",
+            scope: "app",
+            abouts: {
+                "ghostnote": qsTr("The house's own shortcuts."),
+                "guitar-pro": qsTr("Changes a few shortcuts to Guitar Pro's."),
+                "musescore": qsTr("Changes a few shortcuts to MuseScore's."),
+                "dorico": qsTr("Changes a few shortcuts to Dorico's.")
+            },
+            keywords: "shortcut keys preset guitar pro musescore dorico keymap atajos teclas teclado preajuste guitarpro"
         },
         {
             prefId: "keyboardShortcuts",
             categoryId: "editor",
-            sectionId: "",
+            section: qsTr("Keyboard and mouse"),
             title: qsTr("Keyboard shortcuts"),
-            description: qsTr("Opens the Keys dialog to inspect, customise, or restore individual command shortcuts."),
-            keywords: "shortcuts keys keybindings customise customize edit keys dialog atajos teclado teclas personalizar"
+            description: qsTr("Opens the list of commands to see their keys, change them one by one or bring back the first ones. It tells you when a combination is taken."),
+            kind: "action",
+            scope: "app",
+            act: qsTr("Change keys…"),
+            keywords: "shortcut keys custom keybinding keybindings hotkeys atajos teclas personalizar combinación combinacion asignar"
         },
         {
             prefId: "mouseGestures",
             categoryId: "editor",
-            sectionId: "mouseGestures",
+            section: qsTr("Keyboard and mouse"),
             title: qsTr("Mouse gestures"),
-            description: qsTr("Lists pointer actions, scopes, and modifier conflicts across the score, lower panel, and timeline."),
-            keywords: "mouse gesture gestures click right-click double-click drag wheel scroll zoom shift ctrl conflict score tablature piano roll dynamics mix timeline song string raton ratón gestos clic rueda arrastrar conflicto"
+            description: qsTr("Goes through what the mouse does in each part of the window. It is a guide: nothing changes."),
+            kind: "action",
+            scope: "window",
+            act: qsTr("Next gesture"),
+            keywords: "mouse click wheel drag double right trackpad zoom scroll help gestures ratón raton clic rueda arrastrar doble derecho ayuda gestos"
         },
         {
             prefId: "scoreStyle",
             categoryId: "score",
-            sectionId: "",
+            section: qsTr("Drawing"),
             title: qsTr("Engraving style"),
-            description: qsTr("Changes clefs, key and time signatures, notes, rests and chord lettering without moving the music."),
-            keywords: "score jazz handwritten engraving style font notation music Bravura Leland Finale Maestro Petaluma MuseJazz Broadway estilo manuscrito escritura fuente partitura clave notas compás armadura"
+            description: qsTr("Changes the drawing of clefs, notes, rests and chords. The music does not move."),
+            kind: "tiles",
+            scope: "window",
+            art: "face",
+            choices: [
+                { value: "Bravura", name: "Bravura", about: qsTr("Classic, with a firm line: that of a printed edition.") },
+                { value: "Leland", name: "Leland", about: qsTr("Classic and light, MuseScore's.") },
+                { value: "FinaleMaestro", name: "Finale Maestro", about: qsTr("A very thin line, Finale's as ever.") },
+                { value: "Petaluma", name: "Petaluma", about: qsTr("By hand, in jazz style, with handwritten chords.") },
+                { value: "MuseJazz", name: "MuseJazz", about: qsTr("A thick marker, like a Real Book.") },
+                { value: "FinaleBroadway", name: "Broadway", about: qsTr("The pen of a Broadway copyist.") }
+            ],
+            keywords: "font typeface engraving jazz handwritten real book clef notes look fuente tipografía tipografia manuscrito clave notas aspecto grabado"
         },
         {
             prefId: "staffStroke",
             categoryId: "score",
-            sectionId: "",
+            section: qsTr("Drawing"),
             title: qsTr("Staff lines"),
-            description: qsTr("Follow the engraving style or use straight lines of a fixed weight."),
-            keywords: "staff stroke thin heavy line thickness pentagrama grosor fino grueso lineas líneas trazo"
+            description: qsTr("How thick the lines of the staff and the strings of the tablature are."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "auto", name: qsTr("As the style"), about: qsTr("As thick as each style asks for; those of the handwritten ones tremble a little.") },
+                { value: "straight", name: qsTr("Regular"), about: qsTr("Straight, of middling thickness.") },
+                { value: "fine", name: qsTr("Thin"), about: qsTr("Straight and thin: the notes stand out more.") },
+                { value: "heavy", name: qsTr("Thick"), about: qsTr("Straight and thick: they show from afar.") }
+            ],
+            keywords: "thickness thin thick stroke strings tablature staff lines grosor finas gruesas trazo cuerdas tablatura líneas lineas pentagrama"
         },
         {
             prefId: "symbols",
             categoryId: "score",
-            sectionId: "symbols",
-            title: qsTr("Symbols"),
-            description: qsTr("How vibratos, bends, palm mutes and other guitar symbols are drawn, and their colours, one by one or by palette."),
-            keywords: "symbols colour color palette drawing vibrato bend whammy hammer-on pull-off slide tie trill mordent palm mute let ring harmonic accent staccato pick stroke símbolos simbolos colores paleta dibujo palanca ligado trino mordente armónico acento púa rasgueo"
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Colour of the symbols"),
+            description: qsTr("Gives colour to bends, vibratos, palm mutes and the rest to find them at a glance."),
+            kind: "tiles",
+            scope: "window",
+            art: "symbols",
+            keywords: "symbols colours colors palette technique colour blind blue red green amber símbolos simbolos colores paleta técnica tecnica daltonismo azul rojo verde ámbar ambar"
+        },
+        {
+            prefId: "symbol-vibrato",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Vibrato"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "vibrato",
+            abouts: {
+                "string": qsTr("The wave follows the number."),
+                "above": qsTr("The wave goes over the tablature.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura vibrato"
+        },
+        {
+            prefId: "symbol-bend",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Bend"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "bend",
+            abouts: {
+                "height": qsTr("The arrow rises more the larger the bend."),
+                "level": qsTr("Every arrow reaches the same height.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura bend stretch string estirar cuerda"
+        },
+        {
+            prefId: "symbol-whammy",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Whammy bar"),
+            description: qsTr("This symbol is drawn one way only. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "whammy",
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura whammy bar tremolo dive palanca trémolo tremolo"
+        },
+        {
+            prefId: "symbol-legato",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Legato (h/p)"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "legato",
+            abouts: {
+                "letter": qsTr("An arc with its H or its P."),
+                "arc": qsTr("The arc, without a letter.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura hammer pull slur legato ligadura ligado"
+        },
+        {
+            prefId: "symbol-slide",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Slide"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "slide",
+            abouts: {
+                "straight": qsTr("The ways in and out are straight strokes."),
+                "curved": qsTr("The ways in and out curve. Between two notes the line is always straight.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura slide glissando deslizar"
+        },
+        {
+            prefId: "symbol-tie",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Tied note"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "tie",
+            abouts: {
+                "number": qsTr("Repeats the fret."),
+                "arc": qsTr("Only the arc, without repeating the fret.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura tie tied held ligadura prolongada"
+        },
+        {
+            prefId: "symbol-ornament",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Ornaments"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "ornament",
+            abouts: {
+                "fret": qsTr("Writes the frets of the ornament's notes."),
+                "sign": qsTr("Only the sign, as in classical scores.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura trill mordent turn trino mordente grupeto adorno"
+        },
+        {
+            prefId: "symbol-palm-mute",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Palm mute"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "palm-mute",
+            abouts: {
+                "bar": qsTr("A continuous bar."),
+                "dashes": qsTr("A line of dashes."),
+                "sleeve": qsTr("Goes round the muted notes.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura palm mute pm muted apagado"
+        },
+        {
+            prefId: "symbol-let-ring",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Let ring"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "let-ring",
+            abouts: {
+                "line": qsTr("A line as far as it rings."),
+                "arcs": qsTr("An arc on each note.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura let ring dejar sonar"
+        },
+        {
+            prefId: "symbol-harmonic",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Harmonics"),
+            description: qsTr("This symbol is drawn one way only. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "harmonic",
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura harmonic natural artificial pinch armónico armonico"
+        },
+        {
+            prefId: "symbol-articulation",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Accents and staccato"),
+            description: qsTr("This symbol is drawn one way only. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "articulation",
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura accent staccato tenuto acento picado"
+        },
+        {
+            prefId: "symbol-stroke",
+            categoryId: "score",
+            section: qsTr("Guitar symbols"),
+            title: qsTr("Pick and strum"),
+            description: qsTr("How this symbol is drawn in the tablature. The dot of colour gives it one of its own."),
+            kind: "tiles",
+            scope: "window",
+            art: "drawing",
+            symbol: "stroke",
+            abouts: {
+                "signs": qsTr("The classical signs of the pick."),
+                "arrows": qsTr("Arrows up and down.")
+            },
+            keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura pick stroke strum arrow púa pua rasgueo flecha"
         },
         {
             prefId: "continuous",
             categoryId: "score",
-            sectionId: "",
-            title: qsTr("Score layout mode"),
-            description: qsTr("Show separate pages or one continuous sheet."),
-            keywords: "scroll continuous page layout view mode score desplazamiento continuo página pagina vista maquetación maquetacion partitura"
+            section: qsTr("View"),
+            title: qsTr("Sheets"),
+            description: qsTr("How the music is laid out on screen. Printed it is always in pages."),
+            kind: "segments",
+            scope: "window",
+            command: "view.continuous",
+            choices: [
+                { value: false, name: qsTr("Pages"), about: qsTr("Separate pages, as they will be on paper.") },
+                { value: true, name: qsTr("Continuous"), about: qsTr("One long page without breaks: more music and fewer margins.") }
+            ],
+            keywords: "page continuous scroll sheet mode view layout página pagina continua hoja modo vista maquetación maquetacion"
         },
         {
             prefId: "horizontalReading",
             categoryId: "score",
-            sectionId: "",
-            title: qsTranslate("ScoreOrientationMenu", "Reading direction"),
-            description: qsTranslate("ScoreOrientationMenu", "Scroll direction on screen; printed pages stay unchanged"),
-            keywords: "vertical horizontal reading direction orientación lectura desplazamiento"
+            section: qsTr("View"),
+            title: qsTr("Reading direction"),
+            description: qsTr("Which way the score goes on screen."),
+            kind: "segments",
+            scope: "window",
+            command: "view.horizontalReading",
+            choices: [
+                { value: false, name: qsTr("Vertical"), about: qsTr("The pages go down.") },
+                { value: true, name: qsTr("Horizontal"), about: qsTr("The pages go sideways, like a book.") }
+            ],
+            keywords: "vertical horizontal scroll book side direction desplazamiento libro lado dirección direccion"
         },
         {
             prefId: "scoreView",
             categoryId: "score",
-            sectionId: "",
-            title: qsTr("Track display"),
-            description: qsTr("Switches every track in the open song between notation, tablature, or both."),
-            keywords: "notation tablature both standard view track display staff notacion notación tablatura ambas vista pistas"
+            section: qsTr("View"),
+            title: qsTr("Notation or tablature"),
+            description: qsTr("What shows of each track. It changes them all at once; the track panel changes a single one."),
+            kind: "segments",
+            scope: "song",
+            choices: [
+                { value: "standard", name: qsTr("Notation"), about: qsTr("Only the staff.") },
+                { value: "tab", name: qsTr("Tablature"), about: qsTr("Only the strings and the frets.") },
+                { value: "both", name: qsTr("Both"), about: qsTr("The staff and the tablature below it.") }
+            ],
+            keywords: "tab staff score sheet strings view tracks standard notation tablature notación notacion pentagrama partitura solfeo cuerdas ver pistas tablatura"
         },
         {
             prefId: "dimInactiveVoices",
             categoryId: "score",
-            sectionId: "",
-            title: qsTr("Inactive voice dimming"),
-            description: qsTr("Softens notes in voices other than the caret's voice on the score and piano roll."),
-            keywords: "voices dim soften inactive layer piano roll guide gap voces atenuar inactivas guia guía"
-        },
-        {
-            prefId: "lowerPanelFullWidth",
-            categoryId: "score",
-            sectionId: "",
-            title: qsTr("Lower panel width"),
-            description: qsTr("Extends the lower panel across the entire window width beneath the side panels."),
-            keywords: "lower panel width piano roll mixer fretboard rig panel inferior ancho"
-        },
-        {
-            prefId: "layoutMarks",
-            categoryId: "score",
-            sectionId: "",
-            title: qsTr("Show layout adjustments"),
-            description: qsTr("Draws adjustment indicators and drag handles over modified beats, measures, and breaks."),
-            keywords: "layout marks handles adjustments spacing breaks indicators guides maquetación maquetacion ajustes indicadores saltos guias guías"
-        },
-        {
-            prefId: "noteTechniques",
-            categoryId: "score",
-            sectionId: "",
-            title: qsTr("Techniques beside the note"),
-            description: qsTr("Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click."),
-            keywords: "techniques bar note handles drag bend vibrato palm mute toolbar técnicas tecnicas barra nota tiradores arrastrar"
+            section: qsTr("View"),
+            title: qsTr("Dim the other voices"),
+            description: qsTr("Makes the voice you are writing in stand out, on the score and on the piano roll."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("The voice you write in is sharp and the others soft."),
+            off: qsTr("Every voice looks the same."),
+            keywords: "voice voices inactive grey polyphony layer dim voz voces inactivas gris polifonía polifonia capa atenuar"
         },
         {
             prefId: "zoomFit",
             categoryId: "score",
-            sectionId: "",
-            title: qsTr("Score zoom fit"),
-            description: qsTr("Keeps newly opened and resized scores fitted to the page or full page width."),
-            keywords: "zoom fit page width reading scale default score ajustar página pagina ancho escala partitura"
+            section: qsTr("View"),
+            title: qsTr("Zoom as it opens"),
+            description: qsTr("How the page is fitted as a song opens or the window changes size."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "page", name: qsTr("Whole page"), about: qsTr("You see the complete page.") },
+                { value: "width", name: qsTr("Full width"), about: qsTr("The page takes the width: easier to read close up.") }
+            ],
+            keywords: "zoom fit page width ajustar ancho página pagina encajar"
         },
         {
             prefId: "scoreZoom",
             categoryId: "score",
-            sectionId: "",
-            title: qsTr("Current score zoom"),
-            description: qsTr("Adjusts the open score magnification between 25 % and 400 %."),
-            keywords: "zoom magnification percent level in out partitura aumento porcentaje"
+            section: qsTr("View"),
+            title: qsTr("Zoom now"),
+            description: qsTr("Brings the open score nearer or takes it further, between 25 % and 400 %."),
+            kind: "stepper",
+            scope: "song",
+            command: "view.zoomIn",
+            command2: "view.zoomOut",
+            min: 25,
+            max: 400,
+            step: 10,
+            unit: " %",
+            also: qsTr("The status bar"),
+            keywords: "zoom magnify enlarge closer large small percentage aumentar ampliar acercar lupa grande pequeño pequeno porcentaje"
+        },
+        {
+            prefId: "noteTechniques",
+            categoryId: "score",
+            section: qsTr("Aids over the score"),
+            title: qsTr("Techniques beside the note"),
+            description: qsTr("Puts bends, vibratos and slides one click away from the note."),
+            kind: "switch",
+            scope: "window",
+            command: "view.noteTechniques",
+            on: qsTr("Clicking a note shows a bar with its techniques and points to drag."),
+            off: qsTr("Clicking a note only selects it."),
+            keywords: "bar floating bend vibrato slide handles drag technique barra flotante tiradores arrastrar técnica tecnica"
+        },
+        {
+            prefId: "layoutMarks",
+            categoryId: "score",
+            section: qsTr("Aids over the score"),
+            title: qsTr("Layout adjustments"),
+            description: qsTr("Shows where you have changed spaces and breaks, and lets you drag them."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("Shows handles to move barlines and beats, and marks the breaks you put in."),
+            off: qsTr("The page looks clean, as it will be on paper."),
+            keywords: "space separate measures break system margin handle layout guides espacio separar compases salto sistema margen tirador maquetar guías guias"
+        },
+        {
+            prefId: "lowerPanelFullWidth",
+            categoryId: "panels",
+            section: qsTr("Lower panel"),
+            title: qsTr("Width"),
+            description: qsTr("How much room the panel below takes, where the tracks, the piano roll and the mixer are."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: false, name: qsTr("The score's"), about: qsTr("The side panels reach the bottom.") },
+                { value: true, name: qsTr("The whole window"), about: qsTr("It goes under the side ones: more room for tracks and mix.") }
+            ],
+            keywords: "lower panel width piano roll mixer tracks window ancho inferior mezcla pistas ventana"
+        },
+        {
+            prefId: "masterPosition",
+            categoryId: "panels",
+            section: qsTr("Lower panel"),
+            title: qsTr("Master in Tracks"),
+            description: qsTr("Where the overall volume is in the tracks panel."),
+            kind: "pick",
+            scope: "window",
+            choices: [
+                { value: "bottom", name: qsTr("Below the tracks"), about: qsTr("A fixed row at the end of the list.") },
+                { value: "top", name: qsTr("Above the tracks"), about: qsTr("A fixed row at the start.") },
+                { value: "header", name: qsTr("In the header"), about: qsTr("Within the panel's own bar, when it fits.") },
+                { value: "button", name: qsTr("A button only"), about: qsTr("A button that opens it when you need it.") }
+            ],
+            also: qsTr("Tracks panel"),
+            keywords: "master volume overall output position volumen general salida posición posicion"
+        },
+        {
+            prefId: "leftHanded",
+            categoryId: "panels",
+            section: qsTr("Lower panel"),
+            title: qsTr("Left-handed neck"),
+            description: qsTr("Turns the neck of the Instrument panel round, to see it as you do when you play."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("The nut is at the right."),
+            off: qsTr("The nut is at the left."),
+            also: qsTr("Instrument panel"),
+            keywords: "left handed hand neck fretboard zurdo izquierda diestro mano mástil mastil diapasón diapason"
+        },
+        {
+            prefId: "mixerMeter",
+            categoryId: "panels",
+            section: qsTr("Volume in the mixer"),
+            title: qsTr("Level meter"),
+            description: qsTr("How it shows how loud each track is. The sound does not change."),
+            kind: "tiles",
+            scope: "app",
+            art: "meter",
+            choices: [
+                { value: 0, name: qsTr("Simple"), about: qsTr("A bar in the colour of the track.") },
+                { value: 2, name: qsTr("Gradient"), about: qsTr("Goes from green to red as it rises.") },
+                { value: 1, name: qsTr("LED"), about: qsTr("Separate lights, as on a desk.") },
+                { value: 3, name: qsTr("Zones"), about: qsTr("Three stretches: fine, high and clipping.") }
+            ],
+            keywords: "mixer level bar led meter volume vu db mezclador nivel barra volumen vúmetro vumetro medidor"
+        },
+        {
+            prefId: "mixerStereo",
+            categoryId: "panels",
+            section: qsTr("Volume in the mixer"),
+            title: qsTr("Channels of the meter"),
+            description: qsTr("A bar for the track or one for each ear. The sound does not change."),
+            kind: "tiles",
+            scope: "app",
+            art: "meter",
+            choices: [
+                { value: false, name: qsTr("Mono"), about: qsTr("One bar with the louder channel.") },
+                { value: true, name: qsTr("Stereo"), about: qsTr("Two bars: left above and right below.") }
+            ],
+            keywords: "mixer mono stereo left right channel meter mezclador estéreo estereo izquierda derecha canal medidor"
+        },
+        {
+            prefId: "mixerHandle",
+            categoryId: "panels",
+            section: qsTr("Volume in the mixer"),
+            title: qsTr("Volume control"),
+            description: qsTr("The shape of the control you drag to turn a track up or down."),
+            kind: "tiles",
+            scope: "app",
+            art: "meter",
+            choices: [
+                { value: 0, name: qsTr("Line"), about: qsTr("A stroke over the meter.") },
+                { value: 1, name: qsTr("Fader"), about: qsTr("A dark handle, as on a desk.") },
+                { value: 2, name: qsTr("Marks"), about: qsTr("Two arrows, above and below the meter.") },
+                { value: 3, name: qsTr("Separate"), about: qsTr("The control goes above, on a line of its own, and the meter is left clear below.") }
+            ],
+            also: qsTr("Mixer panel"),
+            keywords: "fader handle volume mixer slider tirador volumen mezclador mando"
+        },
+        {
+            prefId: "mixerFilled",
+            categoryId: "panels",
+            section: qsTr("Volume in the mixer"),
+            title: qsTr("Finish of the control"),
+            description: qsTr("Whether the volume control covers the meter or lets it show."),
+            kind: "tiles",
+            scope: "app",
+            art: "meter",
+            choices: [
+                { value: true, name: qsTr("Filled"), about: qsTr("A solid control, over the meter.") },
+                { value: false, name: qsTr("Hollow"), about: qsTr("It opens in the middle and lets the meter show.") }
+            ],
+            tip: qsTr("Only for the “Line” and “Fader” controls."),
+            also: qsTr("Mixer panel"),
+            keywords: "filled hollow outline finish mixer volume fader relleno hueco contorno acabado mezclador volumen"
+        },
+        {
+            prefId: "mixerStrength",
+            categoryId: "panels",
+            section: qsTr("Volume in the mixer"),
+            title: qsTr("Opacity of the control"),
+            description: qsTr("With less opacity the meter shows through the volume control."),
+            kind: "slider",
+            scope: "app",
+            min: 30,
+            max: 100,
+            step: 5,
+            unit: " %",
+            tip: qsTr("Only for the “Line” and “Fader” controls with a filled finish."),
+            also: qsTr("Mixer panel"),
+            keywords: "opacity transparency strength mixer volume fader opacidad transparencia intensidad mezclador volumen"
+        },
+        {
+            prefId: "mixerDial",
+            categoryId: "panels",
+            section: qsTr("Pan in the mixer"),
+            title: qsTr("Shape of the control"),
+            description: qsTr("The control that takes a track to the left or to the right."),
+            kind: "tiles",
+            scope: "app",
+            art: "dial",
+            choices: [
+                { value: 0, name: qsTr("Arc"), about: qsTr("An arc that grows towards the side you choose.") },
+                { value: 1, name: qsTr("Disc"), about: qsTr("A disc in the colour of the track.") },
+                { value: 2, name: qsTr("Dots"), about: qsTr("A crown of dots.") },
+                { value: 3, name: qsTr("Horizontal"), about: qsTr("A bar from left to right.") },
+                { value: 4, name: qsTr("Minimal"), about: qsTr("Only the arc and the needle.") },
+                { value: 5, name: qsTr("Studio"), about: qsTr("A dark knob, as in a rack.") }
+            ],
+            keywords: "mixer pan dial knob left right stereo balance mezclador panorama paneo perilla izquierda derecha estéreo estereo mando"
+        },
+        {
+            prefId: "panSensitivity",
+            categoryId: "panels",
+            section: qsTr("Pan in the mixer"),
+            title: qsTr("Sensitivity"),
+            description: qsTr("How far the control turns as you drag. Try it on the sample."),
+            kind: "segments",
+            scope: "app",
+            choices: [
+                { value: 0, name: qsTr("Slow"), about: qsTr("You have to drag further: you are more precise.") },
+                { value: 1, name: qsTr("Normal"), about: qsTr("The one it comes with.") },
+                { value: 2, name: qsTr("Fast"), about: qsTr("A short gesture reaches the end.") }
+            ],
+            also: qsTr("Mixer panel"),
+            keywords: "speed drag precision control pan velocidad arrastrar precisión precision mando paneo"
+        },
+        {
+            prefId: "panSnap",
+            categoryId: "panels",
+            section: qsTr("Pan in the mixer"),
+            title: qsTr("Snap to the centre"),
+            description: qsTr("Makes it easy to come back to the centre. While Shift is held it does nothing."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("Near the centre, the control stays at the exact centre."),
+            off: qsTr("The control goes through the centre without stopping."),
+            also: qsTr("Mixer panel"),
+            keywords: "centre center magnet snap pan centro imán iman ajuste paneo"
+        },
+        {
+            prefId: "panValue",
+            categoryId: "panels",
+            section: qsTr("Pan in the mixer"),
+            title: qsTr("Show the value"),
+            description: qsTr("Says in figures which side the track goes to."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("Writes “35 L” or “C” beside the control."),
+            off: qsTr("Only the control shows."),
+            also: qsTr("Mixer panel"),
+            keywords: "number figure value pan número numero cifra valor paneo"
+        },
+        {
+            prefId: "panTicks",
+            categoryId: "panels",
+            section: qsTr("Pan in the mixer"),
+            title: qsTr("Reference marks"),
+            description: qsTr("Small strokes to compare where several tracks are."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("Small marks round the control."),
+            off: qsTr("No marks."),
+            also: qsTr("Mixer panel"),
+            keywords: "marks scale ticks pan marcas escala rayas paneo"
+        },
+        {
+            prefId: "timelineMode",
+            categoryId: "panels",
+            section: qsTr("Timeline"),
+            title: qsTr("What it draws"),
+            description: qsTr("What you see in the bar that runs along the song, below the playback controls."),
+            kind: "tiles",
+            scope: "app",
+            art: "timeline",
+            choices: [
+                { value: 0, name: qsTr("Wave"), about: qsTr("What sounds at each moment.") },
+                { value: 1, name: qsTr("Dynamics"), about: qsTr("How loud or soft it is written.") },
+                { value: 2, name: qsTr("Sections"), about: qsTr("A block for each verse, chorus…") },
+                { value: 3, name: qsTr("Measures"), about: qsTr("A box for each measure.") }
+            ],
+            also: qsTr("Timeline options"),
+            keywords: "timeline time line ruler wave waveform sections navigation línea linea temporal regla forma onda secciones navegación navegacion"
+        },
+        {
+            prefId: "timelineLabels",
+            categoryId: "panels",
+            section: qsTr("Timeline"),
+            title: qsTr("Section names"),
+            description: qsTr("Whether the names of the sections are written over the bar."),
+            kind: "segments",
+            scope: "app",
+            choices: [
+                { value: 0, name: qsTr("Hidden"), about: qsTr("Only the drawing.") },
+                { value: 1, name: qsTr("Name"), about: qsTr("“Chorus”.") },
+                { value: 2, name: qsTr("No. and name"), about: qsTr("“2 Chorus”.") }
+            ],
+            also: qsTr("Timeline options"),
+            keywords: "labels verse chorus title timeline etiquetas estrofa estribillo título titulo"
+        },
+        {
+            prefId: "timelineCompact",
+            categoryId: "panels",
+            section: qsTr("Timeline"),
+            title: qsTr("Low bar"),
+            description: qsTr("How high the timeline is."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("It takes little room and leaves more for the score."),
+            off: qsTr("Higher: the drawing reads better."),
+            also: qsTr("Timeline options"),
+            keywords: "compact height timeline compacta altura alta"
+        },
+        {
+            prefId: "timelinePlayed",
+            categoryId: "panels",
+            section: qsTr("Timeline"),
+            title: qsTr("Highlight what has played"),
+            description: qsTr("Shows at a glance how much of the song has gone by."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("The part that has already sounded is in colour."),
+            off: qsTr("The whole bar looks the same."),
+            also: qsTr("Timeline options"),
+            keywords: "progress played colour color timeline progreso reproducido"
+        },
+        {
+            prefId: "a4",
+            categoryId: "panels",
+            section: qsTr("Tuner"),
+            title: qsTr("Frequency of A"),
+            description: qsTr("The reference note of the tuner. The other strings are worked out from it."),
+            kind: "stepper",
+            scope: "app",
+            min: 400,
+            max: 480,
+            step: 1,
+            unit: " Hz",
+            tip: qsTr("Change it if you play with a piano or a record that is not at 440 Hz."),
+            also: qsTr("Tuner panel"),
+            listen: qsTr("Listen"),
+            keywords: "tune tuning tuner 440 432 hz reference pitch fork afinar afinación afinacion la afinador referencia diapasón diapason"
         },
         {
             prefId: "metronome",
             categoryId: "playback",
-            sectionId: "",
+            section: qsTr("Metronome"),
             title: qsTr("Metronome"),
-            description: qsTr("Plays a steady metronome click along with the open song during playback."),
-            keywords: "click beat tempo pulse tick metronome metrónomo metronomo pulso clic"
+            description: qsTr("Marks the pulse while you play along."),
+            kind: "switch",
+            scope: "song",
+            command: "sound.metronome",
+            on: qsTr("A click on each beat while the song plays; the first of each measure, higher."),
+            off: qsTr("Only the music sounds."),
+            also: qsTr("The command bar"),
+            listen: qsTr("Listen"),
+            keywords: "metronome click pulse tempo beat clic pulso claqueta metrónomo metronomo"
+        },
+        {
+            prefId: "metronomeVolume",
+            categoryId: "playback",
+            section: qsTr("Metronome"),
+            title: qsTr("Volume of the click"),
+            description: qsTr("Turns the click up or down without touching the mix. It is that of the metronome and of the count-in."),
+            kind: "slider",
+            scope: "app",
+            min: 0,
+            max: 100,
+            step: 5,
+            unit: " %",
+            tip: qsTr("Turn it up if the drums cover the click."),
+            listen: qsTr("Listen"),
+            keywords: "volume click loud soft metronome volumen clic fuerte bajo metrónomo metronomo claqueta"
         },
         {
             prefId: "countIn",
             categoryId: "playback",
-            sectionId: "",
+            section: qsTr("Metronome"),
             title: qsTr("Count-in"),
-            description: qsTr("Plays one measure of metronome clicks before playback begins."),
-            keywords: "count-in pre-roll lead-in metronome click clicks cuenta previa entrada metrónomo metronomo clic"
-        },
-        {
-            prefId: "playbackLoop",
-            categoryId: "playback",
-            sectionId: "",
-            title: qsTr("A–B loop"),
-            description: qsTr("Loops playback between marked A and B positions in the open song; saved loops and Speed trainer live in the Sound menu."),
-            keywords: "loop a-b repeat section practice trainer bucle repetir sección seccion práctica practica"
+            description: qsTr("Clicks before the music starts, to come in on time."),
+            kind: "segments",
+            scope: "session",
+            command: "sound.countIn",
+            choices: [
+                { value: 0, name: qsTr("None"), about: qsTr("The song starts as you press Play.") },
+                { value: 1, name: qsTr("1 measure"), about: qsTr("A measure of clicks and the music comes in.") },
+                { value: 2, name: qsTr("2 measures"), about: qsTr("Two measures of clicks, to pick up the guitar.") }
+            ],
+            also: qsTr("The command bar"),
+            listen: qsTr("Listen"),
+            keywords: "count in entry before start pre-roll clicks cuenta previa claqueta entrada previo empezar contar"
         },
         {
             prefId: "playbackSpeed",
             categoryId: "playback",
-            sectionId: "",
-            title: qsTr("Playback speed"),
-            description: qsTr("Scales playback tempo between 25 % and 200 % for the open song without changing its saved tempo."),
-            keywords: "speed tempo slow fast practice percent velocidad lento rápido rapido porcentaje"
+            section: qsTr("Practice"),
+            title: qsTr("Speed"),
+            description: qsTr("Plays the song slower or faster, from 25 % to 200 %, without changing its pitch or the tempo it keeps."),
+            kind: "stepper",
+            scope: "song",
+            command: "sound.slower",
+            command2: "sound.faster",
+            min: 25,
+            max: 200,
+            step: 5,
+            unit: " %",
+            also: qsTr("The command bar"),
+            keywords: "speed tempo slow fast practice rehearse bpm percentage lento rápido rapido despacio practicar ensayar velocidad"
+        },
+        {
+            prefId: "playbackLoop",
+            categoryId: "playback",
+            section: qsTr("Practice"),
+            title: qsTr("A–B loop"),
+            description: qsTr("Repeats a stretch without stopping: mark where it starts (A) and where it ends (B). The loops with a name and the speed trainer are in the Sound menu."),
+            kind: "action",
+            scope: "session",
+            command: "sound.loop",
+            keywords: "loop repeat passage stretch section practice trainer bucle repetir trozo pasaje sección seccion practicar entrenador"
         },
         {
             prefId: "followPlayback",
             categoryId: "playback",
-            sectionId: "",
+            section: qsTr("Following"),
             title: qsTr("Follow playback"),
-            description: qsTr("Scrolls the score automatically so the playing system stays in view."),
-            keywords: "follow scroll cursor auto-scroll playback seguimiento desplazamiento reproducir reproducción reproduccion"
+            description: qsTr("Moves the page along with the music."),
+            kind: "switch",
+            scope: "session",
+            command: "sound.follow",
+            on: qsTr("The score scrolls by itself so that you always see what sounds."),
+            off: qsTr("The score stays where you left it."),
+            keywords: "follow scroll automatic cursor turn page seguir automático automatico pasar página pagina desplazar"
         },
         {
             prefId: "midiPedal",
             categoryId: "playback",
-            sectionId: "",
+            section: qsTr("Following"),
             title: qsTr("MIDI pedal"),
-            description: qsTr("Opens the MIDI pedal dialog to bind foot switches to playback, page turns, and rig macros."),
-            keywords: "midi pedal foot switch controller macro learn dialog pedal pie controlador"
+            description: qsTr("Gives the buttons of a pedal to playing, turning the page or changing the rig's sounds, so as not to let go of the guitar."),
+            kind: "action",
+            scope: "app",
+            act: qsTr("Set the pedal up…"),
+            keywords: "midi pedal foot switch footswitch controller page pedalera pie pisar controlador página pagina"
         },
         {
             prefId: "outputDevice",
             categoryId: "audio",
-            sectionId: "",
-            title: qsTr("Audio output device"),
-            description: qsTr("Selects the audio output device used for playback and test tones, and checks whether it is available."),
-            keywords: "audio output device speakers headphones driver soundcard missing recover test tone dispositivo salida audio altavoces auriculares faltante tono prueba"
+            section: qsTr("Output"),
+            title: qsTr("Where it sounds"),
+            description: qsTr("The speakers or headphones Ghostnote sounds through."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "", name: qsTr("Like the system"), about: qsTr("The output you have chosen in your system, even when you change it.") }
+            ],
+            device: qsTr("Always through this one. If it is not connected, it tells you."),
+            listen: qsTr("Test the sound"),
+            keywords: "device speaker headphones output interface sound card no sound dispositivo altavoces auriculares cascos tarjeta sonido interfaz salida no suena no se oye"
         },
         {
-            prefId: "deviceFormat",
+            prefId: "bufferSize",
             categoryId: "audio",
-            sectionId: "",
-            title: qsTr("Sample rate and buffer size"),
-            description: qsTr("Reports the active sample rate and buffer size chosen by your audio output device and driver."),
-            keywords: "sample rate buffer size latency hz samples device audio driver frecuencia muestreo búfer bufer latencia muestras"
+            section: qsTr("Output"),
+            title: qsTr("Audio response"),
+            description: qsTr("How many samples the audio gets ready each time. Fewer samples, less delay; more samples, less risk of dropouts."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: 0, name: qsTr("Automatic"), about: qsTr("Whatever your device asks for.") },
+                { value: 128, name: qsTr("Immediate (128)"), about: qsTr("The least delay. It may crackle on a computer short of power.") },
+                { value: 256, name: qsTr("Quick (256)"), about: qsTr("A good balance to play along.") },
+                { value: 512, name: qsTr("Balanced (512)"), about: qsTr("Steady on nearly any computer.") },
+                { value: 1024, name: qsTr("Safe (1024)"), about: qsTr("The steadiest; you can already feel the delay as you play.") }
+            ],
+            keywords: "latency buffer size delay samples frequency hz crackle dropouts sample rate khz latencia búfer bufer retraso retardo muestras frecuencia chasquidos cortes petardeo"
         },
         {
             prefId: "soundFont",
             categoryId: "audio",
-            sectionId: "",
-            title: qsTr("SoundFont"),
-            description: qsTr("Chooses the SoundFont bank used to render melodic and drum tracks."),
-            keywords: "soundfont sf2 sf3 synth synthesizer builtin included midi sound fuente sonido sintetizador incluido"
+            section: qsTr("Instruments"),
+            title: qsTr("General sound"),
+            description: qsTr("The bank of sounds every track without a better one plays with."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "included", name: "MuseScore General", about: qsTr("The bank that comes with Ghostnote: every instrument and the drums.") },
+                { value: "builtin", name: qsTr("Simple synthesizer"), about: qsTr("Light and without files, but it sounds artificial.") },
+                { value: "file", name: qsTr("Choose a file…"), about: qsTr("A SoundFont bank of yours (.sf2 or .sf3).") }
+            ],
+            keywords: "soundfont sf2 sf3 bank synthesizer instruments timbre quality midi banco sintetizador instrumentos calidad"
         },
         {
             prefId: "guitarSfz",
             categoryId: "audio",
-            sectionId: "",
-            title: qsTr("Guitar SFZ instrument"),
-            description: qsTr("Overrides guitar tracks with a dedicated SFZ sample instrument."),
-            keywords: "sfz sample instrument guitar included sound muestra guitarra incluida sonido"
+            section: qsTr("Instruments"),
+            title: qsTr("Guitar sound"),
+            description: qsTr("An instrument for the guitars alone, recorded string by string."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "included", name: qsTr("Included guitar"), about: qsTr("Samples of a real guitar that come with Ghostnote.") },
+                { value: "none", name: qsTr("The general one"), about: qsTr("Guitars use the general sound.") },
+                { value: "file", name: qsTr("Choose a file…"), about: qsTr("An instrument of yours (.sfz).") }
+            ],
+            keywords: "sfz guitar samples timbre realistic guitarra muestras realista"
         },
         {
             prefId: "bassSfz",
             categoryId: "audio",
-            sectionId: "",
-            title: qsTr("Bass SFZ instrument"),
-            description: qsTr("Overrides bass tracks with a dedicated SFZ sample instrument."),
-            keywords: "sfz sample instrument bass sound muestra bajo sonido"
+            section: qsTr("Instruments"),
+            title: qsTr("Bass sound"),
+            description: qsTr("An instrument for the basses alone."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "none", name: qsTr("The general one"), about: qsTr("Basses use the general sound.") },
+                { value: "file", name: qsTr("Choose a file…"), about: qsTr("An instrument of yours (.sfz).") }
+            ],
+            keywords: "sfz bass samples timbre bajo muestras"
+        },
+        {
+            prefId: "autoGp",
+            categoryId: "audio",
+            section: qsTr("Instruments"),
+            title: qsTr("Look for Guitar Pro's sounds"),
+            description: qsTr("As a Guitar Pro file opens, tries to make it sound as it did there. It only uses banks that play here."),
+            kind: "switch",
+            scope: "app",
+            on: qsTr("Each imported track looks on your computer for the sound it had in Guitar Pro."),
+            off: qsTr("Imported songs use the sounds above."),
+            also: qsTr("Sound libraries"),
+            keywords: "guitar pro rse bank import gp5 gpx assign banco importar asignar"
+        },
+        {
+            prefId: "soundLibraries",
+            categoryId: "audio",
+            section: qsTr("Instruments"),
+            title: qsTr("Sound folders"),
+            description: qsTr("Looks for SoundFont and SFZ banks on your computer and adds folders of your own."),
+            kind: "action",
+            scope: "app",
+            act: qsTr("Find libraries…"),
+            keywords: "library libraries folder samples download add instruments soundfont sfz biblioteca librería libreria carpeta descargar añadir anadir instrumentos"
         },
         {
             prefId: "audioFormat",
             categoryId: "files",
-            sectionId: "",
-            title: qsTr("Default audio export format"),
-            description: qsTr("Sets the audio file format used by one-click export and preselected in the export dialog."),
-            keywords: "export audio wav flac mp3 ogg format formato exportación exportacion"
+            section: qsTr("Export"),
+            title: qsTr("Audio format"),
+            description: qsTr("The format quick export uses, and the one marked as you export."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "wav16", name: qsTr("WAV, 16 bits"), about: qsTr("Lossless and understood by everything. CD quality.") },
+                { value: "wav24", name: qsTr("WAV, 24 bits"), about: qsTr("Lossless and with room to mix in another program.") },
+                { value: "wav32f", name: qsTr("WAV, 32 bits"), about: qsTr("To go on editing: it never clips.") },
+                { value: "flac16", name: qsTr("FLAC, 16 bits"), about: qsTr("The same as WAV 16, in nearly half the size.") },
+                { value: "flac24", name: qsTr("FLAC, 24 bits"), about: qsTr("The same as WAV 24, in less room.") },
+                { value: "mp3", name: "MP3", about: qsTr("Small, to send in a message. It loses some detail.") },
+                { value: "ogg", name: "Ogg Vorbis", about: qsTr("Small and free. Not every phone opens it.") }
+            ],
+            keywords: "export save audio format mp3 wav flac ogg quality size share send exportar guardar formato calidad tamaño tamano compartir enviar"
         },
         {
             prefId: "crashRecovery",
             categoryId: "files",
-            sectionId: "",
-            title: qsTr("Crash-recovery autosave"),
-            description: qsTr("Writes a separate crash-recovery copy 5 seconds after unsaved changes without overwriting saved files or deleting recovery files on reset."),
-            keywords: "autosave recovery crash restore folder unsaved backup autoguardado recuperación recuperacion carpeta sin guardar"
+            section: qsTr("Safety copies"),
+            title: qsTr("Recovery if something fails"),
+            description: qsTr("Keeps a separate copy 5 seconds after each change. If the program stops suddenly, it offers it to you as you open it again. It never touches your file."),
+            kind: "info",
+            scope: "app",
+            act: qsTr("Open the folder"),
+            keywords: "autosave recover crash copy lost close failure backup autoguardado copia perdida cierre fallo recuperar"
         },
         {
             prefId: "atomicSaving",
             categoryId: "files",
-            sectionId: "",
-            title: qsTr("Safe saving and backups"),
-            description: qsTr("Saves .ghost songs atomically via a temporary file without creating separate .bak copies or overwriting files on a timer."),
-            keywords: "backup backups save atomic temporary .bak overwrite copy copia seguridad copias guardado atómico atomico"
+            section: qsTr("Safety copies"),
+            title: qsTr("Safe saving"),
+            description: qsTr("Saving first writes a temporary file and only puts it in place of yours when it is complete. If the power goes halfway, the earlier one is still whole."),
+            kind: "info",
+            scope: "app",
+            value: qsTr("Always on"),
+            keywords: "save safe backup copy temporary corrupt atomic guardar seguro copia temporal corrupto atómico atomico"
         },
         {
             prefId: "layoutCache",
             categoryId: "advanced",
-            sectionId: "",
-            title: qsTr("Layout cache and memory"),
-            description: qsTr("Keeps up to 6 recent track and page views within a 128 MB geometry budget for incremental re-layout."),
-            keywords: "performance memory cache layout incremental views budget mb rendimiento memoria caché cache maquetación maquetacion"
+            section: qsTr("Performance"),
+            title: qsTr("Memory for views"),
+            description: qsTr("Remembers the last six views so as not to work them out again as you change track. It empties itself."),
+            kind: "info",
+            scope: "app",
+            value: qsTr("6 views · 128 MB"),
+            keywords: "cache memory ram performance slow layout memoria rendimiento lento maquetación maquetacion caché"
         },
         {
             prefId: "audioEngine",
             categoryId: "advanced",
-            sectionId: "",
-            title: qsTr("Audio engine and rig timing"),
-            description: qsTr("Runs song preparation and rig cost measurement on background workers while keeping the audio callback lock-free."),
-            keywords: "performance audio thread lock-free worker rig timing latency rendimiento hilo audio trabajador latencia"
+            section: qsTr("Performance"),
+            title: qsTr("Audio engine"),
+            description: qsTr("Gets the song ready apart, so that writing never cuts the sound. It turns on as you press Play."),
+            kind: "info",
+            scope: "app",
+            keywords: "thread engine rig cpu dropouts performance hilo motor cortes rendimiento"
         },
         {
             prefId: "graphicsBackend",
             categoryId: "advanced",
-            sectionId: "",
-            title: qsTr("Graphics and platform"),
-            description: qsTr("Shows the active Qt Quick graphics API and platform plugin; changing the backend requires a restart."),
-            keywords: "diagnostics graphics backend renderer rhi opengl vulkan direct3d metal software platform restart diagnóstico diagnostico gráficos graficos motor reinicio"
+            section: qsTr("Diagnostics"),
+            title: qsTr("Graphics"),
+            description: qsTr("What the window is drawn with. It only matters if the screen goes black or flickers."),
+            kind: "info",
+            scope: "app",
+            keywords: "gpu opengl vulkan direct3d black screen flicker graphics card pantalla negra parpadeo gráfica grafica tarjeta"
         },
         {
             prefId: "buildUpdates",
             categoryId: "advanced",
-            sectionId: "",
-            title: qsTr("Build and update diagnostics"),
-            description: qsTr("Shows this build's version and update-check status, and runs a GitHub version check."),
-            keywords: "diagnostics version build updates github check status diagnóstico diagnostico versión version compilación compilacion actualizaciones"
+            section: qsTr("Diagnostics"),
+            title: qsTr("Version"),
+            description: qsTr("The version you have. The button asks GitHub whether there is a newer one."),
+            kind: "info",
+            scope: "app",
+            act: qsTr("Check for updates"),
+            keywords: "version update build news versión actualizar compilación compilacion novedades"
         },
         {
             prefId: "diagnosticPaths",
             categoryId: "advanced",
-            sectionId: "",
-            title: qsTr("Recovery and settings paths"),
-            description: qsTr("Shows the active crash-recovery folder and settings storage; changing launch paths requires a restart."),
-            keywords: "diagnostics path folder recovery settings ini restart launch flags diagnóstico diagnostico ruta carpeta configuración configuracion reinicio"
+            section: qsTr("Diagnostics"),
+            title: qsTr("Program folders"),
+            description: qsTr("Where Ghostnote keeps your settings and the recovery copies. “Copy details” gathers the version, the graphics and the audio to report a fault."),
+            kind: "info",
+            scope: "app",
+            value: qsTr("Recovery and settings"),
+            act: qsTr("Copy details"),
+            keywords: "path folder ini settings where support error report bug ruta carpeta configuración configuracion donde guarda soporte informe"
+        },
+        {
+            prefId: "resetAll",
+            categoryId: "advanced",
+            section: qsTr("Start afresh"),
+            title: qsTr("Reset every setting"),
+            description: qsTr("Puts every option back to what it was at first. It deletes no songs, no keys of your own and no recovery copies."),
+            kind: "action",
+            scope: "app",
+            act: qsTr("Reset…"),
+            keywords: "reset factory default delete values restore fábrica fabrica borrar valores predeterminados restaurar restablecer"
         }
     ]
 
-    function categoryById(categoryId: string): var {
-        return categories.find(entry => entry.id === categoryId) ?? null;
+    /// What is looked for here and is somewhere else.
+    readonly property var elsewhere: [
+        { title: qsTr("Volume and pan of a track"), place: qsTr("Tracks panel"), keywords: "volume track up down mix mute solo volumen pista subir bajar mezcla silenciar" },
+        { title: qsTr("Tuning, strings and capo of a track"), place: qsTr("Track panel"), keywords: "tuning tune drop strings capo lower afinacion afinar cuerdas cejilla bajar tono" },
+        { title: qsTr("Colour, name and icon of a track"), place: qsTr("Track panel"), keywords: "colour color track name icon pista nombre icono" },
+        { title: qsTr("Paper size, margins and spacing"), place: qsTr("Layout ▸ Adjustments"), keywords: "paper a4 letter margins spacing size page print papel carta margenes separacion tamano hoja imprimir" },
+        { title: qsTr("Tempo, metre and key"), place: qsTr("Command bar and Edit menu"), keywords: "tempo bpm time signature key speed song compas armadura tonalidad velocidad cancion" },
+        { title: qsTr("Microphone and strings of the tuner"), place: qsTr("Tuner panel"), keywords: "microphone mic input tuner listen microfono micro entrada afinador escuchar" },
+        { title: qsTr("Effects, equaliser and reverb"), place: qsTr("Effects panel"), keywords: "effects reverb eq equalizer compressor delay distortion amp efectos ecualizador compresor distorsion ampli" },
+        { title: qsTr("Instructions and permissions of the chat"), place: qsTr("Chat ▸ Settings"), keywords: "chat assistant permissions instructions asistente permisos instrucciones" },
+        { title: qsTr("Title, author and credits of the song"), place: qsTr("Song panel"), keywords: "title author composer credits lyrics titulo autor compositor creditos letra" }
+    ]
+
+    /// The part of a category whose rows fold: the symbols, one by one.
+    readonly property string foldTitle: qsTr("Shape and colour of each symbol")
+    readonly property string onName: qsTr("On")
+    readonly property string offName: qsTr("Off")
+
+    readonly property var byId: {
+        const map = {};
+        for (const entry of entries)
+            map[entry.prefId] = entry;
+        return map;
     }
 
     function entryById(prefId: string): var {
-        return entries.find(entry => entry.prefId === prefId) ?? null;
+        return byId[prefId] ?? null;
+    }
+
+    function categoryById(id: string): var {
+        return categories.find(category => category.id === id) ?? null;
     }
 
     function categoryPath(prefId: string): string {
-        const item = entryById(prefId);
-        if (!item)
-            return "";
-        const category = categoryById(item.categoryId);
-        const categoryLabel = category ? category.label : item.categoryId;
-        if (item.sectionId && item.sectionId.length > 0) {
-            const section = sectionTitle(item.sectionId);
-            if (section.length > 0)
-                return categoryLabel + " › " + section;
+        const entry = entryById(prefId);
+        return entry ? categoryById(entry.categoryId).label + " › " + entry.section : "";
+    }
+
+    function scopeText(scope: string): string {
+        switch (scope) {
+        case "window":
+            return qsTr("This window");
+        case "app":
+            return qsTr("The whole app");
+        case "song":
+            return qsTr("The open song");
+        case "session":
+            return qsTr("Until the window closes");
         }
-        return categoryLabel;
+        return qsTr("The Settings window");
     }
 }

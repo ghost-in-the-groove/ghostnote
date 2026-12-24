@@ -40,7 +40,7 @@ AbstractButton {
             width: height
             radius: height / 2
             color: Theme.pearl
-            Behavior on x { NumberAnimation { duration: 100 } }
+            Behavior on x { NumberAnimation { duration: Theme.motion(100) } }
         }
     }
 }

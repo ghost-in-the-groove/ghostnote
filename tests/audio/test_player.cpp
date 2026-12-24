@@ -529,6 +529,45 @@ TEST_CASE("Player: a count-in clicks before the song starts", "[audio][player][p
     CHECK(std::vector<float>(live.begin(), live.end()) ==
           std::vector<float>(alone.begin(), alone.end()));
 
+    SECTION("each measure of a longer one starts with the high click") {
+        const auto counted = [&](int perMeasure) {
+            Player other(kRate, 256);
+            other.load(s, sequence);
+            other.play({.clicks = 4, .interval = 0.25, .perMeasure = perMeasure});
+            return play(other, 1.0);
+        };
+        const std::vector<float> once = counted(0);
+        const std::vector<float> twice = counted(2);
+        const auto same = [&](double from, double to) {
+            const auto a = between(once, from, to);
+            const auto b = between(twice, from, to);
+            return std::equal(a.begin(), a.end(), b.begin(), b.end());
+        };
+        CHECK(same(0.0, 0.5));
+        CHECK_FALSE(same(0.5, 0.75)); // the third click opens the second measure
+    }
+    SECTION("the clicks are as loud as asked, the song as it was") {
+        Player quiet(kRate, 256);
+        quiet.load(s, sequence);
+        quiet.setClickGain(0.5);
+        quiet.play({.clicks = 4, .interval = 0.25});
+        const std::vector<float> softer = play(quiet, 2.0);
+        // Past the first block, which comes down to it from where it was.
+        CHECK_THAT(
+            peakLevel(between(softer, 0.25, 0.3)),
+            WithinAbs(0.5 * static_cast<double>(peakLevel(between(clicks, 0.25, 0.3))), 1e-3));
+        const auto song = between(softer, 1.4, 2.0);
+        const auto alike = between(offline, 0.4, 1.0);
+        CHECK(std::vector<float>(song.begin(), song.end()) ==
+              std::vector<float>(alike.begin(), alike.end()));
+        quiet.setClickGain(0.0);
+        quiet.pause();
+        static_cast<void>(play(quiet, 0.5)); // what still rings
+        quiet.seek(0.0);
+        quiet.play({.clicks = 4, .interval = 0.25});
+        static_cast<void>(play(quiet, 0.2));
+        CHECK(peakLevel(play(quiet, 0.5)) == 0.0f);
+    }
     SECTION("a pause ends the count-in; play starts a new one") {
         player.pause();
         static_cast<void>(play(player, 0.1));

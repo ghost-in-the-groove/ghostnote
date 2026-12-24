@@ -175,7 +175,7 @@ RowLayout {
                 objectName: "practiceMenuCountIn"
                 command: "sound.countIn"
                 text: qsTr("Count-in")
-                previewTitle: root.playback.countIn ? qsTr("Start immediately") : qsTr("One measure before playback")
+                previewTitle: root.playback.countIn ? qsTr("Start immediately") : qsTr("Clicks before playback")
                 previewIcon: Icons.countIn
                 chosen: root.playback.countIn
                 onTriggered: root.playback.countIn = !root.playback.countIn
@@ -281,7 +281,7 @@ RowLayout {
                 NumberAnimation {
                     property: "opacity"
                     to: 0
-                    duration: 80
+                    duration: Theme.motion(80)
                 }
             }
 

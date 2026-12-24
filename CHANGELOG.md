@@ -45,6 +45,16 @@ writes songs.
   roll to a map of the song. Ctrl+Shift and the wheel change the height of the rows.
 - A line under the piano roll says what the mouse and the keys do on what is under the
   pointer, and a guide goes through it a step at a time.
+- Settings shows what each option does: the one you point at is drawn and explained at
+  the right, and a value you point at is drawn as it would be before you choose it. A
+  gear on the command bar opens it.
+- The search of Settings finds an option by what it is for, in Spanish or English, with
+  a letter wrong, and offers the value you name ("sepia"). What you have changed is
+  together under Changed, and Reset everything puts it all back.
+- The options of the mixer, the timeline, the tuner and the score's symbols are in
+  Settings too, and there are new ones: the language, what the program starts with,
+  less motion, hearing each note as you write it, the volume of the click, a count-in
+  of two measures and the size of the sound's buffer.
 - Save is offered as soon as you type in one of the song's fields: with the song saved,
   a title typed and not confirmed left it greyed out and its key did nothing.
 - Saving a song for the first time, or with another name, leaves the keyboard in the

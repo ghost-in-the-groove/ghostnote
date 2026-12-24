@@ -41,7 +41,7 @@ Flow {
             implicitWidth: Theme.scaled(108)
             implicitHeight: sample.height + name.implicitHeight + 13
             hoverEnabled: true
-            focusPolicy: chosen ? Qt.TabFocus : Qt.NoFocus
+            focusPolicy: chosen || activeFocus ? Qt.TabFocus : Qt.NoFocus
             Accessible.role: Accessible.RadioButton
             Accessible.name: drawing.name ?? ""
             Accessible.checked: chosen

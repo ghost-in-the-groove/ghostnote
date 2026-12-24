@@ -319,7 +319,7 @@ ComboBox {
             NumberAnimation {
                 property: "opacity"
                 to: 0
-                duration: 80
+                duration: Theme.motion(80)
             }
         }
 

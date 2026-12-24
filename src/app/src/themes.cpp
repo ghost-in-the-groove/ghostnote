@@ -482,20 +482,57 @@ void Themes::setPalette(const QString& id) {
     setPaletteChoices(updated);
 }
 
-ThemeColours Themes::colours() const {
-    const Theme* theme = find(current());
-    if (!theme) {
-        return firstOf(dark()).colours;
-    }
-    const auto selected = palette();
-    if (!selected.isEmpty()) {
+namespace {
+
+ThemeColours coloursOf(const Theme& theme, const QString& palette) {
+    if (!palette.isEmpty()) {
         for (const auto& p : kPalettes) {
-            if (theme->id == QLatin1StringView(p.theme) && selected == QLatin1StringView(p.id)) {
-                return p.apply(theme->colours);
+            if (theme.id == QLatin1StringView(p.theme) && palette == QLatin1StringView(p.id)) {
+                return p.apply(theme.colours);
             }
         }
     }
-    return theme->colours;
+    return theme.colours;
+}
+
+// The page chosen, or the theme's own.
+const PageStyle& pageStyleOf(const Theme& theme, const QString& chosen) {
+    if (const PageStyle* page = Themes::findPage(chosen)) {
+        return *page;
+    }
+    const PageStyle* own = Themes::findPage(theme.page);
+    return own != nullptr ? *own : Themes::pageStyles().front();
+}
+
+// A theme's own page takes the accent of its palette.
+PageColours pageColoursOf(const Theme& theme, const QString& palette, const PageStyle& page) {
+    PageColours result = page.colours;
+    if (theme.page == page.id && !palette.isEmpty()) {
+        const ThemeColours scheme = coloursOf(theme, palette);
+        result.accent = scheme.accent;
+        result.accentInk = scheme.accentInk;
+        result.accentText = scheme.accentText;
+    }
+    return result;
+}
+
+} // namespace
+
+ThemeColours Themes::colours() const {
+    const Theme* theme = find(current());
+    return coloursOf(theme != nullptr ? *theme : firstOf(dark()), palette());
+}
+
+QVariantMap Themes::look(const QString& theme, const QString& palette, const QString& page) {
+    const Theme* found = find(theme);
+    if (found == nullptr) {
+        return {};
+    }
+    const PageStyle& style = pageStyleOf(*found, page);
+    return {{QStringLiteral("dark"), found->dark},
+            {QStringLiteral("colours"), QVariant::fromValue(coloursOf(*found, palette))},
+            {QStringLiteral("pageDark"), style.dark},
+            {QStringLiteral("page"), QVariant::fromValue(pageColoursOf(*found, palette, style))}};
 }
 
 void Themes::setLightThemePage(const QString& id) {
@@ -527,13 +564,9 @@ QVariantList Themes::pages() {
 }
 
 const PageStyle& Themes::shownPage() const {
-    const QString& chosen = dark() ? darkThemePage_ : lightThemePage_;
-    if (const PageStyle* page = findPage(chosen)) {
-        return *page;
-    }
     const Theme* theme = find(current());
-    const PageStyle* own = findPage(theme != nullptr ? theme->page : firstOf(dark()).page);
-    return own != nullptr ? *own : pageStyles().front();
+    return pageStyleOf(theme != nullptr ? *theme : firstOf(dark()),
+                       dark() ? darkThemePage_ : lightThemePage_);
 }
 
 QString Themes::currentPage() const {
@@ -545,16 +578,8 @@ bool Themes::pageDark() const {
 }
 
 PageColours Themes::page() const {
-    const auto& paper = shownPage();
-    auto result = paper.colours;
-    const auto* theme = find(current());
-    if (theme && theme->page == paper.id && !palette().isEmpty()) {
-        const auto scheme = colours();
-        result.accent = scheme.accent;
-        result.accentInk = scheme.accentInk;
-        result.accentText = scheme.accentText;
-    }
-    return result;
+    const Theme* theme = find(current());
+    return pageColoursOf(theme != nullptr ? *theme : firstOf(dark()), palette(), shownPage());
 }
 
 bool Themes::choose(const QString& id) {

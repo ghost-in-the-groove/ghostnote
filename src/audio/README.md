@@ -277,7 +277,8 @@ Five targets with different rules:
   stands still, its mix changes move it along the offline renderer's grid,
   held where playback pauses or ends (`detail::mixAlong()`, ADR-0191), so a
   render, or an export, is what it plays, sample by sample. For practice it counts
-  in before it starts (`play(CountIn)`, from `Sequence::countInAt()`) and
+  in before it starts (`play(CountIn)`, a measure or more from
+  `Sequence::countInAt()`, the clicks as loud as `setClickGain()` says) and
   loops a passage (`setLoop()`, ADR-0024), counting the passes
   (`loopPasses()`); a song handed over with `publishAtLoop()` takes over as
   playback goes back to A, with its own loop, so the speed trainer's next
@@ -519,7 +520,7 @@ Five targets with different rules:
   `LayeredSound::holdPosition()` and `holdLevels()` for what the track's
   sound plays;
 - `OutputDevice`, the interface of the device the transport plays through
-  (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
+  (open a device by `OutputDeviceChoice`, with the size of its buffer, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via
   `blockTiming()` / `resetBlockTiming()`) and the threads it may be used from
   (ADR-0122, ADR-0126). `SystemAudio` is the one that plays through the sound
@@ -587,7 +588,8 @@ system audio device through JUCE (ADR-0002) and exposes a plain C++ API
 (`ghostnote::audio::SystemAudio`, an `OutputDevice`, and `listOutputDevices()`);
 `SystemAudio::setSource()` plays an `AudioSource` such as a `Player`. `open()`
 takes an `OutputDeviceChoice`, a driver type and a device name or the
-system's default, and with `outputDevices()` may run on a worker while the
+system's default, and the size of the buffer (a smaller one than the shared
+mode of Windows has opens the device's low-latency mode), and with `outputDevices()` may run on a worker while the
 main thread leaves the object alone (ADR-0122). `MicrophoneInput` (and
 `listInputDevices()`) listens to the default input on a device of its own and
 queues the loudest channel's samples in a `SampleRing` (ADR-0029); like the

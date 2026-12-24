@@ -82,7 +82,8 @@ Flow {
             text: modelData.name
             chosen: root.symbol.colour === modelData.id
             shown: root.preferences.shown(modelData.id, Theme.page, Theme.pageInk)
-            focusPolicy: chosen || (root.own && index === 0) ? Qt.TabFocus : Qt.NoFocus
+            // Not taken from the one with the keyboard: Qt refuses.
+            focusPolicy: chosen || activeFocus || (root.own && index === 0) ? Qt.TabFocus : Qt.NoFocus
             onClicked: root.preferences.setColour(root.symbol.id, modelData.id)
             Keys.onLeftPressed: root.step(index, -1)
             Keys.onUpPressed: root.step(index, -1)

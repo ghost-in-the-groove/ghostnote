@@ -19,6 +19,9 @@ QtObject {
     readonly property string hiHat: "M12 2V22M2 10Q12 4 22 10H2ZM2 13H22Q12 18 2 13ZM6 21l6-4 6 4"
     readonly property string drumShell: "M2 8C2 2 22 2 22 8V17Q12 23 2 17ZM2 8Q12 15 22 8 M6 10v8M17 11v8"
     readonly property string referenceNote: "M2.5 9.25H6L10.5 5.5V18.5L6 14.75H2.5Z M18 15.5V5.75C18.6 8 21.5 8.25 21.5 11 M18 15.5C18 13 13 14 13 16.5S18 18 18 15.5Z M14.5 16.4L16.5 15.6"
+    /// The rows of a list, roomy and close together.
+    readonly property string rowsRoomy: "M4 4.5H20V10H4ZM4 14H20V19.5H4Z"
+    readonly property string rowsTight: "M4 5H20M4 9.7H20M4 14.3H20M4 19H20"
     readonly property string gear: "M10 2H14L14.6 4.6L16 5.2L18.3 3.9L21 6.7L19.6 9L20.2 10.3L22 10.6V14L19.7 14.6L19 16L20.2 18.4L17.6 21L15.3 19.5L14 20L13.5 22H10L9.5 19.8L8 19.1L5.8 20.3L3.2 17.6L4.5 15.3L4 14L2 13.5V10L4.4 9.4L5 8L3.8 5.7L6.5 3.1L8.7 4.5L9.6 4Z M15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12Z"
 
     // Lower panel tabs and tools.

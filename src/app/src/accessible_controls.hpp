@@ -19,7 +19,8 @@ namespace ghostnote::app {
 
 /// Walks the items a window shows and looks at each control among them,
 /// whatever a person clicks, drags or types into: it must have an accessible
-/// name and a role, and the Tab key must reach it (ADR-0235).
+/// name and a role, and the Tab key must reach it (ADR-0235), or for a radio
+/// button one of those beside it, from which the arrows go to the others.
 ///
 /// A control is a Qt Quick Controls button, a value control (a field, a
 /// slider, a spin box, a combo box), an item a `TapHandler` or a

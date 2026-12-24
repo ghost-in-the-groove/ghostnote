@@ -446,6 +446,12 @@ run = 'tone --seconds 0.1 --device "No such device"'
 exit = 1
 stderr = 'error: no output device "No such device"'
 
+[[case]]
+name = 'tone_rejects_a_buffer_out_of_range'
+run = 'tone --seconds 0.1 --buffer 9000'
+exit = 2
+stderr = '--buffer: Value 9000 not in range'
+
 # The speed trainer (ADR-0195), rendered with no device: each pass at its
 # speed, its loop the same place in the music (half of the first measure of
 # melody.musicxml, 2.4 s at 100 %), played for as long as that loop lasts. The

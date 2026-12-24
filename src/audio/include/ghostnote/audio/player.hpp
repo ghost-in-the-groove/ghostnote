@@ -228,6 +228,10 @@ public:
     void setMasterVolume(double volume) noexcept;
     [[nodiscard]] double masterVolume() const noexcept;
 
+    /// How loud the metronome and the count-in click, as a gain on their level
+    /// (ADR-0024): 1 as at first, 0 silent. Safe from any thread, heard at once.
+    void setClickGain(double gain) noexcept;
+
     /// Takes every track's mix (ADR-0020) from `song`, the song last loaded
     /// with its mix since changed, without loading it again: the audio thread
     /// moves to the new levels over its next block. Does nothing when `song`
@@ -399,7 +403,7 @@ private:
     /// frames rendered, at least one.
     std::size_t renderBlock(std::span<float> left, std::span<float> right, std::uint64_t transport,
                             bool& active) noexcept;
-    void start(int clicks, std::int64_t interval) noexcept;
+    void start(const CountIn& countIn, std::int64_t interval) noexcept;
     /// The frame `seconds` round to: where playback stands when it is asked to
     /// be there, and the song's end for duration().
     [[nodiscard]] std::int64_t frameAt(double seconds) const noexcept;
@@ -484,6 +488,7 @@ private:
     // The count-in of the next start, written before publishing it.
     std::atomic<int> countInClicks_{0};
     std::atomic<std::int64_t> countInInterval_{0}; // frames
+    std::atomic<int> countInMeasure_{0};           // clicks a measure
     // The loop as two 32-bit frames, from in the high half; 0 for none.
     std::atomic<std::uint64_t> loop_{0};
     // Where the audio thread copies what meters read (ADR-0386); shared with
@@ -501,9 +506,12 @@ private:
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;
     int clicks_ = 0;              // of the count-in under way
+    int perMeasure_ = 0;          // and of each of its measures
     std::int64_t interval_ = 0;   // frames between its clicks
     std::int64_t countedIn_ = 0;  // frames of it played
     std::int64_t countInEnd_ = 0; // frames it lasts
+    std::atomic<float> clickGain_{1.0f};
+    float clickGainNow_ = 1.0f; // audio thread: of the block before
     std::atomic<double> masterVolume_{1.0};
     float masterGainNow_ = 1.0f;
     std::atomic<bool> active_{false};

@@ -206,6 +206,34 @@ TEST_CASE("output device session: newer choice supersedes in-flight open and def
     CHECK(session.description() == QStringLiteral("Headphones @ 48000 Hz"));
 }
 
+TEST_CASE("output device session: a size of buffer stays with the device chosen next") {
+    const FakeOutputDevice* fake = nullptr;
+    OutputDeviceSession session([&] {
+        auto made = std::make_unique<FakeOutputDevice>();
+        fake = made.get();
+        return made;
+    });
+
+    // Nothing is open yet: the size is kept for when it is.
+    CHECK(session.setBufferFrames(256));
+    CHECK_FALSE(session.setBufferFrames(256));
+    CHECK(fake == nullptr);
+
+    session.open();
+    REQUIRE(settle([&] { return session.isReady(); }));
+    CHECK(session.setChoice(QStringLiteral("ALSA"), QStringLiteral("Headphones")));
+    REQUIRE(settle([&] { return fake->opened().size() == 2 && session.isReady(); }));
+    CHECK(session.setBufferFrames(-1));
+    REQUIRE(settle([&] { return fake->opened().size() == 3 && session.isReady(); }));
+
+    const std::vector<OutputDeviceChoice> opened = fake->opened();
+    CHECK(opened[0].bufferFrames == 256);
+    CHECK(opened[1].name == "Headphones");
+    CHECK(opened[1].bufferFrames == 256);
+    CHECK(opened[2].name == "Headphones");
+    CHECK(opened[2].bufferFrames == 0);
+}
+
 TEST_CASE("output device session: worker exceptions settle busy state and drain queued work") {
     FakeOutputDevice* device = nullptr;
     OutputDeviceSession session([&] {

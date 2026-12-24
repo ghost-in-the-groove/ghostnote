@@ -5529,7 +5529,10 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
             emit editFailed(tr("This piece has no such stroke. Press 0 to see the kit."));
             return;
         }
-        enter(core::enterDrum(document_->song(), session_.caret(), session_.input(), id, false));
+        if (enter(core::enterDrum(document_->song(), session_.caret(), session_.input(), id,
+                                  false))) {
+            emit noteEntered();
+        }
         return;
     }
     if (!onStrings(document_->song(), session_.caret())) {
@@ -5544,6 +5547,9 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
     showEdit(typed.changed);
     if (hadRoll) {
         selectionMoved();
+    }
+    if (typed.changed) {
+        emit noteEntered();
     }
 }
 

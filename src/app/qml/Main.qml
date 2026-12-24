@@ -229,6 +229,22 @@ ApplicationWindow {
             const dialog = made(recoveryDialogLoader);
             if (dialog)
                 dialog.offer(recoverable);
+        } else if (initialFiles.length === 0) {
+            startAsChosen();
+        }
+    }
+
+    /// Without a file to open: the welcome pane, the song shown last where it
+    /// was left, or a new one, as Settings says.
+    function startAsChosen() {
+        if (windowState.startWith === "new") {
+            newSong();
+        } else if (windowState.startWith === "last") {
+            const last = recent.scores.find(song => song.url.toString() === windowState.lastSong);
+            if (!last)
+                return;
+            lastPlace.measure = windowState.lastMeasure;
+            documents.open([last.url]);
         }
     }
 
@@ -939,6 +955,43 @@ ApplicationWindow {
         property: "interfaceScale"
         value: windowState.interfaceScale
     }
+    Binding {
+        target: Theme
+        property: "reduceMotion"
+        value: windowState.reduceMotion
+    }
+    // Kept while a song of a file shows, for the start that goes back to it.
+    Binding {
+        target: windowState
+        property: "lastSong"
+        value: score.source.toString()
+        when: window.hasScore && score.source.toString().length > 0
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: windowState
+        property: "lastMeasure"
+        value: score.caretMeasure
+        when: window.atCaret && score.source.toString().length > 0 && lastPlace.measure < 0
+        restoreMode: Binding.RestoreNone
+    }
+    /// The measure the song opened at start goes back to, once it has a caret.
+    Connections {
+        id: lastPlace
+
+        property int measure: -1
+
+        target: score
+        enabled: measure >= 0
+        function onCaretChanged() {
+            if (!window.atCaret)
+                return;
+            const measure = Math.min(lastPlace.measure, score.measureCount - 1);
+            lastPlace.measure = -1;
+            score.caretToMeasure(measure);
+            scoreView.revealCaret(true);
+        }
+    }
 
     MixerDialog {
         document: score
@@ -1260,6 +1313,8 @@ ApplicationWindow {
 
         document: score
         recordingController: recording
+        clickVolume: windowState.metronomeVolume
+        hearEntries: windowState.hearOnEntry && window.rememberSettings
         onErrorMessageChanged: {
             if (errorMessage.length > 0) {
                 toast.show(qsTr("Check the audio output and sound source in Settings. Your score is unchanged."));
@@ -1770,7 +1825,8 @@ ApplicationWindow {
         objectName: "preferencesDialogLoader"
         active: false
         sourceComponent: PreferencesDialog {
-            parent: window.contentItem
+            // Over the bars too: it asks for all the height there is.
+            parent: Overlay.overlay
             anchors.centerIn: parent
             windowSettings: windowState
             updateCheck: updates
@@ -1778,6 +1834,10 @@ ApplicationWindow {
             view: scoreView
             document: score
             documentSet: documents
+            tuner: tunerPane.controller
+            lanes: lowerLanes
+            timeline: songString
+            commandItems: window.commandItems
             onOpenKeysRequested: window.made(keysDialogLoader).open()
             onChooseSoundFontRequested: soundFontDialog.open()
             onChooseGuitarSfzRequested: {
@@ -1788,8 +1848,6 @@ ApplicationWindow {
                 sfzDialog.tracks = "basses";
                 sfzDialog.open();
             }
-            onOpenSongInspectorRequested: panelLayout.show("song")
-            onOpenTrackInspectorRequested: panelLayout.show("track")
         }
     }
 
@@ -1913,6 +1971,8 @@ ApplicationWindow {
             onSaveRequested: window.save()
             onAddTrackRequested: window.openAddTrackDialog()
             onCommandsRequested: commandPalette.show("")
+            settingsShown: preferencesDialogLoader.item?.visible ?? false
+            onSettingsRequested: window.made(preferencesDialogLoader).open()
 
             /// Opens the menu named `name` (file, edit, view, layout, sound, help).
             function openMenu(name: string) {

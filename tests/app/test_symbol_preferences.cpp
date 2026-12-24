@@ -6,6 +6,7 @@
 #include <ghostnote/notation/symbol_drawings.hpp>
 
 #include "score_document.hpp"
+#include "score_sample.hpp"
 #include "score_style_settings.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_preferences.hpp"
@@ -263,4 +264,31 @@ TEST_CASE("Score document: another drawing of a symbol lays the pages out, not t
     ScoreDocument next;
     next.setSymbolDrawings(QStringLiteral("palm-mute=sleeve,vibrato=above"));
     CHECK(next.symbolDrawings() == QStringLiteral("vibrato=above,palm-mute=sleeve"));
+}
+
+TEST_CASE("Score samples: each is laid out once, and shows what it is for", "[app][symbols]") {
+    using ghostnote::app::scoreSample;
+    CHECK(scoreSample("nothing", "both", "") == nullptr);
+    for (const char* name : {"face", "style", "symbols", "voices", "gaps", "page"}) {
+        CAPTURE(name);
+        const auto sample = scoreSample(name, "both", "");
+        REQUIRE(sample != nullptr);
+        CHECK(sample->area.width() > 0.0);
+        CHECK(sample->area.height() > 0.0);
+        CHECK_FALSE(sample->list.measures.empty());
+        CHECK(scoreSample(name, "both", "") == sample); // shared while it shows
+        CHECK(sample->gap.isEmpty() == (std::string_view(name) != "gaps"));
+    }
+    CHECK(scoreSample("page", "both", "")->list.systems.size() > 2);
+    for (const SymbolKind kind : kSymbolKinds) {
+        const std::string name(symbolName(kind));
+        INFO(name);
+        const auto sample = scoreSample(name, "tab", "");
+        REQUIRE(sample != nullptr);
+        // The thumbnail of a drawing is the same sample without its metre.
+        const auto bare = scoreSample(name, "tab", "", false);
+        REQUIRE(bare != nullptr);
+        CHECK(bare->area == sample->area);
+        CHECK(bare->list.glyphs.size() + 2 == sample->list.glyphs.size());
+    }
 }

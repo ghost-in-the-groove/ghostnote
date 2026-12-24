@@ -256,6 +256,22 @@ findOutput(const juce::OwnedArray<juce::AudioIODeviceType>& types,
     return std::nullopt;
 }
 
+// Windows shares a device at one size of buffer, of 10 ms: a smaller one is
+// had through JUCE's low latency type, when the device is there too.
+juce::String typeFor(const juce::OwnedArray<juce::AudioIODeviceType>& types,
+                     const std::pair<juce::String, juce::String>& found, int bufferFrames) {
+    if (bufferFrames <= 0 || bufferFrames > 441 || found.first != "Windows Audio") {
+        return found.first;
+    }
+    for (auto* type : types) {
+        if (type->getTypeName() == "Windows Audio (Low Latency Mode)" &&
+            type->getDeviceNames(false).contains(found.second)) {
+            return type->getTypeName();
+        }
+    }
+    return found.first;
+}
+
 } // namespace
 
 std::vector<OutputDeviceInfo> listOutputDevices() {
@@ -306,6 +322,7 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
                                    ? std::string("no audio output device is available")
                                    : std::format("no output device \"{}\"", describe(device)));
     }
+    found->first = typeFor(types, *found, device.bufferFrames);
     // A saved setup names the type and the device; without falling back to
     // the default, a device that does not open leaves none open.
     impl_->callback.choose(device.isDefault() ? OutputDeviceChoice{}
@@ -314,6 +331,9 @@ std::expected<void, std::string> SystemAudio::open(const OutputDeviceChoice& dev
     juce::XmlElement setup("DEVICESETUP");
     setup.setAttribute("deviceType", found->first);
     setup.setAttribute("audioOutputDeviceName", found->second);
+    if (device.bufferFrames > 0) {
+        setup.setAttribute("audioDeviceBufferSize", device.bufferFrames);
+    }
     if (const auto error = manager.initialise(0, 2, &setup, false); error.isNotEmpty()) {
         return std::unexpected(error.toStdString());
     }

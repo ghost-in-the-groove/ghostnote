@@ -196,10 +196,12 @@ struct SequenceOptions {
 };
 
 /// The clicks before playback starts (ADR-0024): `clicks` of them,
-/// `interval` seconds apart, the first one higher.
+/// `interval` seconds apart, the first one of every `perMeasure` higher (only
+/// the very first for 0).
 struct CountIn {
     int clicks = 0;
     double interval = 0.0;
+    int perMeasure = 0;
     friend bool operator==(const CountIn&, const CountIn&) = default;
 };
 
@@ -302,11 +304,11 @@ public:
     /// note values follows (ADR-0345).
     [[nodiscard]] std::span<const TempoPoint> tempi() const noexcept { return tempi_; }
 
-    /// A count-in for playback from `seconds`: the beats of one measure of the
+    /// A count-in for playback from `seconds`: the beats of `measures` times the
     /// measure played there (its time signature's pulse), at the tempo there.
     /// Before the start, the first measure's; after the end, the last one's.
     /// No clicks when there is no measure.
-    [[nodiscard]] CountIn countInAt(double seconds) const noexcept;
+    [[nodiscard]] CountIn countInAt(double seconds, int measures = 1) const noexcept;
 
     /// The index in measures() of the measure played at `seconds`: the first
     /// one for earlier times, the last one at its very end, and

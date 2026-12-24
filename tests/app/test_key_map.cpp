@@ -586,3 +586,22 @@ TEST_CASE("key map: active preset and chosen overrides persist in settings") {
     fallback.setRemember(true);
     CHECK(fallback.preset() == QStringLiteral("ghostnote"));
 }
+
+TEST_CASE("key map: what a preset changes is told beside Ghostnote's own keys") {
+    const KeyMap map;
+    for (const QString& preset : KeyMap::presets()) {
+        CAPTURE(preset.toStdString());
+        const QVariantList changes = map.presetKeys(preset);
+        CHECK_FALSE(changes.isEmpty());
+        for (const QVariant& change : changes) {
+            const QVariantMap row = change.toMap();
+            const QString command = row.value(QStringLiteral("command")).toString();
+            CHECK(row.value(QStringLiteral("keys")).toString() ==
+                  map.label(KeyMap::defaultKeys(command, preset).value(0)));
+            CHECK((row.value(QStringLiteral("keys")) == row.value(QStringLiteral("own"))) ==
+                  (KeyMap::defaultKeys(command, preset).value(0) ==
+                   KeyMap::defaultKeys(command).value(0)));
+        }
+    }
+    CHECK(map.presetKeys(QStringLiteral("none")).isEmpty());
+}

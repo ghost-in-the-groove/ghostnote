@@ -246,7 +246,6 @@ qt_add_qml_module(ghostnote_app_qml
     qml/SymbolCard.qml
     qml/NoteTechniques.qml
     qml/SymbolMenu.qml
-    qml/SymbolsSettings.qml
     qml/SymbolSwatches.qml
     qml/SymbolTiles.qml
     qml/WelcomePane.qml
@@ -434,8 +433,19 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
+    qml/PreferencesSearch.js
+    qml/PreferenceValues.qml
+    qml/PreferenceRow.qml
+    qml/PreferenceControl.qml
+    qml/PreferenceArt.qml
+    qml/PreferenceStage.qml
+    qml/PreferencePreview.qml
+    qml/PreviewLook.qml
+    qml/PreviewSheet.qml
+    qml/PreviewTab.qml
+    qml/PreviewTimeline.qml
+    qml/PreviewWindow.qml
     qml/SoundLibraries.qml
-    qml/ThemeGallery.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml
@@ -678,6 +688,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/panel_sample.cpp
     src/symbol_panel.hpp
     src/symbol_panel.cpp
+    src/score_sample.hpp
+    src/score_sample.cpp
     src/symbol_sample_item.hpp
     src/symbol_sample_item.cpp
     src/lyric_row_item.hpp
@@ -744,6 +756,7 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   ghostnote::files
   ghostnote::io
   ghostnote::notation
+  ghostnote::steps
   ghostnote::core
   ghostnote::audio_juce
   ghostnote::audio_fluid

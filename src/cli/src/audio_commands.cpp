@@ -176,15 +176,26 @@ int runDevices(bool json) {
 constexpr const char* kDeviceHelp =
     "Output device, as `devices` lists it: \"TYPE / NAME\" or NAME (default: the system's)";
 
+constexpr const char* kBufferHelp =
+    "Samples the device asks for at a time: fewer answer sooner (default: the driver's)";
+
+// The output device named, asked for `buffer` samples at a time.
+audio::OutputDeviceChoice deviceChoice(const std::string& device, int buffer) {
+    audio::OutputDeviceChoice choice = audio::parseOutputDeviceChoice(device);
+    choice.bufferFrames = buffer;
+    return choice;
+}
+
 struct DeviceToneOptions {
     ToneOptions tone;
     std::string device;
+    int buffer = 0;
 };
 
 int runTone(bool json, const DeviceToneOptions& options) {
     const auto& tone = options.tone;
     audio::SystemAudio system;
-    if (auto opened = system.open(audio::parseOutputDeviceChoice(options.device)); !opened) {
+    if (auto opened = system.open(deviceChoice(options.device, options.buffer)); !opened) {
         return fail(opened.error());
     }
     system.playTone(tone.frequencyHz, tone.seconds);
@@ -2628,6 +2639,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
     auto* tone = app.add_subcommand("tone", "Play a sine test tone on an output device");
     addToneOptions(*tone, play->tone);
     tone->add_option("--device", play->device, kDeviceHelp);
+    tone->add_option("--buffer", play->buffer, kBufferHelp)->check(CLI::Range(0, 8192));
     tone->callback([&context, play] { context.exitCode = runTone(context.json, *play); });
 
     auto tuned = std::make_shared<TuneOptions>();

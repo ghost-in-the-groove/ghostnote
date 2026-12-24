@@ -25,10 +25,13 @@ struct OutputDeviceInfo {
 /// The output device to open: a driver type and a device name, as
 /// OutputDevice::outputDevices() gives them. An empty name is the system's
 /// default device; an empty type looks for the name among every type, in
-/// order.
+/// order. `bufferFrames` is how much sound the device asks for at a time: less
+/// answers sooner, more is safer; 0 is the driver's own, and a driver that has
+/// not that size takes the nearest it has.
 struct OutputDeviceChoice {
-    std::string type;
-    std::string name;
+    std::string type{};
+    std::string name{};
+    int bufferFrames = 0;
 
     [[nodiscard]] bool isDefault() const noexcept { return name.empty(); }
     /// Whether an active route is authorized by this choice.

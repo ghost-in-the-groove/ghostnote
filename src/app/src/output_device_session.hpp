@@ -51,6 +51,8 @@ public:
     /// Sets the preferred device (`type` is cleared when `name` is empty).
     /// Returns true if the choice changed; reopens when already open or opening.
     bool setChoice(const QString& type, const QString& name);
+    /// The samples the device is asked for at a time, 0 for its own; the same.
+    bool setBufferFrames(int frames);
 
     /// True when the device is open and no worker job currently holds it.
     [[nodiscard]] bool isReady() const noexcept { return audio_ && open_ && !busy_; }
@@ -100,6 +102,7 @@ private:
         QVariantList outputs;
     };
 
+    bool choose(audio::OutputDeviceChoice next);
     void nextJob();
     void handleOpenFinished(const JobResult& result);
     void handleListFinished(const JobResult& result);

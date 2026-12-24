@@ -93,25 +93,29 @@ QString drawingName(std::string_view symbol, std::string_view drawing) {
         const char* name;
     };
     static constexpr std::array<Named, 19> kNames{{
-        {"vibrato", "string", QT_TRANSLATE_NOOP("SymbolPreferences", "On the string")},
-        {"vibrato", "above", QT_TRANSLATE_NOOP("SymbolPreferences", "Wave above")},
-        {"bend", "height", QT_TRANSLATE_NOOP("SymbolPreferences", "As high as it bends")},
-        {"bend", "level", QT_TRANSLATE_NOOP("SymbolPreferences", "One height")},
-        {"legato", "letter", QT_TRANSLATE_NOOP("SymbolPreferences", "Letter and arc")},
-        {"legato", "arc", QT_TRANSLATE_NOOP("SymbolPreferences", "Arc alone")},
-        {"slide", "straight", QT_TRANSLATE_NOOP("SymbolPreferences", "Straight")},
-        {"slide", "curved", QT_TRANSLATE_NOOP("SymbolPreferences", "Curved")},
-        {"tie", "number", QT_TRANSLATE_NOOP("SymbolPreferences", "Number and arc")},
-        {"tie", "arc", QT_TRANSLATE_NOOP("SymbolPreferences", "Arc alone")},
-        {"ornament", "fret", QT_TRANSLATE_NOOP("SymbolPreferences", "With the frets")},
-        {"ornament", "sign", QT_TRANSLATE_NOOP("SymbolPreferences", "Sign alone")},
-        {"palm-mute", "bar", QT_TRANSLATE_NOOP("SymbolPreferences", "Bar")},
-        {"palm-mute", "dashes", QT_TRANSLATE_NOOP("SymbolPreferences", "Dashes")},
-        {"palm-mute", "sleeve", QT_TRANSLATE_NOOP("SymbolPreferences", "Sleeve")},
-        {"let-ring", "line", QT_TRANSLATE_NOOP("SymbolPreferences", "Line")},
-        {"let-ring", "arcs", QT_TRANSLATE_NOOP("SymbolPreferences", "Arcs")},
-        {"stroke", "signs", QT_TRANSLATE_NOOP("SymbolPreferences", "Signs")},
-        {"stroke", "arrows", QT_TRANSLATE_NOOP("SymbolPreferences", "Arrows")},
+        {"vibrato", "string",
+         QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "On the string")},
+        {"vibrato", "above", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Wave above")},
+        {"bend", "height",
+         QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "As high as it bends")},
+        {"bend", "level", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "One height")},
+        {"legato", "letter",
+         QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Letter and arc")},
+        {"legato", "arc", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Arc alone")},
+        {"slide", "straight", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Straight")},
+        {"slide", "curved", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Curved")},
+        {"tie", "number", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Number and arc")},
+        {"tie", "arc", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Arc alone")},
+        {"ornament", "fret",
+         QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "With the frets")},
+        {"ornament", "sign", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Sign alone")},
+        {"palm-mute", "bar", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Bar")},
+        {"palm-mute", "dashes", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Dashes")},
+        {"palm-mute", "sleeve", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Sleeve")},
+        {"let-ring", "line", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Line")},
+        {"let-ring", "arcs", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Arcs")},
+        {"stroke", "signs", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Signs")},
+        {"stroke", "arrows", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Arrows")},
     }};
     const auto found = std::ranges::find_if(kNames, [&](const Named& named) {
         return named.symbol == symbol && named.drawing == drawing;
@@ -127,34 +131,38 @@ struct Told {
 
 // The colours and the palettes, in the order the core lists them.
 constexpr std::array<Told, notation::kSymbolToneNames.size()> kTones{{
-    {"notes", QT_TRANSLATE_NOOP("SymbolPreferences", "As the notes")},
-    {"grey", QT_TRANSLATE_NOOP("SymbolPreferences", "Grey")},
-    {"blue", QT_TRANSLATE_NOOP("SymbolPreferences", "Blue")},
-    {"green", QT_TRANSLATE_NOOP("SymbolPreferences", "Green")},
-    {"amber", QT_TRANSLATE_NOOP("SymbolPreferences", "Amber")},
-    {"red", QT_TRANSLATE_NOOP("SymbolPreferences", "Red")},
-    {"pink", QT_TRANSLATE_NOOP("SymbolPreferences", "Pink")},
+    {"notes", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "As the notes")},
+    {"grey", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Grey")},
+    {"blue", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Blue")},
+    {"green", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Green")},
+    {"amber", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Amber")},
+    {"red", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Red")},
+    {"pink", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Pink")},
 }};
 constexpr std::array<Told, notation::kSymbolPalettes.size()> kPalettes{{
-    {"notes", QT_TRANSLATE_NOOP("SymbolPreferences", "As the notes"),
-     QT_TRANSLATE_NOOP("SymbolPreferences", "Every symbol in the ink of the notes.")},
-    {"family", QT_TRANSLATE_NOOP("SymbolPreferences", "By family"),
-     QT_TRANSLATE_NOOP("SymbolPreferences",
+    {"notes", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "As the notes"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences",
+                       "Every symbol in the ink of the notes.")},
+    {"family", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "By family"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences",
                        "Blue moves the pitch, amber mutes and green lets ring.")},
-    {"two-inks", QT_TRANSLATE_NOOP("SymbolPreferences", "Two inks"),
-     QT_TRANSLATE_NOOP("SymbolPreferences", "The music in one ink and every symbol in blue.")},
-    {"varied", QT_TRANSLATE_NOOP("SymbolPreferences", "Varied"),
-     QT_TRANSLATE_NOOP("SymbolPreferences", "A colour for each technique, to find them at a "
-                                            "glance.")},
-    {"warm", QT_TRANSLATE_NOOP("SymbolPreferences", "Warm"),
-     QT_TRANSLATE_NOOP("SymbolPreferences", "Ambers, reds and pinks.")},
-    {"cold", QT_TRANSLATE_NOOP("SymbolPreferences", "Cold"),
-     QT_TRANSLATE_NOOP("SymbolPreferences", "Blues and greens.")},
-    {"blue-amber", QT_TRANSLATE_NOOP("SymbolPreferences", "Without red or green"),
-     QT_TRANSLATE_NOOP("SymbolPreferences",
+    {"two-inks", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Two inks"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences",
+                       "The music in one ink and every symbol in blue.")},
+    {"varied", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Varied"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences",
+                       "A colour for each technique, to find them at a "
+                       "glance.")},
+    {"warm", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Warm"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Ambers, reds and pinks.")},
+    {"cold", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Cold"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Blues and greens.")},
+    {"blue-amber", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Without red or green"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences",
                        "Blue and amber, for eyes that confuse red and green.")},
-    {"grey", QT_TRANSLATE_NOOP("SymbolPreferences", "Grey"),
-     QT_TRANSLATE_NOOP("SymbolPreferences", "The symbols step back and the notes stand out.")},
+    {"grey", QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences", "Grey"),
+     QT_TRANSLATE_NOOP("ghostnote::app::SymbolPreferences",
+                       "The symbols step back and the notes stand out.")},
 }};
 
 template <std::size_t kCount>
@@ -382,6 +390,11 @@ std::optional<SymbolColours> SymbolPreferences::coloursOf(const QString& palette
         }
     }
     return std::nullopt;
+}
+
+QString SymbolPreferences::colouring(const QString& palette) const {
+    const auto colours = coloursOf(palette);
+    return colours ? QString::fromStdString(colours->toString()) : QString();
 }
 
 void SymbolPreferences::usePalette(const QString& id) {

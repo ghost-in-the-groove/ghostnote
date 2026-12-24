@@ -272,7 +272,6 @@ QtObject {
     readonly property string table: "M3.5 5H20.5V19H3.5ZM3.5 9.7H20.5M3.5 14.3H20.5M9.5 5V19"
     readonly property string expandWidth: "M4 12 L20 12 M7.5 8.5 L4 12 L7.5 15.5 M16.5 8.5 L20 12 L16.5 15.5"
     readonly property string trackMarker: "M2 6 H22 L12 18 Z"
-    readonly property string trackNarrow: "M14 7 L9 12 L14 17"
     /// The staves of several tracks under their bracket, in three strokes: with
     /// one track shown at a time the lower one fades.
     readonly property string stavesBracket: "M5.6 2.6 Q3.4 2.6 3.4 4.6 V19.4 Q3.4 21.4 5.6 21.4"
@@ -286,8 +285,6 @@ QtObject {
     /// What else an item does, in a menu: three dots.
     readonly property string more: "M4.5 12 A1.5 1.5 0 1 0 7.5 12 A1.5 1.5 0 1 0 4.5 12 Z M10.5 12 A1.5 1.5 0 1 0 13.5 12 A1.5 1.5 0 1 0 10.5 12 Z M16.5 12 A1.5 1.5 0 1 0 19.5 12 A1.5 1.5 0 1 0 16.5 12 Z"
 
-    /// A microphone struck through: no audio input.
-    readonly property string noInput: "M9.5 6.5 A2.5 2.5 0 0 1 14.5 6.5 L14.5 11 A2.5 2.5 0 0 1 9.5 11 Z M6.5 11 A5.5 5.5 0 0 0 17.5 11 M12 16.5 L12 20 M9 20 L15 20 M4.5 4 L19.5 19"
     /// The tuner's arrow, filled: the way the note has to go.
     readonly property string towards: "M8 5.5 L17.5 12 L8 18.5 Z"
 

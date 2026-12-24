@@ -20,7 +20,6 @@ Sheet {
     readonly property var dynamics: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
     readonly property bool single: !!note.pitch
     readonly property int shift: candidate === "pitchDown" ? -1 : candidate === "pitchUp" ? 1 : 0
-    readonly property string proposedPitch: shift ? (note[candidate] || "") : (note.pitch || "")
     readonly property string summary: {
         if (!single)
             return qsTr("%1 notes").arg(document?.rollSelectionCount ?? 0);

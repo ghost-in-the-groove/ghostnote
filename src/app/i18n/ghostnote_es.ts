@@ -2292,61 +2292,6 @@
     </message>
 </context>
 <context>
-    <name>EffectCard</name>
-    <message>
-        <source>%1, effect %2 of %3, off</source>
-        <translation>%1, efecto %2 de %3, anulado</translation>
-    </message>
-    <message>
-        <source>%1, effect %2 of %3</source>
-        <translation>%1, efecto %2 de %3</translation>
-    </message>
-    <message>
-        <source>Missing: %1. The sound goes past it.</source>
-        <translation>Falta: %1. El sonido pasa de largo.</translation>
-    </message>
-    <message>
-        <source>Turn %1 on</source>
-        <translation>Activar %1</translation>
-    </message>
-    <message>
-        <source>Turn %1 off</source>
-        <translation>Anular %1</translation>
-    </message>
-    <message>
-        <source>%1 menu</source>
-        <translation>Menú de %1</translation>
-    </message>
-    <message>
-        <source>%1 takes off %2 dB</source>
-        <translation>%1 quita %2 dB</translation>
-    </message>
-    <message>
-        <source>Missing: %1</source>
-        <translation>Falta: %1</translation>
-    </message>
-    <message>
-        <source>Off: the sound goes past it</source>
-        <translation>Anulado: el sonido pasa de largo</translation>
-    </message>
-    <message>
-        <source>Changes nothing yet</source>
-        <translation>Aún no cambia nada</translation>
-    </message>
-    <message>
-        <source>Changes during the song</source>
-        <translation>Cambia durante la canción</translation>
-    </message>
-    <message>
-        <source>Open</source>
-        <translation>Abrir</translation>
-    </message>
-    <message>
-        <source>Open %1</source>
-        <translation>Abrir %1</translation>
-    </message>
-</context>
-<context>
     <name>EffectCell</name>
     <message>
         <source>on</source>
@@ -16584,81 +16529,6 @@
     </message>
 </context>
 <context>
-    <name>SymbolCard</name>
-    <message>
-        <source>Time signature</source>
-        <translation>Indicación de compás</translation>
-    </message>
-    <message>
-        <source>Key signature</source>
-        <translation>Armadura</translation>
-    </message>
-    <message>
-        <source>Clef</source>
-        <translation>Clave</translation>
-    </message>
-    <message>
-        <source>Tempo</source>
-        <translation>Tempo</translation>
-    </message>
-    <message>
-        <source>Section</source>
-        <translation>Sección</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Cerrar</translation>
-    </message>
-    <message>
-        <source>Measure %1</source>
-        <translation>Compás %1</translation>
-    </message>
-    <message>
-        <source>Treble</source>
-        <translation>Sol</translation>
-    </message>
-    <message>
-        <source>Bass</source>
-        <translation>Fa</translation>
-    </message>
-    <message>
-        <source>Alto</source>
-        <translation>Do en 3.ª</translation>
-    </message>
-    <message>
-        <source>Tenor</source>
-        <translation>Do en 4.ª</translation>
-    </message>
-    <message>
-        <source>Beats per minute</source>
-        <translation>Pulsos por minuto</translation>
-    </message>
-    <message>
-        <source>Gradual</source>
-        <translation>Gradual</translation>
-    </message>
-    <message>
-        <source>Speed up or slow down to the next tempo change</source>
-        <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
-    </message>
-    <message>
-        <source>Remove the tempo change</source>
-        <translation>Quitar el cambio de tempo</translation>
-    </message>
-    <message>
-        <source>Intro, Verse, Chorus…</source>
-        <translation>Intro, estrofa, estribillo…</translation>
-    </message>
-    <message>
-        <source>From the first measure until the next change.</source>
-        <translation>Desde el primer compás hasta el siguiente cambio.</translation>
-    </message>
-    <message>
-        <source>From measure %1 until the next change.</source>
-        <translation>Desde el compás %1 hasta el siguiente cambio.</translation>
-    </message>
-</context>
-<context>
     <name>SymbolMenu</name>
     <message>
         <source>Colour of the symbol</source>
@@ -17009,13 +16879,6 @@
     </message>
 </context>
 <context>
-    <name>TrackFader</name>
-    <message>
-        <source>Track volume (%)</source>
-        <translation>Volumen de pista (%)</translation>
-    </message>
-</context>
-<context>
     <name>TrackIconNames</name>
     <message>
         <source>Automatic</source>
@@ -17309,41 +17172,6 @@
     <message>
         <source>Add effect</source>
         <translation>Añadir efecto</translation>
-    </message>
-</context>
-<context>
-    <name>TrackMeter</name>
-    <message>
-        <source>%1 dBFS</source>
-        <translation>%1 dBFS</translation>
-    </message>
-    <message>
-        <source>Master level %1, peak %2</source>
-        <translation>Nivel del máster %1, pico %2</translation>
-    </message>
-    <message>
-        <source>Level %1, peak %2</source>
-        <translation>Nivel %1, pico %2</translation>
-    </message>
-    <message>
-        <source>Master</source>
-        <translation>Máster</translation>
-    </message>
-    <message>
-        <source>L</source>
-        <translation>I</translation>
-    </message>
-    <message>
-        <source>R</source>
-        <translation>D</translation>
-    </message>
-    <message>
-        <source>Reset peak %1</source>
-        <translation>Borrar pico de %1</translation>
-    </message>
-    <message>
-        <source>Peak %1</source>
-        <translation>Pico %1</translation>
     </message>
 </context>
 <context>

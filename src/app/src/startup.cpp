@@ -4442,8 +4442,6 @@ void Startup::queueLowerPanel() {
         // The status bar reports the song as a whole.
         check(rig->costs() != nullptr && rig->costs()->wanted(),
               "its Rig tab does not ask for the rig's costs while it is shown");
-        check(findItem(strip, QStringLiteral("effectCost")) == nullptr,
-              "its quick view still shows the mixer's card");
         const auto* load = findItem(window_->contentItem(), QStringLiteral("rigLoadNote"));
         check(load != nullptr && load->isVisible() && !load->property("text").toString().isEmpty(),
               "its status bar says nothing of the song's rig");

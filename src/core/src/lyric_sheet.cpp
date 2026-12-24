@@ -1016,7 +1016,10 @@ Entry LyricSheet::settle(std::size_t row, const Caret& caret) const {
 
 Entry LyricSheet::pushDown(std::size_t row, std::size_t syllable, const Caret& caret) const {
     const LyricLine& line = rows_.at(row).line;
-    if (syllable >= line.syllables.size() || row + 1 >= rows_.size()) {
+    if (row + 1 >= rows_.size()) {
+        return cut(row, syllable, caret);
+    }
+    if (syllable >= line.syllables.size()) {
         return detail::unchanged(caret);
     }
     const LineSyllable& first = line.syllables[syllable];

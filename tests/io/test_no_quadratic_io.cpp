@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <string>
 #include <string_view>
@@ -598,4 +599,46 @@ TEST_CASE("SEC-6: MIDI missing end-of-track and thousands of lyric events scale 
                               [](const std::string& w) {
                                   return w.contains("lyrics sharing a note dropped (400 times)");
                               }));
+}
+
+TEST_CASE("SEC-6: MIDI attacks waiting for their note-offs are ended oldest first, in linear time",
+          "[io][midi][security][sec6]") {
+    // C4 struck on three beats, its note-offs on the three after them.
+    std::string overlapped;
+    for (const int status : {0x90, 0x80}) {
+        for (int i = 0; i < 3; ++i) {
+            pushVarEvent(overlapped, status == 0x90 && i == 0 ? 0 : 480, {status, 60, 80});
+        }
+    }
+    pushVarEvent(overlapped, 0, {0xFF, 0x2F, 0x00});
+    const auto three =
+        ghostnote::io::importMidi(bytesOf(midiHeader(0, 1, 480) + midiChunk("MTrk", overlapped)));
+    REQUIRE(three.has_value());
+    const auto& voices = three->song.track(0).staff(0).measure(0).voices;
+    const core::Duration dottedHalf(core::NoteValue::Half, 1);
+    REQUIRE(!voices[0].beats.empty());
+    CHECK(voices[0].beats[0].duration == dottedHalf);
+    REQUIRE(voices[1].beats.size() >= 2);
+    CHECK(voices[1].beats[0].isRest());
+    CHECK(voices[1].beats[1].duration == dottedHalf);
+
+    // All struck at once, so that the chord is refused as soon as they are paired.
+    constexpr std::size_t kWaiting = 120'000;
+    std::string body;
+    body.reserve(kWaiting * 8);
+    for (std::size_t i = 0; i < kWaiting; ++i) {
+        pushVarEvent(body, 0, {0x90, 60, 80});
+    }
+    for (std::size_t i = 0; i < kWaiting; ++i) {
+        pushVarEvent(body, i == 0 ? 480 : 0, {0x80, 60, 0});
+    }
+    pushVarEvent(body, 0, {0xFF, 0x2F, 0x00});
+    const std::vector<std::uint8_t> crowded =
+        bytesOf(midiHeader(0, 1, 480) + midiChunk("MTrk", body));
+    std::expected<ghostnote::io::ImportResult, ghostnote::io::FormatError> imported;
+    const auto duration = elapsedMs([&] { imported = ghostnote::io::importMidi(crowded); });
+    INFO("MIDI 120k waiting attacks took " << duration.count() << " ms");
+    REQUIRE(!imported.has_value());
+    CHECK(imported.error().message.contains("120000 notes per beat"));
+    CHECK(duration < std::chrono::seconds(3));
 }

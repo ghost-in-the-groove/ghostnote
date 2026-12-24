@@ -8,6 +8,7 @@
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/transpose.hpp>
 
 #include "layout_common.hpp"
 #include "technique_rows.hpp"
@@ -174,31 +175,6 @@ ClefGlyph clefGlyph(Clef clef) {
     return {};
 }
 
-// The written pitch: the sounding pitch moved up by `offset` semitones, spelled
-// with the interval those semitones usually make (a major second for 2).
-Pitch writtenPitch(const Pitch& sounding, int offset) {
-    if (offset == 0) {
-        return sounding;
-    }
-    const int midi = sounding.midiNumber() + offset;
-    if (!core::isMidi(midi)) {
-        return sounding;
-    }
-    const int octaves = floorDiv(offset, core::kSemitonesPerOctave);
-    const int chromatic = offset - core::kSemitonesPerOctave * octaves;
-    const int steps = static_cast<int>(std::lround(chromatic * 7.0 / 12.0)) + 7 * octaves;
-    const int target = diatonicIndex(sounding) + steps;
-    const int octave = floorDiv(target, 7);
-    const auto step = static_cast<Step>(target - 7 * octave);
-    constexpr std::array<int, 7> kNatural{0, 2, 4, 5, 7, 9, 11};
-    const int alter = midi - (kNatural[static_cast<std::size_t>(step)] +
-                              core::kSemitonesPerOctave * (octave + 1));
-    if (alter < Pitch::kMinAlter || alter > Pitch::kMaxAlter) {
-        return Pitch::fromMidi(midi);
-    }
-    return Pitch(step, alter, octave);
-}
-
 // A note at half staff spaces from the C of octave 0, and its alteration.
 struct WrittenNote {
     int diatonic = 0;
@@ -259,23 +235,6 @@ void bendReaches(const core::BendCurve& curve, std::vector<int>& reaches) {
         }
         last = point.cents;
     }
-}
-
-// The key the part is written in: the concert key moved by the same interval.
-KeySignature writtenKey(const KeySignature& key, int offset) {
-    const int chromatic = ((offset % core::kSemitonesPerOctave) + core::kSemitonesPerOctave) %
-                          core::kSemitonesPerOctave;
-    int delta = (7 * chromatic) % core::kSemitonesPerOctave;
-    if (delta > 6) {
-        delta -= core::kSemitonesPerOctave;
-    }
-    int fifths = key.fifths() + delta;
-    if (fifths > KeySignature::kMaxFifths) {
-        fifths -= core::kSemitonesPerOctave;
-    } else if (fifths < -KeySignature::kMaxFifths) {
-        fifths += core::kSemitonesPerOctave;
-    }
-    return KeySignature(fifths, key.mode());
 }
 
 // Steps of the key signature accidentals in the treble clef, in writing order.
@@ -604,7 +563,8 @@ private:
     // ---- Signatures ----
 
     [[nodiscard]] KeySignature keyAt(std::size_t m) const {
-        return writtenKey(song_.measureHeader(m).keySignature, offset_);
+        return core::transposed(song_.measureHeader(m).keySignature,
+                                core::writtenInterval(offset_));
     }
 
     // The clef in force at measure m (ADR-0087).
@@ -1764,8 +1724,11 @@ private:
             head.glyph = noteheadFor(value, drum.head);
             return head;
         }
-        const Pitch written = writtenPitch(note.pitch, offset_ - core::kSemitonesPerOctave *
-                                                                     core::ottavaOctaves(ottava));
+        const Pitch written =
+            core::transposed(note.pitch,
+                             core::writtenInterval(offset_ - core::kSemitonesPerOctave *
+                                                                 core::ottavaOctaves(ottava)))
+                .value_or(note.pitch);
         head.diatonic = diatonicIndex(written);
         head.step = topLineIndex(clef_) - head.diatonic;
         head.alter = written.alter();

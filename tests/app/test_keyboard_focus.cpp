@@ -210,6 +210,27 @@ TEST_CASE("Keyboard: a dialog opened from the command palette has it, and Escape
     CHECK(settle([&] { return app.view->hasActiveFocus(); }));
 }
 
+TEST_CASE("Command palette: All tracks among the tracks shows them all", "[app][keyboard]") {
+    App app;
+    app.addTrack();
+    app.score->setTrack(0);
+    REQUIRE(app.score->track() == 0);
+    QObject* palette = app.named(QStringLiteral("commandPalette"));
+    REQUIRE(palette != nullptr);
+    REQUIRE(
+        QMetaObject::invokeMethod(palette, "show", Q_ARG(QString, QStringLiteral("All tracks"))));
+    REQUIRE(settle([&] { return palette->property("opened").toBool(); }));
+    const auto chosen = [&] {
+        return palette->property("chosenId").toString();
+    };
+    for (int step = 0; step < 10 && chosen() != QStringLiteral("track.all"); ++step) {
+        type(app.window, Qt::Key_Down);
+    }
+    REQUIRE(chosen() == QStringLiteral("track.all"));
+    type(app.window, Qt::Key_Return);
+    CHECK(settle([&] { return app.score->track() == ScoreDocument::kAllTracks; }));
+}
+
 TEST_CASE("Keyboard: the commands' keys run from the main window and from a panel's own",
           "[app][keyboard]") {
     App app;

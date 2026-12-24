@@ -54,6 +54,7 @@
 #include "lower_panel.hpp"
 #include "mix_changes.hpp"
 #include "mix_lane.hpp"
+#include "played_as.hpp"
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
@@ -570,126 +571,15 @@ void changeEffects(core::Measure& measure, const Change& change) {
     }
 }
 
-int writtenNoteVelocity(const core::Note& note) noexcept {
-    if (note.effects.velocity.mode == core::VelocityMode::Value) {
-        return core::clampVelocity(note.effects.velocity.value);
-    }
-    int vel = core::dynamicVelocity(note.effects.dynamic);
-    constexpr int kDynamicStep = 16;
-    if (note.effects.accent == core::Accent::Accent) {
-        vel += kDynamicStep;
-    } else if (note.effects.accent == core::Accent::Marcato) {
-        vel += 2 * kDynamicStep;
-    }
-    if (note.effects.ghost) {
-        vel -= 2 * kDynamicStep;
-    }
-    vel = core::clampVelocity(vel);
-    if (note.effects.velocity.mode == core::VelocityMode::Offset) {
-        vel = core::clampVelocity(vel + note.effects.velocity.value);
-    }
-    return vel;
-}
-
-int effectiveVelocityOf(const core::Song& song, const audio::Sequence* seq, bool seqCurrent,
-                        const core::RollNoteRef& ref) noexcept {
-    if (seq != nullptr && seqCurrent) {
-        for (const audio::PlayedNote& pn : seq->notes()) {
-            if (pn.grace == 0 && pn.track == ref.track && pn.staff == ref.staff &&
-                pn.measure == ref.measure && pn.voice == ref.voice && pn.beat == ref.beat &&
-                pn.note == ref.note) {
-                return core::clampVelocity(pn.velocity);
-            }
-        }
-    }
-    const core::Note* note = core::noteAt(song, ref);
-    return note != nullptr ? writtenNoteVelocity(*note) : core::dynamicVelocity(core::Dynamic::MF);
-}
-
 std::vector<int> resolveEffectiveVelocities(const core::Song& song, const audio::Sequence* seq,
                                             bool seqCurrent,
                                             std::span<const core::RollNoteRef> refs) {
     std::vector<int> out;
     out.reserve(refs.size());
-    for (const core::RollNoteRef& ref : refs) {
-        const core::Note* note = core::noteAt(song, ref);
-        out.push_back(note != nullptr ? writtenNoteVelocity(*note)
-                                      : core::dynamicVelocity(core::Dynamic::MF));
-    }
-    if (seq == nullptr || !seqCurrent || refs.empty()) {
-        return out;
-    }
-
-    struct RefIndex {
-        core::RollNoteRef ref{};
-        std::size_t index = 0;
-    };
-    const auto refTuple = [](const core::RollNoteRef& r) noexcept {
-        return std::tie(r.track, r.staff, r.measure, r.voice, r.beat, r.note);
-    };
-    std::vector<RefIndex> sorted;
-    sorted.reserve(refs.size());
-    for (std::size_t i = 0; i < refs.size(); ++i) {
-        sorted.push_back({.ref = refs[i], .index = i});
-    }
-    std::ranges::sort(sorted, [&](const RefIndex& a, const RefIndex& b) noexcept {
-        return refTuple(a.ref) < refTuple(b.ref);
-    });
-    std::vector<bool> fromSequence(refs.size(), false);
-    for (const audio::PlayedNote& pn : seq->notes()) {
-        if (pn.grace != 0) {
-            continue;
-        }
-        const core::RollNoteRef key{.track = pn.track,
-                                    .staff = pn.staff,
-                                    .measure = pn.measure,
-                                    .voice = pn.voice,
-                                    .beat = pn.beat,
-                                    .note = pn.note};
-        auto it = std::ranges::lower_bound(
-            sorted, refTuple(key), std::less<>{},
-            [&](const RefIndex& entry) noexcept { return refTuple(entry.ref); });
-        while (it != sorted.end() && it->ref == key) {
-            if (!fromSequence[it->index]) {
-                out[it->index] = core::clampVelocity(pn.velocity);
-                fromSequence[it->index] = true;
-            }
-            ++it;
-        }
+    for (const PlayedAs& note : playedAs(song, seqCurrent ? seq : nullptr, refs)) {
+        out.push_back(note.velocity);
     }
     return out;
-}
-
-core::RollNoteRef findRollAttackRef(const core::Song& song, const core::RollNoteRef& ref) {
-    if (ref.track >= song.trackCount() || ref.voice >= core::Measure::kMaxVoices) {
-        return ref;
-    }
-    const core::Track& track = song.track(ref.track);
-    if (ref.staff >= track.staffCount()) {
-        return ref;
-    }
-    const core::Staff& staff = track.staff(ref.staff);
-    if (ref.measure >= staff.measureCount()) {
-        return ref;
-    }
-    core::RollNoteRef headRef = ref;
-    headRef.measure = core::repeatSource(song, staff, ref.measure);
-    if (headRef.measure >= staff.measureCount()) {
-        return ref;
-    }
-    const core::Voice& startVoice = staff.measure(headRef.measure).voices[headRef.voice];
-    if (headRef.beat >= startVoice.beats.size() ||
-        headRef.note >= startVoice.beats[headRef.beat].notes.size()) {
-        return ref;
-    }
-    // The head of its tie chain as written (ADR-0394): the note struck.
-    const core::TiePlace head =
-        core::TieChains(song, staff, headRef.voice)
-            .head({.measure = headRef.measure, .beat = headRef.beat, .note = headRef.note});
-    headRef.measure = head.measure;
-    headRef.beat = head.beat;
-    headRef.note = head.note;
-    return headRef;
 }
 
 bool noteHasCustomTiming(const core::Song& song, const core::RollNoteRef& ref) noexcept {
@@ -6728,52 +6618,14 @@ bool ScoreDocument::hasCustomSelectedTiming() const {
 std::vector<int>
 ScoreDocument::effectivePlayedLengthTicks(std::span<const core::RollNoteRef> refs) const {
     std::vector<int> out;
-    if (!document_ || refs.empty()) {
+    if (!document_) {
         return out;
     }
-    const core::Song& song = document_->song();
-    const bool seqCurrent = sequence_ && states_.follows(SongStates::Follower::Sequence);
+    const bool current = sequence_ && states_.follows(SongStates::Follower::Sequence);
     out.reserve(refs.size());
-    for (const core::RollNoteRef& rawRef : refs) {
-        const core::RollNoteRef attackRef = findRollAttackRef(song, rawRef);
-        const core::Note* note = core::noteAt(song, attackRef);
-        if (note != nullptr && note->effects.timing.hasPlayedLength()) {
-            out.push_back(static_cast<int>(note->effects.timing.playedLength));
-            continue;
-        }
-        std::optional<int> seqTicks;
-        if (seqCurrent && sequence_ != nullptr) {
-            const std::span<const audio::PlayedMeasure> measures = sequence_->measures();
-            for (const audio::PlayedNote& pn : sequence_->notes()) {
-                if (pn.grace == 0 && pn.track == attackRef.track && pn.staff == attackRef.staff &&
-                    pn.measure == attackRef.measure && pn.voice == attackRef.voice &&
-                    pn.beat == attackRef.beat && pn.note == attackRef.note &&
-                    pn.pass < measures.size()) {
-                    const audio::PlayedMeasure& pm = measures[pn.pass];
-                    const double pmDur = pm.end - pm.start;
-                    if (pmDur > 0.0 && pm.measure < song.measureCount()) {
-                        const double measTicks =
-                            song.measureHeader(pm.measure)
-                                .timeSignature.measureLength()
-                                .toDouble() *
-                            static_cast<double>(core::NoteTiming::kTicksPerWhole);
-                        seqTicks = std::clamp(
-                            static_cast<int>(std::lround((pn.end - pn.start) * measTicks / pmDur)),
-                            1, core::NoteTiming::kMaxLength);
-                    }
-                    break;
-                }
-            }
-        }
-        if (seqTicks) {
-            out.push_back(*seqTicks);
-        } else {
-            const core::Fraction chainLen = rollNoteChainLength(song, attackRef);
-            const double rawTicks =
-                chainLen.toDouble() * static_cast<double>(core::NoteTiming::kTicksPerWhole);
-            out.push_back(std::clamp(static_cast<int>(std::lround(rawTicks)), 1,
-                                     core::NoteTiming::kMaxLength));
-        }
+    for (const PlayedAs& note :
+         playedAs(document_->song(), current ? sequence_.get() : nullptr, refs)) {
+        out.push_back(note.lengthTicks);
     }
     return out;
 }
@@ -6956,12 +6808,25 @@ QVariantMap ScoreDocument::selectedNotePreview() const {
         return QStringLiteral("%1/%2").arg(value.numerator()).arg(value.denominator());
     };
     const auto key = note->pitch.midiNumber();
-    const auto pitchAt = [](int midi) {
-        return core::isMidi(midi) ? QString::fromStdString(core::Pitch::fromMidi(midi).toString())
-                                  : QString{};
+    // As transposeSelection() would write it: that edit, tried on a copy of the
+    // song (which shares its measures, ADR-0051). Empty where it is refused.
+    const auto moved = [&song, &ref](int semitones) {
+        if (song.track(ref.track).staff(ref.staff).clef() == core::Clef::Percussion) {
+            return QString{};
+        }
+        core::NoteGroupEdit edit =
+            core::moveNotes(song, std::span(&ref, 1), {}, semitones, core::edit_names::kTranspose);
+        if (!edit.command) {
+            return QString{};
+        }
+        core::Song after = song;
+        edit.command->apply(after);
+        return QString::fromStdString(
+            core::noteAt(after, edit.notes.front().ref)->pitch.toString());
     };
     const bool current = sequence_ && states_.follows(SongStates::Follower::Sequence);
-    const int velocity = effectiveVelocityOf(song, sequence_.get(), current, ref);
+    const int velocity =
+        playedAs(song, current ? sequence_.get() : nullptr, std::span(&ref, 1)).front().velocity;
     // What the sheet's buttons take off or put on: those of the whole chord on
     // a staff without strings, as an effect goes on it.
     const core::Caret place = core::caretOn(song, ref);
@@ -6970,8 +6835,8 @@ QVariantMap ScoreDocument::selectedNotePreview() const {
     };
     return {{QStringLiteral("pitch"), QString::fromStdString(note->pitch.toString())},
             {QStringLiteral("midi"), key},
-            {QStringLiteral("pitchUp"), pitchAt(key + 1)},
-            {QStringLiteral("pitchDown"), pitchAt(key - 1)},
+            {QStringLiteral("pitchUp"), moved(1)},
+            {QStringLiteral("pitchDown"), moved(-1)},
             {QStringLiteral("length"), showLength(length)},
             {QStringLiteral("lengthUp"), showLength(steppedLength(length, 1, 0, 0))},
             {QStringLiteral("lengthDown"), showLength(steppedLength(length, -1, 0, 0))},

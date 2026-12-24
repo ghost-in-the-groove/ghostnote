@@ -248,4 +248,17 @@ std::optional<int> naturalHarmonicSemitones(double fret) {
     return std::nullopt;
 }
 
+std::optional<Harmonic> harmonicAt(HarmonicKind kind, int fret) {
+    constexpr int kTenths = 10;
+    constexpr int kOctave = 12;
+    if (kind == HarmonicKind::None) {
+        return Harmonic{};
+    }
+    if (kind == HarmonicKind::Natural && !naturalHarmonicSemitones(fret)) {
+        return std::nullopt;
+    }
+    const int touched = kind == HarmonicKind::Natural ? fret : kOctave;
+    return Harmonic{.kind = kind, .fretTenths = static_cast<std::int16_t>(touched * kTenths)};
+}
+
 } // namespace ghostnote::core

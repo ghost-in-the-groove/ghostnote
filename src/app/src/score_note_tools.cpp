@@ -8,7 +8,9 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tie_chain.hpp>
+#include <ghostnote/core/transpose.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
@@ -298,10 +300,14 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             return reject(ScoreDocument::refusalText(*edit.refused));
         }
         const int string = edit.notes.front().string;
-        const int written =
-            key + track.instrument().writtenOffset - 12 * core::ottavaOctaves(beat.effects.ottava);
+        const core::Interval toWritten = core::writtenInterval(
+            track.instrument().writtenOffset - 12 * core::ottavaOctaves(beat.effects.ottava));
+        const int written = key + toWritten.semitones;
+        const core::KeySignature& sounding = song.measureHeader(measure).keySignature;
         QString label = QString::fromStdString(
-            core::Pitch::fromMidi(core::isMidi(written) ? written : key).toString());
+            (core::isMidi(written) ? core::transposed(sounding, toWritten).spell(written)
+                                   : sounding.spell(key))
+                .toString());
         if (drums) {
             label = QStringLiteral("MIDI %1").arg(key);
         }

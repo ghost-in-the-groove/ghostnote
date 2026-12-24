@@ -45,7 +45,6 @@ using detail::refuse;
 using detail::restEffects;
 using detail::struckDynamic;
 using detail::unchanged;
-using detail::writtenInterval;
 
 const Voice& voiceAt(const Song& song, const Caret& caret) {
     return song.track(caret.track).staff(caret.staff).measure(caret.measure).voices.at(caret.voice);
@@ -218,7 +217,6 @@ std::vector<TiePlace> heldNotes(const Song& song, const Caret& caret, const Name
 /// touches, so it follows a new fret and goes where that fret has no node.
 Entry shiftHeld(const Song& song, const Caret& caret, const std::vector<TiePlace>& held,
                 int semitones, std::string_view name) {
-    constexpr int kTenths = 10;
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     EditedMeasures edited(song, caret);
     for (const TiePlace& place : held) {
@@ -240,11 +238,7 @@ Entry shiftHeld(const Song& song, const Caret& caret, const std::vector<TiePlace
         note.pitch = key.spell(moved.pitch.midiNumber());
         note.position = moved.position;
         if (semitones != 0 && note.effects.harmonic.kind == HarmonicKind::Natural) {
-            if (naturalHarmonicSemitones(fret)) {
-                note.effects.harmonic.fretTenths = static_cast<std::int16_t>(fret * kTenths);
-            } else {
-                note.effects.harmonic = {};
-            }
+            note.effects.harmonic = harmonicAt(HarmonicKind::Natural, fret).value_or(Harmonic{});
         }
     }
     return std::move(edited).entry(caret, name);
@@ -958,7 +952,6 @@ Entry toggleDrum(const Song& song, const Caret& at, Duration duration) {
 
 Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
     constexpr int kFullStep = 200; // cents
-    constexpr int kTenths = 10;
     const Caret caret = clampCaret(song, at);
     if (onFreeSlot(song, caret)) {
         return missed(caret);
@@ -1040,12 +1033,11 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
         case NoteEffect::Harmonic:
             fx.harmonic = Harmonic{};
             if (on) {
-                const int fret = note->position->fret;
-                if (!naturalHarmonicSemitones(fret)) {
+                const auto natural = harmonicAt(HarmonicKind::Natural, note->position->fret);
+                if (!natural) {
                     return refuse(caret, Refusal::NoNaturalHarmonic);
                 }
-                fx.harmonic = Harmonic{.kind = HarmonicKind::Natural,
-                                       .fretTenths = static_cast<std::int16_t>(fret * kTenths)};
+                fx.harmonic = *natural;
             }
             break;
         case NoteEffect::Ghost:
@@ -1371,8 +1363,6 @@ Entry setSticking(const Song& song, const Caret& at, Sticking sticking) {
 }
 
 Entry setHarmonic(const Song& song, const Caret& at, HarmonicKind kind) {
-    constexpr std::int16_t kOctave = 120; // tenths of a fret above the fretted note
-    constexpr int kTenths = 10;
     const Caret caret = clampCaret(song, at);
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     if (kind != HarmonicKind::None && !staff.isFretted()) {
@@ -1381,23 +1371,16 @@ Entry setHarmonic(const Song& song, const Caret& at, HarmonicKind kind) {
     const auto fretOf = [](const Note& note) {
         return note.position ? note.position->fret : -1;
     };
-    if (kind == HarmonicKind::Natural && !onFreeSlot(song, caret)) {
+    if (!onFreeSlot(song, caret)) {
         for (const Note& note : voiceAt(song, caret).beats[caret.beat].notes) {
-            if (caretReaches(staff, caret.string, note) &&
-                !naturalHarmonicSemitones(fretOf(note))) {
+            if (caretReaches(staff, caret.string, note) && !harmonicAt(kind, fretOf(note))) {
                 return refuse(caret, Refusal::NoNaturalHarmonic);
             }
         }
     }
     return changeEffects(
         song, caret, std::string(edit_names::kChangeHarmonic), [kind, &fretOf](Note& note) {
-            Harmonic harmonic{
-                .kind = kind,
-                .fretTenths = static_cast<std::int16_t>(kind == HarmonicKind::None ? 0 : kOctave)};
-            if (kind == HarmonicKind::Natural) {
-                harmonic.fretTenths = static_cast<std::int16_t>(fretOf(note) * kTenths);
-            }
-            note.effects.harmonic = harmonic;
+            note.effects.harmonic = harmonicAt(kind, fretOf(note)).value_or(Harmonic{});
         });
 }
 

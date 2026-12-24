@@ -35,7 +35,7 @@ Ghostnote's roadmap (Milestone 6, "The fretboard and the keyboard") calls for sh
    - Lay out white and black keys across `C2..C6` (`36..84`) by default, expanding by octave to cover active, upcoming, or other-track notes within the 88-key piano range `A0..C8` (`21..108`), and check black keys before white keys in `hitKeyboard()`.
 
 5. **Scale/chord overlays, labels, and persisted options**:
-   - Compute `Scale` highlights from the active measure's `core::KeySignature` (`Major` / `Minor` intervals from tonic) and `Chord` highlights from the latest `Beat::chord` on or before the current position using `core::splitChordName()` (supporting common triads, sevenths, extensions, alterations, suspensions, power chords, and slash bass notes).
+   - Compute `Scale` highlights from the active measure's `core::KeySignature` (`Major` / `Minor` intervals from tonic) and `Chord` highlights from the latest `Beat::chord` on or before the current position using the tones `core::describeChordName()` gives it, as the chord explorer and the CLI list them (optional tones and slash bass included).
    - Spell pitch-class labels without octaves via `KeySignature::spell()` (`NoteNames`) or chromatic scale degrees relative to the key tonic (`ScaleDegrees`, adapting `♯4`/`♭5` to the key signature's accidental direction).
    - Persist `"Show"` toggles (`showNextNotes`, `showOtherTracks`, `labelMode`, `overlayMode`, `leftHanded`) via `InstrumentViewOptions::encode()` / `decode()` in a compact semicolon-separated `key=value` format matching `LowerLanes::state()`, safely ignoring unknown or malformed tokens.
 

@@ -203,6 +203,10 @@ writes songs.
   and the wheel scrolls the row.
 - The menu of one of your own rigs opens by its button, with Style and Gain closed until
   you point at them.
+- The free view of the rig opens in about half the time.
+- The notes beside a bend's curve and the note you drag on the score are named in the key
+  of the measure: in B flat major a semitone over A is B♭, not A♯.
+- "All tracks" among the tracks of the command palette shows them all; it did nothing.
 - In the free view of the rig, Undo and Redo take back the pedals you moved before they
   reach the song.
 - A recovery copy that cannot be read is told as damaged, to be discarded, instead of
@@ -296,6 +300,8 @@ writes songs.
 
 - `instruments` lists 27 more, and tells that `midi-0` to `midi-127` name any General MIDI
   sound: `add-track midi-104` adds a sitar.
+- A harmonic written `hm=natural` or `hm=artificial`, without its fret, sounds as the
+  harmonic step's instead of as a plain note.
 - `move-voice` onto a voice that has notes fails with `refused: voice-taken`, in `edit`,
   in the tool server and in the chat, instead of answering that all went well.
 - `render --issues` also finds rests, dots, signatures, repeats, endings, tempos,
@@ -353,6 +359,15 @@ writes songs.
   mark is dropped and said so.
 - Importing MusicXML says when quarter tones are rounded to semitones.
 - Empty measures at the end of a MIDI file that Ghostnote wrote are kept on import.
+- The sustain pedal of a MusicXML or MIDI file comes up where the file lifts it, not at
+  the end of the longest note under it; the import says when it had to move it and that
+  is heard. MusicXML also keeps a pedal held in a second voice.
+- A unison on two strings keeps its length through a MIDI file.
+- The two crashes of a Guitar Pro 6 song are each written as the one they sound; they
+  changed places in the kit's lanes and through MusicXML. Its two highest toms sound as
+  in Guitar Pro.
+- A MIDI file with very many overlapping notes of one key opens in time that grows with
+  its size, and long runs of measure repeats export faster.
 - Text tablature indented with tabs or with no-break spaces is read as with spaces.
 - A string of a text tablature written with capital marks, or with a repeat count or
   words after its last bar line, is no longer dropped as text.
@@ -822,6 +837,13 @@ writes songs.
 
 - The piano roll of a drum track lists the whole kit, so any piece can be written after
   the first; its button folds it to the sounds in use.
+- Changing how loud or how long a tied note plays starts from what it plays, whichever
+  part of it is selected, and many notes at once no longer make the window wait.
+- The note menu names the note a semitone up or down as it will be written in the key.
+- The fretboard and the keyboard light the notes of CMaj7, C69 and C5add9 as the chord
+  explorer does, and `ma7`, `mi7` and `mi` are read in chord names.
+- A song with a long run of measure repeats, or with very many saved loops, is laid out
+  and edited in less time.
 - Measures, notes and chords put inside a held note, or measures taken out of it, have
   the rest of the note struck, as loud, where it was left tied to nothing.
 - Undoing a dot or a triplet takes it off the duration tools too, so that the next note
@@ -1139,6 +1161,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- Changing to, or closing onto, a song with fewer tracks while the Effects panel shows a
+  track of its own no longer closes the program.
 - The recovery dialog scrolls when there are more copies than fit, and a long file name
   gives way to the copy's date.
 - A name or text that is cut short shows whole in a tooltip when you point at it.

@@ -68,7 +68,8 @@ std::string normalizeChordSymbols(std::string_view text) {
     };
     while (i < text.size()) {
         const std::string_view rest = text.substr(i);
-        if (rest.starts_with("\xE2\x99\xAF")) { // U+266F sharp
+        const char after = rest.size() > 2 ? rest[2] : '\0'; // two letters
+        if (rest.starts_with("\xE2\x99\xAF")) {              // U+266F sharp
             out.push_back('#');
             i += 3;
         } else if (rest.starts_with("\xE2\x99\xAD")) { // U+266D flat
@@ -85,6 +86,14 @@ std::string normalizeChordSymbols(std::string_view text) {
             delta(2);
         } else if (rest.starts_with("\xE2\x88\x86")) { // U+2206 increment
             delta(3);
+        } else if ((rest.starts_with("ma") || rest.starts_with("Ma")) && isDigit(after)) {
+            // "ma7" is "maj7"; only before a number, which leaves "maj" and
+            // "madd9" alone.
+            out.append("maj");
+            i += 2;
+        } else if (rest.starts_with("mi") && after != 'n' && after != 't') { // not "min", "omit"
+            out.push_back('m');
+            i += 2;
         } else {
             out.push_back(text[i]);
             ++i;

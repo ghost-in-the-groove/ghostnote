@@ -20,10 +20,10 @@ bool sameTuning(const core::Tuning* a, const core::Tuning* b) {
 }
 
 // The repeat sign measure m of `staff` shows: its own when it counts
-// (core::repeatSource()), otherwise none.
+// (core::repeatedMeasure()), otherwise none.
 core::MeasureRepeat shownRepeat(const core::Song& song, const core::Staff& staff, std::size_t m) {
     const core::MeasureRepeat repeat = staff.measure(m).repeat;
-    return repeat != core::MeasureRepeat::None && core::repeatSource(song, staff, m) != m
+    return repeat != core::MeasureRepeat::None && core::repeatedMeasure(song, staff, m) != m
                ? repeat
                : core::MeasureRepeat::None;
 }

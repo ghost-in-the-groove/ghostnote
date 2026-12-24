@@ -172,7 +172,6 @@ using detail::partOf;
 using detail::refuse;
 using detail::restEffects;
 using detail::unchanged;
-using detail::writtenInterval;
 
 bool isDrumStaff(const Track& track, const Staff& staff) {
     return staff.clef() == Clef::Percussion ||

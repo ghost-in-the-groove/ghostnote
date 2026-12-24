@@ -132,18 +132,39 @@ PlayedMeasures playedMeasures(const Song& song) {
 
 struct NoteOccurrence {
     const SoundingNote* note;
+    const Beat* beat; // as core::beatOf(), which looks for it again on each call
     std::size_t pass;
+
+    /// As core::noteOf().
+    [[nodiscard]] const Note& written() const {
+        return (note->grace == 0 ? beat->notes : beat->graces.at(note->grace - 1U).notes)
+            .at(note->note);
+    }
 };
 
 using NotesByTrack = std::vector<std::vector<NoteOccurrence>>;
 
 // Keep the written positions for assigning simultaneous notes to strings.
-NotesByTrack notesByTrack(const std::vector<SoundingNote>& notes, const PlayedMeasures& played,
-                          std::size_t trackCount) {
-    NotesByTrack tracks(trackCount);
+NotesByTrack notesByTrack(const Song& song, const std::vector<SoundingNote>& notes,
+                          const PlayedMeasures& played) {
+    // The measure each measure of each staff sounds, found once (ADR-0102).
+    std::vector<std::vector<std::vector<std::size_t>>> sources(song.trackCount());
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
+            sources[t].push_back(core::repeatSources(song, song.track(t).staff(s)));
+        }
+    }
+    const auto beatOf = [&](const SoundingNote& note) {
+        const core::Measure& measure = song.track(note.track)
+                                           .staff(note.staff)
+                                           .measure(sources[note.track][note.staff][note.measure]);
+        return &measure.voices.at(note.voice).beats.at(note.beat);
+    };
+    NotesByTrack tracks(song.trackCount());
     if (played.straight) {
         for (const SoundingNote& note : notes) {
-            tracks[note.track].push_back({.note = &note, .pass = note.measure});
+            tracks[note.track].push_back(
+                {.note = &note, .beat = beatOf(note), .pass = note.measure});
         }
         return tracks;
     }
@@ -165,7 +186,7 @@ NotesByTrack notesByTrack(const std::vector<SoundingNote>& notes, const PlayedMe
         const std::size_t m = played.order[pass];
         for (std::size_t i = firstOf[m]; i < firstOf[m + 1]; ++i) {
             const SoundingNote* note = byMeasure[i];
-            tracks[note->track].push_back({.note = note, .pass = pass});
+            tracks[note->track].push_back({.note = note, .beat = beatOf(*note), .pass = pass});
         }
     }
     return tracks;
@@ -262,7 +283,7 @@ Timing chooseTiming(const Song& song, const PlayedMeasures& played,
     if (played.swings) {
         for (const auto& track : tracks) {
             for (const NoteOccurrence& occurrence : track) {
-                const auto& timing = core::noteOf(song, *occurrence.note).effects.timing;
+                const auto& timing = occurrence.written().effects.timing;
                 const NoteTimes times = noteTimesOf(occurrence, timing, song, played);
                 add(times.start);
                 add(times.end);
@@ -785,6 +806,7 @@ struct NoteEdge {
     int key = 0;
     int velocity = 0;
     std::uint8_t technique = 0; // a core::Technique of an attack (ADR-0445)
+    std::int64_t end = 0;       // where the note of an attack ends, 0 as it is played
 };
 
 // ---- Techniques as keyswitches or programs (ADR-0445) ---------------------------
@@ -958,16 +980,27 @@ private:
 
 // The note events of one track from its edges. A note struck again while the
 // same key still sounds on the channel is retriggered; the key is released when
-// the last of its notes ends. With `mergeAtOnce`, a key struck again at the very
-// tick it was struck is not struck twice, as playback does (ADR-0440). With an
-// `articulator`, a note's technique is written before its attack (ADR-0445).
+// the last of its notes ends. Notes struck at once that end at once, a unison on
+// two strings, are not: each has its attack and its release. (Of two that end
+// apart, the first release would silence both in most players: the longest is
+// struck last, and lasts.) With
+// `mergeAtOnce`, a key struck again at the very tick it was struck is not struck
+// twice, as playback does (ADR-0440). With an `articulator`, a note's technique
+// is written before its attack (ADR-0445).
 void emitEdges(MidiTrack& track, int channelNumber, std::vector<NoteEdge>& edges,
                std::int64_t maxEndTick, bool mergeAtOnce, Articulator* articulator = nullptr) {
     std::ranges::stable_sort(edges, [](const NoteEdge& a, const NoteEdge& b) {
-        return std::tie(a.tick, a.on, a.key) < std::tie(b.tick, b.on, b.key);
+        return std::tie(a.tick, a.on, a.key, a.end) < std::tie(b.tick, b.on, b.key, b.end);
     });
     std::array<int, core::kMidiValues> sounding{};
     std::array<std::int64_t, core::kMidiValues> struckAt{};
+    std::array<std::int64_t, core::kMidiValues> endsAt{};
+    std::array<int, core::kMidiValues> attacks{}; // without their release yet
+    const auto release = [&](std::int64_t tick, int key) {
+        for (int& left = attacks[static_cast<std::size_t>(key)]; left > 0; --left) {
+            track.events.push_back(channel(tick, detail::kNoteOff, channelNumber, key, 64));
+        }
+    };
     for (const NoteEdge& edge : edges) {
         if (articulator != nullptr) {
             articulator->release(track, edge.tick);
@@ -975,24 +1008,25 @@ void emitEdges(MidiTrack& track, int channelNumber, std::vector<NoteEdge>& edges
         const auto key = static_cast<std::size_t>(edge.key);
         int& count = sounding[key];
         if (edge.on) {
-            if (count > 0 && mergeAtOnce && struckAt[key] == edge.tick) {
+            const bool atOnce = count > 0 && struckAt[key] == edge.tick;
+            if (atOnce && mergeAtOnce) {
                 ++count;
                 continue;
             }
             if (articulator != nullptr) {
                 articulator->before(track, edge.tick, channelNumber, 0, edge.technique);
             }
-            if (count > 0) {
-                track.events.push_back(
-                    channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
+            if (!atOnce || endsAt[key] != edge.end) {
+                release(edge.tick, edge.key);
             }
             track.events.push_back(channel(edge.tick, detail::kNoteOn, channelNumber, edge.key,
                                            core::clampVelocity(edge.velocity)));
             struckAt[key] = edge.tick;
+            endsAt[key] = edge.end;
+            ++attacks[key];
             ++count;
         } else if (--count == 0) {
-            track.events.push_back(
-                channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
+            release(edge.tick, edge.key);
         }
     }
     if (articulator != nullptr) {
@@ -1010,12 +1044,12 @@ void addNotes(MidiTrack& track, int channelNumber, const Song& song,
     std::int64_t maxEndTick = 0;
     for (const NoteOccurrence& occurrence : notes) {
         const SoundingNote* note = occurrence.note;
-        const core::Note& modelNote = core::noteOf(song, *note);
+        const core::Note& modelNote = occurrence.written();
         const NoteTicks span =
             noteTicksOf(occurrence, modelNote.effects.timing, song, played, timing);
         maxEndTick = std::max(maxEndTick, span.end);
         const int velocity = core::applyNoteVelocity(note->velocity, modelNote.effects.velocity);
-        edges.push_back({span.start, true, note->key, velocity});
+        edges.push_back({span.start, true, note->key, velocity, 0, span.end});
         edges.push_back({span.end, false, note->key, 0});
     }
     emitEdges(track, channelNumber, edges, maxEndTick, false);
@@ -1100,11 +1134,15 @@ void addPedal(MidiTrack& track, int channelNumber, const Song& song, std::size_t
         Fraction start;
         Fraction end;
     };
+    std::vector<std::vector<std::size_t>> sources;
+    for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
+        sources.push_back(core::repeatSources(song, song.track(t).staff(s)));
+    }
     std::vector<Pedalling> spans;
     for (std::size_t k = 0; k < played.order.size(); ++k) {
         const std::size_t m = played.order[k];
         const bool follows = k > 0 && played.order[k - 1] + 1 == m;
-        for (const core::PedalSpan& span : song.pedalSpans(t, m)) {
+        for (const core::PedalSpan& span : song.pedalSpans(t, m, sources)) {
             const Pedalling pedalling{.start = played.at(song, k, span.start),
                                       .end = played.at(song, k, span.end)};
             if (!span.change && !spans.empty() && spans.back().end == pedalling.start &&
@@ -1458,7 +1496,7 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
         }
         std::array<bool, core::Tuning::kMaxStrings + 1> taken{};
         for (std::size_t i = first; i < last; ++i) {
-            const Note& model = core::noteOf(song, *notes[i].note);
+            const Note& model = notes[i].written();
             hasPlayedTiming = hasPlayedTiming || model.effects.timing.isCustom();
             if (const auto& position = model.position) {
                 stringOf[i] = position->string;
@@ -1469,7 +1507,7 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
             if (stringOf[i] != 0) {
                 continue;
             }
-            const Note& note = core::noteOf(song, *notes[i].note);
+            const Note& note = notes[i].written();
             std::optional<core::FretPosition> best;
             for (const core::FretPosition& place :
                  tuningAt[notes[i].note->measure]->positionsFor(note.pitch, staff.capo())) {
@@ -1511,13 +1549,13 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
         // Bend is shared by the channel, so notes that move must visit it in
         // played order, including when deciding which pitch the next slide targets.
         const auto hasTiming = [&](std::size_t index) {
-            return core::noteOf(song, *notes[index].note).effects.timing.isCustom();
+            return notes[index].written().effects.timing.isCustom();
         };
         const bool custom = hasPlayedTiming && std::ranges::any_of(mine, hasTiming);
         if (custom) {
             playedTicks.resize(notes.size());
             for (const std::size_t index : mine) {
-                const auto& noteTiming = core::noteOf(song, *notes[index].note).effects.timing;
+                const auto& noteTiming = notes[index].written().effects.timing;
                 playedTicks[index] = noteTicksOf(notes[index], noteTiming, song, played, timing);
             }
             const auto onset = [&](std::size_t index) {
@@ -1530,7 +1568,7 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
         for (std::size_t j = 0; j < mine.size(); ++j) {
             const std::size_t index = mine[j];
             const SoundingNote& note = *notes[index].note;
-            const core::NoteEffects& effects = core::noteOf(song, note).effects;
+            const core::NoteEffects& effects = notes[index].written().effects;
             const auto [start, end] =
                 custom ? playedTicks[index]
                        : noteTicksOf(notes[index], effects.timing, song, played, timing);
@@ -1541,7 +1579,7 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
             const std::int64_t bendEnd =
                 custom && hasNext ? std::min(end, playedTicks[mine[j + 1]].start) : end;
             const double perTick = tempos.secondsPerTick(start);
-            const core::BeatEffects& beat = core::beatOf(song, note).effects;
+            const core::BeatEffects& beat = notes[index].beat->effects;
             core::pitchLine(
                 effects, beat.whammyBar, beat.barVibrato,
                 static_cast<double>(end - start) * perTick,
@@ -1830,7 +1868,7 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
     const PlayedMeasures played = playedMeasures(song);
     const std::size_t trackCount = song.trackCount();
     const NotesByTrack byTrack =
-        sounds ? NotesByTrack(trackCount) : notesByTrack(written, played, trackCount);
+        sounds ? NotesByTrack(trackCount) : notesByTrack(song, written, played);
     const Timing timing = chooseTiming(song, played, written, byTrack);
     Warnings warnings;
     if (!played.straight) {

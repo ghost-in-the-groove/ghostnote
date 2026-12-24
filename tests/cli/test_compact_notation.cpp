@@ -385,6 +385,8 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
              {"write 0.3 0 4 r", "write: track 0 has no staff 3"},
              {"write 0 0 4 r | | | | 4 r", "write: at most 4 voices"},
              {"write 0 0 clef=sideways", "write: not a clef: sideways"},
+             {"write 0 0 4 1:6/hm=natural",
+              "write: fret 6 has no natural harmonic: hm=natural:12 says where it is touched"},
              {"write 0 0 4 6:0/vel=0", "write: a velocity is 1 to 127 or +n/-n, not 0"},
              {"write 0 0 4 6:0/vel=128", "write: a velocity is 1 to 127 or +n/-n, not 128"},
              {"write 0 0 4 6:0/vel=+128", "write: a velocity offset is -127 to +127, not +128"},
@@ -421,6 +423,32 @@ TEST_CASE("Compact notation: a malformed measure names the word and what it take
     CHECK(std::ranges::find(mark->valid(), "vel") != mark->valid().end());
     CHECK(std::ranges::find(mark->valid(), "off") != mark->valid().end());
     CHECK(std::ranges::find(mark->valid(), "plen") != mark->valid().end());
+}
+
+TEST_CASE("Compact notation: a harmonic without its fret is the harmonic step's", "[cli][read]") {
+    const StaffMeasure at{.track = 0, .staff = 0, .measure = 0};
+    const auto first = [](const Measure& measure) {
+        return measure.voices[0].beats.at(0).notes.at(0);
+    };
+    for (const std::string_view kind : {"natural", "artificial", "pinch", "tapped", "semi"}) {
+        INFO(kind);
+        const std::string step = std::format("harmonic {}", kind);
+        const Song song =
+            songOf({"add-track electric-guitar", "append-measures 1", "fret 7", step});
+        const Note stepped = first(song.track(0).staff(0).measure(0));
+        REQUIRE(stepped.effects.harmonic.kind != HarmonicKind::None);
+        const Measure written = parseMeasureText(song, at, std::format("4 1:7/hm={} r r r", kind));
+        CHECK(first(written).effects.harmonic == stepped.effects.harmonic);
+    }
+
+    // A file's harmonic that says no fret is read back as it was.
+    Song song = songOf({"add-track electric-guitar", "append-measures 1"});
+    Note untouched = fretted(song, 1, 7);
+    untouched.effects.harmonic = Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 0};
+    song.track(0).staff(0).measure(0).voices[0].beats = {beatOf(kQuarter, {untouched})};
+    const std::string text = measureText(song, at);
+    CHECK(text == "4 1:7/hm=natural:0");
+    CHECK(parseMeasureText(song, at, text) == song.track(0).staff(0).measure(0));
 }
 
 TEST_CASE("Compact notation: per-note velocity values and offsets round-trip", "[cli][read]") {

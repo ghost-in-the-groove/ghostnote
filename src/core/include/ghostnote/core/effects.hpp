@@ -351,6 +351,11 @@ struct NoteTiming {
 /// is not near a node of the first 16 partials.
 [[nodiscard]] std::optional<int> naturalHarmonicSemitones(double fret);
 
+/// The harmonic of `kind` a note at `fret` takes when nothing says where the
+/// string is touched: a natural one at the fret itself, any other an octave
+/// above it. std::nullopt for a natural one at a fret without a node.
+[[nodiscard]] std::optional<Harmonic> harmonicAt(HarmonicKind kind, int fret);
+
 /// How a note is played. "FromPrevious" flags join a note to the previous note
 /// on the same string or pitch: no new attack.
 struct NoteEffects {

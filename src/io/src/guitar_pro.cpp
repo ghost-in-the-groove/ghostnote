@@ -7,6 +7,7 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_parameter_facts.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
@@ -294,31 +295,29 @@ struct TrackLayout {
     bool percussion = false;
 };
 
-/// The General MIDI key of a Guitar Pro 6 drum note, which names an element of
+/// The stroke (`core::drumSound()`) of a Guitar Pro 6 drum note, which names an element of
 /// the program's own kit and one of its variations (ADR-0177); nothing for an
 /// element or a variation the kit does not have.
-std::optional<int> kitElementKey(std::optional<int> element, std::optional<int> variation) {
-    // Per element, in the order Guitar Pro 6 lists its kit, the keys of its
-    // variations. General MIDI has one cowbell, and no half-open hi-hat, ride
-    // edge or choked cymbal: those sound as the piece's plain hit or open.
+std::optional<int> kitElementStroke(std::optional<int> element, std::optional<int> variation) {
+    // Per element, in the order Guitar Pro 6 lists its kit, its variations.
     constexpr std::array<std::array<int, 3>, 17> kKit{{
-        {36, 36, 36}, // kick
-        {38, 40, 37}, // snare: hit, rim shot, side stick
-        {56, 56, 56}, // cowbell low: hit, tip
-        {56, 56, 56}, // cowbell medium
-        {56, 56, 56}, // cowbell high
-        {41, 41, 41}, // tom very low
-        {43, 43, 43}, // tom low
-        {45, 45, 45}, // tom medium
-        {48, 48, 48}, // tom high
-        {50, 50, 50}, // tom very high
-        {42, 46, 46}, // hi-hat: closed, half open, open
-        {44, 44, 44}, // pedal hi-hat
-        {49, 49, 49}, // crash medium: hit, choke
-        {57, 57, 57}, // crash high: hit, choke
-        {55, 55, 55}, // splash: hit, choke
-        {51, 51, 53}, // ride: middle, edge, bell
-        {52, 52, 52}, // china: hit, choke
+        {36, 36, 36},    // kick
+        {38, 91, 37},    // snare: hit, rim shot, side stick
+        {99, 100, 99},   // cowbell low: hit, tip
+        {56, 101, 56},   // cowbell medium
+        {102, 103, 102}, // cowbell high
+        {41, 41, 41},    // tom very low
+        {43, 43, 43},    // tom low
+        {45, 45, 45},    // tom medium
+        {47, 47, 47},    // tom high
+        {48, 48, 48},    // tom very high
+        {42, 92, 46},    // hi-hat: closed, half open, open
+        {44, 44, 44},    // pedal hi-hat
+        {49, 97, 49},    // crash medium: hit, choke
+        {57, 98, 57},    // crash high: hit, choke
+        {55, 95, 55},    // splash: hit, choke
+        {51, 93, 53},    // ride: middle, edge, bell
+        {52, 96, 52},    // china: hit, choke
     }};
     const int which = variation.value_or(0);
     if (!element || *element < 0 || std::cmp_greater_equal(*element, kKit.size()) || which < 0 ||
@@ -1666,66 +1665,16 @@ private:
             }
             if (!drum && fields.element) {
                 // Guitar Pro 6 names an element of its own kit instead.
-                const auto element = intOf(textOf(fields.element.child("Element")));
-                const auto variation = intOf(textOf(fields.variation.child("Variation")));
-                drum = kitElementKey(element, variation);
-                if (drum && element) {
-                    const int v = variation.value_or(0);
-                    int id = *drum;
-                    switch (*element) {
-                    case 1:
-                        if (v == 1) {
-                            id = 91;
-                        }
-                        break;
-                    case 2:
-                        id = v == 1 ? 100 : 99;
-                        break;
-                    case 3:
-                        if (v == 1) {
-                            id = 101;
-                        }
-                        break;
-                    case 4:
-                        id = v == 1 ? 103 : 102;
-                        break;
-                    case 10:
-                        if (v == 1) {
-                            id = 92;
-                        }
-                        break;
-                    case 12:
-                        id = v == 1 ? 98 : 57;
-                        break;
-                    case 13:
-                        id = v == 1 ? 97 : 49;
-                        break;
-                    case 14:
-                        if (v == 1) {
-                            id = 95;
-                        }
-                        break;
-                    case 15:
-                        if (v == 1) {
-                            id = 93;
-                        }
-                        break;
-                    case 16:
-                        if (v == 1) {
-                            id = 96;
-                        }
-                        break;
-                    default:
-                        break;
-                    }
-                    if (id != *drum) {
-                        note.drumArticulation = static_cast<std::uint8_t>(id);
-                    }
-                }
-                if (!drum) {
+                const auto stroke =
+                    kitElementStroke(intOf(textOf(fields.element.child("Element"))),
+                                     intOf(textOf(fields.variation.child("Variation"))));
+                if (!stroke) {
                     warnings_.add(who, "drum notes of unknown kit elements dropped", m);
                     return std::nullopt;
                 }
+                const Note struck = core::drumNote(*stroke);
+                drum = struck.pitch.midiNumber();
+                note.drumArticulation = struck.drumArticulation;
             }
             if (!drum || !core::isMidi(*drum)) {
                 warnings_.add(who, "drum notes without a MIDI key dropped", m);

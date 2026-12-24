@@ -1266,10 +1266,11 @@ void RigEditor::move(int from, int to) {
 
 QVariantList RigEditor::blockCategories() {
     const QStringList titles = RigBoardModel::categoryNames();
+    const QVariantList all = RigBoardModel::blockKinds();
     QVariantList categories;
     for (qsizetype c = 0; c < titles.size(); ++c) {
         QVariantList kinds;
-        for (const QVariant& entry : RigBoardModel::blockKinds()) {
+        for (const QVariant& entry : all) {
             const QVariantMap kind = entry.toMap();
             if (kind.value(QStringLiteral("category")).toInt() == c) {
                 kinds.push_back(

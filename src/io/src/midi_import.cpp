@@ -14,6 +14,7 @@
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
+#include "pedal_marks.hpp"
 #include "smf.hpp"
 #include "tempo_settling.hpp"
 #include "warnings.hpp"
@@ -610,6 +611,25 @@ void readStrings(std::vector<Source>& sources, std::size_t first,
 // keeps: 256 measures of 4/4.
 constexpr std::int64_t kMostEmptyQuarters = 1024;
 
+// The attacks of one key of a channel that wait for their note-off.
+struct KeyAttacks {
+    std::vector<std::pair<std::int64_t, int>> waiting{}; // tick and velocity, oldest first
+    std::size_t oldest = 0;                              // those before it have ended
+
+    // Ends the oldest attack at `end`, as the last of `notes`.
+    void endOldest(std::int64_t end, int key, std::vector<RawNote>& notes) {
+        const auto [start, velocity] = waiting[oldest];
+        if (++oldest == waiting.size()) {
+            waiting.clear();
+            oldest = 0;
+        }
+        notes.push_back(RawNote{.start = start,
+                                .end = std::max(end, start),
+                                .key = key,
+                                .velocity = static_cast<std::int16_t>(velocity)});
+    }
+};
+
 Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter& budget) {
     Gathered out;
     bool anyNotes = false;
@@ -624,8 +644,7 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         std::vector<Timed<std::string>> lyrics;
         std::vector<Timed<std::string>> texts;
         std::array<std::optional<std::size_t>, 16> sourceOf{};
-        // Attacks waiting for their note-off, per channel and key (oldest first).
-        std::vector<std::vector<std::pair<std::int64_t, int>>> sounding(16 * 128);
+        std::vector<KeyAttacks> sounding(16 * 128); // per channel and key
         bool hasChannelEvents = false;
         // The volume, pan, reverb send and program per channel before its first
         // note; they go to the channel's source, if it gets one.
@@ -672,17 +691,12 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                 trackHasNotes = true;
                 anyNotes = true;
                 lastTrackNoteTick = std::max(lastTrackNoteTick, event.tick);
-                queue.emplace_back(event.tick, event.data[1]);
+                queue.waiting.emplace_back(event.tick, event.data[1]);
             } else if (kind == detail::kNoteOff || kind == detail::kNoteOn) {
-                if (!queue.empty()) {
+                if (!queue.waiting.empty()) {
                     budget.addNotes(1);
                     lastTrackNoteTick = std::max(lastTrackNoteTick, event.tick);
-                    source(channel).notes.push_back(
-                        RawNote{.start = queue.front().first,
-                                .end = event.tick,
-                                .key = key,
-                                .velocity = static_cast<std::int16_t>(queue.front().second)});
-                    queue.erase(queue.begin());
+                    queue.endOldest(event.tick, key, source(channel).notes);
                 }
             } else if (kind == detail::kProgramChange) {
                 // The last program before the channel's first note is its
@@ -762,14 +776,10 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         bool unterminated = false;
         for (int channel = 0; channel < 16; ++channel) {
             for (int key = 0; key < 128; ++key) {
-                for (const auto& [start, velocity] :
-                     sounding[static_cast<std::size_t>(channel * 128 + key)]) {
+                KeyAttacks& queue = sounding[static_cast<std::size_t>(channel * 128 + key)];
+                while (!queue.waiting.empty()) {
                     budget.addNotes(1);
-                    source(channel).notes.push_back(
-                        RawNote{.start = start,
-                                .end = std::max(effectiveTrackEnd, start),
-                                .key = key,
-                                .velocity = static_cast<std::int16_t>(velocity)});
+                    queue.endOldest(effectiveTrackEnd, key, source(channel).notes);
                     unterminated = true;
                 }
             }
@@ -2135,50 +2145,44 @@ void placeLyrics(core::Staff& staff, const std::vector<SungSyllable>& lyrics, co
 }
 
 // A pedalling on the written time line: where the pedal goes down and comes
-// up, on the grids of a staff.
+// up, on the grid of the staff that has it nearest to where it was played.
 struct PlacedPedalling {
     Fraction down;
     Fraction up;
 };
 
-/// Puts the beats the pedallings reach under the sustain pedal (ADR-0092): in
-/// each measure, the beats of the first voice of the lowest staff with notes
-/// there, which fill the measure. A beat reached by a later pedalling than the
-/// beat before it changes the pedal.
-void markPedals(core::Track& track, const std::vector<std::vector<PlacedPedalling>>& pedals,
-                const std::vector<MeasureInfo>& measures) {
-    std::optional<std::size_t> held; // the last pedalling reaching the beat before
+/// Puts the beats that hold the pedallings, in order, under the sustain pedal
+/// (ADR-0092): in each measure those of the lowest staff with notes, or of any
+/// staff where that one's cannot (markPedalPresses()).
+void markPedals(core::Track& track, const std::vector<PlacedPedalling>& pedals,
+                const std::vector<MeasureInfo>& measures, Warnings& warnings) {
+    bool held = false;
+    std::size_t first = 0; // the first pedalling not over yet
     for (std::size_t m = 0; m < measures.size(); ++m) {
-        std::optional<std::size_t> carrier;
-        for (std::size_t s = track.staffCount(); s-- > 0;) {
-            if (!track.staff(s).measure(m).voices[0].beats.empty()) {
-                carrier = s;
-                break;
-            }
+        const Fraction start = measures[m].start;
+        const Fraction end = measures[m].end();
+        while (first < pedals.size() && pedals[first].up <= start) {
+            ++first;
         }
-        if (!carrier) {
-            held.reset(); // no beat to hold it: the pedal comes up at the barline
+        std::vector<detail::PedalPress> presses;
+        for (std::size_t i = first; i < pedals.size() && pedals[i].down < end; ++i) {
+            presses.push_back({.down = std::max(pedals[i].down, start) - start,
+                               .up = std::min(pedals[i].up, end) - start,
+                               .goesOn = pedals[i].down < start});
+        }
+        if (presses.empty()) {
+            held = false;
             continue;
         }
-        const std::vector<PlacedPedalling>& placed = pedals[*carrier];
-        Fraction start = measures[m].start;
-        for (Beat& beat : track.staff(*carrier).measure(m).voices[0].beats) {
-            const Fraction end = start + beat.duration.length();
-            // The pedallings from the first still down after the beat starts
-            // to the last that goes down before it ends.
-            std::optional<std::size_t> reached;
-            for (auto it = std::ranges::upper_bound(placed, start, {}, &PlacedPedalling::up);
-                 it != placed.end() && it->down < end; ++it) {
-                if (it->down < it->up) { // not snapped to nothing
-                    reached = static_cast<std::size_t>(it - placed.begin());
-                }
-            }
-            if (reached) {
-                beat.effects.pedal =
-                    held && *reached > *held ? core::Pedal::Change : core::Pedal::Down;
-            }
-            held = reached;
-            start = end;
+        std::vector<core::Measure*> staves;
+        for (std::size_t s = track.staffCount(); s-- > 0;) {
+            staves.push_back(&track.staff(s).measure(m));
+        }
+        const detail::MarkedPedal marked =
+            detail::markPedalPresses(staves, std::move(presses), held);
+        held = marked.held;
+        if (!marked.asWritten) {
+            warnings.add(track.name(), "sustain pedal moved to where a beat starts or ends", m);
         }
     }
 }
@@ -2206,7 +2210,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
     for (const SungSyllable& sung : source.lyrics) {
         lyrics[staffOf(sung.key)].push_back(sung);
     }
-    std::vector<std::vector<PlacedPedalling>> pedals(staffCount);
+    std::vector<PlacedPedalling> pedals(source.pedals.size());
     bool shortened = false;
     bool offStrings = false;
     // The measures of each staff that carry a change of tuning, in order.
@@ -2304,15 +2308,25 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
                        result.staff(s), offStrings, localBudget);
         }
         placeLyrics(result.staff(s), lyrics[s], grids, measures, name, warnings);
-        pedals[s].reserve(source.pedals.size());
-        for (const Pedalling& pedalling : source.pedals) {
-            pedals[s].push_back({.down = grids.snap(pedalling.down),
-                                 .up = std::min(grids.snap(pedalling.up), songEnd)});
+        const auto snapNearer = [&](Fraction& at, std::int64_t tick) {
+            const Fraction raw(tick, 4 * std::int64_t{division});
+            const auto away = [&raw](const Fraction& from) {
+                return from < raw ? raw - from : from - raw;
+            };
+            const Fraction snapped = std::min(grids.snap(tick), songEnd);
+            if (s == 0 || away(snapped) < away(at)) {
+                at = snapped;
+            }
+        };
+        for (std::size_t i = 0; i < pedals.size(); ++i) {
+            snapNearer(pedals[i].down, source.pedals[i].down);
+            snapNearer(pedals[i].up, source.pedals[i].up);
         }
     }
     localBudget.flush();
-    if (!percussion && !source.pedals.empty()) {
-        markPedals(result, pedals, measures);
+    if (!percussion) {
+        std::erase_if(pedals, [](const PlacedPedalling& pedal) { return pedal.down >= pedal.up; });
+        markPedals(result, pedals, measures, warnings);
     }
     if (shortened) {
         warnings.add(name, "notes overlapping more than four voices shortened");

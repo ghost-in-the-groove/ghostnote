@@ -95,9 +95,8 @@ one bank and by 42, 44 and 92 in the other.
    still build their notes by hand, and drum entry's own copy of the recipe,
    move to them as the work that holds those files lands, the exporter
    together with the importer so that no key is read as a stroke that is
-   written as another. Guitar Pro 6's element table and its inline list of
-   variations, which disagree about the two crashes (element 12 is the key 49
-   in one and the stroke 57 in the other), become one table of strokes then.
+   written as another. Guitar Pro 6's elements and variations are one table of
+   strokes (ADR-0177).
 
 9. **A writer says what it drops of a kit.** The MusicXML export names, for a
    drum track, a kit mixer (group levels), brushes, a source map and strokes it

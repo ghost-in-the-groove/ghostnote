@@ -2,6 +2,7 @@
 #include "instrument_view.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/chord_description.hpp>
 #include <ghostnote/core/chord_name.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/fraction.hpp>
@@ -25,6 +26,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -327,25 +329,6 @@ findLatestChordInTrack(const core::Song& song, const core::Track& track, std::si
     return {};
 }
 
-[[nodiscard]] constexpr int chordPitchClass(const core::ChordPitch& pitch) noexcept {
-    return positiveModulo(kNaturalSemitones[static_cast<std::size_t>(pitch.step)] + pitch.alter,
-                          core::kSemitonesPerOctave);
-}
-
-[[nodiscard]] bool matchPrefix(std::string_view text, std::size_t pos,
-                               std::string_view token) noexcept {
-    return text.substr(pos).starts_with(token);
-}
-
-[[nodiscard]] bool consumePrefix(std::string_view text, std::size_t& pos,
-                                 std::string_view token) noexcept {
-    if (!matchPrefix(text, pos, token)) {
-        return false;
-    }
-    pos += token.size();
-    return true;
-}
-
 [[nodiscard]] bool rectContainsInclusive(const QRectF& rect, double x, double y) noexcept {
     return x >= rect.left() && x <= rect.right() && y >= rect.top() && y <= rect.bottom();
 }
@@ -497,207 +480,36 @@ std::array<bool, 12> instrumentScalePitchClasses(const core::KeySignature& key) 
     return pcs;
 }
 
-std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) noexcept {
-    std::array<bool, 12> pcs{};
-    const std::optional<core::ChordNameParts> parts = core::splitChordName(chordName);
-    if (!parts) {
-        return pcs;
-    }
-    const int rootPc = chordPitchClass(parts->root);
-    auto addInterval = [&](int semitones) {
-        pcs[static_cast<std::size_t>(
-            positiveModulo(rootPc + semitones, core::kSemitonesPerOctave))] = true;
-    };
-
-    // Normalize whitespace and parentheses into a compact stack buffer.
-    std::array<char, 64> cleaned{};
-    std::size_t cleanLen = 0;
-    for (const char ch : parts->suffix) {
-        if (ch == ' ' || ch == '\t' || ch == '(' || ch == ')') {
-            continue;
+std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) {
+    // The view asks for the chord shown on every frame of playback: its name is
+    // read once. shortcut: one name remembered, more if two ever alternate.
+    thread_local std::string shownName;
+    thread_local std::array<bool, 12> pcs{};
+    if (chordName != shownName) {
+        std::array<bool, 12> read{};
+        std::optional<core::ChordAnalysis> chord = core::describeChordName(chordName);
+        if (const std::size_t slash = chordName.rfind('/');
+            !chord && slash != std::string_view::npos &&
+            chordName.find_first_not_of("0123456789", slash + 1) == std::string_view::npos) {
+            // "Am7/11": the chord it does know, without what is added to it.
+            chord = core::describeChordName(chordName.substr(0, slash));
         }
-        if (cleanLen < cleaned.size()) {
-            cleaned[cleanLen++] = ch;
+        if (chord) {
+            // Every tone the chord explorer and the CLI list, the optional ones too.
+            for (const core::ChordTone& tone : chord->tones) {
+                read[static_cast<std::size_t>(tone.pitchClass)] = true;
+            }
+        } else if (const std::optional<core::ChordNameParts> name = core::splitChordName(chordName);
+                   name) {
+            // No chord it knows ("C2"), or a pedal, which MusicXML brings ("Cped"):
+            // what is sure of it, the root and the bass.
+            for (const core::ChordPitch& pitch : {name->root, name->bass.value_or(name->root)}) {
+                read[static_cast<std::size_t>(core::Pitch(pitch.step, pitch.alter, 4).midiNumber() %
+                                              12)] = true;
+            }
         }
-    }
-    const std::string_view s(cleaned.data(), cleanLen);
-
-    addInterval(0);
-    if (s == "ped") {
-        if (parts->bass) {
-            pcs[static_cast<std::size_t>(chordPitchClass(*parts->bass))] = true;
-        }
-        return pcs;
-    }
-
-    bool hasThird = true;
-    bool hasFifth = true;
-    int third = 4;
-    int fifth = 7;
-    std::optional<int> seventh;
-    bool dim = false;
-    std::array<bool, 12> extra{};
-    auto addExtra = [&](int semitones) {
-        extra[static_cast<std::size_t>(positiveModulo(semitones, core::kSemitonesPerOctave))] =
-            true;
-    };
-
-    std::size_t pos = 0;
-    if (s == "5") {
-        hasThird = false;
-        pos = std::size_t{1};
-    } else if (consumePrefix(s, pos, "dim")) {
-        third = 3;
-        fifth = 6;
-        dim = true;
-    } else if (consumePrefix(s, pos, "\xC2\xB0")) { // U+00B0 degree sign
-        third = 3;
-        fifth = 6;
-        dim = true;
-    } else if (s == "o" || matchPrefix(s, 0, "o7")) {
-        third = 3;
-        fifth = 6;
-        dim = true;
-        pos = std::size_t{1};
-    } else if (consumePrefix(s, pos, "\xC3\xB8")) { // U+00F8 half-diminished
-        third = 3;
-        fifth = 6;
-        seventh = 10;
-    } else if (consumePrefix(s, pos, "min")) {
-        third = 3;
-    } else if (!matchPrefix(s, 0, "maj") && consumePrefix(s, pos, "m")) {
-        third = 3;
-    } else if (consumePrefix(s, pos, "-")) {
-        third = 3;
-    } else if (consumePrefix(s, pos, "aug")) {
-        fifth = 8;
-    } else if (consumePrefix(s, pos, "+")) {
-        fifth = 8;
-    }
-
-    while (pos < s.size()) {
-        if (consumePrefix(s, pos, "maj13") || consumePrefix(s, pos, "M13")) {
-            seventh = 11;
-            addExtra(2);
-            addExtra(9);
-        } else if (consumePrefix(s, pos, "maj11") || consumePrefix(s, pos, "M11")) {
-            seventh = 11;
-            addExtra(2);
-            addExtra(5);
-        } else if (consumePrefix(s, pos, "maj9") || consumePrefix(s, pos, "M9")) {
-            seventh = 11;
-            addExtra(2);
-        } else if (consumePrefix(s, pos, "maj7") || consumePrefix(s, pos, "M7") ||
-                   consumePrefix(s, pos,
-                                 "\xCE\x94"
-                                 "7")) {
-            seventh = 11;
-        } else if (consumePrefix(s, pos, "maj")) {
-            // Standalone "maj" qualifier without an extension keeps the major triad.
-        } else if (consumePrefix(s, pos, "\xCE\x94")) {
-            seventh = 11;
-        } else if (consumePrefix(s, pos, "6/9")) {
-            addExtra(9);
-            addExtra(2);
-        } else if (consumePrefix(s, pos, "add13")) {
-            addExtra(9);
-        } else if (consumePrefix(s, pos, "add11")) {
-            addExtra(5);
-        } else if (consumePrefix(s, pos, "add9")) {
-            addExtra(2);
-        } else if (consumePrefix(s, pos, "add6")) {
-            addExtra(9);
-        } else if (consumePrefix(s, pos, "add4")) {
-            addExtra(5);
-        } else if (consumePrefix(s, pos, "add2")) {
-            addExtra(2);
-        } else if (consumePrefix(s, pos, "sus4")) {
-            hasThird = true;
-            third = 5;
-        } else if (consumePrefix(s, pos, "sus2")) {
-            hasThird = true;
-            third = 2;
-        } else if (consumePrefix(s, pos, "sus")) {
-            hasThird = true;
-            third = 5;
-        } else if (consumePrefix(s, pos, "omit5") || consumePrefix(s, pos, "no5")) {
-            hasFifth = false;
-        } else if (consumePrefix(s, pos, "omit3") || consumePrefix(s, pos, "no3")) {
-            hasThird = false;
-        } else if (consumePrefix(s, pos, "b5") || consumePrefix(s, pos, "-5")) {
-            hasFifth = true;
-            fifth = 6;
-        } else if (consumePrefix(s, pos, "#5") || consumePrefix(s, pos, "+5")) {
-            hasFifth = true;
-            fifth = 8;
-        } else if (consumePrefix(s, pos, "b9") || consumePrefix(s, pos, "-9")) {
-            addExtra(1);
-        } else if (consumePrefix(s, pos, "#9") || consumePrefix(s, pos, "+9")) {
-            addExtra(3);
-        } else if (consumePrefix(s, pos, "#11") || consumePrefix(s, pos, "+11")) {
-            addExtra(6);
-        } else if (consumePrefix(s, pos, "b11") || consumePrefix(s, pos, "-11")) {
-            addExtra(4);
-        } else if (consumePrefix(s, pos, "b13") || consumePrefix(s, pos, "-13")) {
-            addExtra(8);
-        } else if (consumePrefix(s, pos, "#13")) {
-            addExtra(10);
-        } else if (consumePrefix(s, pos, "alt")) {
-            hasFifth = false;
-            if (!seventh) {
-                seventh = 10;
-            }
-            addExtra(1);
-            addExtra(3);
-            addExtra(6);
-            addExtra(8);
-        } else if (consumePrefix(s, pos, "13")) {
-            if (!seventh) {
-                seventh = 10;
-            }
-            addExtra(2);
-            addExtra(9);
-        } else if (consumePrefix(s, pos, "11")) {
-            if (!seventh) {
-                seventh = 10;
-            }
-            addExtra(2);
-            addExtra(5);
-        } else if (consumePrefix(s, pos, "9")) {
-            if (!seventh) {
-                seventh = 10;
-            }
-            addExtra(2);
-        } else if (consumePrefix(s, pos, "7")) {
-            if (!seventh) {
-                seventh = dim ? 9 : 10;
-            }
-        } else if (consumePrefix(s, pos, "6")) {
-            addExtra(9);
-        } else if (consumePrefix(s, pos, "+")) {
-            hasFifth = true;
-            fifth = 8;
-        } else {
-            ++pos;
-        }
-    }
-
-    if (hasThird) {
-        addInterval(third);
-    }
-    if (hasFifth) {
-        addInterval(fifth);
-    }
-    if (seventh) {
-        addInterval(*seventh);
-    }
-    for (std::size_t i = 0; i < extra.size(); ++i) {
-        if (extra[i]) {
-            addInterval(static_cast<int>(i));
-        }
-    }
-    if (parts->bass) {
-        pcs[static_cast<std::size_t>(chordPitchClass(*parts->bass))] = true;
+        shownName = chordName;
+        pcs = read;
     }
     return pcs;
 }

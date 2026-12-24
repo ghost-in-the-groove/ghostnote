@@ -34,17 +34,24 @@ ring does (ADR-0022). A pedalling goes on into the next played measure only when
 that is the next written one: a repeat or a jump lifts the pedal.
 
 **Kept** by the native format as the beat effect `"pedal"`: `"down"` or
-`"change"`. MusicXML reads start, resume, change, stop and discontinue on every
-voice of their staff, the pedal staying down from one measure to the next, and
-writes a line with "Ped." (`line="yes" sign="yes"`) once per staff: start before
-the first beat, change before a changed beat, stop after the last. Sostenuto
-marks warn "sostenuto pedal marks dropped". MIDI export writes controller 64 at
-127 where a pedalling starts and 0 where it ends. MIDI import reads it back, 64
-or more being down: each pedalling, on the grid the notes are quantized to,
-goes on the beats it reaches in the first voice of the lowest staff with notes
-in each measure (rests included, which fill the measure); a beat reached by a
-later pedalling than the beat before changes the pedal, so a pedal lifted and
-pressed again around a beat, as played, becomes a change there.
+`"change"`. MusicXML reads start, resume, change, stop and discontinue under their
+staff, the pedal staying down from one measure to the next, and writes a line
+with "Ped." (`line="yes" sign="yes"`) once per staff: start where the staff's
+pedalling starts, change where it is changed, stop where it ends, whichever of
+its voices holds it. Sostenuto marks warn "sostenuto pedal marks dropped". MIDI
+export writes controller 64 at 127 where a pedalling starts and 0 where it ends.
+MIDI import reads it back, 64 or more being down, on the grid the notes are
+quantized to; a pedal lifted and pressed again around a beat, as played, becomes
+a change there.
+
+**The beats that hold it.** Both imports put a pedalling on the beats, rests
+too, that lie wholly under it, so that it lasts what the file says; a longer
+beat under it stays unmarked, or the pedal would last as long as that beat. The
+beats are those of the staff it is written under (for MIDI, the lowest one with
+notes in the measure), or of every staff of the track when that one's do not
+start and end with it. When no beat does, the pedal comes up at the next place
+one ends, with a warning, and goes down where the last one before it starts. A
+pedal lifted at a barline and pressed again after it is a change.
 
 **Drawn** on standard notation under the staff, below the ink and the dynamics:
 "Ped." at the first beat, a line along its foot to just before the beat where

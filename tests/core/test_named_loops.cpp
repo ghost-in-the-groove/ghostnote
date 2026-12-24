@@ -7,6 +7,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -41,6 +42,10 @@ TEST_CASE("Named loops: kept in the song's order, and checked", "[core][loops]")
     const std::vector<NamedLoop> kept = song.loops();
     CHECK_THROWS_AS(song.setLoops({loop("", 0, 1)}), std::invalid_argument);
     CHECK_THROWS_AS(song.setLoops({loop("A", 0, 1), loop("A", 2, 3)}), std::invalid_argument);
+    // Of two repeated names, the error names the one that starts first.
+    CHECK_THROWS_WITH(
+        song.setLoops({loop("B", 4, 5), loop("A", 0, 1), loop("B", 6, 7), loop("A", 8, 9)}),
+        "Song: two loops are named \"A\"");
     CHECK_THROWS_AS(song.setLoops({loop("A", 3, 2)}), std::invalid_argument);
     CHECK_THROWS_AS(song.setLoops({loop("A", 8, 10)}), std::invalid_argument);
     CHECK(song.loops() == kept);

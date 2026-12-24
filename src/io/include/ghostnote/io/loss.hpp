@@ -211,6 +211,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "string and fret without a tuning dropped",
     "strings share one channel: MIDI's channels are all taken",
     "strums dropped",
+    "sustain pedal moved to where a beat starts or ends",
     "syllables with no note above them dropped",
     "system and page breaks dropped",
     "technical marks other than fingers, string and fret, hammer-ons, pull-offs, bends, "

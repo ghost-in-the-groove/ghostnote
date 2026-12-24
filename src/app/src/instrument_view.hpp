@@ -133,10 +133,10 @@ struct InstrumentSnapshot {
 [[nodiscard]] std::array<bool, 12>
 instrumentScalePitchClasses(const core::KeySignature& key) noexcept;
 
-/// Pitch classes `[0..11]` implied by `chordName` via `core::splitChordName()`
-/// (triads, sevenths, extensions, alterations, suspensions, power chords, and
-/// slash bass). Returns all false for empty or unrecognised symbols (`"N.C."`).
-[[nodiscard]] std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) noexcept;
+/// Pitch classes `[0..11]` of the tones `core::describeChordName()` gives
+/// `chordName`, the optional ones and the slash bass included. Returns all false
+/// for empty or unrecognised symbols (`"N.C."`).
+[[nodiscard]] std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName);
 
 /// Builds the complete `InstrumentSnapshot` for `caret` when stopped
 /// (`!playSeconds.has_value()`) or at `playSeconds` during playback.

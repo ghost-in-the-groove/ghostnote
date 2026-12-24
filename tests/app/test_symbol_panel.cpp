@@ -11,6 +11,7 @@
 #include "songs_to_edit.hpp"
 #include "symbol_catalogue.hpp"
 #include "symbol_panel.hpp"
+#include <QChar>
 #include <QCoreApplication>
 #include <QObject>
 #include <QString>
@@ -101,6 +102,18 @@ TEST_CASE("symbol panel: the note, what it has and the edits follow the caret") 
     REQUIRE(test.song.laidOut());
     CHECK(bend.form() == QStringLiteral("bend"));
     CHECK(bend.amount() == 300);
+}
+
+TEST_CASE("symbol panel: the notes a bend goes to are named in the key") {
+    Panel test;
+    REQUIRE(test.panel.pitchAt(0) == test.panel.note());
+    CHECK(test.panel.pitchAt(1).contains(QChar(0x266F)));
+
+    test.song.score.setKeySignature(-2, false);
+    REQUIRE(test.song.laidOut());
+    CHECK(test.panel.pitchAt(0) == test.panel.note());
+    CHECK(test.panel.pitchAt(1).contains(QChar(0x266D)));
+    CHECK(test.panel.pitchAt(200).isEmpty());
 }
 
 TEST_CASE("symbol panel: a move of the caret is looked at once") {

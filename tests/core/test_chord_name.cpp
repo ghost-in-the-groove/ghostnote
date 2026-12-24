@@ -66,7 +66,7 @@ TEST_CASE("Chord symbols are normalised to ASCII once", "[core][chord]") {
         std::string_view text;
         std::string_view ascii;
     };
-    constexpr std::array<Case, 9> kCases{{
+    constexpr std::array<Case, 23> kCases{{
         {"C\xE2\x99\xAF"
          "m7\xE2\x99\xAD"
          "5",
@@ -85,6 +85,20 @@ TEST_CASE("Chord symbols are normalised to ASCII once", "[core][chord]") {
          "9",
          "Cmaj9"},
         {"C\xE2\x88\x86", "Cmaj7"},
+        {"Cma7", "Cmaj7"},
+        {"CMa9", "Cmaj9"},
+        {"Cmi7", "Cm7"},
+        {"Cmi9/G", "Cm9/G"},
+        {"Cmi", "Cm"},
+        {"Cmi/G", "Cm/G"},
+        {"CmiMa7", "Cmmaj7"},
+        {"Cmib5", "Cmb5"},
+        {"Cmin", "Cmin"},
+        {"Cm(ma7)", "Cm(maj7)"},
+        {"Cmaj7", "Cmaj7"},
+        {"Cmin7", "Cmin7"},
+        {"Cmadd9", "Cmadd9"},
+        {"C7(omit5)", "C7(omit5)"},
     }};
     for (const Case& c : kCases) {
         CAPTURE(c.text);

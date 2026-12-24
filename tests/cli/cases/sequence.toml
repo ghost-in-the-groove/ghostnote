@@ -55,6 +55,18 @@ name = 'sequence_articulations'
 run = '--json sequence {corpus}/gp/guitar-techniques.gp --notes --events'
 stdout = '"start":0,"end":0\.6,"key":40,"velocity":80,"touch":"palm-mute"}.*"start":1\.8,"end":6\.9,"key":73,"velocity":88,"touch":"harmonic"}.*"start":4\.35,"end":5\.1,"key":40,"velocity":127,"touch":"dead"}.*"start":12\.975,"end":13\.35,"key":57,"velocity":76}.*"events":\[{"time":0,"kind":"on","track":0,"key":40,"velocity":80,"touch":"palm-mute"}'
 
+# A harmonic written without its fret sounds as the harmonic step's (ADR-0022):
+# fret 7 of the open E4 string 19 semitones above it, or an octave above B4.
+[[case]]
+name = 'edit_writes_bare_harmonics'
+run = '--json edit --out {out}/cli-bare-harmonics.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 4 1:7/hm=natural 1:7/hm=artificial r r"'
+makes = 'cli-bare-harmonics.ghost'
+
+[[case]]
+name = 'sequence_bare_harmonics'
+run = '--json sequence {out}/cli-bare-harmonics.ghost --notes'
+stdout = '"key":83,.*"key":83,'
+
 # Bends one after the other on the same string play as written: each note is
 # picked again and bends from its own pitch, the bend and release comes back
 # down, and the pre-bend starts bent. Harmonics with vibrato sound as

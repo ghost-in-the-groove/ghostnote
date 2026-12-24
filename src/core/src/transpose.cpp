@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <numeric>
@@ -128,6 +129,13 @@ Interval Interval::fromSemitones(int semitones, const KeySignature& key) {
                               key.mode());
     const int steps = floorMod(static_cast<int>(target.tonic()) - static_cast<int>(key.tonic()), 7);
     return {.steps = steps + (7 * octaves), .semitones = semitones};
+}
+
+Interval writtenInterval(int offset) noexcept {
+    const int octaves = floorDiv(offset, kSemitonesPerOctave);
+    const int chromatic = offset - kSemitonesPerOctave * octaves;
+    return Interval{.steps = static_cast<int>(std::lround(chromatic * 7.0 / 12.0)) + 7 * octaves,
+                    .semitones = offset};
 }
 
 std::optional<Pitch> transposed(const Pitch& pitch, Interval interval) {

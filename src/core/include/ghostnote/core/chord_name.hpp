@@ -38,9 +38,10 @@ struct ChordPitchRead {
 /// two ("C#b", "C###").
 [[nodiscard]] std::optional<ChordPitchRead> readChordPitch(std::string_view text) noexcept;
 
-/// `text` with the music symbols of a chord written in ASCII: sharp and flat
-/// signs as "#" and "b", the degree sign as "dim", the slashed o as "m7b5", the
-/// delta as "maj7" ("maj" before a number).
+/// `text` with the other spellings of a chord written in the usual ASCII: sharp
+/// and flat signs as "#" and "b", the degree sign as "dim", the slashed o as
+/// "m7b5", the delta as "maj7" ("maj" before a number), and before a number
+/// "ma" or "Ma" as "maj" and "mi" as "m".
 [[nodiscard]] std::string normalizeChordSymbols(std::string_view text);
 
 /// A chord name split into its parts: "Bb7/F" is the root B flat, the suffix

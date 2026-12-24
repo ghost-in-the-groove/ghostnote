@@ -584,6 +584,7 @@ void SymbolPanel::readPlace(const CaretSymbols& caret, At& at) const {
     }
     at.note = CaretEditor::pitchText(note->pitch);
     at.pitch = note->pitch;
+    at.key = song.measureHeader(where.measure).keySignature;
     core::Fraction offset;
     for (std::size_t beat = 0; beat < where.beat; ++beat) {
         offset += beats[beat].duration.length();
@@ -995,9 +996,11 @@ QString SymbolPanel::pitchAt(int semitones) const {
     if (!at_.pitch) {
         return {};
     }
+    if (semitones == 0) {
+        return at_.note;
+    }
     const int midi = at_.pitch->midiNumber() + semitones;
-    return midi < 0 || midi > core::kMidiMax ? QString()
-                                             : CaretEditor::pitchText(core::Pitch::fromMidi(midi));
+    return core::isMidi(midi) ? CaretEditor::pitchText(at_.key.spell(midi)) : QString();
 }
 
 void SymbolPanel::act(Symbol symbol) {

@@ -22133,6 +22133,10 @@
         <translation>rasgueos descartados</translation>
     </message>
     <message>
+        <source>sustain pedal moved to where a beat starts or ends</source>
+        <translation>pedal de resonancia movido a donde empieza o acaba un tiempo</translation>
+    </message>
+    <message>
         <source>syllables with no note above them dropped</source>
         <translation>sílabas sin nota encima descartadas</translation>
     </message>

@@ -31,7 +31,7 @@ each variation sounds the General MIDI percussion key of that piece:
 | 0 | Kick | 36 |
 | 1 | Snare | hit 38, rim shot 40, side stick 37 |
 | 2, 3, 4 | Cowbell low, medium, high | 56 (General MIDI has one cowbell) |
-| 5 to 9 | Toms, very low to very high | 41, 43, 45, 48, 50 |
+| 5 to 9 | Toms, very low to very high | 41, 43, 45, 47, 48 |
 | 10 | Hi-hat | closed 42, half open 46, open 46 |
 | 11 | Pedal hi-hat | 44 |
 | 12, 13 | Crash medium, high | 49, 57 |
@@ -42,9 +42,11 @@ each variation sounds the General MIDI percussion key of that piece:
 - A variation General MIDI has no key for (a choked cymbal, a cowbell's tip, a
   ride's edge) sounds as the piece's plain hit. Every element takes variations
   0 to 2.
-- The five toms take General MIDI's lowest two, its middle one and its highest
-  two, so the drum map (ADR-0035) puts the lowest pair in the floor tom's space
-  and the highest pair on the high tom's line.
+- The five toms take the keys Guitar Pro gives them in its version 5 files (see
+  below).
+- The reader's table names strokes (ADR-0470), whose rows say the key: a rim
+  shot, a cowbell's tip, a ride's edge or a choke is the stroke it is and
+  sounds the key above.
 - A note that gives a MIDI key still keeps it first. An element past 16 or a
   variation past 2 is dropped with the warning "drum notes of unknown kit
   elements dropped".
@@ -53,15 +55,20 @@ The order was checked against a Guitar Pro 6 song that cannot be shared, by
 where each element falls. Element 0 is on the first beat of 381 measures, and
 the crashes (12, 13) mostly sound with it. The snare (1) and the open hi-hat
 (10, 2) share the backbeat. The ride (15) plays with kick and snare, and the
-toms (5 to 9) sit in fills. Two readings stay less certain because that song
-does not settle them: the order of the snare's rim shot and side stick, and of
-the ride's edge and bell. A file that shows otherwise becomes a corpus case and
-a fix.
+toms (5 to 9) sit in fills. A file that shows otherwise becomes a corpus case
+and a fix.
+
+The same song in a Guitar Pro 5 file, which gives MIDI keys, has each of those
+5266 notes at the same time (2026-12-24). It confirms every key it uses but three:
+the two highest toms were taken for 48 and 50 and are 47 and 48, and the ride's
+edge is General MIDI's second ride, 59, there; it stays 51 here, the ride's own
+key. It also settles that a snare's variation 2 is the side stick and a ride's
+variation 1 is not the bell. No cowbell, choke, rim shot or bell is in it.
 
 ## Consequences
 
 - Guitar Pro 6 drum tracks open with their notes, on the staff and in playback.
 - The corpus duet's note that names only the snare now reads as one, and its
   warning is gone.
-- Half-open and open hi-hats, and a cymbal and its choke, cannot be told apart
-  after import; nothing in the model keeps them apart yet.
+- Half-open and open hi-hats, and a cymbal and its choke, are strokes of their
+  own (ADR-0470).

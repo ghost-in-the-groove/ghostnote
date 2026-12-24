@@ -3,6 +3,8 @@
 #pragma once
 
 #include <ghostnote/core/edit_places.hpp>
+#include <ghostnote/core/pitch.hpp>
+#include <ghostnote/core/signature.hpp>
 
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
@@ -322,6 +324,7 @@ private:
         QString note{};
         QString place{};
         std::optional<core::Pitch> pitch{};
+        core::KeySignature key{};
         int fret = -1;
         double quarters = 0.0;
         double seconds = 0.0;

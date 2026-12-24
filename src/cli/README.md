@@ -372,7 +372,7 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `st` `sti` `ten` `ac` `mc` | articulations | `slur` | slur |
 | `turn`, `mordent`... | ornaments | `ottava=8va` | ottava |
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
-| `hm=natural:12` | harmonic | `breath=comma` | breath |
+| `hm=natural:12`, `hm=natural` | harmonic, touched there or at its own fret | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
 | `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_/` | text, a syllable a verse (`/` ends a line) |
 | `off=+120`, `plen=480` | played timing | `wah=open`, `wah=closed` | wah pedal mark |

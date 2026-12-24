@@ -86,6 +86,21 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
               .beats.front()
               .notes.front()
               .pitch.midiNumber() == 64);
+    // Named as the edit writes it, in the key of the measure.
+    const auto down = [&] {
+        // Where it is now: a key signature moves it.
+        const auto note = notation::scoreNotes(*document.page(0), *document.editedSong()).front();
+        const QPointF from(note.centre.x, note.centre.y);
+        return tools.drag(&document, 0, from, from + QPointF(0, note.space), true, false)
+            .value(QStringLiteral("label"))
+            .toString();
+    };
+    CHECK(down().startsWith(QStringLiteral("D#5")));
+    document.setKeySignature(-2, false);
+    waitForPage(document);
+    CHECK(down().startsWith(QStringLiteral("Eb5")));
+    document.undo();
+    waitForPage(document);
     tools.drag(&document, 0, first, target, true, true);
     waitForPage(document);
     const auto firstKey = [&] {

@@ -16,10 +16,13 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -1054,13 +1057,16 @@ void Song::setLoops(std::vector<NamedLoop> loops) {
         }
     }
     std::ranges::sort(loops, loopBefore);
-    for (std::size_t i = 0; i < loops.size(); ++i) {
-        for (std::size_t j = i + 1; j < loops.size(); ++j) {
-            if (loops[i].name == loops[j].name) {
-                throw std::invalid_argument(
-                    std::format("Song: two loops are named \"{}\"", loops[i].name));
-            }
+    // Read from the end: of several repeated names, the error names the first.
+    std::unordered_set<std::string_view> names;
+    const NamedLoop* twice = nullptr;
+    for (const NamedLoop& loop : loops | std::views::reverse) {
+        if (!names.insert(loop.name).second) {
+            twice = &loop;
         }
+    }
+    if (twice != nullptr) {
+        throw std::invalid_argument(std::format("Song: two loops are named \"{}\"", twice->name));
     }
     loops_ = std::move(loops);
 }
@@ -1433,6 +1439,16 @@ std::vector<PedalSpan> Song::pedalSpans(std::size_t track, std::size_t measure) 
     return joinPedalPieces(pieces);
 }
 
+std::vector<PedalSpan> Song::pedalSpans(std::size_t track, std::size_t measure,
+                                        std::span<const std::vector<std::size_t>> sources) const {
+    std::vector<PedalSpan> pieces;
+    const Track& part = this->track(track);
+    for (std::size_t s = 0; s < part.staffCount(); ++s) {
+        addPedalPieces(part.staff(s).measure(sources[s].at(measure)), pieces);
+    }
+    return joinPedalPieces(pieces);
+}
+
 namespace {
 
 // The marks of a measure of a track, `Mark{start, value}` for each beat whose
@@ -1552,29 +1568,50 @@ std::string& creditOf(SongInfo& info, Credit credit) {
     return creditIn(info, credit);
 }
 
+std::size_t repeatedMeasure(const Song& song, const Staff& staff, std::size_t measure) {
+    const Measure& current = staff.measure(measure);
+    std::size_t back = 0;
+    switch (current.repeat) {
+    case MeasureRepeat::None:
+        break;
+    case MeasureRepeat::One:
+        back = 1;
+        break;
+    case MeasureRepeat::TwoFirst:
+    case MeasureRepeat::TwoSecond:
+        back = 2;
+        break;
+    }
+    if (back == 0 || measure < back || !current.isEmpty()) {
+        return measure;
+    }
+    const TimeSignature& from = song.measureHeader(measure - back).timeSignature;
+    const TimeSignature& here = song.measureHeader(measure).timeSignature;
+    // Equal signatures need no lengths: this is asked along whole runs of repeats.
+    if (from != here && from.measureLength() != here.measureLength()) {
+        return measure;
+    }
+    return measure - back;
+}
+
 std::size_t repeatSource(const Song& song, const Staff& staff, std::size_t measure) {
     std::size_t at = measure;
     for (;;) {
-        const Measure& current = staff.measure(at);
-        std::size_t back = 0;
-        switch (current.repeat) {
-        case MeasureRepeat::None:
-            break;
-        case MeasureRepeat::One:
-            back = 1;
-            break;
-        case MeasureRepeat::TwoFirst:
-        case MeasureRepeat::TwoSecond:
-            back = 2;
-            break;
-        }
-        if (back == 0 || at < back || !current.isEmpty() ||
-            song.measureHeader(at - back).timeSignature.measureLength() !=
-                song.measureHeader(at).timeSignature.measureLength()) {
+        const std::size_t from = repeatedMeasure(song, staff, at);
+        if (from == at) {
             return at;
         }
-        at -= back;
+        at = from;
     }
+}
+
+std::vector<std::size_t> repeatSources(const Song& song, const Staff& staff) {
+    std::vector<std::size_t> sources(staff.measureCount());
+    for (std::size_t m = 0; m < sources.size(); ++m) {
+        const std::size_t from = repeatedMeasure(song, staff, m);
+        sources[m] = from == m ? m : sources[from];
+    }
+    return sources;
 }
 
 ExpandedMeasureRepeat expandMeasureRepeat(const Measure& original, const Measure& sourceMeasure,

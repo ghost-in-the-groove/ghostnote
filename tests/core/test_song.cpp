@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -25,6 +28,7 @@ using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
 using ghostnote::core::repeatSource;
+using ghostnote::core::repeatSources;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Step;
@@ -359,6 +363,47 @@ TEST_CASE("A measure repeat counts on an empty measure after music of its length
     CHECK(repeatSource(song, staff, 4) == 4);
 }
 
+TEST_CASE("The sources of a whole staff are those of each measure", "[core][song]") {
+    std::mt19937 random(1); // NOLINT: the same staves every run
+    for (int round = 0; round < 50; ++round) {
+        Song song;
+        song.addTrack(presetTrack("piano"));
+        song.appendMeasures(40);
+        Staff& staff = song.track(0).staff(0);
+        for (std::size_t m = 0; m < 40; ++m) {
+            staff.measure(m).repeat = static_cast<MeasureRepeat>(random() % 4U);
+            if (random() % 5U == 0) {
+                staff.measure(m).voices[0].beats = {Beat{.duration = Duration(NoteValue::Whole)}};
+            }
+            if (random() % 6U == 0) {
+                // 2/2 is as long as 4/4; 3/4 is not.
+                song.measureHeader(m).timeSignature =
+                    random() % 2U == 0 ? TimeSignature(3, 4) : TimeSignature(2, 2);
+            }
+        }
+        const std::vector<std::size_t> sources = repeatSources(song, staff);
+        REQUIRE(sources.size() == song.measureCount());
+        for (std::size_t m = 0; m < sources.size(); ++m) {
+            CHECK(sources[m] == repeatSource(song, staff, m));
+        }
+    }
+}
+
+// Walking back from every measure would take minutes.
+TEST_CASE("A long run of measure repeats is performed in one pass", "[core][song]") {
+    constexpr std::size_t kMeasures = 20000;
+    Song song;
+    song.addTrack(presetTrack("piano"));
+    song.appendMeasures(kMeasures - song.measureCount());
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(0).voices[0].beats = {Beat{.duration = Duration(NoteValue::Whole),
+                                             .notes = {Note{.pitch = Pitch::fromMidi(60)}}}};
+    for (std::size_t m = 1; m < kMeasures; ++m) {
+        staff.measure(m).repeat = MeasureRepeat::One;
+    }
+    CHECK(ghostnote::core::soundingNotes(song).size() == kMeasures);
+}
+
 TEST_CASE("A measure repeat holds the pedal of the measure it repeats", "[core][song]") {
     Song song;
     song.addTrack(presetTrack("piano"));
@@ -371,6 +416,9 @@ TEST_CASE("A measure repeat holds the pedal of the measure it repeats", "[core][
     left.measure(1).repeat = MeasureRepeat::One;
     REQUIRE(song.pedalSpans(0, 0).size() == 1);
     CHECK(song.pedalSpans(0, 1) == song.pedalSpans(0, 0));
+    const std::vector<std::vector<std::size_t>> sources{repeatSources(song, song.track(0).staff(0)),
+                                                        repeatSources(song, left)};
+    CHECK(song.pedalSpans(0, 1, sources) == song.pedalSpans(0, 1));
 }
 
 TEST_CASE("Measure repeat expansion: re-frets across tuning changes and handles unplayable frets",

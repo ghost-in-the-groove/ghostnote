@@ -239,7 +239,11 @@ std::optional<core::ChainPlace> EffectChainEditor::placeNow() const {
 
 const std::vector<core::Effect>* EffectChainEditor::effects() const {
     const core::Song* song = document_ ? document_->editedSong() : nullptr;
-    return song != nullptr && place_ ? &song->effects(*place_) : nullptr;
+    // Until sync() the place is the last song's or edit's, which may have had more tracks.
+    if (song == nullptr || !place_ || (place_->track && *place_->track >= song->trackCount())) {
+        return nullptr;
+    }
+    return &song->effects(*place_);
 }
 
 void EffectChainEditor::sync() {

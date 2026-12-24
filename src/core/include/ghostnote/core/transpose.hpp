@@ -35,6 +35,10 @@ struct Interval {
     friend constexpr bool operator==(const Interval&, const Interval&) noexcept = default;
 };
 
+/// The interval from the sound to the written note of an instrument written
+/// `offset` semitones above its sound: a major second for 2, an octave for 12.
+[[nodiscard]] Interval writtenInterval(int offset) noexcept;
+
 /// `pitch` moved by `interval`, on the step that many steps away: C#4 up a
 /// major second is D#4, B3 up a minor second C4. When that step would need
 /// more than a double sharp or flat, the pitch is spelled from its MIDI number

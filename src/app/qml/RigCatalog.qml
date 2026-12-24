@@ -10,8 +10,10 @@ Popup {
     required property RigEditor editor
     signal picked(string kind)
     readonly property var entries: {
-        const query = search.text.trim().toLowerCase();
         const entries = [];
+        if (!visible)
+            return entries;
+        const query = search.text.trim().toLowerCase();
         for (const section of editor.blockCategories) {
             for (const effect of section.kinds) {
                 const family = effect.kind === "amp" ? "Ghostnote Circuits" : effect.kind === "capture" ? "Ghostnote Captures" : section.title;

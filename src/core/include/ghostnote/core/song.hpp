@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -833,6 +834,11 @@ public:
     /// of the measure it repeats (ADR-0102). Throws std::out_of_range for a
     /// track or a measure out of range.
     [[nodiscard]] std::vector<PedalSpan> pedalSpans(std::size_t track, std::size_t measure) const;
+    /// The same for a loop over the measures, with repeatSources() of every
+    /// staff of the track.
+    [[nodiscard]] std::vector<PedalSpan>
+    pedalSpans(std::size_t track, std::size_t measure,
+               std::span<const std::vector<std::size_t>> sources) const;
 
     /// The wah pedal's marks in measure m of a track (ADR-0429): those of
     /// every staff and voice, by where they start (at one place, the last
@@ -885,13 +891,21 @@ private:
     std::array<std::vector<Effect>, 3> busEffects_;
 };
 
-/// The measure whose music measure `measure` of `staff`, a staff of `song`,
-/// plays (ADR-0102): the measure itself, or for a measure repeat the measure
-/// it repeats, followed through repeats of repeats. A repeat counts on a
-/// measure with no beats of its own, after enough measures, repeating
-/// measures of its length; otherwise the measure plays its own music.
+/// The measure that measure `measure` of `staff`, a staff of `song`, repeats
+/// (ADR-0102): the one or two before it, or `measure` itself when it plays its
+/// own music. A repeat counts on a measure with no beats of its own, after
+/// enough measures, repeating measures of its length.
 /// Throws std::out_of_range for a missing measure.
+[[nodiscard]] std::size_t repeatedMeasure(const Song& song, const Staff& staff,
+                                          std::size_t measure);
+
+/// The measure whose music measure `measure` of `staff` plays: repeatedMeasure()
+/// followed through repeats of repeats. Its cost is the length of the run: a
+/// loop over a whole staff takes repeatSources() instead.
 [[nodiscard]] std::size_t repeatSource(const Song& song, const Staff& staff, std::size_t measure);
+
+/// repeatSource() of every measure of `staff`, in one pass.
+[[nodiscard]] std::vector<std::size_t> repeatSources(const Song& song, const Staff& staff);
 
 /// Policy for written fret positions when expanding a measure repeat across
 /// a tuning change (`expandMeasureRepeat()`).

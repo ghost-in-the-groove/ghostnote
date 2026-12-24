@@ -208,6 +208,33 @@ TEST_CASE("effects chain: the reverb bus's, the delay bus's and the master's", "
     CHECK(nameOfRow(chain, 0) == QStringLiteral("Equalizer"));
 }
 
+TEST_CASE("effects chain: a song with fewer tracks takes the place of the one shown",
+          "[app][effects]") {
+    SongToEdit band("band.gp");
+    SongToEdit solo("new");
+    REQUIRE(band.score.song()->trackCount() > 1);
+    REQUIRE(solo.score.song()->trackCount() == 1);
+    EffectChainEditor chain;
+    chain.setDocument(&band.score);
+    chain.setPinnedTrack(1);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const auto id = static_cast<int>(trackChain(band.score, 1).back().id);
+    REQUIRE_FALSE(chain.macroText(id, 0, 0.5).isEmpty());
+
+    // The window reads the effect it shows as soon as it hears of the song.
+    int read = 0;
+    const auto readEffect = [&] {
+        ++read;
+        CHECK(chain.macroText(id, 0, 0.5).isEmpty());
+    };
+    QObject::connect(&chain, &EffectChainEditor::pinnedTrackChanged, readEffect);
+    QObject::connect(&chain, &EffectChainEditor::documentChanged, readEffect);
+    chain.setDocument(&solo.score);
+    CHECK(read == 2);
+    CHECK(chain.track() == 0);
+    CHECK(chain.count() == 0);
+}
+
 TEST_CASE("effects chain: the caret's track's, whichever track it is on", "[app][effects]") {
     SongToEdit song("band.gp");
     ScoreDocument& score = song.score;

@@ -16,6 +16,7 @@
 #include "musicxml_parts.hpp"
 #include "musicxml_shared.hpp"
 #include "parallel.hpp"
+#include "pedal_marks.hpp"
 #include "tempo_settling.hpp"
 #include "warnings.hpp"
 #include <pugixml.hpp>
@@ -891,6 +892,13 @@ struct SpanMark {
     std::variant<Hairpin, Ottava, Pedal> value{};
 };
 
+/// The sustain pedal of a staff at the end of a measure.
+struct PedalState {
+    bool down = false;   // as the marks say
+    bool goesOn = false; // and it went down before the barline
+    bool held = false;   // the beats before the barline hold it
+};
+
 struct Bend {
     int cents = 0;
     bool preBend = false;
@@ -1218,7 +1226,7 @@ public:
           warnings_(warnings), budget_(budget), mix_(info.mix), voiceIds_(layout_.staves.size()),
           dynamics_(layout_.staves.size(), Dynamic::MF),
           hairpins_(layout_.staves.size(), Hairpin::None),
-          ottavas_(layout_.staves.size(), Ottava::None), pedals_(layout_.staves.size(), false),
+          ottavas_(layout_.staves.size(), Ottava::None), pedals_(layout_.staves.size()),
           measures_(layout_.staves.size()) {
         nextClefs_.resize(layout_.staves.size());
         repeatRuns_.resize(layout_.staves.size());
@@ -3224,7 +3232,11 @@ private:
             markStresses(built[staff], staff, dynamics, index);
             markHairpins(built[staff], staff, hairpins);
             markOttavas(built[staff], staff, hairpins);
-            markPedals(built[staff], staff, hairpins);
+        }
+        for (std::size_t staff = 0; staff < staffCount; ++staff) {
+            markPedals(built, staff, hairpins, index);
+        }
+        for (std::size_t staff = 0; staff < staffCount; ++staff) {
             measures_[staff].push_back(std::move(built[staff]));
         }
         for (const DynamicMark& mark : dynamics) {
@@ -3321,47 +3333,61 @@ private:
         }
     }
 
-    /// The pedal marks of a measure (ADR-0092) go on the beats of every voice
-    /// that start with the pedal down, rests too: a change, or a stop and a
-    /// start together, changes it on the first beat from where it is. The pedal
-    /// carries over to the next measure. `marks` are in time order.
-    void markPedals(Measure& measure, std::size_t staff, const std::vector<SpanMark>& marks) {
-        // Whether the pedal is down after `mark`; `lifted` and `changed` say
-        // whether it came up, or was changed, since the last beat.
-        const auto pass = [staff](const SpanMark& mark, bool& down, bool& lifted, bool& changed) {
-            const auto* pedal = std::get_if<Pedal>(&mark.value);
-            if (pedal == nullptr || (mark.staff && *mark.staff != staff)) {
-                return;
-            }
-            if (*pedal == Pedal::None) {
-                lifted = lifted || down;
-                down = false;
-            } else {
-                changed = changed || lifted || (*pedal == Pedal::Change && down);
-                down = true;
+    /// The pedal marks of a measure (ADR-0092) go on the beats of its staves
+    /// that hold them as they are, those of `staff` before the others'
+    /// (markPedalPresses()). A change, or a stop and a start together, lifts
+    /// the pedal and presses it again. It carries over to the next measure.
+    /// `marks` are in time order.
+    void markPedals(std::vector<Measure>& built, std::size_t staff,
+                    const std::vector<SpanMark>& marks, std::size_t index) {
+        PedalState& state = pedals_[staff];
+        std::vector<detail::PedalPress> presses;
+        Fraction down; // where the pedal went down, when it is
+        bool goesOn = state.goesOn;
+        const auto liftAt = [&](const Fraction& up) {
+            if (state.down && down < up) {
+                presses.push_back({.down = down, .up = up, .goesOn = goesOn});
             }
         };
-        for (Voice& voice : measure.voices) {
-            bool down = pedals_[staff];
-            auto mark = marks.begin();
-            Fraction at;
-            for (Beat& beat : voice.beats) {
-                bool lifted = false;
-                bool changed = false;
-                for (; mark != marks.end() && mark->onset <= at; ++mark) {
-                    pass(*mark, down, lifted, changed);
+        for (const SpanMark& mark : marks) {
+            const auto* pedal = std::get_if<Pedal>(&mark.value);
+            if (pedal == nullptr || (mark.staff && *mark.staff != staff) ||
+                (*pedal == Pedal::Down && state.down)) {
+                continue;
+            }
+            liftAt(mark.onset);
+            state.down = *pedal != Pedal::None;
+            down = mark.onset;
+            goesOn = false;
+        }
+        if (state.down) {
+            Fraction end;
+            for (const Measure& measure : built) {
+                for (const Voice& voice : measure.voices) {
+                    end = std::max(end, voice.length());
                 }
-                beat.effects.pedal = !down ? Pedal::None : (changed ? Pedal::Change : Pedal::Down);
-                at += beat.duration.length();
+            }
+            liftAt(end);
+            state.goesOn = goesOn || down < end;
+        } else {
+            state.goesOn = false;
+        }
+        if (presses.empty()) {
+            state.held = false;
+            return;
+        }
+        std::vector<Measure*> staves{&built[staff]};
+        for (std::size_t other = 0; other < built.size(); ++other) {
+            if (other != staff) {
+                staves.push_back(&built[other]);
             }
         }
-        bool lifted = false;
-        bool changed = false;
-        bool down = pedals_[staff];
-        for (const SpanMark& mark : marks) {
-            pass(mark, down, lifted, changed);
+        const detail::MarkedPedal marked =
+            detail::markPedalPresses(staves, std::move(presses), state.held, oneDivision_);
+        state.held = marked.held;
+        if (!marked.asWritten) {
+            warn("sustain pedal moved to where a beat starts or ends", index);
         }
-        pedals_[staff] = down;
     }
 
     /// A TAB staff repeats the notes of its standard staff: its string, fret and
@@ -3636,7 +3662,7 @@ private:
     std::vector<Dynamic> dynamics_;      // per staff, at the end of the last measure
     std::vector<Hairpin> hairpins_;      // per staff, at the end of the last measure
     std::vector<Ottava> ottavas_;        // per staff, at the end of the last measure
-    std::vector<bool> pedals_;           // per staff: down at the end of the last measure
+    std::vector<PedalState> pedals_;     // per staff: how it was left by the last measure
     std::map<int, SlurEnd> openSlurs_{}; // by number: where each open slur starts
     std::vector<std::pair<SlurEnd, SlurEnd>> slurs_{}; // closed slurs, from start to stop
     std::vector<std::vector<Measure>> measures_;       // per staff

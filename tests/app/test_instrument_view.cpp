@@ -515,6 +515,24 @@ TEST_CASE("instrument_view: labels and scale/chord overlays", "[app][instrument_
     CHECK(hasPcs("Cmaj7#11", {0, 4, 7, 11, 6}));
     CHECK(hasPcs("D/F#", {2, 6, 9}));
     CHECK(hasPcs("C/B", {0, 4, 7, 11}));
+    // Spellings the overlay used to read its own way: the tones are core's, the
+    // optional 11th of a 13th chord too.
+    CHECK(hasPcs("CMaj7", {0, 4, 7, 11}));
+    CHECK(hasPcs("CMAJ7", {0, 4, 7, 11}));
+    CHECK(hasPcs("CmMaj7", {0, 3, 7, 11}));
+    CHECK(hasPcs("CMin7", {0, 3, 7, 10}));
+    CHECK(hasPcs("Cmi7", {0, 3, 7, 10}));
+    CHECK(hasPcs("Cmi", {0, 3, 7}));
+    CHECK(hasPcs("Am7/11", {9, 0, 4, 7}));
+    CHECK(hasPcs("C69", {0, 4, 7, 9, 2}));
+    CHECK(hasPcs("Cm69", {0, 3, 7, 9, 2}));
+    CHECK(hasPcs("C5add9", {0, 7, 2}));
+    CHECK(hasPcs("C13", {0, 4, 7, 10, 2, 5, 9}));
+    CHECK(hasPcs("Cped", {0}));
+    CHECK(hasPcs("Cbped/G", {11, 7}));
+    // Names no chord is known by keep what is sure of them.
+    CHECK(hasPcs("C2", {0}));
+    CHECK(hasPcs("Cm(b6)/G", {0, 7}));
     CHECK(instrumentChordPitchClasses("N.C.") == std::array<bool, 12>{});
 
     // Latest chord symbol lookup across beats and measures.

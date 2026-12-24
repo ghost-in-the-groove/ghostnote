@@ -56,7 +56,10 @@ Finding a note, a technique or an issue meant reading the whole song.
      downwards, upwards), `v` `vw` vibrato, `pm` palm mute, `x` dead note,
      `g` ghost note, `lr` let ring, `st` staccato, `sti` staccatissimo, `ten`
      tenuto, `ac` `mc` accent and marcato, an ornament by its step's name
-     (`turn`), `tr=2` or `tr=2:16` a trill, `hm=natural:12` a harmonic,
+     (`turn`), `tr=2` or `tr=2:16` a trill, `hm=natural:12` a harmonic
+     (without the fret, where the `harmonic` step touches it: a natural one
+     at the note's own fret, refused when it has no node, the others an
+     octave above),
      `fi=1` to `fi=5` the finger that frets it, `pl=p` the one that plucks
      it, and a dynamic when the note's is not the one held.
    - A beat's marks follow it in brackets, separated by commas, named as

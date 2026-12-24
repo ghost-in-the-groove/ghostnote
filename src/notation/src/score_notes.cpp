@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/transpose.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
 #include "layout_common.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 namespace ghostnote::notation {
 
@@ -16,7 +16,7 @@ double detail::noteDepth(const core::Note& note, const core::Beat& beat, core::C
     }
     // The diatonic interval used for a transposing instrument, with the
     // octave line applied before converting pitch to staff steps.
-    const int steps = static_cast<int>(std::lround(offset * 7.0 / 12.0));
+    const int steps = core::writtenInterval(offset).steps;
     const int octave = note.pitch.octave() - core::ottavaOctaves(beat.effects.ottava);
     return (detail::topLineIndex(clef) - 7 * octave - static_cast<int>(note.pitch.step()) - steps) /
            2.0;

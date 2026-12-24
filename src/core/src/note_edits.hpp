@@ -64,10 +64,6 @@ namespace detail {
     return quotient * divisor > value ? quotient - 1 : quotient;
 }
 
-/// The interval from the sound to the written note of an instrument written
-/// `offset` semitones above its sound: a major second for 2, an octave for 12.
-[[nodiscard]] Interval writtenInterval(int offset) noexcept;
-
 /// The interval back: `interval` downwards.
 [[nodiscard]] constexpr Interval inverse(Interval interval) noexcept {
     return Interval{.steps = -interval.steps, .semitones = -interval.semitones};

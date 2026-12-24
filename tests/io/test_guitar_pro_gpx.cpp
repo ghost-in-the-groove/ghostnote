@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -254,14 +255,16 @@ TEST_CASE("Guitar Pro 6: a drum note naming a kit element sounds that piece's Ge
         {.element = 5, .variation = 0, .key = 41},  // toms, from the lowest
         {.element = 6, .variation = 0, .key = 43},  //
         {.element = 7, .variation = 0, .key = 45},  //
-        {.element = 8, .variation = 0, .key = 48},  //
-        {.element = 9, .variation = 0, .key = 50},  // to the highest
+        {.element = 8, .variation = 0, .key = 47},  //
+        {.element = 9, .variation = 0, .key = 48},  // to the highest
         {.element = 10, .variation = 0, .key = 42}, // hi-hat: closed,
         {.element = 10, .variation = 1, .key = 46}, // half open,
         {.element = 10, .variation = 2, .key = 46}, // open
         {.element = 11, .variation = 0, .key = 44}, // pedal hi-hat
         {.element = 12, .variation = 0, .key = 49}, // crashes: medium,
-        {.element = 13, .variation = 1, .key = 57}, // high (choked)
+        {.element = 12, .variation = 1, .key = 49}, // choked,
+        {.element = 13, .variation = 0, .key = 57}, // high,
+        {.element = 13, .variation = 1, .key = 57}, // choked
         {.element = 14, .variation = 0, .key = 55}, // splash
         {.element = 15, .variation = 0, .key = 51}, // ride: middle,
         {.element = 15, .variation = 1, .key = 51}, // edge,
@@ -277,6 +280,8 @@ TEST_CASE("Guitar Pro 6: a drum note naming a kit element sounds that piece's Ge
         const core::Beat& beat = imported->song.track(0).staff(0).measure(0).voices[0].beats[0];
         REQUIRE(beat.notes.size() == 1);
         CHECK(beat.notes[0].pitch.midiNumber() == piece.key);
+        // The stroke it is drawn and exported as is of the piece it sounds.
+        CHECK(core::drumExchangeKey(beat.notes[0]) == piece.key);
     }
 
     // Elements and variations the kit does not have are dropped, with a warning.
@@ -362,7 +367,7 @@ TEST_CASE("Guitar Pro 6: distinct drum techniques survive identical output keys 
     CHECK(core::drumId(hits[1]) == 46);
     CHECK(core::drumId(hits[2]) == 93);
     CHECK(core::drumId(hits[3]) == 51);
-    CHECK(core::drumId(hits[4]) == 98);
+    CHECK(core::drumId(hits[4]) == 97);
     const auto decoded = ghostnote::io::decodeNative(ghostnote::io::encodeNative(result->song));
     REQUIRE(decoded);
     CHECK(*decoded == result->song);

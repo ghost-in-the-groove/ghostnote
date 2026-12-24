@@ -8,7 +8,6 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
@@ -191,13 +190,6 @@ Dynamic dynamicInForce(const Staff& staff, std::size_t measure, const Fraction& 
         }
     }
     return Dynamic::MF;
-}
-
-Interval writtenInterval(int offset) noexcept {
-    const int octaves = floorDiv(offset, kSemitonesPerOctave);
-    const int chromatic = offset - kSemitonesPerOctave * octaves;
-    return Interval{.steps = static_cast<int>(std::lround(chromatic * 7.0 / 12.0)) + 7 * octaves,
-                    .semitones = offset};
 }
 
 } // namespace ghostnote::core::detail

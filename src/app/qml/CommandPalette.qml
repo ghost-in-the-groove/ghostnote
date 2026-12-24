@@ -386,7 +386,7 @@ Popup {
             return;
         group = qsTr("Tracks");
         into.push(entry("track.all", group, qsTranslate("Main", "All tracks"),
-                        () => document.track = ScoreDocument.kAllTracks,
+                        () => document.showAllTracks(),
                         { chosen: document.track < 0, words: "show tracks" }));
         document.trackNames.forEach((name, index) => {
             into.push(entry("track." + index, group, qsTr("Show “%1”").arg(name),

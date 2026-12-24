@@ -20,6 +20,7 @@ using ghostnote::core::fingeringText;
 using ghostnote::core::fingerOfText;
 using ghostnote::core::Fraction;
 using ghostnote::core::Harmonic;
+using ghostnote::core::harmonicAt;
 using ghostnote::core::HarmonicKind;
 using ghostnote::core::naturalHarmonicSemitones;
 using ghostnote::core::Note;
@@ -117,6 +118,17 @@ TEST_CASE("Natural harmonics sound the partial of their node", "[core][effects]"
     CHECK(naturalHarmonicSemitones(3.2) == 31);             // "3.2"
     CHECK(naturalHarmonicSemitones(2.4) == 36);             // "2.4"
     CHECK_FALSE(naturalHarmonicSemitones(0.3).has_value()); // no usable node
+}
+
+TEST_CASE("A harmonic is touched at its fret when natural, an octave above it otherwise",
+          "[core][effects]") {
+    CHECK(harmonicAt(HarmonicKind::Natural, 7) ==
+          Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    CHECK_FALSE(harmonicAt(HarmonicKind::Natural, 6).has_value());
+    CHECK_FALSE(harmonicAt(HarmonicKind::Natural, 0).has_value());
+    CHECK(harmonicAt(HarmonicKind::Pinch, 6) ==
+          Harmonic{.kind = HarmonicKind::Pinch, .fretTenths = 120});
+    CHECK(harmonicAt(HarmonicKind::None, 6) == Harmonic{});
 }
 
 TEST_CASE("Beat effects describe picking and bass techniques", "[core][effects]") {

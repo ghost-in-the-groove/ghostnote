@@ -666,6 +666,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_common.hpp
     src/score_note_tools.hpp
     src/score_note_tools.cpp
+    src/played_as.hpp
     src/played_measures.hpp
     src/played_measures.cpp
     src/score_document.hpp

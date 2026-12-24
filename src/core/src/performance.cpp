@@ -181,12 +181,13 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
     std::vector<OpenNote> next;
     Fraction position;
     bool overruns = false; // a measure holds notes past the start of a later one
+    const std::vector<std::size_t> sources = repeatSources(song, staff);
     for (std::size_t m = 0; m < staff.measureCount(); ++m) {
         // A measure repeat sounds the music of the measure it repeats. A tie
         // reaches back over the barline only after a voice that fills its
         // measure (tieCrossesBarline(), ADR-0394): one that ends where this
         // measure starts.
-        const Voice& voice = staff.measure(repeatSource(song, staff, m)).voices[v];
+        const Voice& voice = staff.measure(sources[m]).voices[v];
         if (voice.isEmpty()) {
             open.clear(); // a measure rest
             continue;

@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -545,5 +546,17 @@ TEST_CASE("Vocabulary examples parse cleanly and unknown chord names return null
         CAPTURE(unknown);
         CHECK_FALSE(parseChordDescription(unknown).has_value());
         CHECK_FALSE(describeChordName(unknown).has_value());
+    }
+}
+
+TEST_CASE("ma before a number is read as maj, and mi as m", "[core][chord]") {
+    for (const auto& [written, usual] :
+         {std::pair{"Cma7", "Cmaj7"}, std::pair{"Cma9", "Cmaj9"}, std::pair{"Cmi7", "Cm7"},
+          std::pair{"Cmi9", "Cm9"}, std::pair{"Cmi", "Cm"}}) {
+        CAPTURE(written);
+        const auto read = describeChordName(written);
+        REQUIRE(read.has_value());
+        CHECK(read->canonicalName == usual);
+        CHECK(read->description.writtenName == written);
     }
 }

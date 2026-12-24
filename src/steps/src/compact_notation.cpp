@@ -462,9 +462,7 @@ void writeNoteMarks(std::string& out, const NoteEffects& e, Dynamic dynamic) {
                  : std::format("tr={}:{}", e.trill.semitones, valueText(e.trill.speed)));
     }
     if (e.harmonic.kind != core::HarmonicKind::None) {
-        mark(e.harmonic.fretTenths == 0 ? std::format("hm={}", nameOf(e.harmonic.kind))
-                                        : std::format("hm={}:{}", nameOf(e.harmonic.kind),
-                                                      fretText(e.harmonic.fretTenths)));
+        mark(std::format("hm={}:{}", nameOf(e.harmonic.kind), fretText(e.harmonic.fretTenths)));
     }
     if (e.fingering != Finger::None) {
         mark(std::format("fi={}", std::to_underlying(e.fingering)));
@@ -857,12 +855,31 @@ private:
                 (source ? note.drumSource : note.drumArticulation) = static_cast<std::uint8_t>(*n);
             } else {
                 noteMark(note.effects, mark);
+                if (mark.starts_with("hm=") && mark.find(':') == std::string_view::npos) {
+                    touchHarmonic(note);
+                }
             }
         }
         if (!explicitSource) {
             note.drumSource = context_.impliedSource(note);
         }
         return note;
+    }
+
+    // A harmonic written without its fret is touched where the harmonic step
+    // touches it. A natural one on a note without a string has no fret to say.
+    static void touchHarmonic(Note& note) {
+        core::Harmonic& harmonic = note.effects.harmonic;
+        if (!note.position && harmonic.kind == core::HarmonicKind::Natural) {
+            return;
+        }
+        const int fret = note.position ? note.position->fret : 0;
+        const auto touched = core::harmonicAt(harmonic.kind, fret);
+        if (!touched) {
+            wrong(std::format(
+                "fret {} has no natural harmonic: hm=natural:12 says where it is touched", fret));
+        }
+        harmonic = *touched;
     }
 
     void fretted(Note& note, std::string_view place) {

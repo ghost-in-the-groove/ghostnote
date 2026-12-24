@@ -600,6 +600,8 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "strings share one channel: MIDI's channels are all taken"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "strums dropped"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses",
+                      "sustain pedal moved to where a beat starts or ends"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "syllables with no note above them dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "system and page breaks dropped"),
     QT_TRANSLATE_NOOP(

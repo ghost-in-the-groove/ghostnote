@@ -418,6 +418,12 @@ struct DynamicMark {
     bool written = false;
 };
 
+struct PedalMark {
+    Fraction at{};
+    std::string_view type{}; // "start", "change" or "stop"
+    bool written = false;
+};
+
 struct TempoMark {
     Fraction offset{};
     Tempo tempo{};
@@ -738,6 +744,7 @@ private:
             if (!tabPass_) {
                 collectDynamicMarks(measure, modelStaff, m);
             }
+            collectPedalMarks(staff, m);
             std::size_t last = 0;
             for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
                 if (!measure.voices[v].isEmpty()) {
@@ -1532,6 +1539,64 @@ private:
         xml.close("direction");
     }
 
+    /// Where the pedal of a staff's measure goes down, is changed and comes up,
+    /// whichever voices hold it (ADR-0092). A TAB staff has none of its own.
+    void collectPedalMarks(const Staff& staff, std::size_t m) {
+        pedalMarks_.clear();
+        if (tabPass_) {
+            return;
+        }
+        const std::vector<core::PedalSpan> spans = core::pedalSpans(staff.measure(m));
+        for (std::size_t i = 0; i < spans.size(); ++i) {
+            const core::PedalSpan& span = spans[i];
+            const bool wasDown =
+                i > 0 ? spans[i - 1].end == span.start
+                      : span.start.isZero() && m > 0 && endsPedalled(staff.measure(m - 1));
+            if (!wasDown) {
+                pedalMarks_.push_back({.at = span.start, .type = "start"});
+            } else if (span.change) {
+                pedalMarks_.push_back({.at = span.start, .type = "change"});
+            }
+            const bool staysDown = i + 1 < spans.size() ? spans[i + 1].start == span.end
+                                                        : span.end == lengthOf(staff.measure(m)) &&
+                                                              m + 1 < staff.measureCount() &&
+                                                              startsPedalled(staff.measure(m + 1));
+            if (!staysDown) {
+                pedalMarks_.push_back({.at = span.end, .type = "stop"});
+            }
+        }
+    }
+
+    /// The length of a measure's longest voice.
+    static Fraction lengthOf(const Measure& measure) {
+        Fraction length;
+        for (const Voice& voice : measure.voices) {
+            length = std::max(length, voice.length());
+        }
+        return length;
+    }
+
+    static bool startsPedalled(const Measure& measure) {
+        const std::vector<core::PedalSpan> spans = core::pedalSpans(measure);
+        return !spans.empty() && spans.front().start.isZero();
+    }
+
+    static bool endsPedalled(const Measure& measure) {
+        const std::vector<core::PedalSpan> spans = core::pedalSpans(measure);
+        return !spans.empty() && spans.back().end == lengthOf(measure);
+    }
+
+    /// Writes the pedal marks at `at`, the stops or the others, that no voice
+    /// before had a beat to write them at.
+    void flushPedals(XmlWriter& xml, const Fraction& at, bool stops, int staffNumber) {
+        for (PedalMark& mark : std::ranges::equal_range(pedalMarks_, at, {}, &PedalMark::at)) {
+            if (!mark.written && (mark.type == "stop") == stops) {
+                writePedal(xml, mark.type, staffNumber);
+                mark.written = true;
+            }
+        }
+    }
+
     // ---- Voices and notes -------------------------------------------------------------
 
     /// Writes one voice of one staff and returns where it ends.
@@ -1566,8 +1631,8 @@ private:
         const TieChains ties(song_, staff, v);
         std::vector<bool>* words =
             tabPass_ ? nullptr : &words_[static_cast<std::size_t>(s) * Measure::kMaxVoices + v];
-        // The staff's octave lines and pedal marks go with its first voice that
-        // has beats, which readers apply to every voice (ADR-0089, ADR-0092).
+        // The staff's octave lines go with its first voice that has beats, which
+        // readers apply to every voice (ADR-0089).
         const auto& voices = staff.measure(m).voices;
         const bool writesLines = !tabPass_ && std::ranges::find_if(voices, [](const Voice& other) {
                                                   return !other.isEmpty();
@@ -1591,13 +1656,7 @@ private:
                 (previous == nullptr || previous->effects.ottava != ottava)) {
                 writeOctaveShift(xml, ottava, false, s + 1);
             }
-            const Pedal pedal = writesLines ? beat.effects.pedal : Pedal::None;
-            const bool pedalBefore = previous != nullptr && previous->effects.pedal != Pedal::None;
-            if (pedal != Pedal::None && !pedalBefore) {
-                writePedal(xml, "start", s + 1);
-            } else if (pedal == Pedal::Change) {
-                writePedal(xml, "change", s + 1);
-            }
+            flushPedals(xml, onset, false, s + 1);
             // A run of beats with one hairpin is a wedge from its first beat to
             // the end of its last (ADR-0078).
             const Hairpin hairpin = tabPass_ ? Hairpin::None : beat.effects.hairpin;
@@ -1643,10 +1702,8 @@ private:
             if (ottava != Ottava::None && (next == nullptr || next->effects.ottava != ottava)) {
                 writeOctaveShift(xml, ottava, true, s + 1);
             }
-            if (pedal != Pedal::None && (next == nullptr || next->effects.pedal == Pedal::None)) {
-                writePedal(xml, "stop", s + 1);
-            }
             onset += length;
+            flushPedals(xml, onset, true, s + 1);
         }
         if (carriesTempo) {
             flushTempo(xml, onset, std::nullopt);
@@ -2426,6 +2483,7 @@ private:
     std::vector<MixMark> mixMarks_{};
     bool rampOpen_ = false; // dashes started and not yet stopped
     std::vector<DynamicMark> dynamicMarks_{};
+    std::vector<PedalMark> pedalMarks_{}; // of the staff's measure, in order
     std::vector<Onset> onsets_{};
     std::vector<std::uint8_t> tuplets_{};
 };
@@ -2531,6 +2589,7 @@ std::optional<Song> writtenOut(const Song& song, Warnings& warnings) {
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             std::vector<TuningMark> tuningChanges;
+            std::vector<std::size_t> sources; // once a measure repeats another
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
                 const Measure& original = staff.measure(m);
                 if (staff.isFretted() && original.tuning) {
@@ -2543,7 +2602,10 @@ std::optional<Song> writtenOut(const Song& song, Warnings& warnings) {
                     written.emplace(song);
                 }
                 Measure& measure = written->track(t).staff(s).measure(m);
-                const std::size_t source = repeatSource(song, staff, m);
+                if (sources.empty()) {
+                    sources = repeatSources(song, staff);
+                }
+                const std::size_t source = sources[m];
                 if (source == m) {
                     measure.repeat = MeasureRepeat::None;
                     warnings.add(track.name(), "measure repeats that do not count dropped", m);

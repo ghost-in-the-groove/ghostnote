@@ -19,6 +19,9 @@ Item {
     /// The size it is painted at, scaled to its own: painting takes long, and
     /// one held while a panel's edge moves is painted once.
     property size drawn: Qt.size(width, height)
+    /// It has a sample; else its sign stands for it. Not the sample's `visible`,
+    /// which is false for all of them while the panel is hidden.
+    readonly property bool painted: sample.draws(symbol)
 
     implicitHeight: heightFor(width)
 
@@ -33,7 +36,7 @@ Item {
         height: root.drawn.height
         scale: width > 0 ? root.width / width : 1
         transformOrigin: Item.TopLeft
-        visible: draws(root.symbol)
+        visible: root.painted
         symbol: root.symbol
         form: root.form
         amount: root.amount
@@ -44,7 +47,7 @@ Item {
     }
     Loader {
         anchors.centerIn: parent
-        active: !sample.visible
+        active: !root.painted
         sourceComponent: PaletteSign {
             readonly property string drawn: root.symbol.formSign(root.form)
 

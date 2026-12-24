@@ -267,8 +267,7 @@ Rectangle {
                 field.clear();
                 show(symbol, symbol.shown, 0);
                 unfolded = symbol.forms.length > 1 && symbol.id !== "dynamic" ? symbol.id : "";
-                for (let i = 0; i < sections.count; ++i) {
-                    const section = sections.itemAt(i);
+                for (const section of pages.sections()) {
                     if (section.group.symbols.indexOf(symbol) < 0)
                         continue;
                     section.made = true;
@@ -552,12 +551,12 @@ Rectangle {
             property int asked: -1
 
             function jumpTo(at: int) {
-                const section = sections.itemAt(at);
+                const section = pages.sections()[at];
                 if (!section)
                     return;
                 asked = at;
                 flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
-                                                      sections.parent.y + section.y));
+                                                      pages.y + section.y));
                 group = at;
             }
             function spy() {
@@ -565,14 +564,14 @@ Rectangle {
                     group = asked;
                     return;
                 }
+                const all = pages.sections();
                 let at = 0;
-                for (let i = 0; i < sections.count; ++i) {
-                    const section = sections.itemAt(i);
-                    if (section && section.y + sections.parent.y <= flick.contentY + 30)
+                all.forEach((section, i) => {
+                    if (section.y + pages.y <= flick.contentY + 30)
                         at = i;
-                }
+                });
                 if (flick.contentHeight > flick.height && flick.atYEnd)
-                    at = sections.count - 1;
+                    at = all.length - 1;
                 group = at;
             }
 
@@ -587,12 +586,11 @@ Rectangle {
 
                 interval: 90
                 onTriggered: {
-                    seen = null;
-                    for (let i = 0; i < sections.count && !seen; ++i)
-                        seen = sections.itemAt(i)?.inSight ? sections.itemAt(i) : null;
+                    const all = pages.sections();
+                    seen = all.find(section => section.inSight) ?? null;
                     seenAt = seen?.y ?? 0;
-                    for (let i = 0; i < sections.count; ++i) {
-                        if (sections.itemAt(i)?.settle()) {
+                    for (const section of all) {
+                        if (section.settle()) {
                             interval = 15;
                             start();
                             return;
@@ -781,37 +779,77 @@ Rectangle {
                         }
 
                         Column {
+                            id: pages
+
+                            /// The groups on screen, in their order.
+                            function sections(): var {
+                                const shown = made.itemAt(symbols.players.indexOf(symbols.player))?.item?.list;
+                                return Array.from({ length: shown?.count ?? 0 }, (_, at) => shown.itemAt(at));
+                            }
+
                             width: parent.width
 
+                            // A page of groups for each kind of player, made when a track of
+                            // that kind first has the caret and then kept: going from the guitar
+                            // to the bass and back makes no card again.
                             Repeater {
-                                id: sections
+                                id: made
 
-                                model: body.all ? [] : symbols.groups
+                                model: symbols.players
 
-                                PaletteSection {
-                                    required property var modelData
+                                Loader {
+                                    id: page
+
+                                    required property string modelData
+                                    readonly property bool shown: modelData === symbols.player
+                                    property var groups: null
+
+                                    function meet() {
+                                        if (shown && !groups)
+                                            groups = symbols.groups;
+                                    }
+                                    onShownChanged: meet()
+                                    Component.onCompleted: meet()
 
                                     width: browse.width
-                                    panel: symbols
-                                    keyOf: body.keyOf
-                                    group: modelData
-                                    headingHeight: flick.headingHeight
-                                    scrolled: flick.contentY - (parent?.y ?? 0)
-                                    sight: flick.height
-                                    rows: symbols.view === "list"
-                                    narrow: root.narrow
-                                    unfolded: body.unfolded
-                                    onWaiting: {
-                                        settling.interval = 90;
-                                        settling.restart();
+                                    active: groups !== null && !body.all
+                                    visible: shown
+                                    sourceComponent: Column {
+                                        readonly property Repeater list: sections
+
+                                        Repeater {
+                                            id: sections
+
+                                            model: page.groups
+
+                                            PaletteSection {
+                                                required property var modelData
+
+                                                width: page.width
+                                                panel: symbols
+                                                keyOf: body.keyOf
+                                                group: modelData
+                                                headingHeight: flick.headingHeight
+                                                // Out of sight, whole pages of them.
+                                                scrolled: page.shown ? flick.contentY - pages.y : -1
+                                                sight: page.shown ? flick.height : 0
+                                                rows: symbols.view === "list"
+                                                narrow: root.narrow
+                                                unfolded: page.shown ? body.unfolded : ""
+                                                onWaiting: {
+                                                    settling.interval = 90;
+                                                    settling.restart();
+                                                }
+                                                onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, amount > 0)
+                                                onUnfold: (symbol, over) => body.unfold(symbol, over)
+                                                onMenuRequested: (symbol, over) => body.unfold(symbol, over)
+                                                onFormsShown: box => Qt.callLater(body.bringInSight, box)
+                                                onFormsGrown: box => Qt.callLater(body.keepInSight, box)
+                                                onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
+                                                onPassed: over => body.leave(over)
+                                            }
+                                        }
                                     }
-                                    onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, amount > 0)
-                                    onUnfold: (symbol, over) => body.unfold(symbol, over)
-                                    onMenuRequested: (symbol, over) => body.unfold(symbol, over)
-                                    onFormsShown: box => Qt.callLater(body.bringInSight, box)
-                                    onFormsGrown: box => Qt.callLater(body.keepInSight, box)
-                                    onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
-                                    onPassed: over => body.leave(over)
                                 }
                             }
                         }

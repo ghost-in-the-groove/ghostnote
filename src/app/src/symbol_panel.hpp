@@ -155,8 +155,10 @@ class SymbolPanel : public QObject {
     /// Whether what the player chose is kept from one run to the next.
     Q_PROPERTY(bool remember READ isRemembering WRITE setRemember NOTIFY rememberChanged)
 
-    /// Who plays: "guitar", "bass", "keys", "bowed", "wind", "voice", "drums".
+    /// Who plays, one of `players`.
     Q_PROPERTY(QString player READ player NOTIFY playerChanged)
+    /// "guitar", "bass", "keys", "bowed", "wind", "voice", "drums".
+    Q_PROPERTY(QStringList players READ players CONSTANT)
     /// The groups: `id`, `shortName`, `name` and `symbols`, a list of
     /// PanelSymbolState.
     Q_PROPERTY(QVariantList groups READ groups NOTIFY playerChanged)
@@ -211,6 +213,7 @@ public:
     void setRemember(bool remember);
 
     [[nodiscard]] QString player() const;
+    [[nodiscard]] static QStringList players();
     [[nodiscard]] QVariantList groups() const { return groups_; }
     [[nodiscard]] QVariantList rows() const { return rows_; }
     [[nodiscard]] bool hasCaret() const { return at_.caret; }

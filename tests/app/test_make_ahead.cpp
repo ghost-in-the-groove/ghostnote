@@ -529,6 +529,46 @@ TEST_CASE("Symbols panel: its key finds the field before the symbols are made",
     CHECK(panel->property("ready").toBool());
 }
 
+TEST_CASE("Symbols panel: another instrument, or hiding it, makes no symbol again",
+          "[app][make-ahead]") {
+    const App app;
+    ScoreDocument* score = app.documents->current();
+    score->addTrack(QStringLiteral("electric-bass"));
+    score->showAllTracks();
+    REQUIRE(settle([&] { return app.laidOut(); }));
+    const auto shown = [&] {
+        std::vector<QQuickItem*> cards = itemsIn(app, "symbolsLoader", "symbol-");
+        std::erase_if(cards, [](const QQuickItem* card) { return !card->isVisible(); });
+        return cards;
+    };
+    const auto of = [&](int track) {
+        score->focusTrack(track);
+        std::vector<QQuickItem*> cards;
+        REQUIRE(settle([&] {
+            const auto now = shown();
+            const bool same = !now.empty() && now == cards;
+            cards = now;
+            return same;
+        }));
+        return cards;
+    };
+    const auto guitar = of(0);
+    const auto bass = of(1);
+    CHECK(guitar != bass);
+    CHECK(of(0) == guitar);
+    CHECK(of(1) == bass);
+
+    // The sign that stands for a symbol with no sample is not made for all of
+    // them as they hide.
+    const auto items = [&] {
+        return itemsIn(app, "symbolsLoader", "").size();
+    };
+    const std::size_t before = items();
+    app.panels->hide(QStringLiteral("note-effects"));
+    CHECK(shown().empty());
+    CHECK(items() == before);
+}
+
 TEST_CASE("Side panels: one is not laid out for the width of another", "[app][make-ahead]") {
     const App app;
     auto* symbols = qobject_cast<QQuickItem*>(app.named("effectsPanel"));

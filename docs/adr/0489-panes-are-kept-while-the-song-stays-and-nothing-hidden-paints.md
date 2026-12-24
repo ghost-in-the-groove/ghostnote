@@ -38,7 +38,9 @@ everything in a hidden pane and would empty it.
 
 **A list of a pane keeps its rows too.** Its model changes in place: a new array
 for a model makes every row again for a track that comes, goes or moves, as the
-console's channels were.
+console's channels were. The symbols panel keeps a page of cards for each kind of
+player met, as each has its own symbols: the caret goes between a guitar and a
+bass far more often than there are kinds.
 
 **What follows an edge is what is in sight.** While the symbols panel's edge
 moves, the groups in sight follow it and the rest keep the layout they had, one of

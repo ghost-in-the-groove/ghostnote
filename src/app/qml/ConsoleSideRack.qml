@@ -23,6 +23,11 @@ Column {
         id: local
         document: root.strip.desk.editor.document
     }
+    // Said before another song shows, which may take this rack with a turn not kept yet.
+    Connections {
+        target: root.strip.desk.editor
+        function onHistoryStepping() { local.historyStepping(); }
+    }
     EffectFace {
         id: face
         width: parent.width

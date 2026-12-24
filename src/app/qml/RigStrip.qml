@@ -84,11 +84,21 @@ Item {
         const where = dropSection;
         const slot = dropSlot;
         const moves = dropMoves;
+        letGo();
+        if (row >= 0 && moves)
+            editor.moveTo(row, where, slot);
+    }
+    /// The drag is given up: the rest of it moves nothing.
+    function letGo() {
         dragRow = -1;
         dropSection = -1;
         dropSlot = -1;
-        if (row >= 0 && moves)
-            editor.moveTo(row, where, slot);
+    }
+    HeldDrag {
+        held: root.dragRow >= 0
+        history: root.editor
+        onEscaped: root.letGo()
+        onStepping: root.letGo()
     }
     /// Opens the menu of block `row` under `item`, or at the pointer for none.
     function openCardMenu(row: int, item: Item) {

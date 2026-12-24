@@ -819,6 +819,37 @@ TEST_CASE("track view: what the wheel turned is kept before another effect opens
     CHECK(threshold(1) == initial);
 }
 
+TEST_CASE("track view: what the wheel turned of a closed effect stays in its song",
+          "[app][effects]") {
+    SongToEdit other("new");
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("reverb")));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 1);
+    // The threshold of the compressor, whose tile is closed.
+    QPointF at;
+    REQUIRE(settle([&] {
+        const QPointF last = at;
+        const auto* closed = shownItem(desk.console, QStringLiteral("effectBar0"));
+        at = closed != nullptr && closed->property("label").toString().isEmpty()
+                 ? within(closed, 0.5, 0.5)
+                 : QPointF();
+        return !at.isNull() && at == last;
+    }));
+    const auto values = [](const SongToEdit& song) {
+        return song.score.song()->track(0).effects();
+    };
+    const double initial = values(desk.song).at(0).values.at(0);
+    QWheelEvent wheel(at, at, QPoint(), QPoint(0, 1200), Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&desk.window, &wheel);
+    REQUIRE(values(desk.song).at(0).values.at(0) == initial);
+    desk.chain.setDocument(&other.score);
+    CHECK(values(desk.song).at(0).values.at(0) > initial);
+    CHECK(values(other).empty());
+}
+
 TEST_CASE("track view: a whole chain offered to an empty one is the one it says",
           "[app][effects]") {
     Desk desk;

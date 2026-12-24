@@ -104,6 +104,12 @@ Item {
             openId: root.effectId
         }
     }
+    // The chain says so before it shows another song, which takes this tile and what
+    // its bars have not kept yet.
+    Connections {
+        target: root.chain
+        function onHistoryStepping() { own.item?.historyStepping(); }
+    }
 
     Rectangle {
         id: shell

@@ -83,7 +83,7 @@ Item {
             origin: root.parameter.min < 0 && root.parameter.max > 0 ? root.editor.share(root.place, 0) : 0
             stepSize: 0.01
             stored: root.editor.share(root.place, root.saved)
-            document: root.editor.document ?? null
+            document: root.editor
             resettable: true
             Accessible.name: (root.parameter.name ?? "") + " " + display
             onHeard: at => root.editor.preview(root.place, root.editor.valueAt(root.place, at))

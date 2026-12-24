@@ -154,6 +154,7 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
     if (document_ == document) {
         return;
     }
+    emit historyStepping(); // what is held is of the song that shows
     if (document_) {
         disconnect(document_, nullptr, this, nullptr);
     }

@@ -74,11 +74,6 @@ ApplicationWindow {
     /// How long after a digit a second one makes a two-digit fret, in
     /// milliseconds; 0 until another key. Given to the song shown.
     property alias secondDigit: windowState.secondDigit
-    /// Whether a click on a staff of notation puts a note (ADR-0200), in every
-    /// song shown; off, a click places the caret. Not kept from one run to
-    /// the next: a way of working turned on for a while.
-    property bool notesByClick: false
-
     onHasScoreChanged: {
         if (hasScore && showTuning) {
             showTuning = false;
@@ -959,6 +954,16 @@ ApplicationWindow {
         target: Theme
         property: "reduceMotion"
         value: windowState.reduceMotion
+    }
+    Binding {
+        target: Theme
+        property: "markChoices"
+        value: windowState.scoreMarks
+    }
+    Binding {
+        target: Theme
+        property: "caretLook"
+        value: windowState.caretLook
     }
     // Kept while a song of a file shows, for the start that goes back to it.
     Binding {
@@ -2308,17 +2313,6 @@ ApplicationWindow {
                         previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
                         previewDetail: text
                         onTriggered: scoreView.hearDrag = !scoreView.hearDrag
-                    }
-                    AppMenuItem {
-                        objectName: "notesByClickItem"
-                        command: "edit.notesByClick"
-                        text: qsTr("Notes by click")
-                        disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: window.hasScore && window.notesByClick
-                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
-                        previewDetail: text
-                        onTriggered: window.notesByClick = !window.notesByClick
                     }
                     AppMenu {
                         previewChoices: true
@@ -4290,12 +4284,10 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 document: score
                 editor: caretEditor
-                notesByClick: window.notesByClick
                 roomy: toolRow.width >= 1210
                 compactVoices: toolRow.width < 1040
                 dimInactiveVoices: windowState.dimInactiveVoices
                 onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
-                onNotesByClickRequested: window.notesByClick = !window.notesByClick
                 // Tools for the caret: there is none before a staff is shown.
                 enabled: score.caretPage >= 0
                 opacity: enabled ? 1.0 : 0.38
@@ -4522,12 +4514,13 @@ ApplicationWindow {
                     sourceComponent: lowerPanelComponent
                 }
             }
-
-            SideEdge {
-                anchors.right: parent.right
-                dock: leftDock
-                grows: 1
-            }
+        }
+        // Beside the dock and not in it, where it would cover its scroll bar.
+        SideEdge {
+            anchors.left: leftDock.right
+            anchors.bottom: leftDock.bottom
+            dock: leftDock
+            grows: 1
         }
 
         ScoreView {
@@ -4545,8 +4538,6 @@ ApplicationWindow {
             anchors.right: rightDock.left
             document: score
             editor: caretEditor
-            notesByClick: window.notesByClick
-            onLeaveWrite: window.notesByClick = false
             fillOnWriteAdvance: windowState.fillOnWriteAdvance
             showVoiceGaps: windowState.showVoiceGaps
             extendOnWriteAdvance: windowState.extendOnWriteAdvance

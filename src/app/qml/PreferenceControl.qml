@@ -40,6 +40,8 @@ Item {
     signal acted
     /// Up or Down in a control with no use for them.
     signal stepped(int delta)
+    /// A mark asks for a colour of the reader's own.
+    signal colourRequested(color from)
 
     /// Gives the keyboard to the part of it that takes it.
     function takeFocus(): bool {
@@ -78,6 +80,7 @@ Item {
                 stepper: stepper,
                 slider: slider,
                 info: info,
+                mark: mark,
                 action: action
             })[root.entry.kind]
     }
@@ -441,6 +444,19 @@ Item {
                 font: Theme.figures(Theme.fontBody)
                 color: Theme.ink
             }
+        }
+    }
+
+    Component {
+        id: mark
+
+        MarkControl {
+            entry: root.entry
+            values: root.values
+            room: root.room
+            onTried: value => root.tried(value)
+            onUsed: root.used()
+            onColourRequested: from => root.colourRequested(from)
         }
     }
 

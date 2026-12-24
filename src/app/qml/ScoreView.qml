@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import QtQuick.Shapes
 import Ghostnote.App
 
 Item {
@@ -85,43 +86,13 @@ Item {
     property bool layoutMarks: false
     /// Whether a note one clicks shows its techniques beside it (ADR-0476).
     property bool noteTechniques: true
-    /// Notes by click (ADR-0200): a click on a staff of notation puts the note
-    /// written there at the beat under it, with Shift adding it to the beat's
-    /// chord, and the note shows under the pointer before it is put. Off, a
-    /// click places the caret.
     property bool hearDrag: false
-    property bool notesByClick: false
     /// Whether a drag of the mouse over a page chooses notes or moves them.
-    readonly property bool dragsNotes: !notesByClick && !layoutMarks && !playing
-    signal leaveWrite()
-    property Item previewSheet: null
-    function clearWritePreview() {
-        if (previewSheet)
-            previewSheet.notePlace = ({});
-        previewSheet = null;
-    }
-    onNotesByClickChanged: {
-        clearWritePreview();
-        dismissedEnd = false;
-    }
-    property bool dismissedEnd: false
-    readonly property bool atEnd: notesByClick && !playing && document && document.canExtendWriting
-    onAtEndChanged: dismissedEnd = false
+    readonly property bool dragsNotes: !layoutMarks && !playing
+    /// Whether the way on is a new measure: the caret at the end of the last
+    /// one, with the setting that adds it.
+    readonly property bool atEnd: extendOnWriteAdvance && !playing && document && document.canExtendWriting
 
-    TextButton {
-        objectName: "addMeasureTarget"
-        z: 10
-        visible: root.atEnd && !root.dismissedEnd
-        text: qsTr("Add measure")
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 16
-        onClicked: {
-            root.forceActiveFocus();
-            if (root.atEnd && root.document.extendWriting(true))
-                root.reveal();
-        }
-    }
     /// The drag under way over the score, one at a time: the item that carries
     /// it, from beginDrag() to endDrag(). Its cancel() lets go of it without
     /// changing the song, whatever the pointer does until it is pressed again:
@@ -162,7 +133,7 @@ Item {
         card.y = Math.max(8, Math.min(height - card.implicitHeight - 8, y));
         card.open();
     }
-    property color cursorColor: Theme.playbackInk
+    readonly property var playbackMark: Theme.marks.playback
     /// A click on the score asks to move playback there.
     signal seekRequested(real seconds)
     /// Where the cursor stands (ScoreDocument.cursorAt), empty when hidden.
@@ -492,12 +463,11 @@ Item {
     property ScoreDocument shownSong: null
     function cancelScoreEdits() {
         activeDrag?.cancel();
-        clearWritePreview();
+        staffCaret.leave();
         for (const popup of [sectionLoader, batchLoader, fillPreview, creditEditor]) {
             if (popup)
                 popup.active = false;
         }
-        dismissedEnd = false;
     }
     onDocumentChanged: {
         cancelScoreEdits();
@@ -829,7 +799,7 @@ Item {
             focus: true
             standardButtons: Dialog.Ok | Dialog.Cancel
             onAccepted: {
-                if (!root.playing && root.notesByClick && root.fillOnWriteAdvance
+                if (!root.playing && root.fillOnWriteAdvance
                         && root.document.fillAndAdvance(root.extendOnWriteAdvance))
                     root.reveal();
             }
@@ -849,13 +819,8 @@ Item {
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape)
             noteHandles.release();
-        if (root.notesByClick && event.key === Qt.Key_Escape) {
-            if (root.previewSheet)
-                root.clearWritePreview();
-            else if (root.atEnd && !root.dismissedEnd)
-                root.dismissedEnd = true;
-            else
-                root.leaveWrite();
+        if (staffCaret.press(event.key, event.modifiers, event.text)) {
+            root.reveal();
             event.accepted = true;
         } else if (event.key === Qt.Key_Menu
                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
@@ -864,18 +829,34 @@ Item {
                 root.openMeasurePopupAtCaret();
             event.accepted = true;
         } else if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
-                   && root.atEnd && !root.dismissedEnd && root.extendOnWriteAdvance) {
+                   && root.atEnd) {
             if (!event.isAutoRepeat && root.document.extendWriting(false))
                 root.reveal();
             event.accepted = true;
-        } else if (root.notesByClick && !root.playing && root.fillOnWriteAdvance
+        } else if (!root.playing && root.fillOnWriteAdvance
                    && event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
                    && !event.isAutoRepeat && root.tryGapAdvance()) {
             event.accepted = true;
         } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
+            // A note moved to another pitch takes the caret with it.
+            if (event.modifiers & Qt.AltModifier)
+                staffCaret.follow();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Escape && (scoreGestures.clearBeats() || staffCaret.active)) {
+            staffCaret.leave();
             event.accepted = true;
         }
     }
+
+    // The caret on the notation (ADR-0491): where one presses, one writes.
+    StaffCaret {
+        id: staffCaret
+
+        document: root.document
+        editor: root.editor
+    }
+    /// The note the caret marks on the notation, "E5"; empty on a tablature.
+    readonly property string staffNote: staffCaret.active ? staffCaret.place.name ?? "" : ""
 
     ScoreKeys {
         id: scoreKeys
@@ -1141,128 +1122,119 @@ Item {
         }
     }
 
-    // Keep the grab on the viewport when the originating page unloads.
-    /// Whether every measure is numbered in a row over its system, in place of
-    /// the number a system starts with. The marks of the layout and their grips
-    /// stand where it would.
+    /// Whether every measure is numbered over its barline, in place of the
+    /// number a system starts with. The marks of the layout and their grips
+    /// stand where they would.
     readonly property bool numberRow: !layoutMarks
 
-    MouseArea {
-        id: rangeDrag
-        objectName: "scoreMeasureNumbers"
+    // Selecting with the mouse (ADR-0491): beat by beat, as text is, when the
+    // drag starts inside a staff; the notes a box takes in when it starts
+    // anywhere else, or with Shift. It stays on the view, so that the page it
+    // started on may be scrolled away and unloaded meanwhile.
+    Item {
+        id: selectionDrag
+
+        objectName: "selectionDrag"
         anchors.fill: parent
         z: 8
-        preventStealing: true
-        acceptedButtons: Qt.LeftButton
-        enabled: !root.notesByClick && !root.playing && !root.layoutMarks
-                 && (!root.activeDrag || root.activeDrag === rangeDrag)
         Accessible.ignored: true
-        property bool tracking: false
-        property int first: -1
-        property int previous: -1
-        property bool extend: false
-        property bool copying: false
+
+        readonly property bool dragging: root.activeDrag === selectionDrag
+        property bool boxed: false
+        // Where it started, in staff spaces on its page, and the pointer.
+        property int fromPage: 0
+        property point from
         property point at
-        function target(numbersOnly: bool): int {
-            if (root.document.pageCount === 0)
-                return -1;
-            const y = list.contentY - list.originY + at.y;
-            const x = list.contentX + at.x;
-            const horizontal = root["horizontal"] === true;
-            const page = horizontal ? Math.floor((x - root["firstLeft"]) / root["stride"]) : Math.floor(root.pagesAt(y));
-            if (page < 0 || page >= root.document.pageCount)
-                return -1;
-            const left = horizontal ? root["pageX"](page) : (list.contentWidth - root.pageWidth) / 2;
-            const scale = root.unit * root.shownZoom;
-            const px = (x - left) / scale;
-            const py = (y - root.pageY(page)) / scale;
-            // The loop endpoints sit over the outer edges of the number band.
-            if (numbersOnly && root.looping && root.chordAudio) {
-                for (const firstEnd of [true, false]) {
-                    const place = scoreGestures.numberPlace(page, firstEnd ? root.loopFirst : root.loopLast);
-                    if (place.width > 0 && Math.abs(px - place.x - (firstEnd ? 0 : place.width)) * scale <= 9
-                            && Math.abs(py - place.y - place.height / 2) * scale <= 9)
-                        return -1;
-                }
-            }
-            const hit = scoreGestures.numberAt(page, px, py);
-            return numbersOnly || hit >= 0 ? hit : scoreGestures.measureUnder(page, px, py);
-        }
-        function updateRange() {
-            if (!tracking)
-                return;
-            const m = target(false);
-            if (copying) {
-                previous = m;
-                return;
-            }
-            if (m >= 0 && m !== previous) {
-                previous = m;
-                scoreGestures.selectMeasure(m, true);
-            }
-        }
-        function cancel() {
-            tracking = false;
-            root.endDrag(rangeDrag);
-        }
-        onPressed: mouse => {
-            at = Qt.point(mouse.x, mouse.y);
-            first = target(true);
-            if (first < 0) {
-                mouse.accepted = false;
-                return;
-            }
+
+        function begin(page: int, start: point, loose: bool) {
+            fromPage = page;
+            from = start;
+            boxed = loose || !scoreGestures.onStaff(page, start.x, start.y);
+            at = tracker.point.position;
             root.forceActiveFocus();
             root.scrolledByHand();
-            previous = first;
-            tracking = true;
-            root.beginDrag(rangeDrag);
-            extend = !!(mouse.modifiers & Qt.ShiftModifier);
-            copying = !!(mouse.modifiers & (Qt.ControlModifier | Qt.AltModifier));
-            if (!copying) {
-                scoreGestures.selectMeasure(first, extend);
-                if (!extend)
-                    root.touched(); // it plays from there, as from a measure pressed
+            staffCaret.leave();
+            root.beginDrag(selectionDrag);
+            extend();
+        }
+        function extend() {
+            if (root.document.pageCount === 0)
+                return;
+            const x = list.contentX + at.x;
+            const y = list.contentY - list.originY + at.y;
+            const page = Math.max(0, Math.min(root.document.pageCount - 1, Math.floor(
+                root.horizontal ? (x - root.firstLeft) / Math.max(1, root.stride) : root.pagesAt(y))));
+            const scale = root.unit * root.shownZoom;
+            const to = Qt.point((x - root.pageX(page)) / scale, (y - root.pageY(page)) / scale);
+            if (boxed)
+                ScoreNotePicker.selectBox(root.document, fromPage, from, page, to, root.horizontal);
+            else
+                scoreGestures.selectBeats(fromPage, from, page, to);
+        }
+        function cancel() {
+            root.endDrag(selectionDrag);
+            if (!scoreGestures.clearBeats())
+                root.document.clearSelection();
+        }
+
+        PointHandler {
+            id: tracker
+
+            acceptedDevices: PointerDevice.Mouse
+            acceptedButtons: Qt.LeftButton
+            onPointChanged: {
+                if (active && selectionDrag.dragging) {
+                    selectionDrag.at = point.position;
+                    selectionDrag.extend();
+                }
+            }
+            onActiveChanged: {
+                if (active || !selectionDrag.dragging)
+                    return;
+                root.endDrag(selectionDrag);
+                if (!selectionDrag.boxed)
+                    root.touched(); // it plays from where the selection starts
             }
         }
-        onPositionChanged: mouse => {
-            at = Qt.point(mouse.x, mouse.y);
-            updateRange();
-        }
-        HoverHandler {
-            enabled: rangeDrag.tracking && rangeDrag.copying
-            cursorShape: Qt.DragCopyCursor
-        }
-        readonly property string copyLabel: tracking && copying
-            ? ScoreNotePicker.copyRange(root.document, first, previous, false).label ?? "" : ""
-        // A tip of its own, by the pointer: the attached one is shared with
-        // every control and stands over the whole view.
-        Loader {
-            active: rangeDrag.copyLabel !== ""
-            sourceComponent: ToolTip {
-                parent: rangeDrag
-                visible: true
-                text: rangeDrag.copyLabel
-                x: Math.max(0, rangeDrag.at.x - 24)
-                y: Math.max(0, rangeDrag.at.y - 56)
-            }
-        }
-        onReleased: {
-            if (tracking && copying)
-                ScoreNotePicker.copyRange(root.document, first, previous, true);
-            cancel();
-        }
-        onCanceled: cancel()
-        onEnabledChanged: if (!enabled) cancel()
         Timer {
-            readonly property int dx: rangeDrag.at.x < 30 ? -12 : rangeDrag.at.x > root.width - 30 ? 12 : 0
-            readonly property int dy: rangeDrag.at.y < 30 ? -12 : rangeDrag.at.y > root.height - 30 ? 12 : 0
+            readonly property int dx: selectionDrag.at.x < 30 ? -12 : selectionDrag.at.x > root.width - 30 ? 12 : 0
+            readonly property int dy: selectionDrag.at.y < 30 ? -12 : selectionDrag.at.y > root.height - 30 ? 12 : 0
+
             interval: 32
             repeat: true
-            running: rangeDrag.tracking && (dx !== 0 || dy !== 0)
+            running: selectionDrag.dragging && (dx !== 0 || dy !== 0)
             onTriggered: {
                 list.panTo(list.contentX + dx, list.contentY + dy);
-                rangeDrag.updateRange();
+                selectionDrag.extend();
+            }
+        }
+        Loader {
+            readonly property real scale: root.unit * root.shownZoom
+            readonly property real startX: root.pageX(selectionDrag.fromPage) + selectionDrag.from.x * scale - list.contentX
+            readonly property real startY: list.originY + root.pageY(selectionDrag.fromPage)
+                                        + selectionDrag.from.y * scale - list.contentY
+
+            active: selectionDrag.dragging && selectionDrag.boxed
+            x: Math.min(startX, selectionDrag.at.x)
+            y: Math.min(startY, selectionDrag.at.y)
+            width: Math.abs(selectionDrag.at.x - startX)
+            height: Math.abs(selectionDrag.at.y - startY)
+            sourceComponent: Shape {
+                id: box
+
+                objectName: "selectionBox"
+
+                ShapePath {
+                    strokeColor: Theme.marks.selection.edge
+                    strokeWidth: 1.5
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [4, 3]
+                    fillColor: Qt.alpha(Theme.marks.selection.colour, 0.1)
+                    PathRectangle {
+                        width: box.width
+                        height: box.height
+                    }
+                }
             }
         }
     }
@@ -1401,15 +1373,15 @@ Item {
         // A drag, a flick or the wheel: scrolled by hand.
         onMovementStarted: root.scrolledByHand()
 
-        ScrollBar.vertical: ScrollBar {
-            policy: ScrollBar.AsNeeded
+        ScrollBar.vertical: Scroll {
+            follows: false
             onPressedChanged: {
                 if (pressed)
                     root.scrolledByHand();
             }
         }
-        ScrollBar.horizontal: ScrollBar {
-            policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal: Scroll {
+            follows: false
             onPressedChanged: {
                 if (pressed)
                     root.scrolledByHand();
@@ -1467,11 +1439,6 @@ Item {
                 /// The symbol under the pointer on this page that a click
                 /// edits (ScoreDocument::symbolAt()); empty while there is none.
                 property var symbol: ({})
-                /// The note a click puts under the pointer on this page while
-                /// notes go in by click (ScoreDocument::notePlaceAt()); empty
-                /// while there is none.
-                property var notePlace: ({})
-
                 readonly property bool arriving: root.pendingHold?.page === index
                 property bool loaded: false
 
@@ -1664,15 +1631,19 @@ Item {
                                                                   sheet.index, root.shadedMeasure)
                                                             : Qt.rect(0, 0, 0, 0)
 
+                                // One tint at a time: what is selected has its own.
+                                readonly property bool selected: root.document.selectionRevision >= 0
+                                                                 && scoreGestures.beatsRevision >= 0
+                                                                 && scoreGestures.covers(root.shadedMeasure)
+
                                 objectName: "measureShade"
-                                visible: box.width > 0
+                                visible: box.width > 0 && !selected && Theme.caretLook !== "dim"
                                 x: box.x * scale
                                 y: box.y * scale
                                 width: box.width * scale
                                 height: box.height * scale
-                                radius: 3
-                                color: Qt.alpha(Theme.pageAccent, (root.cursorShown ? 0.07 : 0.05)
-                                                * (Theme.pageDark ? 1.8 : 1.0))
+                                radius: 0.3 * scale
+                                color: Theme.marks.measure.wash
                             }
 
                             // Where playback goes next when it leaves the order of
@@ -1721,8 +1692,8 @@ Item {
                             // draws it; over A's measure while B is to come.
                             Repeater {
                                 model: root.loopFirst >= 0 && root.document.pageCount > 0
-                                       ? root.document.measureSpans(sheet.index, root.loopFirst,
-                                                                    root.loopLast)
+                                       ? scoreGestures.loopSpans(sheet.index, root.loopFirst,
+                                                                 root.loopLast)
                                        : []
 
                                 delegate: Rectangle {
@@ -1732,7 +1703,7 @@ Item {
 
                                     objectName: "loopSpan"
                                     x: span.x * scale
-                                    y: (span.y - 1.6) * scale
+                                    y: (span.y + span.height / 2) * scale - height / 2
                                     width: span.width * scale
                                     height: Math.max(3, 0.6 * scale)
                                     radius: height / 2
@@ -1751,7 +1722,7 @@ Item {
                                     readonly property int measure: first ? root.loopFirst : root.loopLast
                                     readonly property real factor: root.unit * root.shownZoom
                                     readonly property rect area: root.document.selectionRevision >= 0
-                                        ? scoreGestures.numberPlace(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
+                                        ? scoreGestures.loopPlace(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
                                     visible: area.width > 0
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Slider
@@ -1770,9 +1741,7 @@ Item {
                                     Keys.onRightPressed: adjust(measure + 1)
                                     Keys.onEscapePressed: root.forceActiveFocus()
                                     z: 6
-                                    // Left of the end it marks: the number of the
-                                    // measure that starts there is right of it.
-                                    x: (area.x + (first ? 0 : area.width)) * factor - width
+                                    x: (area.x + (first ? 0 : area.width)) * factor - width / 2
                                        + (handle.dragging ? handle.delta.x : 0)
                                     y: (area.y + area.height / 2) * factor - height / 2
                                        + (handle.dragging ? handle.delta.y : 0)
@@ -1853,28 +1822,41 @@ Item {
                                 }
                             }
 
-                            // The selected measures, tinted across their systems.
+                            // What is selected, measures or beats, an even wash
+                            // with a stop at each end (ADR-0491).
                             Repeater {
-                                model: root.document.selectionRevision >= 0
-                                       ? root.document.selectionBoxes(sheet.index) : []
+                                model: root.document.selectionRevision >= 0 && scoreGestures.beatsRevision >= 0
+                                       && content.revision > 0 ? scoreGestures.selectedAreas(sheet.index) : []
 
                                 delegate: Rectangle {
-                                    required property rect modelData
+                                    id: selected
+
+                                    required property var modelData
                                     readonly property real scale: root.unit * root.shownZoom
 
-                                    x: modelData.x * scale
-                                    y: modelData.y * scale
-                                    width: modelData.width * scale
-                                    height: modelData.height * scale
-                                    radius: 3
-                                    color: Qt.alpha(Theme.pageAccent, Theme.pageDark ? 0.23 : 0.15)
-                                    border.color: Qt.alpha(Theme.pageAccentInk, 0.55)
-                                    border.width: 1
+                                    objectName: "selectedArea"
+                                    x: modelData.area.x * scale
+                                    y: modelData.area.y * scale
+                                    width: modelData.area.width * scale
+                                    height: modelData.area.height * scale
+                                    radius: 0.3 * scale
+                                    color: Theme.marks.selection.wash
+                                    border.color: Qt.alpha(Theme.marks.selection.edge, 0.55)
+                                    border.width: Math.max(1, 0.12 * scale)
 
-                                    NumberAnimation on opacity {
-                                        from: 0
-                                        to: 1
-                                        duration: Theme.motion(120)
+                                    Repeater {
+                                        model: 2
+
+                                        Rectangle {
+                                            required property int index
+
+                                            visible: index === 0 ? selected.modelData.first : selected.modelData.last
+                                            x: (index === 0 ? 0 : selected.width) - width / 2
+                                            width: Math.max(2, 0.28 * selected.scale)
+                                            height: selected.height
+                                            radius: width / 2
+                                            color: Theme.marks.selection.edge
+                                        }
                                     }
                                 }
                             }
@@ -2061,48 +2043,50 @@ Item {
                                 }
                             }
 
-                            // The row of measure numbers over each system
-                            // (ADR-0476), clear of its notes: dragging along it
-                            // marks measures. Its items are kept while an edit
-                            // leaves as many measures on the page.
+                            // Every measure's number, over its barline (ADR-0491).
+                            // Its items are kept while an edit leaves as many
+                            // measures on the page.
                             Repeater {
                                 id: numbers
 
-                                objectName: "measureNumberRow"
+                                objectName: "measureNumbers"
                                 readonly property real scale: root.unit * root.shownZoom
                                 readonly property var places: root.numberRow && content.revision > 0
                                                               ? scoreGestures.measureNumbers(sheet.index) : []
 
                                 model: places.length
-                                delegate: Rectangle {
+                                delegate: Text {
                                     required property int index
-                                    readonly property var place: numbers.places[index] ?? ({ measure: 0, area: Qt.rect(0, 0, 0, 0) })
-                                    readonly property bool marked: root.document.hasSelection
-                                                                   && place.measure >= root.document.selectionFirst
-                                                                   && place.measure <= root.document.selectionLast
+                                    readonly property var place: numbers.places[index] ?? ({ number: 0, x: 0, y: 0 })
 
-                                    x: place.area.x * numbers.scale
-                                    y: place.area.y * numbers.scale
-                                    width: place.area.width * numbers.scale
-                                    height: place.area.height * numbers.scale
-                                    color: mouseOver.hovered ? Theme.pageAccent
-                                                             : Qt.alpha(Theme.pageAccent, marked ? 0.3 : 0.08)
-                                    radius: 3
-                                    HoverHandler {
-                                        id: mouseOver
-
-                                        enabled: rangeDrag.enabled
-                                        cursorShape: Qt.PointingHandCursor
-                                    }
-                                    Text {
-                                        x: 0.4 * numbers.scale
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: parent.place.measure + 1
-                                        color: mouseOver.hovered ? Theme.pageAccentText : Theme.pageAccentInk
-                                        font.pixelSize: Math.max(6, Math.min(Theme.fontCaption, parent.height * 0.72))
-                                    }
+                                    x: place.x * numbers.scale - width / 2
+                                    y: place.y * numbers.scale - baselineOffset
+                                    text: place.number
+                                    color: root.staffInk
+                                    font.pixelSize: Math.max(6, 1.45 * numbers.scale)
                                 }
                             }
+
+                            // A caret that dims the rest: all but the measure one is
+                            // in and what is selected, under a veil of the paper.
+                            Repeater {
+                                model: Theme.caretLook === "dim" && content.revision > 0
+                                       && root.document.selectionRevision >= 0 && scoreGestures.beatsRevision >= 0
+                                       ? scoreGestures.veils(sheet.index, root.shadedMeasure) : []
+
+                                delegate: Rectangle {
+                                    required property rect modelData
+                                    readonly property real scale: root.unit * root.shownZoom
+
+                                    objectName: "caretVeil"
+                                    x: modelData.x * scale
+                                    y: modelData.y * scale
+                                    width: modelData.width * scale
+                                    height: modelData.height * scale
+                                    color: Qt.alpha(Theme.pageVeiled ? Theme.veiledPage : root.paper, 0.58)
+                                }
+                            }
+
                             ScoreNoteTools {
                                 id: noteTools
 
@@ -2112,6 +2096,10 @@ Item {
                                 unit: root.unit * root.shownZoom
                                 selecting: root.dragsNotes
                                            && (!root.activeDrag || root.activeDrag === noteTools)
+                                inBeats: scoreGestures.hasBeats
+                                onSelectionStarted: (from, modifiers) => selectionDrag.begin(
+                                    sheet.index, Qt.point(from.x / unit, from.y / unit),
+                                    (modifiers & Qt.ShiftModifier) !== 0)
                                 onDraggingChanged: {
                                     if (dragging) {
                                         root.beginDrag(noteTools);
@@ -2279,93 +2267,6 @@ Item {
                                 border.width: 1
                             }
 
-                            // Notes by click (ADR-0200): the note a click puts, under
-                            // the pointer, with the ledger lines between it and the
-                            // staff; the music font's notehead of the note value
-                            // typing uses.
-                            Item {
-                                id: noteGhost
-
-                                readonly property real scale: root.unit * root.shownZoom
-                                readonly property var place: sheet.notePlace
-                                readonly property bool shown: place.written !== undefined
-                                readonly property real space: shown ? place.space * scale : 0
-                                readonly property int above: shown
-                                    ? Math.max(0, Math.floor((place.top - place.y) / place.space + 0.01)) : 0
-                                readonly property int below: shown
-                                    ? Math.max(0, Math.floor((place.y - place.bottom) / place.space + 0.01)) : 0
-
-                                objectName: "noteGhost"
-                                visible: root.notesByClick && shown
-                                x: shown ? place.x * scale : 0
-                                y: shown ? place.y * scale : 0
-
-                                Repeater {
-                                    model: 8
-
-                                    Rectangle {
-                                        required property int index
-
-                                        visible: index < noteGhost.above
-                                        x: -noteGhost.space
-                                        y: (noteGhost.place.top - noteGhost.place.y) * noteGhost.scale
-                                           - (index + 1) * noteGhost.space - height / 2
-                                        width: 2 * noteGhost.space
-                                        height: Math.max(1, 0.16 * noteGhost.space)
-                                        color: Qt.alpha(root.markColor, 0.7)
-                                    }
-                                }
-                                Repeater {
-                                    model: 8
-
-                                    Rectangle {
-                                        required property int index
-
-                                        visible: index < noteGhost.below
-                                        x: -noteGhost.space
-                                        y: (noteGhost.place.bottom - noteGhost.place.y) * noteGhost.scale
-                                           + (index + 1) * noteGhost.space - height / 2
-                                        width: 2 * noteGhost.space
-                                        height: Math.max(1, 0.16 * noteGhost.space)
-                                        color: Qt.alpha(root.markColor, 0.7)
-                                    }
-                                }
-                                MusicSymbol {
-                                    symbol: root.document.inputValue === 1 ? "\uE0A2"
-                                          : root.document.inputValue === 2 ? "\uE0A3" : "\uE0A4"
-                                    size: 4 * noteGhost.space
-                                    color: Qt.alpha(root.markColor, 0.7)
-                                    x: -width / 2
-                                    y: -height / 2
-                                }
-                                // On its own patch of paper, so that the lines,
-                                // barlines and rests under it never cross it.
-                                Rectangle {
-                                    objectName: "noteGhostLabel"
-                                    x: 1.2 * noteGhost.space
-                                    y: -height / 2
-                                    width: ghostText.implicitWidth + 8
-                                    height: ghostText.implicitHeight + 2
-                                    radius: Theme.radiusSmall
-                                    color: Theme.page
-                                    border.color: Qt.alpha(root.markColor, 0.35)
-
-                                    Text {
-                                        id: ghostText
-
-                                        anchors.centerIn: parent
-                                        text: !noteGhost.shown ? "" : noteGhost.place.name + "  ·  "
-                                              + qsTr("Voice %1").arg(noteGhost.place.voice) + "  ·  1/"
-                                              + root.document.inputValue + (root.document.inputDotted ? "." : "")
-                                              + (root.document.inputTuplet ? " × " + root.document.inputTuplet : "")
-                                              + (noteGhost.place.stringNumber > 0
-                                                 ? "  ·  " + qsTr("String %1").arg(noteGhost.place.stringNumber) : "")
-                                        font.pixelSize: Theme.fontCaption
-                                        color: root.markColor
-                                    }
-                                }
-                            }
-
                             // The caret: where typing goes. A soft band says its beat
                             // across the staff, the notation and the tablature alike,
                             // and a cell on the band the string (or the drum, or the
@@ -2377,10 +2278,8 @@ Item {
                                 readonly property real scale: root.unit * root.shownZoom
                                 readonly property rect cell: root.document.caretRect
                                 readonly property rect column: root.document.caretColumn
-                                // Faint while the keys go elsewhere; stronger on a
-                                // dark page, where a wash of the accent hardly shows.
+                                // Faint while the keys go elsewhere.
                                 readonly property bool lit: root.activeFocus
-                                readonly property real strength: Theme.pageDark ? 1.8 : 1.0
                                 // On notation alone the cell is the band: its frame.
                                 readonly property bool whole: cell.height >= column.height - 0.01
                                 readonly property int voice: root.document ? root.document.caretVoice : 1
@@ -2388,12 +2287,13 @@ Item {
                                                                      ? root.document.caretMeasureVoiceCount
                                                                      : 0
                                 readonly property bool showVoiceCue: voice > 1 || occupiedCount > 1
-                                readonly property color bandColor: showVoiceCue
-                                                                   ? Theme.voiceHue(voice, true)
-                                                                   : Theme.pageAccent
-                                readonly property color frameColor: showVoiceCue
-                                                                    ? Theme.voiceHue(voice, true)
-                                                                    : root.markColor
+                                readonly property var look: Theme.marks.caret
+                                readonly property color bandColor: showVoiceCue ? Theme.voiceHue(voice, true)
+                                                                                : look.colour
+                                readonly property color frameColor: showVoiceCue ? Theme.voiceHue(voice, true)
+                                                                                 : look.edge
+                                /// Its string's cell filled, the number in it kept readable.
+                                readonly property bool filled: Theme.caretLook === "filled" && lit && !whole
 
                                 objectName: "caret"
                                 opacity: root.playing ? 0.32 : 1
@@ -2415,29 +2315,53 @@ Item {
                                     width: caret.width
                                     height: caret.column.height * caret.scale
                                     radius: Math.min(width / 2, 0.6 * caret.scale)
-                                    color: Qt.alpha(caret.bandColor,
-                                                    (caret.lit ? 0.12 : 0.05) * caret.strength)
+                                    color: Qt.alpha(caret.bandColor, caret.look.wash.a * (caret.lit ? 1 : 0.42))
+                                    // A faint edge parts it from the measure's shade.
+                                    border.width: Theme.caretLook === "soft" ? Math.max(1, 0.1 * caret.scale) : 0
+                                    border.color: Qt.alpha(caret.frameColor, caret.lit ? 0.4 : 0.17)
                                 }
                                 // A frame round the fret number or the note, never
-                                // over it (ADR-0173): no fill, and a line thin
-                                // enough for the room between a number and the
-                                // numbers on the strings next to it, half of it
-                                // outside the cell.
+                                // over it (ADR-0173): a line thin enough for the
+                                // room between a number and the numbers on the
+                                // strings next to it, half of it outside the cell.
+                                // Filled, the number is painted again over it.
                                 Rectangle {
                                     id: caretCell
 
                                     readonly property real line: caret.lit
-                                        ? Math.max(1, Math.min(2, 0.14 * caret.scale)) : 1
+                                        ? Math.max(1, Math.min(2, (Theme.caretLook === "dim" ? 0.2 : 0.14)
+                                                                  * caret.scale)) : 1
 
                                     objectName: "caretCell"
+                                    visible: !staffCaret.active
                                     x: -line / 2
                                     y: caret.cell.y * caret.scale - line / 2
                                     width: caret.width + line
                                     height: caret.cell.height * caret.scale + line
                                     radius: Math.min(width, height) * 0.24
-                                    color: "transparent"
+                                    color: caret.filled ? caret.bandColor : "transparent"
                                     border.color: Qt.alpha(caret.frameColor, caret.lit ? 1.0 : 0.5)
-                                    border.width: line
+                                    border.width: caret.filled ? 0 : line
+
+                                    Loader {
+                                        readonly property rect area: Qt.rect(caret.cell.x - 1, caret.cell.y - 0.5,
+                                                                             caret.cell.width + 2, caret.cell.height + 1)
+
+                                        active: caret.filled && caret.visible && !staffCaret.active
+                                        x: caretCell.line / 2 - caret.scale
+                                        y: caretCell.line / 2 - 0.5 * caret.scale
+                                        width: area.width * caret.scale
+                                        height: area.height * caret.scale
+                                        sourceComponent: NoteInk {
+                                            objectName: "caretInk"
+                                            document: root.document
+                                            page: sheet.index
+                                            area: parent.area
+                                            colour: caret.bandColor
+                                            text: caret.showVoiceCue ? Theme.voiceBadgeText(caret.voice)
+                                                                     : caret.look.text
+                                        }
+                                    }
 
                                     // An insertion edge precedes the beat; replacement frames it.
                                     Rectangle {
@@ -2490,6 +2414,67 @@ Item {
                                 }
                             }
 
+                            // The note the caret marks on the notation: a notehead
+                            // to come, with the ledger lines it needs, or a ring
+                            // round the one that is there.
+                            Loader {
+                                active: staffCaret.active && staffCaret.place.name !== undefined
+                                        && root.document.caretPage === sheet.index
+                                sourceComponent: Item {
+                                    id: staffHead
+
+                                    readonly property real scale: root.unit * root.shownZoom
+                                    readonly property var place: staffCaret.place
+                                    readonly property real space: (place.space ?? 1) * scale
+                                    readonly property real line: Math.max(1, 0.14 * space)
+                                    readonly property color ink: Qt.alpha(caret.frameColor, caret.lit ? 1 : 0.5)
+                                    readonly property int above: Math.max(0, Math.floor((place.top - place.y) / place.space + 0.01))
+                                    readonly property int below: Math.max(0, Math.floor((place.y - place.bottom) / place.space + 0.01))
+
+                                    objectName: "staffCaret"
+                                    opacity: root.playing ? 0.32 : 1
+                                    x: (place.x ?? 0) * scale
+                                    y: (place.y ?? 0) * scale
+
+                                    Repeater {
+                                        model: staffHead.above + staffHead.below
+
+                                        Rectangle {
+                                            required property int index
+                                            readonly property real at: index < staffHead.above
+                                                ? staffHead.place.top - (index + 1) * staffHead.place.space
+                                                : staffHead.place.bottom + (index - staffHead.above + 1) * staffHead.place.space
+
+                                            x: -staffHead.space
+                                            y: (at - staffHead.place.y) * staffHead.scale - height / 2
+                                            width: 2 * staffHead.space
+                                            height: staffHead.line
+                                            color: staffHead.ink
+                                        }
+                                    }
+                                    MusicSymbol {
+                                        visible: staffHead.place.there !== true
+                                        symbol: root.document.inputValue === 1 ? "\uE0A2"
+                                              : root.document.inputValue === 2 ? "\uE0A3" : "\uE0A4"
+                                        size: 4 * staffHead.space
+                                        color: staffHead.ink
+                                        x: -width / 2
+                                        y: -height / 2
+                                    }
+                                    Rectangle {
+                                        visible: staffHead.place.there === true
+                                        x: -width / 2
+                                        y: -height / 2
+                                        width: 2.1 * staffHead.space
+                                        height: 1.8 * staffHead.space
+                                        radius: height / 2
+                                        color: "transparent"
+                                        border.color: staffHead.ink
+                                        border.width: Math.max(1.5, 0.2 * staffHead.space)
+                                    }
+                                }
+                            }
+
                             ScoreBarline {
                                 id: barline
                                 objectName: "scoreBarline"
@@ -2500,39 +2485,39 @@ Item {
 
                             // The pointer over the page finds the symbol under it.
                             HoverHandler {
+                                id: pointer
+
+                                /// Over the staves a drag selects by beats, as text is.
+                                property bool overStaff: false
+                                property bool overNote: false
+
                                 cursorShape: barline.visible ? Qt.SizeHorCursor
                                              : list.dragging ? Qt.ClosedHandCursor
+                                             : noteTools.dragging ? (noteTools.copying ? Qt.DragCopyCursor
+                                                                                       : Qt.ClosedHandCursor)
+                                             : selectionDrag.dragging ? (selectionDrag.boxed ? Qt.CrossCursor
+                                                                                             : Qt.IBeamCursor)
                                              : sheet.symbol.kind !== undefined ? Qt.PointingHandCursor
-                                             : sheet.notePlace.written !== undefined ? Qt.CrossCursor
-                                                                                     : Qt.ArrowCursor
+                                             : !root.dragsNotes ? Qt.ArrowCursor
+                                             : point.modifiers & Qt.ShiftModifier ? Qt.CrossCursor
+                                             : overNote ? Qt.OpenHandCursor
+                                             : overStaff ? Qt.IBeamCursor : Qt.ArrowCursor
                                 onPointChanged: {
                                     const scale = root.unit * root.shownZoom;
                                     const x = point.position.x / scale;
                                     const y = point.position.y / scale;
                                     barline.locate(x, y);
+                                    if (root.activeDrag)
+                                        return;
                                     sheet.symbol = root.document.symbolAt(sheet.index, x, y);
-                                    // A symbol under the pointer takes the click.
-                                    const place = root.notesByClick && sheet.symbol.kind === undefined
-                                        ? root.document.notePlaceAt(sheet.index, x, y) : ({});
-                                    const chord = !!(point.modifiers & Qt.ShiftModifier);
-                                    if (place.written !== undefined) {
-                                        if (place.x !== sheet.notePlace.x || place.y !== sheet.notePlace.y
-                                                || chord !== sheet.notePlace.chord || place.voice !== sheet.notePlace.voice) {
-                                            place.chord = chord;
-                                            place.stringNumber = root.document.writeStringAt(sheet.index, x, y, chord);
-                                            sheet.notePlace = place;
-                                        }
-                                        root.previewSheet = sheet;
-                                    } else if (root.previewSheet === sheet) {
-                                        root.clearWritePreview();
-                                    }
+                                    overStaff = scoreGestures.onStaff(sheet.index, x, y);
+                                    overNote = overStaff && root.dragsNotes
+                                               && ScoreNotePicker.hit(root.document, sheet.index, Qt.point(x, y));
                                 }
                                 onHoveredChanged: {
                                     if (!hovered) {
                                         barline.hideTarget();
                                         sheet.symbol = ({});
-                                        if (root.previewSheet === sheet)
-                                            root.clearWritePreview();
                                     }
                                 }
                             }
@@ -2564,16 +2549,16 @@ Item {
 
                             // A click on a symbol edits it where it is (ADR-0178); a
                             // click anywhere else puts the caret on the beat and string
-                            // under it and moves playback to that note, or while notes
-                            // go in by click puts the note on a staff of notation
-                            // (ADR-0200). Touch drags still scroll. One tap handler, so
-                            // none takes the click from another.
+                            // under it and moves playback to that note. On a staff of
+                            // notation it marks a pitch there, which a second click
+                            // writes (ADR-0491). Touch drags still scroll. One tap
+                            // handler, so none takes the click from another.
                             TapHandler {
                                 id: leftClick
 
                                 acceptedButtons: Qt.LeftButton
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                grabPermissions: noteTools.selecting && point.device?.type === PointerDevice.Mouse
+                                grabPermissions: root.dragsNotes && point.device?.type === PointerDevice.Mouse
                                                  ? PointerHandler.TakeOverForbidden
                                                  : PointerHandler.ApprovesTakeOverByAnything
                                 onPressedChanged: {
@@ -2602,6 +2587,7 @@ Item {
                                     }
                                     if (noteTools.selecting
                                             && root.pickNote(sheet.index, x, y, leftClick.point.modifiers)) {
+                                        staffCaret.mark(sheet.index, x, y, true);
                                         if (leftClick.tapCount === 2) {
                                             const menu = root.made(noteMenuLoader);
                                             if (menu) {
@@ -2610,35 +2596,35 @@ Item {
                                         }
                                         return;
                                     }
-                                    if (root.notesByClick) {
-                                        if (leftClick.tapCount > 1)
-                                            return;
-                                        const place = root.document.notePlaceAt(sheet.index, x, y);
-                                        if (place.written !== undefined
-                                                && root.document.placeCaret(sheet.index, x, y)) {
-                                            const chord = (leftClick.point.modifiers & Qt.ShiftModifier) !== 0;
-                                            root.editor.putWritten(place.written, chord);
+                                    if (leftClick.point.modifiers & Qt.ShiftModifier) {
+                                        const measure = scoreGestures.measureUnder(sheet.index, x, y);
+                                        if (measure >= 0) {
+                                            scoreGestures.selectMeasure(measure, true);
                                             return;
                                         }
                                     }
-                                    if (!root.notesByClick) {
-                                        const extend = (leftClick.point.modifiers
-                                                        & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0;
-                                        if (extend || leftClick.tapCount === 2) {
-                                            const measure = scoreGestures.measureUnder(sheet.index, x, y);
-                                            if (measure >= 0) {
-                                                scoreGestures.selectMeasure(measure, extend);
-                                                return;
-                                            }
-                                        }
+                                    if (staffCaret.write(sheet.index, x, y)) {
+                                        root.reveal();
+                                        return;
+                                    }
+                                    if (leftClick.tapCount === 2) {
                                         const credit = scoreGestures.creditUnder(sheet.index, x, y);
-                                        if (credit >= 0 && leftClick.tapCount === 2) {
+                                        if (credit >= 0) {
                                             root.made(creditEditor)?.edit(credit, paper.mapToItem(root, x * scale, y * scale));
+                                            return;
+                                        }
+                                        // On the notation a second click writes.
+                                        const measure = staffCaret.active ? -1
+                                                        : scoreGestures.measureUnder(sheet.index, x, y);
+                                        if (measure >= 0) {
+                                            scoreGestures.selectMeasure(measure, false);
                                             return;
                                         }
                                     }
                                     const seconds = root.document.secondsAt(sheet.index, x, y);
                                     const placed = root.document.placeCaret(sheet.index, x, y);
+                                    if (placed)
+                                        staffCaret.mark(sheet.index, x, y, false);
                                     if (seconds < 0)
                                         return;
                                     // Stopped, the caret marks where playback starts.
@@ -2908,6 +2894,7 @@ Item {
                     anchors.topMargin: 6
                     anchors.bottomMargin: 6
                     width: parent.width
+                    ScrollBar.vertical: Scroll {}
                     TextArea {
                         id: value
                         objectName: "scoreCreditText"
@@ -2947,7 +2934,7 @@ Item {
         id: noteTechniquesLoader
 
         readonly property bool wanted: root.noteTechniques && noteHandles.held && !root.playing
-                                       && !root.notesByClick && !root.layoutMarks && root.editor.caretFretted
+                                       && !root.layoutMarks && root.editor.caretFretted
                                        && root.document.rollSelectionCount <= 1 && !root.document.hasSelection
         readonly property int page: root.document.caretPage
         readonly property real unit: root.unit * root.shownZoom
@@ -2997,18 +2984,21 @@ Item {
         Repeater {
             model: soundingNotes.boxes.length
 
-            delegate: Rectangle {
+            delegate: NoteInk {
                 required property int index
                 readonly property rect box: soundingNotes.boxes[index] ?? Qt.rect(0, 0, 0, 0)
                 readonly property real scale: root.unit * root.shownZoom
 
                 objectName: "soundingNote"
-                x: root.cursorShown ? list.originX + root.pageX(root.cursor.page) + box.x * scale : 0
-                y: root.cursorShown ? list.originY + root.pageY(root.cursor.page) + box.y * scale : 0
-                width: box.width * scale
-                height: box.height * scale
-                radius: height / 3
-                color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.5 : 0.35)
+                document: root.document
+                page: root.cursorShown ? root.cursor.page : -1
+                area: Qt.rect(box.x - 0.6, box.y - 0.4, box.width + 1.2, box.height + 0.8)
+                colour: root.playbackMark.colour
+                text: root.playbackMark.text
+                x: root.cursorShown ? list.originX + root.pageX(root.cursor.page) + area.x * scale : 0
+                y: root.cursorShown ? list.originY + root.pageY(root.cursor.page) + area.y * scale : 0
+                width: box.width > 0 ? area.width * scale : 0
+                height: box.width > 0 ? area.height * scale : 0
             }
         }
     }
@@ -3025,7 +3015,7 @@ Item {
         visible: root.cursorShown
         width: Math.max(4, 1.45 * scale)
         radius: 2
-        color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.23 : 0.14)
+        color: root.playbackMark.wash
         x: root.cursorShown ? root.pageX(root.cursor.page) + root.cursor.x * scale
                               - width / 2 : 0
         readonly property int pageIndex: root.cursorShown ? root.cursor.page : -1
@@ -3042,14 +3032,14 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.max(2, 0.18 * playhead.scale)
             height: playhead.scale
-            color: root.cursorColor
+            color: root.playbackMark.colour
         }
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             width: Math.max(2, 0.18 * playhead.scale)
             height: playhead.scale
-            color: root.cursorColor
+            color: root.playbackMark.colour
         }
         Item {
             objectName: "playheadTop"
@@ -3064,7 +3054,7 @@ Item {
                 width: parent.width / Math.SQRT2
                 height: width
                 rotation: 45
-                color: root.cursorColor
+                color: root.playbackMark.colour
             }
         }
     }

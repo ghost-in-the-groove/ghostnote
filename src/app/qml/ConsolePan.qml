@@ -49,6 +49,7 @@ Item {
             }
         }
         Keys.onMenuPressed: root.desk.automate(root.channel, "pan")
+        HoverHandler { cursorShape: Qt.SizeHorCursor }
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: root.desk.automate(root.channel, "pan")

@@ -84,9 +84,10 @@ constexpr std::array kWriting{
     Line{.command = "edit.fillWithRests",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Rests where the measure falls short")},
-    Line{.command = "edit.notesByClick",
+    Line{.keys = {"Return"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "Notes by click: a click on a staff puts the note there")},
+                                   "On the notation, the note the caret marks; with Shift, in the "
+                                   "beat's chord")},
 };
 
 constexpr std::array kDurations{

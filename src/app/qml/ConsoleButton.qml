@@ -42,6 +42,7 @@ AbstractButton {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
         onPressed: mouse => {
             root.quiet = true;
             root.linking = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0;

@@ -7,14 +7,14 @@
 //
 // An entry has: `prefId`, `categoryId`, `section` (its heading), `title`,
 // `description`, `keywords` (in both languages), `kind` ("switch", "segments",
-// "pick", "tiles", "stepper", "slider", "info" or "action") and `scope` (what
+// "pick", "tiles", "stepper", "slider", "mark", "info" or "action") and `scope` (what
 // it applies to, scopeText()). A switch says what it does `on` and `off`; the
 // others give `choices` ({value, name, about}), or `abouts` by value where the
 // choices are listed elsewhere (themes, papers, drawings). Then `art` (the
 // thumbnails of the tiles), `symbol` (whose drawing it is), `min`, `max`,
 // `step` and `unit`, `value` (what an info says), `act` (the words of its
 // button), `listen` (it can be heard), `tip`, `note`, `command` and `command2`
-// (whose keys it tells), `also` (where else it is) and `head` (it stands in the
+// (whose keys it tells), `mark` (the one of ScoreMarks it colours), `also` (where else it is) and `head` (it stands in the
 // window's header, not in the list).
 pragma Singleton
 import QtQuick
@@ -260,19 +260,6 @@ QtObject {
             ],
             also: qsTr("The command bar"),
             keywords: "insert replace overwrite note entry mode push insertar reemplazar sobrescribir modo entrada empujar"
-        },
-        {
-            prefId: "notesByClick",
-            categoryId: "editor",
-            section: qsTr("Writing notes"),
-            title: qsTr("Notes by click"),
-            description: qsTr("Write on the staff with the mouse, without the keyboard."),
-            kind: "switch",
-            scope: "session",
-            command: "edit.notesByClick",
-            on: qsTr("A click on the staff writes the note of that height. With Shift it joins the chord."),
-            off: qsTr("A click only moves the cursor."),
-            keywords: "mouse pencil staff click draw place note ratón raton lápiz lapiz pentagrama dibujar poner nota"
         },
         {
             prefId: "hearOnEntry",
@@ -675,6 +662,80 @@ QtObject {
             unit: " %",
             also: qsTr("The status bar"),
             keywords: "zoom magnify enlarge closer large small percentage aumentar ampliar acercar lupa grande pequeño pequeno porcentaje"
+        },
+        {
+            prefId: "caretLook",
+            categoryId: "score",
+            section: qsTr("Marks over the score"),
+            title: qsTr("Measure and caret"),
+            description: qsTr("How the measure you are in and the place you write in stand out."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "soft", name: qsTr("Soft shading"), about: qsTr("The measure in grey, and the caret over it with a frame on its string.") },
+                { value: "filled", name: qsTr("String filled in"), about: qsTr("The same, with the caret's string filled in: it is found at a glance.") },
+                { value: "dim", name: qsTr("The rest dimmed"), about: qsTr("The measure stays as it is and everything else fades.") }
+            ],
+            keywords: "caret cursor measure shade dim focus fill compás compas cursor sombreado atenuar relleno cuerda"
+        },
+        {
+            prefId: "markMeasure",
+            categoryId: "score",
+            section: qsTr("Marks over the score"),
+            title: qsTr("The measure you are in"),
+            description: qsTr("A wash over the measure of the caret, or over the one that sounds."),
+            kind: "mark",
+            mark: "measure",
+            scope: "window",
+            note: qsTr("Kept apart for the dark page and the light one: this is for the page you see."),
+            keywords: "measure shade current grey background colour opacity compás compas actual sombreado gris fondo color opacidad"
+        },
+        {
+            prefId: "markCaret",
+            categoryId: "score",
+            section: qsTr("Marks over the score"),
+            title: qsTr("Caret"),
+            description: qsTr("The column where you write and the frame on its string."),
+            kind: "mark",
+            mark: "caret",
+            scope: "window",
+            note: qsTr("Kept apart for the dark page and the light one: this is for the page you see."),
+            keywords: "caret cursor column frame violet colour opacity columna marco violeta color opacidad"
+        },
+        {
+            prefId: "markSelection",
+            categoryId: "score",
+            section: qsTr("Marks over the score"),
+            title: qsTr("What is selected"),
+            description: qsTr("The beats, the measures and the notes you select."),
+            kind: "mark",
+            mark: "selection",
+            scope: "window",
+            note: qsTr("Kept apart for the dark page and the light one: this is for the page you see."),
+            keywords: "selection selected range beats blue colour opacity selección seleccion seleccionado tiempos azul color opacidad"
+        },
+        {
+            prefId: "markPlayback",
+            categoryId: "score",
+            section: qsTr("Marks over the score"),
+            title: qsTr("Playback"),
+            description: qsTr("The bar that follows the song and the notes that sound."),
+            kind: "mark",
+            mark: "playback",
+            scope: "window",
+            note: qsTr("Kept apart for the dark page and the light one: this is for the page you see."),
+            keywords: "playback bar playing cursor turquoise colour opacity reproducción reproduccion barra suena turquesa color opacidad"
+        },
+        {
+            prefId: "marksReset",
+            categoryId: "score",
+            section: qsTr("Marks over the score"),
+            title: qsTr("Colours of the marks"),
+            description: qsTr("Puts the four marks back in the colours and opacities they came in, on both pages."),
+            kind: "action",
+            scope: "window",
+            act: qsTr("As they came"),
+            keywords: "marks colours reset default factory marcas colores restablecer fábrica fabrica"
         },
         {
             prefId: "noteTechniques",

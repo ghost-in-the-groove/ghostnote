@@ -1063,7 +1063,6 @@ public:
     /// and "bottom" (the staff's outer lines), "space" (its line space)};
     /// empty on tablature, a drum staff, away from the music or while the
     /// page is behind the song.
-    Q_INVOKABLE int writeStringAt(int page, double x, double y, bool chord) const;
     Q_INVOKABLE [[nodiscard]] QVariantMap notePlaceAt(int index, double x, double y) const;
     /// Puts the caret on the first beat of `measure` (from 0), on its track,
     /// staff, voice and string: a measure past the song's end is its last.

@@ -52,6 +52,7 @@ Rectangle {
             height: tabs.height - 8
             width: Math.min(220, Math.max(96, name.implicitWidth + 46))
             hoverEnabled: true
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
             // Tab reaches each song, and Space shows it (ADR-0235).
             focusPolicy: Qt.TabFocus
             onClicked: root.songs.currentIndex = index

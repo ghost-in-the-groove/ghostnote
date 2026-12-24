@@ -84,7 +84,7 @@ AppDialog {
         let section = "";
         let folding = false;
         for (const entry of PreferencesCatalog.entries) {
-            if (entry.categoryId !== category || entry.head)
+            if (entry.categoryId !== category || entry.head || !values.applies(entry.prefId))
                 continue;
             if (entry.section !== section)
                 list.push({ kind: "heading", text: section = entry.section });
@@ -290,6 +290,10 @@ AppDialog {
         case "playbackLoop":
             playback.markLoop();
             break;
+        case "marksReset":
+            windowSettings.scoreMarks = "";
+            stage.say(qsTr("The marks are as they came"));
+            break;
         case "soundLibraries":
             libraries = !libraries;
             break;
@@ -434,6 +438,18 @@ AppDialog {
 
         title: qsTr("Colour of the symbol")
         onAccepted: root.values.symbols.setColour(symbol, selectedColor.toString())
+    }
+    ColorDialog {
+        id: markDialog
+
+        property string prefId
+
+        title: qsTr("Colour of the mark")
+        onAccepted: {
+            const mark = PreferencesCatalog.entryById(prefId).mark;
+            root.values.write(prefId, root.values.markText(selectedColor.toString(), Theme.marks[mark]));
+            root.used(prefId);
+        }
     }
 
     contentItem: FocusScope {
@@ -800,6 +816,11 @@ AppDialog {
                                     }
                                 }
                                 onColourRequested: from => tones.ask(line.prefId, from)
+                                onOtherRequested: from => {
+                                    markDialog.prefId = line.prefId;
+                                    markDialog.selectedColor = from;
+                                    markDialog.open();
+                                }
                             }
                         }
                         Component {

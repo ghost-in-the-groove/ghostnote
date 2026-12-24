@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <numbers>
 
 namespace ghostnote::app {
 
@@ -89,15 +90,9 @@ double luminance(const QColor& colour) {
            0.0722 * linear(colour.blueF());
 }
 
-double contrast(const QColor& one, const QColor& other) {
-    const double a = luminance(one);
-    const double b = luminance(other);
-    return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
-}
-
 bool reads(const QColor& colour, const ThemeColours& theme) {
-    return contrast(colour, theme.surface) >= kTrackColourContrast &&
-           contrast(colour, theme.tintText) >= kTrackColourContrast;
+    return colourContrast(colour, theme.surface) >= kTrackColourContrast &&
+           colourContrast(colour, theme.tintText) >= kTrackColourContrast;
 }
 
 QStringList hexes(std::initializer_list<std::uint32_t> values) {
@@ -115,6 +110,28 @@ QVariantMap palette(const char* name, const QStringList& colours) {
 }
 
 } // namespace
+
+double colourContrast(const QColor& one, const QColor& other) {
+    const double a = luminance(one);
+    const double b = luminance(other);
+    return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+}
+
+double colourDistance(const QColor& one, const QColor& other) {
+    const Lab a = labOf(one);
+    const Lab b = labOf(other);
+    return std::hypot(a.lightness - b.lightness, a.a - b.a, a.b - b.b);
+}
+
+std::optional<double> colourHue(const QColor& colour) {
+    constexpr double kGrey = 0.04; // the least chroma that reads as a colour
+    const Lab lab = labOf(colour);
+    if (std::hypot(lab.a, lab.b) < kGrey) {
+        return std::nullopt;
+    }
+    const double degrees = std::atan2(lab.b, lab.a) * 180.0 / std::numbers::pi;
+    return degrees < 0.0 ? degrees + 360.0 : degrees;
+}
 
 QColor shownTrackColour(const QColor& stored, const ThemeColours& theme) {
     if (!stored.isValid()) {

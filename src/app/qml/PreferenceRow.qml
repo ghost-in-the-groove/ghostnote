@@ -20,7 +20,7 @@ FocusScope {
 
     readonly property string prefId: entry.prefId
     readonly property real em: Theme.fontBody
-    readonly property bool wide: entry.kind === "tiles" && !entry.symbol
+    readonly property bool wide: (entry.kind === "tiles" && !entry.symbol) || entry.kind === "mark"
     readonly property var symbol: entry.symbol ? values.symbolsByName[entry.symbol] : null
     readonly property real edge: 0.7 * em
     readonly property real indent: entry.symbol ? 2 * em : edge
@@ -35,6 +35,8 @@ FocusScope {
     signal acted
     signal stepped(int delta)
     signal colourRequested(Item from)
+    /// A mark asks for a colour of the reader's own.
+    signal otherRequested(color from)
 
     // The buttons that do these go away as they are done: not in their handlers.
     function restore() {
@@ -209,6 +211,7 @@ FocusScope {
             onUsed: root.used()
             onActed: root.acted()
             onStepped: delta => root.stepped(delta)
+            onColourRequested: from => root.otherRequested(from)
         }
     }
 }

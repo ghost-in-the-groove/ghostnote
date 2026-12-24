@@ -572,6 +572,7 @@ Item {
         enabled: root.enabled
         hoverEnabled: true
         preventStealing: true
+        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         // The name jumps to the section start. Dragging or clicking on
         // the string itself still seeks to the exact pointer position.
         function overNames(pointerY: real): bool {

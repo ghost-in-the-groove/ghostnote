@@ -76,7 +76,6 @@ std::vector<PaletteCommand> paletteCommands() {
                                        "Measure…",
                                        "Keys…",
                                        "Insert mode",
-                                       "Notes by click",
                                        "Choose strings and frets",
                                        "Page view",
                                        "Continuous view",

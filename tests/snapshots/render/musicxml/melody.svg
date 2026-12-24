@@ -2,11 +2,11 @@
 <style>@font-face{font-family:"Bravura";src:url("Bravura.otf")}text{font-family:"Bravura";font-size:4px}text.t{font-family:Arial,Helvetica,sans-serif}</style>
 <rect x="0" y="0" width="120" height="169.714" fill="white"/>
 <g fill="black" stroke="black">
-<line class="staffLine" x1="8.571" y1="23.62" x2="65.578" y2="23.62" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="24.62" x2="65.578" y2="24.62" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="25.62" x2="65.578" y2="25.62" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="26.62" x2="65.578" y2="26.62" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="27.62" x2="65.578" y2="27.62" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="23.62" x2="67.678" y2="23.62" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="24.62" x2="67.678" y2="24.62" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="25.62" x2="67.678" y2="25.62" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="26.62" x2="67.678" y2="26.62" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="27.62" x2="67.678" y2="27.62" stroke-width="0.13"/>
 <line class="ledgerLine" x1="15.835" y1="28.62" x2="17.815" y2="28.62" stroke-width="0.16"/>
 <line class="stem" x1="17.355" y1="28.452" x2="17.355" y2="25.12" stroke-width="0.12"/>
 <line class="stem" x1="20.355" y1="27.952" x2="20.355" y2="24.62" stroke-width="0.12"/>
@@ -14,15 +14,15 @@
 <line class="stem" x1="23.355" y1="27.452" x2="23.355" y2="23.87" stroke-width="0.12"/>
 <line class="stem" x1="26.131" y1="26.952" x2="26.131" y2="23.62" stroke-width="0.12"/>
 <line class="barline" x1="30.213" y1="23.62" x2="30.213" y2="27.62" stroke-width="0.16"/>
-<line class="stem" x1="32.613" y1="25.952" x2="32.613" y2="22.62" stroke-width="0.12"/>
-<line class="stem" x1="38.795" y1="25.788" x2="38.795" y2="29.12" stroke-width="0.12"/>
-<line class="barline" x1="41.815" y1="23.62" x2="41.815" y2="27.62" stroke-width="0.16"/>
-<line class="stem" x1="47.831" y1="25.788" x2="47.831" y2="29.12" stroke-width="0.12"/>
-<line class="stem" x1="52.566" y1="25.952" x2="52.566" y2="22.62" stroke-width="0.12"/>
-<line class="stem" x1="55.082" y1="26.452" x2="55.082" y2="23.12" stroke-width="0.12"/>
-<line class="barline" x1="57.042" y1="23.62" x2="57.042" y2="27.62" stroke-width="0.16"/>
-<line class="barline" x1="64.598" y1="23.62" x2="64.598" y2="27.62" stroke-width="0.16"/>
-<line class="barline" x1="65.328" y1="23.62" x2="65.328" y2="27.62" stroke-width="0.5"/>
+<line class="stem" x1="33.313" y1="25.952" x2="33.313" y2="22.62" stroke-width="0.12"/>
+<line class="stem" x1="39.495" y1="25.788" x2="39.495" y2="29.12" stroke-width="0.12"/>
+<line class="barline" x1="42.515" y1="23.62" x2="42.515" y2="27.62" stroke-width="0.16"/>
+<line class="stem" x1="49.231" y1="25.788" x2="49.231" y2="29.12" stroke-width="0.12"/>
+<line class="stem" x1="53.966" y1="25.952" x2="53.966" y2="22.62" stroke-width="0.12"/>
+<line class="stem" x1="56.482" y1="26.452" x2="56.482" y2="23.12" stroke-width="0.12"/>
+<line class="barline" x1="58.442" y1="23.62" x2="58.442" y2="27.62" stroke-width="0.16"/>
+<line class="barline" x1="66.698" y1="23.62" x2="66.698" y2="27.62" stroke-width="0.16"/>
+<line class="barline" x1="67.428" y1="23.62" x2="67.428" y2="27.62" stroke-width="0.5"/>
 <polygon class="beam" stroke="none" points="23.295,23.876 26.191,23.615 26.191,24.115 23.295,24.376"/>
 <text class="clef" x="9.171" y="26.62" stroke="none">&#xE050;</text>
 <text class="timeSignature" x="12.755" y="24.62" stroke="none">&#xE084;</text>
@@ -33,19 +33,19 @@
 <text class="notehead" x="25.011" y="27.12" stroke="none">&#xE0A4;</text>
 <text class="accidental" x="23.815" y="27.12" stroke="none">&#xE262;</text>
 <text class="notehead" x="27.133" y="26.62" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="31.493" y="26.12" stroke="none">&#xE0A3;</text>
-<text class="rest" x="35.731" y="25.62" stroke="none">&#xE4E5;</text>
-<text class="notehead" x="38.735" y="25.62" stroke="none">&#xE0A4;</text>
-<text class="accidental" x="37.631" y="25.62" stroke="none">&#xE260;</text>
-<text class="keySignature" x="42.795" y="23.62" stroke="none">&#xE262;</text>
-<text class="timeSignature" x="44.789" y="24.62" stroke="none">&#xE083;</text>
-<text class="timeSignature" x="44.691" y="26.62" stroke="none">&#xE084;</text>
-<text class="notehead" x="47.771" y="25.62" stroke="none">&#xE0A4;</text>
-<text class="dot" x="49.251" y="25.12" stroke="none">&#xE1E7;</text>
-<text class="notehead" x="51.446" y="26.12" stroke="none">&#xE0A4;</text>
-<text class="flag" x="52.506" y="22.58" stroke="none">&#xE240;</text>
-<text class="notehead" x="53.962" y="26.62" stroke="none">&#xE0A4;</text>
-<text class="rest" x="60.256" y="24.62" stroke="none">&#xE4E3;</text>
+<text class="notehead" x="32.193" y="26.12" stroke="none">&#xE0A3;</text>
+<text class="rest" x="36.431" y="25.62" stroke="none">&#xE4E5;</text>
+<text class="notehead" x="39.435" y="25.62" stroke="none">&#xE0A4;</text>
+<text class="accidental" x="38.331" y="25.62" stroke="none">&#xE260;</text>
+<text class="keySignature" x="43.495" y="23.62" stroke="none">&#xE262;</text>
+<text class="timeSignature" x="45.489" y="24.62" stroke="none">&#xE083;</text>
+<text class="timeSignature" x="45.391" y="26.62" stroke="none">&#xE084;</text>
+<text class="notehead" x="49.171" y="25.62" stroke="none">&#xE0A4;</text>
+<text class="dot" x="50.651" y="25.12" stroke="none">&#xE1E7;</text>
+<text class="notehead" x="52.846" y="26.12" stroke="none">&#xE0A4;</text>
+<text class="flag" x="53.906" y="22.58" stroke="none">&#xE240;</text>
+<text class="notehead" x="55.362" y="26.62" stroke="none">&#xE0A4;</text>
+<text class="rest" x="62.006" y="24.62" stroke="none">&#xE4E3;</text>
 <text class="tempo" x="16.235" y="20.7" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Melody</text>
 <text class="t credit" x="111.429" y="14.845" style="font-size:1.8px" text-anchor="end" stroke="none">Music by Ghost in the Groove</text>

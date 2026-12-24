@@ -61,7 +61,6 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("edit.addTrack", "add-track <preset> [at]"),
     byStep("edit.insertMode", "typing <insert|overwrite>"),
     inWindow("menu: Edit > Hear notes while dragging", "settings"),
-    byStep("edit.notesByClick", "pitch <C|D|E|F|G|A|B><octave> [add]"),
     inWindow("edit.secondDigitShort", "settings"),
     inWindow("edit.secondDigitLong", "settings"),
     inWindow("edit.secondDigitUntilKey", "settings"),

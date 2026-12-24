@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The keyboard entry tools, at the left of the tool row: the note value typing
-// uses, the dot, the tuplet, the voice, notes by click, a rest, delete, the
+// uses, the dot, the tuplet, the voice, a rest, delete, the
 // chord symbol, the text, the lyrics and the measure. The note effects have a
 // palette of their own (EffectsPalette).
 import QtQuick
@@ -25,16 +25,11 @@ Rectangle {
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
     required property CaretEditor editor
-    /// Whether a click on a staff of notation puts a note (ADR-0200): the
-    /// window's, lit on its tool.
-    property bool notesByClick: false
     /// In a narrow window, offer all four voices from a single menu.
     property bool compactVoices: false
     /// Whether inactive voices are dimmed on the score and piano roll.
     property bool dimInactiveVoices: true
 
-    /// The notes-by-click tool: on or off.
-    signal notesByClickRequested
     /// Toggle dimming of inactive voices from the voice menu.
     signal dimInactiveVoicesToggled
     /// The measure button: the caret's measure, its signatures and length.
@@ -876,42 +871,6 @@ Rectangle {
                 text: qsTr("Kit")
                 tip: qsTr("Percussion and shortcuts (0)")
                 onClicked: root.document.typeDigit(0)
-            }
-            IconTool {
-                visible: root.compactVoices
-                path: "M5 3 L19 12 L12 13 L9 20 Z"
-                tip: qsTr("Select notes or place the caret")
-                lit: !root.notesByClick
-                Accessible.role: Accessible.RadioButton
-                Accessible.checked: lit
-                onClicked: if (root.notesByClick) root.notesByClickRequested()
-            }
-            IconTool {
-                visible: root.compactVoices
-                path: Icons.notesByClick
-                tip: qsTr("Write a note. Shift+click adds to the chord.")
-                keys: KeyMap.labels["edit.notesByClick"] ?? ""
-                lit: root.notesByClick
-                Accessible.role: Accessible.RadioButton
-                Accessible.checked: lit
-                onClicked: if (!root.notesByClick) root.notesByClickRequested()
-            }
-            SegmentedControl {
-                objectName: "notesByClickTool"
-                visible: !root.compactVoices
-                anchors.verticalCenter: parent.verticalCenter
-                onNight: true
-                height: Theme.toolSmall
-                sidePadding: 7
-                labels: [qsTr("Select"), qsTr("Write")]
-                hints: [qsTr("Select notes or place the caret"),
-                        KeyMap.tip(qsTr("Write a note. Shift+click adds to the chord."),
-                                   KeyMap.labels["edit.notesByClick"] ?? "")]
-                currentIndex: root.notesByClick ? 1 : 0
-                onActivated: index => {
-                    if ((index === 1) !== root.notesByClick)
-                        root.notesByClickRequested();
-                }
             }
             Tool {
                 tip: qsTr("Insert a rest")

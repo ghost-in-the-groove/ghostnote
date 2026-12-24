@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/score_notes.hpp>
 
 #include "score_document.hpp"
 #include "score_gestures.hpp"
 #include "songs_to_edit.hpp"
+#include <QPointF>
 #include <QRectF>
+#include <QStringList>
+#include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+#include <cstddef>
+#include <optional>
 #include <string>
 
 using ghostnote::app::ScoreDocument;
@@ -25,20 +32,21 @@ TEST_CASE("Score gestures select one measure and extend across the original anch
     const auto numbers = gestures.measureNumbers(0);
     REQUIRE(numbers.size() >= 4);
     const auto third = numbers.at(2).toMap();
-    CHECK(third.value(QStringLiteral("measure")).toInt() == 2);
-    // Its number is in a row over the system, clear of what it draws, as wide
-    // as the measure.
-    const QRectF place = third.value(QStringLiteral("area")).toRectF();
-    CHECK(gestures.numberPlace(0, 2) == place);
+    CHECK(third.value(QStringLiteral("number")).toInt() == 3);
+    // Over the barline the measure starts at.
+    CHECK(std::abs(third.value(QStringLiteral("x")).toDouble() - box.left()) < 0.2);
+    CHECK(third.value(QStringLiteral("y")).toDouble() < box.top());
+    // The loop's row goes over them, as wide as the measure.
+    const QRectF place = gestures.loopPlace(0, 2);
     CHECK(place.left() == box.left());
-    CHECK(place.width() > box.width() - 0.5);
+    CHECK(place.width() == box.width());
     CHECK(place.bottom() < gestures.systemInk(0, 2).top());
-    CHECK(place.height() > 1.0);
-    CHECK(gestures.numberAt(0, place.left() + 0.5, place.center().y()) == 2);
-    CHECK(gestures.numberAt(0, place.right() - 0.1, place.center().y()) == 2);
-    CHECK(gestures.numberAt(0, box.x() + 0.5, box.y() - 0.1) == -1);
-    CHECK(gestures.numberPlace(0, -1).isEmpty());
-    CHECK(gestures.numberPlace(0, 999).isEmpty());
+    CHECK(place.bottom() < third.value(QStringLiteral("y")).toDouble() - 1.0);
+    CHECK(gestures.loopPlace(0, -1).isEmpty());
+    CHECK(gestures.loopPlace(0, 999).isEmpty());
+    const QVariantList spans = gestures.loopSpans(0, 0, score.measureCount() - 1);
+    REQUIRE_FALSE(spans.isEmpty());
+    CHECK(spans.front().toRectF().left() == score.measureBox(0, 0).left());
     gestures.selectMeasure(score.measureCount() - 1, false);
     CHECK(score.selectionFirst() == score.measureCount() - 1);
     gestures.selectMeasure(2, false);
@@ -59,12 +67,181 @@ TEST_CASE("Score gestures select one measure and extend across the original anch
     CHECK_FALSE(score.modified());
 }
 
-TEST_CASE("Score gestures: a measure's number keeps off the notes above its staff") {
+namespace {
+
+// A guitar song with four quarter notes in each of its first two measures, on
+// a staff and its tablature.
+struct Quarters : SongToEdit {
+    ghostnote::app::ScoreGestures gestures;
+
+    Quarters() : SongToEdit("new") {
+        score.setView(ScoreDocument::View::Both);
+        for (int measure = 0; measure < 2; ++measure) {
+            for (int beat = 0; beat < 4; ++beat) {
+                score.addRollNoteAt(0, 0, measure, 0, beat, 4, 64 + beat);
+            }
+        }
+        score.clearSelection();
+        REQUIRE(laidOut());
+        gestures.setDocument(&score);
+    }
+    // The middle of a note on the notation or on the tablature.
+    [[nodiscard]] QPointF note(std::size_t measure, std::size_t beat, bool tablature) const {
+        std::optional<QPointF> found;
+        for (const auto& each :
+             ghostnote::notation::scoreNotes(*score.page(0), *score.editedSong())) {
+            // The tablature is the lower of the two.
+            if (each.ref.measure == measure && each.ref.beat == beat &&
+                (!found || (each.centre.y > found->y()) == tablature)) {
+                found = QPointF(each.centre.x, each.centre.y);
+            }
+        }
+        REQUIRE(found);
+        return *found;
+    }
+    // The beats selected, as "measure.beat".
+    [[nodiscard]] QStringList beats() const {
+        QStringList list;
+        for (const auto& ref : score.rollSelection()) {
+            list.append(QString::number(ref.measure) + QLatin1Char('.') +
+                        QString::number(ref.beat));
+        }
+        return list;
+    }
+};
+
+} // namespace
+
+TEST_CASE("Score gestures: a drag inside a staff selects beats as text is") {
+    Quarters song;
+    auto& score = song.score;
+    auto& gestures = song.gestures;
+    const QPointF second = song.note(0, 1, true);
+    const QPointF third = song.note(0, 2, true);
+    REQUIRE(gestures.onStaff(0, second.x(), second.y()));
+    REQUIRE(gestures.onStaff(0, second.x(), song.note(0, 1, false).y()));
+    const QRectF ink = gestures.systemInk(0, 0);
+    CHECK_FALSE(gestures.onStaff(0, second.x(), ink.top() - 4.0));
+    CHECK_FALSE(gestures.onStaff(0, 0.5, second.y()));
+
+    // From before the second to after the third, and back the same.
+    const QPointF from = second - QPointF(1.0, 0.0);
+    const QPointF to = third + QPointF(1.0, 0.0);
+    gestures.selectBeats(0, from, 0, to);
+    CHECK(gestures.hasBeats());
+    CHECK(song.beats() == QStringList{"0.1", "0.2"});
+    CHECK(score.caretMeasure() == 0);
+    CHECK(gestures.covers(0));
+    CHECK_FALSE(gestures.covers(1));
+    const int revision = gestures.beatsRevision();
+    gestures.selectBeats(0, from, 0, to + QPointF(0.1, 0.0));
+    CHECK(gestures.beatsRevision() == revision); // the same ones: nothing to draw again
+    gestures.selectBeats(0, to, 0, from);
+    CHECK(song.beats() == QStringList{"0.1", "0.2"});
+
+    // One wash over the staff and its tablature, ending between the notes.
+    const QVariantList areas = gestures.selectedAreas(0);
+    REQUIRE(areas.size() == 1);
+    const QRectF area = areas.front().toMap().value(QStringLiteral("area")).toRectF();
+    CHECK(areas.front().toMap().value(QStringLiteral("first")).toBool());
+    CHECK(areas.front().toMap().value(QStringLiteral("last")).toBool());
+    CHECK(area.left() > song.note(0, 0, true).x());
+    CHECK(area.left() < second.x());
+    CHECK(area.right() > third.x());
+    CHECK(area.right() < song.note(0, 3, true).x());
+    CHECK(area.top() < song.note(0, 1, false).y());
+    CHECK(area.bottom() > third.y());
+
+    // Over a barline, some of each measure.
+    gestures.selectBeats(0, song.note(0, 3, true) - QPointF(1.0, 0.0), 0,
+                         song.note(1, 0, true) + QPointF(1.0, 0.0));
+    CHECK(song.beats() == QStringList{"0.3", "1.0"});
+    CHECK(gestures.covers(1));
+
+    // Every beat of a measure is the measure.
+    gestures.selectBeats(0, song.note(0, 0, true) - QPointF(1.0, 0.0), 0,
+                         song.note(0, 3, true) + QPointF(1.0, 0.0));
+    CHECK_FALSE(gestures.hasBeats());
+    CHECK(score.selectionFirst() == 0);
+    CHECK(score.selectionLast() == 0);
+    REQUIRE(gestures.selectedAreas(0).size() == 1);
+
+    // Nothing between two beats.
+    gestures.selectBeats(0, second + QPointF(0.2, 0.0), 0, second + QPointF(0.4, 0.0));
+    CHECK_FALSE(gestures.hasBeats());
+    CHECK_FALSE(score.hasSelection());
+    CHECK(gestures.selectedAreas(0).isEmpty());
+}
+
+TEST_CASE("Score gestures: beats selected are let go with their notes") {
+    Quarters song;
+    auto& gestures = song.gestures;
+    const auto select = [&] {
+        gestures.selectBeats(0, song.note(0, 1, true) - QPointF(1.0, 0.0), 0,
+                             song.note(0, 2, true) + QPointF(1.0, 0.0));
+        REQUIRE(gestures.hasBeats());
+    };
+    select();
+    CHECK(gestures.clearBeats());
+    CHECK_FALSE(song.score.hasRollSelection());
+    CHECK_FALSE(gestures.clearBeats());
+    select();
+    song.score.caretToMeasure(1);
+    CHECK_FALSE(gestures.hasBeats());
+    select();
+    song.score.clearSelection();
+    CHECK_FALSE(gestures.hasBeats());
+
+    // The rests of an empty measure are beats too, with no note to select.
+    const QRectF empty = song.score.measureBox(0, 2);
+    const double y = song.note(0, 0, true).y();
+    gestures.selectBeats(0, song.note(1, 3, true) - QPointF(1.0, 0.0), 0,
+                         QPointF(empty.center().x() + 1.0, y));
+    CHECK(gestures.covers(2));
+    CHECK(song.beats() == QStringList{"1.3"});
+}
+
+TEST_CASE("Score gestures: a caret that dims the rest leaves its measure clear") {
+    Quarters song;
+    const auto& gestures = song.gestures;
+    const QRectF second = song.score.measureBox(0, 1);
+    const auto over = [&](const QPointF& at) {
+        int count = 0;
+        for (const QVariant& veil : gestures.veils(0, 1)) {
+            count += veil.toRectF().contains(at) ? 1 : 0;
+        }
+        return count;
+    };
+    CHECK(over(second.center()) == 0);
+    CHECK(over(song.score.measureBox(0, 0).center()) == 1);
+    CHECK(over(song.score.measureBox(0, 2).center()) == 1);
+}
+
+TEST_CASE("Score gestures: a barline is a line on each staff with a grip between them") {
+    Quarters song;
+    const QRectF box = song.score.measureBox(0, 0);
+    const QVariantMap bar = song.gestures.barlineAt(0, 0);
+    CHECK(std::abs(bar.value(QStringLiteral("x")).toDouble() - box.right()) < 0.6);
+    const QVariantList pieces = bar.value(QStringLiteral("pieces")).toList();
+    REQUIRE(pieces.size() == 2);
+    const double grip = bar.value(QStringLiteral("grip")).toDouble();
+    CHECK(grip > pieces.front().toPointF().y());
+    CHECK(grip < pieces.back().toPointF().x());
+    CHECK(song.gestures.barlineAt(0, 999).isEmpty());
+
+    song.score.setView(ScoreDocument::View::Tablature);
+    REQUIRE(song.laidOut());
+    const QVariantMap alone = song.gestures.barlineAt(0, 0);
+    REQUIRE(alone.value(QStringLiteral("pieces")).toList().size() == 1);
+    CHECK(alone.value(QStringLiteral("grip")).toDouble() >
+          alone.value(QStringLiteral("pieces")).toList().front().toPointF().y());
+}
+
+TEST_CASE("Score gestures: the loop's row keeps off the notes above its staff") {
     SongToEdit song("new");
     auto& score = song.score;
     ghostnote::app::ScoreGestures gestures;
     gestures.setDocument(&score);
-    REQUIRE(song.laidOut());
     const double empty = gestures.systemInk(0, 0).top();
     // Fret 22 of the first string, far over the staff.
     score.typeDigit(2);
@@ -72,10 +249,8 @@ TEST_CASE("Score gestures: a measure's number keeps off the notes above its staf
     score.endTyping();
     REQUIRE(song.laidOut());
     const QRectF ink = gestures.systemInk(0, 0);
-    const QRectF place = gestures.numberPlace(0, 0);
     CHECK(ink.top() <= empty);
-    CHECK(place.bottom() < ink.top());
-    CHECK(gestures.numberAt(0, place.center().x(), ink.top() + 0.1) == -1);
+    CHECK(gestures.loopPlace(0, 0).bottom() < ink.top());
 }
 
 TEST_CASE("Barline previews can be cancelled or committed in one step") {

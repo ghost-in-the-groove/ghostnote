@@ -146,6 +146,8 @@ QtObject {
     readonly property string repeatStart: "M5.5 5 V19 M6.6 5 V19 M10.5 5 V19 M16 9.5 h.6 M16 14.5 h.6"
     readonly property string repeatEnd: "M18.5 5 V19 M17.4 5 V19 M13.5 5 V19 M7.4 9.5 h.6 M7.4 14.5 h.6"
     readonly property string doubleBar: "M9.5 5 L9.5 19 M14.5 5 L14.5 19"
+    /// Two heads apart: what it is on goes left and right.
+    readonly property string sideways: "M9 8 L5 12 L9 16 M15 8 L19 12 L15 16"
     readonly property string notesByClick: "M3.5 20.5 L4.5 16 L16 4.5 Q17.5 3 19.5 5 Q21 6.5 19.5 8 L8 19.5 Z M13.5 7 L17 10.5 M13 20 H20"
 
     // Note effects, each drawn as the score draws it.

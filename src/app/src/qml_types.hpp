@@ -13,6 +13,7 @@
 #include <lower_panel.hpp>
 #include <panel_layout.hpp>
 #include <recent_scores.hpp>
+#include <score_marks.hpp>
 #include <song_template_chooser.hpp>
 #include <symbol_preferences.hpp>
 #include <themes.hpp>
@@ -109,6 +110,24 @@ struct ThemeColoursForeign {
 struct PageColoursForeign {
     Q_GADGET
     QML_FOREIGN(PageColours)
+    QML_ANONYMOUS
+};
+
+/// ScoreMarks, as the singleton `ScoreMarks` in Ghostnote.App (ADR-0491), and
+/// MarkLook, the type of what it says of each mark, read in QML by name.
+struct ScoreMarksForeign {
+    Q_GADGET
+    QML_FOREIGN(ScoreMarks)
+    QML_NAMED_ELEMENT(ScoreMarks)
+    QML_SINGLETON
+
+public:
+    static ScoreMarks* create(QQmlEngine*, QJSEngine*) { return new ScoreMarks; }
+};
+
+struct MarkLookForeign {
+    Q_GADGET
+    QML_FOREIGN(MarkLook)
     QML_ANONYMOUS
 };
 

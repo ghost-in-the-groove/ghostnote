@@ -16,6 +16,7 @@ add_library(ghostnote_notation STATIC
   src/layout_issues.cpp
   src/layout_marks.cpp
   src/measure_context.cpp
+  src/measure_numbers.cpp
   src/page_layout.cpp
   src/pdf.cpp
   src/score_style.cpp

@@ -160,6 +160,7 @@ Item {
                 color: Theme.desk
             }
         }
+        HoverHandler { cursorShape: root.horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor }
         TapHandler {
             acceptedButtons: Qt.RightButton
             enabled: root.channel >= 0

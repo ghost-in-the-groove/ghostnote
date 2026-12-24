@@ -75,6 +75,14 @@ struct NotePlace {
                                                    Point point, const core::Caret& current,
                                                    const EngravingFont& font);
 
+/// The place of the note `written` steps from C0 at the beat of `caret`, on the
+/// standard staff `list` shows of its staff: where a caret on notation marks
+/// the note it writes (ADR-0491). Empty when the list shows none, or a
+/// percussion staff.
+[[nodiscard]] std::optional<NotePlace> writtenPlace(const DisplayList& list, const core::Song& song,
+                                                    const core::Caret& caret, int written,
+                                                    const EngravingFont& font);
+
 /// Where a short voice's gap shows (ADR-0021): from the free slot after its
 /// last beat, as caretColumn() places it, to the end of its measure, across
 /// every view of its staff in the system. An editor marks it over the page;

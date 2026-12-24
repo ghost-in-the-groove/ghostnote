@@ -62,6 +62,7 @@ using ghostnote::notation::Role;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
 using ghostnote::notation::TextItem;
+using ghostnote::notation::writtenPlace;
 
 namespace {
 
@@ -457,6 +458,14 @@ TEST_CASE("A click on a standard staff picks the note written there", "[notation
     place = notePlaceAt(both, song, {x, notation.y - 2 * half}, Caret{}, bravura());
     REQUIRE(place.has_value());
     CHECK(place->written == 40);
+
+    // The place of a note by its step is that of a click on it.
+    const auto same = writtenPlace(both, song, place->caret, 40, bravura());
+    REQUIRE(same.has_value());
+    CHECK(same->written == 40);
+    CHECK_THAT(same->head.x, WithinAbs(place->head.x, kEpsilon));
+    CHECK_THAT(same->head.y, WithinAbs(place->head.y, kEpsilon));
+    CHECK_THAT(same->space, WithinAbs(place->space, kEpsilon));
 
     // Nothing on the tablature, nor away from the measures.
     CHECK_FALSE(notePlaceAt(both, song, {x, tablature.y + 1.0}, Caret{}, bravura()).has_value());

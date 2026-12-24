@@ -2,20 +2,20 @@
 <style>@font-face{font-family:"Bravura";src:url("Bravura.otf")}text{font-family:"Bravura";font-size:4px}text.t{font-family:Arial,Helvetica,sans-serif}</style>
 <rect x="0" y="0" width="120" height="169.714" fill="white"/>
 <g fill="black" stroke="black">
-<line class="staffLine" x1="8.571" y1="24.638" x2="39.141" y2="24.638" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="25.638" x2="39.141" y2="25.638" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="26.638" x2="39.141" y2="26.638" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="27.638" x2="39.141" y2="27.638" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="28.638" x2="39.141" y2="28.638" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="24.638" x2="39.841" y2="24.638" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="25.638" x2="39.841" y2="25.638" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="26.638" x2="39.841" y2="26.638" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="27.638" x2="39.841" y2="27.638" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="28.638" x2="39.841" y2="28.638" stroke-width="0.13"/>
 <line class="stem" x1="16.295" y1="26.306" x2="16.295" y2="29.638" stroke-width="0.12"/>
 <line class="stem" x1="19.295" y1="25.806" x2="19.295" y2="29.138" stroke-width="0.12"/>
 <line class="stem" x1="22.295" y1="25.306" x2="22.295" y2="28.638" stroke-width="0.12"/>
 <line class="stem" x1="25.295" y1="24.806" x2="25.295" y2="28.138" stroke-width="0.12"/>
 <line class="barline" x1="28.315" y1="24.638" x2="28.315" y2="28.638" stroke-width="0.16"/>
-<line class="stem" x1="29.655" y1="24.306" x2="29.655" y2="27.638" stroke-width="0.12"/>
-<line class="stem" x1="33.898" y1="24.806" x2="33.898" y2="28.138" stroke-width="0.12"/>
-<line class="barline" x1="38.161" y1="24.638" x2="38.161" y2="28.638" stroke-width="0.16"/>
-<line class="barline" x1="38.891" y1="24.638" x2="38.891" y2="28.638" stroke-width="0.5"/>
+<line class="stem" x1="30.355" y1="24.306" x2="30.355" y2="27.638" stroke-width="0.12"/>
+<line class="stem" x1="34.598" y1="24.806" x2="34.598" y2="28.138" stroke-width="0.12"/>
+<line class="barline" x1="38.861" y1="24.638" x2="38.861" y2="28.638" stroke-width="0.16"/>
+<line class="barline" x1="39.591" y1="24.638" x2="39.591" y2="28.638" stroke-width="0.5"/>
 <text class="clef" x="9.171" y="27.638" stroke="none">&#xE050;</text>
 <text class="timeSignature" x="12.755" y="25.638" stroke="none">&#xE084;</text>
 <text class="timeSignature" x="12.755" y="27.638" stroke="none">&#xE084;</text>
@@ -23,14 +23,14 @@
 <text class="notehead" x="19.235" y="25.638" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="22.235" y="25.138" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="25.235" y="24.638" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="29.595" y="24.138" stroke="none">&#xE0A3;</text>
-<text class="notehead" x="33.838" y="24.638" stroke="none">&#xE0A3;</text>
+<text class="notehead" x="30.295" y="24.138" stroke="none">&#xE0A3;</text>
+<text class="notehead" x="34.538" y="24.638" stroke="none">&#xE0A3;</text>
 <text class="tempo" x="16.235" y="21.276" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Slurs</text>
 <text class="t credit" x="60" y="15.295" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
 <text class="t tempo" x="17.831" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 80</text>
 <text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M16.825,25.338 C18.325,24.381 21.325,23.881 22.825,24.338 C21.325,23.961 18.325,24.461 16.825,25.338Z"/>
-<path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M30.185,23.338 C31.246,22.756 33.367,23.006 34.428,23.838 C33.367,23.086 31.246,22.836 30.185,23.338Z"/>
+<path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M30.885,23.338 C31.946,22.756 34.067,23.006 35.128,23.838 C34.067,23.086 31.946,22.836 30.885,23.338Z"/>
 </g>
 </svg>

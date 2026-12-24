@@ -5650,22 +5650,6 @@
         <source>V%1</source>
         <translation>V%1</translation>
     </message>
-    <message>
-        <source>Write a note. Shift+click adds to the chord.</source>
-        <translation>Escribir una nota. Mayús+clic la añade al acorde.</translation>
-    </message>
-    <message>
-        <source>Select notes or place the caret</source>
-        <translation>Seleccionar notas o colocar el cursor</translation>
-    </message>
-    <message>
-        <source>Write</source>
-        <translation>Escribir</translation>
-    </message>
-    <message>
-        <source>Select</source>
-        <translation>Seleccionar</translation>
-    </message>
 </context>
 <context>
     <name>EqView</name>
@@ -7705,10 +7689,6 @@
         <translation>Desactivado → Activado</translation>
     </message>
     <message>
-        <source>Notes by click</source>
-        <translation>Notas con clic</translation>
-    </message>
-    <message>
         <source>Second digit of a fret</source>
         <translation>Segundo dígito de un traste</translation>
     </message>
@@ -8495,6 +8475,25 @@
     <message>
         <source>Name section…</source>
         <translation>Nombrar sección…</translation>
+    </message>
+</context>
+<context>
+    <name>MarkControl</name>
+    <message>
+        <source>Colour: %1</source>
+        <translation>Color: %1</translation>
+    </message>
+    <message>
+        <source>Another colour…</source>
+        <translation>Otro color…</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>Opacity of %1</source>
+        <translation>Opacidad de %1</translation>
     </message>
 </context>
 <context>
@@ -10463,16 +10462,24 @@
         <translation>Lleva el cursor a ese tiempo y a esa cuerda. Si pulsas un símbolo, lo edita.</translation>
     </message>
     <message>
-        <source>Staff, with “Notes by click”</source>
-        <translation>Pentagrama, con «Notas con clic»</translation>
+        <source>Staff</source>
+        <translation>Pentagrama</translation>
     </message>
     <message>
-        <source>Shift + click</source>
-        <translation>Mayús + clic</translation>
+        <source>Click, and click again</source>
+        <translation>Clic, y otro clic</translation>
     </message>
     <message>
-        <source>Adds the note to the chord of that beat.</source>
-        <translation>Añade la nota al acorde de ese tiempo.</translation>
+        <source>Marks the note there, and then writes it, as Enter or its letter does. A letter with Shift joins the chord.</source>
+        <translation>Marca la nota en ese sitio y luego la escribe, igual que Intro o su letra. Una letra con Mayús se une al acorde.</translation>
+    </message>
+    <message>
+        <source>Drag</source>
+        <translation>Arrastrar</translation>
+    </message>
+    <message>
+        <source>From inside a staff, selects the beats it goes over. From outside, or with Shift, it draws a box round the notes.</source>
+        <translation>Desde dentro de un pentagrama selecciona los tiempos por los que pasas. Desde fuera, o con Mayús, dibuja un cuadro alrededor de las notas.</translation>
     </message>
     <message>
         <source>Right click</source>
@@ -10916,6 +10923,10 @@
     <message>
         <source>%1 (not connected)</source>
         <translation>%1 (sin conectar)</translation>
+    </message>
+    <message>
+        <source>As it came</source>
+        <translation>Como venía</translation>
     </message>
     <message>
         <source>Your own mix</source>
@@ -11394,18 +11405,6 @@
         <translation>La barra superior</translation>
     </message>
     <message>
-        <source>Write on the staff with the mouse, without the keyboard.</source>
-        <translation>Escribe en el pentagrama con el ratón, sin teclado.</translation>
-    </message>
-    <message>
-        <source>A click on the staff writes the note of that height. With Shift it joins the chord.</source>
-        <translation>Un clic en el pentagrama escribe la nota a esa altura. Con Mayús se suma al acorde.</translation>
-    </message>
-    <message>
-        <source>A click only moves the cursor.</source>
-        <translation>Un clic solo mueve el cursor.</translation>
-    </message>
-    <message>
         <source>Hear what you write</source>
         <translation>Oír lo que escribes</translation>
     </message>
@@ -11864,6 +11863,86 @@
     <message>
         <source>The status bar</source>
         <translation>La barra de estado</translation>
+    </message>
+    <message>
+        <source>Marks over the score</source>
+        <translation>Marcas sobre la partitura</translation>
+    </message>
+    <message>
+        <source>Measure and caret</source>
+        <translation>Compás y cursor</translation>
+    </message>
+    <message>
+        <source>How the measure you are in and the place you write in stand out.</source>
+        <translation>Cómo se distinguen el compás en el que estás y el sitio donde escribes.</translation>
+    </message>
+    <message>
+        <source>Soft shading</source>
+        <translation>Sombreado suave</translation>
+    </message>
+    <message>
+        <source>The measure in grey, and the caret over it with a frame on its string.</source>
+        <translation>El compás en gris y, encima, el cursor con un marco en su cuerda.</translation>
+    </message>
+    <message>
+        <source>String filled in</source>
+        <translation>Cuerda rellena</translation>
+    </message>
+    <message>
+        <source>The same, with the caret&apos;s string filled in: it is found at a glance.</source>
+        <translation>Igual, pero con la cuerda del cursor rellena: se encuentra de un vistazo.</translation>
+    </message>
+    <message>
+        <source>The rest dimmed</source>
+        <translation>Lo demás se atenúa</translation>
+    </message>
+    <message>
+        <source>The measure stays as it is and everything else fades.</source>
+        <translation>El compás se queda como está y todo lo demás se apaga.</translation>
+    </message>
+    <message>
+        <source>The measure you are in</source>
+        <translation>Compás en el que estás</translation>
+    </message>
+    <message>
+        <source>A wash over the measure of the caret, or over the one that sounds.</source>
+        <translation>Un sombreado sobre el compás del cursor, o sobre el que suena.</translation>
+    </message>
+    <message>
+        <source>Kept apart for the dark page and the light one: this is for the page you see.</source>
+        <translation>Se guarda aparte para la página oscura y la clara: esto es para la que ves.</translation>
+    </message>
+    <message>
+        <source>Caret</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>The column where you write and the frame on its string.</source>
+        <translation>La columna donde escribes y el marco de su cuerda.</translation>
+    </message>
+    <message>
+        <source>What is selected</source>
+        <translation>Lo seleccionado</translation>
+    </message>
+    <message>
+        <source>The beats, the measures and the notes you select.</source>
+        <translation>Los tiempos, los compases y las notas que seleccionas.</translation>
+    </message>
+    <message>
+        <source>The bar that follows the song and the notes that sound.</source>
+        <translation>La barra que sigue la canción y las notas que suenan.</translation>
+    </message>
+    <message>
+        <source>Colours of the marks</source>
+        <translation>Colores de las marcas</translation>
+    </message>
+    <message>
+        <source>Puts the four marks back in the colours and opacities they came in, on both pages.</source>
+        <translation>Devuelve las cuatro marcas a sus colores y opacidades de fábrica, en las dos páginas.</translation>
+    </message>
+    <message>
+        <source>As they came</source>
+        <translation>Volver a los de fábrica</translation>
     </message>
     <message>
         <source>Aids over the score</source>
@@ -12962,10 +13041,6 @@
         <translation>Disposición de ventana y paneles</translation>
     </message>
     <message>
-        <source>Notes by click</source>
-        <translation>Notas con clic</translation>
-    </message>
-    <message>
         <source>Keyboard shortcuts</source>
         <translation>Atajos de teclado</translation>
     </message>
@@ -13057,12 +13132,20 @@
         <translation>Paneles en su sitio</translation>
     </message>
     <message>
+        <source>The marks are as they came</source>
+        <translation>Las marcas están como venían</translation>
+    </message>
+    <message>
         <source>Details copied</source>
         <translation>Detalles copiados</translation>
     </message>
     <message>
         <source>Colour of the symbol</source>
         <translation>Color del símbolo</translation>
+    </message>
+    <message>
+        <source>Colour of the mark</source>
+        <translation>Color de la marca</translation>
     </message>
     <message>
         <source>Search: metronome, cream paper, latency…</source>
@@ -15453,14 +15536,6 @@
         <translation>Artista</translation>
     </message>
     <message>
-        <source>String %1</source>
-        <translation>Cuerda %1</translation>
-    </message>
-    <message>
-        <source>Voice %1</source>
-        <translation>Voz %1</translation>
-    </message>
-    <message>
         <source>Music by</source>
         <translation>Música de</translation>
     </message>
@@ -15479,10 +15554,6 @@
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Add measure</source>
-        <translation>Añadir compás</translation>
     </message>
     <message>
         <source>Fill %1 in voice %2 with rests</source>
@@ -16252,6 +16323,14 @@
     <message>
         <source>Show the lower panel</source>
         <translation>Mostrar el panel inferior</translation>
+    </message>
+    <message>
+        <source>Staff · %1</source>
+        <translation>Pentagrama · %1</translation>
+    </message>
+    <message>
+        <source>A–G, Enter or a second click writes the note</source>
+        <translation>A–G, Intro u otro clic escribe la nota</translation>
     </message>
     <message>
         <source>Zoom: %1</source>
@@ -21067,10 +21146,6 @@
         <translation>Silencios donde al compás le falta duración</translation>
     </message>
     <message>
-        <source>Notes by click: a click on a staff puts the note there</source>
-        <translation>Notas con clic: un clic en un pentagrama pone allí la nota</translation>
-    </message>
-    <message>
         <source>A longer or a shorter duration</source>
         <translation>Una duración más larga o más corta</translation>
     </message>
@@ -21273,6 +21348,10 @@
     <message>
         <source>Mark loop start (A), mark loop end (B), then clear A–B loop</source>
         <translation>Marcar inicio del bucle (A), marcar fin del bucle (B) y quitar bucle A–B</translation>
+    </message>
+    <message>
+        <source>On the notation, the note the caret marks; with Shift, in the beat&apos;s chord</source>
+        <translation>En el pentagrama, la nota que marca el cursor; con Mayús, en el acorde del tiempo</translation>
     </message>
     <message>
         <source>Song — credits, tempo and length</source>
@@ -26192,6 +26271,65 @@
     <message>
         <source>The song cannot hold more measures.</source>
         <translation>La canción no admite más compases.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ScoreMarks</name>
+    <message>
+        <source>Grey</source>
+        <translation>Gris</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Azul</translation>
+    </message>
+    <message>
+        <source>Violet</source>
+        <translation>Violeta</translation>
+    </message>
+    <message>
+        <source>Teal</source>
+        <translation>Turquesa</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Coral</source>
+        <translation>Coral</translation>
+    </message>
+    <message>
+        <source>the measure you are in</source>
+        <translation>el compás en el que estás</translation>
+    </message>
+    <message>
+        <source>the caret</source>
+        <translation>el cursor</translation>
+    </message>
+    <message>
+        <source>what is selected</source>
+        <translation>lo seleccionado</translation>
+    </message>
+    <message>
+        <source>playback</source>
+        <translation>la reproducción</translation>
+    </message>
+    <message>
+        <source>Hardly shows on this page</source>
+        <translation>Casi no se ve en esta página</translation>
+    </message>
+    <message>
+        <source>Looks like %1</source>
+        <translation>Se confunde con: %1</translation>
+    </message>
+    <message>
+        <source>The theme&apos;s</source>
+        <translation>El del tema</translation>
     </message>
 </context>
 <context>

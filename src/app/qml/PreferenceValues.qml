@@ -74,6 +74,36 @@ QtObject {
         };
     }
 
+    // The colour and strength of a mark over the score, on the kind of page the
+    // window shows (ADR-0491): "coral", "coral@40", or "" as it came.
+    function mark(id: string): var {
+        return {
+            read: () => ScoreMarks.chosen(windowSettings.scoreMarks, id, Theme.pageDark)
+                        ? markText(Theme.marks[id].id, Theme.marks[id]) : "",
+            write: value => windowSettings.scoreMarks = marksWith(id, value, Theme.pageDark),
+            standard: ""
+        };
+    }
+    /// The colour `id` with the strength the reader gave `look`, if any.
+    function markText(id: string, look: var): string {
+        return look.ownStrength ? id + "@" + look.strength : id === look.first ? "" : id;
+    }
+    /// Every mark's choice, with `value` for one of them.
+    function marksWith(id: string, value: string, dark: bool): string {
+        const [colour, strength] = value.split("@");
+        let all = ScoreMarks.without(windowSettings.scoreMarks, id, dark);
+        if (colour)
+            all = ScoreMarks.withColour(all, id, dark, colour);
+        return strength ? ScoreMarks.withStrength(all, id, dark, Number(strength)) : all;
+    }
+    function setMarkStrength(id: string, strength: int) {
+        windowSettings.scoreMarks = ScoreMarks.withStrength(windowSettings.scoreMarks, id, Theme.pageDark, strength);
+    }
+    /// Whether the option does anything with the others as they are.
+    function applies(prefId: string): bool {
+        return prefId !== "markMeasure" || windowSettings.caretLook !== "dim";
+    }
+
     function song(source: var): var {
         source.why = () => hasSong ? "" : needsSong;
         return source;
@@ -127,24 +157,17 @@ QtObject {
             write: value => Theme.compactSettings = value,
             standard: false
         },
+        "caretLook": own("caretLook"),
+        "markMeasure": mark("measure"),
+        "markCaret": mark("caret"),
+        "markSelection": mark("selection"),
+        "markPlayback": mark("playback"),
         "secondDigit": own("secondDigit"),
         "insertMode": song({
             read: () => document?.insertMode ?? false,
             write: value => document.insertMode = value,
             standard: false
         }),
-        "notesByClick": {
-            read: () => view?.notesByClick ?? false,
-            write: value => {
-                const item = commandItem("edit.notesByClick");
-                if (item)
-                    item.triggered();
-                else
-                    view.notesByClick = value;
-            },
-            standard: false,
-            why: () => view ? "" : needsSong
-        },
         "hearOnEntry": own("hearOnEntry"),
         "extendOnWriteAdvance": own("extendOnWriteAdvance"),
         "fillOnWriteAdvance": own("fillOnWriteAdvance"),
@@ -469,6 +492,12 @@ QtObject {
             return value ? PreferencesCatalog.onName : PreferencesCatalog.offName;
         if (entry.unit)
             return value + entry.unit;
+        if (entry.kind === "mark") {
+            const [id, strength] = value.split("@");
+            const name = id.length === 0 ? qsTr("As it came")
+                : ScoreMarks.swatches(Theme.pageDark, Themes.page).find(tone => tone.id === id)?.name ?? id;
+            return strength ? name + " · " + strength + " %" : name;
+        }
         return choice(entry, value)?.name
                ?? (entry.prefId === "symbols" ? qsTr("Your own mix")
                    : entry.prefId === "scoreView" && document?.mixedViews ? qsTr("Each track its own")
@@ -490,6 +519,11 @@ QtObject {
         if (blocked.length > 0)
             return blocked;
         switch (prefId) {
+        case "markMeasure":
+        case "markCaret":
+        case "markSelection":
+        case "markPlayback":
+            return Theme.marks[PreferencesCatalog.entryById(prefId).mark].warning;
         case "outputDevice":
             return deviceMissing ? qsTr("“%1” is not connected: choose another output or plug it in again.").arg(playback.outputDeviceName)
                                  : playback.errorMessage;
@@ -583,6 +617,8 @@ QtObject {
             return commandItem("sound.pedal") !== null;
         case "playbackLoop":
             return hasSong;
+        case "marksReset":
+            return windowSettings.scoreMarks.length > 0;
         case "crashRecovery":
             return (documentSet?.recoveryFolder ?? "").length > 0;
         case "buildUpdates":

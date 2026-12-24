@@ -117,6 +117,7 @@ Rectangle {
         onClosed: content.clear()
         contentItem: ScrollView {
             clip: true
+            ScrollBar.vertical: Scroll {}
             TextArea {
                 id: content
                 textFormat: TextEdit.PlainText
@@ -328,6 +329,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(Theme.scaled(comparison.visible ? 64 : 120), askText.implicitHeight)
                 clip: true
+                ScrollBar.vertical: Scroll {}
                 TextArea {
                     id: askText
                     text: pane.shown.ask
@@ -459,6 +461,7 @@ Rectangle {
                 ScrollView {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(Theme.scaled(120), Math.max(Theme.scaled(42), input.implicitHeight))
+                    ScrollBar.vertical: Scroll {}
                     Basic.TextArea {
                         id: input
                         objectName: "chatInput"

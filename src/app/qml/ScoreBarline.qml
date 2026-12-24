@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Ghostnote.App
 
 MouseArea {
@@ -19,6 +20,11 @@ MouseArea {
     property real initialWidth
     property int direction: 0
     property int amount: 100
+    /// How it is drawn (ScoreGestures::barlineAt()), and where it stood when
+    /// the drag began.
+    readonly property var drawn: measure >= 0 && box.width > 0 ? gestures.barlineAt(pageIndex, measure) : ({})
+    property real startX: 0
+    property real startY: 0
     /// The press went far enough to be a drag, one that Escape may have ended.
     property bool moving: false
     readonly property bool dragging: view.activeDrag === bar
@@ -30,7 +36,7 @@ MouseArea {
         const at = gestures.measureUnder(pageIndex, px - 0.5 * width / unitSize, py);
         const area = view.document.measureBox(pageIndex, at);
         if (at < 0 || !area.width || Math.abs(px - area.x - area.width) * unitSize > width / 2
-                || py < area.y || py > area.y + area.height) {
+                || py < area.y || py > Math.max(area.y + area.height, (gestures.barlineAt(pageIndex, at).grip ?? 0) + 0.8)) {
             measure = -1;
             return;
         }
@@ -77,10 +83,11 @@ MouseArea {
         }
     }
     Keys.onEscapePressed: view.forceActiveFocus()
-    x: (box.x + box.width) * unitSize - width / 2
+    x: (drawn.x ?? box.x + box.width) * unitSize - width / 2
     y: box.y * unitSize
     width: Math.max(8, Math.min(14, unitSize))
-    height: box.height * unitSize
+    // As far as the grip under a single staff.
+    height: Math.max(box.height, (drawn.grip ?? 0) + 0.8 - box.y) * unitSize
     z: 5
     cursorShape: Qt.SizeHorCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -110,6 +117,8 @@ MouseArea {
             view.beginDrag(bar);
             initialSpacing = view.document.spacingAt(measure);
             initialWidth = box.width;
+            startX = drawn.x ?? box.x + box.width;
+            startY = box.y;
         }
         if (!dragging)
             return;
@@ -145,11 +154,85 @@ MouseArea {
         }
     }
 
+    // The barline itself lights up, with a grip in the gap between the staves:
+    // what one drags is what is lit (ADR-0491).
+    Repeater {
+        model: bar.drawn.pieces ?? []
+
+        Rectangle {
+            required property point modelData
+
+            objectName: "barlineLit"
+            x: (bar.width - width) / 2
+            y: (modelData.x - 0.05 - bar.box.y) * bar.unitSize
+            width: Math.max(2, 0.28 * bar.unitSize)
+            height: (modelData.y - modelData.x + 0.1) * bar.unitSize
+            color: Theme.pageAccentInk
+        }
+    }
     Rectangle {
-        anchors.centerIn: parent
-        width: 3
-        height: parent.height
+        id: grip
+
+        objectName: "barlineGrip"
+        visible: bar.drawn.grip !== undefined
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: ((bar.drawn.grip ?? 0) - bar.box.y) * bar.unitSize - height / 2
+        width: Math.max(14, 2.3 * bar.unitSize)
+        height: width * 1.5 / 2.3
+        radius: height / 2
         color: Theme.pageAccent
+
+        Icon {
+            anchors.centerIn: parent
+            width: grip.width * 0.86
+            height: width
+            path: Icons.sideways
+            color: Theme.pageAccentText
+            lineWidth: 2.2
+        }
+    }
+    // Where it was, while it is dragged away from there.
+    Shape {
+        id: was
+
+        readonly property real tall: (bar.box.height + 1.8) * bar.unitSize
+
+        objectName: "barlineWas"
+        // In the line it was in, which may move a hair with its ink.
+        visible: bar.dragging && !bar.direction && Math.abs(bar.box.y - bar.startY) < 1
+        x: bar.startX * bar.unitSize - bar.x
+        y: -0.9 * bar.unitSize
+
+        ShapePath {
+            strokeColor: Qt.alpha(Theme.pageInk, 0.45)
+            strokeWidth: Math.max(1, 0.12 * bar.unitSize)
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [4, 3]
+            fillColor: "transparent"
+            PathLine {
+                x: 0
+                y: was.tall
+            }
+        }
+    }
+    Rectangle {
+        objectName: "barlineAmount"
+        visible: bar.dragging && !bar.direction
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: -2.4 * bar.unitSize - height / 2
+        width: amountText.implicitWidth + 12
+        height: amountText.implicitHeight + 6
+        radius: Theme.radiusSmall
+        color: Theme.pageAccent
+
+        Text {
+            id: amountText
+
+            anchors.centerIn: parent
+            text: bar.amount + " %"
+            color: Theme.pageAccentText
+            font.pixelSize: Math.max(Theme.fontCaption, 1.35 * bar.unitSize)
+        }
     }
     // Mark the music that would cross the system boundary before release.
     Rectangle {
@@ -170,9 +253,9 @@ MouseArea {
             font.pixelSize: 24
         }
     }
-    ToolTip.visible: dragging
+    ToolTip.visible: dragging && direction !== 0
     ToolTip.text: direction > 0 ? qsTr("Start the next system here")
-                  : direction < 0 ? qsTr("Keep together if space allows") : amount + "%"
+                                : qsTr("Keep together if space allows")
 
     Loader {
         id: options

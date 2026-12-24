@@ -383,6 +383,26 @@ std::optional<Picked> pick(const DisplayList& list, const core::Song& song, Poin
     return Picked{.caret = core::clampCaret(song, caret), .staff = staff};
 }
 
+// The note `written` steps from C0 on a standard staff, at the caret's beat.
+NotePlace placeOf(const DisplayList& list, const core::Song& song, const core::Caret& caret,
+                  const StaffBox& staff, int written, const EngravingFont& font) {
+    const double half = lineSpace(staff) / 2;
+    const auto& part = song.track(caret.track).staff(caret.staff);
+    const core::Voice& voice = part.measure(caret.measure).voices[caret.voice];
+    const core::Fraction length = song.measureHeader(caret.measure).timeSignature.measureLength();
+    const int step = detail::topLineIndex(part.clefAt(caret.measure)) - written;
+    return NotePlace{
+        .caret = caret,
+        .written = written,
+        .head = {centreX(list, *measureBox(list, caret.measure), slotOf(voice, caret.beat), length,
+                         font),
+                 staff.y + step * half},
+        .top = staff.y,
+        .bottom = staff.y + staff.height,
+        .space = 2 * half,
+    };
+}
+
 } // namespace
 
 std::optional<core::Caret> caretAt(const DisplayList& list, const core::Song& song, Point point,
@@ -401,24 +421,29 @@ std::optional<NotePlace> notePlaceAt(const DisplayList& list, const core::Song& 
         drumStaff(song, picked->caret.track, picked->caret.staff)) {
         return std::nullopt;
     }
-    const core::Caret& caret = picked->caret;
     const StaffBox& staff = *picked->staff;
-    const double half = lineSpace(staff) / 2;
-    const auto step = static_cast<int>(std::lround((point.y - staff.y) / half));
+    const auto step = static_cast<int>(std::lround((point.y - staff.y) / (lineSpace(staff) / 2)));
+    const core::Caret& caret = picked->caret;
     const core::Clef clef = song.track(caret.track).staff(caret.staff).clefAt(caret.measure);
+    return placeOf(list, song, caret, staff, detail::topLineIndex(clef) - step, font);
+}
+
+std::optional<NotePlace> writtenPlace(const DisplayList& list, const core::Song& song,
+                                      const core::Caret& caret, int written,
+                                      const EngravingFont& font) {
     const MeasureBox* box = measureBox(list, caret.measure);
-    const core::Voice& voice =
-        song.track(caret.track).staff(caret.staff).measure(caret.measure).voices[caret.voice];
-    const core::Fraction length = song.measureHeader(caret.measure).timeSignature.measureLength();
-    return NotePlace{
-        .caret = caret,
-        .written = detail::topLineIndex(clef) - step,
-        .head = {centreX(list, *box, slotOf(voice, caret.beat), length, font),
-                 staff.y + step * half},
-        .top = staff.y,
-        .bottom = staff.y + staff.height,
-        .space = 2 * half,
-    };
+    if (box == nullptr || !exists(song, caret.track, caret.staff, caret.measure, caret.voice) ||
+        drumStaff(song, caret.track, caret.staff)) {
+        return std::nullopt;
+    }
+    const auto staff = std::ranges::find_if(list.staves, [&](const StaffBox& each) {
+        return each.view == StaffView::Standard && each.track == caret.track &&
+               each.staff == caret.staff && inSystem(each, *box);
+    });
+    if (staff == list.staves.end()) {
+        return std::nullopt;
+    }
+    return placeOf(list, song, caret, *staff, written, font);
 }
 
 } // namespace ghostnote::notation

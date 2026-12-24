@@ -1,6 +1,6 @@
 # 0476. The symbols of a score: once per view, drawn and coloured as chosen
 
-- Status: Accepted
+- Status: Accepted; the row of measure numbers superseded by 0491
 - Date: 2026-12-22
 
 ## Context

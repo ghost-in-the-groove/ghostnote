@@ -3,6 +3,10 @@
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/notation/display_list.hpp>
 
+#include <cstddef>
+#include <optional>
+#include <vector>
+
 namespace ghostnote::notation {
 struct ScoreNote {
     core::RollNoteRef ref;
@@ -20,6 +24,11 @@ struct ScoreNote {
 /// Those of measure `measure` alone; none when the page does not show it.
 [[nodiscard]] std::vector<ScoreNote> scoreNotes(const DisplayList& page, const core::Song& song,
                                                 std::size_t measure);
+
+/// The step of the staff `note` is written on, from C0 (C4 is 28), as
+/// NotePlace::written counts them; none on a percussion staff or for a note the
+/// song does not have.
+[[nodiscard]] std::optional<int> writtenStep(const core::Song& song, const core::RollNoteRef& note);
 
 /// Whether `note` sounds `offset` whole notes into its measure: from its beat
 /// until the beat ends. A note tied to it lights in its own beat.

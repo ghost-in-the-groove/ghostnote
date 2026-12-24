@@ -45,7 +45,6 @@ Loader {
             rowDensity: rowDensity,
             secondDigit: secondDigit,
             insertMode: insertMode,
-            notesByClick: notesByClick,
             hearOnEntry: hearOnEntry,
             extendOnWriteAdvance: extendSong,
             fillOnWriteAdvance: gaps,
@@ -60,6 +59,12 @@ Loader {
             horizontalReading: pages,
             scoreView: scoreView,
             dimInactiveVoices: voices,
+            caretLook: marks,
+            markMeasure: marks,
+            markCaret: marks,
+            markSelection: marks,
+            markPlayback: marks,
+            marksReset: marks,
             zoomFit: zoom,
             scoreZoom: zoom,
             noteTechniques: techniques,
@@ -675,7 +680,7 @@ Loader {
                             model: [Icons.open, Icons.save, Icons.undo]
                             Icon {
                                 required property string modelData
-                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenter: parent?.verticalCenter
                                 width: 1.35 * bar.em
                                 height: width
                                 path: modelData
@@ -922,105 +927,6 @@ Loader {
         }
     }
     Component {
-        id: notesByClick
-
-        Rectangle {
-            id: staff
-
-            readonly property real space: width / 30
-
-            width: root.width
-            implicitHeight: 13 * space
-            radius: 4
-            color: root.look.page.paper
-
-            component Glyph: MusicSymbol {
-                size: 4 * staff.space
-                color: root.look.page.ink
-            }
-
-            Item {
-                x: staff.space
-                y: 5 * staff.space
-                width: 28 * staff.space
-
-                Repeater {
-                    model: 5
-                    Rectangle {
-                        required property int index
-                        y: index * staff.space
-                        width: parent.width
-                        height: 1
-                        color: root.look.page.staff
-                    }
-                }
-                Glyph {
-                    symbol: "\ue050"
-                    x: 0.8 * staff.space
-                    y: 2 * staff.space - height / 2
-                }
-                // Without it a click only takes the caret there.
-                Rectangle {
-                    visible: !root.value
-                    x: 18.4 * staff.space
-                    y: -staff.space
-                    width: 2.4 * staff.space
-                    height: 6 * staff.space
-                    radius: 0.4 * staff.space
-                    color: Qt.alpha(root.look.page.accent, 0.17)
-                    border.color: root.look.page.accent
-                }
-                Repeater {
-                    model: [[8, 2.5, false], [18.4, 1.5, true]]
-                    Item {
-                        id: written
-
-                        required property var modelData
-
-                        x: modelData[0] * staff.space
-                        y: modelData[1] * staff.space
-                        visible: !modelData[2] || root.value === true
-                        Glyph {
-                            id: noteHead
-                            symbol: "\ue0a4"
-                            y: -height / 2
-                            color: written.modelData[2] ? root.look.page.accentInk : root.look.page.ink
-                        }
-                        Rectangle {
-                            x: noteHead.width - width
-                            y: -3.5 * staff.space
-                            width: Math.max(1, 0.12 * staff.space)
-                            height: 3.4 * staff.space
-                            color: noteHead.color
-                        }
-                        SequentialAnimation on opacity {
-                            running: root.moving && written.modelData[2]
-                            loops: Animation.Infinite
-                            PropertyAction { value: 0 }
-                            PauseAnimation { duration: 800 }
-                            NumberAnimation { to: 1; duration: 180 }
-                            PauseAnimation { duration: 1600 }
-                        }
-                    }
-                }
-                Icon {
-                    x: 19 * staff.space
-                    y: 1.6 * staff.space
-                    width: 4 * staff.space
-                    height: width
-                    path: "M4 2L4 18L8.2 14.6L11 20.6L13.8 19.4L11 13.4L16.4 13Z"
-                    filled: true
-                    color: root.look.page.ink
-                }
-            }
-            Rectangle {
-                anchors.fill: parent
-                radius: 4
-                color: root.look.veil
-            }
-        }
-    }
-    Component {
         id: hearOnEntry
 
         Row {
@@ -1034,7 +940,7 @@ Loader {
             }
             PreviewTab {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - pressed.width - sounding.width - 2 * parent.spacing
+                width: parent.width - pressed.width - struck.width - 2 * parent.spacing
                 look: root.look
                 length: 18
                 ended: false
@@ -1042,7 +948,7 @@ Loader {
                 caret: [12, 3]
             }
             Row {
-                id: sounding
+                id: struck
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: 5 * root.em
@@ -1193,7 +1099,7 @@ Loader {
 
         Card {
             Repeater {
-                model: ["sound.metronome", "sound.loop", "edit.notesByClick", "view.tuner", "help.findCommand"]
+                model: ["sound.metronome", "sound.loop", "edit.insertMode", "view.tuner", "help.findCommand"]
                 Rectangle {
                     id: listed
 
@@ -1236,7 +1142,8 @@ Loader {
     /// the left or the right button, the wheel, or the left one as it moves.
     readonly property var mouseGestures: [
         [qsTr("Score"), qsTr("Click"), qsTr("Takes the cursor to that beat and that string. On a symbol, it edits it."), "left"],
-        [qsTr("Staff, with “Notes by click”"), qsTr("Shift + click"), qsTr("Adds the note to the chord of that beat."), "left"],
+        [qsTr("Staff"), qsTr("Click, and click again"), qsTr("Marks the note there, and then writes it, as Enter or its letter does. A letter with Shift joins the chord."), "left"],
+        [qsTr("Score"), qsTr("Drag"), qsTr("From inside a staff, selects the beats it goes over. From outside, or with Shift, it draws a box round the notes."), "drag"],
         [qsTr("Score"), qsTr("Right click"), qsTr("Selects the beat and opens the menu of the measure."), "right"],
         [qsTr("Score"), qsTr("Ctrl + wheel"), qsTr("Brings it nearer or takes it further. The wheel alone moves the pages."), "wheel"],
         [qsTr("Score, with “Layout adjustments”"), qsTr("Drag a handle"), qsTr("Moves the barline or the gap. With a double click you type the exact value."), "drag"],
@@ -1357,6 +1264,25 @@ Loader {
             look: root.look
             score.sample: "style"
             score.view: root.value || "both"
+        }
+    }
+    Component {
+        id: marks
+
+        PreviewTab {
+            readonly property string mark: root.entry?.mark ?? ""
+
+            look: root.look
+            length: 30
+            bars: [15]
+            notes: [[3.5, 3, "5"], [7.5, 2, "3"], [11.5, 3, "7"], [18.5, 4, "7"], [22.5, 3, "5"], [26.5, 2, "8"]]
+            caret: [7.5, 2]
+            measure: [0, 15]
+            marked: root.prefId === "caretLook" ? null : [16.5, 24.5]
+            sounding: root.prefId === "caretLook" ? -1 : 2
+            chosen: mark.length > 0 && root.value !== undefined
+                    ? root.values.marksWith(mark, root.value, look.look.pageDark)
+                    : root.values.windowSettings.scoreMarks
         }
     }
     Component {
@@ -1889,7 +1815,7 @@ Loader {
                 spacing: 0.4 * root.em
                 Words {
                     id: hertz
-                    text: root.value
+                    text: root.value ?? ""
                     font: Theme.figures(2.4 * root.em)
                 }
                 Words {

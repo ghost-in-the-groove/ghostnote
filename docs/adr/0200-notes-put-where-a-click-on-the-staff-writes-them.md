@@ -1,6 +1,6 @@
 # 0200. Notes put where a click on the staff writes them
 
-- Status: Accepted
+- Status: Accepted; the mode and the note under the pointer superseded by 0491
 - Date: 2026-11-29
 
 ## Context

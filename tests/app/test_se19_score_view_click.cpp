@@ -6,7 +6,6 @@
 
 #include "caret_editor.hpp"
 #include "score_document.hpp"
-#include "score_gestures.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -195,7 +194,6 @@ struct ScoreViewFixture {
                     anchors.fill: parent
                     document: host.document
                     editor: host.editor
-                    onLeaveWrite: notesByClick = false
                 }
             }
         )",
@@ -626,22 +624,39 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseButtonPress, p, Qt::LeftButton, keys);
         send(QEvent::MouseButtonRelease, p, Qt::NoButton, keys);
     };
-    SECTION("Drag the printed numbers back across a system") {
-        const auto number = [&](int index) {
-            ghostnote::app::ScoreGestures gestures;
-            gestures.setDocument(&doc);
-            const auto place = gestures.numberPlace(0, index);
-            REQUIRE(place.isValid());
-            return paper->mapToScene(place.center() * scale);
+    SECTION("Drag back over whole measures inside a staff") {
+        const QRectF first = doc.measureBox(0, 0);
+        const QRectF last = doc.measureBox(0, 2);
+        const auto on = [&](double x) {
+            return paper->mapToScene(QPointF(x, first.bottom() - 2.0) * scale);
         };
-        const auto a = number(2);
-        const auto b = number(0);
+        const auto a = on(last.right() - 0.5);
+        const auto b = on(first.left() + 0.5);
+        send(QEvent::MouseMove, a, Qt::NoButton);
         send(QEvent::MouseButtonPress, a, Qt::LeftButton);
+        send(QEvent::MouseMove, (a + b) / 2, Qt::LeftButton);
         send(QEvent::MouseMove, b, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, b, Qt::NoButton);
         REQUIRE(doc.hasSelection());
         CHECK(doc.selectionFirst() == 0);
         CHECK(doc.selectionLast() == 2);
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+    }
+    SECTION("Escape lets go of a selection under way") {
+        const QRectF first = doc.measureBox(0, 0);
+        const auto a = paper->mapToScene(QPointF(first.left() + 0.5, first.bottom() - 2.0) * scale);
+        const auto b = location(1, false);
+        send(QEvent::MouseMove, a, Qt::NoButton);
+        send(QEvent::MouseButtonPress, a, Qt::LeftButton);
+        send(QEvent::MouseMove, b, Qt::LeftButton);
+        REQUIRE(fx.scoreView->property("activeDrag").value<QQuickItem*>() != nullptr);
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QCoreApplication::sendEvent(&fx.window, &key);
+        CHECK_FALSE(doc.hasSelection());
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+        send(QEvent::MouseMove, b + QPointF(5, 0), Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, b, Qt::NoButton);
+        CHECK_FALSE(doc.hasSelection());
     }
     SECTION("Double click and reverse range") {
         tap(1, Qt::NoModifier);
@@ -649,7 +664,7 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         REQUIRE(doc.hasSelection());
         CHECK(doc.selectionFirst() == 1);
         CHECK(doc.selectionLast() == 1);
-        tap(0, Qt::ControlModifier);
+        tap(0, Qt::ShiftModifier);
         CHECK(doc.selectionFirst() == 0);
         CHECK(doc.selectionLast() == 1);
         tap(2, Qt::ShiftModifier);
@@ -671,18 +686,45 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
     CHECK(fx.warnings.isEmpty());
 }
 
-TEST_CASE("app.score writing exits with Escape without losing a selection or insert mode") {
+TEST_CASE("app.score a second click on the notation writes, and Escape goes back") {
     ScoreViewFixture fx;
-    fx.document.extendSelection(2);
+    auto& doc = fx.document;
     fx.document.setInsertMode(true);
-    REQUIRE_FALSE(fx.scoreView->property("notesByClick").toBool());
-    REQUIRE(fx.scoreView->setProperty("notesByClick", true));
+    auto* paper = symbolHighlight(fx.scoreView, 0)->parentItem();
+    const double scale =
+        fx.scoreView->property("unit").toDouble() * fx.scoreView->property("shownZoom").toDouble();
+    const auto page = doc.page(0);
+    REQUIRE(page);
+    const auto staff = std::ranges::find(page->staves, ghostnote::notation::StaffView::Standard,
+                                         &ghostnote::notation::StaffBox::view);
+    REQUIRE(staff != page->staves.end());
+    const QPointF at = paper->mapToScene(
+        QPointF(doc.measureBox(0, 0).center().x(), staff->y + staff->height / 2) * scale);
+    const auto click = [&] {
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent mouse(type, at, at, fx.window.mapToGlobal(at), Qt::LeftButton,
+                              type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(&fx.window, &mouse);
+            QCoreApplication::processEvents();
+        }
+    };
+    const auto revision = doc.editRevision();
+    click();
+    CHECK(fx.scoreView->property("staffNote").toString() == QStringLiteral("B4"));
+    CHECK(doc.editRevision() == revision);
+    click();
+    CHECK(doc.editRevision() != revision);
+    CHECK(fx.editor.pitchesAtCaret().size() == 1);
+    REQUIRE(settle([&] { return !doc.busy(); }));
+
     fx.scoreView->forceActiveFocus();
     QKeyEvent key(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
     QCoreApplication::sendEvent(&fx.window, &key);
-    CHECK_FALSE(fx.scoreView->property("notesByClick").toBool());
-    CHECK(fx.document.hasSelection());
-    CHECK(fx.document.insertMode());
+    CHECK(fx.scoreView->property("staffNote").toString().isEmpty());
+    CHECK(doc.insertMode());
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
+    CHECK(fx.warnings.isEmpty());
 }
 
 TEST_CASE("app.score zoom keeps the same paper coordinate under the pointer") {

@@ -9,9 +9,10 @@ Item {
     id: root
 
     required property SymbolPanel panel
+    /// The panel's `rows` for the player it is for.
+    required property var rows
     property bool narrow: false
 
-    readonly property var rows: panel.rows
     /// The longest row, the bends with the whammy bar, has twelve signs.
     readonly property real cell: Math.max(24, Math.min(38, (width - 26) / 12)) * Theme.scaled(100) / 100
     readonly property int headings: rows.filter(row => row.opens).length
@@ -41,7 +42,7 @@ Item {
                                                                                  : symbol.form === form))
         readonly property bool refused: kind === "semitone"
                                         ? !(step > 0 ? root.panel.canRaise : root.panel.canLower)
-                                        : kind === "form" && !active && root.panel.revision >= 0
+                                        : kind === "form" && !active && root.visible && root.panel.revision >= 0
                                           && root.panel.refusal(symbol.id, form).length > 0
         readonly property string says: kind === "semitone"
                                        ? (step > 0 ? qsTranslate("EffectsPalette", "Up a semitone")

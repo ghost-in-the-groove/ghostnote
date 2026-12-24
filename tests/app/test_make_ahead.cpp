@@ -8,6 +8,7 @@
 #include "panel_layout.hpp"
 #include "score_document.hpp"
 #include "still_watch.hpp"
+#include "symbol_panel.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -44,6 +45,7 @@ using ghostnote::app::DocumentSet;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::StillWatch;
+using ghostnote::app::SymbolPanel;
 using ghostnote::app::WindowState;
 
 template <typename Done>
@@ -535,9 +537,12 @@ TEST_CASE("Symbols panel: another instrument, or hiding it, makes no symbol agai
     ScoreDocument* score = app.documents->current();
     score->addTrack(QStringLiteral("electric-bass"));
     score->showAllTracks();
-    REQUIRE(settle([&] { return app.laidOut(); }));
+    REQUIRE(settle([&] { return app.laidOut() && app.heldBy("symbolsLoader") != nullptr; }));
+    auto* symbols = app.named("effectsPanel")->findChild<SymbolPanel*>();
+    REQUIRE(symbols != nullptr);
     const auto shown = [&] {
-        std::vector<QQuickItem*> cards = itemsIn(app, "symbolsLoader", "symbol-");
+        const bool all = symbols->view() == QLatin1String("all");
+        auto cards = itemsIn(app, "symbolsLoader", all ? "all-" : "symbol-");
         std::erase_if(cards, [](const QQuickItem* card) { return !card->isVisible(); });
         return cards;
     };
@@ -552,21 +557,51 @@ TEST_CASE("Symbols panel: another instrument, or hiding it, makes no symbol agai
         }));
         return cards;
     };
-    const auto guitar = of(0);
-    const auto bass = of(1);
-    CHECK(guitar != bass);
-    CHECK(of(0) == guitar);
-    CHECK(of(1) == bass);
-
-    // The sign that stands for a symbol with no sample is not made for all of
-    // them as they hide.
-    const auto items = [&] {
-        return itemsIn(app, "symbolsLoader", "").size();
+    // Those under them may be made meanwhile.
+    const auto kept = [](const std::vector<QQuickItem*>& first,
+                         const std::vector<QQuickItem*>& now) {
+        return std::ranges::all_of(
+            first, [&now](QQuickItem* card) { return std::ranges::find(now, card) != now.end(); });
     };
-    const std::size_t before = items();
+    for (const char* view : {"all", "list", "cards"}) {
+        CAPTURE(view);
+        symbols->setView(QString::fromLatin1(view));
+        const auto guitar = of(0);
+        const auto bass = of(1);
+        CHECK(guitar != bass);
+        CHECK(kept(guitar, of(0)));
+        CHECK(kept(bass, of(1)));
+    }
+
+    // The page out of sight keeps its cards as the view changes, and the forms
+    // of a symbol do not stay open for the other instrument.
+    QObject* body = app.heldBy("symbolsLoader");
+    std::vector<QPointer<QQuickItem>> out;
+    for (QQuickItem* card : of(0)) {
+        out.emplace_back(card);
+    }
+    body->setProperty("unfolded", QStringLiteral("bend"));
+    of(1);
+    CHECK(body->property("unfolded").toString().isEmpty());
+    symbols->setView(QStringLiteral("list"));
+    of(1);
+    CHECK(std::ranges::none_of(out, [](const auto& card) { return card.isNull(); }));
+
+    // The sign that stands for a symbol with no sample is not made for every
+    // card as they hide.
+    symbols->setView(QStringLiteral("cards"));
+    const std::vector<QQuickItem*> cards = of(1);
+    const auto parts = [&cards] {
+        std::vector<QQuickItem*> found;
+        for (const QQuickItem* card : cards) {
+            collect(card, QString(), found);
+        }
+        return found.size();
+    };
+    const std::size_t before = parts();
     app.panels->hide(QStringLiteral("note-effects"));
-    CHECK(shown().empty());
-    CHECK(items() == before);
+    CHECK(settle([&] { return shown().empty(); }));
+    CHECK(parts() == before);
 }
 
 TEST_CASE("Side panels: one is not laid out for the width of another", "[app][make-ahead]") {

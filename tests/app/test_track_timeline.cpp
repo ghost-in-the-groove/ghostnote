@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlError>
@@ -18,6 +19,7 @@
 #include <QQuickWindow>
 #include <QRectF>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -399,6 +401,73 @@ TEST_CASE("Tracks pane: shown, it makes its rows a few in each frame, down to th
     CHECK(whole());
     CHECK(rows() > 15);
     CHECK(scrolled() == 0.0);
+}
+
+TEST_CASE("Tracks pane: a right click on a track's icon opens its colours alone", "[app][tracks]") {
+    const bool timeline = GENERATE(true, false);
+    CAPTURE(timeline);
+    QQmlEngine engine;
+    ghostnote::app::ScoreDocument score;
+    score.newSong(QStringLiteral("electric-guitar"));
+    ghostnote::app::MeterHub meters;
+    QQmlComponent settingsComponent(&engine);
+    settingsComponent.setData("import QtQuick\n"
+                              "QtObject {\n"
+                              "  property bool timeline: true\n"
+                              "  property int rowHeight: 44\n"
+                              "  property int side: 442\n"
+                              "}\n",
+                              QUrl());
+    const std::unique_ptr<QObject> settings(settingsComponent.create());
+    REQUIRE(settings);
+    settings->setProperty("timeline", timeline);
+    QQuickWindow window;
+    window.resize(900, 620);
+    window.show();
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TracksPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("parent"), QVariant::fromValue(window.contentItem())},
+         {QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("settings"), QVariant::fromValue(settings.get())},
+         {QStringLiteral("position"), 0.0},
+         {QStringLiteral("speed"), 1.0},
+         {QStringLiteral("playing"), false},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 620}}));
+    REQUIRE(pane);
+    auto* item = qobject_cast<QQuickItem*>(pane.get());
+    const auto tile = [item] {
+        return findItem(item, QStringLiteral("lowerTrackColourTile"));
+    };
+    REQUIRE((!timeline || rowsCome(item)));
+    REQUIRE(turnUntil([&] { return tile() != nullptr && tile()->width() > 0; }, 15000));
+    const auto rightClick = [&window](QPointF at) {
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent click(type, at, window.mapToGlobal(at), Qt::RightButton,
+                              type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(&window, &click);
+        }
+    };
+    auto* colours = pane->findChild<QObject*>(QStringLiteral("trackColourPopup"));
+    auto* menu = pane->findChild<QObject*>(QStringLiteral("lowerRowMenu"));
+    REQUIRE(colours);
+    REQUIRE(menu);
+
+    rightClick(tile()->mapToScene(QPointF(tile()->width() / 2, tile()->height() / 2)));
+    CHECK(turnUntil([&] { return colours->property("opened").toBool(); }, 15000));
+    CHECK_FALSE(menu->property("visible").toBool());
+    REQUIRE(QMetaObject::invokeMethod(colours, "close"));
+    REQUIRE(turnUntil([&] { return !colours->property("visible").toBool(); }, 15000));
+
+    // Beside it, the row's menu.
+    rightClick(tile()->mapToScene(QPointF(tile()->width() + 4, 2)));
+    CHECK(turnUntil([&] { return menu->property("opened").toBool(); }, 15000));
+    CHECK_FALSE(colours->property("visible").toBool());
 }
 
 TEST_CASE("Tracks pane: master position follows the available toolbar space",

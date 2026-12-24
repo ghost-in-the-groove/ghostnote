@@ -350,6 +350,8 @@ Item {
 
                 TapHandler {
                     acceptedButtons: Qt.RightButton
+                    // Its own press: the row's menu does not open over the colours.
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: trackColours.openFor(row.index, tile)
                 }
             }

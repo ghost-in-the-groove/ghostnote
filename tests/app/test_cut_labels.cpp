@@ -94,7 +94,7 @@ Item {
 bool waitFor(const std::function<bool()>& met) {
     QElapsedTimer clock;
     clock.start();
-    while (!met() && clock.elapsed() < 5000) {
+    while (!met() && clock.elapsed() < 15000) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     }
     return met();

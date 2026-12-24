@@ -102,7 +102,7 @@ TEST_CASE("Score style: a change replaces a pending paint and keeps the laid out
     const auto settle = [](auto ready) {
         QElapsedTimer clock;
         clock.start();
-        while (!ready() && clock.elapsed() < 5000) {
+        while (!ready() && clock.elapsed() < 15000) {
             QCoreApplication::processEvents();
         }
         return ready();

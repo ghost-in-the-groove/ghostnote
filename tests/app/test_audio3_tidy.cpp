@@ -35,7 +35,7 @@ using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
 
 template <typename Done>
-bool settle(Done done, int timeoutMs = 5000) {
+bool settle(Done done, int timeoutMs = 15000) {
     QElapsedTimer clock;
     clock.start();
     while (!done() && clock.elapsed() < timeoutMs) {

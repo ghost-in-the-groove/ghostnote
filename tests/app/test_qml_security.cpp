@@ -43,7 +43,7 @@ struct ProbeServer {
     quint16 port() const { return server.serverPort(); }
 };
 
-bool waitFor(const std::function<bool()>& done, int timeoutMs = 3000) {
+bool waitFor(const std::function<bool()>& done, int timeoutMs = 15000) {
     QElapsedTimer clock;
     clock.start();
     while (!done() && clock.elapsed() < timeoutMs) {

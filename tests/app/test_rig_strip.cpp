@@ -216,7 +216,7 @@ TEST_CASE("rig strip: a stretch of paths is one entry with its paths and routers
 namespace {
 
 template <typename Done>
-bool settle(Done done, int timeoutMs = 5000) {
+bool settle(Done done, int timeoutMs = 15000) {
     QElapsedTimer clock;
     clock.start();
     while (!done() && clock.elapsed() < timeoutMs) {

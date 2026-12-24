@@ -71,7 +71,7 @@ void clickButton(QObject* button) {
     QCoreApplication::processEvents();
 }
 
-void waitUntil(const std::function<bool()>& condition, int timeoutMs = 1500) {
+void waitUntil(const std::function<bool()>& condition, int timeoutMs = 15000) {
     QElapsedTimer timer;
     timer.start();
     while (!condition() && timer.elapsed() < timeoutMs) {

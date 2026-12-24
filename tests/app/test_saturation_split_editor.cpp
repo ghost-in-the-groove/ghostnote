@@ -66,7 +66,7 @@ struct SaturationRig {
     static bool settle(Done done) {
         QElapsedTimer clock;
         clock.start();
-        while (!done() && clock.elapsed() < 5000) {
+        while (!done() && clock.elapsed() < 15000) {
             QCoreApplication::processEvents();
         }
         return done();

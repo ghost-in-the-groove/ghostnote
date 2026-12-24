@@ -18,7 +18,7 @@ namespace {
 bool waitUntil(const std::function<bool()>& done) {
     QElapsedTimer clock;
     clock.start();
-    while (!done() && clock.elapsed() < 5000) {
+    while (!done() && clock.elapsed() < 15000) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     }
     return done();

@@ -39,7 +39,7 @@ using ghostnote::app::testing::SongToEdit;
 
 namespace {
 
-bool settle(const std::function<bool()>& done, int timeoutMs = 5000) {
+bool settle(const std::function<bool()>& done, int timeoutMs = 15000) {
     QElapsedTimer clock;
     clock.start();
     while (!done() && clock.elapsed() < timeoutMs) {

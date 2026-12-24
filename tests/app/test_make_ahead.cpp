@@ -271,6 +271,35 @@ TEST_CASE("Make ahead: what was not opened is made while the person is still, an
     CHECK(app.heldBy("effectsPaneLoader") == console);
 }
 
+TEST_CASE("Make ahead: nothing closed is begun while the open symbols panel is being made",
+          "[app][make-ahead]") {
+    const App app;
+    QObject* symbols = app.named("symbolsLoader");
+    REQUIRE(symbols != nullptr);
+    REQUIRE(settle([&] { return app.heldBy("symbolsLoader") != nullptr; }, 60000));
+    // As when the app opens, with the queue ready to begin.
+    symbols->setProperty("active", false);
+    symbols->setProperty("asynchronous", true);
+    symbols->setProperty("active", true);
+    REQUIRE(app.heldBy("symbolsLoader") == nullptr);
+    app.named("makeAhead")->setProperty("wait", 1);
+    app.makeAhead();
+    const QObject* closed = app.named("lowerPanelLoader");
+    REQUIRE(closed != nullptr);
+    bool begun = false;
+    REQUIRE(settle(
+        [&] {
+            if (app.heldBy("symbolsLoader") != nullptr) {
+                return true;
+            }
+            begun = begun || closed->property("active").toBool();
+            return false;
+        },
+        60000));
+    CHECK_FALSE(begun);
+    CHECK(settle([&] { return closed->property("active").toBool(); }));
+}
+
 TEST_CASE("Make ahead: a tab docked elsewhere is not made in the lower panel too",
           "[app][make-ahead]") {
     App app;

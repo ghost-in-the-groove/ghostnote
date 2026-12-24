@@ -30,6 +30,8 @@ struct EarlyArguments {
     bool renderOnGuiThread = false;
     /// `--language`: the parser's help is shown in it, so it is read first.
     std::optional<QString> language;
+    /// `--settings`: the language may be kept in it.
+    std::optional<QString> settingsFolder;
 };
 
 [[nodiscard]] EarlyArguments readEarlyArguments(int argc, const char* const* argv);

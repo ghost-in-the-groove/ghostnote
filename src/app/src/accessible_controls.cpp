@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "accessible_controls.hpp"
 
+#include <QAccessible>
 #include <QElapsedTimer>
 #include <QLatin1StringView>
 #include <QMetaObject>
@@ -14,6 +15,7 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <algorithm>
 #include <cstring>
 
 namespace ghostnote::app {
@@ -107,6 +109,16 @@ QQuickItem* tabStop(QQuickItem* item) {
 }
 
 namespace {
+
+// Whether the Tab key stops at one of the row of choices `radio` is in: the
+// arrows go from it to the others.
+bool inReachedRow(const QQuickItem* radio) {
+    const QQuickItem* row = radio->parentItem();
+    return row != nullptr &&
+           std::ranges::any_of(row->childItems(), [radio](const QQuickItem* other) {
+               return other->metaObject() == radio->metaObject() && other->activeFocusOnTab();
+           });
+}
 
 void addTabStops(QQuickItem* item, QList<QQuickItem*>& stops) {
     // A popup's controls are reached in the popup, while it shows.
@@ -339,7 +351,9 @@ void AccessibleControls::check(QQuickItem* control, const QObject* attached) {
         (type.kind == Kind::Button && !read(control, type.text).toString().isEmpty());
     const bool hasRole = type.kind == Kind::Button || type.kind == Kind::Value ||
                          accessible(attached, &Type::role).toInt() != 0;
-    const bool reached = control->activeFocusOnTab();
+    const bool reached = control->activeFocusOnTab() ||
+                         (accessible(attached, &Type::role).toInt() == QAccessible::RadioButton &&
+                          inReachedRow(control));
     if (hasName && hasRole && reached) {
         return;
     }

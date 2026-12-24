@@ -292,6 +292,29 @@ TEST_CASE("Themes: menu swatches match their source without switching themes", "
     }
 }
 
+TEST_CASE("Themes: how a theme, a palette and a page would look is told without choosing them",
+          "[app][themes]") {
+    const auto look = Themes::look(QStringLiteral("ghostnote-dark"), QString(), QString());
+    CHECK(look.value(QStringLiteral("dark")).toBool());
+    const auto* dark = Themes::find(QStringLiteral("ghostnote-dark"));
+    REQUIRE(dark);
+    const auto surface = [](const QVariantMap& of) {
+        return of.value(QStringLiteral("colours")).value<ghostnote::app::ThemeColours>().surface;
+    };
+    CHECK(surface(look) == dark->colours.surface);
+    CHECK(Themes::look(QStringLiteral("no theme"), QString(), QString()).isEmpty());
+
+    // What is chosen looks as its own look says.
+    Themes themes;
+    themes.choose(QStringLiteral("sepia"));
+    const QString palette = themes.palettes().at(1).toMap().value(QStringLiteral("id")).toString();
+    CHECK(surface(Themes::look(QStringLiteral("sepia"), palette, QString())) !=
+          themes.colours().surface);
+    themes.setPalette(palette);
+    CHECK(surface(Themes::look(QStringLiteral("sepia"), palette, QString())) ==
+          themes.colours().surface);
+}
+
 TEST_CASE("Themes: every theme gives every colour", "[app][themes]") {
     const auto themes = Themes::all();
     REQUIRE_FALSE(themes.empty());

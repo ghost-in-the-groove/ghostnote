@@ -228,8 +228,10 @@ private:
     [[nodiscard]] QString slideOutName(int kind) const;
     [[nodiscard]] QString harmonicName(int kind) const;
     /// Makes an entry from the song being edited and enters it, reporting
-    /// what it throws through editFailed().
-    void runEntry(const std::function<core::Entry(const core::Song&)>& make);
+    /// what it throws through editFailed(). Whether the song changed.
+    bool runEntry(const std::function<core::Entry(const core::Song&)>& make);
+    /// runEntry() for a note written, which the document says (noteEntered()).
+    void writeNote(const std::function<core::Entry(const core::Song&)>& make);
     QPointer<ScoreDocument> document_;
 };
 

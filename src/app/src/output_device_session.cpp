@@ -6,6 +6,7 @@
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <exception>
 
 namespace ghostnote::app {
@@ -39,10 +40,20 @@ QString OutputDeviceSession::deviceName() const {
 }
 
 bool OutputDeviceSession::setChoice(const QString& type, const QString& name) {
-    audio::OutputDeviceChoice next{
+    return choose({
         .type = name.isEmpty() ? std::string() : type.toStdString(),
         .name = name.toStdString(),
-    };
+        .bufferFrames = choice_.bufferFrames,
+    });
+}
+
+bool OutputDeviceSession::setBufferFrames(int frames) {
+    audio::OutputDeviceChoice next = choice_;
+    next.bufferFrames = std::max(frames, 0);
+    return choose(std::move(next));
+}
+
+bool OutputDeviceSession::choose(audio::OutputDeviceChoice next) {
     if (next == choice_) {
         return false;
     }

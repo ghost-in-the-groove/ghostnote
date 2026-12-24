@@ -87,10 +87,11 @@ QVariant refusedValue(const Preference& preference) {
 // The properties WindowState has that are not preferences: what the window
 // owns and puts back, not what a person sets.
 const QStringList kNotPreferences{
-    QStringLiteral("remember"),  QStringLiteral("settingsFile"), QStringLiteral("restored"),
-    QStringLiteral("appWindow"), QStringLiteral("geometry"),     QStringLiteral("maximized"),
-    QStringLiteral("panels"),    QStringLiteral("lowerLanes"),   QStringLiteral("lowerEffect"),
-    QStringLiteral("lowerRig"),  QStringLiteral("zoom")};
+    QStringLiteral("remember"),   QStringLiteral("settingsFile"), QStringLiteral("restored"),
+    QStringLiteral("appWindow"),  QStringLiteral("geometry"),     QStringLiteral("maximized"),
+    QStringLiteral("panels"),     QStringLiteral("lowerLanes"),   QStringLiteral("lowerEffect"),
+    QStringLiteral("lowerRig"),   QStringLiteral("zoom"),         QStringLiteral("lastSong"),
+    QStringLiteral("lastMeasure")};
 
 } // namespace
 

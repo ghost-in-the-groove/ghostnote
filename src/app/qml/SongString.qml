@@ -37,6 +37,17 @@ Item {
         }
     }
 
+    // Settings changes them too, so each is kept as it changes.
+    function keep(name: string) {
+        if (store.item)
+            store.item[name] = root[name];
+    }
+    onModeChanged: keep("mode")
+    onCompactChanged: keep("compact")
+    onLabelsChanged: keep("labels")
+    onNumbersChanged: keep("numbers")
+    onHighlightChanged: keep("highlight")
+
     readonly property var options: optionsLoader.item
     readonly property int displayMode: options?.tryDefaults ? 0
                                       : options?.candidateMode >= 0 ? options.candidateMode : mode
@@ -77,16 +88,7 @@ Item {
                 root.labels = root.compact = root.highlight = true;
                 root.numbers = false;
             }
-            onClosed: {
-                if (store.item) {
-                    store.item.mode = root.mode;
-                    store.item.compact = root.compact;
-                    store.item.numbers = root.numbers;
-                    store.item.labels = root.labels;
-                    store.item.highlight = root.highlight;
-                }
-                optionsLoader.active = false;
-            }
+            onClosed: optionsLoader.active = false
         }
     }
 

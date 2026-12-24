@@ -11,6 +11,8 @@ import Ghostnote.App
 QtObject {
     id: theme
     property bool compactSettings: false
+    /// Nothing of the interface slides or fades (WindowState::reduceMotion).
+    property bool reduceMotion: false
 
     // Use the same transient mode as the mixer during checks and screenshots.
     readonly property Loader appearanceStore: Loader {
@@ -263,8 +265,13 @@ QtObject {
     }
 
     /// State changes: under the pointer, and what slides or opens.
-    readonly property int quick: 120
-    readonly property int calm: 180
+    readonly property int quick: motion(120)
+    readonly property int calm: motion(180)
+    /// How long a move of `milliseconds` takes: nothing when the person asked
+    /// for less motion.
+    function motion(milliseconds: int): int {
+        return reduceMotion ? 0 : milliseconds;
+    }
     /// The wait before a tool tip shows, in ms: the same for every control
     /// (`ToolTip.delay: Theme.tipDelay`), and 0 while the pointer moves along a
     /// row of controls whose tips show. ToolTipStyle.qml writes it.

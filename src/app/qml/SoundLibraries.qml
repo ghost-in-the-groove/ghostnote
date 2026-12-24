@@ -109,7 +109,7 @@ ColumnLayout {
 
     ListView {
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(contentHeight, 5 * Theme.panelRow)
+        Layout.preferredHeight: Math.min(contentHeight, 12 * Theme.panelRow)
         visible: count > 0
         enabled: !root.playback.autoGp && !discovery.busy && !root.playback.loadingSoundFont
         clip: true

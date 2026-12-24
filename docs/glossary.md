@@ -159,7 +159,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | pasada | pass | `Player::loopPasses()` | Once through the loop, from A to B |
 | bucle con nombre | named loop | `NamedLoop`, `Song::loops()` | A passage saved with the song to practise, by name: measures `first` to `last`, played from the first time `first` plays (ADR-0197) |
 | entrenador de velocidad | speed trainer | `audio::SpeedTrainer`, `trainerSpeed()` | The loop played pass after pass at a speed that steps towards another, every few passes (ADR-0195) |
-| claqueta (cuenta previa) | count-in | `CountIn`, `Sequence::countInAt()` | One measure of beats before playback starts, at the tempo there (ADR-0024) |
+| claqueta (cuenta previa) | count-in | `CountIn`, `Sequence::countInAt()` | One or two measures of beats before playback starts, at the tempo there (ADR-0024, ADR-0490) |
 | afinador | tuner | `Tuner`, `PitchDetector`, `tunerReading()` | YIN pitch detection; the nearest note, its cents and the nearest open string (ADR-0028); smoothed readings from the audio input (ADR-0029) |
 | vista de práctica | practice view | `PracticeView` | The panel that shows a track's notes coming to be played, in one or more panes, on the song's one transport; it only reads the song (ADR-0438) |
 | autopista (de notas) | highway | `practice::HighwayKind` | What a pane draws for a track: rows with cues moving to the hit line, in depth or flat (falling). Its kind comes from the track: strings, keys, drums, fretless, pitch or generic (ADR-0438) |

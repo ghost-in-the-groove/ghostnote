@@ -56,6 +56,10 @@ public:
     Q_INVOKABLE [[nodiscard]] static QStringList presets();
     /// The translated display name of `preset`, or empty when unknown.
     Q_INVOKABLE [[nodiscard]] static QString presetLabel(const QString& preset);
+    /// What choosing `preset` changes, for a preview of it: {command, keys,
+    /// own} with the keys as the platform writes them, `own` Ghostnote's. For
+    /// Ghostnote's own set, the same commands another set changes.
+    Q_INVOKABLE [[nodiscard]] QVariantList presetKeys(const QString& preset) const;
     /// A command's keys by default in Ghostnote's own set, as portable text
     /// ("Ctrl+O"): the one its menu item shows first, then the platform's
     /// standard keys; none for a command without.

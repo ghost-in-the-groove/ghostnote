@@ -1281,6 +1281,13 @@ TEST_CASE("Sequence: a count-in is a measure of beats at the tempo where playbac
     CHECK(countIn(sequence, 99.0) == Expected{4, 1.0});
     CHECK(countIn(Sequence(song, {.speed = 0.5}), 0.0) == Expected{4, 1.0});
     CHECK(countIn(Sequence(Song{}), 0.0) == Expected{0, 0.0});
+
+    // Two measures of it click twice as long, each with its accent.
+    const ghostnote::audio::CountIn two = sequence.countInAt(2.5, 2);
+    CHECK(two.clicks == 4);
+    CHECK(two.interval == 0.75);
+    CHECK(two.perMeasure == 2);
+    CHECK(sequence.countInAt(2.5, 0).clicks == 0);
 }
 
 TEST_CASE("Sequence: playback keeps its place in the music when the timing changes",

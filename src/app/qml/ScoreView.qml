@@ -970,7 +970,7 @@ Item {
 
         target: list
         property: "contentY"
-        duration: 160
+        duration: Theme.motion(160)
         easing.type: Easing.OutCubic
     }
     NumberAnimation {
@@ -978,7 +978,7 @@ Item {
 
         target: list
         property: "contentX"
-        duration: 160
+        duration: Theme.motion(160)
         easing.type: Easing.OutCubic
     }
 
@@ -986,7 +986,7 @@ Item {
         id: zoomMotion
 
         NumberAnimation {
-            duration: 180
+            duration: Theme.motion(180)
             easing.type: Easing.OutCubic
         }
     }
@@ -1072,7 +1072,7 @@ Item {
 
         target: list
         property: "contentY"
-        duration: 420
+        duration: Theme.motion(420)
         easing.type: Easing.InOutCubic
     }
     NumberAnimation {
@@ -1080,7 +1080,7 @@ Item {
 
         target: list
         property: "contentX"
-        duration: 420
+        duration: Theme.motion(420)
         easing.type: Easing.InOutCubic
     }
 
@@ -1874,7 +1874,7 @@ Item {
                                     NumberAnimation on opacity {
                                         from: 0
                                         to: 1
-                                        duration: 120
+                                        duration: Theme.motion(120)
                                     }
                                 }
                             }
@@ -2404,7 +2404,7 @@ Item {
                                 Behavior on x {
                                     enabled: root.shownZoom === root.zoom
                                     NumberAnimation {
-                                        duration: 90
+                                        duration: Theme.motion(90)
                                         easing.type: Easing.OutCubic
                                     }
                                 }
@@ -2453,7 +2453,7 @@ Item {
                                     Behavior on y {
                                         enabled: root.shownZoom === root.zoom
                                         NumberAnimation {
-                                            duration: 90
+                                            duration: Theme.motion(90)
                                             easing.type: Easing.OutCubic
                                         }
                                     }

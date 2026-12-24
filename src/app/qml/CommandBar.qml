@@ -32,6 +32,10 @@ Rectangle {
     /// The command palette's button (ADR-0135).
     signal commandsRequested
 
+    /// Whether Settings shows: its gear is lit; and the gear was pressed.
+    property bool settingsShown: false
+    signal settingsRequested
+
     function toggleTempoMap() {
         if (!root.hasScore)
             return;
@@ -105,6 +109,8 @@ Rectangle {
     // The palette's button: an icon in a narrow window, then a field with its
     // name and its keys, which grows to read as a field when there is room.
     readonly property real compactSearchWidth: 30
+    /// The gear of Settings, at the right of it, and the room between them.
+    readonly property real gearWidth: 30 + panels.spacing
     readonly property real wideSearchWidth: Math.ceil(10 + 16 + 8 + searchLabelMetrics.advanceWidth
                                                       + (commandKeys.length > 0
                                                          ? 12 + searchKeyMetrics.advanceWidth + 10
@@ -122,11 +128,11 @@ Rectangle {
     readonly property real entryWidth: entryHost.children.length && hasScore
                                        ? entryHost.children[0].implicitWidth + 10 : 0
     readonly property real searchSpace: width - menuSlot.x - menuSlot.width - entryWidth
-                                        - edgeRight - fontSlack
+                                        - gearWidth - edgeRight - fontSlack
     readonly property bool searchAbove: searchSpace >= compactSearchWidth
     readonly property bool showSearchLabel: searchSpace >= wideSearchWidth
     readonly property bool roomySearch: searchSpace >= roomySearchWidth
-    readonly property real searchReserve: searchAbove ? 0 : compactSearchWidth + rightGap
+    readonly property real searchReserve: searchAbove ? 0 : compactSearchWidth + gearWidth + rightGap
     // Keep the ruler stable when the first section is named or removed.
     implicitHeight: menuRowHeight + mainRowHeight + (hasScore ? timelineHeight : 0)
     color: Theme.night
@@ -176,6 +182,7 @@ Rectangle {
         id: panels
 
         objectName: "panelTools"
+        spacing: 4
         x: root.width - width - root.edgeRight
         y: root.searchAbove ? (root.menuRowHeight - height) / 2
                             : mainRow.y + (mainRow.height - height) / 2
@@ -255,6 +262,16 @@ Rectangle {
                 border.width: commandsButton.visualFocus ? 2 : root.showSearchLabel ? 1 : 0
                 border.color: commandsButton.visualFocus ? Theme.lilac : Theme.nightLine
             }
+        }
+
+        BarTool {
+            objectName: "settingsButton"
+            anchors.verticalCenter: parent.verticalCenter
+            iconPath: Icons.gear
+            tip: qsTr("Settings")
+            keys: KeyMap.labels["edit.preferences"] ?? ""
+            checked: root.settingsShown
+            onClicked: root.settingsRequested()
         }
     }
 

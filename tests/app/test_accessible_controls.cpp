@@ -125,3 +125,43 @@ Item {
     CHECK(problem.contains(QStringLiteral(" unnamed")));
     CHECK(problem.endsWith(QStringLiteral("lacks a name")));
 }
+
+TEST_CASE("Accessible controls: the Tab key stops at one of a row of choices",
+          "[app][accessible]") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+import QtQuick.Templates
+Row {
+    id: row
+    property int stop: 0
+    Repeater {
+        model: 2
+        AbstractButton {
+            required property int index
+            objectName: "choice" + index
+            width: 20
+            height: 20
+            text: objectName
+            focusPolicy: index === row.stop ? Qt.TabFocus : Qt.NoFocus
+            Accessible.role: Accessible.RadioButton
+        }
+    }
+}
+)",
+                      QUrl());
+    const std::unique_ptr<QQuickItem> row(qobject_cast<QQuickItem*>(component.create()));
+    REQUIRE(row != nullptr);
+    row->setParentItem(window.contentItem());
+    ghostnote::app::AccessibleControls reached;
+    reached.walk(window.contentItem());
+    CHECK(reached.controls() == 2);
+    CHECK(reached.problems().isEmpty());
+
+    row->setProperty("stop", -1); // none of them
+    ghostnote::app::AccessibleControls lost;
+    lost.walk(window.contentItem());
+    CHECK(lost.problems().size() == 2);
+}

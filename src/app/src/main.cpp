@@ -2,6 +2,7 @@
 #include <ghostnote/core/version.hpp>
 
 #include "command_line.hpp"
+#include "preferences.hpp"
 #include "qml_network.hpp"
 #include "rig_timings.hpp"
 #include "start_times.hpp"
@@ -9,6 +10,7 @@
 #include "themes.hpp"
 #include "translations.hpp"
 #include "updates.hpp"
+#include "window_state.hpp"
 #include <QByteArray>
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -100,11 +102,34 @@ int main(int argc, char* argv[]) {
     // The check for a newer Ghostnote goes through the system's proxy, if any (ADR-0192).
     QNetworkProxyFactory::setUseSystemConfiguration(true);
 
+    // Settings of their own, read and written as a person's are: before
+    // anything reads them.
+    const bool ownSettings = early.settingsFolder.has_value();
+    if (ownSettings) {
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                           QDir::current().absoluteFilePath(*early.settingsFolder));
+    }
+    // The language asked for, else the one kept in Settings, which a check
+    // reads only from settings of its own.
+    std::optional<QString> language = early.language;
+    if (!language && (ownSettings || !early.renderOnGuiThread)) {
+        const auto& kept = ghostnote::app::preferences::get("language");
+        const QString chosen =
+            ghostnote::app::preferences::readBack(
+                kept,
+                QSettings().value(QString::fromLatin1(ghostnote::app::WindowState::kLanguageKey)))
+                .toString();
+        if (chosen != ghostnote::app::preferences::defaultText("language")) {
+            language = chosen;
+        }
+    }
+
     QTranslator ghostnoteTranslator;
     QTranslator qtTranslator;
-    if (!installTranslations(early.language, ghostnoteTranslator, qtTranslator)) {
+    if (!installTranslations(language, ghostnoteTranslator, qtTranslator)) {
         std::fprintf(stderr, "ghostnote: no translation for language \"%s\"; try en or es\n",
-                     early.language->toLocal8Bit().constData());
+                     language->toLocal8Bit().constData());
         return EXIT_FAILURE;
     }
 
@@ -119,21 +144,16 @@ int main(int argc, char* argv[]) {
     }
     const ghostnote::app::StartupOptions& options = line->startup;
 
-    // Settings of their own, read and written as a person's are: before
-    // anything reads them.
-    const bool ownSettings = !line->settingsFolder.isEmpty();
-    if (ownSettings) {
-        QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, line->settingsFolder);
-    }
     const bool checking = options.checking();
     if (checking) {
         // The catalog the UI is shown with, which app.smoke_spanish checks.
         std::printf("ui language: %s\n", qPrintable(ghostnoteTranslator.language()));
     }
     if (checking && ownSettings) {
-        // A check never asks the network for a newer Ghostnote.
+        // A check never asks the network for a newer Ghostnote, nor opens the
+        // sound for a note it types.
         QSettings().setValue(ghostnote::app::Updates::checkAtStartKey(), false);
+        QSettings().setValue(QStringLiteral("window/hearOnEntry"), false);
     }
 
     if (!checking) {

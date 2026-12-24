@@ -155,6 +155,8 @@ class Themes : public QObject {
     Q_PROPERTY(QString palette READ palette WRITE setPalette NOTIFY changed)
     Q_PROPERTY(QString current READ current NOTIFY changed)
     Q_PROPERTY(bool dark READ dark NOTIFY changed)
+    /// Whether the system is dark, which the appearance "system" follows.
+    Q_PROPERTY(bool systemDark READ systemDark NOTIFY changed)
     Q_PROPERTY(ghostnote::app::ThemeColours colours READ colours NOTIFY changed)
     /// The page in the light themes and in the dark ones, by id: "" for each
     /// theme's own, as is anything that is no page.
@@ -219,6 +221,14 @@ public:
     [[nodiscard]] QString currentPage() const;
     [[nodiscard]] bool pageDark() const;
     [[nodiscard]] PageColours page() const;
+
+    /// How the window looks with theme `theme`, its palette `palette` ("" for
+    /// its own colours) and the page `page` ("" for the theme's own), whether
+    /// or not they are in use, for a preview of them: `dark`, `colours`
+    /// (ThemeColours), `pageDark` and `page` (PageColours). Empty for an id
+    /// that is no theme.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap look(const QString& theme, const QString& palette,
+                                                      const QString& page);
 
     /// Shows theme `id`: keeps it for its kind and, when the window is not of
     /// that kind, makes the appearance its kind. False, and nothing changes,

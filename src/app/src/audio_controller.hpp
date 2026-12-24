@@ -103,6 +103,16 @@ class AudioController : public QObject {
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     // Practice (ADR-0024): a measure of clicks before playing, and the A-B loop.
     Q_PROPERTY(bool countIn READ countIn WRITE setCountIn NOTIFY countInChanged)
+    // The measures of clicks before playback, 0 for none; countIn turns the
+    // ones chosen last on and off.
+    Q_PROPERTY(
+        int countInMeasures READ countInMeasures WRITE setCountInMeasures NOTIFY countInChanged)
+    // How loud the clicks are, 0 to 100, kClickVolume as they were made.
+    Q_PROPERTY(int clickVolume READ clickVolume WRITE setClickVolume NOTIFY clickVolumeChanged)
+    // The samples asked of the device at a time, 0 for its own size.
+    Q_PROPERTY(int bufferFrames READ bufferFrames WRITE setBufferFrames NOTIFY outputDeviceChanged)
+    // Whether a note sounds as it is written in the score.
+    Q_PROPERTY(bool hearEntries MEMBER hearEntries_ NOTIFY hearEntriesChanged)
     Q_PROPERTY(bool countingIn READ countingIn NOTIFY countingInChanged)
     Q_PROPERTY(bool loopMarked READ loopMarked NOTIFY loopChanged)
     Q_PROPERTY(bool looping READ looping NOTIFY loopChanged)
@@ -220,6 +230,11 @@ public:
     /// the next start when rememberSound is on.
     Q_INVOKABLE void setOutputDevice(const QString& type, const QString& name);
 
+    [[nodiscard]] int bufferFrames() const { return device_.choice().bufferFrames; }
+    /// Asks the device for `frames` samples at a time, from now on, as
+    /// setOutputDevice() does with the device.
+    void setBufferFrames(int frames);
+
     /// The memory the samples of the instruments take, played or kept for the
     /// songs open in other tabs.
     [[nodiscard]] std::size_t sampleBytes() const;
@@ -239,8 +254,17 @@ public:
     Q_INVOKABLE void setMasterVolume(double volume);
 
     /// True when playing starts with a measure of clicks.
-    [[nodiscard]] bool countIn() const { return countIn_; }
+    [[nodiscard]] bool countIn() const { return countInMeasures_ > 0; }
     void setCountIn(bool countIn);
+    static constexpr int kMostCountIn = 2;
+    [[nodiscard]] int countInMeasures() const { return countInMeasures_; }
+    void setCountInMeasures(int measures);
+    /// The volume at which the clicks sound as ADR-0024 made them.
+    static constexpr int kClickVolume = 70;
+    [[nodiscard]] int clickVolume() const { return clickVolume_; }
+    void setClickVolume(int volume);
+    /// A measure of clicks as loud as they are now, while no song plays.
+    Q_INVOKABLE void auditionClicks();
     /// True while those clicks sound.
     [[nodiscard]] bool countingIn() const { return countingIn_; }
 
@@ -512,6 +536,8 @@ signals:
     void openingDeviceChanged();
     void errorMessageChanged();
     void countInChanged();
+    void clickVolumeChanged();
+    void hearEntriesChanged();
     void countingInChanged();
     void loopChanged();
     void trainerChanged();
@@ -713,6 +739,10 @@ private:
         bool values = false;
     };
     HoldSong holdSong_;
+    /// Plays the caret's beat, just written, when hearEntries is on.
+    void hearEntry();
+    void applyClickVolume(ghostnote::audio::Player& player) const;
+
     /// The Listen under way: the seconds it plays from and to, where the
     /// transport was before it, and whether it plays yet.
     struct Listen {
@@ -737,7 +767,10 @@ private:
     ghostnote::app::JobLane<std::shared_ptr<std::vector<float>>> phrases_{this};
     bool playingSong_ = false;
     double position_ = 0.0;
-    bool countIn_ = false;
+    int countInMeasures_ = 0;
+    int countInChosen_ = 1; // what countIn turns on
+    int clickVolume_ = kClickVolume;
+    bool hearEntries_ = false;
     bool countingIn_ = false;
     double masterVolume_ = 1.0;
     Loop loop_ = Loop::None;

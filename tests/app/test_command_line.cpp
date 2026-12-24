@@ -367,6 +367,9 @@ TEST_CASE("Before the application exists, options are read in both their forms",
     CHECK_FALSE(early({}).language.has_value());
     CHECK(early({"--language", "es"}).language == QStringLiteral("es"));
     CHECK(early({"--language=en", "a.gp"}).language == QStringLiteral("en"));
+    CHECK_FALSE(early({"a.gp"}).settingsFolder.has_value());
+    CHECK(early({"--settings", "mine"}).settingsFolder == QStringLiteral("mine"));
+    CHECK(early({"--settings=mine", "--tuner"}).settingsFolder == QStringLiteral("mine"));
 }
 
 TEST_CASE("Every option the app declares is in the summary of its README", "[app][command line]") {

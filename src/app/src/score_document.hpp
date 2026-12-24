@@ -1470,6 +1470,9 @@ signals:
     void readingChanged();
     /// An edit or a save that failed, with the reason to show.
     void editFailed(const QString& message);
+    /// A note was written at the caret (a fret, a name, a place on the staff or
+    /// a drum), not changed there nor put by another edit: what to hear.
+    void noteEntered();
     /// previewTrackMixes() moved a fader: previewMixes() holds the new mixes.
     void mixPreviewed();
     /// previewEffect() moved a knob: effectPreview() holds what to hear.

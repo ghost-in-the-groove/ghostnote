@@ -1965,7 +1965,7 @@ std::vector<core::PerformedPitch> Sequence::performedPitch() const {
     return pitch;
 }
 
-CountIn Sequence::countInAt(double seconds) const noexcept {
+CountIn Sequence::countInAt(double seconds, int measures) const noexcept {
     if (measures_.empty()) {
         return {};
     }
@@ -1975,8 +1975,9 @@ CountIn Sequence::countInAt(double seconds) const noexcept {
     const std::size_t k = measure == measures_.begin()
                               ? 0
                               : static_cast<std::size_t>(measure - measures_.begin()) - 1;
-    return {.clicks = pulses_[k].count,
-            .interval = pulses_[k].length * perWholeAt(tempi_, seconds, 0.0)};
+    return {.clicks = pulses_[k].count * measures,
+            .interval = pulses_[k].length * perWholeAt(tempi_, seconds, 0.0),
+            .perMeasure = pulses_[k].count};
 }
 
 double perWholeAt(std::span<const TempoPoint> tempi, double seconds, double none) noexcept {

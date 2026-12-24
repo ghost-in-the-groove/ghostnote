@@ -309,6 +309,23 @@ QString KeyMap::presetLabel(const QString& preset) {
     return {};
 }
 
+QVariantList KeyMap::presetKeys(const QString& preset) const {
+    const bool own = preset == latin1(kDefaultPreset);
+    const auto first = [this](const QStringList& keys) {
+        return keys.isEmpty() ? QString() : label(keys.front());
+    };
+    QVariantList changes;
+    for (const PresetOverride& entry : own ? std::span(kDoricoOverrides) : overridesFor(preset)) {
+        const QString command = latin1(entry.command);
+        changes.append(QVariantMap{
+            {QStringLiteral("command"), command},
+            {QStringLiteral("keys"), first(defaultKeys(command, preset))},
+            {QStringLiteral("own"), first(defaultKeys(command))},
+        });
+    }
+    return changes;
+}
+
 QStringList KeyMap::defaultKeys(const QString& command) {
     const DefaultKeys* defaults = defaultsOf(command);
     if (defaults == nullptr) {

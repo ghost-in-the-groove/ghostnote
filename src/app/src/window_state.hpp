@@ -75,6 +75,22 @@ class WindowState : public QObject {
     Q_PROPERTY(double zoom MEMBER zoom_ NOTIFY stateChanged)
     Q_PROPERTY(
         int interfaceScale READ interfaceScale WRITE setInterfaceScale NOTIFY interfaceScaleChanged)
+    /// The language of the interface, "system", "es" or "en": read as the app
+    /// starts (kLanguageKey), so a change waits for the next start.
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY generalChanged)
+    /// What shows when the app starts without a file: "welcome", "last" (the
+    /// song of `lastSong`, at `lastMeasure`) or "new".
+    Q_PROPERTY(QString startWith READ startWith WRITE setStartWith NOTIFY generalChanged)
+    /// The file of the song shown last, as a URL, and its caret's measure.
+    Q_PROPERTY(QString lastSong MEMBER lastSong_ NOTIFY lastSongChanged)
+    Q_PROPERTY(int lastMeasure MEMBER lastMeasure_ NOTIFY lastSongChanged)
+    /// The interface moves nothing by itself but the playback cursor.
+    Q_PROPERTY(bool reduceMotion MEMBER reduceMotion_ NOTIFY generalChanged)
+    /// A note sounds as it is written (AudioController::hearEntries).
+    Q_PROPERTY(bool hearOnEntry MEMBER hearOnEntry_ NOTIFY generalChanged)
+    /// How loud the clicks are (AudioController::clickVolume).
+    Q_PROPERTY(
+        int metronomeVolume READ metronomeVolume WRITE setMetronomeVolume NOTIFY generalChanged)
     /// Whether the window is light or dark (Themes::appearance, ADR-0288):
     /// "system", "light" or "dark"; anything else read back is "system".
     Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY stateChanged)
@@ -128,6 +144,8 @@ class WindowState : public QObject {
     Q_PROPERTY(int secondDigit READ secondDigit WRITE setSecondDigit NOTIFY secondDigitChanged)
 
 public:
+    /// Where the app's settings keep `language`.
+    static constexpr const char* kLanguageKey = "window/language";
     /// How long the place and size must stay still to be kept: maximizing
     /// moves and resizes the window before it says it is maximized.
     static constexpr int kSettleMilliseconds = 250;
@@ -173,6 +191,12 @@ public:
     void setInterfaceScale(int percent);
     void setZoomFit(const QString& fit);
     [[nodiscard]] double zoom() const noexcept { return zoom_; }
+    [[nodiscard]] QString language() const { return language_; }
+    void setLanguage(const QString& language);
+    [[nodiscard]] QString startWith() const { return startWith_; }
+    void setStartWith(const QString& what);
+    [[nodiscard]] int metronomeVolume() const noexcept { return metronomeVolume_; }
+    void setMetronomeVolume(int volume);
     [[nodiscard]] QString appearance() const { return appearance_; }
     void setAppearance(const QString& appearance);
     [[nodiscard]] QString lightTheme() const { return lightTheme_; }
@@ -235,6 +259,10 @@ signals:
     /// Each value the window shows straight from here announces itself alone,
     /// so that the zoom changing every frame wakes none of them.
     void lowerPanelHeightChanged();
+    /// The language, what the app starts with, the motion, the notes heard and
+    /// the clicks: values that change by hand, in Settings alone.
+    void generalChanged();
+    void lastSongChanged();
     void engravingChanged();
     void symbolsChanged();
     void horizontalReadingChanged();
@@ -285,6 +313,13 @@ private:
     QString zoomFit_ = preferences::defaultText("zoomFit");
     double zoom_ = 1.0;
     int interfaceScale_ = preferences::get("interfaceScale").defaultNumber;
+    QString language_ = preferences::defaultText("language");
+    QString startWith_ = preferences::defaultText("startWith");
+    QString lastSong_;
+    int lastMeasure_ = 0;
+    bool reduceMotion_ = preferences::get("reduceMotion").defaultFlag();
+    bool hearOnEntry_ = preferences::get("hearOnEntry").defaultFlag();
+    int metronomeVolume_ = preferences::get("metronomeVolume").defaultNumber;
     QString appearance_ = preferences::defaultText("appearance");
     QString lightTheme_ = preferences::defaultText("lightTheme");
     QString darkTheme_ = preferences::defaultText("darkTheme");

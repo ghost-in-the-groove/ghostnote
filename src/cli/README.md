@@ -23,7 +23,7 @@ ghostnote-cli [--json] render-tone --out tone.wav [--frequency 440] [--seconds 1
 ghostnote-cli [--json] devices                         # outputs and inputs
 ghostnote-cli [--json] midi-inputs                     # the MIDI inputs connected
 ghostnote-cli [--json] pedal [--map ACTION=TRIGGER]... [--macro SLOT=SOURCE]... (--messages "B0 40 7F"... | --listen SECONDS [--input ID])
-ghostnote-cli [--json] tone [--frequency 440] [--seconds 1] [--device "TYPE / NAME"]
+ghostnote-cli [--json] tone [--frequency 440] [--seconds 1] [--device "TYPE / NAME"] [--buffer 256]
 ghostnote-cli [--json] tune <FILE.wav/.flac> [--a4 440] [--tuning guitar]   # the tuner's reading of a recording
 ghostnote-cli [--json] listen [--seconds 5] [--a4 440] [--tuning guitar] # tune from the default input
 ghostnote-cli [--json] pitch <PITCH|MIDI> [--flats] [--a4 440]

@@ -25,7 +25,7 @@ Item {
     readonly property int chainWindow: 600
     /// The widest a tip grows, padding included, before its text wraps.
     readonly property int maxWidth: 280
-    readonly property int fade: 120
+    readonly property int fade: Theme.motion(120)
     /// What separates the name from the keys in a tip's text.
     readonly property string separator: "\u001f"
     /// The shared tip, once dressed.

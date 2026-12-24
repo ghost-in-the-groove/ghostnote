@@ -385,7 +385,7 @@ void CaretEditor::typeNoteName(int step, bool addToChord) {
     if (step < 0 || step > 6) {
         return;
     }
-    runEntry([this, step, addToChord](const core::Song& song) {
+    writeNote([this, step, addToChord](const core::Song& song) {
         return core::enterPitch(song, where(), static_cast<core::Step>(step), inputDuration(),
                                 addToChord ? core::PitchMode::AddToChord : core::PitchMode::Replace,
                                 document_->session().typing());
@@ -393,7 +393,7 @@ void CaretEditor::typeNoteName(int step, bool addToChord) {
 }
 
 void CaretEditor::putWritten(int written, bool addToChord) {
-    runEntry([this, written, addToChord](const core::Song& song) {
+    writeNote([this, written, addToChord](const core::Song& song) {
         return core::enterWritten(song, where(), written, inputDuration(),
                                   addToChord ? core::PitchMode::AddToChord
                                              : core::PitchMode::Replace,
@@ -427,7 +427,7 @@ void CaretEditor::moveToString(bool up) {
 }
 
 void CaretEditor::toggleDrum() {
-    runEntry([this](const core::Song& song) {
+    writeNote([this](const core::Song& song) {
         return core::toggleDrum(song, where(), inputDuration());
     });
 }
@@ -1099,15 +1099,22 @@ QString CaretEditor::bendName(int form, int cents) const {
     return tr("Bend (custom curve)");
 }
 
-void CaretEditor::runEntry(const std::function<core::Entry(const core::Song&)>& make) {
+bool CaretEditor::runEntry(const std::function<core::Entry(const core::Song&)>& make) {
     if (!editing()) {
-        return;
+        return false;
     }
     document_->endTyping();
     try {
-        document_->enter(make(edited()));
+        return document_->enter(make(edited()));
     } catch (const std::exception& error) {
         document_->refuse(failureText(error));
+        return false;
+    }
+}
+
+void CaretEditor::writeNote(const std::function<core::Entry(const core::Song&)>& make) {
+    if (runEntry(make)) {
+        emit document_->noteEntered();
     }
 }
 

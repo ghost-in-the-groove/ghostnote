@@ -25,6 +25,8 @@ const QString kLowerLanes = QStringLiteral("lowerLanes");
 const QString kLowerEffect = QStringLiteral("lowerEffect");
 const QString kLowerRig = QStringLiteral("lowerRig");
 const QString kZoom = QStringLiteral("zoom");
+const QString kLastSong = QStringLiteral("lastSong");
+const QString kLastMeasure = QStringLiteral("lastMeasure");
 
 // A key of the table as a settings key.
 QString keyOf(const preferences::Preference& preference) {
@@ -129,6 +131,18 @@ void WindowState::setName(QString& member, std::string_view key, const QString& 
     }
 }
 
+void WindowState::setLanguage(const QString& language) {
+    setName(language_, "language", language, &WindowState::generalChanged);
+}
+
+void WindowState::setStartWith(const QString& what) {
+    setName(startWith_, "startWith", what, &WindowState::generalChanged);
+}
+
+void WindowState::setMetronomeVolume(int volume) {
+    setNumber(metronomeVolume_, "metronomeVolume", volume, &WindowState::generalChanged);
+}
+
 void WindowState::setInterfaceScale(int percent) {
     setNumber(interfaceScale_, "interfaceScale", percent, &WindowState::interfaceScaleChanged);
 }
@@ -219,6 +233,8 @@ void WindowState::read() {
     lowerEffect_ = settings->value(kLowerEffect, lowerEffect_).toString();
     lowerRig_ = settings->value(kLowerRig, lowerRig_).toString();
     zoom_ = settings->value(kZoom, zoom_).toDouble();
+    lastSong_ = settings->value(kLastSong, lastSong_).toString();
+    lastMeasure_ = settings->value(kLastMeasure, lastMeasure_).toInt();
     // What was kept is put through each preference's setter, which announces
     // it alone; a key not kept leaves the value as it is.
     for (const preferences::Preference& preference : preferences::kAll) {
@@ -248,6 +264,8 @@ void WindowState::save() const {
     settings->setValue(kLowerEffect, lowerEffect_);
     settings->setValue(kLowerRig, lowerRig_);
     settings->setValue(kZoom, zoom_);
+    settings->setValue(kLastSong, lastSong_);
+    settings->setValue(kLastMeasure, lastMeasure_);
     for (const preferences::Preference& preference : preferences::kAll) {
         settings->setValue(keyOf(preference), property(preference.key.data()));
     }

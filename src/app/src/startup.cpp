@@ -26,6 +26,7 @@
 #include "keyboard_guide.hpp"
 #include "limiter_editor.hpp"
 #include "lower_panel.hpp"
+#include "lyric_sheet_model.hpp"
 #include "measuring.hpp"
 #include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
@@ -588,7 +589,7 @@ void Startup::queueSteps() {
         queueLowerPanelEdges();
         queuePanelPlaces();
         queueSymbols();
-        queueLyricsPopup();
+        queueLyricSheet();
         queueEffectsPalette();
         queueCommands();
         queueLayoutSettings();
@@ -726,7 +727,7 @@ void Startup::queueSteps() {
         }
         queueReadingOptions();
         queueSymbols();
-        queueLyricsPopup();
+        queueLyricSheet();
         queueEffectsPalette();
     }
     // Moving the transport shows the cursor; it needs no relayout. The device
@@ -2703,7 +2704,7 @@ void Startup::queueMadeOnFirstUse() {
             "preferencesDialog",  "updatesDialog",
             "measurePopup",       "chordPopup",
             "textPopup",          "gripCard",
-            "mixPopup",           "lyricsPopup",
+            "mixPopup",           "lyricSheet",
             "detailsDialog",      "measureIssuesDialog",
             "saveLoopDialog",     "layoutIssuesDialog",
             "unsavedDialog",      "aboutDialog",
@@ -5478,19 +5479,19 @@ void Startup::queueTunerWidens() {
     });
 }
 
-// The lyrics popup (ADR-0084) shows a verse typed from the caret's measure
-// as typed. The verses themselves are checked in
-// tests/app/test_caret_editor.cpp (ADR-0181).
-void Startup::queueLyricsPopup() {
+// The lyric sheet (ADR-0480) opens over the score on the line at the caret,
+// writes there what is typed and gives the keyboard back to the score. What it
+// does with a line is checked in tests/app/test_lyric_sheet_model.cpp.
+void Startup::queueLyricSheet() {
     struct State {
-        bool singing = false; ///< whether the lyrics popup steps run
+        bool singing = false; ///< whether the lyric sheet steps run
     };
     const auto state = std::make_shared<State>();
-    const auto check = scenario(QStringLiteral("lyrics popup"));
+    const auto check = scenario(QStringLiteral("lyric sheet"));
     // A note to sing.
     steps_.emplace_back([this, state] {
-        state->singing = score_->caretPage() >= 0 && editor_->caretPitched() &&
-                         editor_->caretVerseCount() < ScoreDocument::maxVerses();
+        state->singing =
+            score_->caretPage() >= 0 && editor_->caretPitched() && score_->caret().voice == 0;
         if (!state->singing) {
             return false;
         }
@@ -5505,18 +5506,24 @@ void Startup::queueLyricsPopup() {
         if (!state->singing) {
             return false;
         }
-        const int verse = editor_->caretVerseCount();
-        check(editor_->setVerse(verse, score_->caretMeasure(), QStringLiteral("la_")) == 0,
-              "the verse did not go on whole");
-        auto* popup = made(QStringLiteral("lyricsPopup"));
-        check(popup != nullptr, "there is none");
-        if (popup != nullptr) {
-            popup->setProperty("verse", verse);
-            QMetaObject::invokeMethod(popup, "open");
-            check(popup->property("text").toString() == QStringLiteral("la_"),
-                  "it does not show the verse");
-            QMetaObject::invokeMethod(popup, "close");
+        QMetaObject::invokeMethod(window_, "openLyrics");
+        auto* pane = window_->findChild<QQuickItem*>(QStringLiteral("lyricSheet"));
+        auto* model = pane == nullptr
+                          ? nullptr
+                          : pane->findChild<LyricSheetModel*>(QStringLiteral("lyricSheetModel"));
+        check(pane != nullptr && pane->isVisible() && model != nullptr, "it does not open");
+        if (pane == nullptr || model == nullptr) {
+            return true;
         }
+        const auto* field = pane->findChild<QQuickItem*>(QStringLiteral("lyricField"));
+        check(field != nullptr && field->hasActiveFocus(), "it does not take the keyboard");
+        check(model->row() >= 0 && model->row() == model->rowAtCaret(),
+              "it does not write on the line at the caret");
+        model->type(QStringLiteral("la"));
+        check(field != nullptr && model->text() == QStringLiteral("la"),
+              "the line does not say what was typed");
+        QMetaObject::invokeMethod(pane, "close");
+        check(!pane->isVisible(), "it does not close");
         for (int i = 0; i < 4 && score_->modified() && score_->canUndo(); ++i) {
             score_->undo();
         }
@@ -5526,7 +5533,7 @@ void Startup::queueLyricsPopup() {
         if (!state->singing) {
             return false;
         }
-        check(!score_->modified(), "undoing the verse did not restore the song");
+        check(!score_->modified(), "undoing the line did not restore the song");
         return false;
     });
 }
@@ -5841,7 +5848,7 @@ void Startup::tick() {
     // short the window is: the measure popup scrolls rather than leave it.
     if (window_ != nullptr && popupProblem_.isEmpty()) {
         for (const QString& name : {QStringLiteral("measurePopup"), QStringLiteral("chordPopup"),
-                                    QStringLiteral("textPopup"), QStringLiteral("lyricsPopup")}) {
+                                    QStringLiteral("textPopup")}) {
             const auto* popup = window_->findChild<QObject*>(name);
             if (popup == nullptr || !popup->property("opened").toBool()) {
                 continue;
@@ -6270,7 +6277,7 @@ bool Startup::measureFirst() {
 // the step runs again once it is gone.
 bool Startup::uncoverScore() {
     QStringList covering{QStringLiteral("measurePopup"), QStringLiteral("chordPopup"),
-                         QStringLiteral("textPopup"), QStringLiteral("lyricsPopup")};
+                         QStringLiteral("textPopup"), QStringLiteral("lyricSheet")};
     for (const QString& menu : menuNames()) {
         covering.append(menu + QStringLiteral("Menu"));
     }

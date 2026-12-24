@@ -2245,6 +2245,9 @@ private:
             if (syllable.extend) {
                 xml.empty("extend");
             }
+            if (syllable.lineEnd) { // ADR-0480
+                xml.empty("end-line");
+            }
             xml.close("lyric");
             open[v] = syllable.hyphen;
         }

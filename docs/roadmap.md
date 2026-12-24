@@ -303,6 +303,13 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] Read and written in MusicXML
   - [x] Drawn under the staff
   - [x] Typed at the caret
+- [x] Lyrics as a sheet of lines: a row per phrase in the order it is sung,
+      each syllable under its note (ADR-0480)
+  - [x] In the model, in every format and in the CLI (`ghostnote-cli lyrics`
+        and the `lyric` step): Spanish words split by themselves, syllables
+        settled on the notes, lines typed, broken, joined, moved and poured
+  - [x] Written over the score in the app, a syllable dragged to its note, and
+        marked by ear while the song plays; the lyrics popup goes
 - [x] Fermatas: short, normal and long holds on notes and rests (ADR-0085)
   - [x] In the model, held in the timeline, playback and MIDI export
   - [x] Read and written in MusicXML and kept by the native format

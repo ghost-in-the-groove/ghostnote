@@ -148,7 +148,7 @@ inline core::Song richSong() {
     // Lyrics (ADR-0084): a syllable joined to the next, a verse that sings
     // nothing there, a third verse held over the notes after it.
     first[1].lyrics = SharedOptional(std::vector<Syllable>{
-        {.text = "be", .hyphen = true}, {}, {.text = "low", .hyphen = false, .extend = true}});
+        {.text = "be", .hyphen = true}, {}, {.text = "low", .extend = true, .lineEnd = true}});
 
     // Bass with techniques, piano on both staves, drums by key; a breve somewhere.
     Staff& bass = song.track(1).staff(0);

@@ -6873,62 +6873,121 @@
     </message>
 </context>
 <context>
-    <name>LyricsPopup</name>
+    <name>LyricSheetPane</name>
     <message>
         <source>Lyrics</source>
         <translation>Letra</translation>
     </message>
     <message>
-        <source>Remove this verse</source>
-        <translation>Quitar esta estrofa</translation>
+        <source>Melody</source>
+        <translation>Melodía</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Cerrar</translation>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
     </message>
     <message>
-        <source>Verse</source>
-        <translation>Estrofa</translation>
+        <source>Chords</source>
+        <translation>Acordes</translation>
     </message>
     <message>
-        <source>New verse</source>
-        <translation>Estrofa nueva</translation>
+        <source>Notes over the words</source>
+        <translation>Notas sobre la letra</translation>
     </message>
     <message>
-        <source>Verse %1</source>
-        <translation>Estrofa %1</translation>
+        <source>Tablature over the words</source>
+        <translation>Tablatura sobre la letra</translation>
     </message>
     <message>
-        <source>Verse text</source>
-        <translation>Texto de la estrofa</translation>
+        <source>Only chords over the words</source>
+        <translation>Solo acordes sobre la letra</translation>
     </message>
     <message>
-        <source>Verse %1 · From measure %2</source>
-        <translation>Estrofa %1 · Desde el compás %2</translation>
+        <source>Spanish</source>
+        <translation>Español</translation>
     </message>
     <message>
-        <source>Space or - separates syllables, double space skips a note, _ holds and + joins.</source>
-        <translation>Usa un espacio o un guion para separar sílabas, dos espacios para saltar una nota, _ para prolongar y + para unir.</translation>
+        <source>Hyphens</source>
+        <translation>Guiones</translation>
     </message>
     <message>
-        <source>Syllables after the last note left out: %1</source>
-        <translation>Sílabas que no caben tras la última nota: %1</translation>
+        <source>Split words by the rules of Spanish</source>
+        <translation>Partir las palabras según las reglas del español</translation>
     </message>
     <message>
-        <source>From measure</source>
-        <translation>Desde el compás</translation>
+        <source>Split words only where you write a hyphen</source>
+        <translation>Partir las palabras solo donde escribas un guion</translation>
     </message>
     <message>
-        <source>First measure of the verse</source>
-        <translation>Primer compás de la estrofa</translation>
+        <source>Mark by ear</source>
+        <translation>Marcar al oído</translation>
     </message>
     <message>
-        <source>Apply</source>
-        <translation>Aplicar</translation>
+        <source>Clear</source>
+        <translation>Borrar</translation>
     </message>
     <message>
-        <source>Ctrl+Enter</source>
-        <translation>Ctrl+Intro</translation>
+        <source>Done</source>
+        <translation>Listo</translation>
+    </message>
+    <message>
+        <source>Lines of the lyrics</source>
+        <translation>Líneas de la letra</translation>
+    </message>
+    <message>
+        <source>Empty line at measure %1</source>
+        <translation>Línea vacía en el compás %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n syllable(s) without a note</source>
+        <translation>
+            <numerusform>%n sílaba sin nota</numerusform>
+            <numerusform>%n sílabas sin nota</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Split the longest note</source>
+        <translation>Partir la nota más larga</translation>
+    </message>
+    <message>
+        <source>Go on in the next line</source>
+        <translation>Seguir en la línea siguiente</translation>
+    </message>
+    <message>
+        <source>Lines without music</source>
+        <translation>Líneas sin música</translation>
+    </message>
+    <message>
+        <source>The song has no notes left for these. They are not saved with it.</source>
+        <translation>A la canción no le quedan notas para estas. No se guardan con ella.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>This track has no notes to sing. Write its melody first, or choose another track.</source>
+        <translation>Esta pista no tiene notas que cantar. Escribe antes su melodía o elige otra pista.</translation>
+    </message>
+    <message>
+        <source>Lyrics of the line</source>
+        <translation>Letra de la línea</translation>
+    </message>
+    <message>
+        <source>Place them again</source>
+        <translation>Volver a colocarlas</translation>
+    </message>
+    <message>
+        <source>Mark %1</source>
+        <translation>Marcar %1</translation>
+    </message>
+    <message>
+        <source>Space or click on each syllable. Esc ends.</source>
+        <translation>Espacio o clic en cada sílaba. Esc termina.</translation>
+    </message>
+    <message>
+        <source>Listen, then press Space or click here on each syllable. Esc ends.</source>
+        <translation>Escucha y pulsa Espacio o haz clic aquí en cada sílaba. Esc termina.</translation>
     </message>
 </context>
 <context>
@@ -7718,10 +7777,6 @@
         <translation>Texto…</translation>
     </message>
     <message>
-        <source>Lyrics…</source>
-        <translation>Letra…</translation>
-    </message>
-    <message>
         <source>Volume and pan here…</source>
         <translation>Volumen y panorama aquí…</translation>
     </message>
@@ -7916,6 +7971,10 @@
     <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <translation>Letra</translation>
     </message>
     <message>
         <source>Show all voices</source>
@@ -20065,6 +20124,34 @@
         <translation>Cancelar el arrastre de nota o línea de velocidad (arrastrar en espacio vacío o Mayús+arrastre en el carril de dinámicas), o limpiar selección de notas</translation>
     </message>
     <message>
+        <source>End the line: what follows goes to the next one</source>
+        <translation>Terminar la línea: lo que sigue pasa a la siguiente</translation>
+    </message>
+    <message>
+        <source>End the line and leave what follows on its notes</source>
+        <translation>Terminar la línea y dejar lo que sigue en sus notas</translation>
+    </message>
+    <message>
+        <source>At the start of a line, join it to the one before</source>
+        <translation>Al principio de una línea, unirla a la anterior</translation>
+    </message>
+    <message>
+        <source>Move the syllable a note</source>
+        <translation>Mover la sílaba una nota</translation>
+    </message>
+    <message>
+        <source>The line above or below</source>
+        <translation>La línea de arriba o de abajo</translation>
+    </message>
+    <message>
+        <source>While marking by ear, mark a syllable</source>
+        <translation>Al marcar al oído, marcar una sílaba</translation>
+    </message>
+    <message>
+        <source>Stop marking by ear, or go back to the score</source>
+        <translation>Dejar de marcar al oído o volver a la partitura</translation>
+    </message>
+    <message>
         <source>Moving through the score</source>
         <translation>Moverse por la partitura</translation>
     </message>
@@ -20083,6 +20170,10 @@
     <message>
         <source>Piano roll</source>
         <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <translation>Letra</translation>
     </message>
     <message>
         <source>Playing and the window</source>
@@ -21281,6 +21372,73 @@
     <message>
         <source>FX</source>
         <translation>FX</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::LyricSheetModel</name>
+    <message>
+        <source>Click a line and type. Drag a syllable that falls on the wrong note.</source>
+        <translation>Haz clic en una línea y escribe. Arrastra la sílaba que caiga en una nota equivocada.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n syllable(s) without a note.</source>
+        <translation>
+            <numerusform>%n sílaba sin nota.</numerusform>
+            <numerusform>%n sílabas sin nota.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This line has %n note(s).</source>
+        <translation>
+            <numerusform>Esta línea tiene %n nota.</numerusform>
+            <numerusform>Esta línea tiene %n notas.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) left.</source>
+        <translation>
+            <numerusform>Queda %n nota.</numerusform>
+            <numerusform>Quedan %n notas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Every syllable has its note.</source>
+        <translation>Cada sílaba tiene su nota.</translation>
+    </message>
+    <message>
+        <source>Measure %1</source>
+        <translation>Compás %1</translation>
+    </message>
+    <message>
+        <source>verse %1, not sung by any repeat</source>
+        <translation>estrofa %1, no la canta ninguna repetición</translation>
+    </message>
+    <message>
+        <source>time %1</source>
+        <translation>vez %1</translation>
+    </message>
+    <message>
+        <source>Lyrics placed, a line on each phrase.</source>
+        <translation>Letra colocada, una línea en cada frase.</translation>
+    </message>
+    <message>
+        <source>No note of this line can be split.</source>
+        <translation>Ninguna nota de esta línea se puede partir.</translation>
+    </message>
+    <message>
+        <source>Note split in two. The other verses sing both parts as one.</source>
+        <translation>Nota partida en dos. Las otras estrofas cantan las dos partes como una.</translation>
+    </message>
+    <message>
+        <source>Lyrics removed. Undo brings them back.</source>
+        <translation>Letra borrada. Deshacer la recupera.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n syllable(s) marked. Drag any that falls on the wrong note.</source>
+        <translation>
+            <numerusform>%n sílaba marcada. Arrastra la que caiga en una nota equivocada.</numerusform>
+            <numerusform>%n sílabas marcadas. Arrastra las que caigan en una nota equivocada.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -24384,6 +24542,14 @@
     <message>
         <source>Remove lyrics</source>
         <translation>Quitar letra</translation>
+    </message>
+    <message>
+        <source>Move syllable</source>
+        <translation>Mover sílaba</translation>
+    </message>
+    <message>
+        <source>Split note</source>
+        <translation>Partir nota</translation>
     </message>
     <message>
         <source>Change clef</source>

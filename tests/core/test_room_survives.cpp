@@ -177,6 +177,19 @@ std::vector<Edit> edits() {
         return deleteBeat(song, c);
     };
     const auto removeGraces = [](const Song& song, const Caret& c, R&) {
+        // Few beats have any: the first of the caret's voice that does.
+        Caret at = c;
+        for (std::size_t measure = 0; measure < song.measureCount(); ++measure) {
+            const std::vector<Beat>& beats =
+                song.track(c.track).staff(c.staff).measure(measure).voices[c.voice].beats;
+            const auto led =
+                std::ranges::find_if(beats, [](const Beat& beat) { return !beat.graces.empty(); });
+            if (led != beats.end()) {
+                at.measure = measure;
+                at.beat = static_cast<std::size_t>(led - beats.begin());
+                return removeGraceNotes(song, at);
+            }
+        }
         return removeGraceNotes(song, c);
     };
     const auto duration = [](R& rng) {

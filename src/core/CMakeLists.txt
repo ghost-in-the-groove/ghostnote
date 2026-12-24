@@ -76,7 +76,9 @@ add_library(ghostnote_core STATIC
   src/percussion.cpp
   src/percussion_edit.cpp
   src/lost_ties.cpp
+  src/lyric_sheet.cpp
   src/lyrics.cpp
+  src/syllables.cpp
   src/measure.cpp
   src/measure_batch.cpp
   src/note_edits.cpp

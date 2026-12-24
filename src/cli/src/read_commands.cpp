@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// read and find: a song's measures in the compact notation of ADR-0231, each
+// read, find and lyrics: a song's measures in the compact notation of ADR-0231, each
 // line an edit step that writes it back, and the beats, sections and issues
-// that match what is asked for, in the same notation.
+// that match what is asked for, in the same notation; and the lyrics of a staff
+// as the rows of its sheet (ADR-0480).
+#include <ghostnote/core/names.hpp>
+#include <ghostnote/steps/lyrics_reply.hpp>
 #include <ghostnote/steps/replies.hpp>
 
 #include "common.hpp"
@@ -16,23 +19,28 @@ namespace ghostnote::cli {
 
 namespace {
 using steps::FindOptions;
+using steps::LyricsOptions;
 using steps::RangeOptions;
 template <class Options>
 struct Input : Options {
     std::string file;
 };
+void addPageOptions(CLI::App& command, steps::PageOptions& page, std::string_view items) {
+    command.add_option("--max-bytes", page.maxBytes,
+                       std::format("The bytes the reply may take, {} to {} (default: {}); the "
+                                   "line more: says how many {} are left",
+                                   kLeastReplyBytes, kMostReplyBytes, kReplyBytes, items));
+    command.add_option("--from", page.from,
+                       std::format("The first of the {} to print, from 0, as more: says", items));
+}
+
 void addRangeOptions(CLI::App& command, RangeOptions& options, std::string_view items,
                      std::string& file) {
     addSongFile(command, file);
     command.add_option("--measures", options.measures, "The first and last measure, from 0")
         ->expected(2);
     command.add_option("--tracks", options.tracks, "The tracks, from 0 (default: every track)");
-    command.add_option("--max-bytes", options.page.maxBytes,
-                       std::format("The bytes the reply may take, {} to {} (default: {}); the "
-                                   "line more: says how many {} are left",
-                                   kLeastReplyBytes, kMostReplyBytes, kReplyBytes, items));
-    command.add_option("--from", options.page.from,
-                       std::format("The first of the {} to print, from 0, as more: says", items));
+    addPageOptions(command, options.page, items);
 }
 
 template <class Options>
@@ -81,6 +89,30 @@ void addReadCommands(CLI::App& app, Context& context) {
             return;
         }
         context.exitCode = runQuery(context.json, *find, steps::findReply);
+    });
+
+    auto lyrics = std::make_shared<Input<LyricsOptions>>();
+    auto rule = std::make_shared<std::string>();
+    auto* lyricsCommand =
+        app.add_subcommand("lyrics", "Print the lyrics of a staff in numbered lines");
+    addSongFile(*lyricsCommand, lyrics->file);
+    lyricsCommand->add_option("--track", lyrics->track, "The track, from 0 (default: 0)");
+    lyricsCommand->add_option("--staff", lyrics->staff, "The staff, from 0 (default: 0)");
+    lyricsCommand->add_option("--syllables", *rule,
+                              "How words are parted: spanish, by its rules, or hyphens, only at "
+                              "them (default: as the lyrics tell, else spanish)");
+    addPageOptions(*lyricsCommand, lyrics->page, "rows");
+    lyricsCommand->callback([&context, lyrics, rule] {
+        if (!rule->empty()) {
+            lyrics->rule = core::parseName<core::SyllableRule>(*rule);
+            if (!lyrics->rule) {
+                context.exitCode =
+                    usageError(Failure{.message = std::format("--syllables: not a rule: {}", *rule),
+                                       .valid = {"spanish", "hyphens"}});
+                return;
+            }
+        }
+        context.exitCode = runQuery(context.json, *lyrics, steps::lyricsReply);
     });
 }
 

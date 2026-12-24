@@ -2337,6 +2337,8 @@ private:
             } else if (name == "extend") {
                 const std::string_view type = child.attribute("type").value();
                 syllable.extend = type.empty() || type == "start";
+            } else if (name == "end-line" || name == "end-paragraph") { // ADR-0480
+                syllable.lineEnd = true;
             }
         }
         // As in song.json, a syllable's text never ends with its own extender

@@ -117,6 +117,16 @@
     </message>
 </context>
 <context>
+    <name>LyricSheetPane</name>
+    <message numerus="yes">
+        <source>%n syllable(s) without a note</source>
+        <translation>
+            <numerusform>%n syllable without a note</numerusform>
+            <numerusform>%n syllables without a note</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message numerus="yes">
         <source>Main has %n change(s) this build lacks.</source>
@@ -364,6 +374,37 @@
         <translation>
             <numerusform>A chain holds %n effect at most.</numerusform>
             <numerusform>A chain holds %n effects at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::LyricSheetModel</name>
+    <message numerus="yes">
+        <source>%n syllable(s) without a note.</source>
+        <translation>
+            <numerusform>%n syllable without a note.</numerusform>
+            <numerusform>%n syllables without a note.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This line has %n note(s).</source>
+        <translation>
+            <numerusform>This line has %n note.</numerusform>
+            <numerusform>This line has %n notes.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) left.</source>
+        <translation>
+            <numerusform>%n note left.</numerusform>
+            <numerusform>%n notes left.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n syllable(s) marked. Drag any that falls on the wrong note.</source>
+        <translation>
+            <numerusform>%n syllable marked. Drag any that falls on the wrong note.</numerusform>
+            <numerusform>%n syllables marked. Drag any that falls on the wrong note.</numerusform>
         </translation>
     </message>
 </context>

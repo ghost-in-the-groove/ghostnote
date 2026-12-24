@@ -1,6 +1,6 @@
 # 0084. Lyrics
 
-- Status: Accepted
+- Status: Accepted; amended by ADR-0480 (lines, and a verse typed from a measure on)
 - Date: 2026-11-25
 
 ## Context
@@ -77,7 +77,7 @@ beat, "+" for a space inside a syllable and "_" after a held one. Typing works
 on the first voice, where lyrics are placed; syllables on rests or tied notes
 read from files are not part of the text and go when the verse is typed
 again. A staff sings at most 16 verses, as many as MusicXML numbers in
-practice. The app types a verse in a lyrics popup (Ctrl+Shift+L) with a chip
+practice. The app typed a verse in a lyrics popup (Ctrl+Shift+L; ADR-0480 replaced it) with a chip
 per verse, the first measure and the text; `ghostnote-cli edit` has
 `lyrics <verse> <measure> <text>`.
 

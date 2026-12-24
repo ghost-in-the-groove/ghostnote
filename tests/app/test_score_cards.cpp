@@ -29,7 +29,7 @@ bool settle(Done done) {
 
 } // namespace
 
-TEST_CASE("score cards: the lyrics card fits a narrow window", "[app][lyrics]") {
+TEST_CASE("score cards: the text card fits a narrow window", "[app][text]") {
     const QTemporaryDir dir;
     REQUIRE(dir.isValid());
     QQmlApplicationEngine engine;
@@ -55,8 +55,8 @@ TEST_CASE("score cards: the lyrics card fits a narrow window", "[app][lyrics]") 
         if (window->width() != 760 || view->width() <= 0.0) {
             return false;
         }
-        QMetaObject::invokeMethod(view, "openLyricsPopupAtCaret");
-        card = window->findChild<QObject*>(QStringLiteral("lyricsPopup"));
+        QMetaObject::invokeMethod(view, "openTextPopupAtCaret");
+        card = window->findChild<QObject*>(QStringLiteral("textPopup"));
         return card != nullptr && card->property("opened").toBool();
     }));
     const double left = card->property("x").toDouble();

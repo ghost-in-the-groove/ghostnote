@@ -812,39 +812,6 @@ QStringList CaretEditor::songTexts() const {
     });
 }
 
-int CaretEditor::caretVerseCount() const {
-    if (!editing()) {
-        return 0;
-    }
-    const core::Song& song = edited();
-    const core::Caret caret = core::clampCaret(song, where());
-    return static_cast<int>(core::verseCount(song.track(caret.track).staff(caret.staff)));
-}
-
-QVariantMap CaretEditor::caretVerse(int verse) const {
-    core::VerseText typed;
-    if (editing() && verse >= 0) {
-        typed = core::verseAt(edited(), where(), static_cast<std::size_t>(verse));
-    }
-    return {{QStringLiteral("first"), static_cast<int>(typed.first)},
-            {QStringLiteral("text"), qstring(typed.text)}};
-}
-
-int CaretEditor::setVerse(int verse, int first, const QString& text) {
-    if (verse < 0 || verse >= ScoreDocument::maxVerses() || first < 0) {
-        return 0;
-    }
-    std::size_t leftover = 0;
-    runEntry([&](const core::Song& song) {
-        core::VerseEntry typed =
-            core::setVerse(song, where(), static_cast<std::size_t>(verse),
-                           static_cast<std::size_t>(first), text.toStdString());
-        leftover = typed.leftover;
-        return std::move(typed.entry);
-    });
-    return static_cast<int>(leftover);
-}
-
 QString CaretEditor::whammyAmount(int cents) const {
     constexpr int kStep = 200;
     const int depth = std::abs(cents);

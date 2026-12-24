@@ -489,9 +489,9 @@ template <typename Value>
 
 /// Typing a verse (ADR-0084): verse `verse` of the caret's staff becomes
 /// `text` placed from measure `first` on the beats of its first voice with
-/// notes (placeVerse()), what the verse held anywhere else taken away, as one
-/// undo step ("Set lyrics"; "Remove lyrics" when no syllable is left). The
-/// caret stays. `leftover` counts the syllables after the last note, which are
+/// notes (placeVerse()), what the verse held before that measure left as it
+/// was, as one undo step ("Set lyrics"; "Remove lyrics" when no syllable is
+/// left). The caret stays. `leftover` counts the syllables after the last note, which are
 /// dropped. Nothing changes when the verse already reads so. Throws
 /// std::out_of_range for a measure past the song.
 struct VerseEntry {

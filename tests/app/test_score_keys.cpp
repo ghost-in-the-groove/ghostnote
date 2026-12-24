@@ -343,6 +343,9 @@ bool anyRuleMatches(const Pressing& p) {
 TEST_CASE("score keys: every key the keyboard guide names for the score is a rule", "[app][keys]") {
     int named = 0;
     for (const auto& section : ghostnote::app::keyboardGuide()) {
+        if (section.title == QStringLiteral("Lyrics")) {
+            continue; // read by the lyric sheet's field, over the score
+        }
         for (const auto& line : section.lines) {
             if (line.keys.isEmpty()) {
                 continue; // a command's line: KeyMap's

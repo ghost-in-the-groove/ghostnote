@@ -320,8 +320,14 @@ TEST_CASE("Entry: a verse typed as text replaces the verse of the caret's staff"
     CHECK((*firstVoice(doc.song(), 1).beats[0].lyrics)[0] ==
           Syllable{.text = "world", .hyphen = false, .extend = true});
 
-    // Typed from measure 2: what the verse held before it goes; other verses stay.
+    // Typed from measure 2: what the verse held before it stays (a chorus
+    // typed after the first verse leaves it alone, ADR-0480), and so do the
+    // other verses.
     run(doc, setVerse(doc.song(), at(0, 0), 1, 0, "oh").entry);
+    run(doc, setVerse(doc.song(), at(0, 0), 0, 1, "Bye").entry);
+    CHECK(verseAt(doc.song(), at(0, 0), 0) == VerseText{.first = 0, .text = "Hel-lo Bye"});
+    CHECK(verseAt(doc.song(), at(0, 0), 1) == VerseText{.first = 0, .text = "oh"});
+    run(doc, setVerse(doc.song(), at(0, 0), 0, 0, "").entry);
     run(doc, setVerse(doc.song(), at(0, 0), 0, 1, "Bye").entry);
     REQUIRE(firstVoice(doc.song(), 0).beats[0].lyrics);
     CHECK(firstVoice(doc.song(), 0).beats[0].lyrics->size() == 2);

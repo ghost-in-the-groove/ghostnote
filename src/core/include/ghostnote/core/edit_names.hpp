@@ -81,6 +81,8 @@ inline constexpr std::string_view kRepeatMeasure = "Repeat measure";
 inline constexpr std::string_view kRepeatTwoMeasures = "Repeat two measures";
 inline constexpr std::string_view kSetLyrics = "Set lyrics";
 inline constexpr std::string_view kRemoveLyrics = "Remove lyrics";
+inline constexpr std::string_view kMoveSyllable = "Move syllable";
+inline constexpr std::string_view kSplitNote = "Split note";
 inline constexpr std::string_view kChangeDynamic = "Change dynamic";
 inline constexpr std::string_view kSwapVoices = "Swap voices";
 inline constexpr std::string_view kMoveVoice = "Move voice";
@@ -229,6 +231,8 @@ inline constexpr std::array kCoreEditNames{
     kRepeatTwoMeasures,
     kSetLyrics,
     kRemoveLyrics,
+    kMoveSyllable,
+    kSplitNote,
     kChangeDynamic,
     kSwapVoices,
     kMoveVoice,

@@ -310,7 +310,7 @@ TEST_CASE("key map: the keyboard guide names keys the score keeps and the window
     const KeyMap keys;
     const QString notAKey = keys.refusal(QString());
     const auto sections = keyboardGuide();
-    REQUIRE(sections.size() == 6);
+    REQUIRE(sections.size() == 7);
     int effects = 0;
     QSet<QString> commands;
     for (const auto& section : sections) {
@@ -321,6 +321,9 @@ TEST_CASE("key map: the keyboard guide names keys the score keeps and the window
         for (const auto& line : section.lines) {
             INFO(line.what.toStdString());
             CHECK_FALSE(line.what.isEmpty());
+            if (section.title == QStringLiteral("Lyrics")) {
+                continue; // read by the lyric sheet's field, over the score
+            }
             // A line shows the score's own keys or a command's, not both.
             CHECK(line.keys.isEmpty() != line.command.isEmpty());
             if (line.through) {

@@ -13,6 +13,16 @@ namespace ghostnote::core {
 
 class Staff;
 
+/// Whether a syllable goes on the beat: it has notes, not all of them tied
+/// from the beat before.
+[[nodiscard]] bool sings(const Beat& beat) noexcept;
+
+/// The lyrics of a beat with `syllable` as verse `verse` (empty text: taken
+/// away), never ending with an empty verse.
+[[nodiscard]] SharedOptional<std::vector<Syllable>>
+withSyllable(const SharedOptional<std::vector<Syllable>>& lyrics, std::size_t verse,
+             Syllable syllable);
+
 /// The verses a staff sings at most: what MusicXML numbers in practice, and
 /// more than songbooks print (ADR-0084).
 inline constexpr std::size_t kMaxVerses = 16;
@@ -25,6 +35,7 @@ inline constexpr std::size_t kMaxVerses = 16;
 /// - every further space or hyphen in a row leaves a beat blank (nullopt), and
 ///   so does each one before the first syllable;
 /// - a line break separates syllables like a space, but leaves no beat blank;
+///   the syllable before it ends its line (Syllable::lineEnd);
 /// - words in [brackets] are comments ("[Chorus]") and are not sung: with the
 ///   spaces around them they separate syllables like a line break;
 /// - an underscore after a syllable holds it over the notes after it (Ghostnote's
@@ -52,8 +63,9 @@ struct VerseText {
 
 /// Verse `verse` of `staff`'s first voice as typed: from the measure of its
 /// first syllable, the text placeVerse() puts back as it is, a space or a
-/// hyphen after each syllable, one more space for each beat left blank, "+"
-/// for a space inside a syllable and "_" after a held one. Measure 0 and no
+/// hyphen after each syllable (a line break after one that ends a line), one
+/// more space for each beat left blank, "+" for a space inside a syllable and
+/// "_" after a held one. Measure 0 and no
 /// text when the verse sings nothing there; syllables on rests and tied notes
 /// are not part of it.
 [[nodiscard]] VerseText verseText(const Staff& staff, std::size_t verse);

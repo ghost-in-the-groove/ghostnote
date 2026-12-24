@@ -1170,7 +1170,9 @@ private:
         if (value.text) {
             text("text", *value.text);
         }
-        if (value.lyrics) { // ADR-0084: "be-" joins the next syllable, "low_" is held
+        // ADR-0084: "be-" joins the next syllable, "low_" is held; a line break
+        // after them ends the line (ADR-0480).
+        if (value.lyrics) {
             out_.key("lyrics");
             out_.beginArray();
             for (const Syllable& syllable : *value.lyrics) {
@@ -1180,6 +1182,9 @@ private:
                 }
                 if (syllable.extend) {
                     written += '_';
+                }
+                if (syllable.lineEnd) {
+                    written += '\n';
                 }
                 out_.string(written);
             }
@@ -3246,16 +3251,17 @@ private:
                 fail("expected a string");
             }
             std::string_view text(yyjson_get_str(item), yyjson_get_len(item));
-            const bool extend = text.size() > 1 && text.ends_with('_');
-            if (extend) {
-                text.remove_suffix(1);
-            }
-            const bool hyphen = text.size() > 1 && text.ends_with('-');
-            if (hyphen) {
-                text.remove_suffix(1);
-            }
-            verses.push_back(
-                Syllable{.text = std::string(text), .hyphen = hyphen, .extend = extend});
+            // Each mark follows the text it is of, so a syllable is never one alone.
+            const auto takes = [&](char mark) {
+                const bool there = text.size() > 1 && text.ends_with(mark);
+                text.remove_suffix(there ? 1 : 0);
+                return there;
+            };
+            const bool lineEnd = takes('\n');
+            const bool extend = takes('_');
+            const bool hyphen = takes('-');
+            verses.push_back(Syllable{
+                .text = std::string(text), .hyphen = hyphen, .extend = extend, .lineEnd = lineEnd});
         });
         while (!verses.empty() && verses.back().text.empty()) {
             verses.pop_back();

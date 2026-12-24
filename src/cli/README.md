@@ -72,6 +72,8 @@ ghostnote-cli [--json] read <FILE> [--measures FIRST LAST] [--tracks T...]  # me
                        [--max-bytes N] [--from N]  # a page and where it starts
 ghostnote-cli [--json] find <FILE> [--notes N] [--technique T] [--section NAME] [--sections]
                        [--issues] [--measures FIRST LAST] [--tracks T...] [--max-bytes N] [--from N]
+ghostnote-cli [--json] lyrics <FILE> [--track N] [--staff N] [--syllables spanish|hyphens]  # the words as lines, a note a syllable
+                       [--max-bytes N] [--from N]
 ghostnote-cli [--json] import <FILE> [--out FILE.ghost] [--force] [--tuning T]... [--time N/D] [--beat-columns N]  # .musicxml, .xml, .mxl, .mid, .midi, .smf, .kar, .gp, .gpx, .gp5, .gp4, .gp3, .txt
 ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .xml, .mxl, .mid, .midi
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
@@ -372,7 +374,7 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
 | `hm=natural:12` | harmonic | `breath=comma` | breath |
 | `fi=1`..`fi=5`, `pl=p` | fingering | `chord="Am7":x02010@5` | chord and diagram |
-| `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_` | text, a syllable a verse |
+| `vel=95`, `vel=+15`, `vel=-20` | per-note velocity | `text="let ring"`, `lyrics="Hel"-;"Oh"_/` | text, a syllable a verse (`/` ends a line) |
 | `off=+120`, `plen=480` | played timing | `wah=open`, `wah=closed` | wah pedal mark |
 | `ff` | its dynamic | `room=0.5` | room before it |
 
@@ -387,6 +389,17 @@ counts it. With `--json`: `{"sections", "beats": [{"track", "staff",
 match, those of the page in the arrays. Asking for
 nothing, or a technique or section not in the song, fails with the names
 there are.
+
+`lyrics` prints the lyrics of one staff (`--track`, `--staff`) as the rows of
+its lyric sheet (ADR-0480): a line of the words, or a phrase of the music where
+none is written, in the order they are sung. With `--json`: `{"track", "staff",
+"syllables", "rows": [{"row", "section", "verse", "played", "first", "last",
+"notes", "text", "syllables", "at", "leftover", "settled"}]}`. `verse` counts
+from 0, `played` is there and false for a verse no repeat sings, `first` and
+`last` are measures, and `at` the note of the row each syllable is on;
+`leftover` syllables have no note and are kept on the last one, and `settled`
+says that none was placed by hand. `--syllables spanish|hyphens` chooses how
+words are parted; left out, the words the staff has tell.
 
 `new` creates a `.ghost` song (ADR-0006). No command that writes a file (`new`,
 `import`, `export`, `render`, `render-audio`, `render-tone`, `rig-save`,
@@ -1099,8 +1112,23 @@ measures of the same length before (ADR-0102).
 caret's staff from measure `measure` on, a syllable for each note of its first
 voice: spaces and hyphens part the syllables, one more space leaves a note
 blank, `_` after a syllable holds it and `+` is a space inside one. What the
-verse held before is replaced, syllables after the last note are dropped with a
-warning, and `lyrics <verse> none` takes the verse away (ADR-0084).
+verse held from there on is replaced, syllables after the last note are dropped
+with a warning, and `lyrics <verse> none` takes the verse away (ADR-0084).
+`lyric` edits the rows `ghostnote-cli lyrics` prints for the caret's staff
+(ADR-0480), its words parted by the rules of Spanish or only at hyphens.
+`lyric <spanish|hyphens> line <row> <text|none>` types a row, a note for each
+syllable. `lyric <spanish|hyphens> move <row> <syllable> <note>` puts a syllable
+on a note of the row, which it shares with the one before when that is there.
+`lyric <spanish|hyphens> <cut|push> <row> <syllable>` ends the line before a
+syllable: `cut` leaves what follows on its notes and `push` sends it to the next
+row. `lyric <spanish|hyphens> <settle|join|run-on|split-note> <row>` places the
+syllables by themselves again, makes one line of the row and the one before it
+or, for a line with more syllables than notes, goes on over the next row when it
+is empty or parts the row's longest note in two.
+`lyric <spanish|hyphens> pour <row> <line / line ...>` spreads a text over the
+phrases from a row on, `[headings]` to their sections, with a warning for each
+line without notes. `lyric <spanish|hyphens> <part|clear>` parts every line
+again by the rule named, or takes every verse away.
 `dynamic voice <ppp|pp|p|mp|mf|f|ff|fff|clear>` changes the passage in the
 current voice. `dynamic voice clear` restores the level preceding the
 current mark. Both follow ties and leave the other voices untouched.

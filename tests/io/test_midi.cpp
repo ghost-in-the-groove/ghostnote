@@ -2176,6 +2176,27 @@ TEST_CASE("MIDI import reads words parted by spaces instead of hyphens", "[io][m
     CHECK(lyricsOf(staff.measure(0).voices[0]) ==
           std::vector<std::string>{"Twin-", "kle", "lit-", "tle"});
     CHECK(lyricsOf(staff.measure(1).voices[0]).front() == "star");
+    // The new line before "star" ends the one before it (ADR-0480).
+    const auto& beats = staff.measure(0).voices[0].beats;
+    CHECK_FALSE((*beats[2].lyrics)[0].lineEnd);
+    CHECK((*beats[3].lyrics)[0].lineEnd);
+}
+
+TEST_CASE("Lines of lyrics survive MIDI", "[io][midi][lyrics]") {
+    // ADR-0480: a carriage return after the last syllable of a line.
+    using Verses = std::vector<Syllable>;
+    Song song = pianoSong(1);
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats = {noteBeat(Duration(NoteValue::Half), 60), noteBeat(Duration(NoteValue::Half), 62)};
+    beats[0].lyrics = ghostnote::core::SharedOptional(Verses{{.text = "ven", .lineEnd = true}});
+    beats[1].lyrics = ghostnote::core::SharedOptional(Verses{{.text = "ya"}});
+    const auto result = exportMidi(song);
+    CHECK(result.data.find("ven\r") != std::string::npos);
+    const auto imported = importMidi(bytesOf(result.data));
+    REQUIRE(imported.has_value());
+    const auto& back = imported->song.track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(*back[0].lyrics == *beats[0].lyrics);
+    CHECK(*back[1].lyrics == *beats[1].lyrics);
 }
 
 TEST_CASE("MIDI import reads a karaoke file's words, title and artist", "[io][midi][lyrics]") {

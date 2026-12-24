@@ -28,6 +28,12 @@ first string, `locc71=2 hicc71=2` for the second and so on. The string
 comes from the tablature, even when two positions sound the same pitch.
 See ADR-0468 for fallback and release behaviour.
 
+A controller labelled `Stroke` does the same for the hand that strikes: 1 is a
+down stroke, 2 an up stroke, 3 a finger and 4 the second finger. Where the
+score writes none, down and up go by turns, or the two fingers when `set_ccN`
+is 3 or more. `amp_random`, `pitch_random` and `offset_random` make two takes
+of a note differ. See [ADR-0493](../../docs/adr/0493-sfz-strokes-and-chance.md).
+
 ## FreePats dynamics
 
 The optional `scripts/rse_dynamics.py` experiment fits the level of three

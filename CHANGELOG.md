@@ -712,6 +712,9 @@ writes songs.
   the names under a pedal's knobs can be read and told apart.
 - The tags of the factory presets are shown in the interface's language and found by
   either word.
+- An SFZ instrument can have samples of its own for down strokes, up strokes and fingers:
+  the score's are played, and where it writes none they go by turns. `amp_random`,
+  `pitch_random` and `offset_random` are played, so two takes of a note differ.
 - SFZ instruments play the slap, pop and tapping keyswitches they name, as the MIDI
   export already wrote.
 - A note tapped with the left hand sounds as a tap with the instruments that record one.

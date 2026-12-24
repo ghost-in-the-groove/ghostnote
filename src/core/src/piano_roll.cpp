@@ -2199,11 +2199,11 @@ NoteGroupEdit placeGroup(const Song& song, const Song& from, NoteGroup group, bo
     }
     // Whether every note of a beat is lifted: it goes whole.
     const auto goesWhole = [&lifted](const RollNoteRef& firstOfBeat, std::size_t notes) {
-        const auto from = std::ranges::lower_bound(lifted, firstOfBeat);
+        const auto found = std::ranges::lower_bound(lifted, firstOfBeat);
         RollNoteRef last = firstOfBeat;
         last.note = notes - 1;
-        return static_cast<std::size_t>(lifted.end() - from) >= notes &&
-               from[static_cast<std::ptrdiff_t>(notes) - 1] == last;
+        return static_cast<std::size_t>(lifted.end() - found) >= notes &&
+               found[static_cast<std::ptrdiff_t>(notes) - 1] == last;
     };
 
     std::vector<Vacated> gone;

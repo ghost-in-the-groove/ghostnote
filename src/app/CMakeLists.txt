@@ -46,6 +46,7 @@ add_library(ghostnote_app_view STATIC
   src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/lyric_row_geometry.cpp
   src/measure_batch_model.cpp
   src/measure_batch_model.hpp
   src/meter_bars.cpp
@@ -240,7 +241,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ChordBoard.qml
     qml/ChordKeys.qml
     qml/WordsPopup.qml
-    qml/LyricsPopup.qml
+    qml/LyricSheetPane.qml
     qml/SignatureFields.qml
     qml/SymbolCard.qml
     qml/NoteTechniques.qml
@@ -679,6 +680,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/symbol_panel.cpp
     src/symbol_sample_item.hpp
     src/symbol_sample_item.cpp
+    src/lyric_row_item.hpp
+    src/lyric_row_item.cpp
+    src/lyric_sheet_model.hpp
+    src/lyric_sheet_model.cpp
     src/instrument_view_item.hpp
     src/instrument_view_item.cpp
     src/lane_item.hpp

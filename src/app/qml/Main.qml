@@ -1270,6 +1270,23 @@ ApplicationWindow {
         }
     }
 
+    /// The lyric sheet over the score (ADR-0480).
+    function openLyrics() {
+        if (score.caretPage < 0)
+            return;
+        const pane = made(lyricSheetLoader);
+        if (!pane)
+            return;
+        lyricSheetLoader.shown = true;
+        pane.open();
+    }
+    function toggleLyrics() {
+        if (lyricSheetLoader.shown)
+            lyricSheetLoader.item.close();
+        else
+            openLyrics();
+    }
+
     /// "m:ss" for a number of seconds.
     function clock(seconds: real): string {
         const whole = Math.max(0, Math.floor(seconds));
@@ -1292,7 +1309,7 @@ ApplicationWindow {
             }
             if (window.showLyrics) {
                 window.showLyrics = false;
-                scoreView.openLyricsPopupAtCaret();
+                window.openLyrics();
             }
             if (window.showMix) {
                 window.showMix = false;
@@ -2394,10 +2411,11 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "edit.lyrics"
-                        text: qsTr("Lyrics…")
+                        text: qsTr("Lyrics")
+                        chosen: lyricSheetLoader.shown
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
-                        onTriggered: scoreView.openLyricsPopupAtCaret()
+                        onTriggered: window.toggleLyrics()
                     }
                     AppMenuItem {
                         command: "edit.mix"
@@ -4224,7 +4242,7 @@ ApplicationWindow {
                 onMeasureRequested: scoreView.openMeasurePopupAtCaret()
                 onChordRequested: scoreView.openChordPopupAtCaret()
                 onTextRequested: scoreView.openTextPopupAtCaret()
-                onLyricsRequested: scoreView.openLyricsPopupAtCaret()
+                onLyricsRequested: window.toggleLyrics()
             }
 
             Row {
@@ -4427,7 +4445,7 @@ ApplicationWindow {
                     sound: audio
                     onMeasureRequested: scoreView.openMeasurePopupAtCaret()
                     onTextRequested: scoreView.openTextPopupAtCaret()
-                    onLyricsRequested: scoreView.openLyricsPopupAtCaret()
+                    onLyricsRequested: window.toggleLyrics()
                     onChordRequested: scoreView.openChordPopupAtCaret()
                     onWideRequested: panelLayout.noteEffects.width = openWidth
                     onOpenedChanged: panelLayout.noteEffects.open = opened
@@ -4491,6 +4509,30 @@ ApplicationWindow {
                 NumberAnimation {
                     duration: Theme.calm
                     easing.type: Easing.OutCubic
+                }
+            }
+        }
+
+        // The lyrics as a sheet of lines, over the score while they are
+        // written (ADR-0480). Made the first time it opens, then kept.
+        Loader {
+            id: lyricSheetLoader
+
+            property bool shown: false
+
+            objectName: "lyricSheetLoader"
+            anchors.fill: scoreView
+            active: false
+            visible: shown
+            sourceComponent: LyricSheetPane {
+                objectName: "lyricSheet"
+                document: score
+                playback: audio
+                remember: window.rememberSettings
+                onPlaceRequested: seconds => scoreView.parkAt(seconds)
+                onClosed: {
+                    lyricSheetLoader.shown = false;
+                    scoreView.forceActiveFocus();
                 }
             }
         }

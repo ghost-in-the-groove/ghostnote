@@ -217,6 +217,29 @@ constexpr std::array kPianoRoll{
                                    "Shift+drag in the dynamics lane), or clear note selection")},
 };
 
+// The lyric sheet's are those LyricSheetPane.qml reads.
+constexpr std::array kLyrics{
+    Line{.keys = {"Return"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "End the line: what follows goes to the next one")},
+    Line{.keys = {"Shift+Return"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "End the line and leave what follows on its notes")},
+    Line{.keys = {"Backspace"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "At the start of a line, join it to the one before")},
+    Line{.keys = {"Alt+Left", "Alt+Right"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Move the syllable a note")},
+    Line{.keys = {"Up", "Down"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "The line above or below")},
+    Line{.keys = {"Space"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "While marking by ear, mark a syllable")},
+    Line{.keys = {"Esc"},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Stop marking by ear, or go back to the score")},
+};
+
 constexpr std::array kSections{
     Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Moving through the score"),
             .lines = kMoving},
@@ -229,6 +252,8 @@ constexpr std::array kSections{
             .effects = true},
     Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Piano roll"),
             .lines = kPianoRoll},
+    Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Lyrics"),
+            .lines = kLyrics},
     Section{.title = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Playing and the window"),
             .lines = kWindow},
 };

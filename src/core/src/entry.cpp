@@ -1934,7 +1934,6 @@ VerseEntry setVerse(const Song& song, const Caret& at, std::size_t verse, std::s
     // Measures are shared between copies (ADR-0051): the copy writes only
     // those the verse changes.
     Staff typed = staff;
-    placeVerse(typed, verse, 0, "");
     const std::size_t leftover = placeVerse(typed, verse, first, text);
     bool sung = false;
     std::vector<std::unique_ptr<Command>> steps;

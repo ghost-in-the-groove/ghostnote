@@ -50,6 +50,10 @@ base speaks one vocabulary. American terms follow MusicXML.
 | estrofa | verse | | One line of lyrics: verse n + 1 is `Beat::lyrics[n]` (ADR-0084) |
 | sílaba | syllable | `Syllable` | The part of a word sung on one beat; a hyphen joins it to the next one of its word (ADR-0084) |
 | extensor (de sílaba) | extender | `Syllable::extend` | The line after a syllable held over the notes after it that sing nothing in its verse (a melisma) (ADR-0084) |
+| verso (de la letra) | line (of lyrics) | `Syllable::lineEnd` | The words up to where the poem breaks; its last syllable is marked (ADR-0480) |
+| hoja de letra | lyric sheet | `LyricSheet` | The lyrics of a staff read as rows in the order they are sung (ADR-0480) |
+| frase | phrase | `lyricPhrases()` | Notes that sing one line, guessed from the rests and the long notes (ADR-0480) |
+| sinalefa | elision | `kTieSign` | The end of a word and the start of the next sung on one note, written "me‿en" (ADR-0084, ADR-0480) |
 | diagrama de acorde | chord diagram | `ChordDiagram` | Where a chord's strings are stopped, from string 1 down, with the fret at the top of the grid (ADR-0080) |
 | nota de adorno (apoyatura, mordente) | grace note | `Grace`, `Beat::graces` | Small notes that take no time, leading into the beat that holds them; on the beat or before it (ADR-0079) |
 | compás incompleto / sobrecargado | incomplete / overfull voice | `VoiceFill` | Shorter / longer than its time signature |

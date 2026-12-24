@@ -343,6 +343,7 @@ std::vector<Example> examples() {
         {.step = "text Hi"},
         {.step = "room 2"},
         {.step = "lyrics 1 0 la"},
+        {.step = "lyric spanish line 0 la"},
         {.step = "clef bass"},
         {.step = "simile 1", .setup = {"caret 0 2 0"}},
         {.step = "slide-in from-below"},

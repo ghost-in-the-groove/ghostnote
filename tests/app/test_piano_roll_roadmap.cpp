@@ -678,7 +678,7 @@ TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal messa
     putSymbol(doc, "whammy", "dip", 300);
     putSymbol(doc, "pick-stroke", "down");
     loaded.editor.setBeatText(QStringLiteral("Chorus"));
-    loaded.editor.setVerse(0, 0, QStringLiteral("go_"));
+    doc.enter(ghostnote::core::setVerse(*doc.editedSong(), doc.caret(), 0, 0, "go_").entry);
     loaded.editor.setChordSymbol(QStringLiteral("Em"));
     putSymbol(doc, "grace", "before");
     // The strings are open, where the catalogue puts no finger: a file may.

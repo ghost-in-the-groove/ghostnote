@@ -668,9 +668,9 @@ std::string_view kindName(core::InstrumentKind kind) {
 }
 
 // The lyrics of the track's first staff that sings, a Lyric meta event per
-// syllable at its beat, with a hyphen after it when the word goes on and a
-// space when it ends (ADR-0084). MIDI has one line of lyrics: each pass through
-// a repeated measure sings the verse of that pass (the first verse on the
+// syllable at its beat, with a hyphen after it when the word goes on, a space
+// when it ends (ADR-0084) and a carriage return when its line does (ADR-0480). MIDI has one line of
+// lyrics: each pass through a repeated measure sings the verse of that pass (the first verse on the
 // first pass) when the measure has it, else the first verse.
 std::vector<MidiEvent> lyricEvents(const Song& song, std::size_t t, const PlayedMeasures& played,
                                    const Timing& timing, Warnings& warnings) {
@@ -750,7 +750,9 @@ std::vector<MidiEvent> lyricEvents(const Song& song, std::size_t t, const Played
             const SoundingNote sungWith{.track = t, .staff = sungStaff, .voice = at.voice};
             events.push_back(meta(timing.ticks(played.at(song, k, at.start, sungWith)),
                                   detail::kMetaLyric,
-                                  syllable.text + (syllable.hyphen ? '-' : ' ')));
+                                  syllable.text + (syllable.lineEnd  ? '\r'
+                                                   : syllable.hyphen ? '-'
+                                                                     : ' ')));
         }
     }
     for (std::size_t m = 0; m < verses.size(); ++m) {

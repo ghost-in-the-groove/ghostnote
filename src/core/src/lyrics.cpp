@@ -8,12 +8,14 @@
 
 namespace ghostnote::core {
 
-namespace {
+bool sings(const Beat& beat) noexcept {
+    return std::ranges::any_of(beat.notes,
+                               [](const Note& note) { return !note.effects.tiedFromPrevious; });
+}
 
-/// `lyrics` with verse `verse` set to `syllable` (empty text: taken away),
-/// never ending with an empty verse.
-SharedOptional<std::vector<Syllable>> withVerse(const SharedOptional<std::vector<Syllable>>& lyrics,
-                                                std::size_t verse, Syllable syllable) {
+SharedOptional<std::vector<Syllable>>
+withSyllable(const SharedOptional<std::vector<Syllable>>& lyrics, std::size_t verse,
+             Syllable syllable) {
     std::vector<Syllable> verses = lyrics ? *lyrics : std::vector<Syllable>{};
     if (syllable.text.empty()) {
         syllable = Syllable{};
@@ -31,6 +33,8 @@ SharedOptional<std::vector<Syllable>> withVerse(const SharedOptional<std::vector
                           : SharedOptional(std::move(verses));
 }
 
+namespace {
+
 /// A syllable read from text: underscores after it hold it.
 Syllable syllableFrom(std::string word) {
     Syllable syllable;
@@ -40,12 +44,6 @@ Syllable syllableFrom(std::string word) {
     }
     syllable.text = std::move(word);
     return syllable;
-}
-
-/// Whether a syllable goes on the beat: it has notes, not all of them tied.
-bool sings(const Beat& beat) {
-    return std::ranges::any_of(beat.notes,
-                               [](const Note& note) { return !note.effects.tiedFromPrevious; });
 }
 
 } // namespace
@@ -88,6 +86,9 @@ std::vector<std::optional<Syllable>> syllablesOf(std::string_view text) {
                 }
                 ++run;
             }
+            if (c == '\n' && pending) {
+                pending->lineEnd = true;
+            }
             continue;
         }
         afterComment = false;
@@ -127,7 +128,7 @@ std::size_t placeVerse(Staff& staff, std::size_t verse, std::size_t first, std::
                 syllable = syllables[next].value_or(Syllable{});
                 ++next;
             }
-            placed.push_back(withVerse(beat.lyrics, verse, std::move(syllable)));
+            placed.push_back(withSyllable(beat.lyrics, verse, std::move(syllable)));
             changed = changed || placed.back() != beat.lyrics;
         }
         if (changed) {
@@ -196,7 +197,16 @@ VerseText verseText(const Staff& staff, std::size_t verse) {
                 continue;
             }
             if (last != nullptr) {
-                text += last->hyphen ? '-' : ' ';
+                if (last->hyphen) {
+                    text += '-';
+                }
+                if (last->lineEnd) {
+                    text += '\n';
+                }
+                // A line break leaves no beat blank by itself.
+                if (!last->hyphen && (!last->lineEnd || blanks > 0)) {
+                    text += ' ';
+                }
             }
             text.append(blanks, ' ');
             blanks = 0;
@@ -211,6 +221,9 @@ VerseText verseText(const Staff& staff, std::size_t verse) {
     }
     if (last != nullptr && last->hyphen) {
         text += '-';
+    }
+    if (last != nullptr && last->lineEnd) {
+        text += '\n';
     }
     return typed;
 }

@@ -185,7 +185,8 @@ inline std::string edit(core::Song& song, std::mt19937& random) {
                 beat.lyrics = SharedOptional(
                     std::vector<Syllable>{Syllable{.text = std::string(kWords[word]),
                                                    .hyphen = kind == 1 && word % 2 == 0,
-                                                   .extend = kind == 2}});
+                                                   .extend = kind == 2,
+                                                   .lineEnd = word == 3}});
                 word = (word + 1) % kWords.size();
                 first = false;
             }

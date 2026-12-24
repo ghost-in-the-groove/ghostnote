@@ -13,4 +13,5 @@ Use `stepAccess()` before running untrusted steps. It reports the file a
 step would read, whether it uses another song and whether it moves history.
 Warnings accumulate in `StepState`. Only the command line prints them.
 `readReply()`, `findReply()` and `changesReply()` return the compact text or
-JSON for an in-memory song with the command line's page limits.
+JSON for an in-memory song with the command line's page limits, and
+`lyricsReply()` the rows of a staff's lyric sheet (ADR-0480).

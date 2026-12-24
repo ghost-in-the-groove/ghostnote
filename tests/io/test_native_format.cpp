@@ -137,7 +137,7 @@ TEST_CASE("song.json uses text forms and omits defaults", "[io][native]") {
     CHECK(json.find(R"({"duration":"2","room":-0.75,"chord":{"name":"N.C."}})") !=
           std::string::npos);
     CHECK(json.find(R"({"duration":"2","room":1.5,"text":"let ring"})") != std::string::npos);
-    CHECK(json.find(R"("lyrics":["be-","","low_"])") != std::string::npos);
+    CHECK(json.find(R"("lyrics":["be-","","low_\n"])") != std::string::npos);
     CHECK(json.find(R"("onBeat":false)") == std::string::npos);
     CHECK(json.find(R"("repeatStart":true)") != std::string::npos);
     CHECK(json.find(R"("repeatTimes":3,"alternateEndings":[1,2],"section":"Chorus"})") !=

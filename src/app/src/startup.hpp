@@ -93,7 +93,7 @@ private:
     void queueMeasurePopup();
     void queueTuningFields();
     void queueReadingOptions();
-    void queueLyricsPopup();
+    void queueLyricSheet();
     void queueEffectsPalette();
     void queueMadeOnFirstUse();
     void queueLowerPanel();

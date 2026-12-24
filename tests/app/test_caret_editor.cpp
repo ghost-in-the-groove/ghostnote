@@ -97,7 +97,6 @@ TEST_CASE("caret editor: without a document it reads an empty beat and edits not
     CHECK(editor.caretEffects() == 0);
     CHECK(editor.caretVibrato() == 0);
     CHECK(editor.caretChord().isEmpty());
-    CHECK(editor.caretVerseCount() == 0);
     CHECK(editor.songChords().isEmpty());
 
     editor.deleteAtCaret();
@@ -107,7 +106,6 @@ TEST_CASE("caret editor: without a document it reads an empty beat and edits not
     editor.setVibrato(1);
     editor.setNoteDynamic(2);
     editor.setChordSymbol(QStringLiteral("Am"));
-    CHECK(editor.setVerse(0, 0, QStringLiteral("la la")) == 0);
     // What does not depend on a song still answers.
     CHECK(editor.effectCount() == CaretEditor::kEffectCount);
     CHECK_FALSE(editor.effectName(0).isEmpty());
@@ -865,20 +863,6 @@ TEST_CASE("caret editor: a clef and a verse go on from the caret") {
     editor.setClef(clef);
     CHECK(editor.caretClef() == clef);
     REQUIRE(song.laidOut());
-
-    // A new verse typed from the caret's measure, then taken away (ADR-0084).
-    const int verse = editor.caretVerseCount();
-    if (verse < ScoreDocument::maxVerses()) {
-        CHECK(editor.setVerse(verse, score.caretMeasure(), QStringLiteral("la_")) == 0);
-        const QVariantMap typed = editor.caretVerse(verse);
-        CHECK(typed.value(QStringLiteral("text")).toString() == QStringLiteral("la_"));
-        CHECK(typed.value(QStringLiteral("first")).toInt() >= score.caretMeasure());
-        CHECK(editor.caretVerseCount() == verse + 1);
-        CHECK(score.undoName() == ScoreDocument::tr("Set lyrics"));
-        editor.setVerse(verse, 0, QString());
-        CHECK(editor.caretVerseCount() == verse);
-        CHECK(score.undoName() == ScoreDocument::tr("Remove lyrics"));
-    }
 
     REQUIRE(song.laidOut());
     REQUIRE(song.undoAll());

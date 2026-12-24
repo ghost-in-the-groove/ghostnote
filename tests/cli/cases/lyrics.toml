@@ -1,0 +1,116 @@
+# End-to-end cases of ghostnote-cli: the lyrics as a sheet of lines (ADR-0480).
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# Two lines of six notes, the first measure of each four quarters and the
+# second two halves. The words are parted by themselves, a note each.
+[[case]]
+name = 'lyrics_types_lines'
+run = '''--json edit --out {out}/cli-lyric-sheet.ghost "add-track electric-guitar" "append-measures 4"
+"note 0 0 1 3 4" "note 0 0 1 3 4" "note 0 0 1 5 4" "note 0 0 1 3 4" "note 0 1 1 1 2" "note 0 1 1 0 2"
+"note 0 2 1 3 4" "note 0 2 1 3 4" "note 0 2 1 5 4" "note 0 2 1 3 4" "note 0 3 1 1 2" "note 0 3 1 0 2"
+"lyric spanish line 0 Vamos a cantar" "lyric spanish line 1 hasta la mañana"'''
+json_has = '{"undo":{"next":"Set lyrics"}}'
+makes = 'cli-lyric-sheet.ghost'
+
+[[case]]
+name = 'lyrics_lists_rows'
+run = '--json lyrics {out}/cli-lyric-sheet.ghost'
+json = '''{"track":0,"staff":0,"syllables":"spanish","rows":[
+  {"row":0,"verse":0,"first":0,"last":1,"notes":6,"text":"Vamos a cantar",
+   "syllables":["Va","mos","a","can","tar"],"at":[0,1,2,3,4],"leftover":0,"settled":true},
+  {"row":1,"verse":0,"first":2,"last":3,"notes":6,"text":"hasta la mañana",
+   "syllables":["has","ta","la","ma","ña","na"],"at":[0,1,2,3,4,5],"leftover":0,"settled":true}]}'''
+
+[[case]]
+name = 'lyrics_lists_rows_as_text'
+run = 'lyrics {out}/cli-lyric-sheet.ghost --from 1'
+stdout = 'syllables: spanish\s+1: verse 0, measures 2 to 3, 6 notes: has@0 ta@1 la@2 ma@3 ña@4 na@5'
+
+# A line ends where the text of the sheet does: the score and the files keep it.
+[[case]]
+name = 'lyrics_lines_are_kept'
+run = 'read {out}/cli-lyric-sheet.ghost'
+stdout = '(?s)tar"/.*na"/'
+
+[[case]]
+name = 'lyrics_moves_a_syllable'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost --out {out}/cli-lyric-moved.ghost "lyric spanish move 0 3 4"'
+json_has = '{"undo":{"next":"Move syllable"}}'
+makes = 'cli-lyric-moved.ghost'
+
+[[case]]
+name = 'lyrics_moved_row_is_not_settled'
+run = '--json lyrics {out}/cli-lyric-moved.ghost'
+json_has = '{"row":0,"at":[0,1,2,4,5],"settled":false}'
+
+# Lines are broken and joined, and a text is spread over the phrases.
+[[case]]
+name = 'lyrics_pushes_and_joins'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost --out {out}/cli-lyric-joined.ghost "lyric spanish line 1 none" "lyric spanish push 0 2" "lyric spanish join 1"'
+json_has = '{"undo":{"count":3}}'
+makes = 'cli-lyric-joined.ghost'
+
+[[case]]
+name = 'lyrics_joined_row'
+run = '--json lyrics {out}/cli-lyric-joined.ghost'
+json_has = '{"row":0,"text":"Vamos a cantar","notes":12,"at":[0,1,6,7,8]}'
+
+[[case]]
+name = 'lyrics_pours_a_text'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost --out {out}/cli-lyric-poured.ghost "lyric spanish pour 0 Dice que no / dice que sí / y no cabe"'
+stderr = 'no notes for: y no cabe'
+makes = 'cli-lyric-poured.ghost'
+
+[[case]]
+name = 'lyrics_poured_rows'
+run = '--json lyrics {out}/cli-lyric-poured.ghost'
+json_has = [
+  '{"row":0,"text":"Dice que no"}',
+  '{"row":1,"text":"dice que sí"}',
+]
+
+# The syllables that no note is left for are counted and kept.
+[[case]]
+name = 'lyrics_counts_leftovers'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost --out {out}/cli-lyric-long.ghost "lyric spanish line 1 hasta la mañana sin dormir"'
+stderr = '3 syllable.s. without a note kept on the last one'
+makes = 'cli-lyric-long.ghost'
+
+[[case]]
+name = 'lyrics_leftover_row'
+run = 'lyrics {out}/cli-lyric-long.ghost'
+stdout = 'na@5 sin@6 dor@7 mir@8 \(3 without a note\)'
+
+[[case]]
+name = 'lyrics_parts_again'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost --out {out}/cli-lyric-hyphens.ghost "lyric hyphens part"'
+json_has = '{"undo":{"next":"Set lyrics"}}'
+makes = 'cli-lyric-hyphens.ghost'
+
+[[case]]
+name = 'lyrics_parted_by_hyphens'
+run = '--json lyrics --syllables hyphens {out}/cli-lyric-hyphens.ghost'
+json_has = '{"row":0,"text":"Vamos a cantar","syllables":["Vamos","a","cantar"]}'
+
+[[case]]
+name = 'lyrics_clears'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost "lyric spanish clear"'
+json_has = '{"undo":{"next":"Remove lyrics"}}'
+
+[[case]]
+name = 'lyrics_no_such_track'
+run = '--json lyrics {out}/cli-lyric-sheet.ghost --track 4'
+exit = 2
+output = '--track: no track 4: the song has 1'
+
+[[case]]
+name = 'lyrics_no_such_row'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost "lyric spanish line 7 no"'
+exit = 2
+output = 'lyric: no row 7: the staff has 2'
+
+[[case]]
+name = 'lyrics_no_such_rule'
+run = '--json edit --in {out}/cli-lyric-sheet.ghost "lyric klingon clear"'
+exit = 2
+output = 'lyric: spanish or hyphens, not klingon'

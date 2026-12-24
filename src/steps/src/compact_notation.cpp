@@ -549,6 +549,9 @@ std::string lyricsText(const std::vector<Syllable>& verses) {
         if (verses[i].extend) {
             text += '_';
         }
+        if (verses[i].lineEnd) {
+            text += '/';
+        }
     }
     return text;
 }
@@ -1263,13 +1266,17 @@ private:
         std::vector<Syllable> verses;
         std::string_view rest = value;
         while (true) {
-            Syllable syllable{.text = unquoted(rest), .hyphen = false, .extend = false};
+            Syllable syllable{.text = unquoted(rest)};
             syllable.hyphen = !rest.empty() && rest.front() == '-';
             if (syllable.hyphen) {
                 rest.remove_prefix(1);
             }
             syllable.extend = !rest.empty() && rest.front() == '_';
             if (syllable.extend) {
+                rest.remove_prefix(1);
+            }
+            syllable.lineEnd = !rest.empty() && rest.front() == '/';
+            if (syllable.lineEnd) {
                 rest.remove_prefix(1);
             }
             verses.push_back(std::move(syllable));

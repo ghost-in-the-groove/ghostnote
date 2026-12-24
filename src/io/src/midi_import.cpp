@@ -855,11 +855,12 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
 /// it, or before the next, joins it to the next. Many files end each word with
 /// a space (or start the next with one, or with a new line) and leave the
 /// syllables of a word bare: when most syllables that a hyphen does not join
-/// are parted so, one that is not joins the next. Events left empty sing
-/// nothing.
+/// are parted so, one that is not joins the next. A line break after a syllable
+/// or before the next, or a karaoke mark before it, ends its line (ADR-0480).
+/// Events left empty sing nothing.
 std::vector<Timed<Syllable>> syllablesOf(const std::vector<Timed<std::string>>& events) {
-    constexpr std::string_view kMarks = " \t\r\n/\\";
-    const auto trim = [kMarks](std::string_view text) {
+    static constexpr std::string_view kMarks = " \t\r\n/\\";
+    const auto trim = [](std::string_view text) {
         const auto first = text.find_first_not_of(kMarks);
         if (first == std::string_view::npos) {
             return std::string_view{};
@@ -877,11 +878,24 @@ std::vector<Timed<Syllable>> syllablesOf(const std::vector<Timed<std::string>>& 
         }
         return true;
     };
+    // Whether the event starts a line, and ends one.
+    const auto starts = [](std::string_view text) {
+        const auto word = std::min(text.find_first_not_of(kMarks), text.size());
+        return text.substr(0, word).find_first_of("\r\n/\\") != std::string_view::npos;
+    };
+    const auto ends = [](std::string_view text) {
+        const auto word = text.find_last_not_of(kMarks);
+        return word != std::string_view::npos &&
+               text.substr(word).find_first_of("\r\n") != std::string_view::npos;
+    };
     std::vector<Timed<Syllable>> out;
     std::vector<bool> spaced; // whether the syllable is parted from the next
     for (std::size_t i = 0; i < events.size(); ++i) {
         const auto& [tick, text] = events[i];
         std::string_view word = trim(text);
+        if (!out.empty() && starts(text)) {
+            out.back().value.lineEnd = true;
+        }
         if (!word.empty() && word.front() == '-') {
             if (!out.empty()) {
                 out.back().value.hyphen = true;
@@ -896,7 +910,9 @@ std::vector<Timed<Syllable>> syllablesOf(const std::vector<Timed<std::string>>& 
         }
         word = trim(word);
         if (!word.empty()) {
-            out.push_back({tick, Syllable{.text = std::string(word), .hyphen = hyphen}});
+            out.push_back(
+                {tick,
+                 Syllable{.text = std::string(word), .hyphen = hyphen, .lineEnd = ends(text)}});
             spaced.push_back(parted(i));
         } else if (hyphen && !out.empty()) {
             out.back().value.hyphen = true;

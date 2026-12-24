@@ -391,7 +391,7 @@ Item {
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
     readonly property bool sheetOpen: [explorerLoader, sectionLoader, batchLoader, fillPreview, creditEditor,
-                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader,
+                                       measurePopupLoader, chordPopupLoader, textPopupLoader,
                                        symbolMenuLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
@@ -664,22 +664,6 @@ Item {
             return;
         }
         openWordsPopupAtCaret(popup);
-    }
-    /// Opens the lyrics popup away from the caret's staff, so that the
-    /// lyrics under it show as they change: at the bottom of the view under a
-    /// staff in its upper half, and at the top otherwise (ADR-0084).
-    function openLyricsPopupAtCaret() {
-        if (document.caretPage < 0)
-            return;
-        const at = caretPoint();
-        const popup = made(lyricsPopupLoader);
-        if (!popup)
-            return;
-        popup.x = Math.max(8, Math.min(width - popup.width - 8, at.x - popup.width / 2));
-        popup.y = at.y < height / 2
-                ? Math.max(8, height - popup.implicitHeight - 16)
-                : 8;
-        popup.open();
     }
     /// Asks for the page of the settings with a guitar's symbols, at this one.
     signal symbolSettingsRequested(string symbol)
@@ -2866,26 +2850,6 @@ Item {
             onHeightChanged: {
                 if (visible)
                     root.keepInside(mixPopup);
-            }
-        }
-    }
-
-    Loader {
-        id: lyricsPopupLoader
-
-        objectName: "lyricsPopupLoader"
-        active: false
-        sourceComponent: LyricsPopup {
-            id: lyricsPopup
-            objectName: "lyricsPopup"
-            parent: root
-
-            document: root.document
-            editor: root.editor
-            onOpened: root.keepInside(lyricsPopup)
-            onHeightChanged: {
-                if (visible)
-                    root.keepInside(lyricsPopup);
             }
         }
     }

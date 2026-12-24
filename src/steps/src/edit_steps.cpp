@@ -15,6 +15,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/lyric_sheet.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -3220,6 +3221,86 @@ Entry lyricsStep(const Song& song, const EditSession& session, const Step& step)
     return std::move(typed.entry);
 }
 
+// lyric <spanish|hyphens> <what> <row> ...: an edit on the lyric sheet of the
+// caret's staff (ADR-0480), its rows numbered as `lyrics` prints them.
+Entry lyricStep(const Song& song, const EditSession& session, const Step& step) {
+    const auto rule = parseName<SyllableRule>(step.word(1));
+    if (!rule) {
+        throw StepSyntaxError(std::format("lyric: spanish or hyphens, not {}", step.word(1)),
+                              namesOf<SyllableRule>());
+    }
+    const std::string_view what = step.word(2);
+    const Caret caret = clampCaret(song, session.caret());
+    const LyricSheet sheet(song, caret.track, caret.staff, *rule);
+    if (what == "clear") {
+        return sheet.clear(caret);
+    }
+    if (what == "part") {
+        const Staff& staff = song.track(caret.track).staff(caret.staff);
+        return LyricSheet(song, caret.track, caret.staff,
+                          syllableRuleOf(staff, SyllableRule::Spanish))
+            .part(*rule, caret);
+    }
+    const std::size_t row = step.index(3);
+    if (row >= sheet.rows().size()) {
+        throw StepSyntaxError(
+            std::format("lyric: no row {}: the staff has {}", row, sheet.rows().size()));
+    }
+    const auto syllable = [&] {
+        const std::size_t index = step.index(4);
+        const std::size_t count = sheet.rows()[row].line.syllables.size();
+        if (index >= count) {
+            throw StepSyntaxError(
+                std::format("lyric: no syllable {}: row {} has {}", index, row, count));
+        }
+        return index;
+    };
+    if (what == "line") {
+        const std::string text = step.rawRest(4);
+        const LyricLine line = sheet.typed(row, text == "none" ? "" : text);
+        const std::size_t notes = sheet.notes(row).size();
+        const auto left =
+            std::ranges::count_if(line.notes, [notes](std::size_t note) { return note >= notes; });
+        if (left > 0) {
+            step.warn(std::format("{} syllable(s) without a note kept on the last one", left));
+        }
+        return sheet.type(row, line.text, caret);
+    }
+    if (what == "move") {
+        return sheet.move(row, syllable(), step.index(5), caret);
+    }
+    if (what == "settle") {
+        return sheet.settle(row, caret);
+    }
+    if (what == "cut") {
+        return sheet.cut(row, syllable(), caret);
+    }
+    if (what == "push") {
+        return sheet.pushDown(row, syllable(), caret);
+    }
+    if (what == "join") {
+        return sheet.join(row, caret);
+    }
+    if (what == "run-on") {
+        return sheet.runOn(row, caret);
+    }
+    if (what == "split-note") {
+        return sheet.splitLongest(row, caret);
+    }
+    if (what == "pour") {
+        std::string text = step.rawRest(4);
+        std::ranges::replace(text, '/', '\n');
+        PouredLyrics poured = sheet.pour(row, text, caret);
+        for (const std::string& line : poured.left) {
+            step.warn(std::format("no notes for: {}", line));
+        }
+        return std::move(poured.entry);
+    }
+    throw StepSyntaxError(std::format("lyric: nothing called {}", what),
+                          wordsOf({"line", "move", "settle", "cut", "push", "join", "run-on",
+                                   "split-note", "pour", "part", "clear"}));
+}
+
 // grace <semitones> [duration] [on] | grace <flam|drag> | grace none
 Entry graceStep(const Song& song, const EditSession& session, const Step& step) {
     if (step.word(1) == "none") {
@@ -3501,7 +3582,9 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
      .about = "marks on the caret's note, beat or measure",
      .notes = "Each acts where the caret is: a note's mark on its note on the caret's "
               "string, a beat's on its beat, clef and simile on its measure, lyrics from its "
-              "beat; none takes it away, and effect turns one on or off."},
+              "beat; none takes it away, and effect turns one on or off. lyric edits the rows "
+              "ghostnote-cli lyrics prints: words parted by the rules of Spanish or only at "
+              "hyphens, a note each."},
     {.name = "history",
      .about = "undo, redo and save",
      .notes = "Every other step that changes the song is one undo step; save marks the song "
@@ -3522,7 +3605,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
          "in brackets, by commas: pick= strum=down[:arpeggio[:240[@50]]] scrape= tremolo= "
          "whammy= bar= bass= golpe buzz pizz= fade= stress= cresc dim fermata= slur "
          "ottava= pedal= breath= wah= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
-         "lyrics=\"Hel\"-;\"Oh\"_ room=, their values as the steps take them. Example: "
+         "lyrics=\"Hel\"-;\"Oh\"_/ (/ ends a line) room=, their values as the steps take them. "
+         "Example: "
          "write 0 0 4 6:0/pm 8 5:2/h 5:0 4 3:2/b=bend:200[cresc] r"},
 }};
 
@@ -3534,7 +3618,7 @@ struct StepDeclaration {
     Section section = Section::None;
     std::size_t pathWord = 0;
     StepEffect effect = StepEffect::Edit;
-    std::array<std::string_view, 5> forms{};
+    std::array<std::string_view, 6> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
 };
 
@@ -4169,6 +4253,15 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"lyrics <verse> <measure> <text>", "lyrics <verse> none"},
      .run = &lyricsStep},
+    {.verb = "lyric",
+     .section = Section::Techniques,
+     .forms = {"lyric <spanish|hyphens> line <row> <text|none>",
+               "lyric <spanish|hyphens> move <row> <syllable> <note>",
+               "lyric <spanish|hyphens> <settle|join|run-on|split-note> <row>",
+               "lyric <spanish|hyphens> <cut|push> <row> <syllable>",
+               "lyric <spanish|hyphens> pour <row> <line / line ...>",
+               "lyric <spanish|hyphens> <part|clear>"},
+     .run = &lyricStep},
     {.verb = "clef",
      .section = Section::Techniques,
      .forms = {"clef <treble|treble-8vb|bass|bass-8vb|alto|tenor>"},

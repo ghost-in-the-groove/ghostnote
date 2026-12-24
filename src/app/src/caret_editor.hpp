@@ -147,16 +147,6 @@ public:
     /// The song's beat texts in the order they first appear, at most 12: what
     /// the text popup offers.
     Q_INVOKABLE QStringList songTexts() const;
-    /// How many verses the caret's staff sings (ADR-0084).
-    Q_INVOKABLE int caretVerseCount() const;
-    /// Verse `verse` (0 for the first) of the caret's staff as typed
-    /// (ADR-0084): "first", the measure it starts at, and "text".
-    Q_INVOKABLE QVariantMap caretVerse(int verse) const;
-    /// Types verse `verse` of the caret's staff from measure `first` on, a
-    /// syllable for each note of its first voice, as one undo step; an empty
-    /// text takes the verse away (ADR-0084). Returns how many syllables after
-    /// the last note were left out.
-    Q_INVOKABLE int setVerse(int verse, int first, const QString& text);
     [[nodiscard]] QString caretChord() const;
     [[nodiscard]] QString caretText() const;
     /// The vibrato the caret's notes all have, numbered as core::Vibrato (0

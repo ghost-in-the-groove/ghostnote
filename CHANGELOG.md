@@ -890,6 +890,18 @@ writes songs.
   total before inserting measures or repeating a selection.
 - Name a selected passage and see where the section ends before
   replacing an existing name.
+- Write lyrics on a sheet of lines in the place of the score (Edit ▸ Lyrics,
+  Ctrl+Shift+L): a row per phrase, each syllable under its note. Drag a
+  syllable to its note, or choose Mark by ear and press Space on each one while
+  the song plays. Paste a whole text and its lines go to the phrases. It takes
+  the place of the lyrics popup.
+- Lyrics are lines: a line ends where a line of text does, and the song,
+  MusicXML and MIDI files keep it. `ghostnote-cli lyrics` lists the lines of a
+  staff in the order they are sung, with the note of each syllable, and the
+  `lyric` step of `edit` types, breaks, joins and moves them. Spanish words are
+  split into syllables by themselves; syllables share a note, or are left
+  over and counted, when a line has more of them than notes. Typing a verse from
+  a measure on keeps what it sang before that measure.
 
 - A chord name is read in one place: a name with a sharp and a flat at its root
   ("C#b7") or three accidentals is no chord for transposition, text tablature,

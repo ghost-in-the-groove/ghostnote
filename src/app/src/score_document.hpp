@@ -106,8 +106,6 @@ class ScoreDocument : public QObject {
     /// The song's named loops (ADR-0197): each {name, first, last}, measures
     /// counted from 0, in the order of their measures.
     Q_PROPERTY(QVariantList loops READ loops NOTIFY songChanged)
-    /// The verses a staff sings at most (ADR-0084).
-    Q_PROPERTY(int maxVerses READ maxVerses CONSTANT)
     Q_PROPERTY(double duration READ duration NOTIFY sequenceChanged)
     /// Where each named section first plays (ADR-0062), in song order: maps
     /// with "name" and "seconds". A section that never plays is left out.
@@ -347,7 +345,6 @@ public:
     /// The columns a beat may take, 0 (guessed) first.
     [[nodiscard]] static QVariantList beatColumnChoices();
     [[nodiscard]] int measureCount() const;
-    [[nodiscard]] static int maxVerses() { return static_cast<int>(core::kMaxVerses); }
     /// Seconds the song lasts when played, repeats included.
     [[nodiscard]] double duration() const;
     [[nodiscard]] int track() const { return track_; }

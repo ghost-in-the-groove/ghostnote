@@ -178,3 +178,17 @@ TEST_CASE("A verse reads back as the text that places it", "[core][lyrics]") {
     placeVerse(again, 1, typed.first, typed.text);
     CHECK(again == staff);
 }
+
+TEST_CASE("A line of a verse ends where its text breaks", "[core][lyrics]") {
+    // ADR-0480: kept on the syllable, and read back as the line break it was.
+    Song song = melody();
+    Staff& staff = song.track(0).staff(0);
+    for (const std::string_view text :
+         {"one\ntwo three\n", "one-\n two", "one\n  two\nthree", "one_\ntwo\n"}) {
+        placeVerse(staff, 0, 0, text);
+        CHECK(verseText(staff, 0) == VerseText{.first = 0, .text = std::string(text)});
+    }
+    placeVerse(staff, 0, 0, "one\ntwo");
+    CHECK((*staff.measure(0).voices[0].beats[1].lyrics)[0].lineEnd);
+    CHECK_FALSE((*staff.measure(0).voices[0].beats[3].lyrics)[0].lineEnd);
+}

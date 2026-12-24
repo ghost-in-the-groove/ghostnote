@@ -1426,7 +1426,7 @@ TEST_CASE("MusicXML export: lyrics come back with their verses, hyphens and exte
     second[1].lyrics = core::SharedOptional(Verses{{}, {.text = "ah"}});
     second[2].lyrics = core::SharedOptional(Verses{{.text = "a", .hyphen = true}});
     second[3].lyrics = core::SharedOptional(Verses{{.text = "ga", .hyphen = true}});
-    second[4].lyrics = core::SharedOptional(Verses{{.text = "in"}});
+    second[4].lyrics = core::SharedOptional(Verses{{.text = "in", .lineEnd = true}});
     auto& left = song.track(p).staff(1).measure(0).voices[0].beats;
     left = {beatOf(core::Duration(core::NoteValue::Whole),
                    {core::Note{.pitch = core::Pitch::fromMidi(48)}})};
@@ -1454,6 +1454,7 @@ TEST_CASE("MusicXML export: lyrics come back with their verses, hyphens and exte
     CHECK(xml.find(R"(<syllabic>end</syllabic><text>low</text><extend/></lyric>)") !=
           std::string::npos);
     CHECK(xml.find(R"(<syllabic>end</syllabic><text>dows</text>)") != std::string::npos);
+    CHECK(xml.find(R"(<text>in</text><end-line/></lyric>)") != std::string::npos); // ADR-0480
     CHECK(xml.find(R"(<syllabic>middle</syllabic><text>ga</text>)") != std::string::npos);
     std::size_t lyrics = 0;
     for (std::size_t at = xml.find("<lyric "); at != std::string::npos;

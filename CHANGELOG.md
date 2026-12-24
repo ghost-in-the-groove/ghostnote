@@ -1225,6 +1225,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 - With the tracks shown one at a time, a click on the faint eye of one that was in view
   brings them all back, where it closed the others for good; and the panel goes to the
   track you move to.
+- Going to a track of another kind of instrument, from the guitar to the bass, no longer
+  holds the window while its symbols are made again: those of each stay made.
 - Going from the symbols to the tracks in view and back no longer holds the window: each
   panel was laid out again for the other's width.
 - The lower panel follows a hand on its edge more smoothly: the tabs out of sight wait

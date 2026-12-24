@@ -379,6 +379,14 @@ QString SymbolPanel::player() const {
     return latin(kPlayers[static_cast<std::size_t>(*player_)]);
 }
 
+QStringList SymbolPanel::players() {
+    QStringList names;
+    for (const char* const player : kPlayers) {
+        names.append(latin(player));
+    }
+    return names;
+}
+
 const core::Song* SymbolPanel::song() const {
     const core::Song* song = document_ ? document_->editedSong() : nullptr;
     return song != nullptr && core::hasCaret(*song) ? song : nullptr;

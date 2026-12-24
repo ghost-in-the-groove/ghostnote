@@ -300,6 +300,7 @@ TEST_CASE("symbol panel: the instrument decides what is offered") {
     REQUIRE(test.song.laidOut());
     CHECK(changed == 1);
     CHECK(test.panel.player() == QStringLiteral("drums"));
+    CHECK(SymbolPanel::players().contains(test.panel.player()));
     for (const QVariant& group : test.panel.groups()) {
         for (const QVariant& symbol : group.toMap().value(QStringLiteral("symbols")).toList()) {
             CHECK(symbol.value<PanelSymbolState*>()->id() != QStringLiteral("bend"));

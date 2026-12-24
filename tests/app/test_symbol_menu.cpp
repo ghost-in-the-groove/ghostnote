@@ -18,6 +18,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlError>
@@ -442,4 +443,33 @@ TEST_CASE("Symbol menu: opens on the mark, on this note above and on every one b
     REQUIRE(settle([&] { return fx.popup("measurePopup") != nullptr; }));
     CHECK(fx.popup("symbolMenu") == nullptr);
     CHECK(fx.warnings.join(QLatin1Char('\n')).toStdString().empty());
+}
+
+TEST_CASE("Symbol menu: closed, it makes no choices", "[app][symbols][score_view]") {
+    ViewWithSettings fx;
+    const std::optional<QPointF> wave = inkOf(fx.song.score, Role::Vibrato);
+    REQUIRE(wave);
+    fx.rightClick(*wave);
+    REQUIRE(settle([&] { return fx.popup("symbolMenu") != nullptr; }));
+    auto* menu = fx.view->findChild<QObject*>(QStringLiteral("symbolMenu"));
+    REQUIRE(menu != nullptr);
+    const auto chip = [menu] {
+        return ViewWithSettings::child(menu->property("contentItem").value<QQuickItem*>(),
+                                       QStringLiteral("symbolMenuForm-0-1"));
+    };
+    const QPointer<QQuickItem> wide = chip();
+    REQUIRE(wide);
+    CHECK_FALSE(wide->property("on").toBool());
+
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+    REQUIRE(settle([&] { return fx.gone("symbolMenu"); }));
+    fx.song.editor.setVibrato(2); // an edit under the closed menu
+    QCoreApplication::processEvents();
+    REQUIRE(wide); // kept for the next opening
+    CHECK_FALSE(wide->property("on").toBool());
+
+    fx.press(Qt::Key_F10, Qt::ShiftModifier);
+    REQUIRE(settle([&] { return fx.popup("symbolMenu") != nullptr; }));
+    CHECK(wide == chip());
+    CHECK(settle([&] { return wide->property("on").toBool(); }));
 }

@@ -80,8 +80,17 @@ struct SightRig {
         QCoreApplication::processEvents();
     }
 
+    /// Puts every part where it goes, which some do only as a frame is drawn: one
+    /// event loop does not always bring it.
+    static void arrange(QQuickItem* item) {
+        item->ensurePolished();
+        for (QQuickItem* child : item->childItems()) {
+            arrange(child);
+        }
+    }
     /// The part called `name` of the row of `track`.
     QQuickItem* part(int track, const char* name) {
+        arrange(pane);
         for (QQuickItem* row : itemsIn(pane, QStringLiteral("sightRow"))) {
             if (row->property("index").toInt() == track) {
                 const auto parts = itemsIn(row, QString::fromLatin1(name));
@@ -239,6 +248,38 @@ TEST_CASE("Tracks in view: a click on the mix chooses the track and only a drag 
     const double moved = rig.score.song()->track(2).mix().volume;
     CHECK(moved < before.volume);
     CHECK(moved > before.volume - 0.3);
+}
+
+TEST_CASE("Tracks in view: the list goes to the track one moves to", "[app][tracks]") {
+    SightRig rig;
+    rig.pane->setHeight(150);
+    QCoreApplication::processEvents();
+    const auto lists = itemsIn(rig.pane, QStringLiteral("sightList"));
+    REQUIRE(lists.size() == 1);
+    REQUIRE(lists.front()->property("contentHeight").toDouble() > lists.front()->height());
+    for (const int track : {5, 0}) {
+        rig.score.focusTrack(track);
+        QCoreApplication::processEvents();
+        CHECK(rig.score.caretTrack() == track);
+        QQuickItem* eye = rig.part(track, "sightEye");
+        REQUIRE(eye != nullptr);
+        const double y = eye->mapToItem(lists.front(), eye->boundingRect().center()).y();
+        CHECK(y > 0);
+        CHECK(y < lists.front()->height());
+    }
+
+    // Closing the last row in sight takes the caret to the one under it: the
+    // list waits for the button to go up, or the hand would close that one too.
+    rig.score.focusTrack(4);
+    QCoreApplication::processEvents();
+    const QPointF at = rig.middle(4, "sightEye");
+    rig.mouse(QEvent::MouseButtonPress, at);
+    CHECK(rig.score.caretTrack() == 5);
+    rig.mouse(QEvent::MouseMove, at + QPointF(0, 1));
+    rig.mouse(QEvent::MouseButtonRelease, at + QPointF(0, 1));
+    CHECK(rig.shown() == QList<int>{0, 1, 2, 3, 5});
+    const double y = lists.front()->mapFromScene(rig.middle(5, "sightEye")).y();
+    CHECK(y < lists.front()->height());
 }
 
 TEST_CASE("Tracks in view: how a track is read, one way at least", "[app][tracks]") {

@@ -92,6 +92,18 @@ Rectangle {
         }
     }
 
+    readonly property int current: document.caretTrack
+
+    /// The eye pressed last: while it is held the rows stay under the pointer.
+    property MouseArea held: null
+
+    function showCurrent() {
+        if (visible && current >= 0 && !held?.pressed)
+            list.positionViewAtIndex(current, ListView.Contain);
+    }
+    onCurrentChanged: showCurrent()
+    onVisibleChanged: showCurrent()
+
     color: Theme.bar
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Tracks in view")
@@ -244,6 +256,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
         model: root.document.trackList
+        onHeightChanged: root.showCurrent()
 
         ScrollBar.vertical: Scroll {
             visible: !root.strip
@@ -370,7 +383,12 @@ Rectangle {
                     preventStealing: true
                     cursorShape: Qt.PointingHandCursor
                     Accessible.ignored: true
-                    onPressed: mouse => root.pressEye(row.index, (mouse.modifiers & Qt.AltModifier) !== 0)
+                    onPressed: mouse => {
+                        root.held = this;
+                        root.pressEye(row.index, (mouse.modifiers & Qt.AltModifier) !== 0);
+                    }
+                    onPressedChanged: if (!pressed)
+                        root.showCurrent()
                     onPositionChanged: mouse => root.dragEye(mapToItem(list.contentItem, mouse.x, mouse.y).y
                                                              - list.originY)
                 }

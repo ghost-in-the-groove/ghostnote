@@ -29,7 +29,8 @@ on over the rows it is drawn down; with Alt it leaves that track alone and,
 again, brings back those before. One track always stays in view. The panel's own
 eye shows every track and goes back; the button of the bracketed staves shows
 every track with its eye open or only the chosen one, whose eye is then lit and
-the others' faint.
+the others' faint. A faint eye brings back every one of them; where none was
+closed, or on one that was, the two tracks alone show.
 
 **In a list that is read, a click moves nothing.** The faders of this panel are
 `gentle`: a click chooses the track, the wheel scrolls, and a drag moves the

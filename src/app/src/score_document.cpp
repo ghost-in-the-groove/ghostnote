@@ -922,7 +922,13 @@ void ScoreDocument::setTrackVisible(int track, bool visible) {
         trackVisible(track) == visible) {
         return;
     }
-    // Beside a track shown alone, only the two of them show.
+    // Beside a track shown alone, one of those chosen to be in view brings them all back.
+    if (visible && !hiddenTracks_.empty() &&
+        !std::ranges::binary_search(hiddenTracks_, static_cast<std::size_t>(track))) {
+        setMultiTrack(true);
+        return;
+    }
+    // With none chosen, or one that is not, only the two of them show.
     std::vector<std::size_t> shown = visibleTrackIndices(*states_.song());
     if (visible) {
         shown.push_back(static_cast<std::size_t>(track));

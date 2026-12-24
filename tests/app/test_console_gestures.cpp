@@ -988,3 +988,12 @@ TEST_CASE("console: its automation offers what the song shown has", "[app][effec
     desk.chain.setDocument(&desk.score);
     CHECK(offered() == own);
 }
+
+// Docked, the panel hides without a song; in a window of its own it stays.
+TEST_CASE("console: without a song it offers no effect to add", "[app][effects]") {
+    Desk desk;
+    const auto* add = desk.item("consoleAdd-3"); // the master's
+    REQUIRE(add->isEnabled());
+    desk.chain.setDocument(nullptr);
+    CHECK(settle([&] { return !desk.item("consoleAdd-3")->isEnabled(); }));
+}

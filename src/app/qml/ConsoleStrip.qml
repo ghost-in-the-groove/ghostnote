@@ -367,7 +367,7 @@ Rectangle {
                 text: root.sideOpen ? qsTr("Add an effect") : ""
                 path: Icons.plus
                 hint: qsTr("Add an effect to %1").arg(root.name)
-                enabled: root.inserts.length < root.desk.editor.most
+                enabled: root.desk.editor.ready && root.inserts.length < root.desk.editor.most
                 onClicked: root.desk.addAt(root.channel, plus)
             }
         }

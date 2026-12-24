@@ -10,6 +10,7 @@
 #include "still_watch.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QList>
 #include <QMetaObject>
@@ -23,6 +24,7 @@
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QVariant>
+#include <QWindow>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -364,6 +366,33 @@ TEST_CASE("Make ahead: what is asked for while it is half made is finished at on
     REQUIRE(settle([&] { return panel->isVisible(); }));
     CHECK(app.heldBy("tracksPaneLoader") != nullptr);
     REQUIRE(settle([&] { return itemsIn(app, "tracksPaneLoader", "lowerTrackRow").size() == 4; }));
+}
+
+TEST_CASE("Panel windows: closed it goes back hidden, and quitting leaves it for the next run",
+          "[app][panels]") {
+    const App app;
+    const auto song = QStringLiteral("song");
+    const auto ownWindow = [&]() -> QWindow* {
+        for (QWindow* each : QGuiApplication::topLevelWindows()) {
+            if (each->property("panel").toString() == song && each->isVisible()) {
+                return each;
+            }
+        }
+        return nullptr;
+    };
+    app.panels->detach(song);
+    REQUIRE(settle([&] { return ownWindow() != nullptr; }));
+    ownWindow()->close();
+    CHECK(app.panels->detachedPanels().isEmpty());
+
+    app.panels->detach(song);
+    REQUIRE(settle([&] { return ownWindow() != nullptr; }));
+    QWindow* own = ownWindow();
+    // As the app quits: every window in turn, the main one first.
+    app.window->close();
+    REQUIRE_FALSE(app.window->isVisible());
+    own->close();
+    CHECK(app.panels->detachedPanels() == QStringList{song});
 }
 
 TEST_CASE("Still watch: still after a moment without input, and never while busy",

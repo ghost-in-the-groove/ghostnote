@@ -1211,6 +1211,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   no longer sends what is typed next to the score.
 - With a panel in a window of its own, typing no longer goes on into a field that was
   folded out of sight.
+- A panel left in a window of its own opens there again the next time you start the
+  program. It came back docked and closed.
 - In a narrow window the Effects track picker, an effect's header, the compressor's
   level scale and the status bar no longer draw one thing over another: what does not
   fit is shortened or goes into a menu.

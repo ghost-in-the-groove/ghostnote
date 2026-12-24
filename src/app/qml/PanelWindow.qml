@@ -71,9 +71,10 @@ Window {
     onWidthChanged: keep()
     onHeightChanged: keep()
     // Closed, by its own button or the panel's, the panel goes back to its
-    // edge, hidden; the layout then lets the window go.
+    // edge, hidden; the layout then lets the window go. The app quitting closes
+    // the main window first: the panel then stays in its window for the next run.
     onClosing: close => {
-        if (root.entry && root.entry.detached)
+        if (root.entry && root.entry.detached && (root.transientParent?.visible ?? true))
             root.layout.hide(root.panel);
     }
 

@@ -299,11 +299,15 @@ ApplicationWindow {
     }
 
     /// Shows or hides panel `name` (ADR-0421); one docked under the score in
-    /// a window too short for it says so.
+    /// a window too short for it says so, and one folded to its tab unfolds.
     function togglePanel(name: string) {
         const entry = panelLayout.panel(name);
         if (!entry)
             return;
+        if (entry.open && entry.docked && entry.place === "bottom" && lowerPanelState.tucked) {
+            lowerPanelState.fold(false);
+            return;
+        }
         const opening = !entry.open;
         panelLayout.toggle(name);
         if (opening && entry.docked && entry.place === "bottom" && !lowerPanelState.roomFor)
@@ -320,9 +324,11 @@ ApplicationWindow {
             togglePanel(name);
     }
 
-    /// Shows the menu of panel `name` by `button`: where it docks, its window.
-    function openPanelMenu(name: string, button: Item) {
+    /// Shows the menu of panel `name`, `called` that there, by `button`: where
+    /// it docks, its window.
+    function openPanelMenu(name: string, button: Item, called: string) {
         panelMenu.panel = name;
+        panelMenu.called = called;
         panelMenu.popup(button, 0, button.height);
     }
 
@@ -390,31 +396,72 @@ ApplicationWindow {
         panelLayout.detach(name);
     }
 
-    /// A rail button of panel `name` is dragged to `scenePoint`: the button
-    /// follows the pointer and the rails mark where it would go.
-    function panelDragged(name: string, scenePoint: point) {
+    /// Where panel `name` goes if dropped at `scenePoint`: at an edge, before
+    /// another on its rail or among its tabs, or at its end (`zone`) when it
+    /// is only near it; `place` is empty for a window of its own.
+    function dropFor(name: string, scenePoint: point): var {
+        const onRail = leftPanelRail.dropAt(name, scenePoint) ?? rightPanelRail.dropAt(name, scenePoint);
+        if (onRail)
+            return onRail;
+        for (const place of PanelNames.isLower(name) ? ["bottom", "left", "right"] : []) {
+            const tabs = lowerLoaderAt(place).item as LowerPanel;
+            const at = tabs ? tabs.tabDropAt(name, scenePoint) : null;
+            if (at) {
+                const others = panelLayout.place(place).panels.filter(each => each !== name);
+                return { place: place, index: at.before.length > 0 ? others.indexOf(at.before) : -1,
+                         tabs: tabs, x: at.x };
+            }
+        }
         const at = content.mapFromItem(null, scenePoint.x, scenePoint.y);
-        dragGhost.x = at.x - dragGhost.width / 2;
-        dragGhost.y = at.y - dragGhost.height / 2;
+        const zone = at.x < content.width * 0.2 ? "left" : at.x > content.width * 0.8 ? "right"
+                   : at.y > content.height * 0.7 ? "bottom" : "window";
+        return { place: zone === "window" ? "" : zone, index: -1, zone: zone };
+    }
+
+    function clearDrop() {
+        dragGhost.panel = "";
+        dropZone.zone = "";
+        leftPanelRail.clearDrop();
+        rightPanelRail.clearDrop();
+        for (const place of ["bottom", "left", "right"]) {
+            const tabs = lowerLoaderAt(place).item as LowerPanel;
+            if (tabs)
+                tabs.dropBefore = -1;
+        }
+    }
+
+    /// Panel `name` is dragged to `scenePoint` by its rail button or its tab,
+    /// which follows the pointer; where it would go is marked.
+    function panelDragged(name: string, scenePoint: point) {
+        clearDrop();
+        const at = content.mapFromItem(null, scenePoint.x, scenePoint.y);
+        dragGhost.x = at.x + 10;
+        dragGhost.y = at.y + 8;
         dragGhost.panel = name;
         leftPanelRail.showDrop(name, scenePoint);
         rightPanelRail.showDrop(name, scenePoint);
+        const drop = dropFor(name, scenePoint);
+        if (drop.tabs)
+            drop.tabs.dropBefore = drop.x;
+        dropZone.at = at;
+        dropZone.zone = drop.zone ?? "";
     }
 
-    /// Dropped on a rail, the panel docks there; anywhere else, it goes into
+    /// Dropped by an edge, the panel docks there; anywhere else, it goes into
     /// a window of its own there.
     function panelDropped(name: string, scenePoint: point) {
-        dragGhost.panel = "";
-        leftPanelRail.clearDrop();
-        rightPanelRail.clearDrop();
-        const drop = leftPanelRail.dropAt(name, scenePoint) ?? rightPanelRail.dropAt(name,
-                                                                                   scenePoint);
-        if (drop) {
+        const drop = dropFor(name, scenePoint);
+        clearDrop();
+        const entry = panelLayout.panel(name);
+        if (drop.place.length === 0) {
+            const at = content.mapFromItem(null, scenePoint.x, scenePoint.y);
+            detachPanel(name, content.mapToGlobal(at.x, at.y));
+        } else if (!drop.zone || entry.place !== drop.place || entry.detached) {
+            const away = entry.detached;
             panelLayout.moveTo(name, drop.place, drop.index);
-            return;
+            if (away)
+                panelLayout.dock(name);
         }
-        const at = content.mapFromItem(null, scenePoint.x, scenePoint.y);
-        detachPanel(name, content.mapToGlobal(at.x, at.y));
     }
 
     /// Makes what panel `name` shows the first time it shows (START-1): the
@@ -1079,7 +1126,7 @@ ApplicationWindow {
         readonly property bool rollShown: roll !== null && panelLayout.pianoRoll.open
                                           && (panelLayout.pianoRoll.detached
                                               || panelLayout.pianoRoll.place !== "bottom"
-                                              || lowerPanelState.shown)
+                                              || (lowerPanelState.shown && !lowerPanelState.folded))
 
         /// Where panel `name` goes in a window of its own: `slot`, or nothing.
         function take(name: string, slot: Item) {
@@ -1103,20 +1150,27 @@ ApplicationWindow {
         readonly property bool open: panelLayout.bottom.open
         /// The panel it shows, or shows when it opens.
         readonly property string tab: panelLayout.bottom.chosen
-        /// At least one tab is docked at the bottom edge.
-        readonly property bool available: tab.length > 0
-        /// Every bottom-edge tab has moved into a window of its own.
-        readonly property bool allDetached: !available && panelLayout.bottom.panels.length > 0
         property alias height: windowState.lowerPanelHeight
-        /// The least height of the tab it shows: the Effects tab folds to a line
-        /// (ADR-0484), and the others keep their row, their ruler and a lane.
-        readonly property int least: tab === "effects" ? Theme.scaled(48) : Theme.panelRow + Theme.ruler + 56
+        /// The least height it is open at: its header, its ruler and a lane.
+        readonly property int least: Theme.panelRow + Theme.ruler + 56
+        /// The height it has while it is not folded.
+        readonly property real unfolded: Math.min(Math.max(least, height), content.height - Theme.scoreRoom)
+        /// Folded to its tabs (ADR-0488), for the panels that have them.
+        property alias folded: windowState.lowerPanelFolded
+        readonly property bool tucked: folded && PanelNames.isLower(tab)
+        /// It slides to its height: a button or a menu changed it, not a hand
+        /// on its edge.
+        property bool slides: false
+        property Timer sliding: Timer {
+            interval: 250
+            onTriggered: lowerPanelState.slides = false
+        }
         /// It spans the window, under the side panels (they end at its top).
         property alias fullWidth: windowState.lowerPanelFullWidth
-        /// The piano roll takes the score's place, which folds to a line of
-        /// tablature over it (ADR-0487).
+        /// It takes the score's place, which folds to a line of tablature
+        /// over it (ADR-0487, ADR-0488).
         property bool scoreFolded: false
-        readonly property bool overScore: scoreFolded && shown && tab === "piano-roll"
+        readonly property bool overScore: scoreFolded && shown && !folded && PanelNames.isLower(tab)
         /// The score keeps Theme.scoreRoom over it: in a short window it gives
         /// way to the score.
         readonly property bool roomFor: content.height - Theme.scoreRoom >= Theme.panelRow
@@ -1127,17 +1181,63 @@ ApplicationWindow {
         /// end at its top. Over the folded score it stays between them.
         readonly property bool full: shown && fullWidth && !overScore
 
-        function toggle() {
-            const opening = !open;
-            if (opening && !available) {
-                toast.show(allDetached
-                           ? qsTr("All lower panel tabs are in windows of their own.")
-                           : qsTr("No tab is docked at the bottom."));
+        function slide() {
+            slides = true;
+            sliding.restart();
+        }
+        function fold(on: bool) {
+            if (folded === on)
+                return;
+            slide();
+            folded = on;
+        }
+        /// All the height, with the score in one line, or the one it had.
+        function fill(on: bool) {
+            slide();
+            scoreFolded = on || folded;
+            folded = false;
+        }
+
+        /// The heights its menu offers, and the one nearest to its own.
+        readonly property var heights: [
+            { name: qsTr("Low"), part: Icons.windowFoot(4), tall: Theme.scaled(150) },
+            { name: qsTr("Medium"), part: Icons.windowFoot(8), tall: Theme.scaled(330) },
+            { name: qsTr("High"), part: Icons.windowFoot(12.4), tall: content.height * 0.72 },
+            { name: qsTr("All"), part: Icons.windowFoot(17.2), tall: content.height }]
+        readonly property int heightChosen: {
+            if (folded)
+                return -1;
+            if (scoreFolded)
+                return 3;
+            const away = heights.slice(0, 3).map(each => Math.abs(each.tall - unfolded));
+            return away.indexOf(Math.min(...away));
+        }
+        function pickHeight(index: int) {
+            if (index === 3) {
+                fill(true);
                 return;
             }
-            panelLayout.bottom.open = opening;
-            if (opening && !roomFor)
-                toast.show(qsTr("Make the window taller to show the lower panel."));
+            slide();
+            folded = false;
+            scoreFolded = false;
+            height = Math.round(heights[index].tall);
+        }
+        /// A hand on its edge leaves it `wanted` high: almost at the top, it
+        /// takes the score's place.
+        function drag(wanted: int) {
+            slides = false;
+            folded = false;
+            scoreFolded = wanted > content.height - Theme.scaled(120);
+            if (!scoreFolded)
+                height = Math.max(least, Math.min(wanted, content.height - Theme.scoreRoom));
+        }
+    }
+    Connections {
+        target: panelLayout
+
+        function onAsked(name: string) {
+            if (PanelNames.isLower(name) && lowerPanelState.tab === name)
+                lowerPanelState.fold(false);
         }
     }
 
@@ -3213,6 +3313,28 @@ ApplicationWindow {
                         previewDetail: text
                         onTriggered: window.togglePanel("effects")
                     }
+                    AppMenuItem {
+                        objectName: "lowerPanelFoldMenuItem"
+                        command: "view.lowerPanelFold"
+                        text: qsTr("Fold the lower panel")
+                        disabledReason: qsTr("Show a panel under the score first.")
+                        enabled: lowerPanelState.shown && PanelNames.isLower(lowerPanelState.tab)
+                        chosen: lowerPanelState.folded
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
+                        onTriggered: lowerPanelState.fold(!lowerPanelState.folded)
+                    }
+                    AppMenuItem {
+                        objectName: "lowerPanelFullHeightMenuItem"
+                        command: "view.lowerPanelFullHeight"
+                        text: qsTr("Lower panel at full height")
+                        disabledReason: qsTr("Show a panel under the score first.")
+                        enabled: lowerPanelState.shown && PanelNames.isLower(lowerPanelState.tab)
+                        chosen: lowerPanelState.overScore
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
+                        onTriggered: lowerPanelState.fill(!lowerPanelState.overScore)
+                    }
                     AppMenu {
                         previewChoices: true
                         id: lowerPanelWidthMenu
@@ -4439,7 +4561,7 @@ ApplicationWindow {
             place: panelLayout.left
             hasScore: window.hasScore
             onToggleRequested: panel => window.railClicked(panel)
-            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button)
+            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button, PanelNames.title(panel))
             onDragMoved: (panel, point) => window.panelDragged(panel, point)
             onDropped: (panel, point) => window.panelDropped(panel, point)
         }
@@ -4558,7 +4680,7 @@ ApplicationWindow {
             onSeekRequested: seconds => audio.seek(seconds)
             onSymbolSettingsRequested: symbol => window.made(preferencesDialogLoader).openSymbol(symbol)
             opacity: window.hasScore ? 1.0 : 0.0
-            visible: opacity > 0 && !lowerPanelState.overScore
+            visible: opacity > 0 && !(lowerPanelState.overScore && bottomDock.rise >= bottomDock.above)
 
             Behavior on opacity {
                 NumberAnimation {
@@ -4613,8 +4735,24 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.left: lowerPanelState.full ? parent.left : leftDock.right
             anchors.right: lowerPanelState.full ? parent.right : rightDock.left
-            height: lowerPanelState.shown ? Math.min(Math.max(lowerPanelState.least, lowerPanelState.height),
-                                                     content.height - Theme.scoreRoom) : 0
+            // Its height under the score, and what it takes over it: over the
+            // folded score it covers it, and the score keeps its size.
+            readonly property real resting: !lowerPanelState.shown ? 0
+                                            : lowerPanelState.tucked ? Theme.panelRow : lowerPanelState.unfolded
+            readonly property real above: lowerPanelState.overScore ? content.height - resting : 0
+            property real tall: resting
+            property real rise: above
+
+            Behavior on tall {
+                enabled: lowerPanelState.slides
+                NumberAnimation { duration: Theme.calm; easing.type: Easing.OutCubic }
+            }
+            Behavior on rise {
+                enabled: lowerPanelState.slides
+                NumberAnimation { duration: Theme.calm; easing.type: Easing.OutCubic }
+            }
+
+            height: Math.round(tall)
             visible: lowerPanelState.shown
 
             // Made the first time it shows (START-1), then kept.
@@ -4622,12 +4760,12 @@ ApplicationWindow {
                 id: lowerPanelLoader
 
                 objectName: "lowerPanelLoader"
-                // Closed, it keeps its height: its lists would let go of their
-                // rows, to make them all again as it opens (ADR-0489).
-                y: lowerPanelState.overScore ? bottomDock.height - content.height : 0
+                // It has its height at once while the dock slides, its foot
+                // under the status bar, so that nothing in it moves.
+                y: -Math.round(bottomDock.rise)
                 width: parent.width
-                height: lowerPanelState.overScore ? content.height
-                        : bottomDock.height > 0 ? bottomDock.height : lowerPanelState.height
+                height: lowerPanelState.tucked && bottomDock.height <= Theme.panelRow + 1 ? Theme.panelRow
+                        : lowerPanelState.overScore || bottomDock.rise > 0 ? content.height : lowerPanelState.unfolded
                 atBottom: true
                 tabs: window.lowerTabsAt(panelLayout.bottom)
                 panel: PanelNames.isLower(bottomDock.held) ? bottomDock.held : "piano-roll"
@@ -4863,32 +5001,78 @@ ApplicationWindow {
             layout: panelLayout
             place: panelLayout.right
             lowerPlace: panelLayout.bottom
+            lowerTabs: lowerPanelState.shown && PanelNames.isLower(lowerPanelState.tab)
             hasScore: window.hasScore
             onToggleRequested: panel => window.railClicked(panel)
-            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button)
+            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button, PanelNames.title(panel))
             onDragMoved: (panel, point) => window.panelDragged(panel, point)
             onDropped: (panel, point) => window.panelDropped(panel, point)
         }
 
-        // A rail button being dragged, under the pointer.
+        // Where a panel dragged near an edge, or away from them, would go.
+        Rectangle {
+            id: dropZone
+
+            property string zone
+            property point at
+            readonly property real side: Math.min(Theme.scaled(420), content.width * 0.4)
+            readonly property real wide: Math.min(Theme.scaled(720), content.width - 40)
+
+            z: 9
+            visible: zone.length > 0
+            x: zone === "right" ? content.width - side - 4
+               : zone === "window" ? Math.max(8, Math.min(at.x - 80, content.width - wide - 8)) : 4
+            y: zone === "bottom" ? content.height * 0.62 - 4
+               : zone === "window" ? Math.max(8, Math.min(at.y - 14, content.height - height - 8)) : 4
+            width: zone === "bottom" ? content.width - 8 : zone === "window" ? wide : side
+            height: zone === "bottom" ? content.height * 0.38
+                    : zone === "window" ? Math.min(Theme.scaled(330), content.height - 16) : content.height - 8
+            radius: Theme.radiusSheet
+            color: Theme.accentWash
+            border.color: Theme.accentInk
+            border.width: 2
+
+            Label {
+                anchors.centerIn: parent
+                text: dropZone.zone === "window" ? qsTr("In a window of its own") : PanelNames.placeTitle(dropZone.zone)
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
+                color: Theme.accentInk
+            }
+        }
+
+        // A rail button or a tab being dragged, by the pointer.
         Rectangle {
             id: dragGhost
 
             property string panel
 
             z: 10
-            width: Theme.toolSmall + 8
-            height: Theme.toolSmall + 8
+            width: ghostRow.width + 16
+            height: Theme.toolSmall + 4
             radius: Theme.radiusSmall
-            color: Theme.bar
+            color: Theme.surface
             border.color: Theme.accentInk
             border.width: 1
             visible: panel.length > 0
 
-            Icon {
+            Row {
+                id: ghostRow
+
                 anchors.centerIn: parent
-                path: PanelNames.icon(dragGhost.panel)
-                color: Theme.accentInk
+                spacing: 6
+
+                Icon {
+                    path: PanelNames.icon(dragGhost.panel)
+                    color: Theme.accentInk
+                }
+                PlainLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    tells: false
+                    text: PanelNames.title(dragGhost.panel)
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                }
             }
         }
 
@@ -4951,19 +5135,18 @@ ApplicationWindow {
                 onAddTrackRequested: window.openAddTrackDialog()
                 onSeekRequested: seconds => audio.seek(seconds)
                 onCloseRequested: panelLayout.hide(activeTab)
-                onDetachRequested: window.detachPanel(activeTab, null)
-                onTabMenuRequested: (tab, button) => window.openPanelMenu(tab, button)
-                fullWidth: lowerPanelState.fullWidth
-                onFullWidthToggled: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
+                onTabMenuRequested: (tab, button) => window.openPanelMenu(tab, button, tabName(tab))
+                menuShown: panelMenu.visible
+                onTabDragged: (tab, point) => window.panelDragged(tab, point)
+                onTabDropped: (tab, point) => window.panelDropped(tab, point)
+                tabLook: windowState.lowerTabStyle
+                foldLook: windowState.lowerFoldButton
+                folded: atBottom && lowerPanelState.folded
+                onFoldRequested: folded => lowerPanelState.fold(folded)
+                restHeight: !atBottom ? height : lowerPanelState.overScore ? content.height : lowerPanelState.unfolded
                 scoreFolded: lowerPanelState.scoreFolded
-                onScoreFoldRequested: folded => lowerPanelState.scoreFolded = folded
-                // Dragged almost to the top, the edge folds the score.
-                onHeightChosen: height => {
-                    if (activeTab === "piano-roll")
-                        lowerPanelState.scoreFolded = height > content.height - Theme.scaled(120);
-                    lowerPanelState.height = Math.max(smallest, Math.min(
-                        height, content.height - Theme.scoreRoom));
-                }
+                onScoreFoldRequested: folded => lowerPanelState.fill(folded)
+                onHeightChosen: height => lowerPanelState.drag(height)
             }
         }
 
@@ -5014,6 +5197,13 @@ ApplicationWindow {
 
             objectName: "panelMenu"
             layout: panelLayout
+            drawn: true
+            heights: lowerPanelState.heights
+            chosenHeight: lowerPanelState.heightChosen
+            wide: lowerPanelState.fullWidth
+            onHeightPicked: index => lowerPanelState.pickHeight(index)
+            onWidePicked: wide => lowerPanelState.fullWidth = wide
+            onSettingsRequested: window.made(preferencesDialogLoader).openPreference("lowerTabStyle")
         }
 
         // Work on the workers that goes on long enough to be waited for. Most
@@ -5258,11 +5448,6 @@ ApplicationWindow {
         }
         onLayoutIssuesRequested: window.showLayoutIssues()
         onMeasureIssuesRequested: window.showMeasureIssues()
-        lowerPanelOpen: lowerPanelState.open
-        lowerPanelAvailable: lowerPanelState.available
-        lowerPanelDetached: lowerPanelState.allDetached
-        lowerPanelKeys: KeyMap.labels[PanelNames.command(lowerPanelState.tab)] ?? ""
-        onLowerPanelToggled: lowerPanelState.toggle()
     }
 
     // The keys of every command (ADR-0202): a Shortcut for each menu item
@@ -5303,7 +5488,7 @@ ApplicationWindow {
         song: window.score
         room: Qt.size(window.width, window.height)
         steps: [
-            () => lowerPanelState.available ? lowerPanelLoader : null,
+            () => lowerPanelState.tab.length > 0 ? lowerPanelLoader : null,
             () => lowerPanelLoader.item?.paneAhead("tracks"),
             () => lowerPanelLoader.item?.paneAhead("effects"),
             () => lowerPanelLoader.item?.makeMore(),

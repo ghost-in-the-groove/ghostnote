@@ -26,22 +26,11 @@ Rectangle {
     signal layoutIssuesRequested
     /// A click on the count of measures that do not add up asks to list them.
     signal measureIssuesRequested
-    /// The chevron at the centre of the seam above the status bar opens or
-    /// closes the lower panel.
-    signal lowerPanelToggled
     /// Choosing a reading direction in the score orientation menu ("vertical" or "horizontal").
     signal readingDirectionChosen(string direction)
     /// Asking to open paper and layout settings from the score orientation menu.
     signal layoutSettingsRequested
 
-    /// The lower panel is open: the chevron points down to close it.
-    property bool lowerPanelOpen: false
-    /// Whether at least one tab is docked at the bottom edge.
-    property bool lowerPanelAvailable: true
-    /// Whether every bottom-edge tab has moved into a window of its own.
-    property bool lowerPanelDetached: false
-    /// The shortcut for the tab that opening the lower panel shows, if any.
-    property string lowerPanelKeys: ""
     /// Active reading / scrolling direction ("vertical" or "horizontal").
     readonly property string readingDirection: view.horizontal ? "horizontal" : "vertical"
     /// Whether the song's paper is wider than it is tall.
@@ -115,81 +104,8 @@ Rectangle {
         color: Theme.line
     }
 
-    // Hanging from the seam above the status bar, inside the bar so that it
-    // covers nothing of what stands above: the lower panel, opened and closed
-    // (up when closed, down when open). At the centre, or as near to it as the
-    // room kept for it in the bar's row leaves it: it covers nothing there
-    // either.
-    AbstractButton {
-        id: lowerPanelChevron
-
-        readonly property string tip: !root.lowerPanelAvailable
-                                      ? (root.lowerPanelDetached
-                                         ? qsTr("All lower panel tabs are in windows of their own")
-                                         : qsTr("No tab is docked at the bottom"))
-                                      : root.lowerPanelOpen
-                                        ? qsTr("Hide the lower panel")
-                                        : qsTr("Show the lower panel")
-
-        objectName: "lowerPanelChevron"
-        x: {
-            const first = statusRow.x + chevronRoom.x;
-            const last = first + chevronRoom.width - width;
-            return Math.round(Math.max(first, Math.min((root.width - width) / 2, last)));
-        }
-        y: 0
-        implicitWidth: Theme.scaled(40)
-        implicitHeight: Theme.scaled(16)
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        enabled: root.lowerPanelAvailable
-        Accessible.role: Accessible.Button
-        Accessible.name: tip
-        ToolTip.visible: hovered && tip.length > 0
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: root.lowerPanelAvailable && root.lowerPanelKeys.length > 0
-                      ? KeyMap.tip(tip, root.lowerPanelKeys)
-                      : tip
-        onClicked: root.lowerPanelToggled()
-
-        HoverHandler {
-            cursorShape: lowerPanelChevron.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        }
-
-        background: Rectangle {
-            radius: height / 2
-            color: !lowerPanelChevron.enabled
-                   ? Theme.bar
-                   : lowerPanelChevron.down
-                     ? Theme.pressed
-                     : lowerPanelChevron.hovered ? Theme.surface : Theme.bar
-            border.width: lowerPanelChevron.visualFocus ? 2 : 1
-            border.color: lowerPanelChevron.visualFocus
-                          ? Theme.accentInk
-                          : lowerPanelChevron.hovered && lowerPanelChevron.enabled
-                            ? Theme.inkSoft
-                            : Theme.line
-            opacity: lowerPanelChevron.enabled ? 1.0 : 0.55
-        }
-
-        contentItem: Item {
-            Icon {
-                objectName: "lowerPanelChevronIcon"
-                anchors.centerIn: parent
-                width: Theme.scaled(14)
-                height: Theme.scaled(14)
-                path: root.lowerPanelOpen ? Icons.chevronDown : Icons.chevronUp
-                color: lowerPanelChevron.hovered || lowerPanelChevron.visualFocus
-                       ? Theme.ink : Theme.inkSoft
-                opacity: lowerPanelChevron.enabled ? 1.0 : 0.60
-            }
-        }
-    }
-
     // Only where typing goes gives way when the bar is narrow.
     RowLayout {
-        id: statusRow
-
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 8
@@ -212,10 +128,7 @@ Rectangle {
             // A layout narrows only what fills it; this one never past its text.
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth),
-                                          Math.max(Theme.scaled(120),
-                                                   Math.min(root.width * 0.5,
-                                                            root.width / 2 - lowerPanelChevron.width / 2 - 20)))
+            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), Math.max(Theme.scaled(120), root.width * 0.5))
         }
         // Typing inserts beats instead of changing them.
         Label {
@@ -228,10 +141,7 @@ Rectangle {
             Layout.minimumWidth: implicitWidth
         }
         Item {
-            id: chevronRoom
-
             Layout.fillWidth: true
-            Layout.minimumWidth: lowerPanelChevron.width
         }
 
         // Keep the detail menu out of the window until the score has a notice.

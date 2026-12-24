@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -514,6 +515,49 @@ std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) {
     return pcs;
 }
 
+namespace {
+
+// The hand's place on the neck: the frets of the notes shown, and those of the
+// measure within its reach of them, at least four of them.
+[[nodiscard]] std::optional<std::pair<int, int>> handPlace(const InstrumentSnapshot& snap,
+                                                           const core::Measure& measure) {
+    std::set<int> frets;
+    for (const core::Voice& voice : measure.voices) {
+        for (const core::Beat& beat : voice.beats) {
+            for (const core::Note& note : beat.notes) {
+                if (note.position && note.position->fret > 0) {
+                    frets.insert(snap.capo + note.position->fret);
+                }
+            }
+        }
+    }
+    int low = 0;
+    int high = 0;
+    const auto take = [&](int fret) {
+        low = low == 0 ? fret : std::min(low, fret);
+        high = std::max(high, fret);
+    };
+    for (const InstrumentNote& note : snap.active.empty() ? snap.upcoming : snap.active) {
+        if (note.fret > 0) {
+            take(snap.capo + note.fret);
+        }
+    }
+    if (low == 0) {
+        if (frets.empty()) {
+            return std::nullopt;
+        }
+        take(*frets.begin());
+    }
+    for (const int fret : frets) {
+        if (std::max(high, fret) - std::min(low, fret) <= kHandReach) {
+            take(fret);
+        }
+    }
+    return std::pair{low, std::min(std::max(high, low + 3), core::Tuning::kMaxFret)};
+}
+
+} // namespace
+
 InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Sequence* sequence,
                                       const CaretPlace& caret, std::optional<double> playSeconds,
                                       const InstrumentViewOptions& options, double maxNoteDur) {
@@ -588,7 +632,8 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                 }
             }
 
-            if (options.showNextNotes) {
+            // The neck is never empty while there is something ahead to play.
+            if (options.showNextNotes || snap.active.empty()) {
                 auto appendBeatNotes = [&](const core::Beat& beatObj) {
                     snap.upcoming.reserve(beatObj.notes.size());
                     for (const core::Note& note : beatObj.notes) {
@@ -735,6 +780,10 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
             }
         }
         snap.fretCount = std::clamp(maxPhysical, kDefaultFretCount, core::Tuning::kMaxFret);
+        if (activeMeasure < primaryStaff.measureCount()) {
+            snap.hand = handPlace(
+                snap, primaryStaff.measure(core::repeatSource(song, primaryStaff, activeMeasure)));
+        }
     }
 
     switch (options.overlayMode) {
@@ -783,9 +832,11 @@ FretboardGeometry fretboardGeometry(std::span<const int> openStringMidis, int ca
     const double neckSpan = std::max(1.0, neckEnd - neckStart);
 
     const double padY = height >= 24.0 ? std::clamp(height * 0.14, 6.0, 24.0) : height * 0.1;
-    const double topY = padY;
-    const double bottomY = std::max(topY, height - padY);
     const int nStrings = geom.stringCount;
+    const double spread =
+        std::min(std::max(0.0, height - 2.0 * padY), kMostStringGap * std::max(0, nStrings - 1));
+    const double topY = nStrings > 1 ? 0.5 * (height - spread) : padY;
+    const double bottomY = nStrings > 1 ? topY + spread : std::max(topY, height - padY);
     geom.stringY.reserve(static_cast<std::size_t>(nStrings));
     if (nStrings == 1) {
         geom.stringY.push_back(0.5 * (topY + bottomY));

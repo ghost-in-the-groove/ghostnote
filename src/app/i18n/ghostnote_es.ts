@@ -2807,14 +2807,6 @@
         <source>The chosen effect, beside the console (I)</source>
         <translation>El efecto elegido, junto a la mesa (I)</translation>
     </message>
-    <message>
-        <source>Lower panel</source>
-        <translation>Panel más bajo</translation>
-    </message>
-    <message>
-        <source>Taller panel</source>
-        <translation>Panel más alto</translation>
-    </message>
 </context>
 <context>
     <name>EffectsConsole</name>
@@ -5832,6 +5824,21 @@
     </message>
 </context>
 <context>
+    <name>HeadTrack</name>
+    <message>
+        <source>Previous track</source>
+        <translation>Pista anterior</translation>
+    </message>
+    <message>
+        <source>Track: %1</source>
+        <translation>Pista: %1</translation>
+    </message>
+    <message>
+        <source>Next track</source>
+        <translation>Pista siguiente</translation>
+    </message>
+</context>
+<context>
     <name>JobLane</name>
     <message>
         <source>The worker job failed.</source>
@@ -6203,10 +6210,6 @@
         <translation>Pistas</translation>
     </message>
     <message>
-        <source>Piano roll</source>
-        <translation>Piano roll</translation>
-    </message>
-    <message>
         <source>Fretboard</source>
         <translation>Diapasón</translation>
     </message>
@@ -6222,14 +6225,6 @@
         </translation>
     </message>
     <message>
-        <source>%1 of %2 shown</source>
-        <translation>%1 de %2 visibles</translation>
-    </message>
-    <message>
-        <source>All %1 shown</source>
-        <translation>Las %1 visibles</translation>
-    </message>
-    <message>
         <source>Written</source>
         <translation>Escrito</translation>
     </message>
@@ -6240,6 +6235,69 @@
     <message>
         <source>Played</source>
         <translation>Interpretado</translation>
+    </message>
+    <message>
+        <source>Tracks: the mix and the shape of the song</source>
+        <translation>Pistas: la mezcla y la forma de la canción</translation>
+    </message>
+    <message>
+        <source>Piano roll: the notes in time</source>
+        <translation>Piano roll: las notas en el tiempo</translation>
+    </message>
+    <message>
+        <source>Rig: the amp and the pedals of the track</source>
+        <translation>Rig: el amplificador y los pedales de la pista</translation>
+    </message>
+    <message>
+        <source>Effects: the console and the chains of effects</source>
+        <translation>Efectos: la mesa y las cadenas de efectos</translation>
+    </message>
+    <message>
+        <source>%1: where what sounds is played</source>
+        <translation>%1: dónde se toca lo que suena</translation>
+    </message>
+    <message>
+        <source>%1. Click to unfold</source>
+        <translation>%1. Pulsa para desplegar</translation>
+    </message>
+    <message>
+        <source>%1. Click to fold</source>
+        <translation>%1. Pulsa para plegar</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tracks, %1 in the score</source>
+        <translation>
+            <numerusform>%n pista, %1 en la partitura</numerusform>
+            <numerusform>%n pistas, %1 en la partitura</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>Línea de tiempo</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Lista</translation>
+    </message>
+    <message>
+        <source>The tracks beside their music in time</source>
+        <translation>Las pistas junto a su música en el tiempo</translation>
+    </message>
+    <message>
+        <source>The tracks with all their controls</source>
+        <translation>Las pistas con todos sus controles</translation>
+    </message>
+    <message>
+        <source>Add track</source>
+        <translation>Añadir pista</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Ver</translation>
+    </message>
+    <message>
+        <source>What the tracks show</source>
+        <translation>Qué muestran las pistas</translation>
     </message>
     <message>
         <source>Edit played start and length</source>
@@ -6264,6 +6322,70 @@
     <message>
         <source>Humanize notes</source>
         <translation>Humanizar notas</translation>
+    </message>
+    <message>
+        <source>No names</source>
+        <translation>Sin nombres</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notas</translation>
+    </message>
+    <message>
+        <source>Degrees</source>
+        <translation>Grados</translation>
+    </message>
+    <message>
+        <source>The notes without a name</source>
+        <translation>Las notas sin nombre</translation>
+    </message>
+    <message>
+        <source>The name of each note</source>
+        <translation>El nombre de cada nota</translation>
+    </message>
+    <message>
+        <source>The degree of each note in the key</source>
+        <translation>El grado de cada nota en la tonalidad</translation>
+    </message>
+    <message>
+        <source>What the fretboard shows</source>
+        <translation>Qué muestra el diapasón</translation>
+    </message>
+    <message>
+        <source>What the keyboard shows</source>
+        <translation>Qué muestra el teclado</translation>
+    </message>
+    <message>
+        <source>Back to the height it had</source>
+        <translation>Volver a la altura que tenía</translation>
+    </message>
+    <message>
+        <source>Full height: the score stays in one line</source>
+        <translation>Toda la altura: la partitura queda en una línea</translation>
+    </message>
+    <message>
+        <source>Height, place, width and close</source>
+        <translation>Altura, lugar, ancho y cerrar</translation>
+    </message>
+    <message>
+        <source>Move the panel</source>
+        <translation>Mover el panel</translation>
+    </message>
+    <message>
+        <source>Change icon…</source>
+        <translation>Cambiar el icono…</translation>
+    </message>
+    <message>
+        <source>Percentages and pan values</source>
+        <translation>Porcentajes y valores de panorama</translation>
+    </message>
+    <message>
+        <source>Only the chosen track in the score</source>
+        <translation>Solo la pista elegida en la partitura</translation>
+    </message>
+    <message>
+        <source>All the tracks in the score</source>
+        <translation>Todas las pistas en la partitura</translation>
     </message>
     <message numerus="yes">
         <source>%n note(s) above</source>
@@ -6296,36 +6418,12 @@
         <translation>Pista</translation>
     </message>
     <message>
-        <source>Rig</source>
-        <translation>Rig</translation>
-    </message>
-    <message>
-        <source>Effects</source>
-        <translation>Efectos</translation>
-    </message>
-    <message>
-        <source>Choose a rig</source>
-        <translation>Elegir un rig</translation>
-    </message>
-    <message>
-        <source>Rig %1, choose another</source>
-        <translation>Rig %1, elegir otro</translation>
-    </message>
-    <message>
         <source>Rig %1, %2, the song plays it here</source>
         <translation>Rig %1, %2, la canción lo toca aquí</translation>
     </message>
     <message>
         <source>Rig %1, %2</source>
         <translation>Rig %1, %2</translation>
-    </message>
-    <message>
-        <source>Reverb bus</source>
-        <translation>Bus de reverberación</translation>
-    </message>
-    <message>
-        <source>Delay bus</source>
-        <translation>Bus de retardo</translation>
     </message>
     <message>
         <source>Master</source>
@@ -6352,14 +6450,6 @@
         <translation>Solo botón</translation>
     </message>
     <message>
-        <source>Chain of effects</source>
-        <translation>Cadena de efectos</translation>
-    </message>
-    <message>
-        <source>Change icon</source>
-        <translation>Cambiar icono</translation>
-    </message>
-    <message>
         <source>Zoom out</source>
         <translation>Alejar</translation>
     </message>
@@ -6380,56 +6470,8 @@
         <translation>Carriles</translation>
     </message>
     <message>
-        <source>Narrow track controls</source>
-        <translation>Estrechar controles de pista</translation>
-    </message>
-    <message>
-        <source>Widen track controls</source>
-        <translation>Ampliar controles de pista</translation>
-    </message>
-    <message>
         <source>Compact track rows</source>
         <translation>Compactar filas de pistas</translation>
-    </message>
-    <message>
-        <source>Show track table</source>
-        <translation>Mostrar tabla de pistas</translation>
-    </message>
-    <message>
-        <source>Show track timeline</source>
-        <translation>Mostrar cronología de pistas</translation>
-    </message>
-    <message>
-        <source>Show all</source>
-        <translation>Mostrar todas</translation>
-    </message>
-    <message>
-        <source>Showing multiple tracks — switch to active track only</source>
-        <translation>Mostrando varias pistas — cambiar solo a la pista activa</translation>
-    </message>
-    <message>
-        <source>Show multiple tracks in the score</source>
-        <translation>Mostrar varias pistas en la partitura</translation>
-    </message>
-    <message>
-        <source>Add track…</source>
-        <translation>Añadir pista…</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Mostrar</translation>
-    </message>
-    <message>
-        <source>In a window of its own</source>
-        <translation>En una ventana propia</translation>
-    </message>
-    <message>
-        <source>Panel as wide as the score</source>
-        <translation>Panel del ancho de la partitura</translation>
-    </message>
-    <message>
-        <source>Panel across the whole window</source>
-        <translation>Panel a todo el ancho de la ventana</translation>
     </message>
     <message>
         <source>Close</source>
@@ -6448,10 +6490,6 @@
         <translation>Mástil para zurdos</translation>
     </message>
     <message>
-        <source>Labels</source>
-        <translation>Etiquetas</translation>
-    </message>
-    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
@@ -6468,18 +6506,6 @@
         <translation>Resultado</translation>
     </message>
     <message>
-        <source>Open %1</source>
-        <translation>Abrir %1</translation>
-    </message>
-    <message>
-        <source>Fold %1: it stays in sight, in little</source>
-        <translation>Comprimir %1: sigue a la vista, en pequeño</translation>
-    </message>
-    <message>
-        <source>Score</source>
-        <translation>Partitura</translation>
-    </message>
-    <message>
         <source>Tablature</source>
         <translation>Tablatura</translation>
     </message>
@@ -6494,14 +6520,6 @@
     <message>
         <source>Show %1</source>
         <translation>Mostrar %1</translation>
-    </message>
-    <message>
-        <source>Note names</source>
-        <translation>Nombres de notas</translation>
-    </message>
-    <message>
-        <source>Scale degrees</source>
-        <translation>Grados de la escala</translation>
     </message>
     <message>
         <source>Overlay</source>
@@ -7428,14 +7446,6 @@
         <translation>Haz la ventana más alta para mostrar el panel inferior.</translation>
     </message>
     <message>
-        <source>All lower panel tabs are in windows of their own.</source>
-        <translation>Todas las pestañas del panel inferior están en ventanas propias.</translation>
-    </message>
-    <message>
-        <source>No tab is docked at the bottom.</source>
-        <translation>No hay ninguna pestaña acoplada abajo.</translation>
-    </message>
-    <message>
         <source>Could not start the private connection.</source>
         <translation>No se ha podido iniciar la conexión privada.</translation>
     </message>
@@ -7543,6 +7553,22 @@
     <message>
         <source>Width of the note effects</source>
         <translation>Ancho del panel de símbolos</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Baja</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Media</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Alta</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Toda</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7977,6 +8003,18 @@
         <translation>Efectos</translation>
     </message>
     <message>
+        <source>Fold the lower panel</source>
+        <translation>Plegar el panel inferior</translation>
+    </message>
+    <message>
+        <source>Show a panel under the score first.</source>
+        <translation>Muestra antes un panel bajo la partitura.</translation>
+    </message>
+    <message>
+        <source>Lower panel at full height</source>
+        <translation>Panel inferior a toda la altura</translation>
+    </message>
+    <message>
         <source>Panels</source>
         <translation>Paneles</translation>
     </message>
@@ -8387,6 +8425,10 @@
     <message>
         <source>Right-click to change the track icon</source>
         <translation>Clic derecho para cambiar el icono de la pista</translation>
+    </message>
+    <message>
+        <source>In a window of its own</source>
+        <translation>En una ventana propia</translation>
     </message>
     <message>
         <source>Drop to open</source>
@@ -9562,7 +9604,46 @@
     </message>
 </context>
 <context>
+    <name>PanelFold</name>
+    <message>
+        <source>Unfold the panel</source>
+        <translation>Desplegar el panel</translation>
+    </message>
+    <message>
+        <source>Fold the panel</source>
+        <translation>Plegar el panel</translation>
+    </message>
+</context>
+<context>
     <name>PanelMenu</name>
+    <message>
+        <source>Move “%1”</source>
+        <translation>Mover «%1»</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Izquierda</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Derecha</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Altura</translation>
+    </message>
+    <message>
+        <source>Across the whole window</source>
+        <translation>A todo el ancho de la ventana</translation>
+    </message>
     <message>
         <source>Hide</source>
         <translation>Ocultar</translation>
@@ -9578,6 +9659,18 @@
     <message>
         <source>Put every panel back</source>
         <translation>Devolver cada panel a su sitio</translation>
+    </message>
+    <message>
+        <source>Panel settings…</source>
+        <translation>Ajustes del panel…</translation>
+    </message>
+    <message>
+        <source>Close the panel</source>
+        <translation>Cerrar el panel</translation>
+    </message>
+    <message>
+        <source>Show the panel</source>
+        <translation>Mostrar el panel</translation>
     </message>
 </context>
 <context>
@@ -9870,8 +9963,12 @@
         <translation>Añadir o quitar golpes en el cursor</translation>
     </message>
     <message>
-        <source>Show</source>
-        <translation>Mostrar</translation>
+        <source>View</source>
+        <translation>Ver</translation>
+    </message>
+    <message>
+        <source>What the kit shows</source>
+        <translation>Qué muestra la batería</translation>
     </message>
     <message>
         <source>Piece names</source>
@@ -11979,6 +12076,75 @@
     <message>
         <source>Lower panel</source>
         <translation>Panel inferior</translation>
+    </message>
+    <message>
+        <source>Style of the tabs</source>
+        <translation>Estilo de las pestañas</translation>
+    </message>
+    <message>
+        <source>How the open tab is marked, at the bottom and in the panels you take to a side.</source>
+        <translation>Cómo se marca la pestaña abierta, abajo y en los paneles que lleves a un lado.</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Carpeta</translation>
+    </message>
+    <message>
+        <source>The open tab and what it shows are one piece.</source>
+        <translation>La pestaña abierta y su contenido son una sola pieza.</translation>
+    </message>
+    <message>
+        <source>Pill</source>
+        <translation>Píldora</translation>
+    </message>
+    <message>
+        <source>The open tab has a rounded ground.</source>
+        <translation>La pestaña abierta lleva un fondo redondeado.</translation>
+    </message>
+    <message>
+        <source>The open tab has a line under it.</source>
+        <translation>La pestaña abierta lleva una raya debajo.</translation>
+    </message>
+    <message>
+        <source>Fold button</source>
+        <translation>Botón de plegar</translation>
+    </message>
+    <message>
+        <source>What you click to fold the lower panel and unfold it. Dragging its edge and clicking the open tab always do it.</source>
+        <translation>Qué se pulsa para plegar y desplegar el panel de abajo. Arrastrar el borde y pulsar la pestaña abierta funcionan siempre.</translation>
+    </message>
+    <message>
+        <source>Panel</source>
+        <translation>Panel</translation>
+    </message>
+    <message>
+        <source>A drawing of the window with its panel, in the header.</source>
+        <translation>Un dibujo de la ventana con su panel abajo, en la cabecera.</translation>
+    </message>
+    <message>
+        <source>Grip</source>
+        <translation>Tirador</translation>
+    </message>
+    <message>
+        <source>A tab on the edge, to click or drag.</source>
+        <translation>Una lengüeta en el borde. Se pulsa o se arrastra.</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>Redonda</translation>
+    </message>
+    <message>
+        <source>An arrow in a circle, in the header.</source>
+        <translation>Una flecha dentro de un círculo, en la cabecera.</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>button</comment>
+        <translation>Ninguno</translation>
+    </message>
+    <message>
+        <source>No buttons: drag the edge or the header, or click the open tab.</source>
+        <translation>Sin botones. Arrastra el borde o la cabecera, o pulsa la pestaña abierta.</translation>
     </message>
     <message>
         <source>Width</source>
@@ -14165,16 +14331,8 @@
         <translation>Rig</translation>
     </message>
     <message>
-        <source>%1 plays its instrument alone. Choose a rig to give it an amp and pedals; its sound then goes through them.</source>
-        <translation>%1 suena solo con su instrumento. Elige un rig para darle un amplificador y pedales; su sonido pasará por ellos.</translation>
-    </message>
-    <message>
         <source>Put the caret on a track to see its guitar rig.</source>
         <translation>Pon el cursor en una pista para ver su rig de guitarra.</translation>
-    </message>
-    <message>
-        <source>Choose a rig…</source>
-        <translation>Elegir un rig…</translation>
     </message>
     <message>
         <source>Choose a rig for %1</source>
@@ -14183,6 +14341,14 @@
     <message>
         <source>Open %1 in free view</source>
         <translation>Abrir %1 en vista libre</translation>
+    </message>
+    <message>
+        <source>%1 plays without an amp. Choose a rig to give it one, with its pedals:</source>
+        <translation>%1 suena sin amplificador. Elige un rig para darle uno, con sus pedales:</translation>
+    </message>
+    <message>
+        <source>All the rigs…</source>
+        <translation>Todos los rigs…</translation>
     </message>
     <message>
         <source>Dismiss</source>
@@ -14802,10 +14968,6 @@
     <message>
         <source>Rows that fit the notes</source>
         <translation>Filas a la medida de las notas</translation>
-    </message>
-    <message>
-        <source>Fold the score</source>
-        <translation>Comprimir la partitura</translation>
     </message>
     <message>
         <source>Guide to the piano roll</source>
@@ -16307,22 +16469,6 @@
     <message>
         <source>Zoom in</source>
         <translation>Acercar</translation>
-    </message>
-    <message>
-        <source>Hide the lower panel</source>
-        <translation>Ocultar el panel inferior</translation>
-    </message>
-    <message>
-        <source>All lower panel tabs are in windows of their own</source>
-        <translation>Todas las pestañas del panel inferior están en ventanas propias</translation>
-    </message>
-    <message>
-        <source>No tab is docked at the bottom</source>
-        <translation>No hay ninguna pestaña acoplada abajo</translation>
-    </message>
-    <message>
-        <source>Show the lower panel</source>
-        <translation>Mostrar el panel inferior</translation>
     </message>
     <message>
         <source>Staff · %1</source>

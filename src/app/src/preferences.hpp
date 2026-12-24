@@ -125,6 +125,11 @@ inline constexpr std::array<std::string_view, 3> kStarts{"welcome", "last", "new
 /// What the zoom follows: "" for the zoom chosen by hand.
 inline constexpr std::array<std::string_view, 4> kMasterPositions{"bottom", "top", "header",
                                                                   "button"};
+/// How the lower panel marks its open tab, and what folds it (ADR-0488).
+inline constexpr std::array<std::string_view, 3> kLowerTabStyles{"folder", "pill", "line"};
+inline constexpr std::array<std::string_view, 4> kLowerFoldButtons{"panel", "grip", "round",
+                                                                   "none"};
+/// What the zoom follows: "" for the zoom chosen by hand.
 inline constexpr std::array<std::string_view, 3> kZoomFits{"page", "width", ""};
 
 /// How the caret and its measure show on the score (ADR-0491): the measure in
@@ -174,6 +179,9 @@ inline constexpr std::array kAll{
     flag("dimInactiveVoices", "score", true),
     names("zoomFit", "score", "page", kZoomFits),
     flag("lowerPanelFullWidth", "panels", false),
+    names("lowerTabStyle", "panels", "folder", kLowerTabStyles),
+    names("lowerFoldButton", "panels", "panel", kLowerFoldButtons),
+    flag("lowerPanelFolded", "panels", false),
     range("lowerPanelHeight", "panels", 460, 48, 4000),
     names("masterPosition", "panels", "bottom", kMasterPositions),
     range("tracksRowHeight", "panels", 44, 30, 120),

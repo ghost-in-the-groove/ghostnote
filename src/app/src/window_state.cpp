@@ -215,6 +215,12 @@ void WindowState::setExtendOnWriteAdvance(bool on) {
 void WindowState::setMasterPosition(const QString& position) {
     setName(masterPosition_, "masterPosition", position, &WindowState::masterPositionChanged);
 }
+void WindowState::setLowerTabStyle(const QString& style) {
+    setName(lowerTabStyle_, "lowerTabStyle", style, &WindowState::lowerPanelLookChanged);
+}
+void WindowState::setLowerFoldButton(const QString& look) {
+    setName(lowerFoldButton_, "lowerFoldButton", look, &WindowState::lowerPanelLookChanged);
+}
 void WindowState::setTracksRowHeight(int height) {
     setNumber(tracksRowHeight_, "tracksRowHeight", height, &WindowState::tracksRowHeightChanged);
 }

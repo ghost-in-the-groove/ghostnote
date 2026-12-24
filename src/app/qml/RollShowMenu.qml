@@ -10,13 +10,10 @@ AppMenu {
     property NotesLaneView lane: null
     readonly property bool guitar: (lane?.fretted ?? false) && (roll?.guitar ?? false)
 
-    /// The guide is open, and the score folded where it can be.
+    /// The guide is open.
     property bool tour: false
-    property bool canFoldScore: false
-    property bool scoreFolded: false
 
     signal tourToggled
-    signal scoreFoldToggled
 
     previewIcon: Icons.eye
     previewTitle: qsTr("Piano roll")
@@ -131,13 +128,6 @@ AppMenu {
         onTriggered: menu.lane?.fitRows()
     }
     AppMenuSeparator {}
-    AppMenuItem {
-        objectName: "rollFoldScoreItem"
-        text: qsTr("Fold the score")
-        shown: menu.canFoldScore
-        chosen: menu.scoreFolded
-        onTriggered: menu.scoreFoldToggled()
-    }
     AppMenuItem {
         objectName: "rollTourItem"
         text: qsTr("Guide to the piano roll")

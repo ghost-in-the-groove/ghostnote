@@ -156,34 +156,31 @@ Item {
             width: parent.width
             wrapMode: Text.Wrap
             text: root.editor.ready
-                  ? qsTr("%1 plays its instrument alone. Choose a rig to give it an amp and pedals; its sound then goes through them.")
-                        .arg(root.trackName)
+                  ? qsTr("%1 plays without an amp. Choose a rig to give it one, with its pedals:").arg(root.trackName)
                   : qsTr("Put the caret on a track to see its guitar rig.")
             font.pixelSize: Theme.fontBody
             color: Theme.inkSoft
         }
-        TextButton {
-            objectName: "rigChooseButton"
-            visible: root.editor.ready
-            kind: "main"
-            text: qsTr("Choose a rig…")
-            Accessible.name: qsTr("Choose a rig for %1").arg(root.trackName)
-            onClicked: root.editor.browse()
-        }
+        // The amps to start from, in the free view; the last button browses
+        // them all, with those for bass and acoustic and the player's own.
+        Flow {
+            id: amps
 
-        // A starting sound for the free view. The browser above also offers
-        // bass, acoustic and the player's saved rigs.
-        Row {
+            /// Low, the panel shows them by their names alone.
+            readonly property bool drawn: root.height >= Theme.scaled(170)
+
+            width: parent.width
             spacing: 10
-            visible: root.editor.ready && root.height >= y + height + 18 && parent.width > 460
+            visible: root.editor.ready
             Repeater {
                 model: !root.editor.hasRig && root.editor.ready ? root.editor.builtins.slice(0, 4) : []
                 delegate: AbstractButton {
                     id: starter
                     required property var modelData
                     readonly property string skin: ({clean: "chime", crunch: "roar", lead: "bloom", metal: "forge"})[modelData.name] ?? "edge"
-                    width: Math.min(203, (root.width - 68) / 4)
-                    height: width * 0.39 + 36
+                    objectName: "rigStarter"
+                    width: amps.drawn ? Math.max(112, Math.min(180, (amps.width - 40) / 5)) : ampName.implicitWidth + 28
+                    height: amps.drawn ? width * 0.39 + 36 : Theme.control
                     hoverEnabled: true
                     Accessible.name: qsTr("Open %1 in free view").arg(modelData.title)
                     ToolTip.visible: hovered
@@ -196,6 +193,7 @@ Item {
                     }
                     contentItem: Item {
                         Image {
+                            visible: amps.drawn
                             x: 8
                             y: 7
                             width: parent.width - 16
@@ -205,9 +203,11 @@ Item {
                             mipmap: true
                         }
                         PlainLabel {
+                            id: ampName
+
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 8
+                            anchors.bottomMargin: amps.drawn ? 8 : (parent.height - height) / 2
                             text: starter.modelData.title
                             color: RigIcons.silver
                             font.bold: true
@@ -215,10 +215,18 @@ Item {
                         }
                     }
                     onClicked: {
-                        if (root.editor.loadBuiltin(modelData.name))
-                            root.editor.freeView = true
+                        // Loading takes this button away.
+                        const editor = root.editor;
+                        if (editor.loadBuiltin(modelData.name))
+                            editor.freeView = true;
                     }
                 }
+            }
+            TextButton {
+                objectName: "rigChooseButton"
+                text: qsTr("All the rigs…")
+                Accessible.name: qsTr("Choose a rig for %1").arg(root.trackName)
+                onClicked: root.editor.browse()
             }
         }
     }

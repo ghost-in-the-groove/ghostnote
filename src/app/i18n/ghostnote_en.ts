@@ -102,6 +102,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n tracks, %1 in the score</source>
+        <translation>
+            <numerusform>%n track, %1 in the score</numerusform>
+            <numerusform>%n tracks, %1 in the score</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n note(s) above</source>
         <translation>
             <numerusform>%n note above</numerusform>

@@ -10,6 +10,10 @@ Item {
     required property ScoreDocument document
     required property real position
     property Item toolbarHost
+    /// The kit's tools, and how tight the header they are in is (HeadTools).
+    readonly property alias controls: toolbar
+    property int tight: 0
+    property real toolRoom: 10000
     signal audition(int midi)
     property int chosen: -1
     property int preset: 0
@@ -230,12 +234,12 @@ Item {
         }
     }
 
-    // LowerPanel hosts the same controls in its existing tab row.
+    // LowerPanel hosts the same controls in its header.
     Flickable {
         id: localBar
         width: parent.width
         height: root.toolbarHost ? 0 : Theme.panelRow
-        contentWidth: toolbar.implicitWidth
+        contentWidth: toolbar.width
         visible: !root.toolbarHost
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -251,6 +255,8 @@ Item {
         pane: root
         parent: root.toolbarHost ?? localBar.contentItem
         anchors.verticalCenter: parent.verticalCenter
+        tight: root.tight
+        most: root.toolRoom
     }
     Loader {
         y: localBar.height

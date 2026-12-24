@@ -333,6 +333,8 @@ Item {
                 case "symbols":
                     return Math.min(4, fit);
                 case "drawing":
+                case "lowerTabs":
+                case "lowerFold":
                     return Math.max(1, Math.min(root.choices.length, fit));
                 }
                 return fit;

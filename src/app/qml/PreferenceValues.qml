@@ -228,6 +228,8 @@ QtObject {
         }),
         "noteTechniques": own("noteTechniques"),
         "layoutMarks": own("layoutMarks"),
+        "lowerTabStyle": own("lowerTabStyle"),
+        "lowerFoldButton": own("lowerFoldButton"),
         "lowerPanelFullWidth": own("lowerPanelFullWidth"),
         "masterPosition": own("masterPosition"),
         "leftHanded": {

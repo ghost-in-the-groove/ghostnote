@@ -224,12 +224,5 @@ ConsoleChannel {
                 }
             }
         }
-        // The bar over it is gone: its buttons go on here.
-        EffectsBar {
-            anchors.verticalCenter: parent.verticalCenter
-            desk: root.desk
-            trailing: true
-            worded: false
-        }
     }
 }

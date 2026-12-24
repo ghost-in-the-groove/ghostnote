@@ -171,6 +171,15 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ActionLabels.qml
     qml/PanelNames.qml
     qml/PanelMenu.qml
+    qml/PanelFold.qml
+    qml/PanelTab.qml
+    qml/TabIcon.qml
+    qml/MenuTiles.qml
+    qml/HeadTools.qml
+    qml/HeadTool.qml
+    qml/HeadChoice.qml
+    qml/HeadSplit.qml
+    qml/HeadTrack.qml
     qml/PanelWindow.qml
     qml/PanelLoader.qml
     qml/SongString.qml
@@ -183,6 +192,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/AppMenuBar.qml
     qml/AppMenu.qml
     qml/PreviewCard.qml
+    qml/PreviewLowerPanel.qml
     qml/MeasureSample.qml
     qml/MeasureStrip.qml
     qml/StringPreview.qml

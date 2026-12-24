@@ -24,6 +24,42 @@ QtObject {
     readonly property string rowsTight: "M4 5H20M4 9.7H20M4 14.3H20M4 19H20"
     readonly property string gear: "M10 2H14L14.6 4.6L16 5.2L18.3 3.9L21 6.7L19.6 9L20.2 10.3L22 10.6V14L19.7 14.6L19 16L20.2 18.4L17.6 21L15.3 19.5L14 20L13.5 22H10L9.5 19.8L8 19.1L5.8 20.3L3.2 17.6L4.5 15.3L4 14L2 13.5V10L4.4 9.4L5 8L3.8 5.7L6.5 3.1L8.7 4.5L9.6 4Z M15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12Z"
 
+    /// The lower panel's tabs, each known by its shape (ADR-0488), drawn by
+    /// TabIcon: `line` is stroked, `bold` with a thicker line, `solid` filled,
+    /// and `lit` is the piece that lights while its tab is open.
+    readonly property var tabs: ({
+        "tracks": {
+            line: "M4.2 3.6H11.2Q12.4 3.6 12.4 4.8V6.4Q12.4 7.6 11.2 7.6H4.2Q3 7.6 3 6.4V4.8Q3 3.6 4.2 3.6ZM4.2 16.4H7.4Q8.6 16.4 8.6 17.6V19.2Q8.6 20.4 7.4 20.4H4.2Q3 20.4 3 19.2V17.6Q3 16.4 4.2 16.4ZM13.8 16.4H19.8Q21 16.4 21 17.6V19.2Q21 20.4 19.8 20.4H13.8Q12.6 20.4 12.6 19.2V17.6Q12.6 16.4 13.8 16.4Z",
+            lit: "M7.6 10H19.8Q21 10 21 11.2V12.8Q21 14 19.8 14H7.6Q6.4 14 6.4 12.8V11.2Q6.4 10 7.6 10Z"
+        },
+        "piano-roll": {
+            line: "M4.4 3.4H9.6Q11 3.4 11 4.8V19.2Q11 20.6 9.6 20.6H4.4Q3 20.6 3 19.2V4.8Q3 3.4 4.4 3.4Z",
+            lit: "M15.2 4H20Q21 4 21 5V6.4Q21 7.4 20 7.4H15.2Q14.2 7.4 14.2 6.4V5Q14.2 4 15.2 4ZM15.2 10.3H16.8Q17.8 10.3 17.8 11.3V12.7Q17.8 13.7 16.8 13.7H15.2Q14.2 13.7 14.2 12.7V11.3Q14.2 10.3 15.2 10.3ZM18.2 16.6H20Q21 16.6 21 17.6V19Q21 20 20 20H18.2Q17.2 20 17.2 19V17.6Q17.2 16.6 18.2 16.6Z",
+            solid: "M3 6.9H8V10.3H3ZM3 13.7H8V17.1H3Z"
+        },
+        "fretboard": {
+            line: "M4 6H21M4 12H21M4 18H21M12.6 6V18",
+            lit: "M5.5 12A2.7 2.7 0 1 1 10.9 12A2.7 2.7 0 1 1 5.5 12ZM14.3 6A2.7 2.7 0 1 1 19.7 6A2.7 2.7 0 1 1 14.3 6Z",
+            bold: "M3.8 4.6V19.4"
+        },
+        "keyboard": {
+            line: "M4.6 4.6H19.4Q21 4.6 21 6.2V17.8Q21 19.4 19.4 19.4H4.6Q3 19.4 3 17.8V6.2Q3 4.6 4.6 4.6ZM9 13V19.4M15 13V19.4",
+            lit: "M7.2 4.6H10.8V12.6H7.2ZM13.2 4.6H16.8V12.6H13.2Z"
+        },
+        "percussion": {
+            line: "M3.6 10.4V16.2C3.6 21 20.4 21 20.4 16.2V10.4M13.6 8.4L20.6 2.8M10.4 8.4L5.4 3.2",
+            lit: "M3.6 10.4A8.4 3.1 0 1 1 20.4 10.4A8.4 3.1 0 1 1 3.6 10.4Z"
+        },
+        "rig": {
+            line: "M5 3H19Q20.4 3 20.4 4.4V7.2Q20.4 8.6 19 8.6H5Q3.6 8.6 3.6 7.2V4.4Q3.6 3 5 3ZM4.6 11H19.4Q21 11 21 12.6V19.4Q21 21 19.4 21H4.6Q3 21 3 19.4V12.6Q3 11 4.6 11ZM8 5.8h.1M12 5.8h.1M16 5.8h.1",
+            lit: "M9.3 16A2.7 2.7 0 1 1 14.7 16A2.7 2.7 0 1 1 9.3 16Z"
+        },
+        "effects": {
+            line: "M5.4 3.6V20.4M12 3.6V20.4M18.6 3.6V20.4",
+            lit: "M4 13.2H6.8Q7.9 13.2 7.9 14.3V16.1Q7.9 17.2 6.8 17.2H4Q2.9 17.2 2.9 16.1V14.3Q2.9 13.2 4 13.2ZM10.6 5.6H13.4Q14.5 5.6 14.5 6.7V8.5Q14.5 9.6 13.4 9.6H10.6Q9.5 9.6 9.5 8.5V6.7Q9.5 5.6 10.6 5.6ZM17.2 10.4H20Q21.1 10.4 21.1 11.5V13.3Q21.1 14.4 20 14.4H17.2Q16.1 14.4 16.1 13.3V11.5Q16.1 10.4 17.2 10.4Z"
+        }
+    })
+
     // Lower panel tabs and tools.
     readonly property string trackList: "M3 6H5M3 12H5M3 18H5M9 6H21M9 12H17M9 18H19"
     readonly property string keyboardKeys: "M3 5H21V19H3ZM9 13V19M15 13V19M8 5V13H10V5M14 5V13H16V5"
@@ -220,6 +256,20 @@ QtObject {
     readonly property string chevronDown: "M7 10 L12 15 L17 10"
     readonly property string chevronUp: "M7 14 L12 9 L17 14"
     /// A double-headed arrow across: the panel as wide as the window.
+    /// The panel takes the whole height, and gives it back.
+    readonly property string expandHeight: "M13.6 4.6H19.4V10.4M10.4 19.4H4.6V13.6M19.4 4.6L13.8 10.2M4.6 19.4L10.2 13.8"
+    readonly property string restoreHeight: "M13.6 5V10.4H19M10.4 19V13.6H5M13.6 10.4L19.4 4.6M10.4 13.6L4.6 19.4"
+    /// The window, and the parts of it a panel fills.
+    readonly property string window: "M5.2 3.4H18.8Q21 3.4 21 5.6V18.4Q21 20.6 18.8 20.6H5.2Q3 20.6 3 18.4V5.6Q3 3.4 5.2 3.4Z"
+    readonly property string windowLeft: "M9.4 3.4V20.6H5.2Q3 20.6 3 18.4V5.6Q3 3.4 5.2 3.4Z"
+    readonly property string windowRight: "M14.6 3.4H18.8Q21 3.4 21 5.6V18.4Q21 20.6 18.8 20.6H14.6Z"
+    function windowFoot(tall: real): string {
+        return "M3 " + (20.6 - tall) + "H21V18.4Q21 20.6 18.8 20.6H5.2Q3 20.6 3 18.4Z";
+    }
+    readonly property string written: "M4 19.5L5 15.5L15.5 5Q17 3.8 18.8 5.4Q20.3 7 19 8.5L8.5 19ZM13.5 7L17 10.5"
+    readonly property string played: "M3 12H5.5L8 6L11 18.5L14 3.5L16.5 15.5L18 12H21"
+    readonly property string timeline: "M3 5V19M7 7.5H15M10 12H20M7 16.5H12"
+    readonly property string table: "M3.5 5H20.5V19H3.5ZM3.5 9.7H20.5M3.5 14.3H20.5M9.5 5V19"
     readonly property string expandWidth: "M4 12 L20 12 M7.5 8.5 L4 12 L7.5 15.5 M16.5 8.5 L20 12 L16.5 15.5"
     readonly property string trackMarker: "M2 6 H22 L12 18 Z"
     readonly property string trackNarrow: "M14 7 L9 12 L14 17"

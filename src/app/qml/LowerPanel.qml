@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The lower panel under the score (ADR-0265): a tool row, a ruler of the
-// measures and sections as the song plays, and lanes stacked under it over one
-// grid of measures and beats. Its time is the song as played, at the written
+// The lower panel under the score (ADR-0265): a header with its tabs, the
+// track, its tools and its own buttons (ADR-0488), a ruler of the measures and
+// sections as the song plays, and lanes stacked under it over one grid of
+// measures and beats. Its time is the song as played, at the written
 // tempo. It has its own zoom and scroll, follows playback as the score does
 // and never moves by itself otherwise.
 import QtQuick
@@ -33,8 +34,7 @@ Rectangle {
     /// The window's meters, which the Effects tab reads (ADR-0413).
     property MeterHub meters: null
     /// The caret's track's name, as the Effects tab names its chain.
-    readonly property string effectsTrackName: trackName.text.length > 0 ? trackName.text
-                                                                         : qsTr("Track")
+    readonly property string effectsTrackName: document?.trackNames[document.caretTrack] || qsTr("Track")
     /// The lanes and how they are shown, which the window keeps.
     property LowerLanes lanes: null
     /// Controller managing an attached external audio recording (ADR-0383).
@@ -50,18 +50,13 @@ Rectangle {
     property int tracksRowHeight: 44
     /// Keeps the keyboard in the panel when what had it goes (ADR-0482): a
     /// lane that is hidden, a folded one that opens.
-    readonly property Item keyboardRest: ({ "tracks": tracksTab, "piano-roll": rollTab,
-                                            "instrument": instrumentTab, "rig": rigTab,
-                                            "effects": effectsTab })[activeTab] ?? null
+    readonly property Item keyboardRest: tabRepeater.count > 0 ? tabRepeater.itemAt(tabs.indexOf(activeTab)) : null
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
     readonly property TimeAxis axis: timeAxis
 
     signal seekRequested(real seconds)
     signal closeRequested
-    /// The two-headed arrow asks for the panel across the whole window, or
-    /// the score's width again.
-    signal fullWidthToggled
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
     signal revealPartRequested()
@@ -72,10 +67,14 @@ Rectangle {
     signal mixLaneRequested(int track, string parameter)
     /// The tracks list asks for a track's effects.
     signal effectsRequested(int track)
-    /// The window button asks for the tab in a window of its own.
-    signal detachRequested
-    /// A tab's menu was asked for (right click): where it docks, its window.
+    /// A tab's menu was asked for (right click, the panel's menu button): its
+    /// height, where it docks, its window.
     signal tabMenuRequested(string tab, Item button)
+    /// That menu shows.
+    property bool menuShown: false
+    /// A tab is dragged, the pointer at `scenePoint`, and dropped there.
+    signal tabDragged(string tab, point scenePoint)
+    signal tabDropped(string tab, point scenePoint)
     signal tuningRequested(int track)
     signal addTrackRequested
     signal noteAuditionRequested(int midi)
@@ -89,8 +88,20 @@ Rectangle {
     /// A passage to repeat was marked on the ruler, in those seconds.
     signal loopRequested(real from, real to)
 
+    /// How the open tab is marked: "folder", "pill" or "line" (ADR-0488).
+    property string tabLook: "folder"
+    /// What folds the panel: "panel", "grip", "round" or "none" for no button.
+    property string foldLook: "panel"
+    /// Folded, under the score: only its tabs show.
+    property bool folded: false
+    readonly property bool folds: atBottom && docked
+    signal foldRequested(bool folded)
+    /// The tab being dragged, and where one dragged over the tabs would go.
+    property string draggedTab
+    property real dropBefore: -1
+
     /// The score is folded: the panel stands in its place, with a line of
-    /// tablature over the notes where the track has strings (ADR-0487).
+    /// tablature over it where the track has strings (ADR-0487).
     property bool scoreFolded: false
     /// The guide to the piano roll is open over it.
     property bool tourOpen: false
@@ -98,10 +109,10 @@ Rectangle {
     property var pointedLane: null
     signal scoreFoldRequested(bool folded)
 
-    readonly property bool foldEdge: rollShown && atBottom
-    readonly property bool scoreLine: foldEdge && scoreFolded && (notesLaneItem?.fretted ?? false)
-    /// What stands over the tool row.
-    readonly property real topRoom: (scoreLine ? Theme.scaled(100) : 0) + (foldEdge ? Theme.scaled(20) : 0)
+    readonly property bool scoreLine: folds && scoreFolded && !folded && instrumentEditor.caretFretted
+    /// What stands over the header, and where what the tab shows begins.
+    readonly property real topRoom: scoreLine ? Theme.scaled(100) : 0
+    readonly property real paneTop: topRoom + head.height
 
     // The piano roll's columns (ADR-0487): the names and the keyboard, the
     // time, and a gutter for the scales and what lies out of sight.
@@ -110,7 +121,7 @@ Rectangle {
                                      ? Theme.scaled(62) : Theme.laneHeader
     readonly property real rollGutter: Theme.scaled(32)
     /// Too low for its rows: only the song in little shows.
-    readonly property bool rollMini: rollShown && height < Theme.scaled(250)
+    readonly property bool rollMini: rollShown && restHeight < Theme.scaled(250)
     readonly property real slimLane: Theme.scaled(22)
     readonly property bool fretAids: rollState.guitar && (notesLaneItem?.fretted ?? false)
     readonly property real timeWidth: Math.max(1, width - rollHead - rollGutter)
@@ -131,32 +142,95 @@ Rectangle {
                 root.tracksRowHeightChosen(rowHeight);
         }
     }
-    /// The least height it shows at: its tool row, its ruler and a small lane.
-    /// The panel spans the window (the window state's choice, set by Main).
-    property bool fullWidth: false
-    /// The height before a double click on the edge folded the panel.
-    property int unfoldedHeight: 0
+    /// The height it rests at: it is shorter while it slides, and what it
+    /// shows does not change with that.
+    property real restHeight: height
+    /// What the tab shows is in it, or going as it folds.
+    readonly property bool paned: !folded || height > Theme.panelRow + 1
+    readonly property real paneRoom: Math.max(0, height - paneTop)
+    /// The height of what the tab shows. Folded it keeps the one it had: with
+    /// none its lists would let their rows go and make them all again to unfold.
+    property real paneHeight: 0
 
-    /// Fold the panel to its least height, or unfold it to the height it had.
+    onPaneRoomChanged: {
+        if (height > Theme.panelRow + 1)
+            paneHeight = paneRoom;
+    }
+
+    /// Folds the panel to its tabs, or unfolds it to the height it had.
     function toggleFold() {
-        if (height > smallest + 4) {
-            unfoldedHeight = height;
-            heightChosen(smallest);
-        } else {
-            heightChosen(unfoldedHeight > smallest ? unfoldedHeight : 300);
+        foldRequested(!folded);
+    }
+    /// A hand on the panel leaves it `wanted` high, from the `tall` it was:
+    /// too low for anything to show, it folds, and keeps the height it had.
+    function pull(wanted: real, tall: real) {
+        if (wanted >= Theme.scaled(96)) {
+            heightChosen(Math.round(wanted));
+        } else if (!folded) {
+            heightChosen(Math.round(tall));
+            foldRequested(true);
         }
     }
 
-    /// The Effects tab folds to one line, without a row of tools over it
-    /// (ADR-0484); the others keep their ruler and a small lane.
-    readonly property int smallest: activeTab === "effects" && atBottom && docked
-                                    ? Theme.scaled(48) : topRoom + Theme.panelRow + Theme.scaled(72)
-    readonly property bool lined: activeTab === "effects" && atBottom && docked && height < overLine
-    /// Where the line ends: nothing shows well between it and this.
-    readonly property int overLine: Theme.scaled(88)
-    /// `wanted` as a hand on the edge leaves it: a line, or higher than one.
-    function settled(wanted: real): int {
-        return activeTab === "effects" && docked && wanted < overLine ? smallest : Math.round(wanted);
+    function tabName(tab: string): string {
+        return tab !== "instrument" ? PanelNames.title(tab)
+             : instrumentEditor.caretOnDrums ? qsTr("Percussion")
+             : instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard");
+    }
+    /// What a tab is for, as its tip says it.
+    function tabAbout(tab: string): string {
+        switch (tab) {
+        case "tracks":
+            return qsTr("Tracks: the mix and the shape of the song");
+        case "piano-roll":
+            return qsTr("Piano roll: the notes in time");
+        case "rig":
+            return qsTr("Rig: the amp and the pedals of the track");
+        case "effects":
+            return qsTr("Effects: the console and the chains of effects");
+        }
+        return qsTr("%1: where what sounds is played").arg(tabName(tab));
+    }
+    /// The tab beside the one at `index`, with the keyboard on it.
+    function stepTab(index: int, delta: int) {
+        const next = (index + delta + tabs.length) % tabs.length;
+        tabRequested(tabs[next]);
+        tabRepeater.itemAt(next)?.forceActiveFocus(Qt.TabFocusReason);
+    }
+    /// Where `tab` would go if dropped at `scenePoint`: before which one ("" for
+    /// the end) and where that is; null when the point is not on the tabs' row.
+    function tabDropAt(tab: string, scenePoint: point): var {
+        const at = head.mapFromItem(null, scenePoint.x, scenePoint.y);
+        if (!visible || !docked || at.x < 0 || at.x > head.width || at.y < -Theme.scaled(6) || at.y > Theme.panelRow)
+            return null;
+        let end = tabRow.leftPadding;
+        for (let index = 0; index < tabs.length; ++index) {
+            const each = tabRepeater.itemAt(index);
+            if (!each || tabs[index] === tab)
+                continue;
+            if (at.x < each.x + each.width / 2)
+                return { before: tabs[index], x: each.x };
+            end = each.x + each.width;
+        }
+        return { before: "", x: end };
+    }
+
+    /// Shows track `n`: the score goes to it, and with it every panel. In the
+    /// Effects tab, a bus or the master too, under zero.
+    function showTrack(n: int) {
+        if (trackChip.desk)
+            trackChip.desk.chooseTrack(n);
+        else if (document && n !== document.caretTrack) {
+            document.focusTrack(n);
+            revealPartRequested();
+        }
+    }
+    function stepTrack(delta: int) {
+        const count = document?.trackNames.length ?? 0;
+        if (count > 0 && !(trackChip.desk && trackChip.channel < 0))
+            showTrack((trackChip.channel + delta + count) % count);
+        else if (count > 0)
+            showTrack(delta > 0 ? 0 : count - 1);
     }
 
     property bool notesFolded: false
@@ -256,7 +330,7 @@ Rectangle {
 
     onVisibleChanged: {
         if (visible) {
-            makePane(activeTab, false);
+            makeShown();
             showCaret();
         } else {
             quantizePopup.close();
@@ -264,6 +338,9 @@ Rectangle {
             recordingPopover.close();
             recordingContextMenu.close();
             instrumentShowMenu.close();
+            trackMenu.close();
+            tracksMenu.close();
+            rollShowMenu.close();
             masterMenu.close();
             masterPopup.close();
         }
@@ -283,6 +360,12 @@ Rectangle {
         loader.asynchronous = ahead;
         loader.active = true;
     }
+    // What the tab shows now; folded it waits until it unfolds.
+    function makeShown() {
+        if (visible && paned)
+            makePane(activeTab, false);
+    }
+    onPanedChanged: makeShown()
     Timer {
         id: resting
 
@@ -291,15 +374,12 @@ Rectangle {
         interval: 80
         onTriggered: root.makePane(tab, true)
     }
-    onEffectsChanged: {
-        if (visible)
-            makePane(activeTab, false);
-    }
+    onEffectsChanged: makeShown()
     /// Before another song shows: the rows of the tracks out of sight would be
     /// made again for it, and they go until they are shown. Not after: a song
     /// that is still being read has no pages, which hides the panel too.
     function letHiddenGo() {
-        if (!visible || activeTab !== "tracks")
+        if (!visible || !paned || activeTab !== "tracks")
             tracksPaneLoader.active = false;
     }
     // Docked elsewhere, a tab has its pane there: two consoles would each write
@@ -319,8 +399,7 @@ Rectangle {
         return effectsPaneLoader.item?.makeMore() ?? false;
     }
     onActiveTabChanged: {
-        if (visible)
-            makePane(activeTab, false);
+        makeShown();
         if (activeTab !== "piano-roll") {
             quantizePopup.close();
             humanizePopup.close();
@@ -337,7 +416,9 @@ Rectangle {
     onRecordingControllerChanged: syncRecordingBinding()
     onRecordingLaneItemChanged: syncRecordingBinding()
     Component.onCompleted: {
-        makePane(activeTab, false);
+        if (paneHeight <= 0) // folded from the start
+            paneHeight = Math.max(0, restHeight - paneTop);
+        makeShown();
         focusCaret();
         syncRecordingBinding();
     }
@@ -378,226 +459,14 @@ Rectangle {
         width: root.timeWidth
         position: root.cursorSeconds
         positionSpeed: root.cursorSpeed
-        following: root.playing && root.visible && root.activeTab === "piano-roll"
+        following: root.playing && root.visible && (root.activeTab === "piano-roll" || root.scoreLine)
     }
 
     TrackIconPicker {
         id: caretIcons
         document: root.document
     }
-    readonly property string caretIcon: (activeTab === "piano-roll" || activeTab === "instrument"
-                                         || instrumentEditor.caretOnDrums)
-        ? (root.document?.tracks[root.document.caretTrack]?.icon ?? "") : ""
-
-    component TabPill: AbstractButton {
-        id: tabButton
-
-        property bool active: false
-        /// The panel it shows (PanelLayout, ADR-0421).
-        property string panel
-
-        visible: root.tabs.includes(panel)
-        onHoveredChanged: {
-            if (hovered) {
-                resting.tab = panel;
-                resting.restart();
-            } else if (resting.tab === panel) {
-                resting.stop();
-            }
-        }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        Keys.onPressed: event => {
-            if (root.docked && (event.key === Qt.Key_Menu
-                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
-                root.tabMenuRequested(tabButton.panel, tabButton);
-                event.accepted = true;
-            }
-        }
-
-        TapHandler {
-            acceptedButtons: Qt.RightButton
-            enabled: root.docked
-            onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
-        }
-
-        property string glyph: PanelNames.icon(panel)
-        // The effects have tools of their own after the tabs: with little width
-        // the others keep their icons alone sooner.
-        readonly property bool showLabel: tabButton.active
-                                          || root.width >= (root.activeTab === "effects" ? Theme.scaled(800) : 520)
-        readonly property bool showIcon: !showLabel || root.width >= 680
-        // Leave room for the choosers after the tabs in a narrow panel.
-        implicitWidth: showLabel ? tabContent.implicitWidth + (root.width < 680 ? 8 : 14)
-                                 : Math.max(Theme.toolSmall, tabContent.implicitWidth + 8)
-        padding: 0
-        implicitHeight: Theme.panelRow - 2
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        ToolTip.visible: hovered && !showLabel
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: tabButton.text
-        Accessible.role: Accessible.PageTab
-        Accessible.name: text
-        Accessible.selected: active
-
-        background: Rectangle {
-            color: tabButton.hovered && !tabButton.active ? Theme.hover : "transparent"
-            border.width: tabButton.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: toolRow.overflows ? 4 : 0 // the bar is there
-                height: 2
-                radius: 1
-                visible: tabButton.active
-                color: Theme.accentInk
-            }
-        }
-
-        contentItem: Item {
-            implicitWidth: tabContent.implicitWidth
-            Row {
-                id: tabContent
-                anchors.centerIn: parent
-                spacing: 4
-                Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: tabButton.showIcon
-                    path: tabButton.glyph
-                    solid: tabButton.panel === "instrument" && instrumentEditor.caretOnDrums
-                    color: tabButton.active ? Theme.accentInk : Theme.inkSoft
-                }
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: tabButton.showLabel
-                    text: tabButton.text
-                    font.pixelSize: Theme.fontBody
-                    font.weight: tabButton.active ? Font.DemiBold : Font.Normal
-                    color: tabButton.active ? Theme.ink : Theme.inkSoft
-                }
-            }
-        }
-    }
-
-    component SplitToolButton: Rectangle {
-        id: splitGroup
-
-        required property string actionIcon
-        required property string actionText
-        required property string actionTip
-        required property string optionsTip
-        property string actionObjectName
-        property string optionsObjectName
-        property bool actionEnabled: true
-        property bool popupOpened: false
-        readonly property alias optionsButton: optionsBtn
-
-        signal triggered
-        signal optionsClicked
-
-        implicitWidth: splitRow.implicitWidth + 4
-        implicitHeight: Theme.toolSmall
-        radius: Theme.radiusSmall
-        color: Theme.hover
-        border.width: 1
-        border.color: Theme.line
-
-        Row {
-            id: splitRow
-
-            anchors.centerIn: parent
-            spacing: 1
-
-            AbstractButton {
-                id: actionBtn
-
-                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                objectName: splitGroup.actionObjectName
-                text: splitGroup.actionText
-                enabled: splitGroup.actionEnabled
-                implicitWidth: Theme.toolSmall
-                padding: 2
-                implicitHeight: Theme.toolSmall - 4
-                focusPolicy: Qt.TabFocus
-                hoverEnabled: true
-                opacity: enabled ? 1.0 : 0.38
-                Accessible.role: Accessible.Button
-                Accessible.name: text
-                onClicked: splitGroup.triggered()
-
-                background: Rectangle {
-                    radius: Theme.radiusSmall - 2
-                    color: !actionBtn.enabled ? "transparent"
-                                              : actionBtn.pressed ? Theme.pressed
-                                                                  : actionBtn.hovered ? Theme.hover
-                                                                                      : "transparent"
-                    border.width: actionBtn.visualFocus ? 2 : 0
-                    border.color: Theme.accentInk
-                }
-
-                contentItem: Icon {
-                    path: splitGroup.actionIcon
-                }
-
-                ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: Theme.tipDelay
-                ToolTip.text: splitGroup.actionTip
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: 14
-                color: Theme.line
-            }
-
-            AbstractButton {
-                id: optionsBtn
-
-                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                objectName: splitGroup.optionsObjectName
-                checked: splitGroup.popupOpened
-                implicitWidth: 20
-                implicitHeight: Theme.toolSmall - 4
-                focusPolicy: Qt.TabFocus
-                hoverEnabled: true
-                Accessible.role: Accessible.Button
-                Accessible.name: splitGroup.optionsTip
-                onClicked: splitGroup.optionsClicked()
-
-                background: Rectangle {
-                    radius: Theme.radiusSmall - 2
-                    color: optionsBtn.pressed
-                           ? Theme.pressed
-                           : optionsBtn.checked ? Theme.accentWash
-                                                : optionsBtn.hovered ? Theme.hover : "transparent"
-                    border.width: optionsBtn.visualFocus ? 2 : (optionsBtn.checked ? 1 : 0)
-                    border.color: optionsBtn.visualFocus ? Theme.accentInk
-                                                         : Qt.alpha(Theme.accentInk, 0.5)
-                }
-
-                contentItem: Item {
-                    implicitWidth: 14
-                    implicitHeight: 14
-
-                    Icon {
-                        anchors.centerIn: parent
-                        width: 14
-                        height: 14
-                        path: Icons.chevronDown
-                        color: optionsBtn.checked ? Theme.accentInk : Theme.inkSoft
-                    }
-                }
-
-                ToolTip.visible: hovered && !splitGroup.popupOpened
-                ToolTip.delay: Theme.tipDelay
-                ToolTip.text: splitGroup.optionsTip
-            }
-        }
-    }
+    readonly property string caretIcon: root.document?.tracks[root.document.caretTrack]?.icon ?? ""
 
     // A stable example phrase: neither changing the settings nor redrawing
     // this view consumes a humanize seed or touches the selection. Times are
@@ -778,140 +647,6 @@ Rectangle {
         }
     }
 
-    // The top edge, dragged to give the panel its height; with the keyboard
-    // on it, Up and Down do (ADR-0235).
-    Rectangle {
-        width: parent.width
-        height: 1
-        color: Theme.line
-    }
-    Item {
-        id: edge
-
-        objectName: "lowerPanelEdge"
-        z: 2
-        y: root.scoreLine ? tabLine.height : 0
-        width: parent.width
-        height: root.foldEdge ? Theme.scaled(20) : 5
-        visible: root.atBottom
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Slider
-        Accessible.name: qsTr("Height of the lower panel")
-        // Up from a line goes to the lowest it takes after it.
-        Keys.onUpPressed: root.heightChosen(root.lined ? root.overLine : root.height + 16)
-        Keys.onDownPressed: root.heightChosen(root.settled(root.height - 16))
-
-        Rectangle {
-            anchors.fill: parent
-            visible: root.foldEdge
-            color: Theme.desk
-            border.width: 1
-            border.color: Theme.line
-        }
-        Rectangle {
-            anchors.centerIn: parent
-            width: root.foldEdge ? 44 : 28
-            height: root.foldEdge ? 3 : 2
-            radius: height / 2
-            color: edge.activeFocus ? Theme.accent : edgeHover.hovered ? Theme.inkSoft : Theme.faint
-        }
-        HoverHandler {
-            id: edgeHover
-        }
-        MouseArea {
-            property real pressedAt: 0
-            property real heightAtPress: 0
-
-            anchors.fill: parent
-            cursorShape: Qt.SizeVerCursor
-            // A double click folds the panel to its least, and unfolds it to
-            // the height it had.
-            onDoubleClicked: root.toggleFold()
-            onPressed: mouse => {
-                pressedAt = mapToItem(null, mouse.x, mouse.y).y;
-                heightAtPress = root.height;
-            }
-            onPositionChanged: mouse => {
-                if (!pressed)
-                    return;
-                const tall = root.settled(heightAtPress - (mapToItem(null, mouse.x, mouse.y).y
-                                                           - pressedAt));
-                // Too low for its rows, the piano roll folds to the song.
-                root.heightChosen(root.foldEdge && tall < Theme.scaled(220) ? root.smallest : tall);
-            }
-        }
-
-        component Fold: AbstractButton {
-            id: fold
-
-            required property bool folded
-
-            visible: root.foldEdge
-            height: parent.height
-            implicitWidth: foldRow.implicitWidth + 16
-            focusPolicy: Qt.TabFocus
-            hoverEnabled: true
-            Accessible.name: folded ? qsTr("Open %1").arg(text) : qsTr("Fold %1: it stays in sight, in little").arg(text)
-
-            HoverHandler {
-                cursorShape: Qt.PointingHandCursor
-            }
-            background: Rectangle {
-                color: fold.pressed ? Theme.pressed : fold.hovered ? Theme.accentWash : "transparent"
-                border.width: fold.visualFocus ? 2 : 0
-                border.color: Theme.accentInk
-            }
-            contentItem: Item {
-                Row {
-                    id: foldRow
-
-                    anchors.centerIn: parent
-                    spacing: 3
-
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Theme.scaled(14)
-                        height: width
-                        lineWidth: 2.6
-                        path: fold.folded ? Icons.chevronRight : Icons.chevronDown
-                        color: fold.hovered ? Theme.accentInk : Theme.inkSoft
-                    }
-                    PlainLabel {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: fold.text
-                        font.pixelSize: Theme.fontCaption
-                        color: fold.hovered ? Theme.accentInk : Theme.inkSoft
-                    }
-                }
-            }
-            ToolTip.visible: hovered
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: Accessible.name
-        }
-
-        Fold {
-            objectName: "rollFoldScore"
-            text: qsTr("Score")
-            folded: root.scoreFolded
-            onClicked: {
-                if (!folded && root.rollMini)
-                    root.toggleFold();
-                root.scoreFoldRequested(!folded);
-            }
-        }
-        Fold {
-            objectName: "rollFoldRoll"
-            anchors.right: parent.right
-            text: qsTr("Piano roll")
-            folded: root.rollMini
-            onClicked: {
-                if (root.scoreFolded)
-                    root.scoreFoldRequested(false);
-                root.toggleFold();
-            }
-        }
-    }
-
     // The score folded: a line of tablature, each number over its note.
     Rectangle {
         id: tabLine
@@ -1002,58 +737,775 @@ Rectangle {
         }
     }
 
-    // Pin the position chooser outside the scrolling tabs, even in a narrow window.
-    Row {
-        id: masterTools
+    // The header (ADR-0488): the tabs, the track they show, the tools of the
+    // open one and the panel's own buttons, in that order in every tab. What
+    // does not fit is squeezed a step at a time, and at last the track and the
+    // tools take a second row; nothing scrolls out of sight.
+    Rectangle {
+        id: head
 
-        readonly property bool inlineMaster: root.masterPosition === "header"
-            && root.width >= tabRow.implicitWidth + windowTools.implicitWidth + panelButtons.width
-                             + masterHeader.width + positionButton.width + 36
-        readonly property bool asButton: root.masterPosition === "button"
-            || (root.masterPosition === "header" && !inlineMaster)
-        onAsButtonChanged: {
-            if (!asButton)
-                masterPopup.close();
+        objectName: "lowerHead"
+
+        readonly property bool folder: root.tabLook === "folder"
+        readonly property HeadTools group: root.folded ? null
+            : root.activeTab === "tracks" ? trackTools
+            : root.activeTab === "piano-roll" ? rollTools
+            : root.activeTab === "instrument" ? (instrumentEditor.caretOnDrums ? percussionLoader.item?.controls ?? null
+                                                                               : instrumentTools)
+            : root.activeTab === "rig" ? rigTools
+            : root.activeTab === "effects" ? effectsTools.item as HeadTools : null
+        /// The master in the header, where the tools fit beside it without words.
+        readonly property real masterRoom: Theme.scaled(300) + 8
+        readonly property bool withMaster: root.masterPosition === "header" && root.activeTab === "tracks" && !root.folded
+                                           && free >= tabsWide(2) + contextWide + trackTools.wide(2, masterButton) + 6 + masterRoom
+        readonly property real free: width - panelButtons.width - 14
+        readonly property real contextWide: !context.shown ? 0 : 16 + (trackChip.visible ? trackChip.wide : trackCount.wide)
+        readonly property real contextLeast: !context.shown ? 0 : 14 + (trackChip.visible ? trackChip.least : 0)
+
+        /// How tight it is: 0 all the words, 1 none in the buttons with options,
+        /// 2 none in the tools, 3 nor in the other tabs, 4 nor the track's name,
+        /// 5 a second row.
+        readonly property int level: {
+            if (root.folded)
+                return free >= tabsWide(2) ? 0 : 3;
+            const room = free - (withMaster ? masterRoom : 0);
+            const ways = [tabsWide(2) + contextWide + toolsWide(0), tabsWide(2) + contextWide + toolsWide(1),
+                          tabsWide(2) + contextWide + toolsWide(2), tabsWide(1) + contextWide + toolsWide(2),
+                          tabsWide(1) + contextLeast + toolsWide(2)];
+            const at = ways.findIndex(wide => wide <= room);
+            return at < 0 ? 5 : at;
+        }
+        readonly property bool two: level === 5
+        /// The same for the second row, which the tabs do not share.
+        readonly property int below: {
+            const ways = [contextWide + toolsWide(0), contextWide + toolsWide(1), contextWide + toolsWide(2),
+                          contextLeast + toolsWide(2)];
+            const at = ways.findIndex(wide => wide <= width - 8);
+            return at < 0 ? 4 : at;
+        }
+        readonly property int names: (two || root.folded) ? (tabsWide(2) <= free ? 2 : tabsWide(1) <= free ? 1 : 0)
+                                                          : level >= 3 ? 1 : 2
+        readonly property int tight: two ? (below === 4 ? 3 : Math.min(below, 2)) : Math.min(level, 2)
+        readonly property bool squeezed: two ? below >= 3 : level === 4
+
+        /// What the tabs take with every name, with the open one's, or none.
+        function tabsWide(names: int): real {
+            let sum = tabRow.leftPadding;
+            for (const tab of tabRow.children) {
+                if (tab.wide !== undefined)
+                    sum += tabRow.spacing + (names === 2 || (names === 1 && tab.chosen) ? tab.wide
+                                             : names === 0 ? tab.least : tab.slim);
+            }
+            return sum;
+        }
+        function toolsWide(tight: int): real {
+            return group ? group.wide(tight) + 6 : 0;
         }
 
-        visible: root.activeTab === "tracks"
-        anchors.right: panelButtons.left
-        anchors.rightMargin: 2
-        anchors.verticalCenter: toolRow.verticalCenter
-        spacing: 2
+        y: root.topRoom
+        z: 1
+        width: parent.width
+        height: Theme.panelRow + (two ? tools.height + Theme.scaled(8) : 0)
+        color: Theme.bar
+
+        Rectangle {
+            visible: head.folder
+            width: parent.width
+            height: Theme.panelRow
+            color: Theme.tabWell
+
+            Rectangle {
+                y: parent.height - 1
+                width: parent.width
+                height: 1
+                color: Theme.line
+            }
+        }
+        Rectangle {
+            y: parent.height - 1
+            width: parent.width
+            height: 1
+            color: Theme.line
+            visible: !head.folder || head.two
+        }
+        // Any gap of the header drags the panel's height, as its edge does,
+        // which is the one the keyboard and a screen reader reach.
+        Sizer { Accessible.ignored: true }
+
+        Row {
+            id: tabRow
+
+            objectName: "lowerTabs"
+            leftPadding: Theme.scaled(root.tabLook === "pill" ? 8 : 6)
+            spacing: root.tabLook === "pill" ? 2 : 0
+
+            Repeater {
+                id: tabRepeater
+
+                model: root.tabs
+
+                delegate: PanelTab {
+                    id: tab
+
+                    required property string modelData
+                    required property int index
+
+                    objectName: ({ "tracks": "lowerTabTracks", "piano-roll": "lowerTabPianoRoll",
+                                   "instrument": "lowerTabInstrument", "rig": "lowerTabRig",
+                                   "effects": "lowerTabEffects" })[modelData] ?? ""
+                    kind: modelData !== "instrument" ? modelData
+                          : instrumentEditor.caretOnDrums ? "percussion"
+                          : instrumentEditor.caretFretted ? "fretboard" : "keyboard"
+                    text: root.tabName(modelData)
+                    look: root.tabLook
+                    names: head.names
+                    chosen: root.activeTab === modelData
+                    folded: root.folded
+                    draggable: root.docked
+                    opacity: root.draggedTab === modelData ? 0.35 : 1
+                    tip: KeyMap.tip(!chosen || !root.folds ? root.tabAbout(modelData)
+                                    : root.folded ? qsTr("%1. Click to unfold").arg(text) : qsTr("%1. Click to fold").arg(text),
+                                    KeyMap.labels[PanelNames.command(modelData)] ?? "")
+                    onClicked: chosen && root.folds ? root.toggleFold() : root.tabRequested(modelData)
+                    onHoveredChanged: {
+                        if (hovered) {
+                            resting.tab = modelData;
+                            resting.restart();
+                        } else if (resting.tab === modelData) {
+                            resting.stop();
+                        }
+                    }
+                    onMenuRequested: {
+                        if (root.docked)
+                            root.tabMenuRequested(modelData, tab);
+                    }
+                    onDragMoved: scenePoint => {
+                        root.draggedTab = modelData;
+                        root.tabDragged(modelData, scenePoint);
+                    }
+                    onDropped: scenePoint => {
+                        root.draggedTab = "";
+                        root.tabDropped(modelData, scenePoint);
+                    }
+                    Keys.onLeftPressed: root.stepTab(index, -1)
+                    Keys.onRightPressed: root.stepTab(index, 1)
+                }
+            }
+        }
+        // Where a tab dragged over the tabs would go.
+        Rectangle {
+            visible: root.dropBefore >= 0
+            x: root.dropBefore - 1
+            y: Theme.scaled(8)
+            width: 2
+            height: Theme.scaled(26)
+            radius: 1
+            color: Theme.accentInk
+        }
+
+        Item {
+            id: context
+
+            readonly property bool shown: !root.folded && (trackChip.name.length > 0 || trackCount.visible)
+
+            visible: shown
+            x: head.two ? 2 : tabRow.width + 8
+            y: head.two ? Theme.panelRow + Theme.scaled(3) : 0
+            width: head.squeezed ? head.contextLeast : head.contextWide
+            height: head.two ? Theme.toolSmall : Theme.panelRow
+
+            Rectangle {
+                visible: !head.two
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: Theme.scaled(16)
+                color: Theme.line
+            }
+            HeadTrack {
+                id: trackChip
+
+                readonly property var desk: root.activeTab === "effects" ? effectsPaneLoader.item : null
+                readonly property int channel: desk ? desk.channel : root.document?.caretTrack ?? -1
+
+                visible: root.activeTab !== "tracks"
+                x: Theme.scaled(8)
+                anchors.verticalCenter: parent.verticalCenter
+                squeezed: head.squeezed
+                name: channel >= 0 ? root.document?.trackNames[channel] ?? "" : desk ? desk.nameOf(channel) : ""
+                path: channel >= 0 ? Icons.instrument(root.document?.tracks[channel]?.icon ?? "")
+                                   : desk ? desk.channelIcon(channel) : ""
+                solid: channel >= 0
+                hue: channel >= 0 ? Theme.trackHue(channel) : Theme.accentInk
+                opened: trackMenu.opened
+                onStepped: delta => root.stepTrack(delta)
+                onListRequested: trackMenu.opened ? trackMenu.close() : trackMenu.popup(trackChip, 0, height + 4)
+                onIconRequested: {
+                    if (channel >= 0)
+                        caretIcons.openFor(channel, trackChip);
+                }
+            }
+            PlainLabel {
+                id: trackCount
+
+                readonly property real wide: Math.ceil(implicitWidth)
+
+                visible: root.activeTab === "tracks" && root.document !== null && !head.squeezed
+                x: Theme.scaled(8) + 4
+                anchors.verticalCenter: parent.verticalCenter
+                tells: false
+                text: {
+                    if (!root.document)
+                        return "";
+                    const total = root.document.trackNames.length;
+                    const shown = root.document.multiTrack ? root.document.visibleTrackCount : 1;
+                    return total < 2 ? qsTr("%n tracks", "", total)
+                                     : qsTr("%n tracks, %1 in the score", "", total).arg(shown);
+                }
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
+            }
+        }
 
         Item {
             id: masterHeader
 
-            visible: masterTools.inlineMaster
+            visible: head.withMaster
             width: Theme.scaled(300)
             height: Theme.toolSmall
+            x: tools.x - width - 8
+            y: (Theme.panelRow - height) / 2
         }
 
-        IconButton {
-            id: masterButton
+        // The tools of the open tab: at the end of the first row, or the second.
+        Item {
+            id: tools
 
-            objectName: "masterButton"
-            visible: masterTools.asButton
-            implicitWidth: Theme.toolSmall
-            implicitHeight: Theme.toolSmall
-            iconPath: Icons.sound
-            tip: qsTr("Master")
-            checked: masterPopup.visible
-            onClicked: masterPopup.visible ? masterPopup.close() : masterPopup.open()
+            objectName: "lowerTools"
+            readonly property real most: head.width - (head.two ? (head.squeezed ? head.contextLeast : head.contextWide) + 8
+                                                                : 0)
+
+            visible: !root.folded
+            width: head.group?.width ?? 0
+            height: head.two ? Math.max(Theme.toolSmall, head.group?.height ?? 0) : Theme.toolSmall
+            x: head.two ? parent.width - width - 6 : panelButtons.x - width - 8
+            y: head.two ? Theme.panelRow + Theme.scaled(3) : (Theme.panelRow - height) / 2
+
+            component Group: HeadTools {
+                tight: head.tight
+                most: tools.most
+            }
+
+            Group {
+                id: trackTools
+
+                visible: head.group === trackTools
+                readonly property TracksPane pane: tracksPaneLoader.item
+
+                HeadChoice {
+                    objectName: "tracksTimeline"
+                    shown: root.width >= 460
+                    labels: [qsTr("Timeline"), qsTr("List")]
+                    symbols: [Icons.timeline, Icons.table]
+                    hints: [qsTr("The tracks beside their music in time"), qsTr("The tracks with all their controls")]
+                    currentIndex: trackSettings.timeline ? 0 : 1
+                    onActivated: index => trackSettings.timeline = index === 0
+                }
+                HeadTool {
+                    objectName: "lowerAddTrackButton"
+                    shown: root.document !== null
+                    path: Icons.plus
+                    text: qsTr("Add track")
+                    onClicked: root.addTrackRequested()
+                }
+                HeadTool {
+                    id: masterButton
+
+                    objectName: "masterButton"
+                    shown: root.masterPosition === "button" || (root.masterPosition === "header" && !head.withMaster)
+                    onShownChanged: {
+                        if (!shown)
+                            masterPopup.close();
+                    }
+                    path: Icons.sound
+                    text: qsTr("Master")
+                    opens: true
+                    checked: masterPopup.visible
+                    onClicked: masterPopup.visible ? masterPopup.close() : masterPopup.open()
+                }
+                HeadTool {
+                    id: tracksView
+
+                    objectName: "tracksView"
+                    path: Icons.eye
+                    text: qsTr("View")
+                    tip: qsTr("What the tracks show")
+                    opens: true
+                    checked: tracksMenu.opened
+                    onClicked: tracksMenu.opened ? tracksMenu.close() : tracksMenu.popup(tracksView, 0, height + 4)
+                }
+            }
+
+            Group {
+                id: rollTools
+
+                visible: head.group === rollTools
+                RollTools {
+                    roll: rollState
+                    lane: root.notesLaneItem
+                    icon: root.caretIcon
+                }
+                HeadChoice {
+                    objectName: "lowerNotesModeToggle"
+                    labels: [qsTr("Written"), qsTr("Played")]
+                    symbols: [Icons.written, Icons.played]
+                    hints: [KeyMap.tip(qsTr("Edit written notes and rhythm"), KeyMap.labels["roll.togglePlayedMode"] ?? ""),
+                            KeyMap.tip(qsTr("Edit played start and length"), KeyMap.labels["roll.togglePlayedMode"] ?? "")]
+                    currentIndex: root.lanes?.playedMode ? 1 : 0
+                    onActivated: index => {
+                        if (root.lanes)
+                            root.lanes.playedMode = index === 1;
+                    }
+                }
+                HeadSplit {
+                    id: quantizeGroup
+
+                    objectName: "lowerQuantizeGroup"
+                    actionName: "lowerQuantizeButton"
+                    optionsName: "lowerQuantizeOptionsButton"
+                    path: Icons.quantize
+                    text: qsTr("Quantize")
+                    tip: KeyMap.tip(qsTr("Quantize played starts"), KeyMap.labels["roll.quantize"] ?? "")
+                    optionsTip: qsTr("Quantize options")
+                    enabled: root.document !== null
+                    opened: quantizePopup.opened
+                    onTriggered: root.document.quantizePlayedStarts(1, root.lanes?.quantizeGridDen ?? 16,
+                                                                   root.lanes?.quantizeStrength ?? 1.0,
+                                                                   root.lanes?.quantizeSwing ?? 0.0)
+                    onOptionsClicked: quantizePopup.opened ? quantizePopup.close() : quantizePopup.open()
+                }
+                HeadSplit {
+                    id: humanizeGroup
+
+                    objectName: "lowerHumanizeGroup"
+                    actionName: "lowerHumanizeButton"
+                    optionsName: "lowerHumanizeOptionsButton"
+                    path: Icons.humanize
+                    text: qsTr("Humanize")
+                    tip: KeyMap.tip(qsTr("Humanize notes"), KeyMap.labels["roll.humanize"] ?? "")
+                    optionsTip: qsTr("Humanize options")
+                    enabled: root.document !== null
+                    opened: humanizePopup.opened
+                    onTriggered: root.document.humanizeSelectedNotes(root.lanes?.humanizeAmount ?? 0.35)
+                    onOptionsClicked: humanizePopup.opened ? humanizePopup.close() : humanizePopup.open()
+                }
+                Row {
+                    readonly property bool shown: true
+                    readonly property bool spare: true
+                    readonly property real bare: 3 * Theme.scaled(26)
+                    readonly property real wordRoom: 0
+
+                    visible: head.tight < 3
+
+                    Repeater {
+                        model: [{ name: "lowerZoomOut", icon: Icons.zoomOut, tip: qsTr("Zoom out"), command: "panel.zoomOut",
+                                  can: timeAxis.canZoomOut, act: () => timeAxis.zoomOut() },
+                                { name: "lowerWholeSong", icon: Icons.wholeSong, tip: qsTr("The whole song"),
+                                  command: "panel.wholeSong", can: true, act: () => timeAxis.showWholeSong() },
+                                { name: "lowerZoomIn", icon: Icons.zoomIn, tip: qsTr("Zoom in"), command: "panel.zoomIn",
+                                  can: timeAxis.canZoomIn, act: () => timeAxis.zoomIn() }]
+
+                        delegate: IconButton {
+                            required property var modelData
+
+                            objectName: modelData.name
+                            implicitWidth: Theme.scaled(26)
+                            implicitHeight: Theme.toolSmall
+                            padding: Theme.scaled(4)
+                            iconPath: modelData.icon
+                            tip: modelData.tip
+                            keys: KeyMap.labels[modelData.command] ?? ""
+                            enabled: modelData.can
+                            onClicked: modelData.act()
+                        }
+                    }
+                }
+                HeadTool {
+                    id: rollShowButton
+
+                    objectName: "rollShowButton"
+                    path: Icons.eye
+                    text: qsTr("View")
+                    tip: marked ? qsTr("Lanes (folded lanes contain automation points)")
+                                : qsTr("What the piano roll shows, and the height of its rows")
+                    opens: true
+                    marked: root.lanes?.hasHiddenWithPoints ?? false
+                    checked: rollShowMenu.opened
+                    onClicked: rollShowMenu.opened ? rollShowMenu.close()
+                                                   : rollShowMenu.popup(rollShowButton, 0, height + 4)
+                }
+            }
+
+            Group {
+                id: instrumentTools
+
+                visible: head.group === instrumentTools
+                PlainLabel {
+                    readonly property bool shown: text.length > 0
+                    readonly property real bare: Math.max(Theme.scaled(44), Math.min(Theme.scaled(112), Math.ceil(implicitWidth)))
+                    readonly property real wordRoom: 0
+
+                    objectName: "lowerChordName"
+                    visible: shown
+                    width: bare
+                    height: Theme.toolSmall
+                    text: instrumentPaneLoader.item?.chordName ?? ""
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.accentInk
+                }
+                HeadChoice {
+                    readonly property var modes: ["none", "notes", "degrees"]
+
+                    objectName: "lowerInstrumentLabels"
+                    labels: [qsTr("No names"), qsTr("Notes"), qsTr("Degrees")]
+                    hints: [qsTr("The notes without a name"), qsTr("The name of each note"),
+                            qsTr("The degree of each note in the key")]
+                    currentIndex: Math.max(0, modes.indexOf(root.instrumentOpts.labels))
+                    onActivated: index => root.setInstrumentOpt({ labels: modes[index] })
+                }
+                HeadTool {
+                    id: instrumentShowButton
+
+                    objectName: "lowerInstrumentShowButton"
+                    path: Icons.eye
+                    text: qsTr("View")
+                    tip: instrumentEditor.caretFretted ? qsTr("What the fretboard shows") : qsTr("What the keyboard shows")
+                    opens: true
+                    checked: instrumentShowMenu.opened
+                    onClicked: instrumentShowMenu.opened ? instrumentShowMenu.close()
+                                                         : instrumentShowMenu.popup(instrumentShowButton, 0, height + 4)
+                }
+            }
+
+            // The kit brings its own (PercussionControls).
+            Item {
+                id: percussionTools
+
+                visible: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
+                width: parent.width
+                height: parent.height
+            }
+
+            Group {
+                id: rigTools
+
+                visible: head.group === rigTools
+                // The rig's name and its menu are in the rig's own bar.
+                // One for each rig of a track that has several, the one that
+                // plays at the caret marked.
+                Repeater {
+                    model: root.activeTab === "rig" && root.rig !== null && root.rig.rigs.length > 1 ? root.rig.rigs : []
+
+                    delegate: HeadTool {
+                        required property var modelData
+
+                        objectName: "lowerRigChip"
+                        keepsWord: true
+                        widest: Theme.scaled(120)
+                        text: modelData.name
+                        checked: modelData.shown
+                        marked: modelData.playing
+                        tip: modelData.playing
+                             ? qsTr("Rig %1, %2, the song plays it here").arg(modelData.name).arg(modelData.note)
+                             : qsTr("Rig %1, %2").arg(modelData.name).arg(modelData.note)
+                        onClicked: root.rig.showRig(modelData.id)
+                    }
+                }
+            }
+
+            Loader {
+                id: effectsTools
+
+                active: root.activeTab === "effects" && root.effects !== null
+                sourceComponent: EffectsBar {
+                    objectName: "effectsTools"
+                    desk: effectsPaneLoader.item
+                    tight: head.tight
+                    most: tools.most
+                }
+            }
         }
 
-        IconButton {
-            id: positionButton
+        // The panel's own buttons, always in view.
+        Row {
+            id: panelButtons
 
-            objectName: "masterPositionButton"
-            implicitWidth: Theme.toolSmall
-            implicitHeight: Theme.toolSmall
-            iconPath: masterTools.asButton || masterTools.inlineMaster ? Icons.chevronDown : Icons.sound
-            tip: qsTr("Master position")
-            checked: masterMenu.opened
-            onClicked: masterMenu.opened ? masterMenu.close() : masterMenu.popup(positionButton, 0, height + 4)
+            objectName: "lowerPanelButtons"
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            y: (Theme.panelRow - height) / 2
+            height: Theme.toolSmall
+
+            Item {
+                visible: root.docked && !root.folded
+                width: Theme.scaled(8)
+                height: parent.height
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: Theme.scaled(16)
+                    color: Theme.line
+                }
+            }
+            PanelFold {
+                objectName: "lowerFold"
+                visible: root.folds && (root.foldLook === "panel" || root.foldLook === "round")
+                anchors.verticalCenter: parent.verticalCenter
+                look: root.foldLook
+                folded: root.folded
+                onClicked: root.toggleFold()
+            }
+            IconButton {
+                objectName: "lowerFullHeight"
+                visible: root.folds && root.foldLook !== "none"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: Theme.scaled(5)
+                iconPath: root.scoreFolded ? Icons.restoreHeight : Icons.expandHeight
+                tip: root.scoreFolded ? qsTr("Back to the height it had")
+                                      : qsTr("Full height: the score stays in one line")
+                keys: KeyMap.labels["view.lowerPanelFullHeight"] ?? ""
+                onClicked: root.scoreFoldRequested(!root.scoreFolded)
+            }
+            IconButton {
+                id: menuButton
+
+                readonly property bool menuOpen: root.menuShown
+
+                objectName: "lowerPanelMenuButton"
+                visible: root.docked
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: Theme.scaled(5)
+                iconPath: Icons.more
+                tip: root.folds ? qsTr("Height, place, width and close") : qsTr("Move the panel")
+                onClicked: root.tabMenuRequested(root.activeTab, menuButton)
+            }
+            IconButton {
+                objectName: "lowerClose"
+                visible: root.docked && !root.atBottom
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: Theme.scaled(5)
+                iconPath: Icons.close
+                tip: qsTr("Close")
+                keys: KeyMap.labels[PanelNames.command(root.activeTab)] ?? ""
+                onClicked: root.closeRequested()
+            }
         }
+    }
+
+    // The top edge, dragged to give the panel its height; with the keyboard
+    // on it, Up and Down do (ADR-0235).
+    Item {
+        id: edge
+
+        objectName: "lowerPanelEdge"
+        z: 2
+        y: root.topRoom - 4
+        width: parent.width
+        height: 8
+        visible: root.folds
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Slider
+        Accessible.name: qsTr("Height of the lower panel")
+        Keys.onUpPressed: root.folded ? root.toggleFold() : root.heightChosen(root.height + 16)
+        Keys.onDownPressed: {
+            if (!root.folded)
+                root.pull(root.height - 16, root.height);
+        }
+
+        Sizer {
+            id: edgeSizer
+        }
+        Rectangle {
+            y: 4
+            width: parent.width
+            height: edge.activeFocus || edgeSizer.containsMouse || edgeSizer.pressed || grip.dragged ? 2 : 1
+            color: height > 1 ? Theme.accentInk : Theme.line
+        }
+    }
+    PanelFold {
+        id: grip
+
+        property real from: 0
+        property real tall: 0
+
+        objectName: "lowerGrip"
+        z: 3
+        look: "grip"
+        visible: root.folds && root.foldLook === "grip"
+        x: Math.round((parent.width - width) / 2)
+        y: root.topRoom - height + 1
+        folded: root.folded
+        dragged: gripDrag.active
+        onClicked: root.toggleFold()
+
+        DragHandler {
+            id: gripDrag
+
+            target: null
+            xAxis.enabled: false
+            onActiveChanged: {
+                if (active) {
+                    grip.from = centroid.scenePressPosition.y;
+                    grip.tall = root.height;
+                }
+            }
+            onCentroidChanged: {
+                if (active)
+                    root.pull(grip.tall + grip.from - centroid.scenePosition.y, grip.tall);
+            }
+        }
+    }
+    // At a side it has no edge of its own to drag, only a line.
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.line
+        visible: !root.folds
+    }
+
+    component Sizer: MouseArea {
+        property real from: 0
+        property real tall: 0
+        property bool moved: false
+
+        anchors.fill: parent
+        enabled: root.folds
+        hoverEnabled: true
+        preventStealing: true
+        cursorShape: Qt.SizeVerCursor
+        // A double click gives it all the height, or the one it had.
+        onDoubleClicked: root.scoreFoldRequested(!root.scoreFolded)
+        onPressed: mouse => {
+            from = mapToItem(null, mouse.x, mouse.y).y;
+            tall = root.height;
+            moved = false;
+        }
+        onPositionChanged: mouse => {
+            if (!pressed)
+                return;
+            const by = from - mapToItem(null, mouse.x, mouse.y).y;
+            if (!moved && Math.abs(by) < 4)
+                return;
+            moved = true;
+            root.pull(tall + by, tall);
+        }
+    }
+
+    // The tracks of the song, to show another; in the Effects tab the buses
+    // and the master too.
+    AppMenu {
+        id: trackMenu
+
+        objectName: "lowerTrackMenu"
+        title: qsTr("Track")
+
+        MenuRows {
+            menu: trackMenu
+            model: !trackMenu.visible ? 0 : (root.document?.trackNames.length ?? 0) + (trackChip.desk ? 3 : 0)
+
+            delegate: AppMenuItem {
+                required property int index
+                readonly property int tracks: root.document?.trackNames.length ?? 0
+                readonly property int channel: index < tracks ? index : tracks - 1 - index
+
+                text: channel >= 0 ? root.document?.trackNames[channel] ?? "" : trackChip.desk?.nameOf(channel) ?? ""
+                iconPath: channel >= 0 ? Icons.instrument(root.document?.tracks[channel]?.icon ?? "")
+                                       : trackChip.desk?.channelIcon(channel) ?? ""
+                iconSolid: channel >= 0
+                chosen: trackChip.channel === channel
+                onTriggered: root.showTrack(channel)
+            }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Change icon…")
+            iconPath: Icons.notesByClick
+            enabled: trackChip.channel >= 0
+            onTriggered: caretIcons.openFor(trackChip.channel, trackChip)
+        }
+    }
+
+    component MasterPlace: AppMenuItem {
+        required property string place
+
+        chosen: root.masterPosition === place
+        onTriggered: root.masterPositionChosen(place)
+    }
+
+    AppMenu {
+        id: tracksMenu
+
+        objectName: "tracksViewMenu"
+        title: qsTr("Tracks")
+
+        AppMenuItem {
+            objectName: "tracksDensity"
+            text: qsTr("Compact track rows")
+            chosen: trackSettings.rowHeight <= 36
+            onTriggered: trackSettings.rowHeight = chosen ? 44 : 36
+        }
+        AppMenuItem {
+            objectName: "tracksValues"
+            text: qsTr("Percentages and pan values")
+            enabled: trackTools.pane !== null && trackTools.pane.timeline && !trackTools.pane.folded
+            chosen: trackTools.pane?.showValues ?? false
+            onTriggered: trackTools.pane.resizeSide(chosen ? 318 : 530)
+        }
+        AppMenuSeparator {}
+        AppMenu {
+            title: qsTr("Master position")
+
+            MasterPlace { text: qsTr("Below tracks"); place: "bottom" }
+            MasterPlace { text: qsTr("Above tracks"); place: "top" }
+            MasterPlace { text: qsTr("Adaptive header"); place: "header" }
+            MasterPlace { text: qsTr("Button only"); place: "button" }
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            objectName: "lowerOnlyTrack"
+            text: qsTr("Only the chosen track in the score")
+            enabled: root.document !== null
+            chosen: root.document !== null && !root.document.multiTrack
+            onTriggered: root.document.multiTrack = false
+        }
+        AppMenuItem {
+            objectName: "lowerShowAll"
+            text: qsTr("All the tracks in the score")
+            enabled: root.document !== null && root.document.trackNames.length > 1
+            chosen: root.document !== null && root.document.multiTrack
+                    && root.document.visibleTrackCount === root.document.trackNames.length
+            onTriggered: {
+                root.document.multiTrack = true;
+                root.document.showAllTracks();
+            }
+        }
+    }
+
+    RollShowMenu {
+        id: rollShowMenu
+
+        objectName: "rollShowMenu"
+        roll: rollState
+        lane: root.notesLaneItem
+        tour: root.tourOpen
+        onTourToggled: root.tourOpen = !root.tourOpen
+        Component.onCompleted: insertMenu(0, lanesMenu)
     }
 
     Sheet {
@@ -1109,1155 +1561,343 @@ Rectangle {
         }
     }
 
-    // The line under the tool row, where the tab has no ruler.
-    Rectangle {
-        y: Theme.panelRow - 1
-        width: parent.width
-        height: 1
-        color: Theme.line
-        visible: !root.lined && (root.activeTab === "tracks" || root.activeTab === "instrument"
-                 || root.activeTab === "rig" || root.activeTab === "effects")
+    AppMenu {
+        id: instrumentShowMenu
+        previewTitle: root.effectsTrackName
+        previewIcon: Icons.tuning
+
+        objectName: "lowerInstrumentShowMenu"
+
+        AppMenuItem {
+            objectName: "lowerInstrumentShowNext"
+            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+            previewIcon: chosen ? Icons.eyeOff : Icons.eye
+            text: qsTr("Next notes")
+            chosen: root.instrumentOpts.next
+            onTriggered: root.setInstrumentOpt({ next: !root.instrumentOpts.next })
+        }
+        AppMenuItem {
+            objectName: "lowerInstrumentShowOthers"
+            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+            previewIcon: chosen ? Icons.eyeOff : Icons.eye
+            text: qsTr("Other tracks")
+            chosen: root.instrumentOpts.others
+            onTriggered: root.setInstrumentOpt({ others: !root.instrumentOpts.others })
+        }
+        AppMenuItem {
+            objectName: "lowerInstrumentShowLeftHanded"
+            previewTitle: chosen ? qsTr("Off") : text
+            previewDetail: root.effectsTrackName
+            text: qsTr("Left-handed neck")
+            enabled: instrumentEditor.caretFretted
+            chosen: root.instrumentOpts.left
+            onTriggered: root.setInstrumentOpt({ left: !root.instrumentOpts.left })
+        }
+        AppMenuSeparator {}
+        AppMenu {
+            id: instrumentOverlayMenu
+            previewChoices: true
+            previewDetail: root.effectsTrackName
+            previewIcon: Icons.tuning
+
+            title: qsTr("Overlay")
+
+            AppMenuItem {
+                text: qsTr("Off")
+                chosen: root.instrumentOpts.overlay === "none"
+                onTriggered: root.setInstrumentOpt({ overlay: "none" })
+            }
+            AppMenuItem {
+                text: qsTr("Key scale")
+                chosen: root.instrumentOpts.overlay === "scale"
+                onTriggered: root.setInstrumentOpt({ overlay: "scale" })
+            }
+            AppMenuItem {
+                text: qsTr("Chord tones")
+                chosen: root.instrumentOpts.overlay === "chord"
+                onTriggered: root.setInstrumentOpt({ overlay: "chord" })
+            }
+        }
     }
 
-    // The tool row: what the panel shows, then its zoom and its lanes. In a
-    // narrow panel it scrolls beside the panel's own buttons.
-    Flickable {
-        id: toolRow
+    AppMenu {
+        id: lanesMenu
+        objectName: "lowerLanesMenu"
+        title: qsTr("Lanes")
+        previewTitle: root.effectsTrackName
+        previewIcon: Icons.trackList
 
-        readonly property bool overflows: contentWidth > width
-        /// Before the tabs, between them and the window's own buttons, and
-        /// after these.
-        readonly property int gaps: 24
+        // The effects of the caret's track, with a map for each of their
+        // parameters: listed as the menu opens, not at every edit.
+        property var trackEffects: []
 
-        clip: true
-        contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + gaps)
-        contentHeight: height
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.HorizontalFlick
-        ScrollBar.horizontal: Scroll {
-            implicitHeight: 4
-            padding: 0
+        onAboutToShow: {
+            trackEffects = root.document && root.document.caretTrack >= 0
+                           ? root.document.trackEffectParameters(root.document.caretTrack)
+                           : [];
+            fitWidth();
         }
 
-        objectName: "lowerToolRow"
-        visible: !root.lined
-        y: root.topRoom + 1
-        width: Math.max(0, panelButtons.x - (masterTools.visible ? masterTools.width + 2 : 0))
-        height: Theme.panelRow - 1
+        MenuRows {
+            menu: lanesMenu
+            model: root.lanes
 
-        /// What is left between the last tab and the window's own buttons for
-        /// a chooser that follows the tabs (the rig's name, the chain's
-        /// picker): with it as wide as this the row just fits.
-        readonly property real chooserRoom: width - windowTools.width - gaps
-                                            - (effectsTab.x + effectsTab.width + tabRow.spacing)
+            delegate: AppMenuItem {
+                required property string lane
+                required property string name
+                required property bool shown
+                required property bool hasPoints
 
-        SidewaysWheel { view: toolRow }
-
-        Row {
-            id: tabRow
-            anchors.left: parent.left
-            anchors.leftMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-
-            TabPill {
-                id: tracksTab
-
-                objectName: "lowerTabTracks"
-                panel: "tracks"
-                text: qsTr("Tracks")
-                active: root.activeTab === "tracks"
-                onClicked: root.tabRequested("tracks")
+                text: name
+                previewTitle: chosen ? qsTr("Hide %1").arg(name) : qsTr("Show %1").arg(name)
+                previewDetail: root.effectsTrackName
+                previewIcon: chosen ? Icons.eyeOff : Icons.eye
+                chosen: shown
+                marked: !shown && hasPoints
+                onTriggered: root.lanes.show(lane, !shown)
             }
-            TabPill {
-                id: rollTab
+        }
+        AppMenuSeparator {}
+        AppMenu {
+            id: effectParametersMenu
+            previewTitle: root.effectsTrackName
+            previewIcon: Icons.tuning
 
-                objectName: "lowerTabPianoRoll"
-                panel: "piano-roll"
-                text: qsTr("Piano roll")
-                active: root.activeTab === "piano-roll"
-                onClicked: root.tabRequested("piano-roll")
+            title: qsTr("Effect parameters")
+            enabled: lanesMenu.trackEffects.length > 0
+
+            Instantiator {
+                model: lanesMenu.trackEffects
+
+                delegate: AppMenu {
+                    id: fxMenu
+
+                    required property var modelData
+                    readonly property var effectData: modelData
+                    readonly property var activeParams: effectData.parameters.filter(
+                        p => p.active)
+                    readonly property var moreParams: effectData.parameters.filter(
+                        p => !p.active)
+
+                    title: effectData.bypassed
+                           ? qsTr("%1 (bypassed)").arg(effectData.title)
+                           : effectData.title
+
+                    Instantiator {
+                        model: fxMenu.activeParams
+
+                        delegate: AppMenuItem {
+                            required property var modelData
+                            readonly property string fxId: "effect:"
+                                                         + fxMenu.effectData.effectId + ":"
+                                                         + modelData.name
+                            readonly property bool laneShown: root.lanes !== null
+                                                              && root.lanes.isShown(fxId)
+
+                            text: modelData.label
+                            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                            previewDetail: fxMenu.title
+                            chosen: laneShown
+                            marked: !laneShown && modelData.hasPoints
+                            onTriggered: root.lanes.toggleEffectLane(
+                                             fxMenu.effectData.effectId, modelData.name)
+                        }
+                        onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
+                        onObjectRemoved: (index, object) => fxMenu.removeItem(object)
+                    }
+                    Instantiator {
+                        model: fxMenu.moreParams.length > 0 ? [fxMenu.moreParams] : []
+
+                        delegate: AppMenu {
+                            id: moreBandsSubmenu
+
+                            required property var modelData
+                            readonly property var bandList: modelData
+
+                            title: qsTr("More bands")
+
+                            Instantiator {
+                                model: moreBandsSubmenu.bandList
+
+                                delegate: AppMenuItem {
+                                    required property var modelData
+                                    readonly property string fxId: "effect:"
+                                                                 + fxMenu.effectData.effectId
+                                                                 + ":" + modelData.name
+                                    readonly property bool laneShown: root.lanes !== null
+                                                                      && root.lanes.isShown(fxId)
+
+                                    text: modelData.label
+                                    previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                                    previewDetail: fxMenu.title
+                                    chosen: laneShown
+                                    marked: !laneShown && modelData.hasPoints
+                                    onTriggered: root.lanes.toggleEffectLane(
+                                                     fxMenu.effectData.effectId,
+                                                     modelData.name)
+                                }
+                                onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
+                                                                      index, object)
+                                onObjectRemoved: (index, object) => moreBandsSubmenu.removeItem(
+                                                                        object)
+                            }
+                        }
+                        onObjectAdded: (index, object) => fxMenu.insertMenu(fxMenu.count,
+                                                                            object)
+                        onObjectRemoved: (index, object) => fxMenu.removeMenu(object)
+                    }
+                }
+                onObjectAdded: (index, object) => effectParametersMenu.insertMenu(index, object)
+                onObjectRemoved: (index, object) => effectParametersMenu.removeMenu(object)
             }
-            TabPill {
-                id: instrumentTab
+        }
+    }
 
-                objectName: "lowerTabInstrument"
-                panel: "instrument"
-                glyph: instrumentEditor.caretOnDrums ? Icons.instrument(root.caretIcon)
-                       : instrumentEditor.caretFretted ? Icons.fretboard : Icons.keyboardKeys
-                text: instrumentEditor.caretOnDrums ? qsTr("Percussion")
-                      : instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
-                active: root.activeTab === "instrument"
-                onClicked: root.tabRequested("instrument")
-            }
-            TabPill {
-                id: rigTab
+    Sheet {
+        id: quantizePopup
 
-                objectName: "lowerTabRig"
-                panel: "rig"
-                text: qsTr("Rig")
-                active: root.activeTab === "rig"
-                onClicked: root.tabRequested("rig")
-            }
-            TabPill {
-                id: effectsTab
+        objectName: "lowerQuantizePopup"
+        parent: quantizeGroup.optionsButton
+        x: quantizeGroup.optionsButton.width - width
+        y: -height - 6
+        margins: 8
+        width: Theme.scaled(338)
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
-                objectName: "lowerTabEffects"
-                panel: "effects"
-                text: qsTr("Effects")
-                active: root.activeTab === "effects"
-                onClicked: root.tabRequested("effects")
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Label {
+                text: qsTr("Quantize options")
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
+                color: Theme.ink
             }
 
-            // Which rig the Rig tab shows when the track has several: one
-            // chip each, the one that plays at the caret marked; made only
-            // while the tab shows.
             Loader {
-                anchors.verticalCenter: parent.verticalCenter
-                active: root.activeTab === "rig" && root.rig !== null && root.rig.ready
-                visible: active
-                sourceComponent: Row {
-                    spacing: 6
+                Layout.fillWidth: true
+                active: quantizePopup.visible
+                sourceComponent: TimingPreview {
+                    objectName: "quantizeTimingPreview"
+                    humanize: false
+                    amount: root.lanes?.quantizeStrength ?? 1
+                    swing: root.lanes?.quantizeSwing ?? 0
+                    division: root.lanes?.quantizeGridDen ?? 16
+                }
+            }
 
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 1
-                        height: 14
-                        color: Theme.line
-                    }
-                    // The rig's name opens the browser of rigs (ADR-0441, section 4).
-                    Chip {
-                        objectName: "lowerRigName"
-                        anchors.verticalCenter: parent.verticalCenter
-                        // It gives way to the window's buttons in a narrow
-                        // panel, past its divider.
-                        width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom - 7))
-                        text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
-                        on: root.rig.browsing
-                        // A long name is cut: the tip says it whole.
-                        tip: Accessible.name
-                        Accessible.name: root.rig.hasRig
-                                         ? qsTr("Rig %1, choose another").arg(root.rig.rigName)
-                                         : qsTr("Choose a rig")
-                        onClicked: root.rig.browsing ? root.rig.browsing = false : root.rig.browse()
-                    }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Grid")
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                }
+
+                GridLayout {
+                    columns: 3
+                    columnSpacing: 6
+                    rowSpacing: 6
+
                     Repeater {
-                        model: root.rig.rigs.length > 1 ? root.rig.rigs : []
+                        model: [
+                            { den: 4, label: qsTr("1/4") },
+                            { den: 8, label: qsTr("1/8") },
+                            { den: 12, label: qsTr("1/8T") },
+                            { den: 16, label: qsTr("1/16") },
+                            { den: 24, label: qsTr("1/16T") },
+                            { den: 32, label: qsTr("1/32") }
+                        ]
 
                         delegate: Chip {
                             required property var modelData
 
-                            objectName: "lowerRigChip"
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.name
-                            on: modelData.shown
-                            tip: modelData.note
-                            Accessible.name: modelData.playing
-                                             ? qsTr("Rig %1, %2, the song plays it here").arg(modelData.name).arg(modelData.note)
-                                             : qsTr("Rig %1, %2").arg(modelData.name).arg(modelData.note)
-                            onClicked: root.rig.showRig(modelData.id)
-
-                            // The rig that sounds at the caret.
-                            Rectangle {
-                                visible: parent.modelData.playing
-                                x: parent.width - width - 3
-                                y: 3
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: Theme.accentInk
-                                Accessible.ignored: true
-                            }
-                        }
-                    }
-                }
-            }
-
-            // The Effects tab's two views and, while one track shows, which:
-            // the caret's, a bus or the master. Made only while the tab shows.
-            Loader {
-                anchors.verticalCenter: parent.verticalCenter
-                active: root.activeTab === "effects" && root.effects !== null
-                visible: active
-                sourceComponent: Row {
-                    spacing: 6
-
-                    EffectsBar {
-                        id: effectsViews
-                        anchors.verticalCenter: parent.verticalCenter
-                        desk: effectsPaneLoader.item
-                        worded: root.width >= Theme.scaled(1080)
-                    }
-                    Picker {
-                        id: chainPicker
-                        readonly property var chains: ["track", "reverb", "delay", "master"]
-                        readonly property int channel: root.effects.track >= 0
-                            ? root.effects.track : (root.document?.caretTrack ?? -1)
-                        icons: channel >= 0 ? [Icons.instrument(root.document?.tracks[channel]?.icon ?? "")] : []
-                        editableIcons: channel >= 0
-                        iconSolid: true
-                        onEditIcon: index => {
-                            if (index === 0) {
-                                popup.close();
-                                caretIcons.openFor(channel, chainPicker);
-                            }
-                        }
-
-                        objectName: "lowerEffectsChain"
-                        visible: !(effectsPaneLoader.item?.named ?? true)
-                        anchors.verticalCenter: parent.verticalCenter
-                        // 180 px when there is room, less beside the window's
-                        // own buttons in a narrow panel.
-                        implicitWidth: Math.max(0, Math.min(180, toolRow.chooserRoom - effectsViews.width - 6))
-                        implicitHeight: Theme.toolSmall
-                        takesFocus: false
-                        font.pixelSize: Theme.fontSmall
-                        model: [root.effects.track >= 0 ? root.document.trackNames[root.effects.track] ?? root.effectsTrackName : root.effectsTrackName, qsTr("Reverb bus"), qsTr("Delay bus"),
-                            qsTr("Master")]
-                        swatches: [Theme.trackHue(Math.max(0, channel)),
-                            "transparent", "transparent", "transparent"]
-                        currentIndex: Math.max(0, chains.indexOf(root.effects.chain))
-                        onActivated: index => {
-                            root.effects.pinnedTrack = -1;
-                            root.effects.chain = chains[index];
-                        }
-                        Accessible.name: qsTr("Chain of effects")
-                    }
-                }
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: 14
-                color: Theme.line
-                visible: trackName.text.length > 0 && root.activeTab === "piano-roll"
-            }
-
-            // The caret's track, in its icon and hue.
-            ConsoleButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: (root.activeTab === "piano-roll" || root.activeTab === "instrument")
-                         && root.caretIcon.length > 0
-                id: caretTile
-                width: Theme.toolSmall
-                solid: true
-                checked: true
-                hint: qsTr("Change icon")
-                path: Icons.instrument(root.caretIcon)
-                tint: Theme.trackHue(root.document ? root.document.caretTrack : 0)
-                onClicked: caretIcons.openFor(root.document.caretTrack, this)
-                TapHandler {
-                    acceptedButtons: Qt.RightButton
-                    onTapped: caretIcons.openFor(root.document.caretTrack, caretTile)
-                }
-            }
-            PlainLabel {
-                id: trackName
-
-                anchors.verticalCenter: parent.verticalCenter
-                visible: (root.activeTab === "piano-roll" || root.activeTab === "instrument")
-                         && text.length > 0 && root.width >= Theme.scaled(1100)
-                width: Math.min(implicitWidth, Theme.scaled(140))
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: {
-                    const names = root.document ? root.document.trackNames : [];
-                    return root.document && root.document.caretTrack >= 0
-                           && root.document.caretTrack < names.length
-                           ? names[root.document.caretTrack] : "";
-                }
-                font.pixelSize: Theme.fontSmall
-                color: Theme.inkSoft
-            }
-
-            PlainLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeTab === "tracks" && root.document !== null && root.width >= Theme.scaled(940)
-                leftPadding: 6
-                text: {
-                    if (!root.document)
-                        return "";
-                    const total = root.document.trackNames.length;
-                    if (!root.document.multiTrack)
-                        return qsTr("%n tracks", "", total);
-                    const shown = root.document.visibleTrackCount;
-                    return shown < total ? qsTr("%1 of %2 shown").arg(shown).arg(total)
-                                         : qsTr("All %1 shown").arg(total);
-                }
-                font.pixelSize: Theme.fontSmall
-                color: Theme.inkSoft
-            }
-        }
-
-        Row {
-            id: windowTools
-
-            anchors.right: parent.right
-            anchors.rightMargin: 2
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-
-            Loader {
-                // In the narrowest panel the tabs and the window's buttons alone.
-                active: root.activeTab === "effects" && root.effects !== null && root.width >= Theme.scaled(360)
-                visible: active
-                anchors.verticalCenter: parent.verticalCenter
-                sourceComponent: EffectsBar {
-                    objectName: "effectsTools"
-                    desk: effectsPaneLoader.item
-                    trailing: true
-                    worded: root.width >= Theme.scaled(1060)
-                }
-            }
-
-            Row {
-                visible: root.activeTab === "piano-roll"
-                spacing: 2
-
-                RollTools {
-                    anchors.verticalCenter: parent.verticalCenter
-                    rightPadding: 4
-                    roll: rollState
-                    lane: root.notesLaneItem
-                    words: root.width >= Theme.scaled(1240)
-                    icon: root.caretIcon
-                }
-
-                Rectangle {
-                    id: notesModeToggle
-
-                    objectName: "lowerNotesModeToggle"
-                    anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: modeRow.implicitWidth + 4
-                    implicitHeight: Theme.toolSmall
-                    radius: Theme.radiusSmall
-                    color: Theme.hover
-                    border.width: 1
-                    border.color: Theme.line
-
-                    Row {
-                        id: modeRow
-
-                        anchors.centerIn: parent
-                        spacing: 2
-
-                        AbstractButton {
-                            id: writtenModeButton
-
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            objectName: "lowerNotesModeWritten"
-                            text: qsTr("Written")
-                            checked: !(root.lanes && root.lanes.playedMode)
-                            implicitWidth: writtenLabel.implicitWidth + 14
-                            implicitHeight: Theme.toolSmall - 4
-                            focusPolicy: Qt.TabFocus
-                            hoverEnabled: true
+                            objectName: "quantizeGrid_" + modelData.den
+                            Layout.preferredWidth: Theme.scaled(61)
+                            text: modelData.label
+                            on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
+                                           : modelData.den === 16
                             Accessible.role: Accessible.RadioButton
-                            Accessible.checked: checked
-                            Accessible.name: text
+                            Accessible.name: modelData.label
                             onClicked: {
                                 if (root.lanes)
-                                    root.lanes.playedMode = false;
-                            }
-
-                            background: Rectangle {
-                                radius: Theme.radiusSmall - 2
-                                color: writtenModeButton.pressed
-                                       ? Theme.pressed
-                                       : writtenModeButton.checked ? Theme.accentWash
-                                                                   : writtenModeButton.hovered
-                                                                     ? Theme.hover : "transparent"
-                                border.width: writtenModeButton.visualFocus
-                                              ? 2 : (writtenModeButton.checked ? 1 : 0)
-                                border.color: writtenModeButton.visualFocus
-                                              ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.5)
-                            }
-
-                            contentItem: PlainLabel {
-                                id: writtenLabel
-
-                                text: writtenModeButton.text
-                                font.pixelSize: Theme.fontSmall
-                                color: writtenModeButton.checked ? Theme.accentInk : Theme.inkSoft
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            ToolTip.visible: hovered
-                            ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: KeyMap.tip(qsTr("Edit written notes and rhythm"),
-                                                     KeyMap.labels["roll.togglePlayedMode"] ?? "")
-                        }
-
-                        AbstractButton {
-                            id: playedModeButton
-
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            objectName: "lowerNotesModePlayed"
-                            text: qsTr("Played")
-                            checked: root.lanes ? root.lanes.playedMode : false
-                            implicitWidth: playedLabel.implicitWidth + 14
-                            implicitHeight: Theme.toolSmall - 4
-                            focusPolicy: Qt.TabFocus
-                            hoverEnabled: true
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.checked: checked
-                            Accessible.name: text
-                            onClicked: {
-                                if (root.lanes)
-                                    root.lanes.playedMode = true;
-                            }
-
-                            background: Rectangle {
-                                radius: Theme.radiusSmall - 2
-                                color: playedModeButton.pressed
-                                       ? Theme.pressed
-                                       : playedModeButton.checked ? Theme.accentWash
-                                                                  : playedModeButton.hovered
-                                                                    ? Theme.hover : "transparent"
-                                border.width: playedModeButton.visualFocus
-                                              ? 2 : (playedModeButton.checked ? 1 : 0)
-                                border.color: playedModeButton.visualFocus
-                                              ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.5)
-                            }
-
-                            contentItem: PlainLabel {
-                                id: playedLabel
-
-                                text: playedModeButton.text
-                                font.pixelSize: Theme.fontSmall
-                                color: playedModeButton.checked ? Theme.accentInk : Theme.inkSoft
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            ToolTip.visible: hovered
-                            ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: KeyMap.tip(qsTr("Edit played start and length"),
-                                                     KeyMap.labels["roll.togglePlayedMode"] ?? "")
-                        }
-                    }
-                }
-
-                SplitToolButton {
-                    id: quantizeGroup
-
-                    objectName: "lowerQuantizeGroup"
-                    anchors.verticalCenter: parent.verticalCenter
-                    actionObjectName: "lowerQuantizeButton"
-                    optionsObjectName: "lowerQuantizeOptionsButton"
-                    actionIcon: Icons.quantize
-                    actionText: qsTr("Quantize")
-                    actionTip: KeyMap.tip(qsTr("Quantize played starts"),
-                                          KeyMap.labels["roll.quantize"] ?? "")
-                    optionsTip: qsTr("Quantize options")
-                    actionEnabled: root.document !== null
-                    popupOpened: quantizePopup.opened
-                    onTriggered: {
-                        if (!root.document)
-                            return;
-                        const den = root.lanes ? root.lanes.quantizeGridDen : 16;
-                        const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
-                        const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
-                        root.document.quantizePlayedStarts(1, den, strength, swing);
-                    }
-                    onOptionsClicked: quantizePopup.opened ? quantizePopup.close()
-                                                           : quantizePopup.open()
-                }
-
-                SplitToolButton {
-                    id: humanizeGroup
-
-                    objectName: "lowerHumanizeGroup"
-                    anchors.verticalCenter: parent.verticalCenter
-                    actionObjectName: "lowerHumanizeButton"
-                    optionsObjectName: "lowerHumanizeOptionsButton"
-                    actionIcon: Icons.humanize
-                    actionText: qsTr("Humanize")
-                    actionTip: KeyMap.tip(qsTr("Humanize notes"),
-                                          KeyMap.labels["roll.humanize"] ?? "")
-                    optionsTip: qsTr("Humanize options")
-                    actionEnabled: root.document !== null
-                    popupOpened: humanizePopup.opened
-                    onTriggered: {
-                        if (!root.document)
-                            return;
-                        root.document.humanizeSelectedNotes(
-                            root.lanes ? root.lanes.humanizeAmount : 0.35);
-                    }
-                    onOptionsClicked: humanizePopup.opened ? humanizePopup.close()
-                                                           : humanizePopup.open()
-                }
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 1
-                    height: 14
-                    color: Theme.line
-                }
-
-                IconButton {
-                    objectName: "lowerZoomOut"
-                    iconPath: Icons.zoomOut
-                    tip: qsTr("Zoom out")
-                    keys: KeyMap.labels["panel.zoomOut"] ?? ""
-                    enabled: timeAxis.canZoomOut
-                    onClicked: timeAxis.zoomOut()
-                }
-                IconButton {
-                    objectName: "lowerZoomIn"
-                    iconPath: Icons.zoomIn
-                    tip: qsTr("Zoom in")
-                    keys: KeyMap.labels["panel.zoomIn"] ?? ""
-                    enabled: timeAxis.canZoomIn
-                    onClicked: timeAxis.zoomIn()
-                }
-                IconButton {
-                    iconPath: Icons.wholeSong
-                    tip: qsTr("The whole song")
-                    keys: KeyMap.labels["panel.wholeSong"] ?? ""
-                    onClicked: timeAxis.showWholeSong()
-                }
-                IconButton {
-                    id: lanesButton
-
-                    readonly property bool hasHidden: root.lanes !== null
-                                                      && root.lanes.hasHiddenLanes
-                    readonly property bool hasHiddenWithPoints: root.lanes !== null
-                                                                && root.lanes.hasHiddenWithPoints
-
-                    iconPath: Icons.lanes
-                    tip: hasHiddenWithPoints
-                         ? qsTr("Lanes (folded lanes contain automation points)")
-                         : qsTr("Lanes")
-                    onClicked: lanesMenu.popup(lanesButton, 0, lanesButton.height + 4)
-
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 4
-                        width: lanesButton.hasHiddenWithPoints ? 7 : 6
-                        height: width
-                        radius: width / 2
-                        color: Theme.accent
-                        border.width: lanesButton.hasHiddenWithPoints ? 1 : 0
-                        border.color: Theme.surface
-                        visible: lanesButton.hasHiddenWithPoints
-                    }
-                }
-                IconButton {
-                    id: rollShowButton
-
-                    objectName: "rollShowButton"
-                    iconPath: Icons.eye
-                    tip: qsTr("What the piano roll shows, and the height of its rows")
-                    onClicked: rollShowMenu.popup(rollShowButton, 0, rollShowButton.height + 4)
-
-                    RollShowMenu {
-                        id: rollShowMenu
-
-                        objectName: "rollShowMenu"
-                        roll: rollState
-                        lane: root.notesLaneItem
-                        tour: root.tourOpen
-                        canFoldScore: root.foldEdge
-                        scoreFolded: root.scoreFolded
-                        onTourToggled: root.tourOpen = !root.tourOpen
-                        onScoreFoldToggled: root.scoreFoldRequested(!root.scoreFolded)
-                    }
-                }
-            }
-
-            Row {
-                visible: root.activeTab === "tracks"
-                spacing: 4
-
-                Row {
-                    id: widthActions
-
-                    readonly property TracksPane pane: tracksPaneLoader.item
-                    visible: pane !== null && pane.timeline && !pane.folded
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    IconButton {
-                        objectName: "tracksNarrow"
-                        implicitWidth: 22
-                        implicitHeight: Theme.toolSmall
-                        padding: 3
-                        iconPath: Icons.trackNarrow
-                        enabled: widthActions.pane !== null && widthActions.pane.side > widthActions.pane.minimum
-                        tip: qsTr("Narrow track controls")
-                        onClicked: {
-                            const pane = widthActions.pane;
-                            pane.resizeSide(pane.showValues ? 415 : pane.shortNames ? pane.minimum : 318);
-                        }
-                    }
-                    IconButton {
-                        objectName: "tracksWiden"
-                        implicitWidth: 22
-                        implicitHeight: Theme.toolSmall
-                        padding: 3
-                        iconPath: Icons.chevronRight
-                        enabled: widthActions.pane !== null && widthActions.pane.side < widthActions.pane.maximum
-                        tip: qsTr("Widen track controls")
-                        onClicked: {
-                            const pane = widthActions.pane;
-                            pane.resizeSide(pane.shortNames ? 415 : pane.showValues ? pane.maximum : 530);
-                        }
-                    }
-                }
-
-                IconButton {
-                    objectName: "tracksDensity"
-                    iconPath: Icons.trackDensity
-                    checked: trackSettings.rowHeight <= 36
-                    tip: qsTr("Compact track rows")
-                    onClicked: trackSettings.rowHeight = checked ? 44 : 36
-                }
-
-                IconButton {
-                    objectName: "tracksTimeline"
-                    visible: root.width >= 460
-                    iconPath: Icons.pianoRoll
-                    checked: trackSettings.timeline
-                    tip: checked ? qsTr("Show track table") : qsTr("Show track timeline")
-                    onClicked: trackSettings.timeline = !trackSettings.timeline
-                }
-
-                IconButton {
-                    objectName: "lowerShowAll"
-                    visible: root.document !== null && root.document.multiTrack
-                             && root.document.visibleTrackCount < root.document.trackNames.length
-                    iconPath: Icons.showAllTracks
-                    tip: qsTr("Show all")
-                    onClicked: root.document.showAllTracks()
-                }
-
-                IconButton {
-                    id: lowerAllTracksBtn
-
-                    objectName: "lowerAllTracksButton"
-                    visible: root.document !== null && root.document.trackNames.length > 1
-                    iconPath: Icons.allTracks
-                    checked: root.document ? root.document.multiTrack : false
-                    tip: root.document && root.document.multiTrack
-                         ? qsTr("Showing multiple tracks — switch to active track only")
-                         : qsTr("Show multiple tracks in the score")
-                    onClicked: {
-                        if (root.document)
-                            root.document.multiTrack = !root.document.multiTrack;
-                    }
-
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 4
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: Theme.accent
-                        visible: root.document !== null && root.document.multiTrack
-                                 && root.document.visibleTrackCount < root.document.trackNames.length
-                    }
-                }
-
-                IconButton {
-                    id: lowerAddTrackBtn
-
-                    objectName: "lowerAddTrackButton"
-                    visible: root.document !== null
-                    iconPath: Icons.plus
-                    tip: qsTr("Add track…")
-                    onClicked: root.addTrackRequested()
-                }
-            }
-
-            Item {
-                id: percussionTools
-                visible: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
-                anchors.verticalCenter: parent.verticalCenter
-                width: childrenRect.width
-                height: Theme.toolSmall
-            }
-
-            Row {
-                visible: root.activeTab === "instrument" && !instrumentEditor.caretOnDrums
-                spacing: 4
-
-                PlainLabel {
-                    objectName: "lowerChordName"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: instrumentPaneLoader.item?.chordName ?? ""
-                    visible: text.length > 0
-                    textFormat: Text.PlainText
-                    width: Math.min(implicitWidth, Theme.scaled(112))
-                    elide: Text.ElideRight
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Font.DemiBold
-                    color: Theme.accentInk
-                }
-
-                AbstractButton {
-                    id: instrumentShowButton
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    ToolTip.visible: hovered && !checked
-                    ToolTip.delay: Theme.tipDelay
-                    ToolTip.text: text
-
-                    objectName: "lowerInstrumentShowButton"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Show")
-                    implicitWidth: showBtnRow.implicitWidth + 16
-                    implicitHeight: Theme.toolSmall
-                    focusPolicy: Qt.TabFocus
-                    hoverEnabled: true
-                    checked: instrumentShowMenu.opened
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onClicked: instrumentShowMenu.opened
-                               ? instrumentShowMenu.close()
-                               : instrumentShowMenu.popup(instrumentShowButton, 0,
-                                                          instrumentShowButton.height + 4)
-
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: instrumentShowButton.pressed
-                               ? Theme.pressed
-                               : instrumentShowButton.checked ? Theme.accentWash
-                                                              : instrumentShowButton.hovered
-                                                                ? Theme.hover : "transparent"
-                        border.width: instrumentShowButton.visualFocus ? 2 : 1
-                        border.color: instrumentShowButton.visualFocus
-                                      ? Theme.accentInk
-                                      : (instrumentShowButton.checked
-                                         ? Qt.alpha(Theme.accentInk, 0.5) : Theme.line)
-                    }
-
-                    contentItem: Item {
-                        Row {
-                            id: showBtnRow
-
-                            anchors.centerIn: parent
-                            spacing: 4
-
-                            Icon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                path: Icons.eye
-                                color: instrumentShowButton.checked ? Theme.accentInk : Theme.ink
-                            }
-                            Icon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 14
-                                height: 14
-                                path: Icons.chevronDown
-                                color: instrumentShowButton.checked
-                                       ? Theme.accentInk : Theme.inkSoft
+                                    root.lanes.quantizeGridDen = modelData.den;
                             }
                         }
                     }
                 }
             }
-        }
 
-        AppMenu {
-            id: instrumentShowMenu
-            previewTitle: root.effectsTrackName
-            previewIcon: Icons.tuning
-
-            objectName: "lowerInstrumentShowMenu"
-
-            AppMenuItem {
-                objectName: "lowerInstrumentShowNext"
-                previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-                previewIcon: chosen ? Icons.eyeOff : Icons.eye
-                text: qsTr("Next notes")
-                chosen: root.instrumentOpts.next
-                onTriggered: root.setInstrumentOpt({ next: !root.instrumentOpts.next })
-            }
-            AppMenuItem {
-                objectName: "lowerInstrumentShowOthers"
-                previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-                previewIcon: chosen ? Icons.eyeOff : Icons.eye
-                text: qsTr("Other tracks")
-                chosen: root.instrumentOpts.others
-                onTriggered: root.setInstrumentOpt({ others: !root.instrumentOpts.others })
-            }
-            AppMenuItem {
-                objectName: "lowerInstrumentShowLeftHanded"
-                previewTitle: chosen ? qsTr("Off") : text
-                previewDetail: root.effectsTrackName
-                text: qsTr("Left-handed neck")
-                enabled: instrumentEditor.caretFretted
-                chosen: root.instrumentOpts.left
-                onTriggered: root.setInstrumentOpt({ left: !root.instrumentOpts.left })
-            }
-            AppMenuSeparator {}
-            AppMenu {
-                id: instrumentLabelsMenu
-                previewChoices: true
-                previewDetail: root.effectsTrackName
-                previewIcon: Icons.notesByClick
-
-                title: qsTr("Labels")
-
-                AppMenuItem {
-                    text: qsTr("Off")
-                    chosen: root.instrumentOpts.labels === "none"
-                    onTriggered: root.setInstrumentOpt({ labels: "none" })
-                }
-                AppMenuItem {
-                    text: qsTr("Note names")
-                    chosen: root.instrumentOpts.labels === "notes"
-                    onTriggered: root.setInstrumentOpt({ labels: "notes" })
-                }
-                AppMenuItem {
-                    text: qsTr("Scale degrees")
-                    chosen: root.instrumentOpts.labels === "degrees"
-                    onTriggered: root.setInstrumentOpt({ labels: "degrees" })
+            PercentControl {
+                title: qsTr("Strength (%)")
+                sliderObjectName: "quantizeStrengthSlider"
+                stepperObjectName: "quantizeStrengthStepper"
+                percent: root.lanes ? Math.round(root.lanes.quantizeStrength * 100) : 100
+                onEdited: nextPercent => {
+                    if (root.lanes)
+                        root.lanes.quantizeStrength = nextPercent / 100.0;
                 }
             }
-            AppMenu {
-                id: instrumentOverlayMenu
-                previewChoices: true
-                previewDetail: root.effectsTrackName
-                previewIcon: Icons.tuning
 
-                title: qsTr("Overlay")
-
-                AppMenuItem {
-                    text: qsTr("Off")
-                    chosen: root.instrumentOpts.overlay === "none"
-                    onTriggered: root.setInstrumentOpt({ overlay: "none" })
-                }
-                AppMenuItem {
-                    text: qsTr("Key scale")
-                    chosen: root.instrumentOpts.overlay === "scale"
-                    onTriggered: root.setInstrumentOpt({ overlay: "scale" })
-                }
-                AppMenuItem {
-                    text: qsTr("Chord tones")
-                    chosen: root.instrumentOpts.overlay === "chord"
-                    onTriggered: root.setInstrumentOpt({ overlay: "chord" })
-                }
-            }
-        }
-
-        AppMenu {
-            id: lanesMenu
-            objectName: "lowerLanesMenu"
-            previewTitle: root.effectsTrackName
-            previewIcon: Icons.trackList
-
-            // The effects of the caret's track, with a map for each of their
-            // parameters: listed as the menu opens, not at every edit.
-            property var trackEffects: []
-
-            onAboutToShow: {
-                trackEffects = root.document && root.document.caretTrack >= 0
-                               ? root.document.trackEffectParameters(root.document.caretTrack)
-                               : [];
-                fitWidth();
-            }
-
-            MenuRows {
-                menu: lanesMenu
-                model: root.lanes
-
-                delegate: AppMenuItem {
-                    required property string lane
-                    required property string name
-                    required property bool shown
-                    required property bool hasPoints
-
-                    text: name
-                    previewTitle: chosen ? qsTr("Hide %1").arg(name) : qsTr("Show %1").arg(name)
-                    previewDetail: root.effectsTrackName
-                    previewIcon: chosen ? Icons.eyeOff : Icons.eye
-                    chosen: shown
-                    marked: !shown && hasPoints
-                    onTriggered: root.lanes.show(lane, !shown)
-                }
-            }
-            AppMenuSeparator {}
-            AppMenu {
-                id: effectParametersMenu
-                previewTitle: root.effectsTrackName
-                previewIcon: Icons.tuning
-
-                title: qsTr("Effect parameters")
-                enabled: lanesMenu.trackEffects.length > 0
-
-                Instantiator {
-                    model: lanesMenu.trackEffects
-
-                    delegate: AppMenu {
-                        id: fxMenu
-
-                        required property var modelData
-                        readonly property var effectData: modelData
-                        readonly property var activeParams: effectData.parameters.filter(
-                            p => p.active)
-                        readonly property var moreParams: effectData.parameters.filter(
-                            p => !p.active)
-
-                        title: effectData.bypassed
-                               ? qsTr("%1 (bypassed)").arg(effectData.title)
-                               : effectData.title
-
-                        Instantiator {
-                            model: fxMenu.activeParams
-
-                            delegate: AppMenuItem {
-                                required property var modelData
-                                readonly property string fxId: "effect:"
-                                                             + fxMenu.effectData.effectId + ":"
-                                                             + modelData.name
-                                readonly property bool laneShown: root.lanes !== null
-                                                                  && root.lanes.isShown(fxId)
-
-                                text: modelData.label
-                                previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-                                previewDetail: fxMenu.title
-                                chosen: laneShown
-                                marked: !laneShown && modelData.hasPoints
-                                onTriggered: root.lanes.toggleEffectLane(
-                                                 fxMenu.effectData.effectId, modelData.name)
-                            }
-                            onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
-                            onObjectRemoved: (index, object) => fxMenu.removeItem(object)
-                        }
-                        Instantiator {
-                            model: fxMenu.moreParams.length > 0 ? [fxMenu.moreParams] : []
-
-                            delegate: AppMenu {
-                                id: moreBandsSubmenu
-
-                                required property var modelData
-                                readonly property var bandList: modelData
-
-                                title: qsTr("More bands")
-
-                                Instantiator {
-                                    model: moreBandsSubmenu.bandList
-
-                                    delegate: AppMenuItem {
-                                        required property var modelData
-                                        readonly property string fxId: "effect:"
-                                                                     + fxMenu.effectData.effectId
-                                                                     + ":" + modelData.name
-                                        readonly property bool laneShown: root.lanes !== null
-                                                                          && root.lanes.isShown(fxId)
-
-                                        text: modelData.label
-                                        previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-                                        previewDetail: fxMenu.title
-                                        chosen: laneShown
-                                        marked: !laneShown && modelData.hasPoints
-                                        onTriggered: root.lanes.toggleEffectLane(
-                                                         fxMenu.effectData.effectId,
-                                                         modelData.name)
-                                    }
-                                    onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
-                                                                          index, object)
-                                    onObjectRemoved: (index, object) => moreBandsSubmenu.removeItem(
-                                                                            object)
-                                }
-                            }
-                            onObjectAdded: (index, object) => fxMenu.insertMenu(fxMenu.count,
-                                                                                object)
-                            onObjectRemoved: (index, object) => fxMenu.removeMenu(object)
-                        }
-                    }
-                    onObjectAdded: (index, object) => effectParametersMenu.insertMenu(index, object)
-                    onObjectRemoved: (index, object) => effectParametersMenu.removeMenu(object)
-                }
-            }
-        }
-
-        Sheet {
-            id: quantizePopup
-
-            objectName: "lowerQuantizePopup"
-            parent: quantizeGroup.optionsButton
-            x: quantizeGroup.optionsButton.width - width
-            y: -height - 6
-            margins: 8
-            width: Theme.scaled(338)
-            focus: true
-            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-
-            contentItem: ColumnLayout {
-                spacing: 10
-
-                Label {
-                    text: qsTr("Quantize options")
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Font.DemiBold
-                    color: Theme.ink
-                }
-
-                Loader {
-                    Layout.fillWidth: true
-                    active: quantizePopup.visible
-                    sourceComponent: TimingPreview {
-                        objectName: "quantizeTimingPreview"
-                        humanize: false
-                        amount: root.lanes?.quantizeStrength ?? 1
-                        swing: root.lanes?.quantizeSwing ?? 0
-                        division: root.lanes?.quantizeGridDen ?? 16
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Grid")
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                    }
-
-                    GridLayout {
-                        columns: 3
-                        columnSpacing: 6
-                        rowSpacing: 6
-
-                        Repeater {
-                            model: [
-                                { den: 4, label: qsTr("1/4") },
-                                { den: 8, label: qsTr("1/8") },
-                                { den: 12, label: qsTr("1/8T") },
-                                { den: 16, label: qsTr("1/16") },
-                                { den: 24, label: qsTr("1/16T") },
-                                { den: 32, label: qsTr("1/32") }
-                            ]
-
-                            delegate: Chip {
-                                required property var modelData
-
-                                objectName: "quantizeGrid_" + modelData.den
-                                Layout.preferredWidth: Theme.scaled(61)
-                                text: modelData.label
-                                on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
-                                               : modelData.den === 16
-                                Accessible.role: Accessible.RadioButton
-                                Accessible.name: modelData.label
-                                onClicked: {
-                                    if (root.lanes)
-                                        root.lanes.quantizeGridDen = modelData.den;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                PercentControl {
-                    title: qsTr("Strength (%)")
-                    sliderObjectName: "quantizeStrengthSlider"
-                    stepperObjectName: "quantizeStrengthStepper"
-                    percent: root.lanes ? Math.round(root.lanes.quantizeStrength * 100) : 100
-                    onEdited: nextPercent => {
-                        if (root.lanes)
-                            root.lanes.quantizeStrength = nextPercent / 100.0;
-                    }
-                }
-
-                PercentControl {
-                    title: qsTr("Swing (%)")
-                    sliderObjectName: "quantizeSwingSlider"
-                    stepperObjectName: "quantizeSwingStepper"
-                    percent: root.lanes ? Math.round(root.lanes.quantizeSwing * 100) : 0
-                    onEdited: nextPercent => {
-                        if (root.lanes)
-                            root.lanes.quantizeSwing = nextPercent / 100.0;
-                    }
-                }
-            }
-        }
-
-        Sheet {
-            id: humanizePopup
-
-            objectName: "lowerHumanizePopup"
-            parent: humanizeGroup.optionsButton
-            x: humanizeGroup.optionsButton.width - width
-            y: -height - 6
-            margins: 8
-            width: Theme.scaled(338)
-            focus: true
-            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-
-            contentItem: ColumnLayout {
-                spacing: 10
-
-                Label {
-                    text: qsTr("Humanize options")
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Font.DemiBold
-                    color: Theme.ink
-                }
-
-                Loader {
-                    Layout.fillWidth: true
-                    active: humanizePopup.visible
-                    sourceComponent: TimingPreview {
-                        objectName: "humanizeTimingPreview"
-                        humanize: true
-                        amount: root.lanes?.humanizeAmount ?? 0.35
-                    }
-                }
-
-                PercentControl {
-                    title: qsTr("Amount (%)")
-                    sliderObjectName: "humanizeAmountSlider"
-                    stepperObjectName: "humanizeAmountStepper"
-                    percent: root.lanes ? Math.round(root.lanes.humanizeAmount * 100) : 35
-                    onEdited: nextPercent => {
-                        if (root.lanes)
-                            root.lanes.humanizeAmount = nextPercent / 100.0;
-                    }
+            PercentControl {
+                title: qsTr("Swing (%)")
+                sliderObjectName: "quantizeSwingSlider"
+                stepperObjectName: "quantizeSwingStepper"
+                percent: root.lanes ? Math.round(root.lanes.quantizeSwing * 100) : 0
+                onEdited: nextPercent => {
+                    if (root.lanes)
+                        root.lanes.quantizeSwing = nextPercent / 100.0;
                 }
             }
         }
     }
 
-    // The panel's own buttons, always in view.
-    Row {
-        id: panelButtons
+    Sheet {
+        id: humanizePopup
 
-        visible: !root.lined
-        anchors.right: parent.right
-        anchors.rightMargin: 6
-        anchors.verticalCenter: toolRow.verticalCenter
-        spacing: 2
+        objectName: "lowerHumanizePopup"
+        parent: humanizeGroup.optionsButton
+        x: humanizeGroup.optionsButton.width - width
+        y: -height - 6
+        margins: 8
+        width: Theme.scaled(338)
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
-        IconButton {
-            objectName: "lowerDetach"
-            visible: root.docked
-            iconPath: Icons.popOut
-            tip: qsTr("In a window of its own")
-            onClicked: root.detachRequested()
-        }
+        contentItem: ColumnLayout {
+            spacing: 10
 
-        IconButton {
-            objectName: "lowerFullWidth"
-            visible: root.atBottom
-            iconPath: Icons.expandWidth
-            tip: root.fullWidth ? qsTr("Panel as wide as the score")
-                                : qsTr("Panel across the whole window")
-            checked: root.fullWidth
-            onClicked: root.fullWidthToggled()
-        }
+            Label {
+                text: qsTr("Humanize options")
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
+                color: Theme.ink
+            }
 
-        IconButton {
-            objectName: "lowerClose"
-            iconPath: Icons.close
-            tip: qsTr("Close")
-            keys: KeyMap.labels["view.pianoRoll"] ?? ""
-            onClicked: root.closeRequested()
+            Loader {
+                Layout.fillWidth: true
+                active: humanizePopup.visible
+                sourceComponent: TimingPreview {
+                    objectName: "humanizeTimingPreview"
+                    humanize: true
+                    amount: root.lanes?.humanizeAmount ?? 0.35
+                }
+            }
+
+            PercentControl {
+                title: qsTr("Amount (%)")
+                sliderObjectName: "humanizeAmountSlider"
+                stepperObjectName: "humanizeAmountStepper"
+                percent: root.lanes ? Math.round(root.lanes.humanizeAmount * 100) : 35
+                onEdited: nextPercent => {
+                    if (root.lanes)
+                        root.lanes.humanizeAmount = nextPercent / 100.0;
+                }
+            }
         }
     }
 
@@ -2266,15 +1906,15 @@ Rectangle {
         id: tracksPaneLoader
 
         objectName: "tracksPaneLoader"
-        y: Theme.panelRow
+        y: root.paneTop
         width: parent.width
-        height: Math.max(0, parent.height - y)
+        height: root.paneHeight
         active: false
-        visible: root.activeTab === "tracks"
+        visible: root.activeTab === "tracks" && root.paned
         sourceComponent: TracksPane {
             objectName: "tracksPane"
             masterAbove: root.masterPosition === "top"
-            masterHost: masterTools.inlineMaster ? masterHeader : masterTools.asButton ? masterPopupHost : null
+            masterHost: head.withMaster ? masterHeader : masterButton.shown ? masterPopupHost : null
             onMasterMenuRequested: under => {
                 if (under)
                     masterMenu.popup(under, 0, under.height);
@@ -2296,14 +1936,18 @@ Rectangle {
     }
 
     Loader {
+        id: percussionLoader
+
         objectName: "percussionLoader"
-        y: Theme.panelRow
+        y: root.paneTop
         width: parent.width
-        height: Math.max(0, parent.height - y)
+        height: root.paneHeight
         active: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
-        visible: active
+        visible: active && root.paned
         sourceComponent: PercussionPane {
             toolbarHost: percussionTools
+            tight: head.tight
+            toolRoom: tools.most
             document: root.document
             position: root.playing && root.cursorSeconds >= 0 ? root.cursorSeconds * root.cursorSpeed : -1
             onAudition: midi => root.noteAuditionRequested(midi)
@@ -2315,11 +1959,11 @@ Rectangle {
         id: instrumentPaneLoader
 
         objectName: "instrumentPaneLoader"
-        y: Theme.panelRow
+        y: root.paneTop
         width: parent.width
-        height: Math.max(0, parent.height - y)
+        height: root.paneHeight
         active: root.activeTab === "instrument"
-        visible: active && !instrumentEditor.caretOnDrums
+        visible: active && root.paned && !instrumentEditor.caretOnDrums
         sourceComponent: InstrumentView {
             objectName: "instrumentView"
             document: root.document
@@ -2328,6 +1972,7 @@ Rectangle {
             playing: root.playing
             optionsState: root.lanes ? root.lanes.instrumentOptions : ""
             trackHues: Theme.trackHues
+            stringHues: Theme.stringHues
             surface: Theme.surface
             bar: Theme.bar
             lineColour: Theme.line
@@ -2351,11 +1996,11 @@ Rectangle {
         id: rigPaneLoader
 
         objectName: "rigPaneLoader"
-        y: Theme.panelRow
+        y: root.paneTop
         width: parent.width
-        height: Math.max(0, parent.height - y)
+        height: root.paneHeight
         active: root.activeTab === "rig" && root.rig !== null
-        visible: active
+        visible: active && root.paned
         sourceComponent: RigPane {
             objectName: "rigPane"
             editor: root.rig
@@ -2371,11 +2016,11 @@ Rectangle {
         id: effectsPaneLoader
 
         objectName: "effectsPaneLoader"
-        y: root.lined ? 0 : Theme.panelRow
+        y: root.paneTop
         width: parent.width
-        height: Math.max(0, parent.height - y)
+        height: root.paneHeight
         active: false
-        visible: root.activeTab === "effects"
+        visible: root.activeTab === "effects" && root.paned
         sourceComponent: EffectsConsole {
             objectName: "effectsConsole"
             panel: root
@@ -2393,7 +2038,7 @@ Rectangle {
         id: rollTour
 
         objectName: "rollTourLoader"
-        y: root.topRoom + Theme.panelRow
+        y: root.paneTop
         width: parent.width
         height: active ? implicitHeight : 0
         active: root.tourOpen && root.rollShown && !root.rollMini && root.notesLaneItem !== null
@@ -2443,7 +2088,7 @@ Rectangle {
         width: parent.width
         height: visible ? ruler.wantedHeight : 0
         color: Theme.surface
-        visible: root.rollShown && !root.rollMini
+        visible: root.rollShown && root.paned && !root.rollMini
 
         RollHead {
             objectName: "rollFoldKeys"
@@ -2662,7 +2307,7 @@ Rectangle {
         y: foldedStrip.y + foldedStrip.height
         width: parent.width
         height: Math.max(0, mapRow.y - y)
-        visible: root.rollShown && !root.rollMini
+        visible: root.rollShown && root.paned && !root.rollMini
 
         TimeGrid {
             objectName: "lowerGrid"
@@ -3315,9 +2960,9 @@ Rectangle {
         readonly property bool slim: rollState.isSlim("map") && !root.rollMini
 
         width: parent.width
-        height: root.rollMini ? root.height - root.topRoom - Theme.panelRow : slim ? root.slimLane : Theme.scaled(48)
+        height: root.rollMini ? Math.max(0, root.height - root.paneTop) : slim ? root.slimLane : Theme.scaled(48)
         y: root.height - rollHint.height - height
-        visible: root.rollShown
+        visible: root.rollShown && root.paned
 
         RollHead {
             objectName: "rollFoldMap"
@@ -3352,7 +2997,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
         height: active ? Theme.scaled(26) : 0
-        active: root.rollShown && root.height >= Theme.scaled(330)
+        active: root.rollShown && root.restHeight >= Theme.scaled(330)
 
         sourceComponent: RollHint {
             objectName: "rollHint"
@@ -3423,7 +3068,7 @@ Rectangle {
     // Where playback stands, over the ruler and the lanes.
     Rectangle {
         objectName: "lowerCursor"
-        visible: root.rollShown && !root.rollMini && timeAxis.cursorShown
+        visible: root.rollShown && root.paned && !root.rollMini && timeAxis.cursorShown
         x: root.rollHead + timeAxis.cursorX - 1
         y: rulerRow.y
         width: 2

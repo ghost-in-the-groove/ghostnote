@@ -144,20 +144,6 @@ struct App {
     }
 };
 
-// Lays out `item` and all it holds now, as the next frame would: twice, as a
-// layout sizes what it holds and that then lays out its own.
-void polishShown(QQuickItem* item) {
-    for (int pass = 0; pass < 2; ++pass) {
-        const auto polish = [](const auto& self, QQuickItem* each) -> void {
-            for (QQuickItem* child : each->childItems()) {
-                self(self, child);
-            }
-            each->ensurePolished();
-        };
-        polish(polish, item);
-    }
-}
-
 // The item called `name` that shows under `from`: also one a list made, which
 // findChild() does not reach.
 QQuickItem* shownIn(const QQuickItem* from, const QString& name) {
@@ -1254,73 +1240,24 @@ TEST_CASE("Keyboard: Space, Enter and Down open the menu Tab reached on the menu
     }
 }
 
-TEST_CASE("Lower panel: a narrow one keeps its own buttons in view, and the wheel moves the rest",
+TEST_CASE("Lower panel: a narrow one keeps its tabs, its tools and its own buttons in view",
           "[app][lower-panel]") {
     const App app;
     app.window->resize(760, 700);
     type(app.window, Qt::Key_F3);
-    QQuickItem* content = app.window->contentItem();
-    QQuickItem* row = nullptr;
+    const QQuickItem* content = app.window->contentItem();
     REQUIRE(settle([&] {
-        row = shownIn(content, QStringLiteral("lowerToolRow"));
-        return row != nullptr && app.window->width() == 760 && row->width() > 0 &&
-               row->property("contentWidth").toReal() > row->width();
+        const QQuickItem* head = shownIn(content, QStringLiteral("lowerHead"));
+        return head != nullptr && app.window->width() == 760 && head->width() > 0;
     }));
-    for (const char* name : {"lowerDetach", "lowerFullWidth", "lowerClose"}) {
+    for (const char* name : {"lowerTabTracks", "lowerTabEffects", "rollShowButton", "lowerFold",
+                             "lowerFullHeight", "lowerPanelMenuButton"}) {
         INFO(name);
         const QQuickItem* button = shownIn(content, QString::fromLatin1(name));
         REQUIRE(button != nullptr);
+        CHECK(button->mapToItem(content, QPointF()).x() >= 0.0);
         CHECK(button->mapToItem(content, QPointF(button->width(), 0)).x() <= 760.0);
-        CHECK(button->mapToItem(row, QPointF()).x() >= row->width());
     }
-    const QPointF at = row->mapToScene(QPointF(row->width() / 2, row->height() / 2));
-    const auto turn = [&](QPoint by) {
-        QWheelEvent wheel(at, app.window->mapToGlobal(at), QPoint(), by, Qt::NoButton,
-                          Qt::NoModifier, Qt::NoScrollPhase, false);
-        QCoreApplication::sendEvent(app.window, &wheel);
-        return row->property("contentX").toReal();
-    };
-    CHECK(turn({0, -240}) > 0.0);
-    CHECK(turn({0, 2400}) == 0.0);
-    // A swipe to the side that is not quite level.
-    CHECK(turn({-40, 8}) >= 20.0);
-}
-
-TEST_CASE("Lower panel: the chain's picker gives way to the window's own buttons",
-          "[app][lower-panel]") {
-    const App app;
-    auto* places = app.window->findChild<PanelLayout*>();
-    REQUIRE(places != nullptr);
-    places->left()->setOpen(false);
-    places->show(QStringLiteral("effects"));
-    const QQuickItem* content = app.window->contentItem();
-    QQuickItem* console = nullptr;
-    REQUIRE(settle([&] {
-        console = shownIn(content, QStringLiteral("effectsConsole"));
-        return console != nullptr;
-    }));
-    // The track's view, with the picker of its chain.
-    REQUIRE(QMetaObject::invokeMethod(console, "changeMode", Q_ARG(int, 1)));
-    int narrowed = 0;
-    for (int width = 700; width <= 860; width += 20) {
-        CAPTURE(width);
-        app.window->resize(width, 700);
-        REQUIRE(settle(
-            [&] { return app.window->width() == width && qRound(content->width()) == width; }));
-        QQuickItem* row = shownIn(content, QStringLiteral("lowerToolRow"));
-        REQUIRE(row != nullptr);
-        polishShown(row->parentItem());
-        const QQuickItem* picker = shownIn(row, QStringLiteral("lowerEffectsChain"));
-        // How wide the words are is the system's: only while it has given
-        // some of its own width, and has some left, must all the row fit.
-        if (picker == nullptr || picker->width() <= 0.0 || picker->width() >= 180.0) {
-            continue;
-        }
-        ++narrowed;
-        CAPTURE(picker->width());
-        CHECK(row->property("contentWidth").toReal() <= row->width() + 0.01);
-    }
-    CHECK(narrowed > 0);
 }
 
 TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",

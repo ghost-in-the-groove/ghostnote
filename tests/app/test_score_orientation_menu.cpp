@@ -354,22 +354,13 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
     spy.connectStatusBar(statusBar);
 
     auto* orientationButton = findItem(statusBar, QStringLiteral("scoreOrientationButton"));
-    auto* chevron = findItem(statusBar, QStringLiteral("lowerPanelChevron"));
     auto* pageViewButton = findItem(statusBar, QStringLiteral("pageViewButton"));
     auto* continuousViewButton = findItem(statusBar, QStringLiteral("continuousViewButton"));
     REQUIRE(orientationButton != nullptr);
-    REQUIRE(chevron != nullptr);
     CHECK(pageViewButton == nullptr);
     CHECK(continuousViewButton == nullptr);
 
-    // Positioned to the right of the lower-panel chevron.
     statusBar->ensurePolished();
-    const QRectF chevronRect =
-        chevron->mapRectToScene(QRectF(0.0, 0.0, chevron->width(), chevron->height()));
-    const QRectF orientationRect = orientationButton->mapRectToScene(
-        QRectF(0.0, 0.0, orientationButton->width(), orientationButton->height()));
-    CHECK(chevronRect.right() <= orientationRect.left() + 0.5);
-
     // AccessibleControls walk at default and narrow (760px) widths.
     {
         AccessibleControls controls;
@@ -386,11 +377,6 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
         controls.walk(statusBar);
         INFO(controls.problems().join(QStringLiteral("; ")).toStdString());
         CHECK(controls.problems().isEmpty());
-        const QRectF narrowChevron =
-            chevron->mapRectToScene(QRectF(0.0, 0.0, chevron->width(), chevron->height()));
-        const QRectF narrowOrientation = orientationButton->mapRectToScene(
-            QRectF(0.0, 0.0, orientationButton->width(), orientationButton->height()));
-        CHECK(narrowChevron.right() <= narrowOrientation.left() + 0.5);
     }
 
     // Open menu inside StatusBar and exercise direction, continuous view, paper summary, settings.

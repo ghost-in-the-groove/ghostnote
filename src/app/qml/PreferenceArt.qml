@@ -34,6 +34,9 @@ Loader {
             return 3.4 * em;
         case "timeline":
             return 2.6 * em;
+        case "lowerTabs":
+        case "lowerFold":
+            return 5 * em;
         }
         return 3 * em;
     }
@@ -46,7 +49,9 @@ Loader {
             drawing: drawing,
             meter: meter,
             dial: dial,
-            timeline: timeline
+            timeline: timeline,
+            lowerTabs: lowerTabs,
+            lowerFold: lowerFold
         })[entry.art] ?? null
 
     // A piece of a sample: `across` staff spaces of it from `from`.
@@ -321,6 +326,18 @@ Loader {
                 opacity: 1
             }
         }
+    }
+
+    Component {
+        id: lowerTabs
+
+        PreviewLowerPanel { tabLook: root.choice.value }
+    }
+
+    Component {
+        id: lowerFold
+
+        PreviewLowerPanel { foldLook: root.choice.value }
     }
 
     Component {

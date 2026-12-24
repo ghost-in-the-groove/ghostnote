@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -52,6 +53,7 @@ using ghostnote::app::keyboardGeometry;
 using ghostnote::app::keyboardMidiRange;
 using ghostnote::app::kKeyboardDefaultMaxMidi;
 using ghostnote::app::kKeyboardDefaultMinMidi;
+using ghostnote::app::kMostStringGap;
 using ghostnote::app::kPianoMaxMidi;
 using ghostnote::app::kPianoMinMidi;
 using ghostnote::app::maxNoteDuration;
@@ -301,6 +303,40 @@ TEST_CASE("instrument_view: stopped extraction resolves active, tied, dead, fing
     CHECK(freeSlot.active.empty());
     REQUIRE(freeSlot.upcoming.size() == 1);
     CHECK(freeSlot.upcoming[0].fret == 26);
+}
+
+TEST_CASE(
+    "instrument_view: stopped on a rest the neck shows what comes next, and where the hand is",
+    "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makeGuitarTrack(2));
+    song.appendMeasures(3);
+    Staff& staff = song.track(0).staff(0);
+    staff.measure(0).voices[0].beats = {
+        makeBeat(NoteValue::Quarter, {frettedNote(staff, 0, 3, 5)}),
+        makeBeat(NoteValue::Quarter),
+        makeBeat(NoteValue::Quarter, {frettedNote(staff, 0, 2, 8), frettedNote(staff, 0, 1, 0)}),
+        makeBeat(NoteValue::Quarter, {frettedNote(staff, 0, 1, 15)}),
+    };
+    const auto at = [&](std::size_t measure, std::size_t beat, bool next = false) {
+        return instrumentSnapshot(song, nullptr,
+                                  CaretPlace{.track = 0, .measure = measure, .beat = beat},
+                                  std::nullopt, {.showNextNotes = next});
+    };
+    // On a note, only that one unless the next is asked for.
+    CHECK(at(0, 0).active.size() == 1);
+    CHECK(at(0, 0).upcoming.empty());
+    CHECK(at(0, 0, true).upcoming.size() == 2);
+    // On a rest, the next one without asking; past the last note, nothing.
+    CHECK(at(0, 1).active.empty());
+    CHECK(at(0, 1).upcoming.size() == 2);
+    CHECK(at(2, 0).upcoming.empty());
+
+    // The hand, on the neck with the capo at 2: from the fifth fret it reaches
+    // the eighth of the same measure, not the fifteenth, which is another place.
+    CHECK(at(0, 0).hand == std::pair{7, 10});
+    CHECK(at(0, 3).hand == std::pair{17, 20});
+    CHECK_FALSE(at(2, 0).hand.has_value());
 }
 
 TEST_CASE("instrument_view: playback lookup binary-searches Sequence, resolves finger/fret, and "
@@ -595,6 +631,11 @@ TEST_CASE("instrument_view: fretboard geometry, capo, left-handed mirroring, and
     REQUIRE(geom.stringY.size() == 6);
     CHECK(geom.capoRect.isEmpty());
     CHECK(!geom.nutRect.isEmpty());
+
+    // However high the view, the strings stay together in the middle.
+    const FretboardGeometry tall = fretboardGeometry(snap, 800.0, 600.0, false);
+    CHECK(tall.stringY[1] - tall.stringY[0] == kMostStringGap);
+    CHECK(tall.stringY.front() + tall.stringY.back() == 600.0);
 
     // Monotonic tapered fret spacing & top-to-bottom strings.
     for (int f = 1; f <= geom.fretCount; ++f) {

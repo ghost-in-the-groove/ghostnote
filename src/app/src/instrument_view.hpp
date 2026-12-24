@@ -32,6 +32,12 @@ namespace ghostnote::app {
 /// Default number of frets shown on a fretted neck when no note lies higher.
 inline constexpr int kDefaultFretCount = 24;
 
+/// The strings are never further apart than this, however high the view is.
+inline constexpr double kMostStringGap = 38.0;
+
+/// The frets a hand reaches without moving, one apart from its lowest.
+inline constexpr int kHandReach = 4;
+
 /// 88-key piano MIDI range (A0..C8).
 inline constexpr int kPianoMinMidi = 21;
 inline constexpr int kPianoMaxMidi = 108;
@@ -113,7 +119,11 @@ struct InstrumentSnapshot {
     std::array<bool, 12> highlightedPitchClasses{};
     std::array<QString, 12> overlayPitchClassLabels{};
     std::vector<InstrumentNote> active{};
+    /// The next ones: asked for, or shown because none sounds at the caret.
     std::vector<InstrumentNote> upcoming{};
+    /// The lowest and the highest fret of the hand's place around them, on the
+    /// neck (the capo counted), as far as the measure goes; none without frets.
+    std::optional<std::pair<int, int>> hand{};
     std::vector<InstrumentNote> otherTracks{};
 
     friend bool operator==(const InstrumentSnapshot&, const InstrumentSnapshot&) = default;
@@ -201,8 +211,9 @@ struct FretboardHit {
     friend bool operator==(const FretboardHit&, const FretboardHit&) = default;
 };
 
-/// Lays out a fretboard with logarithmic 12-TET fret spacing, open-string nut
-/// zone, optional `capo` bar, inlay dots, and optional `leftHanded` mirroring.
+/// Lays out a fretboard with logarithmic 12-TET fret spacing, its strings at
+/// most `kMostStringGap` apart and centred, open-string nut zone, optional
+/// `capo` bar, inlay dots, and optional `leftHanded` mirroring.
 [[nodiscard]] FretboardGeometry fretboardGeometry(std::span<const int> openStringMidis, int capo,
                                                   int fretCount, double width, double height,
                                                   bool leftHanded = false);

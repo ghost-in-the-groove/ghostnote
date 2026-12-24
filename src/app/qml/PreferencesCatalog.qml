@@ -763,6 +763,40 @@ QtObject {
             keywords: "space separate measures break system margin handle layout guides espacio separar compases salto sistema margen tirador maquetar guías guias"
         },
         {
+            prefId: "lowerTabStyle",
+            categoryId: "panels",
+            section: qsTr("Lower panel"),
+            title: qsTr("Style of the tabs"),
+            description: qsTr("How the open tab is marked, at the bottom and in the panels you take to a side."),
+            kind: "tiles",
+            scope: "window",
+            art: "lowerTabs",
+            choices: [
+                { value: "folder", name: qsTr("Folder"), about: qsTr("The open tab and what it shows are one piece.") },
+                { value: "pill", name: qsTr("Pill"), about: qsTr("The open tab has a rounded ground.") },
+                { value: "line", name: qsTr("Line"), about: qsTr("The open tab has a line under it.") }
+            ],
+            keywords: "tabs lower panel folder pill line style look pestañas pestanas carpeta píldora pildora línea linea estilo aspecto"
+        },
+        {
+            prefId: "lowerFoldButton",
+            categoryId: "panels",
+            section: qsTr("Lower panel"),
+            title: qsTr("Fold button"),
+            description: qsTr("What you click to fold the lower panel and unfold it. Dragging its edge and clicking the open tab always do it."),
+            kind: "tiles",
+            scope: "window",
+            art: "lowerFold",
+            choices: [
+                { value: "panel", name: qsTr("Panel"), about: qsTr("A drawing of the window with its panel, in the header.") },
+                { value: "grip", name: qsTr("Grip"), about: qsTr("A tab on the edge, to click or drag.") },
+                { value: "round", name: qsTr("Round"), about: qsTr("An arrow in a circle, in the header.") },
+                { value: "none", name: qsTr("None", "button"), about: qsTr("No buttons: drag the edge or the header, or click the open tab.") }
+            ],
+            command: "view.lowerPanelFold",
+            keywords: "fold unfold collapse button arrow lower panel grip plegar desplegar botón boton flecha tirador inferior"
+        },
+        {
             prefId: "lowerPanelFullWidth",
             categoryId: "panels",
             section: qsTr("Lower panel"),

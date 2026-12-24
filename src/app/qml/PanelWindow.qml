@@ -141,6 +141,8 @@ Window {
             tabs: [root.panel]
             panel: root.panel
             docked: false
+            // The window shows at once and is filled between frames.
+            asynchronous: true
             sourceComponent: root.lowerComponent
             active: PanelNames.isLower(root.panel) && root.lowerComponent !== null
             onLoaded: root.lowerMade(item)

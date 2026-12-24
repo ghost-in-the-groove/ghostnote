@@ -399,6 +399,24 @@ TEST_CASE("Panel windows: closed it goes back hidden, and quitting leaves it for
     CHECK(app.panels->detachedPanels() == QStringList{song});
 }
 
+TEST_CASE("Panel windows: a tab's window shows before what is in it is made", "[app][panels]") {
+    const App app;
+    app.panels->detach(QStringLiteral("rig"));
+    const QWindow* own = nullptr;
+    for (const QWindow* each : QGuiApplication::topLevelWindows()) {
+        if (each->property("panel").toString() == QStringLiteral("rig")) {
+            own = each;
+        }
+    }
+    REQUIRE(own != nullptr);
+    CHECK(own->isVisible());
+    const auto* loader = own->findChild<QObject*>(QStringLiteral("panelWindowLower"));
+    REQUIRE(loader != nullptr);
+    CHECK(loader->property("item").value<QObject*>() == nullptr);
+    REQUIRE(settle([&] { return loader->property("item").value<QObject*>() != nullptr; }));
+    CHECK(loader->property("item").value<QQuickItem*>()->isVisible());
+}
+
 // Opens a file of the corpus copied as `name`, laid out.
 QUrl opened(const App& app, const char* corpus, const char* name) {
     const QString file = app.dir.filePath(QString::fromLatin1(name));

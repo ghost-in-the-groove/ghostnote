@@ -95,10 +95,10 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
             .value(QStringLiteral("label"))
             .toString();
     };
-    CHECK(down().startsWith(QStringLiteral("D#5")));
+    CHECK(down().startsWith(QStringLiteral("D♯5")));
     document.setKeySignature(-2, false);
     waitForPage(document);
-    CHECK(down().startsWith(QStringLiteral("Eb5")));
+    CHECK(down().startsWith(QStringLiteral("E♭5")));
     document.undo();
     waitForPage(document);
     tools.drag(&document, 0, first, target, true, true);

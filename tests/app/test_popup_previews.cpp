@@ -157,4 +157,7 @@ TEST_CASE("Popup note preview keeps the chosen note unchanged until activation",
     REQUIRE(QMetaObject::invokeMethod(host, "dismiss"));
     CHECK(score.selectedNotePreview().value(QStringLiteral("pitch")).toString() ==
           QStringLiteral("E4"));
+    // The sheet writes an altered pitch with the signs the roll has, not "Eb4".
+    const QString down = score.selectedNotePreview().value(QStringLiteral("pitchDown")).toString();
+    CHECK((down.contains(QChar(0x266D)) || down.contains(QChar(0x266F))));
 }

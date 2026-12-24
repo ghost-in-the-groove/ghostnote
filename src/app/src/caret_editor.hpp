@@ -82,8 +82,6 @@ public:
     [[nodiscard]] bool caretOnDrums() const;
     /// The translated name of drum lane `lane` (1 at the top of the staff).
     [[nodiscard]] static QString laneName(int lane);
-    /// A pitch with music signs and its octave: "C♯4", "B♭3".
-    [[nodiscard]] static QString pitchText(const core::Pitch& pitch);
 
     /// Removes the caret's note, the notes chosen or those of the measures
     /// selected.

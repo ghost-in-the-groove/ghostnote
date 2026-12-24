@@ -7,6 +7,7 @@
 #include <ghostnote/core/piano_roll.hpp>
 
 #include "played_as.hpp"
+#include "score_common.hpp"
 #include "songs_to_edit.hpp"
 #include <QString>
 #include <QVariantMap>
@@ -20,6 +21,7 @@
 
 namespace {
 
+using ghostnote::app::pitchText;
 using ghostnote::app::PlayedAs;
 using ghostnote::app::playedAs;
 using ghostnote::app::ScoreDocument;
@@ -56,7 +58,7 @@ int heard(const ScoreDocument& score, std::uint32_t beat) {
 }
 
 QString writtenPitch(const ScoreDocument& score) {
-    return QString::fromStdString(beatsOf(score)[0].notes[0].pitch.toString());
+    return pitchText(beatsOf(score)[0].notes[0].pitch);
 }
 
 } // namespace
@@ -146,7 +148,7 @@ TEST_CASE("app.played the note sheet names a transposed note as the edit writes 
     const QVariantMap preview = score.selectedNotePreview();
     const QString up = preview.value(QStringLiteral("pitchUp")).toString();
     const QString down = preview.value(QStringLiteral("pitchDown")).toString();
-    CHECK(up == (sharps ? QStringLiteral("D#3") : QStringLiteral("Eb3")));
+    CHECK(up == (sharps ? QStringLiteral("D♯3") : QStringLiteral("E♭3")));
 
     score.transposeSelection(1);
     CHECK(writtenPitch(score) == up);

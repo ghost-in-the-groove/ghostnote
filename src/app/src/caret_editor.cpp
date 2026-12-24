@@ -334,18 +334,6 @@ bool CaretEditor::caretOnDrums() const {
     return editedSong() != nullptr && onDrumStaff(edited(), where());
 }
 
-QString CaretEditor::pitchText(const core::Pitch& pitch) {
-    constexpr std::string_view kLetters = "CDEFGAB";
-    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
-    for (int i = 0; i < pitch.alter(); ++i) {
-        text += QChar(0x266F);
-    }
-    for (int i = 0; i > pitch.alter(); --i) {
-        text += QChar(0x266D);
-    }
-    return text + QString::number(pitch.octave());
-}
-
 QString CaretEditor::laneName(int lane) {
     const auto pieces = core::drumPieces();
     if (lane < 1 || lane > static_cast<int>(pieces.size())) {

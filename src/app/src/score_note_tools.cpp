@@ -15,6 +15,7 @@
 #include <ghostnote/notation/score_notes.hpp>
 
 #include "failure_text.hpp"
+#include "score_common.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -151,7 +152,7 @@ QString ScoreNotePicker::description(ScoreDocument* document, int page, QPointF 
     const auto& note = beat.notes[ref.note];
     const auto length = beat.duration.length();
     return QStringLiteral("%1   %2/%3   MIDI %4")
-        .arg(QString::fromStdString(note.pitch.toString()))
+        .arg(pitchText(note.pitch))
         .arg(length.numerator())
         .arg(length.denominator())
         .arg(picked->key);
@@ -304,10 +305,9 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             track.instrument().writtenOffset - 12 * core::ottavaOctaves(beat.effects.ottava));
         const int written = key + toWritten.semitones;
         const core::KeySignature& sounding = song.measureHeader(measure).keySignature;
-        QString label = QString::fromStdString(
-            (core::isMidi(written) ? core::transposed(sounding, toWritten).spell(written)
-                                   : sounding.spell(key))
-                .toString());
+        QString label =
+            pitchText(core::isMidi(written) ? core::transposed(sounding, toWritten).spell(written)
+                                            : sounding.spell(key));
         if (drums) {
             label = QStringLiteral("MIDI %1").arg(key);
         }

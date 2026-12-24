@@ -27,7 +27,6 @@
 #include <optional>
 #include <ranges>
 #include <span>
-#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
@@ -60,22 +59,10 @@ bool isBlackKey(int midiKey) noexcept {
     }
 }
 
-QString spelledPitch(const core::Pitch& pitch) {
-    constexpr std::string_view kLetters = "CDEFGAB";
-    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
-    for (int i = 0; i < pitch.alter(); ++i) {
-        text += QChar(0x266F);
-    }
-    for (int i = 0; i > pitch.alter(); --i) {
-        text += QChar(0x266D);
-    }
-    return text + QString::number(pitch.octave());
-}
-
 PitchRow pitchedRow(int midiKey, const core::KeySignature& key) {
     const core::Pitch spelled = key.spell(midiKey);
     return {.key = midiKey,
-            .label = spelledPitch(spelled),
+            .label = pitchText(spelled),
             .inKey = spelled.alter() == key.alterFor(spelled.step()),
             .blackKey = isBlackKey(midiKey),
             .drum = false};

@@ -5652,7 +5652,7 @@ QString ScoreDocument::misfitText(const core::NoteMisfit& misfit) {
     case core::NoteMisfit::Why::NoFreeString:
         return tr("Measure %1: no free string can play %2.")
             .arg(measure)
-            .arg(QString::fromStdString(misfit.pitch.toString()));
+            .arg(pitchText(misfit.pitch));
     case core::NoteMisfit::Why::NoString:
         return tr("Measure %1: the new tuning has no string %2.").arg(measure).arg(misfit.string);
     case core::NoteMisfit::Why::PastNeck:
@@ -6925,8 +6925,7 @@ QVariantMap ScoreDocument::selectedNotePreview() const {
         }
         core::Song after = song;
         edit.command->apply(after);
-        return QString::fromStdString(
-            core::noteAt(after, edit.notes.front().ref)->pitch.toString());
+        return pitchText(core::noteAt(after, edit.notes.front().ref)->pitch);
     };
     const bool current = sequence_ && states_.follows(SongStates::Follower::Sequence);
     const int velocity =
@@ -6937,7 +6936,7 @@ QVariantMap ScoreDocument::selectedNotePreview() const {
     const auto has = [&](core::NoteEffect effect) {
         return core::hasEffectAtCaret(song, place, effect);
     };
-    return {{QStringLiteral("pitch"), QString::fromStdString(note->pitch.toString())},
+    return {{QStringLiteral("pitch"), pitchText(note->pitch)},
             {QStringLiteral("midi"), key},
             {QStringLiteral("pitchUp"), moved(1)},
             {QStringLiteral("pitchDown"), moved(-1)},

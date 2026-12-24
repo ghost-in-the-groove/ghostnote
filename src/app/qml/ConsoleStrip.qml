@@ -320,6 +320,8 @@ Rectangle {
             id: stack
             width: rack.width
             spacing: root.plan.icons ? 1 : root.sideOpen ? 2 : 0
+            // While there is room for them, seen or not: a panel that folds or
+            // closes keeps its columns, and opens again without making them.
             Repeater {
                 id: stackedInserts
                 model: root.desk.effectsShown ? rows : []

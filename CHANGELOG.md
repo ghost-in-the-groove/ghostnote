@@ -30,6 +30,17 @@ writes songs.
 - One scroll bar in the whole window: a thin line that grows as you come near. The
   pointer says what each place does: text inside a staff, a hand on what is pressed or
   taken, arrows on what is made wider.
+- The lower panel has a new header. The tabs, the track, the tools and the panel's buttons
+  stand in the same place on every tab, and in a narrow panel they get shorter instead of
+  going out of sight.
+- The lower panel folds to its tabs, and a click on any of them opens it there. It also
+  has named heights, up to the whole window.
+- In Settings, the lower panel's tabs can be folders, pills or lines, and its fold button
+  a panel, a grip, a round arrow or none.
+- A tab dragged along the others changes their order; dragged to an edge of the window, it
+  shows where the panel will dock.
+- The fretboard has the colours of the strings, marks where the hand is and, on a rest,
+  shows the next notes.
 - Dragging the edge of the symbols panel is smooth: only the symbols in sight follow it,
   and the rest settle when it stops.
 - The Tracks and Effects tabs come back at once: they are kept while the song stays, and

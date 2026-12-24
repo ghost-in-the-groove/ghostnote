@@ -113,6 +113,7 @@ struct Desk {
                       "  property bool playing: false\n"
                       "  property bool atBottom: false\n"
                       "  property bool docked: false\n"
+                      "  readonly property bool folds: atBottom && docked\n"
                       "  property real height: 600\n"
                       "  property real cursorSeconds: 0\n"
                       "  property real cursorSpeed: 0\n"

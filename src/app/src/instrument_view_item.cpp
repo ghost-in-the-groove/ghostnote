@@ -153,6 +153,15 @@ void InstrumentView::setOptionsState(const QString& state) {
     emit optionsStateChanged();
 }
 
+void InstrumentView::setStringHues(const QVariantList& stringHues) {
+    if (stringHues_ == stringHues) {
+        return;
+    }
+    stringHues_ = stringHues;
+    update();
+    emit coloursChanged();
+}
+
 void InstrumentView::setTrackHues(const QVariantList& trackHues) {
     if (trackHues == trackHues_) {
         return;
@@ -442,6 +451,13 @@ void InstrumentView::updateHoverAt(double x, double y) {
     clearHover();
 }
 
+QColor InstrumentView::stringHue(int string, std::size_t track) const {
+    if (stringHues_.isEmpty() || string < 1) {
+        return trackHue(track);
+    }
+    return stringHues_[(string - 1) % stringHues_.size()].value<QColor>();
+}
+
 QColor InstrumentView::trackHue(std::size_t track) const {
     if (trackHues_.isEmpty()) {
         return accent_;
@@ -519,6 +535,17 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
         }
     }
 
+    // Where the hand is.
+    if (snapshot_.hand && static_cast<std::size_t>(snapshot_.hand->first) < geom.fretSlots.size()) {
+        const FretSlot& from = geom.fretSlots[static_cast<std::size_t>(snapshot_.hand->first)];
+        const FretSlot& to = geom.fretSlots[std::min(
+            static_cast<std::size_t>(snapshot_.hand->second), geom.fretSlots.size() - 1)];
+        const double left = std::min(from.left, to.left);
+        painter->fillRect(QRectF(left, geom.boardRect.top(), std::max(from.right, to.right) - left,
+                                 geom.boardRect.height()),
+                          withAlpha(accentInk_, darkSurface ? 0.13f : 0.10f));
+    }
+
     // Inlay dots.
     const double boardH = geom.boardRect.height();
     const double dotRadius = std::clamp(boardH * 0.042, 2.5, 5.5);
@@ -558,7 +585,10 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
                                                         static_cast<double>(geom.stringCount - 1)
                                                   : 0.0;
         const double strokeW = 1.0 + 1.8 * ratio;
-        painter->setPen(QPen(stringColour, strokeW, Qt::SolidLine, Qt::FlatCap));
+        const bool lit = std::ranges::any_of(
+            snapshot_.active, [&](const InstrumentNote& note) { return note.string == s + 1; });
+        painter->setPen(QPen(lit ? stringHue(s + 1, snapshot_.track) : stringColour,
+                             lit ? strokeW + 0.7 : strokeW, Qt::SolidLine, Qt::FlatCap));
         const double y = geom.stringY[static_cast<std::size_t>(s)];
         painter->drawLine(QPointF(spanLeft, y), QPointF(spanRight, y));
     }
@@ -578,7 +608,8 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
             const double textW = fm.horizontalAdvance(capoText) + 6.0;
             const double textX = std::clamp(geom.capoRect.center().x() - 0.5 * textW, 2.0,
                                             std::max(2.0, width() - textW - 2.0));
-            const QRectF pill(textX, 2.0, textW, fm.height() + 2.0);
+            const QRectF pill(textX, std::max(2.0, geom.boardRect.top() - fm.height() - 5.0), textW,
+                              fm.height() + 2.0);
             painter->setPen(Qt::NoPen);
             painter->setBrush(withAlpha(surface_, 0.90f));
             painter->drawRoundedRect(pill, 3.0, 3.0);
@@ -617,7 +648,8 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
         painter->setFont(fretNumFont);
         painter->setPen(inkSoft_);
         const double numH = 13.0;
-        const double numY = std::max(geom.stringY.back() + markerRadius * 0.85, height() - numH);
+        const double numY = std::max(geom.stringY.back() + markerRadius * 0.85,
+                                     std::min(height() - numH, geom.boardRect.bottom() + 2.0));
         for (const FretInlay& inlay : geom.inlays) {
             const auto slotIdx = static_cast<std::size_t>(inlay.fret);
             if (slotIdx >= geom.fretSlots.size()) {
@@ -706,7 +738,7 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
         if (!pt) {
             continue;
         }
-        const QColor hue = trackHue(note.track);
+        const QColor hue = stringHue(note.string, note.track);
         const double r = markerRadius * 0.92;
         QPen dashPen(withAlpha(hue, 0.85f), 1.5, Qt::DashLine);
         painter->setPen(dashPen);
@@ -722,7 +754,7 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
         if (!pt) {
             continue;
         }
-        const QColor hue = trackHue(note.track);
+        const QColor hue = stringHue(note.string, note.track);
         const QColor fill = note.dead ? blendColour(hue, bar_, 0.35f) : hue;
         const QColor textCol = contrastingInk(fill);
 

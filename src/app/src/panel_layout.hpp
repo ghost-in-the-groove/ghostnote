@@ -290,6 +290,9 @@ public:
     Q_INVOKABLE QSize firstSize(const QString& name) const;
 
 signals:
+    /// Panel `name` was asked for, whether or not it showed already: a lower
+    /// panel folded to its tabs unfolds (ADR-0488).
+    void asked(const QString& name);
     void detachedPanelsChanged();
     void roomyChanged();
     void viewWidthChanged();

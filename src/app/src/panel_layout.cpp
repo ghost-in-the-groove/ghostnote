@@ -226,9 +226,7 @@ void PanelLayout::hideAt(std::size_t panel) {
 
 void PanelLayout::show(const QString& name) {
     if (const auto panel = indexOf(name)) {
-        showAt(*panel);
-        settle();
-        publish();
+        setPanelOpen(*panel, true);
     }
 }
 
@@ -242,13 +240,7 @@ void PanelLayout::hide(const QString& name) {
 
 void PanelLayout::toggle(const QString& name) {
     if (const auto panel = indexOf(name)) {
-        if (isOpen(*panel)) {
-            hideAt(*panel);
-        } else {
-            showAt(*panel);
-        }
-        settle();
-        publish();
+        setPanelOpen(*panel, !isOpen(*panel));
     }
 }
 
@@ -278,6 +270,9 @@ void PanelLayout::moveTo(const QString& name, const QString& placeName, int inde
         showAt(*panel);
     }
     publish();
+    if (shownDocked) {
+        emit asked(name);
+    }
 }
 
 void PanelLayout::detach(const QString& name) {
@@ -388,6 +383,9 @@ void PanelLayout::setPanelOpen(std::size_t panel, bool open) {
     }
     settle();
     publish();
+    if (open) {
+        emit asked(QString::fromLatin1(kPanels[panel].name));
+    }
 }
 
 void PanelLayout::setWidth(std::size_t panel, int width) {

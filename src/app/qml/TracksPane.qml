@@ -451,6 +451,51 @@ Item {
             }
         }
 
+        // The place of the next track, after the last one.
+        footer: AbstractButton {
+            id: addRow
+
+            objectName: "tracksAddRow"
+            width: root.side
+            height: visible ? Math.max(Theme.scaled(30), Math.min(root.rowHeight, Theme.scaled(36))) : 0
+            visible: tracksView.count > 0
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            Accessible.name: qsTr("Add track")
+            ToolTip.visible: hovered && root.folded
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: Accessible.name
+            onClicked: root.addTrackRequested()
+
+            HoverHandler {
+                cursorShape: Qt.PointingHandCursor
+            }
+            background: Rectangle {
+                color: addRow.pressed ? Theme.pressed : addRow.hovered ? Theme.hover : "transparent"
+                border.width: addRow.visualFocus ? 2 : 0
+                border.color: Theme.accentInk
+            }
+            contentItem: Item {
+                Icon {
+                    x: root.names ? 8 : (parent.width - width) / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.scaled(18)
+                    height: width
+                    path: Icons.plus
+                    color: addRow.hovered ? Theme.ink : Theme.inkSoft
+                }
+                PlainLabel {
+                    visible: root.names
+                    x: Theme.scaled(34)
+                    anchors.verticalCenter: parent.verticalCenter
+                    tells: false
+                    text: qsTr("Add track")
+                    font.pixelSize: Theme.fontSmall
+                    color: addRow.hovered ? Theme.ink : Theme.inkSoft
+                }
+            }
+        }
+
         delegate: Rectangle {
             id: row
 

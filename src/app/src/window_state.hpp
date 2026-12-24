@@ -64,6 +64,12 @@ class WindowState : public QObject {
     /// The lower panel spans the whole window, under the palette and the right
     /// dock (they end at its top), instead of the score's width.
     Q_PROPERTY(bool lowerPanelFullWidth MEMBER lowerPanelFullWidth_ NOTIFY stateChanged)
+    /// Folded to its tabs, and how it marks the open one and folds (ADR-0488).
+    Q_PROPERTY(bool lowerPanelFolded MEMBER lowerPanelFolded_ NOTIFY stateChanged)
+    Q_PROPERTY(QString lowerTabStyle READ lowerTabStyle WRITE setLowerTabStyle NOTIFY
+                   lowerPanelLookChanged)
+    Q_PROPERTY(QString lowerFoldButton READ lowerFoldButton WRITE setLowerFoldButton NOTIFY
+                   lowerPanelLookChanged)
     Q_PROPERTY(QString lowerLanes MEMBER lowerLanes_ NOTIFY stateChanged)
     /// The effect whose full view the Effects tab showed (ADR-0413), as
     /// EffectChainEditor::view writes it ("track:3"); empty for none.
@@ -235,6 +241,10 @@ public:
     void setFillOnWriteAdvance(bool on);
     [[nodiscard]] QString masterPosition() const { return masterPosition_; }
     void setMasterPosition(const QString& position);
+    [[nodiscard]] QString lowerTabStyle() const { return lowerTabStyle_; }
+    void setLowerTabStyle(const QString& style);
+    [[nodiscard]] QString lowerFoldButton() const { return lowerFoldButton_; }
+    void setLowerFoldButton(const QString& look);
     [[nodiscard]] int tracksRowHeight() const noexcept { return tracksRowHeight_; }
     void setTracksRowHeight(int height);
     [[nodiscard]] int secondDigit() const noexcept { return secondDigit_; }
@@ -283,6 +293,7 @@ signals:
     void showVoiceGapsChanged();
     void fillOnWriteAdvanceChanged();
     void masterPositionChanged();
+    void lowerPanelLookChanged();
     void tracksRowHeightChanged();
     void secondDigitChanged();
     /// The values other modules own (panels, themes, lanes, zoom), which the
@@ -315,6 +326,9 @@ private:
     QString panels_;
     int lowerPanelHeight_ = kLowerPanelHeight;
     bool lowerPanelFullWidth_ = preferences::get("lowerPanelFullWidth").defaultFlag();
+    bool lowerPanelFolded_ = preferences::get("lowerPanelFolded").defaultFlag();
+    QString lowerTabStyle_ = preferences::defaultText("lowerTabStyle");
+    QString lowerFoldButton_ = preferences::defaultText("lowerFoldButton");
     QString lowerLanes_;
     QString lowerEffect_;
     QString lowerRig_;

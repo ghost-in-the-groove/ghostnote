@@ -12,15 +12,19 @@
 
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
+#include "rig_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QJSValue>
+#include <QKeyEvent>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QString>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -1006,20 +1010,274 @@ TEST_CASE("Lower panel: the effects of the lanes menu are listed as it opens, no
     CHECK(score.effectListBuilds() == 0);
 
     auto* menu = panel->findChild<QObject*>(QStringLiteral("lowerLanesMenu"));
-    REQUIRE(menu != nullptr);
+    // It opens from the menu of what the piano roll shows.
+    auto* shows = panel->findChild<QObject*>(QStringLiteral("rollShowMenu"));
+    REQUIRE((menu != nullptr && shows != nullptr));
+    REQUIRE(QMetaObject::invokeMethod(shows, "open"));
+    CHECK(score.effectListBuilds() == 0);
     REQUIRE(QMetaObject::invokeMethod(menu, "open"));
     CHECK(score.effectListBuilds() == 1);
     CHECK(menu->property("trackEffects").toList().size() == 1);
     REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+    REQUIRE(QMetaObject::invokeMethod(shows, "close"));
 
     // Opened again, it lists the chain of now.
     REQUIRE(chain.add(QStringLiteral("compressor")));
     QCoreApplication::processEvents();
     CHECK(score.effectListBuilds() == 1);
+    REQUIRE(QMetaObject::invokeMethod(shows, "open"));
     REQUIRE(QMetaObject::invokeMethod(menu, "open"));
     CHECK(score.effectListBuilds() == 2);
     CHECK(menu->property("trackEffects").toList().size() == 2);
     REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+    REQUIRE(QMetaObject::invokeMethod(shows, "close"));
+}
+
+namespace {
+
+/// A lower panel of its own in a window, over a new song.
+struct PanelAlone {
+    ghostnote::app::testing::SongToEdit edited{"new"};
+    ghostnote::app::EffectChainEditor chain;
+    ghostnote::app::RigEditor rig;
+    LowerLanes lanes;
+    ghostnote::app::MeterHub meters;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QObject> made;
+    QQuickItem* panel = nullptr;
+
+    PanelAlone() {
+        chain.setDocument(&edited.score);
+        rig.setDocument(&edited.score);
+        lanes.syncWithDocument(&edited.score);
+        window.resize(1700, 400);
+        QQmlComponent component(&engine);
+        component.setData(R"(import Ghostnote.App
+LowerPanel {
+    property var heightsAsked: []
+    property var foldsAsked: []
+    onHeightChosen: height => heightsAsked.push(height)
+    onFoldRequested: on => foldsAsked.push(on)
+})",
+                          QUrl());
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        made.reset(component.createWithInitialProperties(
+            {{QStringLiteral("document"), QVariant::fromValue(&edited.score)},
+             {QStringLiteral("lanes"), QVariant::fromValue(&lanes)},
+             {QStringLiteral("effects"), QVariant::fromValue(&chain)},
+             {QStringLiteral("rig"), QVariant::fromValue(&rig)},
+             {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+             {QStringLiteral("width"), 1200},
+             {QStringLiteral("height"), 300}}));
+        panel = qobject_cast<QQuickItem*>(made.get());
+        REQUIRE(panel != nullptr);
+        panel->setParentItem(window.contentItem());
+        window.show();
+        QCoreApplication::processEvents();
+    }
+    /// Also what a Repeater made, which findChild() does not reach.
+    [[nodiscard]] QQuickItem* item(const char* name) const {
+        QList<QQuickItem*> left{panel};
+        while (!left.isEmpty()) {
+            QQuickItem* next = left.takeFirst();
+            if (next->objectName() == QLatin1String(name)) {
+                return next;
+            }
+            left += next->childItems();
+        }
+        FAIL("the panel has no " << name);
+        return nullptr;
+    }
+    [[nodiscard]] QVariantList asked(const char* list) const {
+        return panel->property(list).value<QJSValue>().toVariant().toList();
+    }
+};
+
+/// Where `item` is on the panel, as its header lays it out.
+QRectF placeOn(const QQuickItem* panel, const QQuickItem* item) {
+    return item->mapRectToItem(panel, QRectF(0, 0, item->width(), item->height()));
+}
+
+} // namespace
+
+TEST_CASE("Lower panel: at any width the header shows its tabs, its tools and its buttons whole",
+          "[app][lower]") {
+    const PanelAlone alone;
+    const QQuickItem* head = alone.item("lowerHead");
+    const QQuickItem* tabs = alone.item("lowerTabs");
+    const QQuickItem* tools = alone.item("lowerTools");
+    const QQuickItem* buttons = alone.item("lowerPanelButtons");
+    REQUIRE((head != nullptr && tabs != nullptr && tools != nullptr && buttons != nullptr));
+    for (const char* tab : {"tracks", "piano-roll", "instrument", "rig", "effects"}) {
+        alone.panel->setProperty("activeTab", QString::fromLatin1(tab));
+        for (const char* look : {"folder", "pill", "line"}) {
+            alone.panel->setProperty("tabLook", QString::fromLatin1(look));
+            for (int width = 320; width <= 1640; width += 60) {
+                alone.panel->setWidth(width);
+                QCoreApplication::processEvents(); // the rows place what they hold
+                INFO(tab << ", " << look << ", " << width << " px, level "
+                         << head->property("level").toInt());
+                const QRectF strip = placeOn(alone.panel, tabs);
+                const QRectF tool = placeOn(alone.panel, tools);
+                const QRectF own = placeOn(alone.panel, buttons);
+                CHECK(strip.right() <= own.left());
+                CHECK(own.right() <= width);
+                CHECK(tool.left() >= 0.0);
+                CHECK(tool.right() <= width);
+                CHECK(tool.bottom() <= head->height());
+                // In one row, the tabs, the track and the tools do not overlap.
+                if (head->property("level").toInt() < 5) {
+                    CHECK(strip.right() <= tool.left());
+                    CHECK(tool.right() <= own.left());
+                }
+            }
+        }
+    }
+    // With room, everything has its name; without the system's fonts, as here,
+    // the words are wide.
+    alone.panel->setWidth(3000);
+    CHECK(head->property("level").toInt() == 0);
+}
+
+TEST_CASE("Lower panel: a hand folds it to its tabs and brings it back", "[app][lower]") {
+    const PanelAlone alone;
+    const auto heights = [&] {
+        return alone.asked("heightsAsked");
+    };
+    const auto folds = [&] {
+        return alone.asked("foldsAsked");
+    };
+    const auto pull = [&](double wanted) {
+        return QMetaObject::invokeMethod(alone.panel, "pull", Q_ARG(double, wanted),
+                                         Q_ARG(double, 300.0));
+    };
+    // Up and down it follows the hand.
+    REQUIRE(pull(420.0));
+    REQUIRE(heights().size() == 1);
+    CHECK(heights()[0].toInt() == 420);
+    CHECK(folds().isEmpty());
+    // Too low for anything to show, it folds and keeps the height it had.
+    REQUIRE(pull(60.0));
+    REQUIRE(folds().size() == 1);
+    CHECK(folds()[0].toBool());
+    REQUIRE(heights().size() == 2);
+    CHECK(heights()[1].toInt() == 300);
+
+    // Folded, only its tabs show, and the open one unfolds it.
+    alone.panel->setProperty("folded", true);
+    alone.panel->setHeight(alone.item("lowerTabs")->height());
+    QCoreApplication::processEvents();
+    CHECK_FALSE(alone.item("lowerTools")->isVisible());
+    CHECK(alone.item("lowerTabPianoRoll")->isVisible());
+    REQUIRE(QMetaObject::invokeMethod(alone.item("lowerTabPianoRoll"), "clicked"));
+    REQUIRE(folds().size() == 2);
+    CHECK_FALSE(folds()[1].toBool());
+
+    // Without buttons for it, the edge and the open tab still do.
+    alone.panel->setProperty("foldLook", QStringLiteral("none"));
+    CHECK_FALSE(alone.item("lowerFold")->isVisible());
+    CHECK_FALSE(alone.item("lowerFullHeight")->isVisible());
+    CHECK(alone.item("lowerPanelMenuButton")->isVisible());
+}
+
+TEST_CASE("Lower panel: a row of drawn choices is one control, which the arrows go through",
+          "[app][lower]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+ApplicationWindow {
+    property int choice: -1
+    readonly property string said: row.Accessible.name
+    width: 600
+    height: 400
+    visible: true
+    AppMenu {
+        objectName: "menu"
+        MenuTiles {
+            id: row
+            objectName: "row"
+            title: "Height"
+            tiles: [{ name: "Low" }, { name: "Half" }, { name: "Full" }]
+            current: 1
+            onPicked: index => choice = index
+        }
+    }
+})",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> window(component.create());
+    REQUIRE(window != nullptr);
+    auto* menu = window->findChild<QObject*>(QStringLiteral("menu"));
+    auto* row = window->findChild<QQuickItem*>(QStringLiteral("row"));
+    REQUIRE((menu != nullptr && row != nullptr));
+    REQUIRE(QMetaObject::invokeMethod(menu, "open"));
+    QCoreApplication::processEvents();
+    const auto press = [&](int key) {
+        QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier);
+        QCoreApplication::sendEvent(row, &down);
+        return window->property("said").toString().toStdString();
+    };
+
+    menu->setProperty("currentIndex", 0);
+    CHECK(window->property("said").toString() == QStringLiteral("Height: Half"));
+    CHECK(press(Qt::Key_Right) == "Height: Full");
+    CHECK(press(Qt::Key_Right) == "Height: Full");
+    CHECK(press(Qt::Key_Left) == "Height: Half");
+    CHECK(press(Qt::Key_Left) == "Height: Low");
+    REQUIRE(QMetaObject::invokeMethod(row, "triggered"));
+    CHECK(window->property("choice").toInt() == 0);
+    // Left without choosing, it goes back to the one it has.
+    menu->setProperty("currentIndex", -1);
+    CHECK(window->property("said").toString() == QStringLiteral("Height: Half"));
+}
+
+TEST_CASE("Lower panel: folded it keeps what its tab shows, so unfolding makes nothing",
+          "[app][lower]") {
+    const PanelAlone alone;
+    const auto items = [](const QQuickItem* top) {
+        qsizetype count = 0;
+        QList<QQuickItem*> left = top->childItems();
+        while (!left.isEmpty()) {
+            left += left.takeFirst()->childItems();
+            ++count;
+        }
+        return count;
+    };
+    for (const char* tab : {"tracks", "effects"}) {
+        INFO(tab);
+        alone.panel->setProperty("activeTab", QString::fromLatin1(tab));
+        QCoreApplication::processEvents();
+        const bool tracks = qstrcmp(tab, "tracks") == 0;
+        const QQuickItem* pane = alone.item(tracks ? "tracksPaneLoader" : "effectsPaneLoader");
+        const auto made = items(pane);
+        REQUIRE(made > 50);
+        alone.panel->setProperty("folded", true);
+        alone.panel->setHeight(alone.item("lowerTabs")->height());
+        QCoreApplication::processEvents();
+        CHECK_FALSE(pane->isVisible());
+        CHECK(items(pane) == made);
+        alone.panel->setProperty("folded", false);
+        alone.panel->setHeight(300);
+        QCoreApplication::processEvents();
+        CHECK(pane->isVisible());
+
+        // For another song, folded it lets go of the rows of the tracks until it
+        // unfolds; the console stays, and follows the song as it shows.
+        alone.panel->setProperty("folded", true);
+        alone.panel->setHeight(alone.item("lowerTabs")->height());
+        REQUIRE(QMetaObject::invokeMethod(alone.panel, "letHiddenGo"));
+        CHECK(pane->property("active").toBool() == !tracks);
+        alone.panel->setProperty("folded", false);
+        CHECK(pane->property("active").toBool());
+        alone.panel->setHeight(300);
+        QCoreApplication::processEvents();
+        CHECK(items(pane) > 50);
+    }
 }
 
 TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier",

@@ -47,18 +47,9 @@ QtObject {
             return Icons.chat;
         case "tuner":
             return Icons.tuner;
-        case "tracks":
-            return Icons.trackList;
-        case "piano-roll":
-            return Icons.pianoRoll;
-        case "instrument":
-            return Icons.fretboard;
-        case "rig":
-            return Icons.rig;
-        case "effects":
-            return Icons.effectSliders;
         }
-        return "";
+        const drawing = Icons.tabs[name === "instrument" ? "fretboard" : name];
+        return drawing ? drawing.line + drawing.lit : "";
     }
 
     /// The command of the View menu that shows and hides it, for its keys.

@@ -21,9 +21,7 @@ FocusScope {
     /// for the console shows the track whatever it says.
     property int mode: 0
     readonly property bool canDesk: width >= Theme.scaled(620)
-    /// The panel is folded to a line, whichever its view.
-    readonly property bool lined: height > 0 && height < Theme.scaled(64)
-    readonly property bool desked: mode === 0 && canDesk && !lined
+    readonly property bool desked: mode === 0 && canDesk
     /// The channels are in it, to go from one to another.
     readonly property bool named: desked || (single.item?.named ?? false)
     property bool effectsShown: true
@@ -106,18 +104,6 @@ FocusScope {
     clip: true
 
     Item { id: rest }
-
-    // The panel's four heights: a line, low, medium and high.
-    readonly property var heights: [48, 138, 300, 470]
-    readonly property bool resizes: panel.atBottom && panel.docked
-    readonly property int heightStep: {
-        const tall = panel.height * 100 / Theme.interfaceScale;
-        return tall < 88 ? 0 : tall < 220 ? 1 : tall < 400 ? 2 : 3;
-    }
-    function stepHeight(delta: int) {
-        const next = Math.max(0, Math.min(heights.length - 1, heightStep + delta));
-        panel.heightChosen(Theme.scaled(heights[next]));
-    }
 
     FontMetrics {
         id: nameRuler
@@ -270,7 +256,7 @@ FocusScope {
     /// lane: it goes up to medium.
     function makeRoom() {
         // Lower than this it shows no effects beside a channel (ConsolePlan's `low`).
-        if (resizes && panel.height < Theme.scaled(300))
+        if (panel.folds && panel.height < Theme.scaled(300))
             panel.heightChosen(Theme.scaled(300));
     }
     /// The effect at `row` of channel `n`, in the inspector.

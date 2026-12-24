@@ -944,6 +944,10 @@ limits.
 - [x] Percussion in the instrument panel (ADR-0458). Keep imported kits,
       edit strokes from the staff, kit, pads or map, mix families and
       extract them on request.
+- [x] One header for the lower panel's tabs, which folds to them (ADR-0488): the
+      track and the tools in the same place on every tab, named heights, the
+      style of the tabs and of the fold button in Settings, the strings' colours
+      and the hand's place on the fretboard
 - [x] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a

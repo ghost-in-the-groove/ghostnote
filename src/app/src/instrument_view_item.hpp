@@ -47,6 +47,9 @@ class InstrumentView : public PaintedItem {
     Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY playingChanged)
     Q_PROPERTY(
         QString optionsState READ optionsState WRITE setOptionsState NOTIFY optionsStateChanged)
+    /// The colours of the strings, from the first: a neck's notes and the
+    /// strings that sound take them; empty, the track's.
+    Q_PROPERTY(QVariantList stringHues READ stringHues WRITE setStringHues NOTIFY coloursChanged)
     Q_PROPERTY(QVariantList trackHues READ trackHues WRITE setTrackHues NOTIFY coloursChanged)
     Q_PROPERTY(QColor surface READ surface WRITE setSurface NOTIFY coloursChanged)
     Q_PROPERTY(QColor bar READ bar WRITE setBar NOTIFY coloursChanged)
@@ -78,6 +81,9 @@ public:
 
     [[nodiscard]] QString optionsState() const { return optionsState_; }
     void setOptionsState(const QString& state);
+
+    [[nodiscard]] QVariantList stringHues() const { return stringHues_; }
+    void setStringHues(const QVariantList& stringHues);
 
     [[nodiscard]] QVariantList trackHues() const { return trackHues_; }
     void setTrackHues(const QVariantList& trackHues);
@@ -144,6 +150,7 @@ private:
     void clearHover();
     void updateHoverAt(double x, double y);
     [[nodiscard]] QColor trackHue(std::size_t track) const;
+    [[nodiscard]] QColor stringHue(int string, std::size_t track) const;
 
     void drawEmptyCaption(QPainter* painter) const;
     void drawFretboard(QPainter* painter) const;
@@ -156,6 +163,7 @@ private:
     QString optionsState_;
     InstrumentViewOptions options_{};
 
+    QVariantList stringHues_;
     QVariantList trackHues_;
     QColor surface_{Qt::white};
     QColor bar_{Qt::lightGray};

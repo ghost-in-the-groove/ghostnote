@@ -3,7 +3,6 @@
 // as in any piano roll, and by keys or by strings. Nothing for an instrument
 // without frets.
 import QtQuick
-import QtQuick.Controls
 import Ghostnote.App
 
 Row {
@@ -13,12 +12,15 @@ Row {
     property NotesLaneView lane: null
     /// The icon of the caret's track, which says what it is.
     property string icon
-    property bool words: true
+    property int tight: (parent as HeadTools)?.tight ?? 0
+    readonly property bool shown: lane?.fretted ?? false
+    readonly property real bare: guitar.bare + (rows.shown ? spacing + rows.bare : 0)
+    readonly property real wordRoom: guitar.wordRoom + (rows.shown ? rows.wordRoom : 0)
 
-    visible: lane?.fretted ?? false
+    visible: shown
     spacing: 5
 
-    AbstractButton {
+    HeadTool {
         id: guitar
 
         readonly property string name: {
@@ -29,62 +31,24 @@ Row {
         }
 
         objectName: "rollGuitar"
-        implicitHeight: Theme.toolSmall
-        implicitWidth: pickRow.implicitWidth + 16
+        tight: root.tight
+        path: Icons.pick
+        text: name
+        tip: qsTr("%1 view: strings, frets, hand and technique. Without it, a plain piano roll").arg(name)
         checked: root.roll?.guitar ?? true
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
         Accessible.role: Accessible.CheckBox
         Accessible.checked: checked
         Accessible.name: qsTr("%1 view").arg(name)
         onClicked: root.roll?.show("guitar", !checked)
-
-        HoverHandler {
-            cursorShape: Qt.PointingHandCursor
-        }
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: guitar.pressed ? Theme.pressed : guitar.checked ? Theme.accentWash
-                                                                    : guitar.hovered ? Theme.hover : "transparent"
-            border.width: guitar.visualFocus ? 2 : 1
-            border.color: guitar.visualFocus ? Theme.accentInk
-                        : guitar.checked ? Qt.alpha(Theme.accentInk, 0.5) : Theme.line
-        }
-        contentItem: Item {
-            Row {
-                id: pickRow
-
-                anchors.centerIn: parent
-                spacing: 5
-
-                Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.scaled(16)
-                    height: width
-                    path: Icons.pick
-                    color: guitar.checked ? Theme.accentInk : Theme.inkSoft
-                }
-                PlainLabel {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.words
-                    text: guitar.name
-                    font.pixelSize: Theme.fontSmall
-                    color: guitar.checked ? Theme.accentInk : Theme.inkSoft
-                }
-            }
-        }
-        ToolTip.visible: hovered
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: qsTr("%1 view: strings, frets, hand and technique. Without it, a plain piano roll").arg(name)
     }
 
-    SegmentedControl {
+    HeadChoice {
+        id: rows
+
         objectName: "rollRows"
-        visible: guitar.checked
-        implicitHeight: Theme.toolSmall
-        sidePadding: root.words ? 8 : 4
+        shown: guitar.checked
+        tight: root.tight
         labels: [qsTr("Keys"), qsTr("Strings")]
-        symbolsOnly: !root.words
         symbols: [Icons.keyboardKeys, Icons.strings]
         hints: [qsTr("A row for each pitch, beside the keyboard"), qsTr("A row for each string, with its frets")]
         currentIndex: root.roll?.strings ? 1 : 0

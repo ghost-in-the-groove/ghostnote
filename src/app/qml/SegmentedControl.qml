@@ -12,14 +12,15 @@ Rectangle {
     property list<string> labels
     property list<string> symbols
     property list<string> hints
-    /// Only the symbols are drawn; the labels stay as the choices' names.
-    property bool symbolsOnly: false
     property bool onNight: false
     /// Which choices can be picked (all when shorter than labels).
     property list<bool> enabledChoices
     property int currentIndex: 0
     /// Room either side of each label.
     property real sidePadding: 12
+    property int fontSize: Theme.fontBody
+    /// Off, the choices with a symbol show it alone.
+    property bool worded: true
     readonly property Item currentChoice: (currentIndex >= 0 && currentIndex < repeater.count)
                                          ? repeater.itemAt(currentIndex) : null
 
@@ -86,7 +87,9 @@ Rectangle {
                 }
 
                 readonly property bool hasSymbol: index < root.symbols.length
-                width: (hasSymbol ? 19 : 0) + label.implicitWidth + 2 * root.sidePadding
+                readonly property bool spoken: root.worded || !hasSymbol
+                readonly property real pad: spoken ? root.sidePadding : Math.min(5, root.sidePadding)
+                width: (hasSymbol ? (spoken ? 19 : 16) : 0) + (spoken ? label.implicitWidth : 0) + 2 * pad
                 height: root.height
                 // Tab reaches each choice that can be picked, and Space or
                 // Enter picks it (ADR-0235); a click leaves the keyboard where
@@ -103,7 +106,7 @@ Rectangle {
                 Accessible.description: root.hints[index] ?? ""
                 ToolTip.visible: area.containsMouse && ToolTip.text.length > 0
                 ToolTip.delay: Theme.tipDelay
-                ToolTip.text: root.hints[index] ?? ""
+                ToolTip.text: root.hints[index] || (spoken ? "" : modelData)
 
                 Rectangle {
                     anchors.fill: parent
@@ -129,7 +132,7 @@ Rectangle {
                     width: 16
                     height: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    x: root.sidePadding
+                    x: choice.pad
                     color: label.color
                 }
 
@@ -138,8 +141,9 @@ Rectangle {
 
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: choice.hasSymbol ? 9.5 : 0
-                    text: root.symbolsOnly ? "" : choice.modelData
-                    font.pixelSize: Theme.fontBody
+                    visible: choice.spoken
+                    text: choice.modelData
+                    font.pixelSize: root.fontSize
                     color: root.onNight ? (choice.current ? Theme.night : Theme.pearl)
                                         : (choice.current ? Theme.accentInk : Theme.ink)
                     opacity: choice.choosable ? 1.0 : 0.38

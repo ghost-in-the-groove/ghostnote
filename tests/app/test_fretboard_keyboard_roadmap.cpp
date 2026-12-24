@@ -727,13 +727,12 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
         REQUIRE(QMetaObject::invokeMethod(leftItem, "triggered"));
         REQUIRE(settle([&] { return view->fretboard().leftHanded; }));
 
-        // Labels submenu: Note names -> Scale degrees.
-        QObject* noteNamesItem = findMenuActionByText(showMenu, QStringLiteral("Note names"));
-        QObject* scaleDegreesItem = findMenuActionByText(showMenu, QStringLiteral("Scale degrees"));
-        REQUIRE(noteNamesItem != nullptr);
-        REQUIRE(scaleDegreesItem != nullptr);
+        // The choice of labels in the header: No names -> Notes -> Degrees (ADR-0488).
+        auto* labels = findItem(lowerPanel, QStringLiteral("lowerInstrumentLabels"));
+        REQUIRE(labels != nullptr);
+        CHECK(labels->property("currentIndex").toInt() == 0);
 
-        REQUIRE(QMetaObject::invokeMethod(noteNamesItem, "triggered"));
+        REQUIRE(QMetaObject::invokeMethod(labels, "activated", Q_ARG(int, 1)));
         REQUIRE(settle([&] {
             return view->snapshot().active.size() == 1 &&
                    view->snapshot().active[0].label == QStringLiteral("E") &&
@@ -741,7 +740,9 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
                    view->snapshot().upcoming[0].label == QStringLiteral("F\u266F");
         }));
 
-        REQUIRE(QMetaObject::invokeMethod(scaleDegreesItem, "triggered"));
+        CHECK(labels->property("currentIndex").toInt() == 1);
+
+        REQUIRE(QMetaObject::invokeMethod(labels, "activated", Q_ARG(int, 2)));
         REQUIRE(settle([&] {
             return view->snapshot().active.size() == 1 &&
                    view->snapshot().active[0].label == QStringLiteral("2") &&

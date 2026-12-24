@@ -22,7 +22,7 @@ Item {
     readonly property real rulerHeight: header - (navigationAbove ? navigationHeight : 0)
     readonly property real overviewBottom: root.navigationHeight > 0
                                            ? Math.max(root.header, root.height - (navigationAbove ? 0 : navigationHeight))
-                                           : bar.y
+                                           : root.height - bar.height
     signal seek(int track, real seconds)
     signal rowResizeStarted(int rowIndex)
     signal rowResizeUpdated(real deltaY)

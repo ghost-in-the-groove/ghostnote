@@ -330,6 +330,9 @@ TEST_CASE("Tracks pane: master position follows the available toolbar space",
     CHECK(master->y() + master->height() <= list->y());
     CHECK(navigation->mapToItem(pane, QPointF()).y() == master->y());
     CHECK(overview->mapToItem(pane, QPointF()).y() == list->y());
+    // Beside the tabs and the tools with all their words, which are wide
+    // without the system's fonts.
+    panel->setWidth(3000);
     panel->setProperty("masterPosition", QStringLiteral("header"));
     QCoreApplication::processEvents();
     CHECK(list->height() > initialHeight);
@@ -345,7 +348,7 @@ TEST_CASE("Tracks pane: master position follows the available toolbar space",
     REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
     QCoreApplication::processEvents();
     CHECK(master->isVisible());
-    panel->setWidth(1600);
+    panel->setWidth(3000);
     QCoreApplication::processEvents();
     CHECK_FALSE(button->isVisible());
     CHECK(master->isVisible());

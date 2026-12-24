@@ -69,6 +69,8 @@ Loader {
             scoreZoom: zoom,
             noteTechniques: techniques,
             layoutMarks: layoutMarks,
+            lowerTabStyle: lowerTabs,
+            lowerFoldButton: lowerFold,
             lowerPanelFullWidth: lowerPanel,
             masterPosition: master,
             leftHanded: neck,
@@ -1488,6 +1490,36 @@ Loader {
             look: root.look
             lowerPanel: true
             lowerFull: root.value === true
+        }
+    }
+    Component {
+        id: lowerTabs
+
+        PreviewLowerPanel {
+            width: root.width
+            height: Theme.scaled(130)
+            tabLook: root.value ?? "folder"
+            kinds: ["tracks", "piano-roll", "fretboard", "rig", "effects"]
+        }
+    }
+    // It folds and unfolds, as the button does it.
+    Component {
+        id: lowerFold
+
+        PreviewLowerPanel {
+            id: folding
+
+            width: root.width
+            height: Theme.scaled(130)
+            tabLook: "folder"
+            foldLook: root.value ?? "panel"
+
+            Timer {
+                running: root.moving
+                repeat: true
+                interval: 1600
+                onTriggered: folding.folded = !folding.folded
+            }
         }
     }
     Component {

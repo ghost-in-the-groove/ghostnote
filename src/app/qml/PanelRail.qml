@@ -2,7 +2,8 @@
 // A narrow vertical rail along the left or right edge of the workspace
 // (ADR-0421): at its top a button for each panel docked at that edge, in
 // their order, and at the bottom of the right one a button for each panel
-// docked under the score. A button shows and hides its panel and is lit while
+// docked under the score, but those whose tab is there to click (ADR-0488). A
+// button shows and hides its panel and is lit while
 // it shows, with a dot while the panel is in a window of its own, which a
 // click puts back at its edge; its menu
 // (right click, the menu key) docks it elsewhere or takes it into a window,
@@ -21,6 +22,8 @@ Rectangle {
     property PanelPlace place: null
     /// The edge whose panels it holds at its bottom, if any.
     property PanelPlace lowerPlace: null
+    /// The lower panel's tabs are on screen there.
+    property bool lowerTabs: false
     /// Whether there is a song: without one only the tuner's button shows.
     property bool hasScore: false
     /// The panel being dragged over the rail, and where it would go: the
@@ -134,7 +137,8 @@ Rectangle {
                 "rig": "rigRailButton",
                 "effects": "effectChainRailButton"
             })[modelData] ?? ""
-        visible: modelData === "tuner" || root.hasScore
+        visible: (modelData === "tuner" || root.hasScore)
+                 && !(root.lowerTabs && PanelNames.isLower(modelData) && entry?.place === "bottom" && !entry.detached)
         implicitWidth: Theme.toolSmall
         implicitHeight: Theme.toolSmall
         padding: 4

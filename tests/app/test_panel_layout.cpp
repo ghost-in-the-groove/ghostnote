@@ -402,6 +402,21 @@ TEST_CASE("Panel layout: a narrow window squeezes both sides alike", "[app][pane
     CHECK(layout.left()->width() == 48);
 }
 
+TEST_CASE("Panel layout: a panel asked for says so, shown already or not", "[app][panels]") {
+    PanelLayout layout;
+    QStringList asked;
+    QObject::connect(&layout, &PanelLayout::asked, &layout,
+                     [&](const QString& name) { asked << name; });
+    layout.show(QStringLiteral("rig"));
+    CHECK(asked == QStringList{QStringLiteral("rig")});
+    // Folded to its tabs it is open all the same, and has to unfold.
+    layout.show(QStringLiteral("rig"));
+    CHECK(asked.size() == 2);
+    // Closing one asks for nothing.
+    layout.hide(QStringLiteral("rig"));
+    CHECK(asked.size() == 2);
+}
+
 TEST_CASE("Panel layout: each window's first size", "[app][panels]") {
     PanelLayout layout;
     CHECK(layout.firstSize(QStringLiteral("piano-roll")) == QSize(760, 400));

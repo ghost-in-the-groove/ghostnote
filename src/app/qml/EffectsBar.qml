@@ -1,85 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the Effects tab puts in the panel's own row: which of its two views
-// shows, and what the console shows, after the tabs; hearing the song without
-// its effects, the chains, the inspector and the panel's height at the end.
+// What the Effects tab puts in the panel's header (ADR-0488): which of its two
+// views shows, hearing the song without its effects, the chains, the inspector
+// and what the console shows.
 import QtQuick
 import Ghostnote.App
 
-Row {
+HeadTools {
     id: root
+
     /// The tab's pane; null while it is being made.
     required property var desk
-    /// The part at the end of the row.
-    property bool trailing: false
-    /// There is room for words beside the icons.
-    property bool worded: true
     readonly property bool desked: desk?.desked ?? false
 
-    spacing: trailing ? 2 : 6
-
-    Rectangle {
-        visible: !root.trailing && (root.desk?.canDesk ?? false)
-        anchors.verticalCenter: parent.verticalCenter
-        width: choices.width + 4
-        height: Theme.toolSmall
-        radius: Theme.radiusSmall
-        color: Theme.hover
-        Row {
-            id: choices
-            x: 2
-            y: 2
-            Repeater {
-                model: [{mode: 1, name: qsTr("Track"), hint: qsTr("One track's effects, with all their detail (2)")},
-                        {mode: 0, name: qsTr("Console"), hint: qsTr("Every track at once, with its effects and sends (1)")}]
-                ConsoleButton {
-                    id: choice
-                    required property var modelData
-                    objectName: modelData.mode === 0 ? "effectsConsoleView" : "effectsTrackView"
-                    height: Theme.toolSmall - 4
-                    implicitHeight: height
-                    leftPadding: 4
-                    rightPadding: 4
-                    text: modelData.name
-                    hint: modelData.hint
-                    Accessible.name: modelData.name
-                    checked: root.desk?.mode === modelData.mode
-                    inkOn: Theme.bar
-                    ink: Theme.inkSoft
-                    background: Rectangle {
-                        radius: Theme.radiusSmall - 1
-                        color: choice.checked ? Theme.ink : choice.hovered ? Theme.hover : "transparent"
-                        border.width: choice.visualFocus ? 2 : 0
-                        border.color: Theme.accentInk
-                    }
-                    onClicked: root.desk.changeMode(modelData.mode)
-                }
-            }
-        }
+    HeadChoice {
+        shown: root.desk?.canDesk ?? false
+        labels: [qsTr("Track"), qsTr("Console")]
+        hints: [qsTr("One track's effects, with all their detail (2)"),
+                qsTr("Every track at once, with its effects and sends (1)")]
+        currentIndex: root.desk?.mode === 1 ? 0 : 1
+        onActivated: index => root.desk.changeMode(index === 0 ? 1 : 0)
     }
-    ConsoleButton {
-        id: view
-        objectName: "consoleView"
-        visible: !root.trailing && root.desked
-        anchors.verticalCenter: parent.verticalCenter
-        path: Icons.eye
-        text: root.worded ? qsTr("View") : ""
-        hint: qsTr("What the columns show")
-        ink: Theme.inkSoft
-        onClicked: root.desk.showViewMenu(view)
-    }
-
-    ConsoleButton {
+    HeadTool {
         id: listen
         // A click leaves it on; held down, it is on until it is let go.
         property bool was: false
         property bool acted: false
         objectName: "effectsDry"
-        visible: root.trailing
-        anchors.verticalCenter: parent.verticalCenter
         path: Icons.listen
-        text: !root.worded ? "" : checked ? qsTr("Playing without effects") : qsTr("Hear without effects")
-        hint: qsTr("Hear without effects: hold it to compare, or click to leave it so")
-        ink: Theme.inkSoft
+        text: checked ? qsTr("Playing without effects") : qsTr("Hear without effects")
+        tip: qsTr("Hear without effects: hold it to compare, or click to leave it so")
         tint: Theme.solo
         checked: root.desk?.dry ?? false
         enabled: !!root.desk?.meters?.transport
@@ -110,40 +59,32 @@ Row {
             interval: 380
         }
     }
-    ConsoleButton {
+    HeadTool {
         id: chains
         objectName: "effectsChains"
-        visible: root.trailing
-        anchors.verticalCenter: parent.verticalCenter
         path: Icons.open
-        text: root.worded ? qsTr("Chains") : ""
-        hint: qsTr("Chain presets")
-        ink: Theme.inkSoft
+        text: qsTr("Chains")
+        tip: qsTr("Chain presets")
         enabled: root.desk?.editor.ready ?? false
         onClicked: root.desk.showPresets(chains)
     }
-    ConsoleButton {
+    HeadTool {
         objectName: "consoleInspectorToggle"
-        visible: root.trailing && root.desked && root.desk.width >= Theme.scaled(900)
-        anchors.verticalCenter: parent.verticalCenter
+        shown: root.desked && root.desk.width >= Theme.scaled(900)
         path: Icons.panelRight
-        text: root.worded ? qsTr("Inspector") : ""
-        hint: qsTr("The chosen effect, beside the console (I)")
-        ink: Theme.inkSoft
-        inkOn: Theme.ink
+        text: qsTr("Inspector")
+        tip: qsTr("The chosen effect, beside the console (I)")
         checked: root.desk?.inspectorShown ?? false
         onClicked: root.desk.toggleInspector()
     }
-    Repeater {
-        model: root.trailing && (root.desk?.resizes ?? false) && root.desk.width >= Theme.scaled(480) ? [-1, 1] : []
-        ConsoleButton {
-            required property int modelData
-            objectName: modelData < 0 ? "effectsLower" : "effectsTaller"
-            anchors.verticalCenter: parent?.verticalCenter
-            path: modelData < 0 ? Icons.chevronDown : Icons.chevronUp
-            hint: modelData < 0 ? qsTr("Lower panel") : qsTr("Taller panel")
-            enabled: modelData < 0 ? root.desk.heightStep > 0 : root.desk.heightStep < root.desk.heights.length - 1
-            onClicked: root.desk.stepHeight(modelData)
-        }
+    HeadTool {
+        id: view
+        objectName: "consoleView"
+        shown: root.desked
+        path: Icons.eye
+        text: qsTr("View")
+        tip: qsTr("What the columns show")
+        opens: true
+        onClicked: root.desk.showViewMenu(view)
     }
 }

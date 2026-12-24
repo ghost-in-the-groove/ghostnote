@@ -99,6 +99,11 @@ class PanelEntry : public QObject {
     /// The width chosen for it at the left or the right, in pixels; 0 for its
     /// own.
     Q_PROPERTY(int width READ width WRITE setWidth NOTIFY widthChanged)
+    /// The width it shows with, or would, at the left or the right beside what
+    /// the other side shows (PanelPlace::width); 0 at the bottom. It is its own
+    /// also while the edge shows another panel, so that what is hidden is not
+    /// laid out for that one's width.
+    Q_PROPERTY(int sideWidth READ sideWidth NOTIFY sideWidthChanged)
     /// Where its window was last, on the desktop; invalid until it has had
     /// one.
     Q_PROPERTY(QRect windowGeometry READ windowGeometry WRITE setWindowGeometry NOTIFY
@@ -122,6 +127,7 @@ public:
     [[nodiscard]] bool docked() const noexcept { return open_ && !detached_; }
     [[nodiscard]] int width() const noexcept { return width_; }
     void setWidth(int width);
+    [[nodiscard]] int sideWidth() const noexcept { return sideWidth_; }
     [[nodiscard]] QRect windowGeometry() const { return windowGeometry_; }
     void setWindowGeometry(const QRect& geometry);
     [[nodiscard]] int minimumWidth() const;
@@ -137,6 +143,7 @@ signals:
     void detachedChanged();
     void dockedChanged();
     void widthChanged();
+    void sideWidthChanged();
     void windowGeometryChanged();
     void measuresChanged();
 
@@ -151,6 +158,7 @@ private:
     bool detached_ = false;
     bool docked_ = false;
     int width_ = 0;
+    int sideWidth_ = 0;
     QRect windowGeometry_;
 };
 

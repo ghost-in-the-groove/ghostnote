@@ -7,6 +7,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <utility>
 
 using ghostnote::app::PanelEntry;
 using ghostnote::app::PanelLayout;
@@ -362,6 +363,41 @@ TEST_CASE("Panel layout: a side is as wide as the panel it shows, or showed last
     CHECK(layout.right()->visiblePanel().isEmpty());
     CHECK(layout.right()->heldPanel() == QStringLiteral("song"));
     CHECK(layout.right()->width() == 280);
+}
+
+TEST_CASE("Panel layout: a panel keeps its width while its edge shows another", "[app][panels]") {
+    PanelLayout layout;
+    layout.setHasSong(true);
+    layout.setViewWidth(1600);
+    PanelEntry* effects = layout.noteEffects();
+    PanelEntry* sight = layout.sight();
+    CHECK(effects->sideWidth() == 332);
+    CHECK(sight->sideWidth() == 296); // before it has shown
+    CHECK(layout.tracks()->sideWidth() == 0);
+
+    int changed = 0;
+    for (const PanelEntry* entry : {effects, sight, layout.song(), layout.track()}) {
+        QObject::connect(entry, &PanelEntry::sideWidthChanged, &layout, [&changed] { ++changed; });
+    }
+    for (const auto& [name, width] : {std::pair{QStringLiteral("sight"), 296},
+                                      std::pair{QStringLiteral("note-effects"), 332}}) {
+        layout.show(name);
+        CHECK(layout.left()->width() == width);
+    }
+    CHECK(changed == 0); // nothing laid out again for the other's width
+    sight->setWidth(360);
+    CHECK(sight->sideWidth() == 360);
+    CHECK(changed == 1);
+    CHECK(layout.left()->width() == 332);
+
+    // Squeezed by what the other side shows, as the edge itself.
+    layout.show(QStringLiteral("song"));
+    layout.setViewWidth(1000);
+    CHECK(effects->sideWidth() == layout.left()->width());
+    CHECK(effects->sideWidth() < 332);
+    CHECK(layout.song()->sideWidth() == layout.right()->width());
+    layout.moveTo(QStringLiteral("sight"), QStringLiteral("bottom"));
+    CHECK(sight->sideWidth() == 0);
 }
 
 TEST_CASE("Panel layout: only the tuner shows without a song", "[app][panels]") {

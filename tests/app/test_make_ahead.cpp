@@ -511,6 +511,26 @@ TEST_CASE("Symbols panel: its key finds the field before the symbols are made",
     CHECK(panel->property("ready").toBool());
 }
 
+TEST_CASE("Side panels: one is not laid out for the width of another", "[app][make-ahead]") {
+    const App app;
+    auto* symbols = qobject_cast<QQuickItem*>(app.named("effectsPanel"));
+    REQUIRE(symbols != nullptr);
+    REQUIRE(settle([&] { return symbols->isVisible() && symbols->width() > 0; }));
+    int widths = 0;
+    QObject::connect(symbols, &QQuickItem::widthChanged, app.window, [&widths] { ++widths; });
+    app.panels->show(QStringLiteral("sight"));
+    REQUIRE(settle([&] { return app.heldBy("sightPaneLoader") != nullptr; }));
+    const auto* sight = qobject_cast<QQuickItem*>(app.heldBy("sightPaneLoader"));
+    CHECK(sight->isVisible());
+    CHECK_FALSE(symbols->isVisible());
+    CHECK(sight->width() == app.panels->left()->width());
+    CHECK(sight->width() != symbols->width());
+    app.panels->show(QStringLiteral("note-effects"));
+    REQUIRE(settle([&] { return symbols->isVisible(); }));
+    CHECK(widths == 0);
+    CHECK(symbols->width() == app.panels->left()->width());
+}
+
 TEST_CASE("Chat: its panel is kept closed, and closing it ends the conversation", "[app][chat]") {
     const App app;
     app.panels->show(QStringLiteral("chat"));

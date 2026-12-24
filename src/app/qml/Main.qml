@@ -381,6 +381,13 @@ ApplicationWindow {
                                                                                     : bottomSlot);
     }
 
+    /// The width of the item of panel `name` in slotFor(): at a side its own, not
+    /// the one of the panel that hides it.
+    function widthOf(name: string): real {
+        const entry = panelLayout.panel(name);
+        return entry.sideWidth > 0 && !entry.detached ? entry.sideWidth : slotFor(name).width;
+    }
+
     /// Whether the item of panel `name` shows where it is: in its window, or
     /// at its edge while the edge holds it.
     function panelVisible(name: string): bool {
@@ -4630,7 +4637,9 @@ ApplicationWindow {
 
                     objectName: "effectsPanel"
                     parent: window.slotFor("note-effects")
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: window.widthOf("note-effects")
                     visible: window.panelVisible("note-effects")
                     document: score
                     editor: caretEditor
@@ -4649,7 +4658,9 @@ ApplicationWindow {
 
                     objectName: "sightPaneLoader"
                     parent: window.slotFor("sight")
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: window.widthOf("sight")
                     active: false
                     visible: window.panelVisible("sight")
                     sourceComponent: SightPane {
@@ -4907,7 +4918,9 @@ ApplicationWindow {
 
                     objectName: "songPaneLoader"
                     parent: window.slotFor("song")
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: window.widthOf("song")
                     active: false
                     visible: window.panelVisible("song")
                     sourceComponent: SongPane {
@@ -4922,7 +4935,9 @@ ApplicationWindow {
 
                     objectName: "trackPaneLoader"
                     parent: window.slotFor("track")
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: window.widthOf("track")
                     active: false
                     visible: window.panelVisible("track")
                     sourceComponent: SongPane {
@@ -4943,7 +4958,9 @@ ApplicationWindow {
                     id: chatPaneLoader
                     objectName: "chatPaneLoader"
                     parent: window.slotFor("chat")
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: window.widthOf("chat")
                     active: false
                     visible: window.panelVisible("chat")
                     // Kept once made; closed, it ends its conversation and what
@@ -4989,7 +5006,9 @@ ApplicationWindow {
 
                     objectName: "tunerPane"
                     parent: window.slotFor("tuner")
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: window.widthOf("tuner")
                     visible: window.panelVisible("tuner")
                     opened: window.showTuner
                     playback: audio

@@ -1222,6 +1222,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 - A control of an effect turned with the wheel or the keys right before changing song keeps
   its value. It went back.
 - Escape and Undo also give up a drag of a slider or a block of the rig.
+- Going from the symbols to the tracks in view and back no longer holds the window: each
+  panel was laid out again for the other's width.
 - Delete with measures selected takes their notes out, of every track the score shows. It
   took one note at the caret, or none.
 - With the program open twice, each keeps the settings, the keys and the recent files it

@@ -1321,11 +1321,21 @@ TEST_CASE("Lower panel: a tab out of sight follows the panel's edge once it rest
     }
     REQUIRE(ghostnote::app::testing::settle([&] { return hidden->size() == shown->size(); }));
 
-    // Shown before that, it has the size at once.
+    // Shown before that, it has the size at once, and the one that hides keeps
+    // the size it had, not the one of the edge's last rest.
+    const double rested = shown->height();
     alone.panel->setHeight(250);
     alone.panel->setProperty("activeTab", QStringLiteral("effects"));
     CHECK(hidden->height() == alone.panel->property("paneHeight").toDouble());
     CHECK(hidden->width() == alone.panel->width());
+    CHECK(shown->height() < rested);
+    REQUIRE(ghostnote::app::testing::settle([&] { return hidden->size() == shown->size(); }));
+    alone.panel->setHeight(230);
+    const QSizeF open = hidden->size();
+    alone.panel->setProperty("folded", true);
+    alone.panel->setHeight(alone.item("lowerTabs")->height());
+    CHECK_FALSE(hidden->isVisible());
+    CHECK(hidden->size() == open);
 }
 
 TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier",

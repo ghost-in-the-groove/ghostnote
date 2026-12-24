@@ -35,6 +35,9 @@ constexpr double kSystemReach = 0.6;
 constexpr double kHeadMiddle = 0.6;
 constexpr double kHeadRight = 1.2;
 constexpr double kGripUnder = 1.5; // from a single staff to its barline's grip
+constexpr double kGripReach = 0.8; // from the middle of the grip to its foot
+// How far past its measure's end a barline of several lines is drawn.
+constexpr double kBarlineReach = 1.6;
 constexpr double kNear = 1e-6;
 
 const notation::SystemBox* systemOf(const notation::DisplayList& page, std::size_t measure) {
@@ -253,7 +256,7 @@ QVariantMap ScoreGestures::barlineAt(int page, int measure) const {
     for (const notation::LineItem& line : list->lines) {
         // A repeat's or the last one's several lines are one barline.
         if (line.role == notation::Role::Barline && line.from.x == line.to.x &&
-            line.from.x > end - 0.1 && line.from.x < end + 1.6 && line.to.y > system->y &&
+            line.from.x > end - 0.1 && line.from.x < end + kBarlineReach && line.to.y > system->y &&
             line.from.y < system->y + system->height) {
             right = std::max(right, line.from.x);
         }
@@ -275,6 +278,31 @@ QVariantMap ScoreGestures::barlineAt(int page, int measure) const {
             {QStringLiteral("pieces"), pieces},
             {QStringLiteral("grip"),
              staves.size() > 1 ? (under + staves[1]->y) / 2 : under + kGripUnder}};
+}
+
+int ScoreGestures::barlineUnder(int page, double x, double y, double reach) const {
+    const auto list = document_ ? document_->page(page) : nullptr;
+    if (!list) {
+        return -1;
+    }
+    int under = -1;
+    double best = reach;
+    for (const notation::MeasureBox& box : list->measures) {
+        const double end = box.x + box.width;
+        if (y < box.y || x < end - reach || x > end + kBarlineReach + reach) {
+            continue;
+        }
+        const int measure = static_cast<int>(box.index);
+        const QVariantMap bar = barlineAt(page, measure);
+        const double away = std::abs(x - bar.value(QStringLiteral("x"), end).toDouble());
+        const double foot =
+            std::max(box.y + box.height, bar.value(QStringLiteral("grip")).toDouble() + kGripReach);
+        if (away <= best && y <= foot) {
+            under = measure;
+            best = away;
+        }
+    }
+    return under;
 }
 
 bool ScoreGestures::onStaff(int page, double x, double y) const {
@@ -349,12 +377,17 @@ void ScoreGestures::selectBeats(int fromPage, QPointF from, int toPage, QPointF 
     }
     const bool forward = pressed <= reached;
     if (first->first && last->last) {
-        const int near = static_cast<int>(forward ? first->measure : last->measure);
-        const int far = static_cast<int>(forward ? last->measure : first->measure);
-        if (document_->selectionFirst() != std::min(near, far) ||
-            document_->selectionLast() != std::max(near, far)) {
-            selectMeasure(near, false);
-            selectMeasure(far, true);
+        const int head = static_cast<int>(first->measure);
+        const int tail = static_cast<int>(last->measure);
+        const core::Caret at = document_->caret();
+        if (document_->selectionFirst() != head || document_->selectionLast() != tail ||
+            at.track != staff->track || at.staff != staff->staff) {
+            // On the staff dragged, ending at the first one: playback and what
+            // is typed next go on from there.
+            document_->caretToNote(static_cast<int>(staff->track), static_cast<int>(staff->staff),
+                                   tail, 0, 0, at.string);
+            selectMeasure(tail, false);
+            selectMeasure(head, true);
         }
         setBeats(std::nullopt);
         return;

@@ -495,7 +495,8 @@ QtObject {
         if (entry.unit)
             return value + entry.unit;
         if (entry.kind === "mark") {
-            const [id, strength] = value.split("@");
+            // The value of the option shown before, a number, comes here once.
+            const [id, strength] = String(value).split("@");
             const name = id.length === 0 ? qsTr("As it came")
                 : ScoreMarks.swatches(Theme.pageDark, Themes.page).find(tone => tone.id === id)?.name ?? id;
             return strength ? name + " · " + strength + " %" : name;

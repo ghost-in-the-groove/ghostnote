@@ -201,6 +201,116 @@ TEST_CASE("Score gestures: beats selected are let go with their notes") {
     CHECK(song.beats() == QStringList{"1.3"});
 }
 
+TEST_CASE("Score gestures: Delete empties the measures a drag took whole") {
+    Quarters song;
+    auto& score = song.score;
+    const auto sounding = [&](std::size_t measure) {
+        int notes = 0;
+        for (const auto& beat :
+             score.song()->track(0).staff(0).measure(measure).voices.front().beats) {
+            notes += static_cast<int>(beat.notes.size());
+        }
+        return notes;
+    };
+    REQUIRE(sounding(0) == 4);
+    song.gestures.selectBeats(0, song.note(0, 0, true) - QPointF(1.0, 0.0), 0,
+                              song.note(0, 3, true) + QPointF(1.0, 0.0));
+    REQUIRE(score.hasSelection());
+    song.editor.deleteAtCaret();
+    REQUIRE(song.laidOut());
+    CHECK(sounding(0) == 0);
+    CHECK(sounding(1) == 4);
+    CHECK(score.selectionFirst() == 0); // still selected, as after any edit of measures
+    CHECK(score.selectionLast() == 0);
+    // Nothing left there, and nothing else goes.
+    const auto emptied = score.song();
+    song.editor.deleteAtCaret();
+    CHECK(*score.song() == *emptied);
+    score.undo();
+    REQUIRE(song.laidOut());
+    CHECK(sounding(0) == 4);
+}
+
+TEST_CASE(
+    "Score gestures: a drag over whole measures leaves the caret at their start, on its staff") {
+    Quarters song;
+    auto& score = song.score;
+    score.addTrack(QStringLiteral("electric-bass"));
+    REQUIRE(song.laidOut());
+    score.addRollNoteAt(1, 0, 0, 0, 0, 3, 40);
+    score.setTrack(ScoreDocument::kAllTracks);
+    score.caretToNote(0, 0, 3, 0, 0, 1);
+    REQUIRE(song.laidOut());
+    const auto page = score.page(0);
+    const ghostnote::notation::StaffBox* bass = nullptr;
+    for (const auto& staff : page->staves) {
+        bass = bass == nullptr && staff.track == 1 ? &staff : bass;
+    }
+    REQUIRE(bass != nullptr);
+    const double y = bass->y + bass->height / 2;
+    const QRectF first = score.measureBox(0, 0);
+    const QRectF second = score.measureBox(0, 1);
+    const auto check = [&] {
+        CHECK(score.selectionFirst() == 0);
+        CHECK(score.selectionLast() == 1);
+        CHECK(score.caret().track == 1);
+        CHECK(score.caretMeasure() == 0);
+    };
+    const QPointF left(first.left() + 0.5, y);
+    const QPointF right(second.right() - 0.5, y);
+    song.gestures.selectBeats(0, left, 0, right);
+    check();
+    // The same measures, chosen before from another staff.
+    score.caretToNote(0, 0, 0, 0, 0, 1);
+    song.gestures.selectMeasure(0, false);
+    song.gestures.selectMeasure(1, true);
+    REQUIRE(score.caret().track == 0);
+    song.gestures.selectBeats(0, right, 0, left);
+    check();
+
+    // Every track shown has its measures emptied, as they are copied.
+    song.editor.deleteAtCaret();
+    REQUIRE(song.laidOut());
+    for (const std::size_t track : {0U, 1U}) {
+        CHECK(score.song()
+                  ->track(track)
+                  .staff(0)
+                  .measure(0)
+                  .voices.front()
+                  .beats.front()
+                  .notes.empty());
+    }
+    score.undo();
+    score.setTrack(1);
+    score.selectAll();
+    song.editor.deleteAtCaret();
+    REQUIRE(song.laidOut());
+    CHECK_FALSE(
+        score.song()->track(0).staff(0).measure(0).voices.front().beats.front().notes.empty());
+}
+
+TEST_CASE("Score gestures: a barline is taken where it is drawn, a repeat's too") {
+    Quarters song;
+    auto& gestures = song.gestures;
+    song.score.setRepeats(1, {{QStringLiteral("times"), 2}});
+    REQUIRE(song.laidOut());
+    constexpr double kReach = 0.5;
+    for (const int measure : {0, 1, 2}) {
+        const QRectF box = song.score.measureBox(0, measure);
+        const double x = gestures.barlineAt(0, measure).value(QStringLiteral("x")).toDouble();
+        const double y = box.center().y();
+        CHECK(gestures.barlineUnder(0, x, y, kReach) == measure);
+        CHECK(gestures.barlineUnder(0, x - 0.4, y, kReach) == measure);
+        CHECK(gestures.barlineUnder(0, x + 0.4, y, kReach) == measure);
+        CHECK(gestures.barlineUnder(0, x - 0.6, y, kReach) == -1);
+        CHECK(gestures.barlineUnder(0, x + 0.6, y, kReach) == -1);
+        CHECK(gestures.barlineUnder(0, x, box.top() - 1.0, kReach) == -1);
+    }
+    const double end = song.score.measureBox(0, 1).right();
+    CHECK(gestures.barlineAt(0, 1).value(QStringLiteral("x")).toDouble() > end + 0.3);
+    CHECK(gestures.barlineUnder(9, end, 0.0, kReach) == -1);
+}
+
 TEST_CASE("Score gestures: a caret that dims the rest leaves its measure clear") {
     Quarters song;
     const auto& gestures = song.gestures;

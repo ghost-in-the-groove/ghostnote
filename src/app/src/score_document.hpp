@@ -256,6 +256,8 @@ class ScoreDocument : public QObject {
         bool hasCustomSelectedVelocity READ hasCustomSelectedVelocity NOTIFY customVelocityChanged)
     Q_PROPERTY(bool hasCustomSelectedTiming READ hasCustomSelectedTiming NOTIFY customTimingChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
+    /// Notes were copied, and no measures since.
+    Q_PROPERTY(bool canPasteNotes READ canPasteNotes NOTIFY clipboardChanged)
     // Practice (ADR-0024): how playback plays the song, whatever song it is.
     Q_PROPERTY(int speed READ speed WRITE setSpeed NOTIFY practiceChanged)
     Q_PROPERTY(bool metronome READ metronome WRITE setMetronome NOTIFY practiceChanged)
@@ -1208,10 +1210,24 @@ public:
                                     bool toggleSelection = false);
     [[nodiscard]] core::Duration rollLastDuration() const noexcept { return rollLastDuration_; }
     Q_INVOKABLE void addRollNoteAt(int track, int staff, int measure, int voice, int offsetNum,
-                                   int offsetDen, int midiKey, int gridDenominator = 0);
+                                   int offsetDen, int midiKey, int gridDenominator = 0,
+                                   int string = 0);
+    /// How long addRollNoteAt() makes a note on a grid of `gridDenominator`: the
+    /// last length used without one, and a triplet of eighths or sixteenths on
+    /// a grid of 12 or 24.
+    [[nodiscard]] core::Duration rollDurationFor(int gridDenominator) const;
+    /// core::changeEffectsAt() the note at `ref`, wherever the caret is. By
+    /// value: `ref` may be of the selection, which the edit lets go.
+    void changeEffectsOf(core::RollNoteRef ref, std::string_view name,
+                         const std::function<void(core::NoteEffects&, core::BeatEffects&)>& change);
+    /// Gives the note at `ref` another curve to its bend.
+    void setNoteBend(core::RollNoteRef ref, const core::BendCurve& curve);
+    /// Plays the notes edited with the one at `ref` `strings` further from
+    /// string 1, at the same pitches.
+    void playAcross(const core::RollNoteRef& ref, int strings);
     Q_INVOKABLE void moveRollNote(int track, int staff, int measure, int voice, int beat,
                                   int noteIndex, int toMeasure, int toOffsetNum, int toOffsetDen,
-                                  int toMidiKey);
+                                  int toMidiKey, int strings = 0);
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
     Q_INVOKABLE void removeRollSelection();
@@ -1224,6 +1240,10 @@ public:
     Q_INVOKABLE void offsetSelectedVelocities(int delta);
     void applyRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
                              const QString& editName);
+    /// applyRollVelocities() of a line drawn over notes, given as they play,
+    /// that goes up by `rise`: the score gets its hairpin in the same undo
+    /// step, or loses those there when the line is level (ADR-0487).
+    void drawVelocityLine(std::span<const std::pair<core::RollNoteRef, int>> updates, int rise);
     Q_INVOKABLE void setRollNoteTiming(int track, int staff, int measure, int voice, int beat,
                                        int noteIndex, int startOffset, int playedLength);
     void applyRollTimings(std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
@@ -1241,6 +1261,15 @@ public:
     /// every track when all are shown).
     Q_INVOKABLE void copy();
     [[nodiscard]] bool canPaste() const { return session_.canPaste(); }
+    /// Copies the notes selected, and not their measures; `cut` takes them away
+    /// too (ADR-0487).
+    void copyNotes(bool cut = false);
+    [[nodiscard]] bool canPasteNotes() const noexcept {
+        return session_.clipboard()->notes() != nullptr;
+    }
+    /// Pastes the notes copied at `at`; without it right after those pasted or
+    /// copied last, or at the caret when it has moved since.
+    void pasteNotes(std::optional<core::RollPlace> at = std::nullopt);
     /// Copies into, and pastes from, `clipboard`, which the other songs open
     /// share (ADR-0160); a null one is one of its own.
     void shareClipboard(std::shared_ptr<core::Clipboard> clipboard);
@@ -1690,6 +1719,15 @@ private:
     int selectionRevision_ = 0;
     std::shared_ptr<const Highlights> highlights_;
     core::Duration rollLastDuration_{};
+    /// Where the notes copied here go next, while the caret stays at `caret`
+    /// and nothing else is copied.
+    struct NotesNext {
+        std::uint64_t copy = 0; ///< the clipboard's revision
+        core::RollPlace place{};
+        core::Caret caret{};
+        int pastes = 0; ///< of them, that an undo would take back
+    };
+    std::optional<NotesNext> notesNext_;
     std::uint64_t humanizeSeed_ = 1;
     int track_ = 0;
     int lastSingleTrack_ = 0;

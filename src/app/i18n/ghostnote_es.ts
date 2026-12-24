@@ -6277,6 +6277,20 @@
         <source>Humanize notes</source>
         <translation>Humanizar notas</translation>
     </message>
+    <message numerus="yes">
+        <source>%n note(s) above</source>
+        <translation>
+            <numerusform>%n nota más arriba</numerusform>
+            <numerusform>%n notas más arriba</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) below</source>
+        <translation>
+            <numerusform>%n nota más abajo</numerusform>
+            <numerusform>%n notas más abajo</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Attach recording</source>
         <translation>Adjuntar grabación</translation>
@@ -6466,6 +6480,26 @@
         <translation>Resultado</translation>
     </message>
     <message>
+        <source>Open %1</source>
+        <translation>Abrir %1</translation>
+    </message>
+    <message>
+        <source>Fold %1: it stays in sight, in little</source>
+        <translation>Comprimir %1: sigue a la vista, en pequeño</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>What the piano roll shows, and the height of its rows</source>
+        <translation>Lo que muestra el piano roll y el alto de sus filas</translation>
+    </message>
+    <message>
         <source>Hide %1</source>
         <translation>Ocultar %1</translation>
     </message>
@@ -6546,6 +6580,22 @@
         <translation>Cantidad (%)</translation>
     </message>
     <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cuerdas</translation>
+    </message>
+    <message>
+        <source>Technique</source>
+        <translation>Técnica</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Mano</translation>
+    </message>
+    <message>
         <source>Folded automation:</source>
         <translation>Automatización plegada:</translation>
     </message>
@@ -6570,44 +6620,64 @@
         <translation>Cargando…</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>Snap to the zoom level and tuplets</source>
-        <translation>Ajustar según el zoom y los grupos irregulares</translation>
-    </message>
-    <message>
-        <source>Snap and insert notes at %1</source>
-        <translation>Ajustar e insertar notas de %1</translation>
-    </message>
-    <message>
-        <source>Shorten note</source>
-        <translation>Acortar nota</translation>
-    </message>
-    <message>
-        <source>Length</source>
-        <translation>Duración</translation>
-    </message>
-    <message>
-        <source>Lengthen note</source>
-        <translation>Alargar nota</translation>
-    </message>
-    <message>
-        <source>Show only the sounds in use</source>
-        <translation>Mostrar solo los sonidos en uso</translation>
-    </message>
-    <message>
-        <source>Show only pitches in use</source>
-        <translation>Mostrar solo las alturas en uso</translation>
-    </message>
-    <message>
         <source>Height of the %1 lane</source>
         <translation>Altura del carril %1</translation>
     </message>
     <message>
         <source>No lane is shown: choose some under Lanes.</source>
         <translation>No se muestra ningún carril: elige alguno en Carriles.</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <translation>Canción</translation>
+    </message>
+    <message>
+        <source>its name opens it</source>
+        <translation>su nombre lo abre</translation>
+    </message>
+    <message>
+        <source>more options</source>
+        <translation>más opciones</translation>
+    </message>
+    <message>
+        <source>put a point</source>
+        <translation>poner un punto</translation>
+    </message>
+    <message>
+        <source>move the point</source>
+        <translation>mover el punto</translation>
+    </message>
+    <message>
+        <source>up or down: how loud</source>
+        <translation>arriba o abajo: cuánto suena</translation>
+    </message>
+    <message>
+        <source>select the note</source>
+        <translation>elegir la nota</translation>
+    </message>
+    <message>
+        <source>change the mark</source>
+        <translation>cambiar la marca</translation>
+    </message>
+    <message>
+        <source>turn it round or take it away</source>
+        <translation>darle la vuelta o quitarlo</translation>
+    </message>
+    <message>
+        <source>draw a crescendo or a diminuendo: the score gets it too</source>
+        <translation>dibujar una subida o una bajada: sale también en la partitura</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Fold to a line</source>
+        <translation>Comprimir en una línea</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Ocultar</translation>
     </message>
     <message>
         <source>Selected notes: %1</source>
@@ -13033,6 +13103,646 @@
     </message>
 </context>
 <context>
+    <name>RollHead</name>
+    <message>
+        <source>Open %1</source>
+        <translation>Abrir %1</translation>
+    </message>
+    <message>
+        <source>Fold %1</source>
+        <translation>Comprimir %1</translation>
+    </message>
+</context>
+<context>
+    <name>RollHint</name>
+    <message>
+        <source>Shift + wheel</source>
+        <translation>Mayús + rueda</translation>
+    </message>
+    <message>
+        <source>wheel</source>
+        <translation>rueda</translation>
+    </message>
+    <message>
+        <source>Measures</source>
+        <translation>Compases</translation>
+    </message>
+    <message>
+        <source>play from there</source>
+        <translation>reproducir desde ahí</translation>
+    </message>
+    <message>
+        <source>repeat that passage</source>
+        <translation>repetir ese trozo</translation>
+    </message>
+    <message>
+        <source>go to this section</source>
+        <translation>ir a esta sección</translation>
+    </message>
+    <message>
+        <source>The hand: %1</source>
+        <translation>La mano: %1</translation>
+    </message>
+    <message>
+        <source>select those notes</source>
+        <translation>elegir esas notas</translation>
+    </message>
+    <message>
+        <source>select its notes</source>
+        <translation>elegir sus notas</translation>
+    </message>
+    <message>
+        <source>turn it round</source>
+        <translation>darle la vuelta</translation>
+    </message>
+    <message>
+        <source>to the right: more open</source>
+        <translation>hacia la derecha: más abierto</translation>
+    </message>
+    <message>
+        <source>String %1</source>
+        <translation>Cuerda %1</translation>
+    </message>
+    <message>
+        <source>see them all</source>
+        <translation>verlas todas</translation>
+    </message>
+    <message>
+        <source>see only this one</source>
+        <translation>ver solo esta</translation>
+    </message>
+    <message>
+        <source>height of the rows</source>
+        <translation>alto de las filas</translation>
+    </message>
+    <message>
+        <source>change the fret</source>
+        <translation>cambiar el traste</translation>
+    </message>
+    <message>
+        <source>to another row: the same note on another string</source>
+        <translation>a otra fila: la misma nota en otra cuerda</translation>
+    </message>
+    <message>
+        <source>move it</source>
+        <translation>moverla</translation>
+    </message>
+    <message>
+        <source>from its edge: longer</source>
+        <translation>desde su borde: más larga</translation>
+    </message>
+    <message>
+        <source>technique and more</source>
+        <translation>técnica y más</translation>
+    </message>
+    <message>
+        <source>Del</source>
+        <translation>Supr</translation>
+    </message>
+    <message>
+        <source>delete</source>
+        <translation>borrar</translation>
+    </message>
+    <message>
+        <source>longer or shorter</source>
+        <translation>más larga o más corta</translation>
+    </message>
+    <message>
+        <source>up or down: how far it goes</source>
+        <translation>arriba o abajo: cuánto sube</translation>
+    </message>
+    <message>
+        <source>sideways: when</source>
+        <translation>a los lados: cuándo</translation>
+    </message>
+    <message>
+        <source>go to that track</source>
+        <translation>ir a esa pista</translation>
+    </message>
+    <message>
+        <source>let the selection go</source>
+        <translation>soltar la selección</translation>
+    </message>
+    <message>
+        <source>select others</source>
+        <translation>elegir otras</translation>
+    </message>
+    <message>
+        <source>write this note</source>
+        <translation>escribir esta nota</translation>
+    </message>
+    <message>
+        <source>select several</source>
+        <translation>elegir varias</translation>
+    </message>
+    <message>
+        <source>move about</source>
+        <translation>moverse</translation>
+    </message>
+    <message>
+        <source>zoom in</source>
+        <translation>acercar</translation>
+    </message>
+    <message>
+        <source>no string is free here</source>
+        <translation>aquí no hay una cuerda libre</translation>
+    </message>
+    <message>
+        <source>there is a note here</source>
+        <translation>aquí ya hay una nota</translation>
+    </message>
+    <message>
+        <source>on a gap: write a note</source>
+        <translation>en un hueco: poner una nota</translation>
+    </message>
+    <message>
+        <source>on a gap: select several</source>
+        <translation>en un hueco: elegir varias</translation>
+    </message>
+    <message>
+        <source>more options</source>
+        <translation>más opciones</translation>
+    </message>
+    <message>
+        <source>another drum</source>
+        <translation>otra pieza</translation>
+    </message>
+    <message>
+        <source>semitone</source>
+        <translation>semitono</translation>
+    </message>
+    <message>
+        <source>string</source>
+        <translation>cuerda</translation>
+    </message>
+    <message>
+        <source>move</source>
+        <translation>mover</translation>
+    </message>
+    <message>
+        <source>copy</source>
+        <translation>copiar</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) selected</source>
+        <translation>
+            <numerusform>%n nota elegida</numerusform>
+            <numerusform>%n notas elegidas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Guide to the piano roll, step by step</source>
+        <translation>Guía del piano roll, paso a paso</translation>
+    </message>
+</context>
+<context>
+    <name>RollShowMenu</name>
+    <message>
+        <source>Piano roll</source>
+        <translation>Piano roll</translation>
+    </message>
+    <message>
+        <source>Hide %1</source>
+        <translation>Ocultar %1</translation>
+    </message>
+    <message>
+        <source>Show %1</source>
+        <translation>Mostrar %1</translation>
+    </message>
+    <message>
+        <source>Strings, frets, hand and technique</source>
+        <translation>Cuerdas, trastes, mano y técnica</translation>
+    </message>
+    <message>
+        <source>Rows by strings</source>
+        <translation>Filas por cuerdas</translation>
+    </message>
+    <message>
+        <source>Lines of the strings</source>
+        <translation>Líneas de las cuerdas</translation>
+    </message>
+    <message>
+        <source>Position of the hand</source>
+        <translation>Posición de la mano</translation>
+    </message>
+    <message>
+        <source>Technique and strums</source>
+        <translation>Técnica y rasgueos</translation>
+    </message>
+    <message>
+        <source>Names of the notes</source>
+        <translation>Nombres de las notas</translation>
+    </message>
+    <message>
+        <source>Other tracks</source>
+        <translation>Otras pistas</translation>
+    </message>
+    <message>
+        <source>Sections of the song</source>
+        <translation>Secciones de la canción</translation>
+    </message>
+    <message>
+        <source>Chords</source>
+        <translation>Acordes</translation>
+    </message>
+    <message>
+        <source>Colour of the track</source>
+        <translation>Color de la pista</translation>
+    </message>
+    <message>
+        <source>Colour of the string</source>
+        <translation>Color de la cuerda</translation>
+    </message>
+    <message>
+        <source>Taller rows</source>
+        <translation>Filas más altas</translation>
+    </message>
+    <message>
+        <source>Shorter rows</source>
+        <translation>Filas más bajas</translation>
+    </message>
+    <message>
+        <source>Rows that fit the notes</source>
+        <translation>Filas a la medida de las notas</translation>
+    </message>
+    <message>
+        <source>Fold the score</source>
+        <translation>Comprimir la partitura</translation>
+    </message>
+    <message>
+        <source>Guide to the piano roll</source>
+        <translation>Guía del piano roll</translation>
+    </message>
+</context>
+<context>
+    <name>RollStrip</name>
+    <message>
+        <source>P.M.</source>
+        <translation>P.M.</translation>
+    </message>
+    <message>
+        <source>Palm mute</source>
+        <translation>Palm mute</translation>
+    </message>
+    <message>
+        <source>ring</source>
+        <translation>ring</translation>
+    </message>
+    <message>
+        <source>Let ring</source>
+        <translation>Dejar sonar</translation>
+    </message>
+    <message>
+        <source>H·P</source>
+        <translation>H·P</translation>
+    </message>
+    <message>
+        <source>Joined to the note before: hammer-on or pull-off</source>
+        <translation>Unida a la nota anterior: hammer-on o pull-off</translation>
+    </message>
+    <message>
+        <source>sl.</source>
+        <translation>sl.</translation>
+    </message>
+    <message>
+        <source>Slide to the next note</source>
+        <translation>Slide a la nota siguiente</translation>
+    </message>
+    <message>
+        <source>Vibrato</source>
+        <translation>Vibrato</translation>
+    </message>
+    <message>
+        <source>Bend</source>
+        <translation>Bend</translation>
+    </message>
+    <message>
+        <source>Dead note</source>
+        <translation>Nota apagada</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>1/8T</source>
+        <translation>1/8T</translation>
+    </message>
+    <message>
+        <source>1/16T</source>
+        <translation>1/16T</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Cuadrícula</translation>
+    </message>
+    <message>
+        <source>Snap to the zoom level and tuplets</source>
+        <translation>Según el zoom y los grupos de la partitura</translation>
+    </message>
+    <message>
+        <source>Snap and insert triplets</source>
+        <translation>Ajustar y escribir tresillos</translation>
+    </message>
+    <message>
+        <source>Snap and insert notes at %1</source>
+        <translation>Ajustar y escribir notas a %1</translation>
+    </message>
+    <message>
+        <source>Grid %1</source>
+        <translation>Cuadrícula %1</translation>
+    </message>
+    <message>
+        <source>Voice %1</source>
+        <translation>Voz %1</translation>
+    </message>
+    <message>
+        <source>The voice notes are written in</source>
+        <translation>La voz en la que se escribe</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar la nota</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar la nota</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s)</source>
+        <translation>
+            <numerusform>%n nota</numerusform>
+            <numerusform>%n notas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Dead</source>
+        <translation>Apagada</translation>
+    </message>
+    <message>
+        <source>Fret %1</source>
+        <translation>Traste %1</translation>
+    </message>
+    <message>
+        <source>string %1, fret %2</source>
+        <translation>cuerda %1, traste %2</translation>
+    </message>
+    <message>
+        <source>Also on</source>
+        <translation>También en</translation>
+    </message>
+    <message>
+        <source>The same note on string %1, fret %2</source>
+        <translation>La misma nota en la cuerda %1, traste %2</translation>
+    </message>
+    <message>
+        <source>: the closest to the hand</source>
+        <translation>: la más cercana a la mano</translation>
+    </message>
+    <message>
+        <source>String ↑</source>
+        <translation>Cuerda ↑</translation>
+    </message>
+    <message>
+        <source>Play them on the string above, at the same pitch</source>
+        <translation>Tocarlas en la cuerda de arriba, a la misma altura</translation>
+    </message>
+    <message>
+        <source>String ↓</source>
+        <translation>Cuerda ↓</translation>
+    </message>
+    <message>
+        <source>Play them on the string below, at the same pitch</source>
+        <translation>Tocarlas en la cuerda de abajo, a la misma altura</translation>
+    </message>
+    <message>
+        <source>Strum: down, up or none</source>
+        <translation>Rasgueo: abajo, arriba o ninguno</translation>
+    </message>
+    <message>
+        <source>Technique</source>
+        <translation>Técnica</translation>
+    </message>
+    <message>
+        <source>The dynamic from here on</source>
+        <translation>La dinámica desde aquí</translation>
+    </message>
+    <message>
+        <source>Fit the rows to the notes</source>
+        <translation>Ajustar las filas a las notas</translation>
+    </message>
+    <message>
+        <source>Show only the sounds in use</source>
+        <translation>Mostrar solo las piezas en uso</translation>
+    </message>
+    <message>
+        <source>Show only pitches in use</source>
+        <translation>Mostrar solo las alturas en uso</translation>
+    </message>
+</context>
+<context>
+    <name>RollTools</name>
+    <message>
+        <source>Bass</source>
+        <translation>Bajo</translation>
+    </message>
+    <message>
+        <source>Ukulele</source>
+        <translation>Ukelele</translation>
+    </message>
+    <message>
+        <source>Banjo</source>
+        <translation>Banjo</translation>
+    </message>
+    <message>
+        <source>Mandolin</source>
+        <translation>Mandolina</translation>
+    </message>
+    <message>
+        <source>Lute</source>
+        <translation>Laúd</translation>
+    </message>
+    <message>
+        <source>Shamisen</source>
+        <translation>Shamisen</translation>
+    </message>
+    <message>
+        <source>Guitar</source>
+        <translation>Guitarra</translation>
+    </message>
+    <message>
+        <source>%1 view</source>
+        <translation>Vista de %1</translation>
+    </message>
+    <message>
+        <source>%1 view: strings, frets, hand and technique. Without it, a plain piano roll</source>
+        <translation>Vista de %1: cuerdas, trastes, mano y técnica. Sin ella, un piano roll normal</translation>
+    </message>
+    <message>
+        <source>Keys</source>
+        <translation>Teclado</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cuerdas</translation>
+    </message>
+    <message>
+        <source>A row for each pitch, beside the keyboard</source>
+        <translation>Una fila por altura, junto al teclado</translation>
+    </message>
+    <message>
+        <source>A row for each string, with its frets</source>
+        <translation>Una fila por cuerda, con sus trastes</translation>
+    </message>
+</context>
+<context>
+    <name>RollTour</name>
+    <message>
+        <source>Write a note</source>
+        <translation>Pon una nota</translation>
+    </message>
+    <message>
+        <source>Point at a gap: the note to come shows where it will be, with its fret. Click to write it.</source>
+        <translation>Pasa el puntero por un hueco: se ve la nota que saldrá, con su traste. Haz clic para escribirla.</translation>
+    </message>
+    <message>
+        <source>Move it from either side</source>
+        <translation>Muévela desde cualquiera de los dos</translation>
+    </message>
+    <message>
+        <source>Drag a bar here, or the same note in the score. It is one note, and both follow.</source>
+        <translation>Arrastra una barra aquí o la misma nota en la partitura. Es una sola nota y los dos cambian.</translation>
+    </message>
+    <message>
+        <source>What repeats is edited once</source>
+        <translation>Lo que se repite se edita una vez</translation>
+    </message>
+    <message>
+        <source>Measures that sound twice show twice here, and once in the score. Change a note in one pass and it changes in the other.</source>
+        <translation>Los compases que suenan dos veces salen dos veces aquí y una en la partitura. Cambia una nota en una vuelta y cambia en la otra.</translation>
+    </message>
+    <message>
+        <source>Type the fret</source>
+        <translation>Escribe el traste</translation>
+    </message>
+    <message>
+        <source>Click a note and type a number, here or in the score.</source>
+        <translation>Haz clic en una nota y teclea un número, aquí o en la partitura.</translation>
+    </message>
+    <message>
+        <source>Copy and paste</source>
+        <translation>Copia y pega</translation>
+    </message>
+    <message>
+        <source>Drag over a gap to select several notes, then Ctrl+C and Ctrl+V: they come right after.</source>
+        <translation>Arrastra en un hueco para elegir varias notas y pulsa Ctrl+C y Ctrl+V: salen justo detrás.</translation>
+    </message>
+    <message>
+        <source>Give it technique</source>
+        <translation>Dale técnica</translation>
+    </message>
+    <message>
+        <source>With a note selected, press P.M., H·P, vibrato or bend in the strip above. Its sign comes out in the score.</source>
+        <translation>Con una nota elegida, pulsa P.M., H·P, vibrato o bend en la franja de arriba. Su símbolo sale en la partitura.</translation>
+    </message>
+    <message>
+        <source>Turn a strum round</source>
+        <translation>Gira un rasgueo</translation>
+    </message>
+    <message>
+        <source>⊓ is a downstroke and V an upstroke. Click the sign to turn it round, and drag it to open the strum.</source>
+        <translation>⊓ es púa hacia abajo y V hacia arriba. Un clic en el signo lo gira y arrastrarlo abre el rasgueo.</translation>
+    </message>
+    <message>
+        <source>Write in two voices</source>
+        <translation>Escribe en dos voces</translation>
+    </message>
+    <message>
+        <source>The notes of the other voice are hollow: click one and its voice is the one you write in. The strip has it too.</source>
+        <translation>Las notas de la otra voz van huecas: haz clic en una y su voz pasa a ser la que escribes. También está en la franja.</translation>
+    </message>
+    <message>
+        <source>Draw a crescendo</source>
+        <translation>Dibuja una subida</translation>
+    </message>
+    <message>
+        <source>Drag across the Dynamics lane, upwards, and the score writes the hairpin. Click a mark to change it.</source>
+        <translation>Arrastra hacia arriba en el carril Dinámicas y la partitura escribe el regulador. Un clic en una marca la cambia.</translation>
+    </message>
+    <message>
+        <source>Open another lane</source>
+        <translation>Abre otro carril</translation>
+    </message>
+    <message>
+        <source>The lanes button has the pan, the drive and the recording with its wave.</source>
+        <translation>En el botón de carriles están el paneo, la distorsión y la grabación con su onda.</translation>
+    </message>
+    <message>
+        <source>Fold what you do not need</source>
+        <translation>Comprime lo que no uses</translation>
+    </message>
+    <message>
+        <source>Every lane has its arrow. Fold the score and a line of tablature stays, each number over its note.</source>
+        <translation>Cada carril tiene su flecha. Comprime la partitura y queda una línea de tablatura, cada número sobre su nota.</translation>
+    </message>
+    <message>
+        <source>Zoom with the wheel</source>
+        <translation>Acerca con la rueda</translation>
+    </message>
+    <message>
+        <source>Ctrl and the wheel stretch the time. Ctrl, Shift and the wheel change the height of the rows.</source>
+        <translation>Ctrl y la rueda estiran el tiempo. Ctrl, Mayús y la rueda cambian el alto de las filas.</translation>
+    </message>
+    <message>
+        <source>Change the instrument</source>
+        <translation>Cambia de instrumento</translation>
+    </message>
+    <message>
+        <source>The pick is there for a guitar, a bass, a banjo or a ukulele. On the drums each row is a piece of the kit.</source>
+        <translation>La púa sale en guitarra, bajo, banjo o ukelele. En la batería cada fila es una pieza.</translation>
+    </message>
+    <message>
+        <source>With the pick or without it</source>
+        <translation>Con púa o sin ella</translation>
+    </message>
+    <message>
+        <source>Click the pick and the strings, frets, hand and technique go: a plain piano roll is left. The notes stay as they are.</source>
+        <translation>Un clic en la púa quita cuerdas, trastes, mano y técnica, y queda un piano roll normal. Las notas no cambian.</translation>
+    </message>
+    <message>
+        <source>Repeat a passage</source>
+        <translation>Repite un trozo</translation>
+    </message>
+    <message>
+        <source>Drag over the numbers of the measures and press play. Click a section to go to it.</source>
+        <translation>Arrastra sobre los números de compás y pulsa reproducir. Un clic en una sección lleva a ella.</translation>
+    </message>
+    <message>
+        <source>Guide to the piano roll</source>
+        <translation>Guía del piano roll</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Hecho</translation>
+    </message>
+    <message>
+        <source>Previous step</source>
+        <translation>Paso anterior</translation>
+    </message>
+    <message>
+        <source>Next step</source>
+        <translation>Paso siguiente</translation>
+    </message>
+    <message>
+        <source>Close the guide</source>
+        <translation>Cerrar la guía</translation>
+    </message>
+</context>
+<context>
     <name>SaturationView</name>
     <message>
         <source>Lows</source>
@@ -13495,6 +14205,13 @@
     <message>
         <source>Minor</source>
         <translation>Menor</translation>
+    </message>
+</context>
+<context>
+    <name>SongMap</name>
+    <message>
+        <source>The whole song</source>
+        <translation>Toda la canción</translation>
     </message>
 </context>
 <context>
@@ -19316,6 +20033,10 @@
         <translation>Mover las notas seleccionadas a la cuerda superior o inferior</translation>
     </message>
     <message>
+        <source>The fret of the selected note</source>
+        <translation>El traste de la nota seleccionada</translation>
+    </message>
+    <message>
         <source>Delete selected notes</source>
         <translation>Eliminar las notas seleccionadas</translation>
     </message>
@@ -21613,6 +22334,90 @@
         <source>Drum %1</source>
         <translation>Percusión %1</translation>
     </message>
+    <message>
+        <source>Whole</source>
+        <translation>Redonda</translation>
+    </message>
+    <message>
+        <source>Half</source>
+        <translation>Blanca</translation>
+    </message>
+    <message>
+        <source>Quarter</source>
+        <translation>Negra</translation>
+    </message>
+    <message>
+        <source>Eighth</source>
+        <translation>Corchea</translation>
+    </message>
+    <message>
+        <source>Sixteenth</source>
+        <translation>Semicorchea</translation>
+    </message>
+    <message>
+        <source>Thirty-second</source>
+        <translation>Fusa</translation>
+    </message>
+    <message>
+        <source>Sixty-fourth</source>
+        <translation>Semifusa</translation>
+    </message>
+    <message>
+        <source>%1, dotted</source>
+        <translation>%1 con puntillo</translation>
+    </message>
+    <message>
+        <source>%1, triplet</source>
+        <translation>%1 de tresillo</translation>
+    </message>
+    <message>
+        <source>string %1, fret %2</source>
+        <translation>cuerda %1, traste %2</translation>
+    </message>
+    <message>
+        <source>voice %1</source>
+        <translation>voz %1</translation>
+    </message>
+    <message>
+        <source>Bend</source>
+        <translation>Bend</translation>
+    </message>
+    <message>
+        <source>Bend: %1</source>
+        <translation>Bend: %1</translation>
+    </message>
+    <message>
+        <source>Hammer-on: joined going up, without the pick</source>
+        <translation>Hammer-on: unida subiendo, sin púa</translation>
+    </message>
+    <message>
+        <source>Pull-off: joined going down, without the pick</source>
+        <translation>Pull-off: unida bajando, sin púa</translation>
+    </message>
+    <message>
+        <source>Slide: the finger glides to the next note</source>
+        <translation>Slide: el dedo resbala a la nota siguiente</translation>
+    </message>
+    <message>
+        <source>On time</source>
+        <translation>A tiempo</translation>
+    </message>
+    <message>
+        <source>%1%2 ms</source>
+        <translation>%1%2 ms</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>No bend</source>
+        <translation>Sin bend</translation>
+    </message>
+    <message>
+        <source>full</source>
+        <translation>1</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::PercussionEditor</name>
@@ -22079,6 +22884,13 @@
     <message>
         <source>The unreadable tunings file was kept as %1.</source>
         <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::PitchHeaderView</name>
+    <message>
+        <source>fret %1</source>
+        <translation>traste %1</translation>
     </message>
 </context>
 <context>
@@ -22933,6 +23745,81 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RollGuideView</name>
+    <message>
+        <source>Start</source>
+        <translation>Inicio</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
+    <message>
+        <source>open</source>
+        <translation>al aire</translation>
+    </message>
+    <message>
+        <source>Fret %1</source>
+        <translation>Traste %1</translation>
+    </message>
+    <message>
+        <source>Frets %1</source>
+        <translation>Trastes %1</translation>
+    </message>
+    <message>
+        <source>jump of %1</source>
+        <translation>salto de %1</translation>
+    </message>
+    <message>
+        <source>P.M.</source>
+        <translation>P.M.</translation>
+    </message>
+    <message>
+        <source>PM</source>
+        <translation>PM</translation>
+    </message>
+    <message>
+        <source>let ring</source>
+        <translation>let ring</translation>
+    </message>
+    <message>
+        <source>l.r.</source>
+        <translation>l.r.</translation>
+    </message>
+    <message>
+        <source>Open strings</source>
+        <translation>Cuerdas al aire</translation>
+    </message>
+    <message>
+        <source>a wide stretch</source>
+        <translation>mano muy abierta</translation>
+    </message>
+    <message>
+        <source>Palm mute</source>
+        <translation>Palm mute</translation>
+    </message>
+    <message>
+        <source>Let ring</source>
+        <translation>Dejar sonar</translation>
+    </message>
+    <message>
+        <source>Down stroke</source>
+        <translation>Púa hacia abajo</translation>
+    </message>
+    <message>
+        <source>Up stroke</source>
+        <translation>Púa hacia arriba</translation>
+    </message>
+    <message>
+        <source>All the strings at once, almost</source>
+        <translation>Todas las cuerdas casi a la vez</translation>
+    </message>
+    <message>
+        <source>Strum: %1 of a beat</source>
+        <translation>Rasgueo: %1 de tiempo</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::ScoreDocument</name>
     <message>
         <source>Ukulele</source>
@@ -23113,6 +24000,10 @@
     <message>
         <source>Copy notes</source>
         <translation>Copiar notas</translation>
+    </message>
+    <message>
+        <source>Paste notes</source>
+        <translation>Pegar notas</translation>
     </message>
     <message>
         <source>Apply preset</source>
@@ -23945,6 +24836,17 @@
     <message>
         <source>Copied measures %1-%2.</source>
         <translation>Compases %1-%2 copiados.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) copied.</source>
+        <translation>
+            <numerusform>%n nota copiada.</numerusform>
+            <numerusform>%n notas copiadas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Those notes do not fit this track.</source>
+        <translation>Esas notas no caben en esta pista.</translation>
     </message>
     <message>
         <source>Copy some measures first.</source>

@@ -384,7 +384,7 @@ if(TARGET ghostnote)
   # lightens the page and shows the continuous view, and quits; the next run
   # opens the window as it was left.
   set(_window_state "${CMAKE_CURRENT_BINARY_DIR}/window-state-check.ini")
-  set(_window_state_line "760x480 at 20,40, effects closed, song panel open, zoom 125 % by hand, dark theme high-contrast, white page, continuous view, lower panel open at 260, lanes notes dynamics pan")
+  set(_window_state_line "760x480 at 20,40, effects closed, song panel open, zoom 125 % by hand, dark theme high-contrast, white page, continuous view, lower panel open at 260, lanes notes dynamics volume pan")
   add_test(NAME app.smoke_window_state_clean
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${_window_state}")
   add_test(NAME app.smoke_window_state_keep

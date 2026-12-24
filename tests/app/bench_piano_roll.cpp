@@ -17,6 +17,7 @@
 #include "lower_panel.hpp"
 #include "notes_lane.hpp"
 #include "notes_lane_item.hpp"
+#include "roll_guide.hpp"
 #include "score_document.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -273,6 +274,9 @@ TEST_CASE("Piano roll lane view benchmarks", "[!benchmark][app][piano-roll][.]")
     BENCHMARK("notesLaneRows folded (large song, 20 tracks)") {
         return app::notesLaneRows(*sequence, *song, 0, key, true).size();
     };
+    BENCHMARK("rollGuide (500 measures, 8,000 notes of a guitar)") {
+        return app::rollGuide(*sequence, *song, 0, 0).hand.size();
+    };
     BENCHMARK("timeMarks (18 s window at 60 px/s)") {
         return app::timeMarks(*played, app::TimeAxis::kBeatRoom, 24.0).size();
     };
@@ -340,10 +344,41 @@ TEST_CASE("Piano roll lane view benchmarks", "[!benchmark][app][piano-roll][.]")
         paintItem(notesView, static_cast<int>(kAxisWidth), static_cast<int>(kNotesHeight));
         return notesView.bars().size();
     };
+    notesView.setProperty("guitar", true);
+    BENCHMARK("NotesLaneView::paint with the strings, frets and joins (1080x200)") {
+        paintItem(notesView, static_cast<int>(kAxisWidth), static_cast<int>(kNotesHeight));
+        return notesView.bars().size();
+    };
+    notesView.setProperty("tablature", true);
+    BENCHMARK("NotesLaneView::paint as a line of tablature (1080x200, 18 s window)") {
+        paintItem(notesView, static_cast<int>(kAxisWidth), static_cast<int>(kNotesHeight));
+        return notesView.bars().size();
+    };
     BENCHMARK("DynamicsLaneView::paint (1080x64, 18 s window)") {
         paintItem(dynamicsView, static_cast<int>(kAxisWidth), static_cast<int>(kDynamicsHeight));
         return dynamicsView.geometry().stalks.size();
     };
+
+    // As much of the song as the zoom takes in.
+    while (axis.pixelsPerSecond() > app::TimeAxis::kMinPixelsPerSecond) {
+        axis.zoomOut();
+    }
+    notesView.setProperty("tablature", false);
+    BENCHMARK("NotesLaneView::paint zoomed out, with the strings (1080x200)") {
+        paintItem(notesView, static_cast<int>(kAxisWidth), static_cast<int>(kNotesHeight));
+        return notesView.bars().size();
+    };
+    notesView.setProperty("guitar", false);
+    BENCHMARK("NotesLaneView::paint zoomed out (1080x200, 20 tracks)") {
+        paintItem(notesView, static_cast<int>(kAxisWidth), static_cast<int>(kNotesHeight));
+        return notesView.bars().size();
+    };
+    BENCHMARK("DynamicsLaneView::paint zoomed out (1080x64)") {
+        paintItem(dynamicsView, static_cast<int>(kAxisWidth), static_cast<int>(kDynamicsHeight));
+        return dynamicsView.geometry().stalks.size();
+    };
+    std::printf("zoomed out: %zu bars, %zu stalks\n", notesView.bars().size(),
+                dynamicsView.geometry().stalks.size());
 }
 
 TEST_CASE("Piano roll app edit round-trip benchmarks", "[!benchmark][app][piano-roll][.]") {

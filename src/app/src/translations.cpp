@@ -205,6 +205,8 @@ constexpr std::array kEditNames{
     Translation{names::kMoveNote, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move note")},
     Translation{names::kCopyNotes,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Copy notes")},
+    Translation{names::kPasteNotes,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Paste notes")},
     Translation{names::kMoveNoteToAnotherString,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move note to another string")},
     Translation{names::kQuantizePlayedStarts,

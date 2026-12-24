@@ -167,6 +167,14 @@ QtObject {
     readonly property color playbackInk: pageDark ? "#58dec9" : "#007368"
     /// The same outside the page: where the beat falls.
     readonly property color beatInk: dark ? "#58dec9" : "#007368"
+    /// The strings of a fretted instrument, from string 1; more strings begin
+    /// again.
+    readonly property list<color> stringHues: dark
+        ? ["#ff7d86", "#ffb04f", "#f0e169", "#86e08f", "#6cc4ff", "#e09bf5"]
+        : ["#c22a40", "#c04d00", "#857200", "#1c7a3a", "#1565b0", "#8e36b3"]
+    function stringHue(string: int): color {
+        return stringHues[Math.max(0, string - 1) % stringHues.length];
+    }
 
     /// Corners: controls, cards and panels, sheets that float.
     readonly property real radiusSmall: 6

@@ -40,8 +40,8 @@ constexpr int kFoldedEmptyLow = 60;   // C4
 constexpr int kFoldedEmptyHigh = 72;  // C5
 constexpr int kMiddleC = 60;
 constexpr double kDefaultRowHeight = 14.0;
-constexpr double kAutoMinRowHeight = 8.0;
-constexpr double kAutoMaxRowHeight = 22.0;
+constexpr double kAutoMinRowHeight = 16.0; // a string and a fret still read
+constexpr double kAutoMaxRowHeight = 24.0;
 constexpr double kMinRowHeightFloor = 6.0;
 constexpr double kWindowMarginSeconds = 1e-6;
 constexpr double kSnapStepMinPixels = 24.0;
@@ -60,7 +60,7 @@ bool isBlackKey(int midiKey) noexcept {
     }
 }
 
-QString pitchLabel(const core::Pitch& pitch) {
+QString spelledPitch(const core::Pitch& pitch) {
     constexpr std::string_view kLetters = "CDEFGAB";
     QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
     for (int i = 0; i < pitch.alter(); ++i) {
@@ -75,7 +75,7 @@ QString pitchLabel(const core::Pitch& pitch) {
 PitchRow pitchedRow(int midiKey, const core::KeySignature& key) {
     const core::Pitch spelled = key.spell(midiKey);
     return {.key = midiKey,
-            .label = pitchLabel(spelled),
+            .label = spelledPitch(spelled),
             .inKey = spelled.alter() == key.alterFor(spelled.step()),
             .blackKey = isBlackKey(midiKey),
             .drum = false};
@@ -99,6 +99,51 @@ std::array<int, 128> buildKeyToRow(std::span<const PitchRow> rows) noexcept {
         }
     }
     return lookup;
+}
+
+/// The row of `note`: its string's in the view by strings, where only the notes
+/// of the staff shown have one, and else its key's.
+int rowOfNote(const audio::PlayedNote& note, std::span<const PitchRow> rows,
+              const std::array<int, 128>& keyToRow, const core::Caret& caret) noexcept {
+    if (rows.front().string == 0) {
+        return keyToRow[static_cast<std::size_t>(note.key)];
+    }
+    const bool shown = note.track == caret.track && note.staff == caret.staff && note.string > 0 &&
+                       static_cast<std::size_t>(note.string) <= rows.size();
+    return shown ? note.string - 1 : -1;
+}
+
+/// The ways between the notes of the caret's staff on each string, `first` on
+/// among `bars`; marks the notes whose string is struck again too soon.
+std::vector<StringPath> stringPaths(std::vector<NoteBar>& bars, std::size_t first,
+                                    std::size_t staff, double pixelsPerSecond) {
+    std::vector<StringPath> paths;
+    std::array<std::optional<std::size_t>, 32> last{};
+    for (std::size_t i = first; i < bars.size(); ++i) {
+        const NoteBar& bar = bars[i];
+        if (bar.staff != staff || bar.string <= 0 ||
+            static_cast<std::size_t>(bar.string) >= last.size()) {
+            continue;
+        }
+        std::optional<std::size_t>& before = last[static_cast<std::size_t>(bar.string)];
+        if (before && !(bars[*before].ref() == bar.ref() && bars[*before].pass == bar.pass)) {
+            NoteBar& from = bars[*before];
+            const double gap = static_cast<double>(bar.x - from.x - from.width);
+            const StringJoin join = from.slides          ? StringJoin::Slide
+                                    : !bar.legato        ? StringJoin::None
+                                    : bar.key > from.key ? StringJoin::HammerOn
+                                                         : StringJoin::PullOff;
+            from.cut = join == StringJoin::None && gap < 1.0 && !from.hasCustomTiming() &&
+                       from.writtenWidth > from.width + 2.0F;
+            paths.push_back({.from = static_cast<std::uint32_t>(*before),
+                             .to = static_cast<std::uint32_t>(i),
+                             .string = bar.string,
+                             .join = join,
+                             .rest = std::max(0.0, gap) / pixelsPerSecond});
+        }
+        before = i;
+    }
+    return paths;
 }
 
 struct WrittenNoteContext {
@@ -316,7 +361,7 @@ bool dragTargetsBar(const NotesLaneDrag& drag, const core::RollNoteRef& ref) noe
     if (ref == drag.anchor) {
         return true;
     }
-    return std::ranges::find(drag.targets, ref) != drag.targets.end();
+    return std::ranges::binary_search(drag.targets, ref);
 }
 
 void applyDragPreview(NoteBar& bar, const NotesLaneDrag& drag, std::size_t rowCount,
@@ -836,6 +881,20 @@ core::Fraction snapStepForMeasureSpans(double measureSeconds, double pixelsPerSe
 
 } // namespace
 
+QString pitchLabel(int midiKey, const core::KeySignature& key) {
+    return core::isMidi(midiKey) ? pitchedRow(midiKey, key).label : QString();
+}
+
+namespace {
+
+/// The hi-hats and cymbals of General MIDI, written with a cross.
+bool ofMetal(int key) {
+    static constexpr std::array kMetal{42, 44, 46, 49, 51, 52, 53, 55, 57, 59};
+    return std::ranges::contains(kMetal, key);
+}
+
+} // namespace
+
 std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core::Song& song,
                                     std::size_t track, const core::KeySignature& key, bool folded) {
     std::vector<PitchRow> rows;
@@ -859,7 +918,8 @@ std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core:
                                 .label = drumSoundName(piece.name),
                                 .inKey = true,
                                 .blackKey = false,
-                                .drum = true});
+                                .drum = true,
+                                .cymbal = ofMetal(piece.key)});
                 if (core::isMidi(piece.key)) {
                     used[static_cast<std::size_t>(piece.key)] = false;
                 }
@@ -872,7 +932,8 @@ std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core:
                                     .label = fallbackDrumLabel(k),
                                     .inKey = true,
                                     .blackKey = false,
-                                    .drum = true});
+                                    .drum = true,
+                                    .cymbal = ofMetal(k)});
                 }
             }
         }
@@ -916,6 +977,27 @@ std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core:
     rows.reserve(static_cast<std::size_t>(maxKey - minKey + 1));
     for (int k = maxKey; k >= minKey; --k) {
         rows.push_back(pitchedRow(k, key));
+    }
+    return rows;
+}
+
+std::vector<PitchRow> notesLaneStringRows(const core::Song& song, std::size_t track,
+                                          std::size_t staff, std::size_t measure,
+                                          const core::KeySignature& key) {
+    std::vector<PitchRow> rows;
+    if (track >= song.trackCount() || staff >= song.track(track).staffCount()) {
+        return rows;
+    }
+    const core::Staff& strings = song.track(track).staff(staff);
+    const core::Tuning* const tuning = strings.tuningAt(measure);
+    if (tuning == nullptr) {
+        return rows;
+    }
+    rows.reserve(static_cast<std::size_t>(tuning->stringCount()));
+    for (int string = 1; string <= tuning->stringCount(); ++string) {
+        PitchRow row = pitchedRow(tuning->openString(string).midiNumber() + strings.capo(), key);
+        row.string = string;
+        rows.push_back(std::move(row));
     }
     return rows;
 }
@@ -1000,6 +1082,14 @@ NotesLaneInitialView notesLaneInitialView(std::span<const PitchRow> rows, double
         return {.rowHeight = fallbackHeight, .scrollY = 0.0};
     }
 
+    if (rows.front().string > 0) {
+        // The strings share the room they have.
+        const double height =
+            fixedRowHeight ? fallbackHeight
+                           : std::clamp(viewHeight / static_cast<double>(rows.size()), 14.0, 60.0);
+        return {.rowHeight = height, .scrollY = 0.0};
+    }
+
     const std::array<int, 128> keyToRow = buildKeyToRow(rows);
     bool hasRange = false;
     std::size_t minRow = rows.size();
@@ -1037,7 +1127,10 @@ NotesLaneInitialView notesLaneInitialView(std::span<const PitchRow> rows, double
         const std::size_t spanRows = maxRow - minRow + 1;
         const double padRows = rows.front().drum ? 0.5 : 2.0;
         const double targetRows = static_cast<double>(spanRows) + padRows;
-        rowHeight = std::clamp(viewHeight / targetRows, kAutoMinRowHeight, kAutoMaxRowHeight);
+        // A kit is short and has no strings nor frets to read: whole while it can be.
+        rowHeight = std::clamp(viewHeight / targetRows,
+                               rows.front().drum ? kDefaultRowHeight : kAutoMinRowHeight,
+                               kAutoMaxRowHeight);
     }
 
     const double contentHeight = static_cast<double>(rows.size()) * rowHeight;
@@ -1119,7 +1212,7 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
         if (notePercussion != caretPercussion) {
             continue;
         }
-        const int row = keyToRow[static_cast<std::size_t>(note.key)];
+        const int row = rowOfNote(note, rows, keyToRow, caret);
         if (row < 0) {
             continue;
         }
@@ -1142,6 +1235,7 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
         bar.grace = note.grace > 0;
         bar.noteIndex = note.grace == 0 ? note.note : 0U;
         bar.string = note.string;
+        bar.pass = note.pass;
         bar.key = note.key;
         bar.ghost = isGhost;
 
@@ -1165,8 +1259,7 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
         const bool measureSelected =
             selection && note.measure >= selection->first && note.measure <= selection->second;
         const bool rollSelected =
-            !bar.grace && !selectedNotes.empty() &&
-            std::ranges::find(selectedNotes, bar.ref()) != selectedNotes.end();
+            !bar.grace && std::ranges::binary_search(selectedNotes, bar.ref());
         bar.selected = measureSelected || rollSelected;
         bar.legato = !note.struck;
         bar.timingOverride = note.timingOverride;
@@ -1201,6 +1294,9 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                 }
             }
             bar.tremolo = written.beatEffects->tremoloPicking.has_value();
+            bar.inVoices = std::ranges::count_if(
+                               written.staff->measure(note.measure).voices,
+                               [](const core::Voice& voice) { return !voice.isEmpty(); }) > 1;
             if (!caretPercussion) {
                 bar.trill = written.note->effects.trill.isTrill();
                 bar.palmMute =
@@ -1228,7 +1324,7 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
             if (const std::optional<std::size_t> prevIdx = findPreviousOnString(notes, noteIdx)) {
                 const audio::PlayedNote& prev = notes[*prevIdx];
                 if (core::isMidi(prev.key)) {
-                    const int prevRow = keyToRow[static_cast<std::size_t>(prev.key)];
+                    const int prevRow = rowOfNote(prev, rows, keyToRow, caret);
                     if (prevRow >= 0) {
                         geometry.joins.push_back({
                             .fromX = static_cast<float>(played.x(prev.end)),
@@ -1249,6 +1345,16 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
         const core::SlideOut slide = caretPercussion || written.note == nullptr
                                          ? core::SlideOut::None
                                          : slideOutOf(song, measures, note, *written.note);
+        bar.slides = slide == core::SlideOut::Shift || slide == core::SlideOut::Legato;
+        if (!caretPercussion && written.note != nullptr) {
+            bar.vibrato = written.note->effects.vibrato != core::Vibrato::None ||
+                          written.beatEffects->barVibrato != core::Vibrato::None;
+            bar.bend = written.note->effects.bend.maxCents();
+            bar.glides = !written.note->effects.bend.isEmpty() ||
+                         !written.beatEffects->whammyBar.isEmpty() ||
+                         written.note->effects.slideIn != core::SlideIn::None ||
+                         slide == core::SlideOut::Downwards || slide == core::SlideOut::Upwards;
+        }
         if (!caretPercussion && written.note != nullptr &&
             hasPitchMovement(written.note->effects, *written.beatEffects, slide)) {
             const core::NoteEffects& effects = written.note->effects;
@@ -1298,7 +1404,12 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
         primary.push_back(bar);
     }
 
+    const std::size_t ghosts = geometry.bars.size();
     geometry.bars.insert(geometry.bars.end(), primary.begin(), primary.end());
+    if (caret.staff < song.track(caretTrack).staffCount() &&
+        song.track(caretTrack).staff(caret.staff).isFretted()) {
+        geometry.strings = stringPaths(geometry.bars, ghosts, caret.staff, scale);
+    }
     return geometry;
 }
 

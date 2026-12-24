@@ -39,8 +39,13 @@ struct PitchRow {
     bool inKey = true;
     bool blackKey = false;
     bool drum = false;
+    bool cymbal = false; ///< a drum written with a cross
+    int string = 0; ///< in the view by strings, the string the row is; its key is the open string
     friend bool operator==(const PitchRow&, const PitchRow&) = default;
 };
+
+/// The name of `midiKey` as the rows write it, spelled in `key`.
+[[nodiscard]] QString pitchLabel(int midiKey, const core::KeySignature& key);
 
 /// Builds the ordered top-to-bottom rows for `track` in `sequence` / `song`
 /// under `key`.
@@ -54,6 +59,13 @@ struct PitchRow {
 [[nodiscard]] std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence,
                                                   const core::Song& song, std::size_t track,
                                                   const core::KeySignature& key, bool folded);
+
+/// The rows of the view by strings (ADR-0487): the strings of a fretted staff
+/// as its tablature draws them, the first on top, each named by its open pitch
+/// in measure `measure`. Empty for a staff without strings.
+[[nodiscard]] std::vector<PitchRow> notesLaneStringRows(const core::Song& song, std::size_t track,
+                                                        std::size_t staff, std::size_t measure,
+                                                        const core::KeySignature& key);
 
 /// Initial vertical scroll offset centering `rows` on `focusKey` (if present),
 /// else `track`'s median played row, else middle C (60), clamped to
@@ -91,6 +103,20 @@ struct LegatoJoin {
     friend bool operator==(const LegatoJoin&, const LegatoJoin&) = default;
 };
 
+/// How a note goes on to the next one on its string.
+enum class StringJoin : std::uint8_t { None, HammerOn, PullOff, Slide };
+
+/// The way from a note to the next one struck on the same string (ADR-0487),
+/// between two bars of the geometry, so that it follows them as they are drawn.
+struct StringPath {
+    std::uint32_t from = 0; ///< index in NotesLaneGeometry::bars
+    std::uint32_t to = 0;
+    int string = 0;
+    StringJoin join = StringJoin::None;
+    double rest = 0.0; ///< seconds of the sequence the string is silent in between
+    friend bool operator==(const StringPath&, const StringPath&) = default;
+};
+
 /// One note bar ready for painting and hit-testing in the piano roll notes lane.
 struct NoteBar {
     float x = 0.0f;
@@ -108,6 +134,8 @@ struct NoteBar {
     std::uint32_t noteIndex = 0;
     std::uint32_t pitchStart = 0;
     std::uint32_t pitchCount = 0;
+    std::uint32_t pass = 0; ///< the played measure it is struck in
+    int bend = 0;           ///< the furthest its string is bent, in cents
     std::int8_t string = 0;
     int fret = -1;
     int key = 60;
@@ -122,6 +150,13 @@ struct NoteBar {
     bool palmMute = false;
     bool deadNote = false;
     bool harmonic = false;
+    bool vibrato = false;
+    bool slides = false; ///< it slides into the next note on its string
+    bool cut = false;    ///< its string is struck again before it is over
+    /// A bend, the bar or a slide from or to nowhere: a line over it says more
+    /// than its mark.
+    bool glides = false;
+    bool inVoices = false; ///< its measure has more voices than its own
 
     [[nodiscard]] bool hasCustomTiming() const noexcept { return timingOverride.isCustom(); }
 
@@ -150,7 +185,7 @@ struct NotesLaneDrag {
     double deltaX = 0.0;
     double deltaWidth = 0.0;
     int deltaRow = 0;
-    std::vector<core::RollNoteRef> targets{};
+    std::vector<core::RollNoteRef> targets{}; ///< in the order of the song
     friend bool operator==(const NotesLaneDrag&, const NotesLaneDrag&) = default;
 };
 
@@ -182,6 +217,7 @@ struct NotesLaneGeometry {
     std::vector<NoteBar> bars{};
     std::vector<QPointF> pitchPoints{}; // un-scrolled content Y (`- scrollY` when painting)
     std::vector<LegatoJoin> joins{};
+    std::vector<StringPath> strings{}; ///< of the caret's staff, when it has strings
     friend bool operator==(const NotesLaneGeometry&, const NotesLaneGeometry&) = default;
 };
 
@@ -195,8 +231,9 @@ struct NotesLaneGeometry {
 /// sequence was built from. Ghost bars from other tracks of matching kind
 /// (pitched vs percussion) are placed before `caretTrack` bars so the caret track
 /// always paints on top, and skip technique computation. Optional
-/// `selectedNotes` highlights roll-selected bars, and optional `drag` applies a
-/// live move/resize preview in place without copying `song`.
+/// `selectedNotes`, in the order of the song, highlights roll-selected bars, and
+/// optional `drag` applies a live move/resize preview in place without copying
+/// `song`.
 [[nodiscard]] NotesLaneGeometry notesLaneGeometry(
     const PlayedTime& played, std::size_t caretTrack, const core::Caret& caret,
     std::optional<std::pair<std::size_t, std::size_t>> selection, std::span<const PitchRow> rows,

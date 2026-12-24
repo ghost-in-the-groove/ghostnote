@@ -743,3 +743,113 @@ TEST_CASE("replaceMeasures: one step for the measures that differ, sharing what 
     after.appendMeasures(1);
     CHECK_THROWS_AS(replaceMeasures(doc.song(), after, "Longer"), std::invalid_argument);
 }
+
+TEST_CASE("Note groups: notes dragged along the song and across the strings move in one step",
+          "[core][piano-roll]") {
+    Song song = withPreset("electric-guitar", 1);
+    // E3 on string 5, fret 7.
+    beatsOf(song,
+            0) = {Beat{.duration = kQuarter, .notes = {song.track(0).staff(0).frettedNote(5, 7)}},
+                  Beat{.duration = kQuarter}, Beat{.duration = kHalf}};
+    Document doc(std::move(song));
+    const std::vector<RollNoteRef> notes{at(0, 0)};
+
+    const NoteGroupEdit moved = run(doc, moveNotesAcross(doc.song(), notes, Fraction(1, 4), 0, -1));
+    REQUIRE(moved.notes.size() == 1);
+    const RollNoteRef there = moved.notes.front().ref;
+    const Note* const note = noteAt(doc.song(), there);
+    REQUIRE(note != nullptr);
+    CHECK(note->pitch.midiNumber() == 52);
+    CHECK(note->position == FretPosition{.string = 4, .fret = 2});
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0].startOf(there.beat) == Fraction(1, 4));
+    doc.undo();
+    CHECK(noteAt(doc.song(), notes.front())->position == FretPosition{.string = 5, .fret = 7});
+
+    // No string over the fourth plays an E3, and there is none under the sixth.
+    CHECK(moveNotesAcross(doc.song(), notes, Fraction(), 0, -2).refused == Refusal::OffTheNeck);
+    CHECK(moveNotesAcross(doc.song(), notes, Fraction(), 0, 2).refused == Refusal::NoString);
+    // With no string to go to, it is a move like any other.
+    CHECK(moveNotesAcross(doc.song(), notes, Fraction(1, 4), 2, 0).notes.size() == 1);
+}
+
+TEST_CASE("Note groups: a note goes to the string it is taken to and to no other",
+          "[core][note-groups]") {
+    Song song = withPreset("electric-guitar", 1);
+    const Staff& strings = song.track(0).staff(0);
+    // E4 and B3 on the first two strings, then a D4 and an A3 on the third.
+    beatsOf(song, 0) = {
+        Beat{.duration = kQuarter, .notes = {strings.frettedNote(1, 0), strings.frettedNote(2, 0)}},
+        Beat{.duration = kQuarter, .notes = {strings.frettedNote(3, 7)}},
+        Beat{.duration = kHalf, .notes = {strings.frettedNote(3, 2)}}};
+    Document doc(std::move(song));
+    const auto beats = [&doc]() -> const std::vector<Beat>& {
+        return doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    };
+    const std::array high{at(0, 0, 0)};
+
+    // Past the note on the second string, to the third.
+    CHECK(moveNotesAcross(doc.song(), high, Fraction(), 0, 1).refused == Refusal::Occupied);
+    const NoteGroupEdit moved = run(doc, moveNotesAcross(doc.song(), high, Fraction(), 0, 2));
+    REQUIRE(moved.notes.size() == 1);
+    CHECK(moved.notes.front().string == 3);
+    REQUIRE(beats()[0].notes.size() == 2);
+    CHECK(beats()[0].notes[0].position == FretPosition{.string = 2, .fret = 0});
+    CHECK(beats()[0].notes[1].position == FretPosition{.string = 3, .fret = 9});
+    doc.undo();
+    // Both of a chord, each to the next.
+    run(doc, moveNotesAcross(doc.song(), std::array{at(0, 0, 0), at(0, 0, 1)}, Fraction(), 0, 1));
+    CHECK(beats()[0].notes[0].position == FretPosition{.string = 2, .fret = 5});
+    CHECK(beats()[0].notes[1].position == FretPosition{.string = 3, .fret = 4});
+    doc.undo();
+
+    // Back onto the D4, whose string is taken, and a string down: on the fourth.
+    const std::array later{at(0, 2)};
+    run(doc, resizeNotes(doc.song(), later, Fraction(-1, 4)));
+    const NoteGroupEdit joined =
+        run(doc, moveNotesAcross(doc.song(), later, Fraction(-1, 4), 0, 1));
+    REQUIRE(joined.notes.size() == 1);
+    CHECK(joined.notes.front().string == 4);
+    REQUIRE(beats()[1].notes.size() == 2);
+    CHECK(beats()[1].notes[0].position == FretPosition{.string = 3, .fret = 7});
+    CHECK(beats()[1].notes[1].position == FretPosition{.string = 4, .fret = 7});
+}
+
+TEST_CASE("Note groups: notes copied are pasted later over what is there, whatever the song became",
+          "[core][note-groups]") {
+    Song song = withPreset("piano", 3);
+    beatsOf(song, 0) = {play(kQuarter, {60}), play(kQuarter, {64, 67}), play(kHalf, {})};
+    beatsOf(song, 1) = {play(kQuarter, {72}), play(kQuarter, {71}), play(kHalf, {76})};
+    Document doc(std::move(song));
+    const std::array both{at(0, 1, 0), at(0, 0)};
+    const std::optional<NoteClip> clip = clipNotes(doc.song(), both);
+    REQUIRE(clip);
+    CHECK(clip->length == Fraction(1, 2));
+    CHECK(clip->start.offset == Fraction{});
+
+    // Those copied are gone from the song; the copies are as they were. The
+    // chord they meet keeps the note that is not in their way.
+    const std::array first{at(0, 0)};
+    run(doc, removeNotes(doc.song(), first));
+    const NoteGroupEdit pasted =
+        run(doc, pasteNotes(doc.song(), *clip, {.measure = 0, .offset = Fraction(1)}));
+    CHECK(written(doc.song(), 0) == "4:- 4:64+67 2:-");
+    CHECK(written(doc.song(), 1) == "4:72+60 4:71+64 2:76");
+    CHECK(doc.undoName() == "Paste notes");
+    CHECK(pasted.notes.size() == 2);
+    doc.undo();
+    CHECK(written(doc.song(), 1) == "4:72 4:71 2:76");
+
+    // Into the middle of a longer note, which goes.
+    run(doc, pasteNotes(doc.song(), *clip, {.measure = 1, .offset = Fraction(3, 4)}));
+    CHECK(written(doc.song(), 1) == "4:72 4:71 4:- 4:60");
+    CHECK(written(doc.song(), 2).starts_with("4:64"));
+    // Past the end, or on an instrument of another kind.
+    CHECK(pasteNotes(doc.song(), *clip, {.measure = 2, .offset = Fraction(3, 4)}).refused ==
+          Refusal::NoRoom);
+    Song other = doc.song();
+    other.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    CHECK(pasteNotes(other, *clip, {.track = 1}).refused == Refusal::NothingAtCaret);
+    other.addTrack(Track::fromPreset(*findInstrumentPreset("piano")));
+    CHECK_FALSE(pasteNotes(other, *clip, {.track = 2}).refused);
+    CHECK_FALSE(clipNotes(other, {}));
+}

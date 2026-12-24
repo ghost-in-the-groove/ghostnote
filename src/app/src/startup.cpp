@@ -42,12 +42,12 @@
 #include "rig_cables_item.hpp"
 #include "rig_costs.hpp"
 #include "rig_editor.hpp"
+#include "roll_guide_item.hpp"
 #include "saturation_editor.hpp"
 #include "saturation_split_editor.hpp"
 #include "score_page.hpp"
 #include "symbol_panel.hpp"
 #include "themes.hpp"
-#include "time_ruler.hpp"
 #include "track_card.hpp"
 #include "transient_editor.hpp"
 #include "translations.hpp"
@@ -139,6 +139,8 @@ constexpr qint64 kDrawAfterMilliseconds = 400;
 constexpr qint64 kDrawEveryMilliseconds = 400;
 // How often `--type-notes` types a note: a quick hand on the digits.
 constexpr int kNotePaceMilliseconds = 200;
+// The height of the lower panel the checks after its own are laid out for.
+constexpr int kLowPanel = 300;
 // The title of the song app.smoke_recovery_crash leaves a copy of.
 constexpr char kCrashedTitle[] = "Left by a crash";
 
@@ -2895,7 +2897,8 @@ void Startup::queueLowerPanelEdges() {
         }
         setLowerPanel("open", false);
         setLowerPanel("tab", QStringLiteral("piano-roll"));
-        setLowerPanel("height", WindowState::kLowerPanelHeight);
+        // Lower than it opens at first: the popups checked later grow over the score.
+        setLowerPanel("height", kLowPanel);
         return true;
     });
     steps_.emplace_back([this] {
@@ -3106,7 +3109,7 @@ void Startup::queueLowerPanel() {
         if (auto* view = scoreView()) {
             before->scoreHeight = view->height();
         }
-        before->rulerPaints = TimeRuler::paints();
+        before->rulerPaints = RollGuideView::paints();
         before->mixPaints = MixLaneView::paints();
         before->notesPaints = NotesLaneView::paints();
         before->dynamicsPaints = DynamicsLaneView::paints();
@@ -3191,13 +3194,13 @@ void Startup::queueLowerPanel() {
         // The ruler and mix lane (QQuickPaintedItem) paint on the next frame,
         // which on real GPU backends (Direct3D 11, Metal, OpenGL) may land after
         // the ScoreDocument layout wait returns.
-        if (TimeRuler::paints() <= before->rulerPaints ||
+        if (RollGuideView::paints() <= before->rulerPaints ||
             MixLaneView::paints() <= before->mixPaints ||
             NotesLaneView::paints() <= before->notesPaints ||
             DynamicsLaneView::paints() <= before->dynamicsPaints) {
             againWhy_ = QStringLiteral("painted since the panel opened: ruler %1, mix lane %2, "
                                        "notes lane %3, dynamics lane %4")
-                            .arg(TimeRuler::paints() - before->rulerPaints)
+                            .arg(RollGuideView::paints() - before->rulerPaints)
                             .arg(MixLaneView::paints() - before->mixPaints)
                             .arg(NotesLaneView::paints() - before->notesPaints)
                             .arg(DynamicsLaneView::paints() - before->dynamicsPaints);
@@ -3216,10 +3219,10 @@ void Startup::queueLowerPanel() {
         check(pitchHeader != nullptr && pitchHeader->isVisible() && PitchHeaderView::paints() > 0,
               "its pitch header was not painted");
         auto* lane = findItem(window_->contentItem(), QStringLiteral("lane_volume"));
-        if ((lane == nullptr || !lane->isVisible() || lane->height() != 100.0) &&
+        // As tall as asked for, or folded where the notes need the room.
+        if ((lane == nullptr || !lane->isVisible() || lane->height() < 10.0) &&
             failure_.isEmpty()) {
-            failure_ = QStringLiteral("lower panel: the volume lane shows %1, %2 pixels tall, not "
-                                      "100")
+            failure_ = QStringLiteral("lower panel: the volume lane shows %1, %2 pixels tall")
                            .arg(lane == nullptr     ? QStringLiteral("nowhere")
                                 : lane->isVisible() ? QStringLiteral("shown")
                                                     : QStringLiteral("hidden"))
@@ -3239,7 +3242,7 @@ void Startup::queueLowerPanel() {
             }
         }
         check(hasLaneVolumeCommand, "its panel.laneVolume command is missing");
-        check(TimeRuler::paints() > before->rulerPaints, "its ruler was not painted");
+        check(RollGuideView::paints() > before->rulerPaints, "its ruler was not painted");
         if (auto* lanes = window_->findChild<LowerLanes*>(QStringLiteral("laneSet"))) {
             lanes->show(QStringLiteral("volume"), false);
         }
@@ -3538,6 +3541,9 @@ void Startup::queueLowerPanel() {
         if (chain) {
             chain->setOpenId(0);
         }
+        // The racks can enlarge a compact dock. Restore a low one for the
+        // chain and the later drag checks, whose geometry depends on it.
+        setLowerPanel("height", kLowPanel);
         console->setProperty("mode", 1);
         return true;
     });

@@ -305,6 +305,10 @@ class LowerLanes : public QAbstractListModel {
                    humanizeAmountChanged)
     Q_PROPERTY(QString instrumentOptions READ instrumentOptions WRITE setInstrumentOptions NOTIFY
                    instrumentOptionsChanged)
+    /// What of the piano roll is shown, and folded (ADR-0487), as words the
+    /// panel reads: "view=strings hand=0 slim=map+volume". Kept as it is told,
+    /// but for characters that would break `state`.
+    Q_PROPERTY(QString rollOptions READ rollOptions WRITE setRollOptions NOTIFY rollOptionsChanged)
     Q_PROPERTY(bool hasHiddenLanes READ hasHiddenLanes NOTIFY changed)
     Q_PROPERTY(bool hasHiddenWithPoints READ hasHiddenWithPoints NOTIFY changed)
     Q_PROPERTY(QVariantList foldedLanesWithPoints READ foldedLanesWithPoints NOTIFY changed)
@@ -365,6 +369,8 @@ public:
     void setHumanizeAmount(double amount);
     [[nodiscard]] QString instrumentOptions() const { return instrumentOptions_; }
     void setInstrumentOptions(const QString& options);
+    [[nodiscard]] QString rollOptions() const { return rollOptions_; }
+    void setRollOptions(const QString& options);
 
     /// Synchronizes track effect lanes and `hasPoints` indicators with `song`
     /// and `caretTrack` without resetting unchanged rows.
@@ -401,6 +407,9 @@ signals:
     void quantizeGridDenChanged();
     void humanizeAmountChanged();
     void instrumentOptionsChanged();
+    void rollOptionsChanged();
+    /// A hidden lane was asked for: the panel shows it open, not folded.
+    void laneOpened(const QString& lane);
 
 private:
     struct Lane {
@@ -465,6 +474,7 @@ private:
     int quantizeGridDen_ = kDefaultQuantizeGridDen;
     double humanizeAmount_ = kDefaultHumanizeAmount;
     QString instrumentOptions_;
+    QString rollOptions_;
 };
 
 } // namespace ghostnote::app

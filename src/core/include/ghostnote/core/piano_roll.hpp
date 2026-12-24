@@ -134,6 +134,26 @@ struct NoteGroupEdit {
 [[nodiscard]] NoteGroupEdit copyNotes(const Song& song, std::span<const RollNoteRef> notes,
                                       const Fraction& by);
 
+/// Notes copied to be pasted later, whatever becomes of the song meanwhile
+/// (ADR-0487).
+struct NoteClip {
+    Song from{};                      ///< the song as it was; its measures are shared with it
+    std::vector<RollNoteRef> notes{}; ///< in the order of the song
+    RollPlace start{};                ///< of the first of them
+    Fraction length{};                ///< to the end of the last, in whole beats
+};
+
+/// The notes, copied; none when `notes` is empty or one of them names none.
+[[nodiscard]] std::optional<NoteClip> clipNotes(const Song& song,
+                                                std::span<const RollNoteRef> notes);
+
+/// Copies the notes of `clip` into the song, the first to `to`, whose offset
+/// may go past its measure. They keep their voices, and those of one staff go
+/// to the staff of `to`; by the rules of moveNotes() otherwise, but that what
+/// they meet where they land goes, down to a chord they join. Refused
+/// NothingAtCaret when the notes are not for an instrument of that kind.
+[[nodiscard]] NoteGroupEdit pasteNotes(const Song& song, const NoteClip& clip, const RollPlace& to);
+
 /// Makes each of the notes as long as `length` says for the length it has, down
 /// to a 64th. One that meets another note, or the end of the song, grows as far
 /// as there; the notes of a chord that end together grow together.
@@ -154,6 +174,15 @@ struct NoteGroupEdit {
 /// refused only when none moves.
 [[nodiscard]] NoteGroupEdit shiftNotesToString(const Song& song, std::span<const RollNoteRef> notes,
                                                int strings);
+
+/// moveNotes() with each note `strings` strings down (`< 0` up) from the one it
+/// is on, for a drag that goes along the song and across the strings
+/// (ADR-0487). Unlike shiftNotesToString() it goes to that string and no other,
+/// all the notes or none: refused Occupied when another note is on it,
+/// OffTheNeck when it does not play the pitch, NoString when there is none and
+/// NeedsStrings on a staff without them.
+[[nodiscard]] NoteGroupEdit moveNotesAcross(const Song& song, std::span<const RollNoteRef> notes,
+                                            const Fraction& by, int semitones, int strings);
 
 /// removeNotes() of one note. Throws std::out_of_range for a measure or voice
 /// the song has not.

@@ -111,11 +111,14 @@ Item {
         if (activeDrag === item)
             activeDrag = null;
     }
+    /// What makes the chord explorer, to be made ahead (ADR-0494).
+    readonly property alias chordExplorerLoader: explorerLoader
     /// What `loader` makes, to open it, made now if it has not been yet: the
     /// popups over the score are made the first time they open (START-1). They
     /// are about its caret, so the score has the keyboard before them, and
     /// again as they close unless something else was pressed (ADR-0482).
     function made(loader: Loader): QtObject {
+        loader.asynchronous = false;
         loader.active = true;
         if (loader.status !== Loader.Ready)
             return null;

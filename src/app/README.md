@@ -90,6 +90,10 @@ folder. Stopping it closes existing connections and removes its file.
 | `src/score_page.hpp` | `ScorePage` (QML): one page, or one band of it (`band`, ADR-0248), as a texture, painted on a worker thread at its size in device pixels, in its `paper`, `ink` and `staff`, and painted again when zooming settles or they change; a relayout that leaves what it shows as it was keeps the texture (the same page, ADR-0244, one laid out again the same, or a band that only moved down the page), and one out of any window, leaving the view, does not paint. On opaque paper the texture is opaque, drawn without blending (ADR-0015). Counts the pages and bands painted, kept and still being painted, for the checks. |
 | `src/page_bands.hpp` | `pageBands()`: a page cut into bands (ADR-0248), one for each system from a staff space above its ink to one below it, and bands for what lies above, between and below the systems, each as tall as its ink and a list of its own from its own top, rounded so that a band that only moved keeps an equal list. `ScoreDocument::bands()` cuts each page laid out once. It gives the first page's heading the last display slot so adding or clearing credits keeps the systems in their slots. The view places each band by its edges and keeps matching paints already in progress. In the `ghostnote_app_view` library. |
 | `src/measuring.hpp` | What the checks that measure the app ask of it (`scripts/usage.py`, ADR-0214), none of it made otherwise: `ActivityCount` counts the event loop's wake-ups and the frames shown while held, `KeyTimes` types notes at the caret and times each from its key to its layout and to the frame that shows it, and `UseCycles` opens, edits, shows in every view, undoes and closes songs in turn with a `mark:` line at each step, keeping still while the script reads the process (`spread.hpp`: median, 95th percentile and worst). |
+| `src/fallback_fonts.hpp` | `loadFallbackFontsAfterFirstFrame()`: the fonts for characters the interface's font lacks, loaded on a worker once the window shows (ADR-0494). |
+| `src/still_watch.hpp` | `StillWatch` (QML): whether the person has been still for a moment, with no key, click, movement, wheel or touch in any window and nothing under way; it listens only while something waits for it (ADR-0494). |
+| `qml/MakeAhead.qml` | The queue that makes the panels and dialogs not opened yet while the person is still, one at a time and in slices between frames (ADR-0494). |
+| `qml/MenuRows.qml` | The rows of a menu that come from a model, each at its place in whatever order they are made: in a panel made in slices the last comes first (ADR-0494). |
 | `src/start_times.hpp` | The moments of the start that `--hold` prints (START-5, ADR-0246): main entered, the application made, the engine about to load the window, the window loaded, its first frame and the SoundFont the start restores read on its worker, each stamped by one read of the clock (the first frame under `--hold` only) and counted from the process's creation where the system tells it (Windows, Linux, macOS). |
 | `src/startup.hpp` | What the app does after its window loads: `--track`, `--view`, `--seek`, `--continuous`, `--lower-panel`, `--size`, `--smoke-test`, `--screenshot`, `--play`, `--hold` and what measures the app before it (`--stop-after`, `--type-notes`, `--cycles`, `--minimised`, and `--every-view`, each view of the tracks shown in turn, ADR-0242; every option is read in `command_line.hpp`), for the recovery checks `--recovery-folder` and `--crash-after-recovery-copy` (ADR-0106), and `--window-state`, where the smoke test changes the window's state or finds it as the run before left it (ADR-0137), and checks that no signal reaches QML from another thread, the window's frame signals included, which QML would take every frame should one share its bit of QML's mask with a signal bound in QML (ADR-0265) (`--tuner`, `--song-pane`, `--measure`, `--lyrics`, `--mix`, `--effects`, `--commands`, `--tuning` and `--menu` are properties of the window; the smoke test checks that `--effects` opened the note effects palette, `--commands` the command palette and `--menu` its menu). The smoke test is a queue of scenarios (`queue*`): each takes its checks from `Startup::scenario(name)`, which names the scenario and the step of a failure, waits with `Startup::settle`, and keeps the state it alone uses in a `State` of its own. |
 | `src/accessible_controls.hpp` | `AccessibleControls`: walks the items a window shows and keeps each control that lacks an accessible name, a role or the Tab key, once the rows a view is still making are made; and the Tab key's stops. Only `--smoke-test` uses it: every step's window is walked, and plain `app.smoke` takes Tab and Shift+Tab round the main window and checks the order (ADR-0235). |
@@ -351,6 +355,11 @@ its `Loader` is `<name>Loader`: a check reaching one makes it first
 made any of them. Something new that the welcome pane does not show goes the
 same way when the start-up split (ADR-0246) shows it gains.
 
+With a song open and the person still, `MakeAhead.qml` makes the largest of them
+before they are asked for (ADR-0494): the list is at the end of `Main.qml`. The
+window does it only with `makeAhead`, which checks, measurements and tests leave
+off, so that they still see what a first use makes.
+
 ## Command line
 
 ```
@@ -560,7 +569,9 @@ An open chat starts its selected ACP command on the first message. The
 command runs in a temporary directory in the application data directory.
 Only the relay gets the socket name and token in its environment. A Windows
 job or a Unix process group stops the command and its children together
-when the window closes or after ten idle minutes. The test executable
+when the panel or the window closes or after ten idle minutes. Closing the
+panel ends the conversation and keeps the panel made, with the service chosen
+(`ChatPane.leave()`, ADR-0494). The test executable
 `ghostnote_recorded_acp` exercises the same relay without a sign-in.
 
 ## Tests

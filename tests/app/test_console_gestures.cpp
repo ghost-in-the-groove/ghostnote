@@ -22,6 +22,7 @@
 #include <QMouseEvent>
 #include <QPoint>
 #include <QPointF>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -414,6 +415,139 @@ TEST_CASE("console: a channel moves past a hidden one in one step", "[app][effec
         order = order.value<QJSValue>().toVariant();
     }
     CHECK(order.toList() == QVariantList{2, 0, 1});
+}
+
+TEST_CASE("console: the channels that stay are not made again", "[app][effects][performance]") {
+    Desk desk;
+    for (int i = 0; i < 3; ++i) {
+        desk.score.addTrack(QStringLiteral("electric-guitar"));
+        REQUIRE(desk.song.laidOut());
+    }
+    const auto strip = [&desk](int channel) -> QQuickItem* {
+        return shownItem(desk.console, QStringLiteral("consoleChannel%1").arg(channel));
+    };
+    // A strip out of the list may be kept aside, to be used again.
+    const auto count = [&desk] {
+        return desk.item("consoleTracks")->property("count").toInt();
+    };
+    REQUIRE(settle([&] { return count() == 4 && strip(2) != nullptr; }));
+    const QList<QPointer<QQuickItem>> kept{strip(0), strip(1), strip(2)};
+    const auto stay = [&] {
+        return !kept.contains(QPointer<QQuickItem>());
+    };
+
+    // A track goes and comes back.
+    desk.score.removeTrack(1);
+    REQUIRE(desk.song.laidOut());
+    REQUIRE(settle([&] { return count() == 3; }));
+    CHECK(stay());
+    desk.score.undo();
+    REQUIRE(desk.song.laidOut());
+    REQUIRE(settle([&] { return count() == 4; }));
+    CHECK(stay());
+
+    // Moved, they stand in their new order.
+    desk.chain.setPinnedTrack(2);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "moveChannel", Q_ARG(int, -1)));
+    REQUIRE(settle([&] { return kept[2]->x() < kept[1]->x(); }));
+    CHECK(strip(2) == kept[2].data());
+    CHECK(strip(1) == kept[1].data());
+
+    // Hidden, only that one goes.
+    desk.console->setProperty("hidden", QVariantList{3});
+    REQUIRE(settle([&] { return count() == 3; }));
+    CHECK(stay());
+    desk.console->setProperty("hidden", QVariantList{});
+    REQUIRE(settle([&] { return count() == 4; }));
+    CHECK(stay());
+}
+
+TEST_CASE("console: channels are made a few at a time, and out of sight not at all",
+          "[app][effects][performance]") {
+    Desk desk;
+    desk.window.resize(2400, 600);
+    desk.console->setWidth(2400);
+    const auto* list = desk.item("consoleTracks");
+    const auto made = [&] {
+        int strips = 0;
+        for (const QQuickItem* each :
+             list->property("contentItem").value<QQuickItem*>()->childItems()) {
+            strips += each->objectName().startsWith(QStringLiteral("consoleChannel")) ? 1 : 0;
+        }
+        return strips;
+    };
+    const auto inSight = [&](int channel) {
+        return shownItem(desk.console, QStringLiteral("consoleChannel%1").arg(channel)) != nullptr;
+    };
+    REQUIRE(settle([&] { return made() == 1 && inSight(0); }));
+
+    // Out of sight, the tracks that come wait.
+    desk.console->setVisible(false);
+    for (int i = 1; i < 40; ++i) {
+        desk.score.addTrack(QStringLiteral("electric-guitar"));
+        REQUIRE(desk.song.laidOut());
+    }
+    QCoreApplication::processEvents();
+    CHECK(made() == 1);
+
+    // Shown, they come a few in each frame until the panel is full.
+    desk.chain.setPinnedTrack(0);
+    desk.console->setVisible(true);
+    CHECK(list->property("partial").toBool());
+    CHECK(made() < 8);
+    REQUIRE(settle([&] { return !list->property("partial").toBool(); }));
+    const int full = made();
+    CHECK(full > 10);
+    CHECK(full < 40);
+    CHECK(list->property("count").toInt() == 40);
+
+    // The last one is reached with those there are, not with as many again.
+    desk.chain.setPinnedTrack(39);
+    REQUIRE(settle([&] { return inSight(39); }));
+    CHECK(made() <= full + 6);
+
+    // Back in sight, it is where it was left.
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "reveal"));
+    desk.item("consoleTracks")->setProperty("contentX", 0.0);
+    QCoreApplication::processEvents();
+    desk.console->setVisible(false);
+    QCoreApplication::processEvents();
+    desk.console->setVisible(true);
+    QCoreApplication::processEvents();
+    CHECK(list->property("contentX").toReal() == 0.0);
+
+    // Made while it shows, as when it comes back from one track, a few at a time too.
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 0)));
+    list = desk.item("consoleTracks");
+    CHECK(list->property("partial").toBool());
+    CHECK(made() < 8);
+    REQUIRE(settle([&] { return !list->property("partial").toBool(); }));
+
+    // Out of sight, those that go do so at once, and those that come wait for
+    // the window to be still.
+    desk.console->setVisible(false);
+    desk.chain.setPinnedTrack(0);
+    for (int i = 39; i > 1; --i) {
+        desk.score.removeTrack(i);
+        REQUIRE(desk.song.laidOut());
+    }
+    REQUIRE(settle([&] { return list->property("count").toInt() == 2; }));
+    desk.score.undo();
+    REQUIRE(desk.song.laidOut());
+    QCoreApplication::processEvents();
+    CHECK(list->property("count").toInt() == 2);
+    const auto more = [&] {
+        bool left = false;
+        REQUIRE(QMetaObject::invokeMethod(desk.console, "makeMore", Q_RETURN_ARG(bool, left)));
+        return left;
+    };
+    CHECK(more());
+    CHECK(list->property("count").toInt() == 3);
+    while (more()) {
+    }
+    CHECK_FALSE(list->property("partial").toBool());
 }
 
 TEST_CASE("console: a double click on the number selects all of it", "[app][effects][mix]") {
@@ -819,4 +953,37 @@ TEST_CASE("Console gestures: how it was left stays with the song and its tracks"
     desk.chain.setDocument(&desk.score);
     CHECK(list("sideTracks") == QList<int>{2, 1});
     CHECK(desk.console->property("automating").toBool());
+
+    // The console or one track too, and no effect unfolded by another's number.
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.console->setProperty("expanded", 1);
+    desk.chain.setDocument(&other.score);
+    CHECK(desk.console->property("mode").toInt() == 0);
+    CHECK(desk.console->property("expanded").toInt() == 0);
+    desk.chain.setPinnedTrack(1);
+    desk.chain.setDocument(&desk.score);
+    CHECK(desk.console->property("mode").toInt() == 1);
+    desk.chain.setDocument(&other.score);
+    CHECK(desk.console->property("mode").toInt() == 0);
+}
+
+TEST_CASE("console: its automation offers what the song shown has", "[app][effects]") {
+    Desk desk("band.gp");
+    ghostnote::app::testing::SongToEdit other("band.gp");
+    REQUIRE(desk.chain.add(QStringLiteral("eq")));
+    const auto offered = [&desk] {
+        QVariant choices = desk.item("consoleAutomation")->property("choices");
+        if (choices.metaType() == QMetaType::fromType<QJSValue>()) {
+            choices = choices.value<QJSValue>().toVariant();
+        }
+        return choices.toList().size();
+    };
+    desk.console->setProperty("automating", true);
+    const auto own = offered();
+    desk.chain.setDocument(&other.score);
+    desk.console->setProperty("automating", true);
+    const auto others = offered();
+    CHECK(others < own);
+    desk.chain.setDocument(&desk.score);
+    CHECK(offered() == own);
 }

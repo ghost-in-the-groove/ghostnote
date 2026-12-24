@@ -353,7 +353,8 @@ Item {
         onClicked: parts.popup()
         AppMenu {
             id: parts
-            Instantiator {
+            MenuRows {
+                menu: parts
                 model: root.sectionNames
                 delegate: AppMenuItem {
                     required property int index
@@ -361,8 +362,6 @@ Item {
                     text: modelData
                     onTriggered: root.openAddMenu(index, addButton)
                 }
-                onObjectAdded: (index, object) => parts.insertItem(index, object)
-                onObjectRemoved: (index, object) => parts.removeItem(object)
             }
         }
     }
@@ -383,7 +382,8 @@ Item {
             previewTitle: root.sectionNames[addMenu.part]
             previewIcon: Icons.rig
 
-            Instantiator {
+            MenuRows {
+                menu: addMenu
                 model: root.editor.kindsOf(addMenu.part)
 
                 delegate: AppMenuItem {
@@ -396,8 +396,6 @@ Item {
                     disabledReason: qsTr("A rig holds %n blocks at most.", "", root.editor.most)
                     onTriggered: root.editor.add(modelData.kind, addMenu.part)
                 }
-                onObjectAdded: (index, object) => addMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => addMenu.removeItem(object)
             }
 
             // A capture or a cabinet's response chosen from a file makes the

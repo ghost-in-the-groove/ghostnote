@@ -71,9 +71,11 @@ ApplicationWindow {
     /// The marks where the layout is adjusted (ADR-0152), over the pages of
     /// every song shown.
     property alias layoutMarks: windowState.layoutMarks
-    /// How long after a digit a second one makes a two-digit fret, in
-    /// milliseconds; 0 until another key. Given to the song shown.
-    property alias secondDigit: windowState.secondDigit
+    /// Panels and dialogs are made before they are asked for (ADR-0494). It has
+    /// the place of a property that went: one more would wake the interface
+    /// thread every frame (ADR-0265).
+    property bool makeAhead: false
+
     onHasScoreChanged: {
         if (hasScore && showTuning) {
             showTuning = false;
@@ -267,8 +269,10 @@ ApplicationWindow {
         documents.showPrevious();
     }
 
-    /// What `loader` makes, made now if it has not been yet (START-1).
+    /// What `loader` makes, made now if it has not been yet (START-1), or what
+    /// is left of it if it is being made ahead (ADR-0494).
     function made(loader: Loader): QtObject {
+        loader.asynchronous = false;
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }
@@ -830,7 +834,7 @@ ApplicationWindow {
     Binding {
         target: window.score
         property: "secondDigitTime"
-        value: window.secondDigit
+        value: windowState.secondDigit
     }
     // The tracks show in the shown song's colours, as the theme brings them
     // to its surfaces (ADR-0419).
@@ -2324,20 +2328,20 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "edit.secondDigitShort"
                             text: qsTr("Within 0.7 seconds")
-                            chosen: window.secondDigit === 700
-                            onTriggered: window.secondDigit = 700
+                            chosen: windowState.secondDigit === 700
+                            onTriggered: windowState.secondDigit = 700
                         }
                         AppMenuItem {
                             command: "edit.secondDigitLong"
                             text: qsTr("Within 1.5 seconds")
-                            chosen: window.secondDigit === 1500
-                            onTriggered: window.secondDigit = 1500
+                            chosen: windowState.secondDigit === 1500
+                            onTriggered: windowState.secondDigit = 1500
                         }
                         AppMenuItem {
                             command: "edit.secondDigitUntilKey"
                             text: qsTr("Until another key")
-                            chosen: window.secondDigit === 0
-                            onTriggered: window.secondDigit = 0
+                            chosen: windowState.secondDigit === 0
+                            onTriggered: windowState.secondDigit = 0
                         }
                     }
                     AppMenu {
@@ -4618,8 +4622,12 @@ ApplicationWindow {
                 id: lowerPanelLoader
 
                 objectName: "lowerPanelLoader"
-                anchors.fill: parent
-                anchors.topMargin: lowerPanelState.overScore ? bottomDock.height - content.height : 0
+                // Closed, it keeps its height: its lists would let go of their
+                // rows, to make them all again as it opens (ADR-0489).
+                y: lowerPanelState.overScore ? bottomDock.height - content.height : 0
+                width: parent.width
+                height: lowerPanelState.overScore ? content.height
+                        : bottomDock.height > 0 ? bottomDock.height : lowerPanelState.height
                 atBottom: true
                 tabs: window.lowerTabsAt(panelLayout.bottom)
                 panel: PanelNames.isLower(bottomDock.held) ? bottomDock.held : "piano-roll"
@@ -4765,8 +4773,17 @@ ApplicationWindow {
                     objectName: "chatPaneLoader"
                     parent: window.slotFor("chat")
                     anchors.fill: parent
-                    active: window.hasScore && panelLayout.chat.open
+                    active: false
                     visible: window.panelVisible("chat")
+                    // Kept once made; closed, it ends its conversation and what
+                    // that runs.
+                    readonly property bool wanted: window.hasScore && panelLayout.chat.open
+                    onWantedChanged: {
+                        if (wanted)
+                            active = true;
+                        else
+                            item?.leave();
+                    }
                     sourceComponent: ChatPane {
                         objectName: "chatPane"
                         songs: documents
@@ -4882,6 +4899,8 @@ ApplicationWindow {
             id: lowerPanelComponent
 
             LowerPanel {
+                id: lowerOfEdge
+
                 readonly property PanelLoader host: parent as PanelLoader
 
                 objectName: host && host.atBottom ? "lowerPanel" : "lowerPanelElsewhere"
@@ -4890,6 +4909,12 @@ ApplicationWindow {
                 atBottom: host !== null && host.atBottom
                 docked: host === null || host.docked
                 document: score
+                Connections {
+                    target: documents
+                    function onCurrentLeaving() {
+                        lowerOfEdge.letHiddenGo();
+                    }
+                }
                 lanes: lowerLanes
                 effects: effectChain
                 rig: rigEditor
@@ -5267,5 +5292,27 @@ ApplicationWindow {
         sequences: KeyMap.sequences["edit.undo"] ?? []
         enabled: window.hasScore && !score.canUndo && !keyboard.inPanelPopup
         onActivated: score.undo()
+    }
+
+    // In the order they are most used. The other dialogs open at once unmade.
+    MakeAhead {
+        objectName: "makeAhead"
+        on: window.makeAhead && window.hasScore && window.visible
+            && window.visibility !== Window.Minimized
+        busy: score.busy || audio.playingSong
+        song: window.score
+        room: Qt.size(window.width, window.height)
+        steps: [
+            () => lowerPanelState.available ? lowerPanelLoader : null,
+            () => lowerPanelLoader.item?.paneAhead("tracks"),
+            () => lowerPanelLoader.item?.paneAhead("effects"),
+            () => lowerPanelLoader.item?.makeMore(),
+            () => audio.prepareOutput(),
+            () => songPaneLoader,
+            () => trackPaneLoader,
+            () => addTrackDialogLoader,
+            () => preferencesDialogLoader,
+            () => scoreView.chordExplorerLoader
+        ]
     }
 }

@@ -43,6 +43,15 @@ writes songs.
   it no longer changes the width of the channels. A double click on a channel opens it.
 - Every effect has a drawing, drives, modulations, wah, gate and volume included, with a
   handle to turn it.
+- Panels and dialogs open at once. What has not been opened yet is prepared while you are
+  not using the program, and closing the lower panel or the chat no longer throws away
+  what they hold.
+- Removing, adding back or moving a track no longer makes every channel of the console
+  again.
+- Opening a song or going to another tab no longer holds the window while the Effects
+  panel makes its channels: they come a few at a time. Panels that are closed no longer
+  slow down a change of song. Each song shows the console or one track as it was left,
+  and the automation under the console lists the effects of the song shown.
 - Effects are added from a list in groups that says what each does and finds them by other
   words than their name.
 - "Hear without effects" plays the song with none of them, to compare, and changes

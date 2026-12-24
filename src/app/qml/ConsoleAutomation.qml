@@ -15,6 +15,7 @@ Rectangle {
     property int effect: 0
     property var choices: []
     readonly property int selected: choices.findIndex(entry => entry.field === field && entry.effect === effect)
+    objectName: "consoleAutomation"
     color: Theme.surface
     clip: true
 
@@ -61,7 +62,9 @@ Rectangle {
         field = name;
         effect = id;
     }
-    onChannelChanged: {
+    onChannelChanged: startOver()
+    onDocumentChanged: startOver()
+    function startOver() {
         armed = false;
         if (document)
             rebuild();

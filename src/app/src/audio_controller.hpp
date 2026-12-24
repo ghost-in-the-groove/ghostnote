@@ -221,6 +221,9 @@ public:
     /// True while the device opens, which happens on a worker: playback and the
     /// test tone asked for meanwhile start once it has.
     [[nodiscard]] bool openingDevice() const { return device_.isOpening(); }
+    /// Makes what plays, so that the first sound does not wait for it, and
+    /// opens no device. False if it was made already.
+    Q_INVOKABLE bool prepareOutput() { return device_.prepare(); }
     /// Looks for the output devices on a worker; outputDevices changes once
     /// they are found.
     Q_INVOKABLE void listOutputDevices();

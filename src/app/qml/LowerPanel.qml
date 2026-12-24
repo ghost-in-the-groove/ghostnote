@@ -256,6 +256,7 @@ Rectangle {
 
     onVisibleChanged: {
         if (visible) {
+            makePane(activeTab, false);
             showCaret();
         } else {
             quantizePopup.close();
@@ -267,13 +268,16 @@ Rectangle {
             masterPopup.close();
         }
     }
+    function paneLoader(tab: string): Loader {
+        return tab === "tracks" ? tracksPaneLoader
+             : tab === "effects" && effects ? effectsPaneLoader : null;
+    }
     // The two panes with a row or a column for each track take the longest to
     // make: made when first shown and then kept, so that going back is at once.
     // `ahead`, in steps between frames, as the pointer rests on the tab: a click
     // finds it made, or makes what is left.
     function makePane(tab: string, ahead: bool) {
-        const loader = tab === "tracks" ? tracksPaneLoader
-                     : tab === "effects" && effects ? effectsPaneLoader : null;
+        const loader = paneLoader(tab);
         if (!loader || (ahead && loader.active))
             return;
         loader.asynchronous = ahead;
@@ -287,15 +291,36 @@ Rectangle {
         interval: 80
         onTriggered: root.makePane(tab, true)
     }
-    onEffectsChanged: makePane(activeTab, false)
-    // One kept out of sight would be made again for another song: it goes, until
-    // it is shown.
-    onDocumentChanged: {
-        tracksPaneLoader.active = activeTab === "tracks";
-        effectsPaneLoader.active = activeTab === "effects" && effects !== null;
+    onEffectsChanged: {
+        if (visible)
+            makePane(activeTab, false);
+    }
+    /// Before another song shows: the rows of the tracks out of sight would be
+    /// made again for it, and they go until they are shown. Not after: a song
+    /// that is still being read has no pages, which hides the panel too.
+    function letHiddenGo() {
+        if (!visible || activeTab !== "tracks")
+            tracksPaneLoader.active = false;
+    }
+    // Docked elsewhere, a tab has its pane there: two consoles would each write
+    // how they show the song over the other.
+    onTabsChanged: {
+        if (!tabs.includes("tracks"))
+            tracksPaneLoader.active = false;
+        if (!tabs.includes("effects"))
+            effectsPaneLoader.active = false;
+    }
+    /// The loader of the pane of `tab` to make ahead, if it is docked here.
+    function paneAhead(tab: string): Loader {
+        return tabs.includes(tab) ? paneLoader(tab) : null;
+    }
+    /// The next channels of the effects made ahead; false with none left.
+    function makeMore(): bool {
+        return effectsPaneLoader.item?.makeMore() ?? false;
     }
     onActiveTabChanged: {
-        makePane(activeTab, false);
+        if (visible)
+            makePane(activeTab, false);
         if (activeTab !== "piano-roll") {
             quantizePopup.close();
             humanizePopup.close();
@@ -1935,9 +1960,8 @@ Rectangle {
                 fitWidth();
             }
 
-            // Not a Repeater: it stacks a new row after one the menu has
-            // already moved into its list.
-            Instantiator {
+            MenuRows {
+                menu: lanesMenu
                 model: root.lanes
 
                 delegate: AppMenuItem {
@@ -1954,8 +1978,6 @@ Rectangle {
                     marked: !shown && hasPoints
                     onTriggered: root.lanes.show(lane, !shown)
                 }
-                onObjectAdded: (index, object) => lanesMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => lanesMenu.removeItem(object)
             }
             AppMenuSeparator {}
             AppMenu {
@@ -3652,7 +3674,8 @@ Rectangle {
             title: qsTr("Dynamic")
             enabled: dynamicsContextMenu.hasTarget
 
-            Instantiator {
+            MenuRows {
+                menu: dynamicSubmenu
                 model: dynamicsContextMenu.marks
 
                 delegate: AppMenuItem {
@@ -3670,8 +3693,6 @@ Rectangle {
                             dynamicsContextMenu.targetLane.applyContextDynamic(index);
                     }
                 }
-                onObjectAdded: (index, object) => dynamicSubmenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => dynamicSubmenu.removeItem(object)
             }
         }
         AppMenuSeparator {}
@@ -3720,7 +3741,8 @@ Rectangle {
             title: qsTr("Scale velocities")
             enabled: dynamicsContextMenu.canTransformVelocity
 
-            Instantiator {
+            MenuRows {
+                menu: scaleVelocitiesSubmenu
                 model: [75, 90, 110, 125]
 
                 delegate: AppMenuItem {
@@ -3738,8 +3760,6 @@ Rectangle {
                             root.document.scaleSelectedVelocities(modelData);
                     }
                 }
-                onObjectAdded: (index, object) => scaleVelocitiesSubmenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => scaleVelocitiesSubmenu.removeItem(object)
             }
         }
         AppMenu {
@@ -3750,7 +3770,8 @@ Rectangle {
             title: qsTr("Offset velocities")
             enabled: dynamicsContextMenu.canTransformVelocity
 
-            Instantiator {
+            MenuRows {
+                menu: offsetVelocitiesSubmenu
                 model: [-15, -5, 5, 15]
 
                 delegate: AppMenuItem {
@@ -3768,8 +3789,6 @@ Rectangle {
                             root.document.offsetSelectedVelocities(modelData);
                     }
                 }
-                onObjectAdded: (index, object) => offsetVelocitiesSubmenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => offsetVelocitiesSubmenu.removeItem(object)
             }
         }
         AppMenuItem {
@@ -4102,7 +4121,8 @@ Rectangle {
             title: qsTr("Reference tuning (A4)")
             enabled: root.recordingController !== null
 
-            Instantiator {
+            MenuRows {
+                menu: referenceTuningSubmenu
                 model: [432, 436, 440, 442, 444]
 
                 delegate: AppMenuItem {
@@ -4119,8 +4139,6 @@ Rectangle {
                             root.recordingController.setReferenceA4Hz(modelData);
                     }
                 }
-                onObjectAdded: (index, object) => referenceTuningSubmenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => referenceTuningSubmenu.removeItem(object)
             }
         }
     }

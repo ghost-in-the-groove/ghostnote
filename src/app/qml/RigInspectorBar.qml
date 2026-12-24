@@ -90,7 +90,8 @@ Rectangle {
             onClicked: root.circuit ? picker.popup(title, 0, height) : root.detailsRequested()
             AppMenu {
                 id: picker
-                Instantiator {
+                MenuRows {
+                    menu: picker
                     model: root.circuit ? root.look.circuits : []
                     delegate: AppMenuItem {
                         required property string modelData
@@ -99,8 +100,6 @@ Rectangle {
                         chosen: root.look.circuit === index
                         onTriggered: root.editor.setCircuit(root.look.block, index)
                     }
-                    onObjectAdded: (index, object) => picker.insertItem(index, object)
-                    onObjectRemoved: (index, object) => picker.removeItem(object)
                 }
             }
         }

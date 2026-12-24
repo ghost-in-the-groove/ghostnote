@@ -119,7 +119,8 @@ Rectangle {
                 previewTitle: strip.label(strip.gridDen)
                 previewIcon: Icons.quantize
 
-                Repeater {
+                MenuRows {
+                    menu: gridMenu
                     model: strip.divisions
 
                     delegate: AppMenuItem {
@@ -152,7 +153,8 @@ Rectangle {
                 previewTitle: qsTr("Voice %1").arg(voiceChip.voice)
                 previewIcon: Icons.notesByClick
 
-                Repeater {
+                MenuRows {
+                    menu: voiceMenu
                     model: 4
 
                     delegate: AppMenuItem {
@@ -370,7 +372,8 @@ Rectangle {
             AppMenu {
                 id: techniqueMenu
 
-                Repeater {
+                MenuRows {
+                    menu: techniqueMenu
                     model: strip.techniques
 
                     delegate: AppMenuItem {
@@ -403,7 +406,8 @@ Rectangle {
             AppMenu {
                 id: dynamicMenu
 
-                Repeater {
+                MenuRows {
+                    menu: dynamicMenu
                     model: 8
 
                     delegate: AppMenuItem {

@@ -20,7 +20,15 @@ Item {
 
     readonly property int size: Theme.scaled(26)
     readonly property int first: Math.max(0, tracks.length - 9)
-    readonly property var tracks: document.tracks
+    property var tracks: []
+
+    // Out of sight it keeps what it showed: the tiles would be made again for
+    // each song (ADR-0494).
+    Binding on tracks {
+        when: root.visible
+        value: root.document.tracks
+        restoreMode: Binding.RestoreNone
+    }
 
     implicitHeight: size
     implicitWidth: row.implicitWidth

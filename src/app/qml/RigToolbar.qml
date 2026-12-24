@@ -72,7 +72,8 @@ Rectangle {
             onClicked: choices.popup(choice, 0, choice.height)
             AppMenu {
                 id: choices
-                Instantiator {
+                MenuRows {
+                    menu: choices
                     model: root.editor.rigs
                     delegate: AppMenuItem {
                         required property var modelData
@@ -80,8 +81,6 @@ Rectangle {
                         chosen: modelData.id === root.editor.rigId
                         onTriggered: root.editor.showRig(modelData.id)
                     }
-                    onObjectAdded: (index, object) => choices.insertItem(index, object)
-                    onObjectRemoved: (index, object) => choices.removeItem(object)
                 }
                 AppMenuItem {
                     text: qsTr("Browse rigs…")

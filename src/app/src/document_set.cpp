@@ -80,6 +80,7 @@ void DocumentSet::setCurrentIndex(int index) {
         return;
     }
     current_ = static_cast<std::size_t>(index);
+    emit currentLeaving();
     emit currentChanged();
 }
 
@@ -269,6 +270,7 @@ void DocumentSet::close(int index) {
     }
     endRemoveRows();
     if (current() != shown || current_ != shownAt) {
+        emit currentLeaving();
         emit currentChanged();
     }
     emit countChanged();

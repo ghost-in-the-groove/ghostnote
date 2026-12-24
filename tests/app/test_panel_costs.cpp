@@ -266,14 +266,24 @@ TEST_CASE("panel costs: going back to Tracks or Effects finds the pane as it was
     CHECK(volume() == 0.125);
     show("tracks");
 
-    // Another song makes only the one that shows.
-    made->setProperty("document", QVariant::fromValue(&other.score));
+    // Another song finds both, though the panel hides while it is read.
+    const auto become = [&](ScoreDocument& score) {
+        REQUIRE(QMetaObject::invokeMethod(made.get(), "letHiddenGo"));
+        made->setProperty("document", QVariant::fromValue(&score));
+        QCoreApplication::processEvents();
+    };
+    become(other.score);
+    made->setProperty("visible", false);
     QCoreApplication::processEvents();
-    CHECK(pane("tracksPaneLoader") != nullptr);
-    CHECK(pane("effectsPaneLoader") == nullptr);
+    made->setProperty("visible", true);
+    CHECK(pane("tracksPaneLoader") == tracks);
+    CHECK(pane("effectsPaneLoader") == effects);
 
     // Made ahead, it is not shown, and shown it is whole at once.
     auto* loader = made->findChild<QObject*>(QStringLiteral("effectsPaneLoader"));
+    loader->setProperty("active", false);
+    QCoreApplication::processEvents();
+    REQUIRE(pane("effectsPaneLoader") == nullptr);
     REQUIRE(QMetaObject::invokeMethod(
         made.get(), "makePane", Q_ARG(QString, QStringLiteral("effects")), Q_ARG(bool, true)));
     CHECK(loader->property("active").toBool());
@@ -281,4 +291,20 @@ TEST_CASE("panel costs: going back to Tracks or Effects finds the pane as it was
     made->setProperty("activeTab", QStringLiteral("effects"));
     CHECK(pane("effectsPaneLoader") != nullptr);
     CHECK(loader->property("visible").toBool());
+
+    // Closed, it lets the rows of the tracks go for another song.
+    effects = pane("effectsPaneLoader");
+    show("tracks");
+    made->setProperty("visible", false);
+    become(song.score);
+    CHECK(pane("tracksPaneLoader") == nullptr);
+    CHECK(pane("effectsPaneLoader") == effects);
+    made->setProperty("visible", true);
+    CHECK(pane("tracksPaneLoader") != nullptr);
+
+    // Docked elsewhere, the console is made there, and this one goes: each
+    // would write how it shows the song over the other.
+    made->setProperty("tabs", QStringList{QStringLiteral("tracks"), QStringLiteral("piano-roll")});
+    CHECK(pane("effectsPaneLoader") == nullptr);
+    CHECK(pane("tracksPaneLoader") != nullptr);
 }

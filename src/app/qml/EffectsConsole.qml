@@ -43,8 +43,14 @@ FocusScope {
             meters.transport.dry = false;
     }
     onVisibleChanged: {
-        if (!visible)
+        if (visible) {
+            followTracks();
+            bank.item?.strips.fit();
+            if (revealWaits)
+                Qt.callLater(reveal);
+        } else {
             endDry();
+        }
         revealPart();
     }
     Component.onDestruction: endDry()
@@ -82,8 +88,18 @@ FocusScope {
     readonly property int channel: editor.chain === "track" ? Math.max(0, editor.track)
                                    : editor.chain === "reverb" ? -1 : editor.chain === "delay" ? -2 : -3
     readonly property var buses: [-1, -2, -3]
-    readonly property var tracks: (order.length === count ? order : Array.from({length: count}, (_, i) => i))
-                                  .filter(i => !hidden.includes(i))
+    readonly property var shownTracks: (order.length === count ? order : Array.from({length: count}, (_, i) => i))
+                                       .filter(i => !hidden.includes(i))
+    /// The tracks it has a column for: out of sight those that go do, and those
+    /// that come wait for it to show, or for makeMore() (ADR-0494).
+    property var tracks: []
+    function followTracks() {
+        if (visible && tracks !== shownTracks)
+            tracks = shownTracks;
+        else if (tracks.some(i => !shownTracks.includes(i)))
+            tracks = tracks.filter(i => shownTracks.includes(i));
+    }
+    onShownTracksChanged: followTracks()
     /// Has the keyboard when what had it in the panel goes (WindowKeyboard): the
     /// panel's keys go on working, and nothing typed lands in the score.
     readonly property Item keyboardRest: rest
@@ -388,17 +404,34 @@ FocusScope {
             order = list;
         }
     }
+    // Out of sight it waits, and only what asked for it then moves the list.
+    property bool revealWaits: false
     function reveal() {
+        revealWaits = !visible;
         const i = tracks.indexOf(channel);
         const strips = bank.item?.strips ?? null;
-        if (strips && i >= 0 && strips.count > i) {
+        if (visible && strips && i >= 0 && strips.count > i && strips.width >= strips.full) {
             strips.forceLayout();
+            // A channel at a time: one that leaves is the next that comes, and
+            // a jump would make them all.
+            const step = strips.indexAt(strips.contentX + 1, 1) < i ? plan.columnWidth : -plan.columnWidth;
+            for (let n = strips.count; n > 0 && !strips.itemAtIndex(i); --n)
+                strips.contentX += step;
             strips.positionViewAtIndex(i, ListView.Contain);
         }
+    }
+    /// The next channels of a console out of sight; false with none left.
+    function makeMore(): bool {
+        if (tracks !== shownTracks) {
+            tracks = shownTracks;
+            return true;
+        }
+        return bank.item?.strips.lengthen() ?? false;
     }
     // How the console shows a song stays with it (SongMemory): it is there
     // after another tab, another song, or a track that came or went.
     property bool restoring: true
+    property var restored: null
     function restoreView() {
         restoring = true;
         const kept = mixer.keptView();
@@ -409,6 +442,12 @@ FocusScope {
         sideTracks = Array.from(kept.sides ?? []);
         sideEffects = Object.assign({}, kept.sideEffects);
         automating = kept.automating ?? false;
+        // Another song, in the view it was left in and with nothing unfolded.
+        if (mixer.document !== restored) {
+            restored = mixer.document;
+            mode = kept.mode === 1 ? 1 : 0;
+            expanded = 0;
+        }
         restoring = false;
         return kept;
     }
@@ -428,7 +467,28 @@ FocusScope {
         keepView();
         Qt.callLater(reveal);
     }
-    onTracksChanged: Qt.callLater(reveal)
+    // `tracks` in rows that stay: a new array would make every strip again for
+    // one that comes, goes or moves.
+    ListModel { id: columns }
+    function syncColumns() {
+        for (let i = columns.count - 1; i >= 0; --i) {
+            if (!tracks.includes(columns.get(i).channel))
+                columns.remove(i);
+        }
+        for (let i = 0; i < tracks.length; ++i) {
+            let at = i;
+            while (at < columns.count && columns.get(at).channel !== tracks[i])
+                ++at;
+            if (at === columns.count)
+                columns.insert(i, {channel: tracks[i]});
+            else if (at !== i)
+                columns.move(at, i, 1);
+        }
+    }
+    onTracksChanged: {
+        syncColumns();
+        Qt.callLater(reveal);
+    }
     onSideTracksChanged: {
         keepView();
         Qt.callLater(reveal);
@@ -448,8 +508,8 @@ FocusScope {
     Component.onCompleted: {
         const kept = restoreView();
         // An effect asked for from elsewhere shows, whatever showed before.
-        if (kept.channel === channel && kept.mode !== undefined)
-            mode = kept.mode === 0 ? 0 : 1;
+        if (kept.channel !== channel)
+            mode = 0;
         if (editor.open >= 0 && desked)
             inspecting = true;
         settling.restart();
@@ -583,10 +643,39 @@ FocusScope {
             ListView {
                 id: list
                 objectName: "consoleTracks"
-                // Known before any is made, so that only those in sight are.
-                width: Math.min(root.widthOf(root.tracks), parent.width - buses.width)
+                readonly property real full: Math.max(0, Math.min(root.widthOf(root.tracks), parent.width - buses.width))
+                readonly property bool partial: width < full
+                // A few channels wider at a time: they are made as they come
+                // into it, and a whole console at once would hold the window.
+                // One out of sight waits for makeMore() (ADR-0494).
+                function lengthen(): bool {
+                    const until = Date.now() + 8;
+                    // Not `partial`, which may not have followed `full` yet.
+                    while (width < full) {
+                        width = Math.min(full, width + root.plan.columnWidth);
+                        forceLayout();
+                        if (Date.now() >= until)
+                            break;
+                    }
+                    return width < full;
+                }
+                // Before it is whole it makes nothing, and all of it as it is.
+                property bool whole: false
+                function fit() {
+                    if (width > full)
+                        width = full;
+                    else if (root.visible && whole)
+                        lengthen();
+                }
+                onFullChanged: fit()
+                Timer {
+                    interval: 1
+                    repeat: true
+                    running: root.visible && list.partial
+                    onTriggered: list.lengthen()
+                }
                 height: parent.tall
-                model: root.tracks
+                model: columns
                 orientation: ListView.Horizontal
                 keyNavigationEnabled: false
                 onWidthChanged: Qt.callLater(root.reveal)
@@ -597,14 +686,16 @@ FocusScope {
                 reuseItems: true
                 SidewaysWheel { view: list }
                 delegate: ConsoleStrip {
-                    required property int modelData
-                    channel: modelData
                     height: list.height
                     desk: root
                     ListView.onPooled: live = false
                     ListView.onReused: live = true
                 }
-                Component.onCompleted: Qt.callLater(root.reveal)
+                Component.onCompleted: {
+                    whole = true;
+                    fit();
+                    Qt.callLater(root.reveal);
+                }
             }
             Rectangle {
                 x: list.width

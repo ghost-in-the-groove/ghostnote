@@ -228,6 +228,8 @@ QVariantMap CommandLine::windowProperties(const QString& recoveryFolder) const {
         {QStringLiteral("recoveryFolder"), recoveryFolder},
         {QStringLiteral("windowStateFile"), startup.windowState},
         {QStringLiteral("initialTheme"), startup.theme},
+        // A check or a measurement makes only what it opens (ADR-0494).
+        {QStringLiteral("makeAhead"), !startup.checking()},
         // Checks leave the settings of the person using the app alone, and
         // keep settings of their own if they are given some.
         {QStringLiteral("rememberSettings"), !startup.checking() || !settingsFolder.isEmpty()},

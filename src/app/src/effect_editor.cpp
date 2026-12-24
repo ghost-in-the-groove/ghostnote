@@ -882,9 +882,9 @@ QString EffectEditor::keptKey(core::EffectId id) const {
     return place.isEmpty() ? QString{} : QStringLiteral("%1:%2").arg(place).arg(id);
 }
 
-const KeptEffect* EffectEditor::openKept() const {
-    const core::Effect* effect = openEffect();
-    const QString key = effect != nullptr ? keptKey(openId_) : QString{};
+const KeptEffect* EffectEditor::keptOf(core::EffectId id) const {
+    const core::Effect* effect = effectWithId(id);
+    const QString key = effect != nullptr ? keptKey(id) : QString{};
     ScoreDocument* document = songDocument();
     if (key.isEmpty() || document == nullptr) {
         return nullptr;
@@ -936,8 +936,21 @@ bool EffectEditor::openPresetEdited() const {
 }
 
 QString EffectEditor::abSide() const {
-    const KeptEffect* kept = openKept();
-    return kept != nullptr && kept->onB ? QStringLiteral("B") : QStringLiteral("A");
+    return onB(openId_) ? QStringLiteral("B") : QStringLiteral("A");
+}
+
+bool EffectEditor::onB(core::EffectId id) const {
+    const KeptEffect* kept = keptOf(id);
+    return kept != nullptr && kept->onB;
+}
+
+EffectSetting EffectEditor::openSetting() const {
+    const core::Effect* effect = openEffect();
+    return {.values = effect != nullptr ? effect->values : std::vector<double>{}, .macros = {}};
+}
+
+bool EffectEditor::writeOpenSetting(const EffectSetting& setting) {
+    return writeOpenValues(setting.values, core::edit_names::kChangeEffect);
 }
 
 void EffectEditor::forgetPresets() {
@@ -1226,22 +1239,22 @@ void EffectEditor::switchAB() {
         return;
     }
     const bool toB = !kept->onB;
-    std::vector<double> shown = effect->values;
-    if (kept->other.empty()) {
+    EffectSetting shown = openSetting();
+    if (kept->other.values.empty()) {
         // The first switch: both settings start as the one shown.
         kept->onB = toB;
         kept->other = std::move(shown);
         emit presetChanged();
         return;
     }
-    const std::vector<double> target = kept->other;
+    const EffectSetting target = kept->other;
     ScoreDocument* document = songDocument();
     // The side shown goes with the values, through undo and redo.
     document->followNextEdit([kept, toB, shown, target](bool done) {
         kept->onB = done ? toB : !toB;
         kept->other = done ? shown : target;
     });
-    const bool changed = writeOpenValues(target, core::edit_names::kChangeEffect);
+    const bool changed = writeOpenSetting(target);
     document->followNextEdit({});
     if (!changed) {
         kept->onB = toB;
@@ -1256,7 +1269,7 @@ void EffectEditor::copyAB() {
     if (effect == nullptr || kept == nullptr) {
         return;
     }
-    kept->other = effect->values;
+    kept->other = openSetting();
     emit presetChanged();
 }
 

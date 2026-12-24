@@ -191,7 +191,9 @@ points stroked two pixels wide and the area under it, made every frame.
 A/B compares two settings of the effect shown. The editor keeps the other
 setting for as long as the song is open, never in the song or its file:
 switching swaps the effect's values with it, one "Change effect" step; "Copy
-A to B" makes them equal. Closing the song forgets it.
+A to B" makes them equal. Closing the song forgets it. In a rig, a
+setting of a block has the macros that move it too, since its knobs turn them,
+and another rig in its place starts with settings of its own.
 
 ### 7. Presets
 

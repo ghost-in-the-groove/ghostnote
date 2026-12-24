@@ -350,6 +350,42 @@ TEST_CASE_METHOD(RigSurface, "Free rig keeps the boxes put by hand while its pan
     CHECK(head->position() == moved);
 }
 
+TEST_CASE_METHOD(RigSurface, "Free rig lights the setting in force on the device",
+                 "[rig][surface]") {
+    editor.setView(QStringLiteral("free:0"));
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1440, 610);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("parent"), QVariant::fromValue(window.contentItem())},
+         {QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("width"), 1440},
+         {QStringLiteral("height"), 610}}));
+    REQUIRE(pane);
+    window.show();
+    QCoreApplication::processEvents();
+    const int amp = editor.surfaceTarget(QStringLiteral("amp"));
+    auto* surface = pane->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
+    REQUIRE(surface);
+    auto* head = visualChild(*surface, QStringLiteral("rigDevice%1").arg(amp));
+    REQUIRE(head);
+
+    editor.setOpenId(amp);
+    CHECK_FALSE(head->property("sideB").toBool());
+    editor.switchAB();
+    CHECK(head->property("sideB").toBool());
+    REQUIRE(editor.setCircuit(amp, 3)); // an edit on B
+    CHECK(head->property("sideB").toBool());
+    editor.switchAB();
+    CHECK_FALSE(head->property("sideB").toBool());
+    song.score.undo();
+    CHECK(head->property("sideB").toBool());
+}
+
 TEST_CASE_METHOD(RigSurface, "Free rig takes undo only while it has a move of its own",
                  "[rig][surface]") {
     editor.setView(QStringLiteral("free:0"));

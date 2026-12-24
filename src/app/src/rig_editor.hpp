@@ -16,7 +16,6 @@
 #include "score_document.hpp"
 #include <QHash>
 #include <QPointer>
-#include <QSet>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
@@ -442,6 +441,9 @@ protected:
     bool writeMacro(core::EffectId id, std::size_t macro, double position) override;
     bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
                      std::string_view name) override;
+    /// With the macros that move the block, as its knobs turn them.
+    [[nodiscard]] EffectSetting openSetting() const override;
+    bool writeOpenSetting(const EffectSetting& setting) override;
     /// "rig:<track>:<rig>", and ":<snapshot>" while one is shown: a block's
     /// identifier names it only within its rig, and a snapshot has values of its own.
     [[nodiscard]] QString presetPlace() const override;
@@ -457,6 +459,8 @@ private:
 
         friend bool operator==(const Shown&, const Shown&) = default;
     };
+    /// "rig:<track>:<rig>", the track by its number.
+    [[nodiscard]] QString rigPlace(const Shown& place) const;
 
     /// What the caret's track plays at the caret: the rig in force and the
     /// snapshot of the change that named it.
@@ -487,6 +491,11 @@ private:
     [[nodiscard]] std::unique_ptr<core::Command>
     valueCommand(const core::Song& song, std::size_t track, core::RigId rig, core::EffectId id,
                  std::size_t parameter, double value) const;
+    /// Several of them; what a macro drives stays with the macro. Null when
+    /// nothing would change.
+    [[nodiscard]] std::unique_ptr<core::Command>
+    valuesCommand(const core::Song& song, std::size_t track, core::RigId rig, core::EffectId id,
+                  std::span<const core::ParameterValue> values, std::string_view name) const;
     [[nodiscard]] std::unique_ptr<core::Command> macroCommand(const core::Song& song,
                                                               std::size_t track, core::RigId rig,
                                                               int slot, double position) const;
@@ -586,7 +595,6 @@ private:
     // The views' own, by lookKey() and name, and how many songs were opened.
     QHash<QString, QVariantMap> looks_;
     // The blocks left on their B setting, each by its rig's lookKey() and itself.
-    QSet<QString> onB_;
     std::uint32_t songs_ = 0;
 
     bool board_ = false;

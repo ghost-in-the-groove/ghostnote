@@ -430,6 +430,18 @@ TEST_CASE("More pasted lines than phrases share them", "[core][lyric-sheet]") {
     CHECK(rowsOf(two) == Rows{"0v0:0-6 Ba0 ja1 la2 luz3 del4 sol5"});
 }
 
+TEST_CASE("A blank line in pasted lyrics leaves the last section only for another",
+          "[core][lyric-sheet]") {
+    Song song = melody({"q q h", "rw", "q q h"});
+    REQUIRE(rowsOf(song).size() == 2);
+    PouredLyrics poured = sheetOf(song).pour(0, "uno\n\ndos\ntres", {});
+    CHECK(poured.left.empty());
+    run(song, std::move(poured.entry));
+    CHECK(sheetOf(song).rows()[0].line.text == "uno");
+    CHECK(sheetOf(song).rows()[1].line.text == "dos");
+    CHECK(sheetOf(song).rows()[2].line.text == "tres");
+}
+
 TEST_CASE("The sheet clears every verse at once", "[core][lyric-sheet]") {
     Song song = melody({"q q h", "q q h"});
     placeVerse(song.track(0).staff(0), 0, 0, "u-no dos");

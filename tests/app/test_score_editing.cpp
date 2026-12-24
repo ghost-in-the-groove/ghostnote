@@ -1742,6 +1742,28 @@ TEST_CASE("editing: multitrack visibility and active track focus") {
     CHECK(score.visibleTrackCount() == 3);
 }
 
+TEST_CASE("editing: seen one at a time, showing a track chosen before loses none") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    for (const char* preset : {"electric-bass", "piano", "acoustic-guitar"}) {
+        score.addTrack(QString::fromLatin1(preset));
+    }
+    score.showAllTracks();
+    score.setTrackVisible(0, false);
+    score.setTrack(1);
+    score.setTrackVisible(2, true);
+    CHECK(score.multiTrack());
+    CHECK(score.visibleTrackCount() == 3);
+    CHECK_FALSE(score.trackVisible(0));
+
+    // One that was not among them: the two of them.
+    score.setTrack(1);
+    score.setTrackVisible(0, true);
+    CHECK(score.visibleTrackCount() == 2);
+    CHECK(score.trackVisible(0));
+    CHECK(score.trackVisible(1));
+}
+
 TEST_CASE("editing: one track alone or every track, and back to those before") {
     Editing editing;
     ScoreDocument& score = editing.score;

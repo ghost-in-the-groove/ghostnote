@@ -1093,6 +1093,18 @@ LowerPanel {
     [[nodiscard]] QVariantList asked(const char* list) const {
         return panel->property(list).value<QJSValue>().toVariant().toList();
     }
+    /// Has the rows place what they hold, which waits for a frame otherwise. A
+    /// row around another is right once the inner one has its size: twice.
+    void arrange() const {
+        for (int pass = 0; pass < 2; ++pass) {
+            QList<QQuickItem*> left{panel};
+            while (!left.isEmpty()) {
+                QQuickItem* next = left.takeFirst();
+                next->ensurePolished();
+                left += next->childItems();
+            }
+        }
+    }
 };
 
 /// Where `item` is on the panel, as its header lays it out.
@@ -1116,7 +1128,8 @@ TEST_CASE("Lower panel: at any width the header shows its tabs, its tools and it
             alone.panel->setProperty("tabLook", QString::fromLatin1(look));
             for (int width = 320; width <= 1640; width += 60) {
                 alone.panel->setWidth(width);
-                QCoreApplication::processEvents(); // the rows place what they hold
+                QCoreApplication::processEvents();
+                alone.arrange();
                 INFO(tab << ", " << look << ", " << width << " px, level "
                          << head->property("level").toInt());
                 const QRectF strip = placeOn(alone.panel, tabs);

@@ -185,7 +185,7 @@ TEST_CASE("app.narrow: the status bar cuts the caret's place and keeps the zoom 
              {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
               {QStringLiteral("editor"), QVariant::fromValue(&song.editor)},
               {QStringLiteral("view"), QVariant::fromValue(static_cast<QObject*>(score.get()))},
-              {QStringLiteral("width"), 560.0},
+              {QStringLiteral("width"), 500.0},
               {QStringLiteral("height"), 30.0}});
     arrange(bar.get());
 

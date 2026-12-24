@@ -360,3 +360,34 @@ TEST_CASE("Window state: tracksRowHeight starts shared out, saves and clamps",
     CHECK(own == 2);
     CHECK(others == 0);
 }
+
+TEST_CASE("Window state: two programs open at once each keep what they changed", "[app][window]") {
+    const QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    const auto started = [&file](WindowState& state) {
+        state.setSettingsFile(file);
+        state.setRemember(true);
+    };
+    WindowState first;
+    started(first);
+    first.save(); // a start before, which kept everything
+
+    WindowState one;
+    WindowState other;
+    started(one);
+    started(other);
+    one.setProperty("secondDigit", 1500);
+    one.setAppearance(QStringLiteral("dark"));
+    one.save();
+    other.setProperty("tracksRowHeight", 58);
+    other.save();
+    // What it changed, it changes back.
+    one.setAppearance(QStringLiteral("system"));
+    one.save();
+
+    WindowState next;
+    started(next);
+    CHECK(next.secondDigit() == 1500);
+    CHECK(next.tracksRowHeight() == 58);
+    CHECK(next.appearance() == QStringLiteral("system"));
+}

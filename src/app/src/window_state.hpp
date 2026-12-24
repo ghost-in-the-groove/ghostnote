@@ -252,7 +252,7 @@ public:
 
     /// Writes the state to the settings, while `remember` is on. Called as
     /// the app quits.
-    Q_INVOKABLE void save() const;
+    Q_INVOKABLE void save();
 
     /// The preferences table for QML (preferences::describe): one preference
     /// by key, or an empty map when there is none, and all of them in order.
@@ -303,6 +303,8 @@ signals:
 private:
     void read();
     void putBack();
+    /// What is kept, by its key in the settings.
+    [[nodiscard]] QVariantMap values() const;
     void follow();
     /// Hands the window's pages its engraving and the colours of its symbols.
     void style();
@@ -319,6 +321,7 @@ private:
     bool restored_ = false;
     bool wentBack_ = false; ///< whether the window was put back where it was
     QString settingsFile_;
+    QVariantMap kept_; ///< the values as last read from the settings or written
     QPointer<QWindow> window_;
     QTimer settle_;
     QRect geometry_;

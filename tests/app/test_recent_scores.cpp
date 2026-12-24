@@ -115,3 +115,19 @@ TEST_CASE("Recent scores: remembered for the next start only when asked", "[app]
     next.setRemember(true);
     CHECK(namesOf(next) == QStringList{"song"});
 }
+
+TEST_CASE("Recent scores: two programs open at once share the list", "[app][recent]") {
+    const QTemporaryDir dir;
+    const QString settings = dir.filePath("settings.ini");
+    RecentScores one;
+    RecentScores other;
+    for (RecentScores* recent : {&one, &other}) {
+        recent->setSettingsFile(settings);
+        recent->setRemember(true);
+    }
+    one.add(QUrl::fromLocalFile(touch(dir, "a.gp")));
+    other.add(QUrl::fromLocalFile(touch(dir, "b.gp")));
+    CHECK(namesOf(other) == QStringList{"b", "a"});
+    one.remove(QUrl::fromLocalFile(dir.filePath("a.gp")));
+    CHECK(namesOf(one) == QStringList{"b"});
+}

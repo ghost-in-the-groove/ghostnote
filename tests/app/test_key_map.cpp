@@ -306,6 +306,39 @@ TEST_CASE("key map: the keys chosen are kept for the next start while remembered
     CHECK_FALSE(again.anyChosen());
 }
 
+TEST_CASE("key map: two programs open at once each keep the keys they chose") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString file = dir.filePath(QStringLiteral("keys.ini"));
+    const auto started = [&file](KeyMap& keys) {
+        keys.setSettingsFile(file);
+        keys.setRemember(true);
+    };
+    KeyMap one;
+    KeyMap other;
+    started(one);
+    started(other);
+    one.addKey(QStringLiteral("edit.text"), QStringLiteral("F6"));
+    other.addKey(QStringLiteral("edit.lyrics"), QStringLiteral("F7"));
+    // Neither knows of the other's: one key runs one command at the next start.
+    one.addKey(QStringLiteral("sound.stop"), QStringLiteral("F8"));
+    other.addKey(QStringLiteral("file.open"), QStringLiteral("F8"));
+
+    KeyMap next;
+    started(next);
+    CHECK(next.owner(QStringLiteral("F6")) == QStringLiteral("edit.text"));
+    CHECK(next.owner(QStringLiteral("F7")) == QStringLiteral("edit.lyrics"));
+    CHECK(next.keys(QStringLiteral("sound.stop")).contains(QStringLiteral("F8")) !=
+          next.keys(QStringLiteral("file.open")).contains(QStringLiteral("F8")));
+
+    // Back to its default there, a command leaves the settings and nothing else does.
+    one.restore(QStringLiteral("edit.text"));
+    KeyMap last;
+    started(last);
+    CHECK(last.isDefault(QStringLiteral("edit.text")));
+    CHECK(last.owner(QStringLiteral("F7")) == QStringLiteral("edit.lyrics"));
+}
+
 TEST_CASE("key map: the keyboard guide names keys the score keeps and the window's commands") {
     const KeyMap keys;
     const QString notAKey = keys.refusal(QString());

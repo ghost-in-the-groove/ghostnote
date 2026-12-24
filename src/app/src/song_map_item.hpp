@@ -5,10 +5,10 @@
 #pragma once
 
 #include "lower_panel.hpp"
+#include "painted_item.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QVariantList>
 #include <QtQmlIntegration>
 
@@ -21,7 +21,7 @@ namespace ghostnote::app {
 
 class ScoreDocument;
 
-class SongMapView : public QQuickPaintedItem {
+class SongMapView : public PaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(SongMapView)
     Q_MOC_INCLUDE("score_document.hpp")
@@ -52,9 +52,6 @@ signals:
     void axisChanged();
     void documentChanged();
     void looksChanged();
-
-protected:
-    void itemChange(ItemChange change, const ItemChangeData& value) override;
 
 private:
     void redraw();

@@ -2,11 +2,14 @@
 // What dragging a side panel's edge and going from one lower tab to another
 // may not do again: paint and lay out what is out of sight or unchanged, and
 // make a pane that was made already.
+#include "dynamics_lane_item.hpp"
 #include "effect_chain_editor.hpp"
 #include "lower_panel.hpp"
 #include "meter_hub.hpp"
+#include "notes_lane_item.hpp"
 #include "painted_item.hpp"
 #include "panel_sample.hpp"
+#include "roll_guide_item.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
@@ -27,15 +30,20 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <tuple>
 #include <vector>
 
+using ghostnote::app::DynamicsLaneView;
 using ghostnote::app::EffectChainEditor;
 using ghostnote::app::LowerLanes;
 using ghostnote::app::MeterHub;
+using ghostnote::app::NotesLaneView;
 using ghostnote::app::PaintedItem;
 using ghostnote::app::PanelSampleItem;
+using ghostnote::app::RollGuideView;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::SymbolPanel;
+using ghostnote::app::TimeAxis;
 using ghostnote::app::testing::SongToEdit;
 
 namespace {
@@ -318,4 +326,111 @@ TEST_CASE("panel costs: going back to Tracks or Effects finds the pane as it was
     made->setProperty("tabs", QStringList{QStringLiteral("tracks"), QStringLiteral("piano-roll")});
     CHECK(pane("effectsPaneLoader") == nullptr);
     CHECK(pane("tracksPaneLoader") != nullptr);
+}
+
+TEST_CASE("panel costs: the piano roll is painted once while an edge moves, and once it rests",
+          "[app][lower-panel][performance]") {
+    SongToEdit song("band.gp");
+    LowerLanes lanes;
+    lanes.syncWithDocument(&song.score);
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1200, 500);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LowerPanel");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties(
+        {{QStringLiteral("parent"), QVariant::fromValue(window.contentItem())},
+         {QStringLiteral("activeTab"), QStringLiteral("piano-roll")},
+         {QStringLiteral("document"), QVariant::fromValue(&song.score)},
+         {QStringLiteral("lanes"), QVariant::fromValue(&lanes)},
+         {QStringLiteral("width"), 1000},
+         {QStringLiteral("height"), 500}}));
+    REQUIRE(made != nullptr);
+    window.show();
+
+    const auto number = [&](const char* name) {
+        return made->property(name).toDouble();
+    };
+    const QObject* moves = made->findChild<QObject*>(QStringLiteral("edgeMoves"));
+    REQUIRE(moves != nullptr);
+    const auto rests = [&] {
+        return settle([&] { return !moves->property("running").toBool(); });
+    };
+    const auto paints = [&] {
+        REQUIRE_FALSE(window.grabWindow().isNull());
+        return std::vector{NotesLaneView::paints(), DynamicsLaneView::paints(),
+                           RollGuideView::paints()};
+    };
+    REQUIRE(rests());
+    paints();
+
+    // One new width is drawn as it comes.
+    made->setProperty("width", 990);
+    CHECK(number("timeWidth") == number("timeRoom"));
+    const std::vector<int> before = paints();
+    // With no events between them, the steps of a drag never rest.
+    for (int step = 1; step <= 60; ++step) {
+        made->setProperty("width", step <= 30 ? 990 - 4 * step : 750 + 4 * step);
+        paints();
+        CHECK(number("timeWidth") >= number("timeRoom"));
+    }
+    // Once wider than its room, and again where the header or the strip takes
+    // another row and the notes change height.
+    const std::vector<int> moved = paints();
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        INFO(i);
+        CHECK(moved[i] > before[i]);
+        CHECK(moved[i] <= before[i] + 4);
+    }
+    // What is drawn past its room is cut off there, not over the scales.
+    const auto shown = [&](const char* name) {
+        return under(qobject_cast<QQuickItem*>(made.get()), [&](QQuickItem* item) {
+            return item->objectName() == QLatin1StringView(name) && item->isVisible();
+        });
+    };
+    CHECK(shown("timeCut").size() >= 3);
+
+    REQUIRE(rests());
+    CHECK(number("timeWidth") == number("timeRoom"));
+    CHECK(shown("timeCut").empty());
+    const std::vector<QQuickItem*> notes = shown("notesLane");
+    REQUIRE(notes.size() == 1);
+    CHECK(notes.front()->width() == number("timeRoom"));
+    const std::vector<int> rested = paints();
+    for (std::size_t i = 0; i < moved.size(); ++i) {
+        INFO(i);
+        CHECK(rested[i] > moved[i]);
+    }
+
+    // The rows shown, the notes counted out of sight and the song in little's
+    // window are those of the room, whatever is drawn past it.
+    auto* const lane = qobject_cast<NotesLaneView*>(notes.front());
+    auto* const axis = made->findChild<TimeAxis*>(QStringLiteral("lowerAxis"));
+    REQUIRE(lane != nullptr);
+    REQUIRE(axis != nullptr);
+    const auto seen = [&] {
+        paints();
+        return std::tuple(lane->scrollY(), lane->hiddenAbove(), lane->hiddenBelow(),
+                          shown("songMapWindow").at(0)->width());
+    };
+    axis->zoomAround(6.0, 0.0); // notes past the room,
+    lane->setHeight(20.0);      // and rows out of sight
+    lane->fitRows();
+    int moving = 0;
+    for (int place = 0; place < 12; ++place) {
+        INFO(place);
+        axis->scrollTo(axis->duration() * place / 12.0);
+        const auto exact = seen();
+        made->setProperty("timeHeld", number("timeRoom") + 256.0);
+        CHECK(seen() == exact);
+        lane->setProperty("room", 0.0); // all that is drawn, were it counted
+        moving += seen() == exact ? 0 : 1;
+        lane->setProperty("room", number("timeRoom"));
+        made->setProperty("timeHeld", 0.0);
+        CHECK(seen() == exact);
+    }
+    CHECK(moving > 0);
 }

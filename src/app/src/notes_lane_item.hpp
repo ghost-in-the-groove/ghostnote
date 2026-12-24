@@ -124,6 +124,9 @@ class NotesLaneView : public LaneItem {
     Q_PROPERTY(ghostnote::app::RollGuideView* guide READ guide WRITE setGuide NOTIFY guideChanged)
     /// Playback runs, so that the notes under the cursor are lit.
     Q_PROPERTY(bool running MEMBER running_ NOTIFY runningChanged)
+    /// How much of its width shows, while it is drawn wider than its room; 0 for
+    /// all of it.
+    Q_PROPERTY(double room MEMBER room_ NOTIFY roomChanged)
     /// The caret's staff has strings, and so the aids can be shown.
     Q_PROPERTY(bool fretted READ fretted NOTIFY rowsChanged)
     /// How many strings it has; 0 for none.
@@ -270,6 +273,7 @@ signals:
     void stringsLooked();
     void guideChanged();
     void runningChanged();
+    void roomChanged();
     void litChanged();
     void hiddenChanged();
     void pointingChanged();
@@ -371,7 +375,8 @@ private:
     void countPaint();
     /// Whether some of the bar is in the time shown.
     [[nodiscard]] bool inTime(const NoteBar& bar) const {
-        return static_cast<double>(bar.x) < width() && bar.x + bar.width > 0.0F;
+        return static_cast<double>(bar.x) < (room_ > 0.0 ? room_ : width()) &&
+               bar.x + bar.width > 0.0F;
     }
     [[nodiscard]] double middleOf(const NoteBar& bar) const noexcept;
     [[nodiscard]] double bendRise(double cents) const noexcept;
@@ -471,6 +476,7 @@ private:
     bool showOthers_ = true;
     bool colourByString_ = false;
     bool running_ = false;
+    double room_ = 0.0;
     int soloString_ = 0;
     int pointedString_ = 0;
     bool tablature_ = false;

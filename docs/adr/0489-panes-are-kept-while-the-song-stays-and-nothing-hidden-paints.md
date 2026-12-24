@@ -50,6 +50,11 @@ a painted item each time its size changes, whatever size its texture is given.
 In the lower panel the panes of the other tabs keep their size until the edge has
 rested, and at a side each panel has its own width, not that of the one that hides
 it.
+The piano roll's time is drawn a little wider than its room while an edge moves,
+and cut off there: its ruler, notes and lanes are painted as it starts to move and
+when it rests, not at each width between. What is out of sight past the cut does
+not count: not for the rows shown, nor for the notes said to be above and below.
+The song in little follows its room all along, as it costs next to nothing.
 
 ## Consequences
 

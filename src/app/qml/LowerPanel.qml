@@ -832,9 +832,12 @@ Rectangle {
         id: toolRow
 
         readonly property bool overflows: contentWidth > width
+        /// Before the tabs, between them and the window's own buttons, and
+        /// after these.
+        readonly property int gaps: 24
 
         clip: true
-        contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + 24)
+        contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + gaps)
         contentHeight: height
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.HorizontalFlick
@@ -851,9 +854,9 @@ Rectangle {
 
         /// What is left between the last tab and the window's own buttons for
         /// a chooser that follows the tabs (the rig's name, the chain's
-        /// picker), past its divider.
-        readonly property real chooserRoom: width - windowTools.width - 2
-                                            - (effectsTab.x + effectsTab.width + 17) - 4
+        /// picker): with it as wide as this the row just fits.
+        readonly property real chooserRoom: width - windowTools.width - gaps
+                                            - (effectsTab.x + effectsTab.width + tabRow.spacing)
 
         SidewaysWheel { view: toolRow }
 
@@ -933,8 +936,9 @@ Rectangle {
                     Chip {
                         objectName: "lowerRigName"
                         anchors.verticalCenter: parent.verticalCenter
-                        // It gives way to the window's buttons in a narrow panel.
-                        width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom))
+                        // It gives way to the window's buttons in a narrow
+                        // panel, past its divider.
+                        width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom - 7))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
                         // A long name is cut: the tip says it whole.

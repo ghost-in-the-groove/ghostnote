@@ -3376,8 +3376,19 @@ void Startup::queueLowerPanel() {
             again_ = true;
             return false;
         }
-        const auto key = [this, console](Qt::Key code) {
+        // Below its lowest height with effects beside a channel there are none.
+        if (!console->property("sidesVisible").toBool()) {
+            againWhy_ = QStringLiteral("a console %1 x %2 in a panel of %3 has no room for a "
+                                       "channel's effects beside it")
+                            .arg(console->width())
+                            .arg(console->height())
+                            .arg(lowerPanel("height").toInt());
+            again_ = true;
+            return false;
+        }
+        const auto key = [this, check, console](Qt::Key code) {
             console->forceActiveFocus();
+            check(console->hasActiveFocus(), "the console did not take the keyboard");
             QKeyEvent event(QEvent::KeyPress, code, Qt::NoModifier);
             QCoreApplication::sendEvent(window_, &event);
         };

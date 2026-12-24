@@ -1250,6 +1250,44 @@ TEST_CASE("Lower panel: a narrow one keeps its own buttons in view, and the whee
     CHECK(turn({-40, 8}) >= 20.0);
 }
 
+TEST_CASE("Lower panel: the Effects tab's tools fit beside the window's own buttons",
+          "[app][lower-panel]") {
+    const App app;
+    auto* places = app.window->findChild<PanelLayout*>();
+    REQUIRE(places != nullptr);
+    places->left()->setOpen(false);
+    places->show(QStringLiteral("effects"));
+    const QQuickItem* content = app.window->contentItem();
+    // The desk, then the track's view, whose picker takes what room is left.
+    for (const int mode : {0, 1}) {
+        QQuickItem* console = nullptr;
+        REQUIRE(settle([&] {
+            console = shownIn(content, QStringLiteral("effectsConsole"));
+            return console != nullptr;
+        }));
+        REQUIRE(QMetaObject::invokeMethod(console, "changeMode", Q_ARG(int, mode)));
+        for (const int width : {700, 760, 800, 900}) {
+            CAPTURE(mode, width);
+            app.window->resize(width, 700);
+            const QQuickItem* row = nullptr;
+            const QQuickItem* tools = nullptr;
+            const QQuickItem* detach = nullptr;
+            REQUIRE(settle([&] {
+                row = shownIn(content, QStringLiteral("lowerToolRow"));
+                tools = shownIn(content, QStringLiteral("effectsTools"));
+                detach = shownIn(content, QStringLiteral("lowerDetach"));
+                return app.window->width() == width && content->width() == width &&
+                       row != nullptr && tools != nullptr && detach != nullptr;
+            }));
+            CHECK(settle([&] {
+                return row->property("contentWidth").toReal() <= row->width() &&
+                       tools->mapToItem(content, QPointF(tools->width(), 0)).x() <=
+                           detach->mapToItem(content, QPointF()).x();
+            }));
+        }
+    }
+}
+
 TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",
           "[app][keyboard]") {
     const SmallWindow tiny;

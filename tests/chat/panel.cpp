@@ -2,6 +2,7 @@
 #include "chat_controller.hpp"
 #include "score_document.hpp"
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -117,11 +118,19 @@ TEST_CASE("Chat panel lets the reader stay on an earlier message during a reply"
         REQUIRE(QMetaObject::invokeMethod(view, "forceLayout"));
         QCoreApplication::processEvents();
     };
+    // The rows take their height in the next frame, and the view follows after it.
+    const auto reachesEnd = [view] {
+        const QDeadlineTimer limit(5000);
+        while (!view->property("atYEnd").toBool() && !limit.hasExpired()) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
+        return view->property("atYEnd").toBool();
+    };
     for (int i = 0; i < 30; ++i) {
         log->append("player", QString::number(i));
     }
     settle();
-    REQUIRE(view->property("atYEnd").toBool());
+    REQUIRE(reachesEnd());
     REQUIRE(scroll->setProperty("pressed", true));
     REQUIRE(QMetaObject::invokeMethod(view, "positionViewAtBeginning"));
     REQUIRE(scroll->setProperty("pressed", false));
@@ -133,5 +142,5 @@ TEST_CASE("Chat panel lets the reader stay on an earlier message during a reply"
     CHECK(view->property("atYBeginning").toBool());
     REQUIRE(QMetaObject::invokeMethod(view, "latest"));
     settle();
-    CHECK(view->property("atYEnd").toBool());
+    CHECK(reachesEnd());
 }

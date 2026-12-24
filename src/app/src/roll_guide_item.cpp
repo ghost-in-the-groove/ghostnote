@@ -128,6 +128,10 @@ void RollGuideView::setDocument(ScoreDocument* document) {
     if (document == document_) {
         return;
     }
+    if (press_) { // let go over the other song, it would edit that one
+        press_.reset();
+        setKeepMouseGrab(false);
+    }
     if (document_ != nullptr) {
         disconnect(document_, nullptr, this, nullptr);
     }

@@ -10,6 +10,12 @@
 #include "roll_guide.hpp"
 #include "roll_guide_item.hpp"
 #include "score_document.hpp"
+#include "songs_to_edit.hpp"
+#include <QCoreApplication>
+#include <QMouseEvent>
+#include <QObject>
+#include <QPointF>
+#include <QSizeF>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -185,4 +191,39 @@ TEST_CASE("Roll guide: with the whole song in view its measures' numbers leave e
         }
     }
     CHECK(numbers > 5);
+}
+
+TEST_CASE("Roll guide: a loop being drawn ends when another song is shown", "[app][lower]") {
+    ghostnote::app::testing::SongToEdit loaded("new");
+    ghostnote::app::testing::SongToEdit other("new");
+    ghostnote::app::TimeAxis axis;
+    axis.setSequence(loaded.score.sequence(), loaded.score.sequenceSong());
+    axis.setWidth(600.0);
+    axis.showWholeSong();
+    ghostnote::app::RollGuideView view;
+    view.setProperty("showSections", false);
+    view.setSize(QSizeF(600.0, 80.0));
+    view.setAxis(&axis);
+    view.setDocument(&loaded.score);
+    int loops = 0;
+    QObject::connect(&view, &ghostnote::app::RollGuideView::loopRequested, [&loops] { ++loops; });
+    const auto mouse = [&view](QEvent::Type type, double x) {
+        const QPointF at(x, 10.0);
+        const bool moved = type == QEvent::MouseMove;
+        QMouseEvent event(type, at, at, moved ? Qt::NoButton : Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&view, &event);
+    };
+    const auto draw = [&](bool changing) {
+        mouse(QEvent::MouseButtonPress, 100.0);
+        mouse(QEvent::MouseMove, 400.0);
+        if (changing) {
+            view.setDocument(&other.score);
+        }
+        mouse(QEvent::MouseButtonRelease, 400.0);
+        return loops;
+    };
+    REQUIRE(draw(false) == 1);
+    CHECK(draw(true) == 1);
 }

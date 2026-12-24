@@ -1217,6 +1217,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   opened at the first one, and your first key or click then jumped to the old place. The
   last song is the one you were seeing when you quit, also when other songs were closed
   on the way, and closing it before you quit no longer forgets it.
+- Changing song in the middle of a drag in the piano roll drops the drag. Letting go moved
+  a note of the song you had changed to.
 - In a narrow window the Effects track picker, an effect's header, the compressor's
   level scale and the status bar no longer draw one thing over another: what does not
   fit is shortened or goes into a menu.

@@ -1035,6 +1035,9 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
         if (block.at) {
             out.key("at").beginObject().field("x", block.at->x).field("y", block.at->y).endObject();
         }
+        if (block.circuit) {
+            out.field("circuit", core::effectPresets(block.effect.kind)[*block.circuit].name);
+        }
         if (!block.follows.empty()) {
             // The parameters that follow a score lane, by name (ADR-0427).
             out.key("follows").beginArray();

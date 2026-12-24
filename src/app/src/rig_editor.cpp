@@ -1902,8 +1902,61 @@ RigEditor::valuesCommand(const core::Song& song, std::size_t track, core::RigId 
     return core::setRigBlockParameters(song, track, rig, id, free, name);
 }
 
+std::unique_ptr<core::Command> RigEditor::settingCommand(const core::Song& song, std::size_t track,
+                                                         core::RigId rig, core::EffectId id,
+                                                         const EffectSetting& setting,
+                                                         std::string_view name) const {
+    std::vector<core::ParameterValue> values;
+    values.reserve(setting.values.size());
+    for (std::size_t p = 0; p < setting.values.size(); ++p) {
+        values.push_back({.parameter = p, .value = setting.values[p]});
+    }
+    // One after another in a copy, whose rigs are the one step.
+    core::Song after = song;
+    const auto take = [&after](const std::unique_ptr<core::Command>& step) {
+        if (step) {
+            step->apply(after);
+        }
+    };
+    take(valuesCommand(after, track, rig, id, values, name));
+    for (const auto& [slot, position] : setting.macros) {
+        const core::Rig* held = core::findRig(after.track(track).rigs(), rig);
+        if (held != nullptr && held->macro(static_cast<std::uint8_t>(slot)) != nullptr) {
+            take(macroCommand(after, track, rig, slot, position));
+        }
+    }
+    if (setting.circuit) {
+        take(core::setRigBlockCircuit(after, track, rig, id, *setting.circuit));
+    }
+    if (after.track(track).rigs() == song.track(track).rigs()) {
+        return nullptr;
+    }
+    return std::make_unique<core::SetRigs>(track, after.track(track).rigs(), std::string(name));
+}
+
 bool RigEditor::writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
                             std::string_view name) {
+    const core::Effect* effect = effectWithId(id);
+    if (name == core::edit_names::kApplyPreset && effect != nullptr &&
+        effect->kind == core::EffectKind::Amp) {
+        EffectSetting setting{.values = effect->values, .macros = {}, .circuit = {}};
+        for (const core::ParameterValue& one : values) {
+            setting.values[one.parameter] = one.value;
+        }
+        // One of Ghostnote's is a circuit too; the player's keeps the one the amp has.
+        const auto presets = core::effectPresets(core::EffectKind::Amp);
+        const auto found = std::ranges::find_if(presets, [&setting](const auto& preset) {
+            return std::ranges::all_of(preset.values, [&setting](const core::ParameterValue& set) {
+                return setting.values[set.parameter] == set.value;
+            });
+        });
+        if (found != presets.end()) {
+            setting.circuit = static_cast<std::size_t>(found - presets.begin());
+        }
+        return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
+            return settingCommand(song, at, of, id, setting, name);
+        });
+    }
     return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
         return valuesCommand(song, at, of, id, values, name);
     });
@@ -1911,49 +1964,26 @@ bool RigEditor::writeValues(core::EffectId id, std::span<const core::ParameterVa
 
 EffectSetting RigEditor::openSetting() const {
     EffectSetting setting = EffectEditor::openSetting();
+    const auto open = static_cast<core::RigBlockId>(openId());
     if (const core::Rig* rig = rigNow()) {
         for (const core::RigMacro& macro : rig->macros) {
-            if (std::ranges::contains(macro.targets, static_cast<core::RigBlockId>(openId()),
-                                      &core::MacroTarget::block)) {
+            if (std::ranges::contains(macro.targets, open, &core::MacroTarget::block)) {
                 setting.macros.emplace_back(
                     macro.slot,
                     core::rigMacroValue(*rig, macro, core::RigMoment{.snapshot = snapshot_}));
             }
+        }
+        if (const core::RigBlock* block = rig->find(open)) {
+            setting.circuit = block->circuit;
         }
     }
     return setting;
 }
 
 bool RigEditor::writeOpenSetting(const EffectSetting& setting) {
-    std::vector<core::ParameterValue> values;
-    values.reserve(setting.values.size());
-    for (std::size_t p = 0; p < setting.values.size(); ++p) {
-        values.push_back({.parameter = p, .value = setting.values[p]});
-    }
-    return edit([&](const core::Song& song, std::size_t at,
-                    core::RigId of) -> std::unique_ptr<core::Command> {
-        // The values and each macro one after another in a copy, whose rigs are the one step.
-        core::Song after = song;
-        bool changed = false;
-        const auto take = [&](const std::unique_ptr<core::Command>& step) {
-            if (step) {
-                step->apply(after);
-                changed = true;
-            }
-        };
-        take(valuesCommand(after, at, of, static_cast<core::EffectId>(openId()), values,
-                           core::edit_names::kChangeEffect));
-        for (const auto& [slot, position] : setting.macros) {
-            const core::Rig* rig = core::findRig(after.track(at).rigs(), of);
-            if (rig != nullptr && rig->macro(static_cast<std::uint8_t>(slot)) != nullptr) {
-                take(macroCommand(after, at, of, slot, position));
-            }
-        }
-        if (!changed) {
-            return nullptr;
-        }
-        return std::make_unique<core::SetRigs>(at, after.track(at).rigs(),
-                                               std::string(core::edit_names::kChangeEffect));
+    return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
+        return settingCommand(song, at, of, static_cast<core::EffectId>(openId()), setting,
+                              core::edit_names::kChangeEffect);
     });
 }
 

@@ -13,7 +13,6 @@
 #include <QVariantMap>
 
 #include <cmath>
-#include <limits>
 
 namespace ghostnote::app {
 namespace {
@@ -39,31 +38,6 @@ bool onPanel(Kind kind, std::size_t p, const core::EffectParameter& spec) {
     default:
         return true;
     }
-}
-
-// Older songs only store values. Match the voicing first, then the settings
-// inside that voicing, without adding a preset identity to the song format.
-int circuitOf(const core::Rig& rig, const core::RigBlock& block) {
-    const auto& amp = block.effect;
-    const auto presets = core::effectPresets(Kind::Amp);
-    double best = std::numeric_limits<double>::max();
-    int match = 0;
-    for (std::size_t i = 0; i < presets.size(); ++i) {
-        double distance = 0.0;
-        for (const auto& setting : presets[i].values) {
-            // The preset cannot change the values driven by a rig macro.
-            if (core::macroDriving(rig, block.id, setting.parameter).macro != nullptr) {
-                continue;
-            }
-            const double delta = std::abs(amp.values[setting.parameter] - setting.value);
-            distance += setting.parameter == core::AmpParameter::kVoicing ? 1000.0 * delta : delta;
-        }
-        if (distance < best) {
-            best = distance;
-            match = static_cast<int>(i);
-        }
-    }
-    return match;
 }
 
 } // namespace
@@ -137,7 +111,7 @@ QVariantMap RigEditor::surfaceFace(int block) const {
     }
     QVariantMap face{{QStringLiteral("controls"), controls}};
     if (effect.kind == Kind::Amp) {
-        face.insert(QStringLiteral("circuit"), circuitOf(*rig, *held));
+        face.insert(QStringLiteral("circuit"), static_cast<int>(core::ampCircuit(*rig, *held)));
     }
     if (!held->files.empty()) {
         const auto& file = held->files.front();

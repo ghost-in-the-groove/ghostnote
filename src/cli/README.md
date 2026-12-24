@@ -589,7 +589,7 @@ made two sides before it, and its place on the board when it has them. With
 `--json`: `{"tracks": [{"track", "name", "rigs": [{"id", "name", "paths",
 "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
 "from": ["input" | block | {"block", "port", "into"}], "stereo", "summed",
-"widened", "at": {"x", "y"}, "files": [{"hash", "kind", "type", "name",
+"widened", "at": {"x", "y"}, "circuit", "files": [{"hash", "kind", "type", "name",
 "author", "licence", "missing", "bytes", ...}]}]}]}]}`, where `from` holds the cables as they
 run, a block with none written taking the one before it, a cable from or
 into a port other than 0 written as an object (`port` the output it comes

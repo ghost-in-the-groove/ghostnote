@@ -199,9 +199,16 @@ setRigBlockParameters(const Song& song, std::size_t track, RigId rig, RigBlockId
                                                         std::size_t macro, double position);
 
 /// Applies preset `preset` (its place in effectPresets(kind)) to a block:
-/// one "Apply preset".
+/// one "Apply preset". An amp is shown as that circuit from then on.
 [[nodiscard]] std::unique_ptr<Command> setRigBlockPreset(const Song& song, std::size_t track,
                                                          RigId rig, RigBlockId block,
                                                          std::size_t preset);
+
+/// Shows amp `block` as circuit `circuit` (RigBlock::circuit), its values as
+/// they are; null when it is shown so already or is no amp. Throws
+/// std::out_of_range for a circuit there is not.
+[[nodiscard]] std::unique_ptr<Command> setRigBlockCircuit(const Song& song, std::size_t track,
+                                                          RigId rig, RigBlockId block,
+                                                          std::size_t circuit);
 
 } // namespace ghostnote::core

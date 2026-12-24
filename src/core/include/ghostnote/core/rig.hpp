@@ -184,9 +184,18 @@ struct RigBlock {
     /// stays in its place without them (Asset::missing(), ADR-0447); what the
     /// block plays then is playedFiles().
     std::vector<AssetRef> files{};
+    /// The circuit an amp is shown as, a place in effectPresets(): the preset
+    /// chosen last, kept while its knobs turn and never changing the sound.
+    /// Every amp in a song has one (Song::setRigs()); no other kind does.
+    std::optional<std::uint8_t> circuit{};
 
     friend bool operator==(const RigBlock&, const RigBlock&) = default;
 };
+
+/// The circuit amp `block` of `rig` is shown as: the one it keeps while that
+/// has the amp's voicing, or else the preset nearest to its values, leaving
+/// out what a macro drives.
+[[nodiscard]] std::uint8_t ampCircuit(const struct Rig& rig, const RigBlock& block);
 
 /// The files of `block` that can be played, in their order: those that are not
 /// missing (ADR-0447). A cabinet with one of its two responses missing plays

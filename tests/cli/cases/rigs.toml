@@ -124,7 +124,7 @@ makes = 'cli-rig-values.ghost'
 [[case]]
 name = 'rig_block_values_rigs'
 run = '--json rigs {out}/cli-rig-values.ghost'
-json_has = '{"id":1,"blocks":[{"id":1,"kind":"cabinet","values":{"blend":40,"level":6}},{"id":2,"kind":"capture"},{"id":3,"kind":"amp"}]}'
+json_has = '{"id":1,"blocks":[{"id":1,"kind":"cabinet","values":{"blend":40,"level":6}},{"id":2,"kind":"capture"},{"id":3,"kind":"amp","circuit":"edge"}]}'
 
 [[case]]
 name = 'rig_block_values_out_of_range'

@@ -497,6 +497,13 @@ void Song::swapRigs(std::size_t index, std::vector<Rig>& rigs) {
             }
         }
     });
+    for (Rig& rig : rigs) {
+        for (RigBlock& block : rig.blocks) {
+            block.circuit = block.effect.kind == EffectKind::Amp
+                                ? std::optional(ampCircuit(rig, block))
+                                : std::nullopt;
+        }
+    }
     target.rigs_.swap(rigs);
 }
 

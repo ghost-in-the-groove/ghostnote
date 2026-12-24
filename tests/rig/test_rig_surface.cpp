@@ -13,6 +13,7 @@
 #include <QString>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
 
@@ -99,6 +100,38 @@ TEST_CASE_METHOD(RigSurface, "Free rig amp uses real controls and one undo for a
         CHECK(editor.surfaceFace(amp) == before);
     }
     CHECK(editor.surfaceFace(-1).isEmpty());
+}
+
+TEST_CASE_METHOD(RigSurface, "Free rig amp stays the circuit chosen while its knobs turn",
+                 "[rig][surface]") {
+    const int amp = editor.surfaceTarget(QStringLiteral("amp"));
+    const auto circuit = [&] {
+        return editor.surfaceFace(amp).value(QStringLiteral("circuit")).toInt();
+    };
+    const auto middle = static_cast<int>(ghostnote::core::AmpParameter::kMiddle);
+    if (GENERATE(false, true)) {
+        editor.pickSnapshot(song.score.song()->track(0).rigs().front().snapshots.front().slot);
+    }
+    REQUIRE(circuit() == 2); // Crunch comes with Roar
+    editor.setOpenId(amp);
+    editor.commit(middle, 31.0);
+    CHECK(circuit() == 2);
+
+    // B is another amp: each side comes back as its own.
+    editor.switchAB();
+    REQUIRE(editor.setCircuit(amp, 1));
+    editor.commit(middle, 60.0);
+    CHECK(circuit() == 1);
+    editor.switchAB();
+    CHECK(circuit() == 2);
+    editor.switchAB();
+    CHECK(circuit() == 1);
+    song.score.undo();
+    song.score.undo();
+    song.score.undo();
+    CHECK(circuit() == 1);
+    song.score.undo();
+    CHECK(circuit() == 2);
 }
 
 TEST_CASE_METHOD(RigSurface, "Free rig cabinet library changes the selected response and undoes it",

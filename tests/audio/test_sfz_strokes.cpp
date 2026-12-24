@@ -135,24 +135,27 @@ TEST_CASE("SFZ strokes: a technique without the stroke still plays its own sampl
 }
 
 TEST_CASE("SFZ strokes: joined notes and releases keep the stroke", "[audio][sfz]") {
-    const auto sound =
-        soundOf("<control> label_cc22=Stroke\n"
-                "<global> sw_lokey=24 sw_hikey=25 sw_default=24 ampeg_release=0.001\n"
-                "<region> sample=*sine amplitude=10 sw_last=24 sw_label=Sustain\n"
-                "<region> sample=*sine amplitude=20 sw_last=25 sw_label=Legato locc22=2 hicc22=2\n"
-                "<region> sample=*sine amplitude=40 sw_last=25 sw_label=Legato locc22=1 hicc22=1\n"
-                "<region> sample=*sine amplitude=80 trigger=release ampeg_release=1 "
-                "locc22=2 hicc22=2\n");
+    const audio::MonoRecording flat{.frames = std::vector<float>(48000, 1.0f), .rate = kRate};
+    // Not a generator: one that a key coming up strikes is let go before it sounds.
+    const auto bank = audio::SfzBank::fromSamples(
+        parsed("<control> label_cc22=Stroke\n"
+               "<global> sw_lokey=24 sw_hikey=25 sw_default=24 ampeg_release=0.001\n"
+               "<region> sample=flat amplitude=10 sw_last=24 sw_label=Sustain\n"
+               "<region> sample=flat amplitude=20 sw_last=25 sw_label=Legato locc22=2 hicc22=2\n"
+               "<region> sample=flat amplitude=40 sw_last=25 sw_label=Legato locc22=1 hicc22=1\n"
+               "<region> sample=flat amplitude=80 trigger=release locc22=2 hicc22=2\n"
+               "<region> sample=flat amplitude=60 trigger=release locc22=1 hicc22=1\n"),
+        {{"flat", flat}}, "releases");
+    REQUIRE(bank);
+    const auto sound = (*bank)->sound(kGuitar, kRate);
     sound->noteOn({kKey, 127, Touch::Normal, 0, Attack::Up});
     CHECK(level(*sound) == 10);
     sound->legato({kKey, 127}, 200.0);
     render(*sound, 480);
     CHECK(level(*sound) == 20);
     sound->noteOff(kKey);
-    // A tone struck by a key coming up is let go at once: it is already fading.
-    const int released = level(*sound);
-    CHECK(released > 70);
-    CHECK(released <= 80);
+    render(*sound, 480); // the joined note dies away
+    CHECK(level(*sound) == 80);
 }
 
 TEST_CASE("SFZ strokes: a library without the label plays as before", "[audio][sfz]") {

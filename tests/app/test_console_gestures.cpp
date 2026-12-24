@@ -115,7 +115,9 @@ struct Desk {
                       "  property real height: 600\n"
                       "  property real cursorSeconds: 0\n"
                       "  property real cursorSpeed: 0\n"
+                      "  property real asked: 0\n"
                       "  signal heightChosen(real chosen)\n"
+                      "  onHeightChosen: chosen => asked = chosen\n"
                       "  signal revealPartRequested()\n"
                       "  signal seekRequested(real seconds)\n"
                       "}\n",
@@ -437,6 +439,23 @@ TEST_CASE("console: choosing a channel takes the keyboard from the last one's co
     desk.key(Qt::Key_Left);
     CHECK(desk.score.caretTrack() == 0);
     CHECK(desk.score.song()->track(0).mix().pan == before);
+}
+
+TEST_CASE("console: R asks for the height a channel's effects need beside it", "[app][effects]") {
+    Desk desk;
+    // A few pixels short of it: its effects would open out of sight.
+    desk.panel->setProperty("atBottom", true);
+    desk.panel->setProperty("docked", true);
+    desk.panel->setProperty("height", 293);
+    desk.console->setHeight(253);
+    desk.console->forceActiveFocus();
+    REQUIRE(settle([&] { return !desk.console->property("sidesVisible").toBool(); }));
+    desk.key(Qt::Key_R, QStringLiteral("r"));
+    const double asked = desk.panel->property("asked").toDouble();
+    CHECK(asked > 293);
+    desk.panel->setProperty("height", asked);
+    desk.console->setHeight(asked - 40);
+    CHECK(settle([&] { return desk.console->property("currentSide").toBool(); }));
 }
 
 TEST_CASE("console: a double click on a channel opens its inspector", "[app][effects]") {

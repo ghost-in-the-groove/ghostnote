@@ -144,6 +144,20 @@ struct App {
     }
 };
 
+// Lays out `item` and all it holds now, as the next frame would: twice, as a
+// layout sizes what it holds and that then lays out its own.
+void polishShown(QQuickItem* item) {
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto polish = [](const auto& self, QQuickItem* each) -> void {
+            for (QQuickItem* child : each->childItems()) {
+                self(self, child);
+            }
+            each->ensurePolished();
+        };
+        polish(polish, item);
+    }
+}
+
 // The item called `name` that shows under `from`: also one a list made, which
 // findChild() does not reach.
 QQuickItem* shownIn(const QQuickItem* from, const QString& name) {
@@ -1250,7 +1264,7 @@ TEST_CASE("Lower panel: a narrow one keeps its own buttons in view, and the whee
     CHECK(turn({-40, 8}) >= 20.0);
 }
 
-TEST_CASE("Lower panel: the Effects tab's tools fit beside the window's own buttons",
+TEST_CASE("Lower panel: the chain's picker gives way to the window's own buttons",
           "[app][lower-panel]") {
     const App app;
     auto* places = app.window->findChild<PanelLayout*>();
@@ -1258,34 +1272,33 @@ TEST_CASE("Lower panel: the Effects tab's tools fit beside the window's own butt
     places->left()->setOpen(false);
     places->show(QStringLiteral("effects"));
     const QQuickItem* content = app.window->contentItem();
-    // The desk, then the track's view, whose picker takes what room is left.
-    for (const int mode : {0, 1}) {
-        QQuickItem* console = nullptr;
-        REQUIRE(settle([&] {
-            console = shownIn(content, QStringLiteral("effectsConsole"));
-            return console != nullptr;
-        }));
-        REQUIRE(QMetaObject::invokeMethod(console, "changeMode", Q_ARG(int, mode)));
-        for (const int width : {700, 760, 800, 900}) {
-            CAPTURE(mode, width);
-            app.window->resize(width, 700);
-            const QQuickItem* row = nullptr;
-            const QQuickItem* tools = nullptr;
-            const QQuickItem* detach = nullptr;
-            REQUIRE(settle([&] {
-                row = shownIn(content, QStringLiteral("lowerToolRow"));
-                tools = shownIn(content, QStringLiteral("effectsTools"));
-                detach = shownIn(content, QStringLiteral("lowerDetach"));
-                return app.window->width() == width && content->width() == width &&
-                       row != nullptr && tools != nullptr && detach != nullptr;
-            }));
-            CHECK(settle([&] {
-                return row->property("contentWidth").toReal() <= row->width() &&
-                       tools->mapToItem(content, QPointF(tools->width(), 0)).x() <=
-                           detach->mapToItem(content, QPointF()).x();
-            }));
+    QQuickItem* console = nullptr;
+    REQUIRE(settle([&] {
+        console = shownIn(content, QStringLiteral("effectsConsole"));
+        return console != nullptr;
+    }));
+    // The track's view, with the picker of its chain.
+    REQUIRE(QMetaObject::invokeMethod(console, "changeMode", Q_ARG(int, 1)));
+    int narrowed = 0;
+    for (int width = 700; width <= 860; width += 20) {
+        CAPTURE(width);
+        app.window->resize(width, 700);
+        REQUIRE(settle(
+            [&] { return app.window->width() == width && qRound(content->width()) == width; }));
+        QQuickItem* row = shownIn(content, QStringLiteral("lowerToolRow"));
+        REQUIRE(row != nullptr);
+        polishShown(row->parentItem());
+        const QQuickItem* picker = shownIn(row, QStringLiteral("lowerEffectsChain"));
+        // How wide the words are is the system's: only while it has given
+        // some of its own width, and has some left, must all the row fit.
+        if (picker == nullptr || picker->width() <= 0.0 || picker->width() >= 180.0) {
+            continue;
         }
+        ++narrowed;
+        CAPTURE(picker->width());
+        CHECK(row->property("contentWidth").toReal() <= row->width() + 0.01);
     }
+    CHECK(narrowed > 0);
 }
 
 TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",

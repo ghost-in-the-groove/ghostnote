@@ -252,7 +252,8 @@ FocusScope {
     /// A low panel has no room for an inspector, a chain beside its column or a
     /// lane: it goes up to medium.
     function makeRoom() {
-        if (resizes && panel.height < Theme.scaled(292))
+        // Lower than this it shows no effects beside a channel (ConsolePlan's `low`).
+        if (resizes && panel.height < Theme.scaled(300))
             panel.heightChosen(Theme.scaled(300));
     }
     /// The effect at `row` of channel `n`, in the inspector.

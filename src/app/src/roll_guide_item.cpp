@@ -81,13 +81,26 @@ RollGuideView::RollGuideView(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setAntialiasing(true);
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptHoverEvents(true);
-    connect(this, &RollGuideView::looksChanged, this, &RollGuideView::redraw);
+    connect(this, &RollGuideView::looksChanged, this, [this] {
+        measureNumbers(); // in another font
+        redraw();
+    });
 }
 
 void RollGuideView::redraw() {
     if (isVisible()) {
         update();
     }
+}
+
+void RollGuideView::measureNumbers() {
+    if (axis_ == nullptr) {
+        return;
+    }
+    const std::shared_ptr<const core::Song>& song = axis_->song();
+    axis_->setNumberRoom(QFontMetricsF(sized(font_, 12, QFont::DemiBold))
+                             .horizontalAdvance(QString::number(song ? song->measureCount() : 1)) +
+                         11.0);
 }
 
 void RollGuideView::setAxis(TimeAxis* axis) {
@@ -101,7 +114,11 @@ void RollGuideView::setAxis(TimeAxis* axis) {
     if (axis_ != nullptr) {
         connect(axis_, &TimeAxis::marksChanged, this, &RollGuideView::redraw);
         connect(axis_, &TimeAxis::viewChanged, this, &RollGuideView::redraw);
-        connect(axis_, &TimeAxis::timeChanged, this, &RollGuideView::redraw);
+        connect(axis_, &TimeAxis::timeChanged, this, [this] {
+            measureNumbers(); // another song may have more of them
+            redraw();
+        });
+        measureNumbers();
     }
     redraw();
     emit axisChanged();
@@ -271,16 +288,17 @@ void RollGuideView::drawMeasures(QPainter& painter, double top) {
     const std::vector<TimeMark>& marks = axis_->marks();
     for (const TimeMark& mark : marks) {
         const double x = std::floor(static_cast<double>(mark.x)) + 0.5;
-        const bool measure = mark.beat == 0;
-        painter.setPen(QPen(measure ? inkSoft_ : faint, 1.0));
-        painter.drawLine(QPointF(x, top + (measure ? 13.0 : 26.0)), QPointF(x, bottom));
-        if (measure && mark.numbered) {
+        // A measure without a number is as short as a beat, under the numbers.
+        // A repeat may bring the next number too close.
+        const bool numbered =
+            mark.beat == 0 && mark.numbered && (taken.empty() || taken.back().second + 3.0 < x);
+        painter.setPen(QPen(numbered ? inkSoft_ : faint, 1.0));
+        painter.drawLine(QPointF(x, top + (numbered ? 13.0 : 26.0)), QPointF(x, bottom));
+        if (numbered) {
             const QString text = QString::number(mark.measure + 1);
             painter.setPen(inkSoft_);
             painter.drawText(QPointF(x + 5.0, top + 21.0 + numberMetrics.capHeight() / 2.0), text);
             taken.emplace_back(x, x + 5.0 + numberMetrics.horizontalAdvance(text));
-        } else if (measure) {
-            taken.emplace_back(x, x + 2.0);
         }
     }
     if (!showChords_) {

@@ -37,7 +37,8 @@ constexpr double kTwinRoom = 34.0;
 constexpr double kPlainWidth = 4.0;
 /// How round the bars of the other tracks are.
 constexpr double kGhostRadius = 3.0;
-/// Between notes that start closer than this no line is drawn.
+/// Between notes that start closer than this no line is drawn, nor the bend of
+/// a note narrower than this.
 constexpr double kJoinRoom = 6.0;
 /// A string silent longer than this is only followed when it is looked at.
 constexpr double kLongRest = 2.0;
@@ -849,6 +850,7 @@ void NotesLaneView::drawPitchLines(QPainter* painter) {
         const NoteBar& bar = geometry_.bars[i];
         // The marks of the guitar say a vibrato and a slide to the next note.
         if (bar.pitchCount < 2 || (aids() && !bar.glides) ||
+            static_cast<double>(bar.width) < kJoinRoom ||
             bar.pitchStart + static_cast<std::size_t>(bar.pitchCount) >
                 geometry_.pitchPoints.size()) {
             continue;
@@ -1041,7 +1043,8 @@ void NotesLaneView::drawBendTexts(QPainter* painter) {
     painter->setFont(sized(font_, 11, QFont::Bold));
     for (std::size_t i = 0; i < geometry_.bars.size(); ++i) {
         const NoteBar& bar = geometry_.bars[i];
-        if (bar.ghost || bar.bend <= 0 || !bar.firstStroke) {
+        if (bar.ghost || bar.bend <= 0 || !bar.firstStroke ||
+            static_cast<double>(bar.width) < kJoinRoom) {
             continue;
         }
         const std::vector<QPointF> points = bendPoints(i);

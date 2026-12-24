@@ -154,6 +154,9 @@ public:
     }
 
 signals:
+    /// Just before currentChanged(), while what shows the song still reads the
+    /// one before: what will not show the next one can go.
+    void currentLeaving();
     void currentChanged();
     void countChanged();
     void unsavedChanged();

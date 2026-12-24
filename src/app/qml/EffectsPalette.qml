@@ -89,12 +89,15 @@ Rectangle {
         opened = false;
     }
     /// Takes the keyboard to the field that looks for a symbol, opening the
-    /// panel for it.
+    /// panel for it and finishing its symbols if they are being made.
     function find() {
         open();
         if (strip)
             wideRequested();
-        Qt.callLater(() => contents.item?.find());
+        Qt.callLater(() => {
+            contents.asynchronous = false;
+            contents.item?.find();
+        });
     }
 
     color: Theme.bar
@@ -126,14 +129,21 @@ Rectangle {
     readonly property var host: Window.window
     readonly property bool keeping: host !== null && host.rememberSettings === true
 
+    /// Its symbols are made.
+    readonly property bool ready: contents.status === Loader.Ready
     // The symbols are made when the panel first shows: a window without a
-    // score has no use for them.
+    // score has no use for them. In slices between frames: the score comes
+    // first. Shown once whole: what is in it already could be used before the
+    // panel knows it.
     Loader {
         id: contents
 
+        objectName: "symbolsLoader"
+        asynchronous: true
         anchors.fill: parent
         anchors.rightMargin: 1
         active: root.made
+        visible: root.ready
         sourceComponent: panelComponent
     }
 
@@ -294,15 +304,20 @@ Rectangle {
                 ignoreUnknownSignals: true
 
                 function onActiveFocusItemChanged() {
-                    const item = root.Window.window?.activeFocusItem ?? null;
-                    if (!item)
-                        return;
-                    for (let at = item; at; at = at.parent) {
-                        if (at === root)
-                            return;
-                    }
-                    body.before = item;
+                    body.noteBefore();
                 }
+            }
+            // The keyboard may have gone to the score before this was made.
+            Component.onCompleted: noteBefore()
+            function noteBefore() {
+                const item = root.Window.window?.activeFocusItem ?? null;
+                if (!item)
+                    return;
+                for (let at = item; at; at = at.parent) {
+                    if (at === root)
+                        return;
+                }
+                before = item;
             }
 
             PaletteStrip {

@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the main window makes of its panels and when: closing one keeps what is
+// in it, and what has not been opened yet is made ahead while the person is
+// still (ADR-0489, ADR-0494).
+#include "chat_controller.hpp"
+#include "chat_log.hpp"
+#include "document_set.hpp"
+#include "panel_layout.hpp"
+#include "score_document.hpp"
+#include "still_watch.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QKeyEvent>
+#include <QList>
+#include <QMetaObject>
+#include <QObject>
+#include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQmlExtensionPlugin>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QVariant>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
+Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
+
+namespace {
+
+using ghostnote::app::ChatController;
+using ghostnote::app::ChatLog;
+using ghostnote::app::DocumentSet;
+using ghostnote::app::PanelLayout;
+using ghostnote::app::ScoreDocument;
+using ghostnote::app::StillWatch;
+
+template <typename Done>
+bool settle(Done done, int timeoutMs = 10000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        // Without an event loop of its own, what is let go of would stay.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+    return done();
+}
+
+// The app's window with a new song of some tracks.
+struct App {
+    QTemporaryDir dir;
+    QQmlApplicationEngine engine;
+    QQuickWindow* window = nullptr;
+    DocumentSet* documents = nullptr;
+    PanelLayout* panels = nullptr;
+
+    explicit App(int tracks = 1) {
+        REQUIRE(dir.isValid());
+        engine.setInitialProperties({
+            {QStringLiteral("rememberSettings"), false},
+            {QStringLiteral("windowStateFile"), dir.filePath(QStringLiteral("window.ini"))},
+            {QStringLiteral("recoveryFolder"), dir.filePath(QStringLiteral("recovery"))},
+        });
+        engine.loadFromModule("Ghostnote.App", "Main");
+        REQUIRE_FALSE(engine.rootObjects().isEmpty());
+        window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+        REQUIRE(window != nullptr);
+        window->resize(1400, 900);
+        documents = window->findChild<DocumentSet*>(QStringLiteral("documents"));
+        REQUIRE(documents != nullptr);
+        panels = window->findChild<PanelLayout*>(QStringLiteral("panelLayout"));
+        REQUIRE(panels != nullptr);
+        newSong();
+        for (int i = 1; i < tracks; ++i) {
+            documents->current()->addTrack(QStringLiteral("electric-guitar"));
+            REQUIRE(settle([this] { return laidOut(); }));
+        }
+    }
+
+    [[nodiscard]] bool laidOut() const {
+        const ScoreDocument* score = documents->current();
+        return score->pageCount() > 0 && !score->busy();
+    }
+
+    void newSong() const {
+        documents->newSong(QStringLiteral("electric-guitar"));
+        REQUIRE(settle([this] { return laidOut(); }));
+    }
+
+    [[nodiscard]] QObject* named(const char* name) const {
+        return window->findChild<QObject*>(QString::fromLatin1(name));
+    }
+
+    void makeAhead() const { window->setProperty("makeAhead", true); }
+    /// The queue has something left to make.
+    [[nodiscard]] bool pending() const { return named("makeAhead")->property("pending").toBool(); }
+
+    /// What the loader called `name` holds, null while it is not made.
+    [[nodiscard]] QObject* heldBy(const char* name) const {
+        const QObject* loader = named(name);
+        return loader != nullptr ? loader->property("item").value<QObject*>() : nullptr;
+    }
+};
+
+void collect(const QQuickItem* from, const QString& start, std::vector<QQuickItem*>& found) {
+    const QList<QQuickItem*> children = from->childItems();
+    for (QQuickItem* child : children) {
+        if (child->objectName().startsWith(start)) {
+            found.push_back(child);
+        }
+        collect(child, start, found);
+    }
+}
+
+/// Every item under the one `loader` holds whose name starts with `start`.
+std::vector<QQuickItem*> itemsIn(const App& app, const char* loader, const char* start) {
+    std::vector<QQuickItem*> found;
+    if (const auto* item = qobject_cast<QQuickItem*>(app.heldBy(loader))) {
+        collect(item, QString::fromLatin1(start), found);
+    }
+    return found;
+}
+
+/// What the rows of `menu` and of its submenus say, in their order.
+QStringList rowsOf(QObject* menu) {
+    QStringList rows;
+    for (int row = 0; row < menu->property("count").toInt(); ++row) {
+        QQuickItem* item = nullptr;
+        QMetaObject::invokeMethod(menu, "itemAt", Qt::DirectConnection,
+                                  Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, row));
+        if (item == nullptr) {
+            continue;
+        }
+        rows.append(item->property("text").toString());
+        if (auto* inner = item->property("subMenu").value<QObject*>(); inner != nullptr) {
+            rows.append(rowsOf(inner));
+        }
+    }
+    return rows;
+}
+
+/// The rows of each menu in what `loader` holds.
+QList<QStringList> menusIn(const App& app, const char* loader) {
+    QList<QStringList> menus;
+    const QList<QObject*> held = app.heldBy(loader)->findChildren<QObject*>();
+    for (QObject* object : held) {
+        if (object->inherits("QQuickMenu")) {
+            menus.append(rowsOf(object));
+        }
+    }
+    menus.removeAll(QStringList()); // filled as they open
+    std::ranges::sort(menus,
+                      [](const QStringList& one, const QStringList& other) { return one < other; });
+    return menus;
+}
+
+} // namespace
+
+TEST_CASE("Lower panel: closing it and opening it again makes nothing again",
+          "[app][lower-panel][performance]") {
+    const App app(4);
+    // Tall enough for the console to show what each track sends.
+    app.named("lowerPanelState")->setProperty("height", 400);
+    app.panels->show(QStringLiteral("tracks"));
+    REQUIRE(settle([&] { return itemsIn(app, "tracksPaneLoader", "lowerTrackRow").size() == 4; }));
+    app.panels->show(QStringLiteral("effects"));
+    // A reverb and a delay for each of the four.
+    REQUIRE(settle([&] { return itemsIn(app, "effectsPaneLoader", "consoleSend").size() >= 8; }));
+    const auto rows = itemsIn(app, "tracksPaneLoader", "lowerTrackRow");
+    const auto sends = itemsIn(app, "effectsPaneLoader", "consoleSend");
+    auto* panel = qobject_cast<QQuickItem*>(app.heldBy("lowerPanelLoader"));
+    REQUIRE(panel != nullptr);
+    const double height = panel->height();
+
+    app.panels->hide(QStringLiteral("effects"));
+    REQUIRE(settle([&] { return !panel->isVisible(); }));
+    CHECK(panel->height() == height);
+    CHECK(itemsIn(app, "tracksPaneLoader", "lowerTrackRow") == rows);
+    CHECK(itemsIn(app, "effectsPaneLoader", "consoleSend") == sends);
+
+    app.panels->show(QStringLiteral("effects"));
+    REQUIRE(settle([&] { return panel->isVisible(); }));
+    CHECK(itemsIn(app, "tracksPaneLoader", "lowerTrackRow") == rows);
+    CHECK(itemsIn(app, "effectsPaneLoader", "consoleSend") == sends);
+}
+
+TEST_CASE("Lower panel: the list of tracks stays where it was left", "[app][lower-panel]") {
+    const App app(12);
+    app.named("lowerPanelState")->setProperty("height", 200);
+    app.documents->current()->setCaretTrack(0);
+    app.panels->show(QStringLiteral("tracks"));
+    REQUIRE(
+        settle([&] { return itemsIn(app, "tracksPaneLoader", "lowerTracksList").size() == 1; }));
+    QQuickItem* list = itemsIn(app, "tracksPaneLoader", "lowerTracksList").front();
+    const auto at = [list] {
+        return list->property("contentY").toDouble();
+    };
+    REQUIRE(settle([&] {
+        return list->property("count").toInt() == 12 && list->height() > 0.0 &&
+               list->property("contentHeight").toDouble() > list->height() + 40.0;
+    }));
+    const auto away = [&] {
+        app.panels->show(QStringLiteral("effects"));
+        REQUIRE(settle([&] { return !list->isVisible(); }));
+    };
+    const auto back = [&] {
+        app.panels->show(QStringLiteral("tracks"));
+        REQUIRE(settle([&] { return list->isVisible(); }));
+    };
+
+    list->setProperty("contentY", 40.0);
+    away();
+    back();
+    CHECK(at() == 40.0);
+
+    // Unless the caret went to a track that is not in sight.
+    away();
+    app.documents->current()->setCaretTrack(11);
+    back();
+    CHECK(settle([&] { return at() > 40.0; }));
+}
+
+TEST_CASE("Make ahead: nothing is made ahead unless it is asked for", "[app][make-ahead]") {
+    const App app;
+    settle([] { return false; }, 1200);
+    CHECK(app.heldBy("lowerPanelLoader") == nullptr);
+    CHECK(app.heldBy("songPaneLoader") == nullptr);
+    CHECK(app.heldBy("preferencesDialogLoader") == nullptr);
+}
+
+TEST_CASE("Make ahead: what was not opened is made while the person is still, and stays closed",
+          "[app][make-ahead]") {
+    const App app(4);
+    app.makeAhead();
+    REQUIRE(settle([&] { return !app.pending(); }, 60000));
+    for (const char* loader :
+         {"lowerPanelLoader", "tracksPaneLoader", "effectsPaneLoader", "songPaneLoader",
+          "trackPaneLoader", "addTrackDialogLoader", "preferencesDialogLoader"}) {
+        INFO(loader);
+        CHECK(app.heldBy(loader) != nullptr);
+    }
+    CHECK_FALSE(qobject_cast<QQuickItem*>(app.heldBy("lowerPanelLoader"))->isVisible());
+    CHECK_FALSE(app.heldBy("preferencesDialogLoader")->property("visible").toBool());
+
+    // Another song lets go of the tracks out of sight before they read it, and
+    // they are made again. The console stays.
+    const QPointer<QObject> pane = app.heldBy("tracksPaneLoader");
+    const QPointer<QObject> console = app.heldBy("effectsPaneLoader");
+    int gone = 0;
+    QObject::connect(app.documents, &DocumentSet::currentLeaving, app.window, [&] {
+        if (app.heldBy("tracksPaneLoader") == nullptr) {
+            ++gone;
+        }
+    });
+    app.newSong();
+    CHECK(gone == 1);
+    app.documents->current()->addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(settle(
+        [&] {
+            const QObject* now = app.heldBy("tracksPaneLoader");
+            return !app.pending() && now != nullptr && pane.isNull();
+        },
+        60000));
+    REQUIRE_FALSE(console.isNull());
+    CHECK(app.heldBy("effectsPaneLoader") == console);
+}
+
+TEST_CASE("Make ahead: a tab docked elsewhere is not made in the lower panel too",
+          "[app][make-ahead]") {
+    App app;
+    app.panels->moveTo(QStringLiteral("effects"), QStringLiteral("left"));
+    app.makeAhead();
+    REQUIRE(settle(
+        [&] { return !app.pending() && app.heldBy("preferencesDialogLoader") != nullptr; }, 60000));
+    const auto* loader =
+        app.heldBy("lowerPanelLoader")->findChild<QObject*>(QStringLiteral("effectsPaneLoader"));
+    REQUIRE(loader != nullptr);
+    CHECK_FALSE(loader->property("active").toBool());
+}
+
+TEST_CASE("Make ahead: a menu has its rows in the order it has when made at once",
+          "[app][make-ahead]") {
+    const App app(2);
+    QObject* loader = app.named("lowerPanelLoader");
+    REQUIRE(loader != nullptr);
+    const auto made = [&](bool inSlices) {
+        loader->setProperty("active", false);
+        loader->setProperty("asynchronous", inSlices);
+        loader->setProperty("active", true);
+        REQUIRE(settle([&] { return app.heldBy("lowerPanelLoader") != nullptr; }, 60000));
+        return menusIn(app, "lowerPanelLoader");
+    };
+    const QList<QStringList> atOnce = made(false);
+    CHECK(std::ranges::any_of(atOnce, [](const QStringList& rows) {
+        return rows.contains(QStringLiteral("ppp")) &&
+               rows.indexOf(QStringLiteral("ppp")) < rows.indexOf(QStringLiteral("fff"));
+    }));
+    CHECK(made(true) == atOnce);
+}
+
+TEST_CASE("Make ahead: it waits for a key and goes on after it", "[app][make-ahead]") {
+    const App app(4);
+    app.makeAhead();
+    // Typing without a pause: nothing new is begun.
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 1500) {
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Shift, Qt::NoModifier);
+        QCoreApplication::sendEvent(app.window, &press);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    CHECK(app.pending());
+    CHECK(app.heldBy("lowerPanelLoader") == nullptr);
+    REQUIRE(settle([&] { return !app.pending(); }, 60000));
+    CHECK(app.heldBy("lowerPanelLoader") != nullptr);
+}
+
+TEST_CASE("Make ahead: what is asked for while it is half made is finished at once",
+          "[app][make-ahead]") {
+    const App app(4);
+    app.makeAhead();
+    const QObject* loader = app.named("lowerPanelLoader");
+    REQUIRE(loader != nullptr);
+    // As soon as it is begun: the first of the steps that make it is still to come.
+    REQUIRE(settle([&] { return loader->property("active").toBool(); }));
+    app.panels->show(QStringLiteral("tracks"));
+    const auto* panel = qobject_cast<QQuickItem*>(app.heldBy("lowerPanelLoader"));
+    REQUIRE(panel != nullptr);
+    REQUIRE(settle([&] { return panel->isVisible(); }));
+    CHECK(app.heldBy("tracksPaneLoader") != nullptr);
+    REQUIRE(settle([&] { return itemsIn(app, "tracksPaneLoader", "lowerTrackRow").size() == 4; }));
+}
+
+TEST_CASE("Still watch: still after a moment without input, and never while busy",
+          "[app][make-ahead]") {
+    StillWatch watch;
+    QObject target;
+    watch.setProperty("wait", 60);
+    settle([] { return false; }, 150);
+    CHECK_FALSE(watch.isStill()); // it is not watching
+
+    watch.setProperty("watching", true);
+    CHECK_FALSE(watch.isStill());
+    REQUIRE(settle([&] { return watch.isStill(); }));
+
+    // A key, and one that a command takes before it is pressed for anything else.
+    for (const QEvent::Type type : {QEvent::KeyPress, QEvent::ShortcutOverride}) {
+        QKeyEvent press(type, Qt::Key_A, Qt::NoModifier);
+        QCoreApplication::sendEvent(&target, &press);
+        CHECK_FALSE(watch.isStill());
+        REQUIRE(settle([&] { return watch.isStill(); }));
+    }
+
+    watch.setProperty("busy", true);
+    CHECK_FALSE(watch.isStill());
+    settle([] { return false; }, 150);
+    CHECK_FALSE(watch.isStill());
+    watch.setProperty("busy", false);
+    REQUIRE(settle([&] { return watch.isStill(); }));
+
+    watch.setProperty("watching", false);
+    CHECK_FALSE(watch.isStill());
+}
+
+TEST_CASE("Symbols panel: its key finds the field before the symbols are made",
+          "[app][make-ahead]") {
+    const App app;
+    QObject* loader = app.named("symbolsLoader");
+    const QObject* panel = app.named("effectsPanel");
+    REQUIRE(loader != nullptr);
+    REQUIRE(panel != nullptr);
+    REQUIRE(settle([&] { return panel->property("ready").toBool(); }));
+
+    // As when the panel first shows: begun and not finished.
+    loader->setProperty("active", false);
+    loader->setProperty("asynchronous", true);
+    loader->setProperty("active", true);
+    REQUIRE_FALSE(panel->property("ready").toBool());
+    CHECK_FALSE(loader->property("visible").toBool()); // nor used by halves
+    REQUIRE(QMetaObject::invokeMethod(app.window, "findSymbol"));
+    REQUIRE(settle([&] {
+        const QQuickItem* now = app.window->activeFocusItem();
+        return now != nullptr && now->objectName() == QStringLiteral("findSymbol");
+    }));
+    CHECK(panel->property("ready").toBool());
+}
+
+TEST_CASE("Chat: its panel is kept closed, and closing it ends the conversation", "[app][chat]") {
+    const App app;
+    app.panels->show(QStringLiteral("chat"));
+    REQUIRE(settle([&] { return app.heldBy("chatPaneLoader") != nullptr; }));
+    const QPointer<QQuickItem> pane = qobject_cast<QQuickItem*>(app.heldBy("chatPaneLoader"));
+    REQUIRE(settle([&] { return pane->isVisible(); }));
+    auto* controller = app.window->findChild<ChatController*>(QStringLiteral("chatController"));
+    REQUIRE(controller != nullptr);
+    auto* log = static_cast<ChatLog*>(controller->messages());
+    log->isolate(app.dir.filePath(QStringLiteral("chat")));
+    log->append(QStringLiteral("notice"), QStringLiteral("Said before it closed"));
+    REQUIRE(log->rowCount() == 1);
+    const auto* history = pane->findChild<QObject*>(QStringLiteral("chatHistory"));
+    REQUIRE(history != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(pane.data(), "run",
+                                      Q_ARG(QString, QStringLiteral("chat.history"))));
+    REQUIRE(settle([&] { return history->property("opened").toBool(); }));
+
+    app.panels->hide(QStringLiteral("chat"));
+    REQUIRE(settle([&] { return pane.isNull() || !pane->isVisible(); }));
+    REQUIRE_FALSE(pane.isNull());
+    CHECK(log->rowCount() == 0);
+    CHECK_FALSE(controller->busy());
+    CHECK(settle([&] { return !history->property("visible").toBool(); }));
+
+    app.panels->show(QStringLiteral("chat"));
+    REQUIRE(settle([&] { return pane->isVisible(); }));
+    CHECK(app.heldBy("chatPaneLoader") == pane.data());
+}

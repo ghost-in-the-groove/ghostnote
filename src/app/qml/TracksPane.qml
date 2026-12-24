@@ -114,13 +114,22 @@ Item {
         }
     }
 
+    // Out of sight it waits: it makes every row in one go, and the pane may be
+    // being made ahead, in steps.
+    property bool activeWaits: false
+
     function ensureActiveVisible() {
-        if (activeIndex >= 0 && activeIndex < tracksView.count && tracksView.height > 0)
+        activeWaits = !visible;
+        if (visible && activeIndex >= 0 && activeIndex < tracksView.count && tracksView.height > 0)
             tracksView.positionViewAtIndex(activeIndex, ListView.Contain);
     }
 
     onActiveIndexChanged: ensureActiveVisible()
     onTimelineChanged: ensureActiveVisible()
+    onVisibleChanged: {
+        if (visible && activeWaits)
+            ensureActiveVisible();
+    }
 
     readonly property int activeIndex: {
         if (!document)

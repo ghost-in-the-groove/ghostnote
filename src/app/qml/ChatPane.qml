@@ -42,6 +42,20 @@ Rectangle {
         input.forceActiveFocus();
     }
 
+    /// As it closes: the turn, the program it runs and the conversation end, and
+    /// what it opened over the window goes with it.
+    function leave() {
+        picker.close();
+        settings.item?.close();
+        preview.close();
+        confirmDelete.close();
+        history.close();
+        controller.stop();
+        controller.newChat();
+        showOutside = false;
+        input.clear();
+    }
+
     function run(command: string) {
         switch (command) {
         case "chat.new":
@@ -86,7 +100,10 @@ Rectangle {
     ChatPicker {
         id: picker
         controller: pane.chatSession
-        onClosed: input.forceActiveFocus()
+        onClosed: {
+            if (pane.visible)
+                input.forceActiveFocus();
+        }
     }
     Loader {
         id: settings
@@ -129,6 +146,7 @@ Rectangle {
     }
     Sheet {
         id: history
+        objectName: "chatHistory"
         anchors.centerIn: parent
         width: pane.width
         height: Math.min(pane.height, Theme.scaled(460))

@@ -1336,7 +1336,8 @@ void Startup::queueTabOrder() {
         }
         // Once both (or the palette alone in a narrower window) have slid in.
         const bool roomy = window_->property("roomy").toBool();
-        if (palette->width() < palette->property("fullWidth").toDouble() ||
+        if (!palette->property("ready").toBool() ||
+            palette->width() < palette->property("fullWidth").toDouble() ||
             (roomy && dock->width() < songPane->width())) {
             again_ = true;
             return false;
@@ -1510,7 +1511,14 @@ void Startup::queueSymbolPanel() {
         score_->newSong(QStringLiteral("electric-guitar"));
         return true;
     });
-    steps_.emplace_back([click] {
+    steps_.emplace_back([this, click, item] {
+        // Its symbols are made between frames.
+        if (const QQuickItem* panel = item("effectsPanel");
+            panel != nullptr && !panel->property("ready").toBool()) {
+            again_ = true;
+            againWhy_ = QStringLiteral("the symbols are not made");
+            return false;
+        }
         click("view-cards");
         return false;
     });
@@ -5567,6 +5575,10 @@ void Startup::queueEffectsPalette() {
         state->litBefore.reset();
         if (effectsPanel_ == nullptr || !effectsPanel_->property("opened").toBool() ||
             score_->caretPage() < 0 || !editor_->caretPitched()) {
+            return false;
+        }
+        if (!effectsPanel_->property("ready").toBool()) {
+            again_ = true; // its tiles are made between frames
             return false;
         }
         state->litBefore = lit();

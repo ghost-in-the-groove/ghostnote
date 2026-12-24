@@ -94,7 +94,9 @@ Item {
                             text: qsTr("Show all")
                             onTriggered: surface.fit()
                         }
-                        Instantiator {
+                        MenuRows {
+                            menu: zoomMenu
+                            first: 1
                             model: [50, 75, 100, 125, 150, 200]
                             delegate: AppMenuItem {
                                 required property int modelData
@@ -102,8 +104,6 @@ Item {
                                 chosen: Math.round(surface.zoom * 100) === modelData
                                 onTriggered: surface.scaleAt(modelData / 100, surface.width / 2, surface.room / 2)
                             }
-                            onObjectAdded: (index, object) => zoomMenu.insertItem(index + 1, object)
-                            onObjectRemoved: (index, object) => zoomMenu.removeItem(object)
                         }
                     }
                 }

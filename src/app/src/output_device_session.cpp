@@ -128,15 +128,21 @@ bool OutputDeviceSession::playTone(double frequencyHz, double seconds) {
     return true;
 }
 
+bool OutputDeviceSession::prepare() {
+    if (audio_) {
+        return false;
+    }
+    // Created on the owning thread so the audio runtime stays bound to it.
+    audio_ = makeDevice_();
+    return true;
+}
+
 void OutputDeviceSession::nextJob() {
     if (busy_ || (!openWanted_ && !listWanted_)) {
         return;
     }
     busy_ = true; // reserve before openingChanged() can request a listing (ADR-0292)
-    if (!audio_) {
-        // Created on the owning thread so the audio runtime stays bound to it.
-        audio_ = makeDevice_();
-    }
+    prepare();
     audio::OutputDevice* audio = audio_.get(); // outlives the job: see shutdown()
     if (openWanted_) {
         openWanted_ = false;

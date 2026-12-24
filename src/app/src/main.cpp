@@ -2,6 +2,7 @@
 #include <ghostnote/core/version.hpp>
 
 #include "command_line.hpp"
+#include "fallback_fonts.hpp"
 #include "preferences.hpp"
 #include "qml_network.hpp"
 #include "rig_timings.hpp"
@@ -224,6 +225,9 @@ int main(int argc, char* argv[]) {
     }
     if (options.hold) {
         ghostnote::app::reportStartTimes(window);
+    }
+    if (!checking) {
+        ghostnote::app::loadFallbackFontsAfterFirstFrame(window);
     }
     return QGuiApplication::exec();
 }

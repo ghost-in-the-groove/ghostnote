@@ -68,6 +68,9 @@ public:
     [[nodiscard]] bool isTonePlaying() const noexcept;
     [[nodiscard]] audio::BlockTiming blockTiming() const;
 
+    /// Makes the device, which opening or listing makes otherwise, and opens
+    /// nothing. False if it was made already.
+    bool prepare();
     /// Queues an open of choice() on a worker thread.
     void open();
     /// Queues output-device enumeration on a worker thread.

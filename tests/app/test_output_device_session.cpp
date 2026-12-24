@@ -133,6 +133,28 @@ private:
 
 } // namespace
 
+TEST_CASE("output device session: made ahead, it opens and lists nothing and is the one used") {
+    int made = 0;
+    FakeOutputDevice* device = nullptr;
+    OutputDeviceSession session([&] {
+        auto fake = std::make_unique<FakeOutputDevice>();
+        device = fake.get();
+        ++made;
+        return fake;
+    });
+    CHECK(session.prepare());
+    CHECK_FALSE(session.prepare());
+    REQUIRE(device != nullptr);
+    CHECK_FALSE(session.isBusy());
+    CHECK_FALSE(session.isReady());
+    CHECK(device->sampleRate() == 0.0);
+    CHECK(device->listings() == 0);
+
+    session.open();
+    REQUIRE(settle([&] { return session.isReady(); }));
+    CHECK(made == 1);
+}
+
 TEST_CASE("output device session: serializes open and list even across direct openingChanged") {
     FakeOutputDevice* device = nullptr;
     OutputDeviceSession session([&] {

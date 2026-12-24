@@ -163,6 +163,7 @@ qt_add_qml_module(ghostnote_app_qml
   OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ghostnote/App"
   QML_FILES
     qml/Main.qml
+    qml/MakeAhead.qml
     qml/Theme.qml
     qml/Icons.qml
     qml/CommandBar.qml
@@ -399,6 +400,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigPathsCard.qml
     qml/RigMiniCard.qml
     qml/EffectHeader.qml
+    qml/MenuRows.qml
     qml/MeterStrip.qml
     qml/EffectView.qml
     qml/CompressorView.qml
@@ -726,6 +728,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/time_ruler.cpp
     src/track_overview.hpp
     src/track_overview.cpp
+    src/fallback_fonts.hpp
+    src/fallback_fonts.cpp
+    src/still_watch.hpp
+    src/still_watch.cpp
     src/start_times.hpp
     src/start_times.cpp
     src/startup.hpp

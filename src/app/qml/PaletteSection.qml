@@ -91,15 +91,19 @@ Item {
     }
 
     onWidthChanged: follow()
-    // Not at once: what it is in sight by takes its height.
+    // Not at once: what it is in sight or near by takes its height, which
+    // making it can change.
     onInSightChanged: seen.restart()
+    onNearChanged: seen.restart()
     Timer {
         id: seen
 
         interval: 0
-        onTriggered: root.follow()
+        onTriggered: {
+            root.follow();
+            root.made = root.made || root.near;
+        }
     }
-    onNearChanged: made = made || near
     Component.onCompleted: {
         settle();
         made = made || near;

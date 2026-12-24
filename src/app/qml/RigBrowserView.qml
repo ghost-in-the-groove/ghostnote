@@ -516,7 +516,8 @@ FocusScope {
                 shown: menu.own
                 enabled: menu.own
 
-                Instantiator {
+                MenuRows {
+                    menu: styleMenu
                     model: session.list.styles
 
                     delegate: AppMenuItem {
@@ -530,8 +531,6 @@ FocusScope {
                         onTriggered: session.setTags(menu.row, checked ? modelData.value : "",
                                                      menu.held ? menu.held.gain : "")
                     }
-                    onObjectAdded: (at, object) => styleMenu.insertItem(at, object)
-                    onObjectRemoved: (at, object) => styleMenu.removeItem(object)
                 }
             }
             AppMenu {
@@ -544,7 +543,8 @@ FocusScope {
                 shown: menu.own
                 enabled: menu.own
 
-                Instantiator {
+                MenuRows {
+                    menu: gainMenu
                     model: session.list.gains
 
                     delegate: AppMenuItem {
@@ -558,8 +558,6 @@ FocusScope {
                         onTriggered: session.setTags(menu.row, menu.held ? menu.held.style : "",
                                                      checked ? modelData.value : "")
                     }
-                    onObjectAdded: (at, object) => gainMenu.insertItem(at, object)
-                    onObjectRemoved: (at, object) => gainMenu.removeItem(object)
                 }
             }
             AppMenuSeparator {

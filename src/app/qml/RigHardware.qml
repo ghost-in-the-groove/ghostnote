@@ -412,7 +412,8 @@ Item {
     }
     AppMenu {
         id: circuitsMenu
-        Instantiator {
+        MenuRows {
+            menu: circuitsMenu
             model: root.kind === "amp" ? root.circuits : []
             delegate: AppMenuItem {
                 required property int index
@@ -421,8 +422,6 @@ Item {
                 chosen: root.circuit === index
                 onTriggered: root.editor.setCircuit(root.block, index)
             }
-            onObjectAdded: (index, object) => circuitsMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => circuitsMenu.removeItem(object)
         }
     }
 }

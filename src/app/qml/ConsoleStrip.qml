@@ -70,7 +70,7 @@ Rectangle {
             return;
         const next = desk.backend.inserts(channel);
         if (next.length !== inserts.length || next.some((e, i) => e.effectId !== inserts[i].effectId
-                || e.off !== inserts[i].off || e.kind !== inserts[i].kind)) {
+                || e.off !== inserts[i].off || e.kind !== inserts[i].kind || e.name !== inserts[i].name)) {
             inserts = next;
             fitChain();
             syncRows(next);

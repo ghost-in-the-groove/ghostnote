@@ -1342,6 +1342,9 @@ void Startup::queueTabOrder() {
             again_ = true;
             return false;
         }
+        // On a busy machine they slide in with no frame drawn, which leaves what
+        // moved or showed with them where it was.
+        static_cast<void>(window_->grabWindow());
         score->forceActiveFocus(Qt::TabFocusReason);
         QQuickItem* start = tabStop(window_->activeFocusItem());
         if (start != score) {
@@ -1372,8 +1375,15 @@ void Startup::queueTabOrder() {
                     return QStringLiteral("%1 from %2 went into a popup").arg(key, from);
                 }
                 if (const QQuickItem* view = viewHiding(stop); view != nullptr) {
-                    return QStringLiteral("%1 from %2 went out of sight, to %3 in %4")
-                        .arg(key, from, describeControl(stop), describeControl(view));
+                    const QRectF box = stop->mapRectToItem(view, stop->boundingRect());
+                    return QStringLiteral(
+                               "%1 from %2 went out of sight, to %3 in %4, at %5,%6 %7x%8 of %9")
+                        .arg(key, from, describeControl(stop), describeControl(view))
+                        .arg(box.x())
+                        .arg(box.y())
+                        .arg(box.width())
+                        .arg(box.height())
+                        .arg(QStringLiteral("%1x%2").arg(view->width()).arg(view->height()));
                 }
                 stops.append(stop);
             }

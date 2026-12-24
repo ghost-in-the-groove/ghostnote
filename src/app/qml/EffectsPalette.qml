@@ -158,6 +158,13 @@ Rectangle {
             readonly property Item keyboardField: root.strip ? null : field
             property string unfolded
 
+            // The forms open on one instrument are not looked for on another.
+            Connections {
+                target: symbols
+
+                function onPlayerChanged() { body.unfolded = ""; }
+            }
+
             onLookingChanged: {
                 asked = -1;
                 flick.contentY = 0;
@@ -803,13 +810,24 @@ Rectangle {
                                     required property string modelData
                                     readonly property bool shown: modelData === symbols.player
                                     property var groups: null
+                                    /// How it was last laid out, which it keeps out of sight.
+                                    property bool listed: false
 
                                     function meet() {
-                                        if (shown && !groups)
+                                        if (!shown)
+                                            return;
+                                        listed = symbols.view === "list";
+                                        if (!groups)
                                             groups = symbols.groups;
                                     }
                                     onShownChanged: meet()
                                     Component.onCompleted: meet()
+
+                                    Connections {
+                                        target: symbols
+
+                                        function onViewChanged() { page.meet(); }
+                                    }
 
                                     width: browse.width
                                     active: groups !== null && !body.all
@@ -833,7 +851,7 @@ Rectangle {
                                                 // Out of sight, whole pages of them.
                                                 scrolled: page.shown ? flick.contentY - pages.y : -1
                                                 sight: page.shown ? flick.height : 0
-                                                rows: symbols.view === "list"
+                                                rows: page.shown ? symbols.view === "list" : page.listed
                                                 narrow: root.narrow
                                                 unfolded: page.shown ? body.unfolded : ""
                                                 onWaiting: {
@@ -857,23 +875,48 @@ Rectangle {
                 }
             }
 
-            // All at a glance.
-            Loader {
+            // All at a glance, a page for each kind of player met too.
+            Item {
                 id: overview
+
+                readonly property bool active: body.all && !root.strip
 
                 x: 8
                 y: head.y + head.height + 7
                 width: parent.width - 16
                 height: parent.height - y
-                active: body.all && !root.strip
                 visible: active && !body.looking
-                sourceComponent: PaletteOverview {
-                    panel: symbols
-                    narrow: root.narrow
-                    onChosen: (symbol, form, amount, over) => body.chooseHere(symbol, form, amount, over)
-                    onUnfold: (symbol, over) => popup.toggle(symbol, over)
-                    onRested: (over, symbol, form, amount, text) => body.rest(over, symbol, form, amount, text)
-                    onPassed: over => body.leave(over)
+
+                Repeater {
+                    model: symbols.players
+
+                    Loader {
+                        id: glance
+
+                        required property string modelData
+                        readonly property bool shown: modelData === symbols.player && overview.active
+                        property var rows: null
+
+                        function meet() {
+                            if (shown && !rows)
+                                rows = symbols.rows;
+                        }
+                        onShownChanged: meet()
+                        Component.onCompleted: meet()
+
+                        anchors.fill: parent
+                        active: rows !== null && overview.active
+                        visible: shown
+                        sourceComponent: PaletteOverview {
+                            panel: symbols
+                            rows: glance.rows
+                            narrow: root.narrow
+                            onChosen: (symbol, form, amount, over) => body.chooseHere(symbol, form, amount, over)
+                            onUnfold: (symbol, over) => popup.toggle(symbol, over)
+                            onRested: (over, symbol, form, amount, text) => body.rest(over, symbol, form, amount, text)
+                            onPassed: over => body.leave(over)
+                        }
+                    }
                 }
 
                 Rectangle {

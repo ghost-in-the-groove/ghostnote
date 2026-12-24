@@ -320,9 +320,19 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackIconNames.qml
   qml/TrackIconPicker.qml
     qml/TrackColourPopup.qml
-    qml/TrackStrip.qml
+    qml/AppMenuHeading.qml
+    qml/MuteSolo.qml
+    qml/SightPane.qml
+    qml/TrackHand.qml
+    qml/TrackNameLabel.qml
+    qml/TrackPan.qml
+    qml/TrackRowMenu.qml
+    qml/TrackVolume.qml
     qml/TrackTile.qml
     qml/TracksPane.qml
+    qml/TracksMaster.qml
+    qml/TracksTable.qml
+    qml/HeadZoom.qml
     qml/TrackFader.qml
     qml/TrackMeterFader.qml
     qml/MixValue.qml

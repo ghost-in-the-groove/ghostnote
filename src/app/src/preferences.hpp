@@ -123,8 +123,8 @@ inline constexpr std::array<std::string_view, 3> kLanguages{"system", "es", "en"
 /// What shows when the app starts without a file.
 inline constexpr std::array<std::string_view, 3> kStarts{"welcome", "last", "new"};
 /// What the zoom follows: "" for the zoom chosen by hand.
-inline constexpr std::array<std::string_view, 4> kMasterPositions{"bottom", "top", "header",
-                                                                  "button"};
+inline constexpr std::array<std::string_view, 5> kMasterPositions{"corner", "bottom", "top",
+                                                                  "header", "button"};
 /// How the lower panel marks its open tab, and what folds it (ADR-0488).
 inline constexpr std::array<std::string_view, 3> kLowerTabStyles{"folder", "pill", "line"};
 inline constexpr std::array<std::string_view, 4> kLowerFoldButtons{"panel", "grip", "round",
@@ -183,8 +183,8 @@ inline constexpr std::array kAll{
     names("lowerFoldButton", "panels", "panel", kLowerFoldButtons),
     flag("lowerPanelFolded", "panels", false),
     range("lowerPanelHeight", "panels", 460, 48, 4000),
-    names("masterPosition", "panels", "bottom", kMasterPositions),
-    range("tracksRowHeight", "panels", 44, 30, 120),
+    names("masterPosition", "panels", "corner", kMasterPositions),
+    range("tracksRowHeight", "panels", 0, 0, 140), // 0: shared out by the tracks
     range("metronomeVolume", "playback", 70, 0, 100),
 };
 

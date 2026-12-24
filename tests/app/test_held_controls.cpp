@@ -146,7 +146,7 @@ QPointF middleOf(const QQuickItem* item) {
 
 } // namespace
 
-TEST_CASE("held controls: an undo drops the song panel's fader and pan and keeps the redo",
+TEST_CASE("held controls: an undo drops a track row's fader and pan and keeps the redo",
           "[app][mix]") {
     SongToEdit song("new");
     ScoreDocument& score = song.score;
@@ -157,22 +157,21 @@ TEST_CASE("held controls: an undo drops the song panel's fader and pan and keeps
     REQUIRE(edited != initial);
 
     Stage stage;
-    stage.show("SongPane",
+    stage.show("SightPane",
                {{QStringLiteral("document"), QVariant::fromValue(&score)},
                 {QStringLiteral("meters"), QVariant::fromValue(&hub)},
-                {QStringLiteral("tab"), 1},
                 {QStringLiteral("width"), 320.0},
                 {QStringLiteral("height"), 900.0}},
                320, 900);
 
-    for (const char* name : {"songTrackVolume", "songTrackPan"}) {
+    for (const char* name : {"sightVolume", "sightPan"}) {
         CAPTURE(name);
         QQuickItem* control = nullptr;
         REQUIRE(settle([&] {
             control = shownItem(stage.root, QString::fromLatin1(name));
-            return control != nullptr && control->width() > 20 && control->height() > 0;
+            return control != nullptr && control->width() > 10 && control->height() > 0;
         }));
-        const bool pan = QString::fromLatin1(name) == QLatin1String("songTrackPan");
+        const bool pan = QString::fromLatin1(name) == QLatin1String("sightPan");
         const QPointF start = middleOf(control);
 
         stage.mouse(QEvent::MouseButtonPress, start);
@@ -367,7 +366,7 @@ TEST_CASE("held controls: Escape gives a handle on an effect's curve back", "[ap
     CHECK(score.undoName() == ScoreDocument::tr("Add effect"));
 }
 
-TEST_CASE("held controls: Escape gives the song panel's pan back", "[app][mix]") {
+TEST_CASE("held controls: Escape gives a track row's pan back", "[app][mix]") {
     SongToEdit song("new");
     ScoreDocument& score = song.score;
     MeterHub hub;
@@ -375,17 +374,16 @@ TEST_CASE("held controls: Escape gives the song panel's pan back", "[app][mix]")
     const auto edited = score.song()->track(0).mix();
 
     Stage stage;
-    stage.show("SongPane",
+    stage.show("SightPane",
                {{QStringLiteral("document"), QVariant::fromValue(&score)},
                 {QStringLiteral("meters"), QVariant::fromValue(&hub)},
-                {QStringLiteral("tab"), 1},
                 {QStringLiteral("width"), 320.0},
                 {QStringLiteral("height"), 900.0}},
                320, 900);
     QQuickItem* pan = nullptr;
     REQUIRE(settle([&] {
-        pan = shownItem(stage.root, QStringLiteral("songTrackPan"));
-        return pan != nullptr && pan->width() > 20 && pan->height() > 0;
+        pan = shownItem(stage.root, QStringLiteral("sightPan"));
+        return pan != nullptr && pan->width() > 10 && pan->height() > 0;
     }));
     const QPointF start = middleOf(pan);
 

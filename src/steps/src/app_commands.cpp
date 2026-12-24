@@ -114,6 +114,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.findSymbol", "view"),
     inWindow("view.songAndTracks", "view"),
     inWindow("view.track", "view"),
+    inWindow("view.sight", "view"),
     inWindow("view.allTracks", "view"),
     inWindow("view.allVoices", "view"),
     inWindow("view.noteTechniques", "view"),

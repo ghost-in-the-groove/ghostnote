@@ -14,6 +14,10 @@ AbstractButton {
     required property string trackName
     property real size: 24
     property real iconSize: Math.round(size * 0.66)
+    /// How loud the track sounds, from 0 to 1: the tile lights up with it.
+    property real glow: 0
+    /// Only its outline, for a track the score does not show.
+    property bool hollow: false
 
     implicitWidth: size
     implicitHeight: size
@@ -25,10 +29,13 @@ AbstractButton {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: Qt.alpha(root.hue, root.hovered || root.pressed ? (Theme.dark ? 0.34 : 0.26)
-                                                               : (Theme.dark ? 0.22 : 0.14))
-        border.width: root.visualFocus ? 2 : root.hovered ? 1 : 0
-        border.color: root.visualFocus ? root.hue : Qt.alpha(root.hue, 0.7)
+        color: root.hollow ? "transparent"
+                           : Qt.alpha(root.hue, (root.hovered || root.pressed ? (Theme.dark ? 0.34 : 0.26)
+                                                                              : (Theme.dark ? 0.22 : 0.14))
+                                                + root.glow * 0.46)
+        border.width: root.visualFocus ? 2 : root.hovered || root.hollow ? 1 : 0
+        border.color: root.visualFocus ? root.hue
+                                       : Qt.alpha(root.hue, root.hovered ? 0.7 : 0.45 + root.glow * 0.55)
     }
     contentItem: Item {
         Icon {

@@ -444,17 +444,17 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     // 3. Folded track list: Tracks panel open, folded to icons only, + button opens Add track.
     panels->show(QStringLiteral("tracks"));
     QQuickItem* tracksPane = nullptr;
-    QQuickItem* foldBtn = nullptr;
+    QQuickItem* splitter = nullptr;
     QQuickItem* lowerAddBtn = nullptr;
     REQUIRE(settle([&] {
         tracksPane = visualChild(window->contentItem(), QStringLiteral("tracksPane"));
-        foldBtn = visualChild(window->contentItem(), QStringLiteral("tracksFold"));
+        splitter = visualChild(window->contentItem(), QStringLiteral("trackSplitter"));
         lowerAddBtn = visualChild(window->contentItem(), QStringLiteral("lowerAddTrackButton"));
-        return tracksPane != nullptr && tracksPane->isVisible() && foldBtn != nullptr &&
+        return tracksPane != nullptr && tracksPane->isVisible() && splitter != nullptr &&
                lowerAddBtn != nullptr && lowerAddBtn->isVisible();
     }));
-    if (foldBtn->isVisible()) {
-        REQUIRE(QMetaObject::invokeMethod(foldBtn, "clicked"));
+    if (splitter->isVisible()) {
+        REQUIRE(QMetaObject::invokeMethod(tracksPane, "resizeSide", Q_ARG(double, 0.0)));
         REQUIRE(settle([&] { return tracksPane->property("folded").toBool(); }));
     }
     REQUIRE(QMetaObject::invokeMethod(lowerAddBtn, "clicked"));

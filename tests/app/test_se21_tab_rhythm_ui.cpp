@@ -7,8 +7,8 @@
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
-#include "accessible_controls.hpp"
 #include "layout_memories.hpp"
+#include "meter_hub.hpp"
 #include "score_document.hpp"
 #include <QByteArray>
 #include <QCoreApplication>
@@ -32,7 +32,6 @@
 #include <utility>
 #include <vector>
 
-using ghostnote::app::AccessibleControls;
 using ghostnote::app::ScoreDocument;
 using ghostnote::core::Beat;
 using ghostnote::core::Clef;
@@ -66,21 +65,6 @@ bool settle(Done done) {
         QCoreApplication::processEvents();
     }
     return done();
-}
-
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (auto* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 std::pair<double, double> tabStaffBand(const DisplayList& page, std::size_t staffIndex) {
@@ -447,7 +431,7 @@ TEST_CASE("SE-21: exportPdf uses each track's selected TabRhythm", "[app][se21]"
     CHECK(pdfShown.size() > pdfSuppressed.size());
 }
 
-TEST_CASE("SE-21: SongPane offers a per-track rhythm switch only for tablature alone",
+TEST_CASE("SE-21: a track's row menu offers its rhythm switch only for tablature alone",
           "[app][se21][qml]") {
     ScoreDocument score;
     score.newSong(QStringLiteral("electric-guitar"));
@@ -467,68 +451,64 @@ TEST_CASE("SE-21: SongPane offers a per-track rhythm switch only for tablature a
     window.show();
     REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
 
-    QQmlComponent songComp(&engine);
-    songComp.loadFromModule("Ghostnote.App", "SongPane");
-    INFO(songComp.errorString().toStdString());
-    REQUIRE(songComp.isReady());
+    QQmlComponent sightComp(&engine);
+    sightComp.loadFromModule("Ghostnote.App", "SightPane");
+    INFO(sightComp.errorString().toStdString());
+    REQUIRE(sightComp.isReady());
+    ghostnote::app::MeterHub meters;
 
-    std::unique_ptr<QObject> songObj(songComp.createWithInitialProperties(
+    std::unique_ptr<QObject> sightObj(sightComp.createWithInitialProperties(
         {{QStringLiteral("document"), QVariant::fromValue(&score)},
-         {QStringLiteral("tab"), 1},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
          {QStringLiteral("width"), 320.0},
          {QStringLiteral("height"), 700.0}}));
-    auto* songPane = qobject_cast<QQuickItem*>(songObj.get());
-    REQUIRE(songPane != nullptr);
-    songPane->setParentItem(window.contentItem());
+    auto* sight = qobject_cast<QQuickItem*>(sightObj.get());
+    REQUIRE(sight != nullptr);
+    sight->setParentItem(window.contentItem());
     QCoreApplication::processEvents();
 
-    auto* control = findItem(songPane, QStringLiteral("trackTabRhythmControl"));
+    auto* menu = sight->findChild<QObject*>(QStringLiteral("sightRowMenu"));
+    REQUIRE(menu != nullptr);
+    auto* control = menu->findChild<QObject*>(QStringLiteral("trackRowTabRhythm"));
     REQUIRE(control != nullptr);
-    CHECK_FALSE(control->isVisible());
-    CHECK_FALSE(control->isEnabled());
+    const auto offered = [&](int track) {
+        REQUIRE(QMetaObject::invokeMethod(menu, "openFor", Q_ARG(int, track),
+                                          Q_ARG(QQuickItem*, sight)));
+        const bool shown = control->property("shown").toBool();
+        REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+        QCoreApplication::processEvents();
+        return shown;
+    };
+    const auto choose = [&](int track) {
+        REQUIRE(QMetaObject::invokeMethod(menu, "openFor", Q_ARG(int, track),
+                                          Q_ARG(QQuickItem*, sight)));
+        REQUIRE(QMetaObject::invokeMethod(control, "triggered"));
+        REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+        REQUIRE(settle([&score] { return !score.busy(); }));
+    };
 
+    CHECK_FALSE(offered(0));
     score.setTrackView(0, View::Tablature);
-    REQUIRE(settle([&] { return !score.busy() && control->isVisible(); }));
-    REQUIRE(control->isEnabled());
-    CHECK(control->property("checked").toBool());
-    CHECK_FALSE(control->property("iconPath").toString().isEmpty());
-    CHECK(control->activeFocusOnTab());
-    AccessibleControls accessible;
-    accessible.walk(songPane);
-    CHECK(accessible.problems().isEmpty());
-
-    REQUIRE(QMetaObject::invokeMethod(control, "click"));
     REQUIRE(settle([&score] { return !score.busy(); }));
+    CHECK(offered(0));
+    CHECK(control->property("chosen").toBool());
+    choose(0);
     CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmHide);
-    CHECK_FALSE(control->property("checked").toBool());
+    CHECK_FALSE(control->property("chosen").toBool());
 
     for (const View view : {View::Standard, View::Both}) {
         score.setTrackView(0, view);
         REQUIRE(settle([&score] { return !score.busy(); }));
-        CHECK_FALSE(control->isVisible());
-        CHECK_FALSE(control->isEnabled());
+        CHECK_FALSE(offered(0));
     }
     score.setTrackView(0, View::Tablature);
     REQUIRE(settle([&score] { return !score.busy(); }));
-    CHECK(control->isVisible());
-    CHECK_FALSE(control->property("checked").toBool());
-
-    score.focusTrack(1); // Piano has no tablature.
-    REQUIRE(settle([&score] { return !score.busy(); }));
-    CHECK_FALSE(control->isVisible());
-    CHECK_FALSE(control->isEnabled());
-    score.focusTrack(0);
-    REQUIRE(settle([&] { return !score.busy() && control->isVisible(); }));
-    CHECK_FALSE(control->property("checked").toBool());
+    CHECK(offered(0));
+    CHECK_FALSE(offered(1)); // a piano has no tablature
 
     // Auto restores the rhythm here without duplicating it in the combined view.
-    REQUIRE(QMetaObject::invokeMethod(control, "click"));
-    REQUIRE(settle([&score] { return !score.busy(); }));
+    choose(0);
     CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmAuto);
-    CHECK(control->property("checked").toBool());
-    score.setTrackView(0, View::Both);
-    REQUIRE(settle([&score] { return !score.busy(); }));
-    CHECK_FALSE(control->isVisible());
 
     QStringList warningTexts;
     for (const QQmlError& warning : warnings) {

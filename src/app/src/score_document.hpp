@@ -356,6 +356,11 @@ public:
     Q_INVOKABLE void setTrackVisible(int track, bool visible);
     Q_INVOKABLE void toggleTrackVisible(int track);
     Q_INVOKABLE void showAllTracks();
+    /// Shows only `track`; asked again, the tracks shown before it.
+    Q_INVOKABLE void showOnlyTrack(int track);
+    /// Shows every track; with all of them shown, those shown before, or the
+    /// caret's when that is not known.
+    Q_INVOKABLE void toggleAllTracks();
     Q_INVOKABLE void focusTrack(int track);
     [[nodiscard]] View view() const;
     /// Sets the view of every track of the song.
@@ -779,6 +784,8 @@ public:
     /// Sets a track's mix as one undo step ("Change mix"); playback carries on
     /// with it (ADR-0039).
     void setTrackMix(int track, double volume, double pan, bool mute, bool solo);
+    /// Every track heard: no mutes and no solos, as one undo step.
+    Q_INVOKABLE void clearMutesAndSolos();
     /// Lets playback hear tracks' volume and pan while a hand moves them, without
     /// changing the song: each of `changes`, a track and its mix, over the song's
     /// mixes. None takes back what was heard. An edit keeps them (ChannelMix).
@@ -1604,6 +1611,11 @@ private:
     void openShown();
     /// Keeps with each track whether the list of hidden tracks has it.
     void keepHidden();
+    /// Shows `shown`, one track at least, side by side.
+    void showTracks(const std::vector<std::size_t>& shown);
+    void keepShown(const std::vector<std::size_t>& shown);
+    /// Those keepShown() kept that the song still has; it keeps none then.
+    [[nodiscard]] std::vector<std::size_t> takeShownBefore();
     /// Lays out the score again; `edit` when an edit, an undo or a redo asks.
     void requestLayout(bool edit);
     /// Takes in a layout; `preview` when it is the layout of a preview's song,
@@ -1746,6 +1758,9 @@ private:
     /// By the track's number, so that it stays the track's through edits, undo
     /// and redo, and comes back with a track that does.
     std::unordered_map<std::uint64_t, TrackShown> shown_;
+    /// The numbers of the tracks shown before showOnlyTrack() or
+    /// toggleAllTracks(), which go back to them.
+    std::vector<std::uint64_t> shownBefore_;
     /// The view chosen for the track being added.
     std::optional<notation::TrackView> pendingAddedView_;
     // The same by index, as the layout takes it: the tracks hidden, none when

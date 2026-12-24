@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// UX-07 tests: TrackMeterFader applied on both UX-03 surfaces (TracksPane and
-// SongPane) with cross-surface sync, non-writing live meter fill, drag preview
+// UX-07 tests: TrackMeterFader applied on both panels of tracks (TracksPane and
+// SightPane) with cross-surface sync, non-writing live meter fill, drag preview
 // and single-undo commit (including with mix automation), keyboard steps,
 // single-click exact % entry (Return commits / Escape restores), double-click
 // reset to documented default (0.8 / 80 %), peak-clear click, MixerStyle stereo
@@ -152,8 +152,10 @@ struct SurfaceRig {
     std::unique_ptr<QObject> settings;
     std::unique_ptr<QObject> tracksObj;
     std::unique_ptr<QObject> songObj;
+    std::unique_ptr<QObject> sightObj;
     QQuickItem* tracksPane = nullptr;
     QQuickItem* songPane = nullptr;
+    QQuickItem* sightPane = nullptr;
 
     SurfaceRig() : audio([this] { return std::move(made); }) {
         QObject::connect(
@@ -201,8 +203,7 @@ struct SurfaceRig {
         QQmlComponent settingsComp(&engine);
         settingsComp.setData("import QtQuick\n"
                              "QtObject {\n"
-                             "  property bool timeline: false\n"
-                             "  property bool folded: false\n"
+                             "  property bool timeline: true\n"
                              "  property int side: 440\n"
                              "  property int rowHeight: 44\n"
                              "}\n",
@@ -215,7 +216,7 @@ struct SurfaceRig {
             return false;
         }
 
-        window.resize(1000, 560);
+        window.resize(1320, 560);
         window.show();
         window.requestActivate();
         if (!settle([this] { return window.isExposed() || window.isVisible(); })) {
@@ -261,9 +262,29 @@ struct SurfaceRig {
         songPane->setParentItem(window.contentItem());
         songPane->setPosition(QPointF(660.0, 0.0));
 
-        QCoreApplication::processEvents();
-        return findItem(tracksPane, QStringLiteral("trackVolume")) != nullptr &&
-               findItem(songPane, QStringLiteral("songTrackVolume")) != nullptr;
+        QQmlComponent sightComp(&engine);
+        sightComp.loadFromModule("Ghostnote.App", "SightPane");
+        if (!sightComp.isReady()) {
+            return false;
+        }
+        sightObj.reset(sightComp.createWithInitialProperties(
+            {{QStringLiteral("document"), QVariant::fromValue(&score)},
+             {QStringLiteral("meters"), QVariant::fromValue(&hub)},
+             {QStringLiteral("width"), 296.0},
+             {QStringLiteral("height"), 520.0}}));
+        sightPane = qobject_cast<QQuickItem*>(sightObj.get());
+        if (sightPane == nullptr) {
+            return false;
+        }
+        sightPane->setParentItem(window.contentItem());
+        sightPane->setPosition(QPointF(1000.0, 0.0));
+
+        // The rows of the tracks come a few in each frame.
+        const auto* list = findItem(tracksPane, QStringLiteral("lowerTracksList"));
+        return list != nullptr &&
+               settle([&] { return std::isinf(list->property("reach").toDouble()); }) &&
+               findItem(tracksPane, QStringLiteral("trackVolume")) != nullptr &&
+               findItem(sightPane, QStringLiteral("sightVolume")) != nullptr;
     }
 
     void setUtilityGainDb(double gainDb) {
@@ -353,30 +374,30 @@ struct SignalCounter {
 
 } // namespace
 
-TEST_CASE("UX-07: both UX-03 surfaces use TrackMeterFader, live fill never edits, peak clears",
+TEST_CASE("UX-07: both panels of tracks use TrackMeterFader, live fill never edits, peak clears",
           "[app][meters][ux07]") {
     SurfaceRig rig;
     REQUIRE(rig.setupSurfaces(1));
 
     auto* tracksVol = findItem(rig.tracksPane, QStringLiteral("trackVolume"));
-    auto* songVol = findItem(rig.songPane, QStringLiteral("songTrackVolume"));
+    auto* sightVol = findItem(rig.sightPane, QStringLiteral("sightVolume"));
     REQUIRE(tracksVol != nullptr);
-    REQUIRE(songVol != nullptr);
+    REQUIRE(sightVol != nullptr);
 
     auto* tracksSlider = findItem(tracksVol, QStringLiteral("trackMeterFaderSlider"));
     auto* tracksPeak =
         qobject_cast<TrackPeakItem*>(findItem(tracksVol, QStringLiteral("trackMeterFaderPeak")));
     auto* tracksReset = findItem(tracksVol, QStringLiteral("trackMeterFaderReset"));
-    auto* songSlider = findItem(songVol, QStringLiteral("trackMeterFaderSlider"));
-    auto* songPeak =
-        qobject_cast<TrackPeakItem*>(findItem(songVol, QStringLiteral("trackMeterFaderPeak")));
-    auto* songReset = findItem(songVol, QStringLiteral("trackMeterFaderReset"));
+    auto* sightSlider = findItem(sightVol, QStringLiteral("trackMeterFaderSlider"));
+    auto* sightPeak =
+        qobject_cast<TrackPeakItem*>(findItem(sightVol, QStringLiteral("trackMeterFaderPeak")));
+    auto* sightReset = findItem(sightVol, QStringLiteral("trackMeterFaderReset"));
     REQUIRE(tracksSlider != nullptr);
     REQUIRE(tracksPeak != nullptr);
     REQUIRE(tracksReset != nullptr);
-    REQUIRE(songSlider != nullptr);
-    REQUIRE(songPeak != nullptr);
-    REQUIRE(songReset != nullptr);
+    REQUIRE(sightSlider != nullptr);
+    REQUIRE(sightPeak != nullptr);
+    REQUIRE(sightReset != nullptr);
 
     // Clear initial note/track undo history? No, track the exact undo depth via song snapshot.
     rig.score.setTrackMix(0, 0.35, 0.0, false, false);
@@ -384,7 +405,7 @@ TEST_CASE("UX-07: both UX-03 surfaces use TrackMeterFader, live fill never edits
     const auto savedMix = rig.score.song()->track(0).mix();
     CHECK(savedMix.volume == Approx(0.35));
     CHECK(tracksVol->property("value").toDouble() == Approx(0.35));
-    CHECK(songVol->property("value").toDouble() == Approx(0.35));
+    CHECK(sightVol->property("value").toDouble() == Approx(0.35));
 
     SignalCounter previewSpy(&rig.score, &ScoreDocument::mixPreviewed);
     SignalCounter songSpy(&rig.score, &ScoreDocument::songChanged);
@@ -399,16 +420,16 @@ TEST_CASE("UX-07: both UX-03 surfaces use TrackMeterFader, live fill never edits
     for (int i = 0; i < 20 && !bothClipped; ++i) {
         rig.tick();
         bothClipped =
-            tracksVol->property("clipped").toBool() && songVol->property("clipped").toBool();
+            tracksVol->property("clipped").toBool() && sightVol->property("clipped").toBool();
     }
     CHECK(bothClipped);
     CHECK(tracksPeak->peak() >= 0.0);
-    CHECK(songPeak->peak() >= 0.0);
+    CHECK(sightPeak->peak() >= 0.0);
     CHECK(std::isfinite(tracksPeak->level()));
-    CHECK(std::isfinite(songPeak->level()));
+    CHECK(std::isfinite(sightPeak->level()));
     CHECK(rig.score.song()->track(0).mix() == savedMix);
     CHECK(tracksVol->property("value").toDouble() == Approx(0.35));
-    CHECK(songVol->property("value").toDouble() == Approx(0.35));
+    CHECK(sightVol->property("value").toDouble() == Approx(0.35));
     CHECK(previewSpy.count == 0);
     CHECK(songSpy.count == 0);
 
@@ -421,10 +442,10 @@ TEST_CASE("UX-07: both UX-03 surfaces use TrackMeterFader, live fill never edits
     CHECK(previewSpy.count == 0);
     CHECK(songSpy.count == 0);
 
-    mouseClick(rig.window,
-               songReset->mapToScene(QPointF(songReset->width() * 0.5, songReset->height() * 0.5)));
-    CHECK_FALSE(songVol->property("clipped").toBool());
-    CHECK_FALSE(std::isfinite(songPeak->peak()));
+    mouseClick(rig.window, sightReset->mapToScene(
+                               QPointF(sightReset->width() * 0.5, sightReset->height() * 0.5)));
+    CHECK_FALSE(sightVol->property("clipped").toBool());
+    CHECK_FALSE(std::isfinite(sightPeak->peak()));
     CHECK(rig.score.song()->track(0).mix() == savedMix);
     CHECK(previewSpy.count == 0);
     CHECK(songSpy.count == 0);
@@ -440,57 +461,56 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
     REQUIRE(rig.setupSurfaces(1));
 
     auto* tracksVol = findItem(rig.tracksPane, QStringLiteral("trackVolume"));
-    auto* songVol = findItem(rig.songPane, QStringLiteral("songTrackVolume"));
+    auto* sightVol = findItem(rig.sightPane, QStringLiteral("sightVolume"));
     REQUIRE(tracksVol != nullptr);
-    REQUIRE(songVol != nullptr);
+    REQUIRE(sightVol != nullptr);
     auto* tracksSlider = findItem(tracksVol, QStringLiteral("trackMeterFaderSlider"));
-    auto* songSlider = findItem(songVol, QStringLiteral("trackMeterFaderSlider"));
+    auto* sightSlider = findItem(sightVol, QStringLiteral("trackMeterFaderSlider"));
     REQUIRE(tracksSlider != nullptr);
-    REQUIRE(songSlider != nullptr);
+    REQUIRE(sightSlider != nullptr);
 
     rig.score.setTrackMix(0, 0.35, 0.0, false, false);
     REQUIRE(settle([&] { return !rig.score.busy(); }));
 
-    // 1. Single-click on SongPane fader opens exact % entry; Escape restores without firing an
-    // edit.
-    const QPointF songCenter =
-        songSlider->mapToScene(QPointF(songSlider->width() * 0.5, songSlider->height() * 0.5));
-    mouseClick(rig.window, songCenter);
-    QQuickItem* songPercent = nullptr;
+    // 1. Single-click on a fader opens exact % entry; Escape restores without firing an edit.
+    const QPointF tracksCenter = tracksSlider->mapToScene(
+        QPointF(tracksSlider->width() * 0.5, tracksSlider->height() * 0.5));
+    mouseClick(rig.window, tracksCenter);
+    QQuickItem* percent = nullptr;
     REQUIRE(settle([&] {
-        songPercent = findItem(rig.window.contentItem(), QStringLiteral("songTrackVolumePercent"));
-        return songPercent != nullptr && songPercent->isVisible();
+        percent = findItem(rig.window.contentItem(), QStringLiteral("trackVolumePercent"));
+        return percent != nullptr && percent->isVisible();
     }));
-    auto* sample = findItem(songPercent, QStringLiteral("volumeLevelPreview"));
+    auto* sample = findItem(percent, QStringLiteral("volumeLevelPreview"));
     REQUIRE(sample);
     CHECK(sample->isVisible());
     SignalCounter songEditSpy(&rig.score, &ScoreDocument::songChanged);
-    songPercent->setProperty("text", QStringLiteral("92"));
+    percent->setProperty("text", QStringLiteral("92"));
     CHECK(sample->property("previous").toDouble() == Approx(0.35));
     CHECK(sample->property("value").toDouble() == Approx(0.92));
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.35));
-    songPercent->setProperty("text", QString{});
+    percent->setProperty("text", QString{});
     CHECK(sample->property("value").toDouble() == Approx(0.35));
-    songPercent->setProperty("text", QStringLiteral("92"));
+    percent->setProperty("text", QStringLiteral("92"));
     sendKey(rig.window, Qt::Key_Escape);
-    CHECK_FALSE(songPercent->isVisible());
+    CHECK_FALSE(percent->isVisible());
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.35));
-    CHECK(songVol->property("value").toDouble() == Approx(0.35));
+    CHECK(sightVol->property("value").toDouble() == Approx(0.35));
     CHECK(tracksVol->property("value").toDouble() == Approx(0.35));
     CHECK(songEditSpy.count == 0);
 
-    // 2. Single-click entry again -> Return commits and syncs immediately to TracksPane; 1 undo
+    // 2. Single-click entry again -> Return commits and syncs immediately to SightPane; 1 undo
     // step.
-    mouseClick(rig.window, songCenter);
+    mouseClick(rig.window, tracksCenter);
     REQUIRE(settle([&] {
-        songPercent = findItem(rig.window.contentItem(), QStringLiteral("songTrackVolumePercent"));
-        return songPercent != nullptr && songPercent->isVisible();
+        percent = findItem(rig.window.contentItem(), QStringLiteral("trackVolumePercent"));
+        return percent != nullptr && percent->isVisible();
     }));
-    songPercent->setProperty("text", QStringLiteral("45"));
+    percent->setProperty("text", QStringLiteral("45"));
     sendKey(rig.window, Qt::Key_Return);
-    CHECK_FALSE(songPercent->isVisible());
+    CHECK_FALSE(percent->isVisible());
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
-    CHECK(songVol->property("value").toDouble() == Approx(0.45));
+    CHECK(sightVol->property("value").toDouble() == Approx(0.45));
     CHECK(tracksVol->property("value").toDouble() == Approx(0.45));
     rig.score.undo();
     REQUIRE(settle([&] { return !rig.score.busy(); }));
@@ -500,8 +520,6 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
 
     // 3. Double-click resets to documented default (0.8 / 80%, ADR-0020) without opening popup.
-    const QPointF tracksCenter = tracksSlider->mapToScene(
-        QPointF(tracksSlider->width() * 0.5, tracksSlider->height() * 0.5));
     mouseDoubleClick(rig.window, tracksCenter);
     QCoreApplication::processEvents();
     // Wait past clickTimer interval to be certain the popup never opens after double-click.
@@ -514,7 +532,7 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
     CHECK((tracksPercent == nullptr || !tracksPercent->isVisible()));
     CHECK(rig.score.song()->track(0).mix().volume == Approx(TrackMix::kDefaultVolume));
     CHECK(tracksVol->property("value").toDouble() == Approx(TrackMix::kDefaultVolume));
-    CHECK(songVol->property("value").toDouble() == Approx(TrackMix::kDefaultVolume));
+    CHECK(sightVol->property("value").toDouble() == Approx(TrackMix::kDefaultVolume));
     rig.score.undo();
     REQUIRE(settle([&] { return !rig.score.busy(); }));
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
@@ -608,13 +626,13 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
         const double committed = rig.score.song()->track(0).mix().volume;
         CHECK(committed > 0.7);
         CHECK(editSpy.count == 1);
-        CHECK(songVol->property("value").toDouble() == Approx(committed));
+        CHECK(sightVol->property("value").toDouble() == Approx(committed));
 
         rig.score.undo();
         REQUIRE(settle([&] { return !rig.score.busy(); }));
         CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
         CHECK(tracksVol->property("value").toDouble() == Approx(0.45));
-        CHECK(songVol->property("value").toDouble() == Approx(0.45));
+        CHECK(sightVol->property("value").toDouble() == Approx(0.45));
     }
 
     CHECK(rig.filteredWarnings().isEmpty());
@@ -627,18 +645,19 @@ TEST_CASE(
     REQUIRE(rig.setupSurfaces(1));
 
     auto* tracksVol = findItem(rig.tracksPane, QStringLiteral("trackVolume"));
-    auto* songVol = findItem(rig.songPane, QStringLiteral("songTrackVolume"));
+    auto* sightVol = findItem(rig.sightPane, QStringLiteral("sightVolume"));
     auto* tracksPeak =
         qobject_cast<TrackPeakItem*>(findItem(tracksVol, QStringLiteral("trackMeterFaderPeak")));
-    auto* songPeak =
-        qobject_cast<TrackPeakItem*>(findItem(songVol, QStringLiteral("trackMeterFaderPeak")));
+    auto* sightPeak =
+        qobject_cast<TrackPeakItem*>(findItem(sightVol, QStringLiteral("trackMeterFaderPeak")));
     REQUIRE(tracksPeak != nullptr);
-    REQUIRE(songPeak != nullptr);
+    REQUIRE(sightPeak != nullptr);
 
     // 1. AccessibleControls walk passes on both surfaces with zero problems.
     AccessibleControls accessible;
     accessible.walk(rig.tracksPane);
     accessible.walk(rig.songPane);
+    accessible.walk(rig.sightPane);
     INFO(accessible.problems().join(QStringLiteral(" | ")).toStdString());
     CHECK(accessible.problems().isEmpty());
 
@@ -653,13 +672,13 @@ TEST_CASE(
                               Q_ARG(bool, true));
     QCoreApplication::processEvents();
     CHECK(tracksVol->property("stereo").toBool());
-    CHECK(songVol->property("stereo").toBool());
+    CHECK(sightVol->property("stereo").toBool());
     CHECK(tracksPeak->property("stereo").toBool());
-    CHECK(songPeak->property("stereo").toBool());
+    CHECK(sightPeak->property("stereo").toBool());
     CHECK(tracksPeak->property("dots").toBool());
-    CHECK(songPeak->property("dots").toBool());
+    CHECK(sightPeak->property("dots").toBool());
     CHECK(tracksPeak->opacity() == Approx(0.0));
-    CHECK(songPeak->opacity() == Approx(0.0));
+    CHECK(sightPeak->opacity() == Approx(0.0));
 
     rig.setUtilityGainDb(0.0);
     REQUIRE(rig.plays());
@@ -668,8 +687,8 @@ TEST_CASE(
     }
     CHECK(std::isfinite(tracksPeak->leftLevel()));
     CHECK(std::isfinite(tracksPeak->rightLevel()));
-    CHECK(std::isfinite(songPeak->leftLevel()));
-    CHECK(std::isfinite(songPeak->rightLevel()));
+    CHECK(std::isfinite(sightPeak->leftLevel()));
+    CHECK(std::isfinite(sightPeak->rightLevel()));
 
     // 3. Muted track does no extra drawing / zero hub asks for that track.
     const int askedBeforeMute = rig.hub.asked();
@@ -678,9 +697,9 @@ TEST_CASE(
     REQUIRE(settle([&] { return !rig.score.busy(); }));
     QCoreApplication::processEvents();
     CHECK_FALSE(tracksPeak->asking());
-    CHECK_FALSE(songPeak->asking());
+    CHECK_FALSE(sightPeak->asking());
     CHECK_FALSE(tracksPeak->live());
-    CHECK_FALSE(songPeak->live());
+    CHECK_FALSE(sightPeak->live());
     CHECK(rig.hub.asked() < askedBeforeMute);
 
     // Tick while muted: track 0 meter stays idle and un-asked.
@@ -688,33 +707,25 @@ TEST_CASE(
         rig.tick();
     }
     CHECK_FALSE(tracksPeak->asking());
-    CHECK_FALSE(songPeak->asking());
+    CHECK_FALSE(sightPeak->asking());
 
     // Unmute track 0 -> asks resume.
     rig.score.setTrackMix(0, 0.8, 0.0, false, false);
     REQUIRE(settle([&] { return !rig.score.busy(); }));
     QCoreApplication::processEvents();
     CHECK(tracksPeak->asking());
-    CHECK(songPeak->asking());
+    CHECK(sightPeak->asking());
 
-    // 4. Hidden tracks (Song tab / hidden panel / folded TracksPane / off-screen rows) ask nothing.
-    rig.songPane->setProperty("tab", 0);
+    // 4. Hidden tracks (hidden panel / TracksPane as a strip / off-screen rows) ask nothing.
+    rig.sightPane->setVisible(false);
     QCoreApplication::processEvents();
-    CHECK_FALSE(songPeak->asking());
-    rig.songPane->setProperty("tab", 1);
-    QCoreApplication::processEvents();
-    CHECK(songPeak->asking());
+    CHECK_FALSE(sightPeak->asking());
 
-    rig.songPane->setVisible(false);
+    rig.settings->setProperty("side", 56);
     QCoreApplication::processEvents();
-    CHECK_FALSE(songPeak->asking());
-
-    rig.settings->setProperty("timeline", true);
-    rig.settings->setProperty("folded", true);
-    QCoreApplication::processEvents();
+    REQUIRE(rig.tracksPane->property("folded").toBool());
     CHECK_FALSE(tracksPeak->asking());
-    rig.settings->setProperty("folded", false);
-    rig.settings->setProperty("timeline", false);
+    rig.settings->setProperty("side", 440);
     QCoreApplication::processEvents();
     CHECK(tracksPeak->asking());
 
@@ -738,7 +749,7 @@ TEST_CASE(
     // 300 ticks.
     rig.settings->setProperty("rowHeight", 30);
     rig.tracksPane->setHeight(680.0);
-    rig.window.resize(1000, 720);
+    rig.window.resize(1320, 720);
     QCoreApplication::processEvents();
     const QList<QQuickItem*> rows = findItems(rig.tracksPane, QStringLiteral("lowerTrackRow"));
     CHECK(rows.size() == 16);
@@ -750,8 +761,8 @@ TEST_CASE(
     QCoreApplication::processEvents();
     CHECK(tracksPeak->property("stereo").toBool());
     CHECK(tracksPeak->property("dots").toBool());
-    CHECK(songPeak->property("stereo").toBool());
-    CHECK(songPeak->property("dots").toBool());
+    CHECK(sightPeak->property("stereo").toBool());
+    CHECK(sightPeak->property("dots").toBool());
     QMetaObject::invokeMethod(mixer.get(), "resetStyles");
     QCoreApplication::processEvents();
 
@@ -779,30 +790,21 @@ TEST_CASE(
                 static_cast<double>(runNs) / (1e3 * kTicks));
 }
 
-TEST_CASE("UX-03: a shared strip follows the caret and edits only the starting pan",
+TEST_CASE("UX-03: both panels of tracks share a track's mix and edit only the starting pan",
           "[app][meters][ux03]") {
     SurfaceRig rig;
     REQUIRE(rig.setupSurfaces(1));
     rig.score.setMixPoint(0, QStringLiteral("pan"), 0, 1, 4, 0.55, false);
     REQUIRE(settle([&] { return !rig.score.busy(); }));
-    auto* pan = findItem(rig.songPane, QStringLiteral("songTrackPan"));
+    auto* pan = findItem(rig.sightPane, QStringLiteral("sightPan"));
     auto* other = findItem(rig.tracksPane, QStringLiteral("trackPan"));
     auto* mute = findItem(rig.tracksPane, QStringLiteral("trackMuteButton"));
-    auto* muted = findItem(rig.songPane, QStringLiteral("songTrackMuteButton"));
+    auto* muted = findItem(rig.sightPane, QStringLiteral("sightMuteButton"));
     REQUIRE(pan);
     REQUIRE(other);
     REQUIRE(mute);
     REQUIRE(muted);
     REQUIRE(findItem(rig.tracksPane, QStringLiteral("rowEffectsButton")));
-    auto* eye = findItem(rig.songPane, QStringLiteral("songTrackVisibleButton"));
-    REQUIRE(eye);
-    rig.score.showAllTracks();
-    CHECK(eye->isEnabled());
-    rig.score.setTrackVisible(1, false);
-    CHECK_FALSE(eye->isEnabled());
-    rig.score.showAllTracks();
-    CHECK(eye->isEnabled());
-    REQUIRE(settle([&] { return !rig.score.busy(); }));
     const auto original = rig.score.song()->track(0).mix();
     REQUIRE(QMetaObject::invokeMethod(pan, "preview", Q_ARG(double, -0.5)));
     CHECK(rig.score.song()->track(0).mix() == original);
@@ -814,11 +816,19 @@ TEST_CASE("UX-03: a shared strip follows the caret and edits only the starting p
     CHECK(pan->property("tip").toString().contains(QStringLiteral("start")));
     REQUIRE(QMetaObject::invokeMethod(mute, "clicked"));
     CHECK(muted->property("checked").toBool());
-    rig.score.focusTrack(1);
-    auto* fader = findItem(rig.songPane, QStringLiteral("songTrackVolume"));
-    REQUIRE(fader);
-    CHECK(fader->property("point").toString() == QStringLiteral("track:1"));
+    // One button takes back every mute and solo, as one step.
+    rig.score.setTrackMix(1, 0.8, 0.0, true, true);
+    auto* notice = findItem(rig.tracksPane, QStringLiteral("mutesNotice"));
+    REQUIRE(notice);
+    CHECK(notice->isVisible());
+    REQUIRE(QMetaObject::invokeMethod(notice, "clicked"));
+    CHECK_FALSE(notice->isVisible());
     CHECK_FALSE(muted->property("checked").toBool());
+    CHECK_FALSE(rig.score.song()->track(1).mix().solo);
+    rig.score.undo();
+    CHECK(muted->property("checked").toBool());
+    CHECK(rig.score.song()->track(1).mix().solo);
+    rig.score.focusTrack(1);
     auto* field = findItem(rig.songPane, QStringLiteral("trackNameField"));
     REQUIRE(field);
     field->setProperty("text", QStringLiteral("Lead"));
@@ -829,21 +839,66 @@ TEST_CASE("UX-03: a shared strip follows the caret and edits only the starting p
     CHECK(rig.score.trackNames().at(0) != QStringLiteral("Lead"));
 }
 
-TEST_CASE("Track controls hide values before switching to short names", "[app][tracks]") {
+TEST_CASE("Track controls shrink, then hide: numbers, names, then effects and pan",
+          "[app][tracks]") {
     SurfaceRig rig;
     REQUIRE(rig.setupSurfaces(1));
-    rig.settings->setProperty("timeline", true);
     rig.tracksPane->setWidth(900);
-    rig.settings->setProperty("side", 530);
-    REQUIRE(rig.tracksPane->property("showValues").toBool());
-    CHECK_FALSE(rig.tracksPane->property("shortNames").toBool());
-    rig.settings->setProperty("side", 415);
-    CHECK_FALSE(rig.tracksPane->property("showValues").toBool());
-    CHECK_FALSE(rig.tracksPane->property("shortNames").toBool());
-    rig.settings->setProperty("side", 318);
-    CHECK(rig.tracksPane->property("shortNames").toBool());
-    CHECK(rig.tracksPane->property("names").toBool());
+    // Whole where there is room for it, with any font.
+    rig.score.setTrackName(0, QStringLiteral("Rhythm L."));
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    const auto part = [&](const char* name) {
+        auto* item = findItem(rig.tracksPane, QString::fromLatin1(name));
+        REQUIRE(item);
+        return item;
+    };
+    const auto shows = [&](const char* name) {
+        return part(name)->isVisible();
+    };
+    const auto width = [&](int side) {
+        rig.settings->setProperty("side", side);
+        QCoreApplication::processEvents();
+    };
+    const QString fullName = QString::fromStdString(std::string(rig.score.song()->track(0).name()));
+
+    width(560); // room for all of it
+    CHECK(shows("trackPanValue"));
+    CHECK(part("trackNameLabel")->property("text").toString() == fullName);
+    const double wide = part("trackVolume")->width();
+
+    width(376); // the numbers go, the names stay whole
+    CHECK_FALSE(shows("trackPanValue"));
+    CHECK(shows("trackPan"));
+    CHECK(shows("rowEffectsButton"));
+    CHECK(part("trackNameLabel")->property("text").toString() == fullName);
+    CHECK(part("trackVolume")->width() < wide);
+
+    width(250); // short names, everything else there
+    CHECK(shows("trackPan"));
+    CHECK(shows("trackMuteButton"));
+
+    width(212); // the least: what is left is the volume and its switches
+    CHECK_FALSE(shows("rowEffectsButton"));
+    CHECK_FALSE(shows("trackPan"));
+    CHECK(shows("trackVolume"));
+    CHECK(shows("trackMuteButton"));
+    CHECK(part("trackNameLabel")->property("text").toString() != fullName);
+
+    // Tall enough, its mix has a line of its own and loses nothing.
+    rig.settings->setProperty("rowHeight", 64);
     QCoreApplication::processEvents();
+    CHECK(shows("trackPan"));
+    CHECK(shows("rowEffectsButton"));
+    CHECK(part("trackVolume")->y() > part("trackNameLabel")->y());
+
+    width(56); // a strip of icons
+    CHECK(rig.tracksPane->property("folded").toBool());
+    CHECK_FALSE(shows("trackVolume"));
+    CHECK_FALSE(shows("trackMuteButton"));
+    CHECK(shows("lowerTrackColourTile"));
+
+    rig.settings->setProperty("rowHeight", 44);
+    width(212);
     auto* row = findItem(rig.tracksPane, QStringLiteral("lowerTrackRow"));
     REQUIRE(row);
     row->forceActiveFocus();
@@ -851,12 +906,11 @@ TEST_CASE("Track controls hide values before switching to short names", "[app][t
     auto* name = findItem(row, QStringLiteral("trackRowNameField"));
     REQUIRE(name);
     REQUIRE(name->hasActiveFocus());
-    const auto fullName = rig.score.song()->track(0).name();
     name->setProperty("text", QStringLiteral("Gtr."));
     sendKey(rig.window, Qt::Key_Return);
     REQUIRE(settle([&] { return !rig.score.busy(); }));
     CHECK(rig.score.song()->track(0).shortName() == "Gtr.");
-    CHECK(rig.score.song()->track(0).name() == fullName);
+    CHECK(QString::fromStdString(std::string(rig.score.song()->track(0).name())) == fullName);
     auto* sideName = findItem(rig.songPane, QStringLiteral("trackShortNameField"));
     REQUIRE(sideName);
     CHECK(sideName->property("text").toString() == QStringLiteral("Gtr."));
@@ -871,6 +925,9 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
           "[app][tracks]") {
     SurfaceRig rig;
     REQUIRE(rig.setupSurfaces(0));
+    rig.tracksPane->setWidth(900);
+    rig.settings->setProperty("side", 560);
+    QCoreApplication::processEvents();
     auto* volume = findItem(rig.tracksPane, QStringLiteral("trackVolume"));
     auto* pan = findItem(rig.tracksPane, QStringLiteral("trackPan"));
     REQUIRE(volume);
@@ -880,8 +937,10 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
     CHECK(volume->property("handleStyle").toInt() == 0);
     CHECK(pan->property("design").toInt() == 0);
 
+    auto* row = findItem(rig.tracksPane, QStringLiteral("lowerTrackRow"));
+    REQUIRE(row);
     const auto typeValue = [&](const QString& name, const QString& field, const QString& text) {
-        auto* readout = findItem(rig.tracksPane, name);
+        auto* readout = findItem(row, name);
         REQUIRE(readout);
         REQUIRE(readout->isVisible());
         mouseClick(rig.window, readout->mapToScene(readout->boundingRect().center()));
@@ -911,9 +970,9 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
               QStringLiteral("-25"));
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.72));
     CHECK(rig.score.song()->track(0).mix().pan == Approx(-0.25));
-    auto* sidePan = findItem(rig.songPane, QStringLiteral("songPanValue"));
+    auto* sidePan = findItem(rig.sightPane, QStringLiteral("sightPan"));
     REQUIRE(sidePan);
-    CHECK(sidePan->property("number").toInt() == -25);
+    CHECK(sidePan->property("value").toDouble() == Approx(-0.25));
     const auto originalMix = rig.score.song()->track(0).mix();
     SignalCounter edits(&rig.score, &ScoreDocument::songChanged);
     SignalCounter audio(&rig.score, &ScoreDocument::mixPreviewed);

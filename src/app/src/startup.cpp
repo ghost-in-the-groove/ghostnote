@@ -1498,10 +1498,20 @@ void Startup::queueSymbolPanel() {
             QMetaObject::invokeMethod(button, "clicked");
         }
     };
+    // The tracks in view share their edge (ADR-0492).
     steps_.emplace_back([this, check] {
         auto* layout = window_->findChild<PanelLayout*>();
         check(layout != nullptr, "no layout of the panels");
         if (layout != nullptr) {
+            layout->show(QStringLiteral("sight"));
+        }
+        return false;
+    });
+    steps_.emplace_back([this, check, item] {
+        const auto* eye = item("sightEye");
+        check(eye != nullptr && eye->isVisible(), "the tracks in view have no eyes");
+        controls_.walk(window_->contentItem());
+        if (auto* layout = window_->findChild<PanelLayout*>()) {
             layout->show(QStringLiteral("note-effects"));
         }
         return false;
@@ -2380,10 +2390,14 @@ void Startup::queueSongs() {
             return false;
         }
         const auto* unsaved = window_->findChild<QObject*>(QStringLiteral("unsavedDialog"));
+        const bool asked = unsaved != nullptr && unsaved->property("opened").toBool();
+        // On a busy machine the other song and its question take longer to show.
+        if (!asked && !settle(*askedAt, 5000)) {
+            return false;
+        }
         check(songs_->count() == 1 && songs_->current() == score_,
               "the first of two songs discarded did not close");
-        check(unsaved != nullptr && unsaved->property("opened").toBool(),
-              "discarding one of two songs did not ask about the other");
+        check(asked, "discarding one of two songs did not ask about the other");
         answer(QStringLiteral("Cancel"));
         return false;
     });
@@ -3290,8 +3304,10 @@ void Startup::queueLowerPanel() {
         check(mixer != nullptr, "missing mixer settings");
         if (mixer) {
             QMetaObject::invokeMethod(mixer, "open");
-            auto* meter = findItem(pane, QStringLiteral("trackMeterFaderPeak"));
-            auto* master = findItem(pane, QStringLiteral("tracksMasterPeak"));
+            auto* meter = findItem(volume, QStringLiteral("trackMeterFaderPeak"));
+            auto* master =
+                findItem(findItem(window_->contentItem(), QStringLiteral("tracksMaster")),
+                         QStringLiteral("trackMeterFaderPeak"));
             for (int d = 0; d < 3; ++d) {
                 for (int m = 0; m < 2; ++m) {
                     for (bool stereo : {false, true}) {
@@ -3325,9 +3341,8 @@ void Startup::queueLowerPanel() {
         auto* pan = findItem(window_->contentItem(), QStringLiteral("trackPan"));
         if (pane && pane->property("timeline").toBool()) {
             auto* overview = findItem(pane, QStringLiteral("tracksOverview"));
-            auto* fold = findItem(pane, QStringLiteral("tracksFold"));
-            check(overview && overview->width() > 0 && fold, "missing track timeline");
-            if (fold && volume) {
+            check(overview && overview->width() > 0, "missing track timeline");
+            if (volume) {
                 auto* splitter = findItem(pane, QStringLiteral("trackSplitter"));
                 check(splitter != nullptr, "missing track splitter");
                 if (splitter != nullptr) {
@@ -3336,17 +3351,19 @@ void Startup::queueLowerPanel() {
                         QCoreApplication::sendEvent(splitter, &resize);
                         const auto* limit = key == Qt::Key_Home ? "minimum" : "maximum";
                         check(pane->property("side").toInt() == pane->property(limit).toInt() &&
-                                  volume->isVisible() && pan && pan->isVisible(),
+                                  volume->isVisible() && pan &&
+                                  (pan->isVisible() || key == Qt::Key_Home),
                               "resizing lost track controls or missed a width limit");
                     }
+                    const int width = pane->property("side").toInt();
+                    QMetaObject::invokeMethod(pane, "resizeSide", Q_ARG(double, 0.0));
+                    check(!volume->isVisible() && pane->property("side").toInt() < width,
+                          "track controls did not fold");
+                    QMetaObject::invokeMethod(pane, "resizeSide",
+                                              Q_ARG(double, static_cast<double>(width)));
+                    check(volume->isVisible() && pane->property("side").toInt() == width,
+                          "track controls did not unfold");
                 }
-                const int width = pane->property("side").toInt();
-                QMetaObject::invokeMethod(fold, "clicked");
-                check(!volume->isVisible() && pane->property("side").toInt() < width,
-                      "track controls did not fold");
-                QMetaObject::invokeMethod(fold, "clicked");
-                check(volume->isVisible() && pane->property("side").toInt() == width,
-                      "track controls did not unfold");
             }
         }
         if (volume != nullptr) {
@@ -7149,8 +7166,7 @@ QString Startup::overlappingBars() const {
             return QStringLiteral("practice controls need either buttons or an overflow menu");
         }
     }
-    return crowded({QStringLiteral("entryBar"), QStringLiteral("allTracksToggle"),
-                    QStringLiteral("trackPicker")});
+    return crowded({QStringLiteral("entryBar"), QStringLiteral("trackPicker")});
 }
 
 void Startup::finish(bool ok, const QString& detail) {

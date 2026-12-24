@@ -15,7 +15,8 @@ Fader {
     property int dragSensitivity: MixerStyle.sensitivity
     property int design: MixerStyle.dial
     property bool example: false
-    property bool stacked: false
+    /// As TrackMeterFader's: a click is clicked() and the wheel is the list's.
+    property bool gentle: false
     readonly property bool linearDial: design === 3
     /// Under it for the keyboard (`under`), at the pointer for the mouse.
     function openMenu(under = false) {
@@ -35,7 +36,7 @@ Fader {
         }
     }
     TapHandler {
-        enabled: !root.example
+        enabled: !root.example && !root.gentle
         acceptedButtons: Qt.RightButton
         onTapped: root.openMenu()
     }
@@ -54,6 +55,7 @@ Fader {
     ToolTip.delay: drag.pressed ? 0 : Theme.tipDelay
     signal preview(real pan)
     signal commit(real pan)
+    signal clicked()
 
     onMoved: preview(value)
     onReleased: commit(value)
@@ -65,7 +67,7 @@ Fader {
             visible: root.linearDial
             width: parent.width - 8
             x: 4
-            height: root.stacked ? parent.height / 2 : parent.height
+            height: parent.height
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
@@ -217,8 +219,10 @@ Fader {
         property real origin
         property real start
         property real raw
+        property bool moved: false
+        preventStealing: root.gentle
         onWheel: wheel => {
-            if (wheel.modifiers & Qt.ControlModifier || root.example) {
+            if (wheel.modifiers & Qt.ControlModifier || root.example || root.gentle) {
                 wheel.accepted = false;
                 return;
             }
@@ -228,6 +232,7 @@ Fader {
         }
         onPressed: mouse => {
             cancelled = false;
+            moved = false;
             origin = root.stored;
             shown = origin;
             raw = origin;
@@ -236,6 +241,9 @@ Fader {
         onPositionChanged: mouse => {
             if (pressed && !cancelled) {
                 const pos = mouse.x - (root.linearDial ? 0 : mouse.y);
+                if (root.gentle && !moved && Math.abs(pos - start) < 4)
+                    return;
+                moved = true;
                 const fine = (mouse.modifiers & Qt.ShiftModifier) !== 0;
                 const speed = root.dragSensitivity === 0 ? 0.006 : root.dragSensitivity === 2 ? 0.021 : 0.0125;
                 raw = Math.max(-1, Math.min(1, raw + (pos - start) * speed * (fine ? 0.2 : 1)));
@@ -244,13 +252,19 @@ Fader {
                 root.preview(shown);
             }
         }
-        onReleased: if (!cancelled) root.commit(shown)
+        onReleased: {
+            if (root.gentle && !moved)
+                root.clicked();
+            else if (!cancelled)
+                root.commit(shown);
+        }
         onCanceled: {
             if (!cancelled)
                 root.preview(origin);
         }
         onDoubleClicked: {
             shown = 0;
+            moved = true;
             root.commit(0);
         }
     }

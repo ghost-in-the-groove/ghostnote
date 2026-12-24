@@ -819,6 +819,7 @@ QtObject {
             kind: "pick",
             scope: "window",
             choices: [
+                { value: "corner", name: qsTr("In the corner"), about: qsTr("Beside the ruler, over the mix: it takes no row.") },
                 { value: "bottom", name: qsTr("Below the tracks"), about: qsTr("A fixed row at the end of the list.") },
                 { value: "top", name: qsTr("Above the tracks"), about: qsTr("A fixed row at the start.") },
                 { value: "header", name: qsTr("In the header"), about: qsTr("Within the panel's own bar, when it fits.") },

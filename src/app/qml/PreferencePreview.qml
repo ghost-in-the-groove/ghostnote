@@ -1614,7 +1614,8 @@ Loader {
                 }
             }
             Line {
-                visible: root.value === "top"
+                visible: root.value === "top" || root.value === "corner"
+                width: root.value === "corner" ? 0.6 * parent.width : parent.width - 2 * x
                 main: true
                 name: qsTr("Master")
             }

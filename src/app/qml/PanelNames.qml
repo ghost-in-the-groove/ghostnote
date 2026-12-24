@@ -13,6 +13,8 @@ QtObject {
         switch (name) {
         case "note-effects":
             return qsTr("Note effects");
+        case "sight":
+            return qsTr("Tracks in view");
         case "song":
             return qsTr("Song");
         case "track":
@@ -39,6 +41,8 @@ QtObject {
         switch (name) {
         case "note-effects":
             return Icons.vibrato;
+        case "sight":
+            return Icons.eye;
         case "song":
             return Icons.allTracks;
         case "track":
@@ -57,6 +61,8 @@ QtObject {
         switch (name) {
         case "note-effects":
             return "view.noteEffects";
+        case "sight":
+            return "view.sight";
         case "song":
             return "view.songAndTracks"; // Keep saved key assignments.
         case "track":

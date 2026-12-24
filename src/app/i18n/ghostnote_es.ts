@@ -5839,6 +5839,21 @@
     </message>
 </context>
 <context>
+    <name>HeadZoom</name>
+    <message>
+        <source>Zoom out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>The whole song</source>
+        <translation>Toda la canción</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Acercar</translation>
+    </message>
+</context>
+<context>
     <name>JobLane</name>
     <message>
         <source>The worker job failed.</source>
@@ -6217,13 +6232,6 @@
         <source>Keyboard</source>
         <translation>Teclado</translation>
     </message>
-    <message numerus="yes">
-        <source>%n tracks</source>
-        <translation>
-            <numerusform>%n pista</numerusform>
-            <numerusform>%n pistas</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Written</source>
         <translation>Escrito</translation>
@@ -6264,28 +6272,9 @@
         <source>%1. Click to fold</source>
         <translation>%1. Pulsa para plegar</translation>
     </message>
-    <message numerus="yes">
-        <source>%n tracks, %1 in the score</source>
-        <translation>
-            <numerusform>%n pista, %1 en la partitura</numerusform>
-            <numerusform>%n pistas, %1 en la partitura</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Timeline</source>
         <translation>Línea de tiempo</translation>
-    </message>
-    <message>
-        <source>List</source>
-        <translation>Lista</translation>
-    </message>
-    <message>
-        <source>The tracks beside their music in time</source>
-        <translation>Las pistas junto a su música en el tiempo</translation>
-    </message>
-    <message>
-        <source>The tracks with all their controls</source>
-        <translation>Las pistas con todos sus controles</translation>
     </message>
     <message>
         <source>Add track</source>
@@ -6375,18 +6364,6 @@
         <source>Change icon…</source>
         <translation>Cambiar el icono…</translation>
     </message>
-    <message>
-        <source>Percentages and pan values</source>
-        <translation>Porcentajes y valores de panorama</translation>
-    </message>
-    <message>
-        <source>Only the chosen track in the score</source>
-        <translation>Solo la pista elegida en la partitura</translation>
-    </message>
-    <message>
-        <source>All the tracks in the score</source>
-        <translation>Todas las pistas en la partitura</translation>
-    </message>
     <message numerus="yes">
         <source>%n note(s) above</source>
         <translation>
@@ -6434,44 +6411,8 @@
         <translation>Posición del máster</translation>
     </message>
     <message>
-        <source>Below tracks</source>
-        <translation>Debajo de las pistas</translation>
-    </message>
-    <message>
-        <source>Above tracks</source>
-        <translation>Encima de las pistas</translation>
-    </message>
-    <message>
-        <source>Adaptive header</source>
-        <translation>Cabecera adaptable</translation>
-    </message>
-    <message>
-        <source>Button only</source>
-        <translation>Solo botón</translation>
-    </message>
-    <message>
-        <source>Zoom out</source>
-        <translation>Alejar</translation>
-    </message>
-    <message>
-        <source>Zoom in</source>
-        <translation>Acercar</translation>
-    </message>
-    <message>
-        <source>The whole song</source>
-        <translation>Toda la canción</translation>
-    </message>
-    <message>
         <source>Lanes (folded lanes contain automation points)</source>
         <translation>Carriles (hay carriles plegados con puntos de automatización)</translation>
-    </message>
-    <message>
-        <source>Lanes</source>
-        <translation>Carriles</translation>
-    </message>
-    <message>
-        <source>Compact track rows</source>
-        <translation>Compactar filas de pistas</translation>
     </message>
     <message>
         <source>Close</source>
@@ -6510,8 +6451,64 @@
         <translation>Tablatura</translation>
     </message>
     <message>
+        <source>Table</source>
+        <translation>Tabla</translation>
+    </message>
+    <message>
+        <source>The mix, and the shape of the song</source>
+        <translation>La mezcla, y la forma de la canción</translation>
+    </message>
+    <message>
+        <source>What every track is set to, to compare them</source>
+        <translation>Lo que tiene puesto cada pista, para compararlas</translation>
+    </message>
+    <message>
         <source>What the piano roll shows, and the height of its rows</source>
         <translation>Lo que muestra el piano roll y el alto de sus filas</translation>
+    </message>
+    <message>
+        <source>Height of the rows</source>
+        <translation>Alto de las filas</translation>
+    </message>
+    <message>
+        <source>Shared out by the tracks</source>
+        <translation>Automático, según las pistas</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Compacto</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Tall</source>
+        <translation>Grande</translation>
+    </message>
+    <message>
+        <source>Volume changes over the notes</source>
+        <translation>Cambios de volumen sobre las notas</translation>
+    </message>
+    <message>
+        <source>In the corner</source>
+        <translation>En la esquina</translation>
+    </message>
+    <message>
+        <source>Below the tracks</source>
+        <translation>Debajo de las pistas</translation>
+    </message>
+    <message>
+        <source>Above the tracks</source>
+        <translation>Encima de las pistas</translation>
+    </message>
+    <message>
+        <source>In the header</source>
+        <translation>En la cabecera</translation>
+    </message>
+    <message>
+        <source>A button only</source>
+        <translation>Solo un botón</translation>
     </message>
     <message>
         <source>Hide %1</source>
@@ -6532,6 +6529,10 @@
     <message>
         <source>Chord tones</source>
         <translation>Notas del acorde</translation>
+    </message>
+    <message>
+        <source>Lanes</source>
+        <translation>Carriles</translation>
     </message>
     <message>
         <source>Effect parameters</source>
@@ -7555,6 +7556,10 @@
         <translation>Ancho del panel de símbolos</translation>
     </message>
     <message>
+        <source>Width of the tracks in view</source>
+        <translation>Ancho de las pistas a la vista</translation>
+    </message>
+    <message>
         <source>Low</source>
         <translation>Baja</translation>
     </message>
@@ -8413,14 +8418,6 @@
     <message>
         <source>Insert X before beat 2: 1 X 2 3. Later beats shift and may overfill the measure.</source>
         <translation>Inserta X antes del pulso 2: 1 X 2 3. Los siguientes se desplazan y pueden exceder la duración del compás.</translation>
-    </message>
-    <message>
-        <source>All tracks (%1 of %2 shown)</source>
-        <translation>Todas las pistas (%1 de %2 visibles)</translation>
-    </message>
-    <message>
-        <source>Show all tracks</source>
-        <translation>Mostrar todas las pistas</translation>
     </message>
     <message>
         <source>Right-click to change the track icon</source>
@@ -9506,6 +9503,27 @@
     </message>
 </context>
 <context>
+    <name>MuteSolo</name>
+    <message>
+        <source>M</source>
+        <comment>mute</comment>
+        <translation>M</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Silenciar</translation>
+    </message>
+    <message>
+        <source>S</source>
+        <comment>solo</comment>
+        <translation>S</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+</context>
+<context>
     <name>NoteOptions</name>
     <message>
         <source>%1 notes</source>
@@ -9680,6 +9698,10 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
+        <source>Tracks in view</source>
+        <translation>Pistas a la vista</translation>
+    </message>
+    <message>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
@@ -9733,6 +9755,10 @@
     <message>
         <source>%1 (in a window of its own)</source>
         <translation>%1 (en una ventana propia)</translation>
+    </message>
+    <message>
+        <source>Tracks in view: %1 of %2</source>
+        <translation>Pistas a la vista: %1 de %2</translation>
     </message>
 </context>
 <context>
@@ -12177,6 +12203,14 @@
     <message>
         <source>Where the overall volume is in the tracks panel.</source>
         <translation>Dónde queda el volumen general en el panel de pistas.</translation>
+    </message>
+    <message>
+        <source>In the corner</source>
+        <translation>En la esquina</translation>
+    </message>
+    <message>
+        <source>Beside the ruler, over the mix: it takes no row.</source>
+        <translation>Junto a la regla, sobre la mezcla: no ocupa ninguna fila.</translation>
     </message>
     <message>
         <source>Below the tracks</source>
@@ -15765,6 +15799,93 @@
     </message>
 </context>
 <context>
+    <name>SightPane</name>
+    <message>
+        <source>One track at least stays in view.</source>
+        <translation>Al menos una pista se queda a la vista.</translation>
+    </message>
+    <message>
+        <source>A track is read one way at least.</source>
+        <translation>Una pista se lee al menos de una manera.</translation>
+    </message>
+    <message>
+        <source>Tracks in view</source>
+        <translation>Pistas a la vista</translation>
+    </message>
+    <message>
+        <source>Back to the ones before</source>
+        <translation>Volver a las de antes</translation>
+    </message>
+    <message>
+        <source>Show every track</source>
+        <translation>Ver todas las pistas</translation>
+    </message>
+    <message>
+        <source>In view</source>
+        <translation>A la vista</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
+    <message>
+        <source>Every track with its eye open shows. Click for the chosen one only</source>
+        <translation>Se ven todas las del ojo abierto. Clic: solo la elegida</translation>
+    </message>
+    <message>
+        <source>Only the chosen track shows. Click for every one with its eye open</source>
+        <translation>Se ve solo la elegida. Clic: todas las del ojo abierto</translation>
+    </message>
+    <message>
+        <source>Several tracks at once</source>
+        <translation>Varias pistas a la vez</translation>
+    </message>
+    <message>
+        <source>Back to rows of two lines</source>
+        <translation>Volver a filas de dos líneas</translation>
+    </message>
+    <message>
+        <source>Squeeze the rows</source>
+        <translation>Comprimir las filas</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Widen the panel to change the name.</source>
+        <translation>Ensancha el panel para cambiar el nombre.</translation>
+    </message>
+    <message>
+        <source>Hide from the score</source>
+        <translation>Ocultar de la partitura</translation>
+    </message>
+    <message>
+        <source>Show in the score</source>
+        <translation>Ver en la partitura</translation>
+    </message>
+    <message>
+        <source>Alt: only this one</source>
+        <translation>Alt: solo esta</translation>
+    </message>
+    <message>
+        <source>Hide %1</source>
+        <translation>Ocultar %1</translation>
+    </message>
+    <message>
+        <source>Show %1</source>
+        <translation>Mostrar %1</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+</context>
+<context>
     <name>SignatureFields</name>
     <message>
         <source>Time signature</source>
@@ -15916,40 +16037,12 @@
         <translation>Nombre corto</translation>
     </message>
     <message>
-        <source>Shown as</source>
-        <translation>Se muestra como</translation>
-    </message>
-    <message>
-        <source>Notation</source>
-        <translation>Notación</translation>
-    </message>
-    <message>
-        <source>Notation: at least one stays shown</source>
-        <translation>Notación: al menos una sigue a la vista</translation>
-    </message>
-    <message>
-        <source>Tablature</source>
-        <translation>Tablatura</translation>
-    </message>
-    <message>
-        <source>Tablature: at least one stays shown</source>
-        <translation>Tablatura: al menos una sigue a la vista</translation>
-    </message>
-    <message>
-        <source>Tablature rhythm</source>
-        <translation>Ritmo en tablatura</translation>
-    </message>
-    <message>
         <source>Sound</source>
         <translation>Sonido</translation>
     </message>
     <message>
         <source>Tuning</source>
         <translation>Afinación</translation>
-    </message>
-    <message>
-        <source>Mix</source>
-        <translation>Mezcla</translation>
     </message>
     <message>
         <source>Effects</source>
@@ -15978,10 +16071,6 @@
     <message>
         <source>Remove track</source>
         <translation>Quitar pista</translation>
-    </message>
-    <message>
-        <source>Tablature rhythm: first voice with notes.</source>
-        <translation>Ritmo en tablatura: primera voz con notas.</translation>
     </message>
 </context>
 <context>
@@ -17312,6 +17401,21 @@
     </message>
 </context>
 <context>
+    <name>TrackNameLabel</name>
+    <message>
+        <source>%1 · Double-click or press F2 to rename</source>
+        <translation>%1 · Doble clic o F2 para cambiar el nombre</translation>
+    </message>
+    <message>
+        <source>Short name</source>
+        <translation>Nombre corto</translation>
+    </message>
+    <message>
+        <source>Track name</source>
+        <translation>Nombre de la pista</translation>
+    </message>
+</context>
+<context>
     <name>TrackOutput</name>
     <message>
         <source>Output</source>
@@ -17324,6 +17428,92 @@
     <message>
         <source>What comes in</source>
         <translation>Qué entra</translation>
+    </message>
+</context>
+<context>
+    <name>TrackPan</name>
+    <message>
+        <source>At the start: %1</source>
+        <translation>Al principio: %1</translation>
+    </message>
+    <message>
+        <source>Pan %1 % left</source>
+        <translation>Panorama %1 % a la izquierda</translation>
+    </message>
+    <message>
+        <source>Pan %1 % right</source>
+        <translation>Panorama %1 % a la derecha</translation>
+    </message>
+    <message>
+        <source>Pan centre</source>
+        <translation>Panorama al centro</translation>
+    </message>
+</context>
+<context>
+    <name>TrackRowMenu</name>
+    <message>
+        <source>Rename</source>
+        <translation>Cambiar nombre</translation>
+    </message>
+    <message>
+        <source>Widen the panel to change the name.</source>
+        <translation>Ensancha el panel para cambiar el nombre.</translation>
+    </message>
+    <message>
+        <source>In view in the score</source>
+        <translation>A la vista en la partitura</translation>
+    </message>
+    <message>
+        <source>Only this one in the score</source>
+        <translation>Solo esta en la partitura</translation>
+    </message>
+    <message>
+        <source>Alt+click</source>
+        <translation>Alt+clic</translation>
+    </message>
+    <message>
+        <source>Read as</source>
+        <translation>Leer como</translation>
+    </message>
+    <message>
+        <source>Notation and tablature</source>
+        <translation>Partitura y tablatura</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Rhythm on the tablature</source>
+        <translation>Ritmo en la tablatura</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Silenciar</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>Volume changes in the piano roll</source>
+        <translation>Cambios de volumen en el piano roll</translation>
+    </message>
+    <message>
+        <source>Pan changes in the piano roll</source>
+        <translation>Cambios de panorama en el piano roll</translation>
+    </message>
+    <message>
+        <source>Remove track</source>
+        <translation>Quitar pista</translation>
+    </message>
+    <message>
+        <source>A song has one track at least.</source>
+        <translation>Una canción tiene al menos una pista.</translation>
     </message>
 </context>
 <context>
@@ -17340,8 +17530,8 @@
 <context>
     <name>TrackTimeline</name>
     <message>
-        <source>Timeline scroll</source>
-        <translation>Desplazamiento de cronología</translation>
+        <source>The whole song</source>
+        <translation>Toda la canción</translation>
     </message>
 </context>
 <context>
@@ -17367,46 +17557,21 @@
     </message>
 </context>
 <context>
-    <name>TracksPane</name>
+    <name>TrackVolume</name>
     <message>
-        <source>Restore track controls</source>
-        <translation>Restaurar controles de pista</translation>
+        <source>Volume at the start %1 %</source>
+        <translation>Volumen al principio %1 %</translation>
     </message>
     <message>
-        <source>Show track icons only</source>
-        <translation>Mostrar solo iconos de pista</translation>
+        <source>Volume %1 %</source>
+        <translation>Volumen %1 %</translation>
     </message>
-    <message>
-        <source>Track</source>
-        <translation>Pista</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Ver</translation>
-    </message>
-    <message>
-        <source>Volume</source>
-        <translation>Volumen</translation>
-    </message>
-    <message>
-        <source>Pan</source>
-        <translation>Panorama</translation>
-    </message>
-    <message>
-        <source>Instrument</source>
-        <translation>Instrumento</translation>
-    </message>
+</context>
+<context>
+    <name>TracksMaster</name>
     <message>
         <source>Master</source>
         <translation>Máster</translation>
-    </message>
-    <message>
-        <source>Reset master peak %1</source>
-        <translation>Borrar pico del máster %1</translation>
-    </message>
-    <message>
-        <source>Master level %1, peak %2</source>
-        <translation>Nivel del máster %1, pico %2</translation>
     </message>
     <message>
         <source>Master volume (%)</source>
@@ -17416,9 +17581,38 @@
         <source>Master volume %1 %</source>
         <translation>Volumen del máster %1 %</translation>
     </message>
+    <message numerus="yes">
+        <source>%n in solo</source>
+        <translation>
+            <numerusform>%n en solo</numerusform>
+            <numerusform>%n en solo</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n muted</source>
+        <translation>
+            <numerusform>%n en silencio</numerusform>
+            <numerusform>%n en silencio</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>%1%</source>
-        <translation>%1%</translation>
+        <source>Clear every mute and solo</source>
+        <translation>Quitar todos los silencios y solos</translation>
+    </message>
+</context>
+<context>
+    <name>TracksPane</name>
+    <message>
+        <source>Effects: %1</source>
+        <translation>Efectos: %1</translation>
+    </message>
+    <message>
+        <source>No effects</source>
+        <translation>Sin efectos</translation>
+    </message>
+    <message>
+        <source>Drag to change the height of the rows; double-click to share it out</source>
+        <translation>Arrastra para cambiar el alto; doble clic, automático</translation>
     </message>
     <message>
         <source>No tracks yet</source>
@@ -17437,98 +17631,8 @@
         <translation>%1 · Clic derecho para cambiar el color o el icono</translation>
     </message>
     <message>
-        <source>M / S</source>
-        <translation>M / S</translation>
-    </message>
-    <message>
         <source>Select %1</source>
         <translation>Seleccionar %1</translation>
-    </message>
-    <message>
-        <source>%1 · Double-click or press F2 to rename</source>
-        <translation>%1 · Doble clic o F2 para cambiar el nombre</translation>
-    </message>
-    <message>
-        <source>Track name</source>
-        <translation>Nombre de la pista</translation>
-    </message>
-    <message>
-        <source>Short name</source>
-        <translation>Nombre corto</translation>
-    </message>
-    <message>
-        <source>Hide from score</source>
-        <translation>Ocultar en la partitura</translation>
-    </message>
-    <message>
-        <source>At least one track stays shown</source>
-        <translation>Al menos una pista permanece visible</translation>
-    </message>
-    <message>
-        <source>Show in score</source>
-        <translation>Mostrar en la partitura</translation>
-    </message>
-    <message>
-        <source>M</source>
-        <comment>mute</comment>
-        <translation>M</translation>
-    </message>
-    <message>
-        <source>Mute</source>
-        <translation>Silenciar</translation>
-    </message>
-    <message>
-        <source>S</source>
-        <comment>solo</comment>
-        <translation>S</translation>
-    </message>
-    <message>
-        <source>Solo</source>
-        <translation>Solo</translation>
-    </message>
-    <message>
-        <source>Volume at the start %1 %</source>
-        <translation>Volumen al comienzo %1 %</translation>
-    </message>
-    <message>
-        <source>Volume %1 %</source>
-        <translation>Volumen %1 %</translation>
-    </message>
-    <message>
-        <source>Edit volume automation in Piano roll</source>
-        <translation>Editar automatización de volumen en el piano roll</translation>
-    </message>
-    <message>
-        <source>At the start: %1</source>
-        <translation>Al comienzo: %1</translation>
-    </message>
-    <message>
-        <source>Pan %1 % left</source>
-        <translation>Panorama %1 % a la izquierda</translation>
-    </message>
-    <message>
-        <source>Pan %1 % right</source>
-        <translation>Panorama %1 % a la derecha</translation>
-    </message>
-    <message>
-        <source>Pan centre</source>
-        <translation>Panorama al centro</translation>
-    </message>
-    <message>
-        <source>Edit pan automation in Piano roll</source>
-        <translation>Editar automatización de panorama en el piano roll</translation>
-    </message>
-    <message>
-        <source>Remove track</source>
-        <translation>Quitar pista</translation>
-    </message>
-    <message>
-        <source>Tuning and capo</source>
-        <translation>Afinación y cejilla</translation>
-    </message>
-    <message>
-        <source>Sound: %1</source>
-        <translation>Sonido: %1</translation>
     </message>
     <message>
         <source>Track row height</source>
@@ -17545,6 +17649,69 @@
     <message>
         <source>Track effects: %1</source>
         <translation>Efectos de pista de %1</translation>
+    </message>
+</context>
+<context>
+    <name>TracksTable</name>
+    <message>
+        <source>%1 · capo %2</source>
+        <translation>%1 · cejilla %2</translation>
+    </message>
+    <message>
+        <source>Drum kit</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>No effects</source>
+        <translation>Sin efectos</translation>
+    </message>
+    <message>
+        <source>M / S</source>
+        <translation>M / S</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>Sound: %1</source>
+        <translation>Sonido: %1</translation>
+    </message>
+    <message>
+        <source>Tuning and capo</source>
+        <translation>Afinación y cejilla</translation>
+    </message>
+    <message>
+        <source>Track effects: %1</source>
+        <translation>Efectos de la pista: %1</translation>
+    </message>
+    <message>
+        <source>Select %1</source>
+        <translation>Elegir %1</translation>
+    </message>
+    <message>
+        <source>%1 · Right-click to change colour or icon</source>
+        <translation>%1 · Clic derecho para cambiar el color o el icono</translation>
     </message>
 </context>
 <context>

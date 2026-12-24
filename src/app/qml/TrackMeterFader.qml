@@ -28,6 +28,11 @@ Item {
     property string percentAccessibleName: qsTr("Track volume (%)")
     property bool showReset: true
     property bool showValue: false
+    /// In a list to be read and scrolled: only a drag moves it, from where it
+    /// was; a click is clicked() and the wheel is the list's.
+    property bool gentle: false
+    /// How loud it sounds, from 0 to 1.
+    readonly property alias glow: bars.glow
     property bool handleFilled: MixerStyle.filled
     property int handleStrength: MixerStyle.strength
     property int handleStyle: MixerStyle.handleStyle
@@ -49,6 +54,7 @@ Item {
 
     signal preview(real volume)
     signal commit(real volume)
+    signal clicked()
 
     function clearPeak() {
         bars.clearPeak();
@@ -203,7 +209,7 @@ Item {
         }
 
         TapHandler {
-            enabled: !root.example
+            enabled: !root.example && !root.gentle
             acceptedButtons: Qt.RightButton
             onTapped: root.openMenu()
         }
@@ -434,8 +440,9 @@ Item {
 
             anchors.fill: parent
             cursorShape: Qt.SizeHorCursor
+            preventStealing: root.gentle
             onWheel: wheel => {
-                if (wheel.modifiers & Qt.ControlModifier || root.example) {
+                if (wheel.modifiers & Qt.ControlModifier || root.example || root.gentle) {
                     wheel.accepted = false;
                     return;
                 }
@@ -444,7 +451,8 @@ Item {
             }
             onPressed: mouse => {
                 clickTimer.stop();
-                slider.forceActiveFocus(Qt.MouseFocusReason);
+                if (!root.gentle)
+                    slider.forceActiveFocus(Qt.MouseFocusReason);
                 origin = root.stored;
                 shown = origin;
                 start = mouse.x;
@@ -453,10 +461,12 @@ Item {
                 canceledByKey = false;
             }
             onPositionChanged: mouse => {
-                if (!pressed || canceledByKey || (!dragged && Math.abs(mouse.x - start) < 2))
+                if (!pressed || canceledByKey || (!dragged && Math.abs(mouse.x - start) < (root.gentle ? 4 : 2)))
                     return;
                 dragged = true;
-                const pos = (mouse.x - slider.handle.width / 2) / Math.max(1, width - slider.handle.width);
+                const room = Math.max(1, width - slider.handle.width);
+                const pos = root.gentle ? (origin - root.from) / (root.to - root.from) + (mouse.x - start) / room
+                                        : (mouse.x - slider.handle.width / 2) / room;
                 shown = slider.valueAt(Math.max(0, Math.min(1, pos)));
                 root.preview(shown);
             }
@@ -478,6 +488,8 @@ Item {
                 }
                 if (dragged)
                     root.commit(shown);
+                else if (root.gentle)
+                    root.clicked();
                 else
                     clickTimer.restart();
             }

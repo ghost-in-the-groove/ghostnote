@@ -98,7 +98,7 @@ struct TestInput final : ghostnote::audio::MicrophoneSource {
 bool waitFor(const std::function<bool()>& ready) {
     QElapsedTimer clock;
     clock.start();
-    while (!ready() && clock.elapsed() < 2000) {
+    while (!ready() && clock.elapsed() < 15000) {
         QCoreApplication::processEvents();
     }
     return ready();

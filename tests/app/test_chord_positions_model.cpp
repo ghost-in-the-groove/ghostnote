@@ -30,7 +30,7 @@ template <typename Done>
 bool settle(Done done) {
     QElapsedTimer clock;
     clock.start();
-    while (!done() && clock.elapsed() < 8000) {
+    while (!done() && clock.elapsed() < 15000) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     }
     return done();

@@ -45,6 +45,9 @@ moves, the groups in sight follow it and the rest keep the layout they had, one 
 them laid out every 15 ms once the edge rests. The cards' pictures keep the size
 they were painted at, scaled to their cards, and are painted again then: Qt paints
 a painted item each time its size changes, whatever size its texture is given.
+In the lower panel the panes of the other tabs keep their size until the edge has
+rested, and at a side each panel has its own width, not that of the one that hides
+it.
 
 ## Consequences
 

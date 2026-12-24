@@ -12,6 +12,7 @@
 
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
+#include "notes_in_view.hpp"
 #include "rig_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
@@ -1291,6 +1292,40 @@ TEST_CASE("Lower panel: folded it keeps what its tab shows, so unfolding makes n
         QCoreApplication::processEvents();
         CHECK(items(pane) > 50);
     }
+}
+
+TEST_CASE("Lower panel: a tab out of sight follows the panel's edge once it rests",
+          "[app][lower]") {
+    const PanelAlone alone;
+    for (const char* tab : {"effects", "tracks"}) {
+        alone.panel->setProperty("activeTab", QString::fromLatin1(tab));
+        QCoreApplication::processEvents();
+    }
+    const QQuickItem* shown = alone.item("tracksPaneLoader");
+    const QQuickItem* hidden = alone.item("effectsPaneLoader");
+    REQUIRE(hidden->property("active").toBool());
+    // The header has settled for the tab.
+    REQUIRE(ghostnote::app::testing::settle([&] { return hidden->size() == shown->size(); }));
+    const QSizeF before = hidden->size();
+    for (const double height : {290.0, 280.0, 270.0}) {
+        QElapsedTimer step;
+        step.start();
+        alone.panel->setHeight(height);
+        alone.panel->setWidth(900 + height);
+        QCoreApplication::processEvents();
+        CHECK(shown->width() == 900 + height);
+        CHECK(shown->height() < before.height());
+        if (step.elapsed() < 200) { // else a slow machine has given the edge its rest
+            CHECK(hidden->size() == before);
+        }
+    }
+    REQUIRE(ghostnote::app::testing::settle([&] { return hidden->size() == shown->size(); }));
+
+    // Shown before that, it has the size at once.
+    alone.panel->setHeight(250);
+    alone.panel->setProperty("activeTab", QStringLiteral("effects"));
+    CHECK(hidden->height() == alone.panel->property("paneHeight").toDouble());
+    CHECK(hidden->width() == alone.panel->width());
 }
 
 TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier",

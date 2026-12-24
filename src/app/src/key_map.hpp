@@ -133,13 +133,17 @@ private:
     [[nodiscard]] bool takenByChosen(const QString& key) const;
     // Sets a command's keys, kept apart only when not the active preset's defaults.
     void set(const QString& command, const QStringList& keys);
-    // Writes the preset and keys chosen to the settings, while remember_.
-    void store() const;
+    // Writes what changed of the preset and the keys chosen to the settings,
+    // while remember_.
+    void store();
     // Works out labels_ and sequences_ again, then emits changed().
     void refresh();
 
     QHash<QString, QStringList> chosen_; // commands whose keys are not the defaults
     QString preset_ = QStringLiteral("ghostnote");
+    // Both as they were last read from the settings or written to them.
+    QHash<QString, QStringList> kept_;
+    QString keptPreset_ = preset_;
     // Worked out once a change, not at each of the menus' many reads.
     QVariantMap labels_;
     QVariantMap sequences_;

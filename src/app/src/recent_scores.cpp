@@ -34,6 +34,11 @@ QString formatOf(const QFileInfo& info) {
     return suffix == QStringLiteral("MUSICXML") ? QStringLiteral("XML") : suffix;
 }
 
+std::unique_ptr<QSettings> settingsAt(const QString& file) {
+    return file.isEmpty() ? std::make_unique<QSettings>()
+                          : std::make_unique<QSettings>(file, QSettings::IniFormat);
+}
+
 } // namespace
 
 RecentScores::RecentScores(QObject* parent) : QObject(parent) {}
@@ -48,11 +53,7 @@ void RecentScores::setRemember(bool remember) {
     }
     remember_ = remember;
     if (remember_) {
-        const auto settings =
-            settingsFile_.isEmpty()
-                ? std::make_unique<QSettings>()
-                : std::make_unique<QSettings>(settingsFile_, QSettings::IniFormat);
-        files_ = settings->value(kKey).toStringList().mid(0, kLimit);
+        read();
         emit scoresChanged();
     }
     emit rememberChanged();
@@ -80,6 +81,7 @@ void RecentScores::add(const QUrl& file) {
     if (path.isEmpty()) {
         return;
     }
+    read(); // another program open at once may have added its own
     files_.removeIf([&path](const QString& other) { return other.compare(path, kPathCase) == 0; });
     files_.prepend(path);
     if (files_.size() > kLimit) {
@@ -90,6 +92,7 @@ void RecentScores::add(const QUrl& file) {
 
 void RecentScores::remove(const QUrl& file) {
     const QString path = pathOf(file);
+    read();
     if (files_.removeIf(
             [&path](const QString& other) { return other.compare(path, kPathCase) == 0; }) > 0) {
         changed();
@@ -103,13 +106,15 @@ void RecentScores::clear() {
     }
 }
 
+void RecentScores::read() {
+    if (remember_) {
+        files_ = settingsAt(settingsFile_)->value(kKey).toStringList().mid(0, kLimit);
+    }
+}
+
 void RecentScores::changed() {
     if (remember_) {
-        const auto settings =
-            settingsFile_.isEmpty()
-                ? std::make_unique<QSettings>()
-                : std::make_unique<QSettings>(settingsFile_, QSettings::IniFormat);
-        settings->setValue(kKey, files_);
+        settingsAt(settingsFile_)->setValue(kKey, files_);
     }
     emit scoresChanged();
 }

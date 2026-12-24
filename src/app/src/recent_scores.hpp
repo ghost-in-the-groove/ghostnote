@@ -50,6 +50,7 @@ signals:
     void scoresChanged();
 
 private:
+    void read(); ///< the list as the settings have it now, while remembered
     void changed();
 
     QStringList files_;

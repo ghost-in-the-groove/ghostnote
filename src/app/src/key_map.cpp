@@ -392,18 +392,24 @@ void KeyMap::setRemember(bool remember) {
         preset_ = nextPreset;
         settings->beginGroup(QLatin1StringView(kGroup));
         chosen_.clear();
+        // Two programs open at once may each have given a key to a command.
+        QStringList taken;
         for (const QString& command : settings->childKeys()) {
             QStringList keys;
             for (const QString& key : settings->value(command).toStringList()) {
-                if (const QString kept = normal(key); !kept.isEmpty() && refusal(kept).isEmpty()) {
+                if (const QString kept = normal(key);
+                    !kept.isEmpty() && refusal(kept).isEmpty() && !taken.contains(kept)) {
                     keys << kept;
                 }
             }
+            taken << keys;
             if (keys != defaultKeys(command, preset_)) {
                 chosen_.insert(command, keys);
             }
         }
         settings->endGroup();
+        kept_ = chosen_;
+        keptPreset_ = preset_;
         refresh();
         if (presetWasChanged) {
             emit presetChanged();
@@ -657,22 +663,34 @@ void KeyMap::set(const QString& command, const QStringList& keys) {
     }
 }
 
-void KeyMap::store() const {
+void KeyMap::store() {
     if (!remember_) {
         return;
     }
+    // Only what changed here: another program open at once keeps its own.
     const std::unique_ptr<QSettings> settings = settingsAt(settingsFile_);
-    if (preset_ == latin1(kDefaultPreset)) {
-        settings->remove(QLatin1StringView(kPresetKey));
-    } else {
-        settings->setValue(QLatin1StringView(kPresetKey), preset_);
+    if (preset_ != keptPreset_) {
+        if (preset_ == latin1(kDefaultPreset)) {
+            settings->remove(QLatin1StringView(kPresetKey));
+        } else {
+            settings->setValue(QLatin1StringView(kPresetKey), preset_);
+        }
     }
-    settings->remove(QLatin1StringView(kGroup));
     settings->beginGroup(QLatin1StringView(kGroup));
+    for (auto it = kept_.constBegin(); it != kept_.constEnd(); ++it) {
+        if (!chosen_.contains(it.key())) {
+            settings->remove(it.key());
+        }
+    }
     for (auto it = chosen_.constBegin(); it != chosen_.constEnd(); ++it) {
-        settings->setValue(it.key(), *it);
+        const auto was = kept_.constFind(it.key());
+        if (was == kept_.constEnd() || *was != *it) {
+            settings->setValue(it.key(), *it);
+        }
     }
     settings->endGroup();
+    kept_ = chosen_;
+    keptPreset_ = preset_;
 }
 
 } // namespace ghostnote::app

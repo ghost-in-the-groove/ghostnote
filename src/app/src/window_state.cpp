@@ -253,32 +253,46 @@ void WindowState::read() {
             setProperty(preference.key.data(), preferences::readBack(preference, stored));
         }
     }
+    kept_.clear();
+    const QVariantMap now = values();
+    for (const QString& key : settings->childKeys()) {
+        if (const auto found = now.constFind(key); found != now.constEnd()) {
+            kept_.insert(key, *found);
+        }
+    }
     emit geometryChanged();
     emit stateChanged();
 }
 
-void WindowState::save() const {
+QVariantMap WindowState::values() const {
+    QVariantMap values{{kMaximized, maximized_},   {kPanels, panels_},
+                       {kLowerLanes, lowerLanes_}, {kLowerEffect, lowerEffect_},
+                       {kLowerRig, lowerRig_},     {kZoom, zoom_},
+                       {kLastSong, lastSong_},     {kLastMeasure, lastMeasure_}};
+    if (geometry_.isValid()) {
+        values.insert(kGeometry, geometry_);
+    }
+    for (const preferences::Preference& preference : preferences::kAll) {
+        values.insert(keyOf(preference), property(preference.key.data()));
+    }
+    return values;
+}
+
+void WindowState::save() {
     if (!remember_) {
         return;
     }
+    // Only what changed here: another program open at once keeps its own.
     const auto settings = settingsAt(settingsFile_);
     settings->beginGroup(kGroup);
-    if (geometry_.isValid()) {
-        settings->setValue(kGeometry, geometry_);
-    } else {
-        settings->remove(kGeometry);
+    const QVariantMap now = values();
+    for (auto it = now.constBegin(); it != now.constEnd(); ++it) {
+        const auto was = kept_.constFind(it.key());
+        if (was == kept_.constEnd() || *was != *it) {
+            settings->setValue(it.key(), *it);
+        }
     }
-    settings->setValue(kMaximized, maximized_);
-    settings->setValue(kPanels, panels_);
-    settings->setValue(kLowerLanes, lowerLanes_);
-    settings->setValue(kLowerEffect, lowerEffect_);
-    settings->setValue(kLowerRig, lowerRig_);
-    settings->setValue(kZoom, zoom_);
-    settings->setValue(kLastSong, lastSong_);
-    settings->setValue(kLastMeasure, lastMeasure_);
-    for (const preferences::Preference& preference : preferences::kAll) {
-        settings->setValue(keyOf(preference), property(preference.key.data()));
-    }
+    kept_ = now;
 }
 
 // Once the state is read and there is a window, the window goes back to

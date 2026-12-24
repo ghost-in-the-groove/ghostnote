@@ -56,6 +56,9 @@ test that runs the app twice.
   the status bar's fit gives the page width back.
 - A crash keeps the state of the run before, since it is written as the app
   quits.
+- Each run writes only what it changed, so that two programs open at once do
+  not put their own state back over each other's; the keys (ADR-0202) and the
+  recent files are kept the same way.
 - Mixed-scale screens on Windows are placed through Qt's own conversion of
   the saved geometry; the tests run on one offscreen screen.
 

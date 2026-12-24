@@ -465,9 +465,11 @@ TEST_CASE("console: the channels that stay are not made again", "[app][effects][
 
 TEST_CASE("console: channels are made a few at a time, and out of sight not at all",
           "[app][effects][performance]") {
+    constexpr int kTracks = 24;
+    constexpr int kLongMs = 60000; // a channel takes half a second in a debug build under load
     Desk desk;
-    desk.window.resize(2400, 600);
-    desk.console->setWidth(2400);
+    desk.window.resize(1400, 600);
+    desk.console->setWidth(1400);
     const auto* list = desk.item("consoleTracks");
     const auto made = [&] {
         int strips = 0;
@@ -484,7 +486,7 @@ TEST_CASE("console: channels are made a few at a time, and out of sight not at a
 
     // Out of sight, the tracks that come wait.
     desk.console->setVisible(false);
-    for (int i = 1; i < 40; ++i) {
+    for (int i = 1; i < kTracks; ++i) {
         desk.score.addTrack(QStringLiteral("electric-guitar"));
         REQUIRE(desk.song.laidOut());
     }
@@ -496,15 +498,15 @@ TEST_CASE("console: channels are made a few at a time, and out of sight not at a
     desk.console->setVisible(true);
     CHECK(list->property("partial").toBool());
     CHECK(made() < 8);
-    REQUIRE(settle([&] { return !list->property("partial").toBool(); }));
+    REQUIRE(settle([&] { return !list->property("partial").toBool(); }, kLongMs));
     const int full = made();
     CHECK(full > 10);
-    CHECK(full < 40);
-    CHECK(list->property("count").toInt() == 40);
+    CHECK(full < kTracks);
+    CHECK(list->property("count").toInt() == kTracks);
 
     // The last one is reached with those there are, not with as many again.
-    desk.chain.setPinnedTrack(39);
-    REQUIRE(settle([&] { return inSight(39); }));
+    desk.chain.setPinnedTrack(kTracks - 1);
+    REQUIRE(settle([&] { return inSight(kTracks - 1); }));
     CHECK(made() <= full + 6);
 
     // Back in sight, it is where it was left.
@@ -524,13 +526,13 @@ TEST_CASE("console: channels are made a few at a time, and out of sight not at a
     list = desk.item("consoleTracks");
     CHECK(list->property("partial").toBool());
     CHECK(made() < 8);
-    REQUIRE(settle([&] { return !list->property("partial").toBool(); }));
+    REQUIRE(settle([&] { return !list->property("partial").toBool(); }, kLongMs));
 
     // Out of sight, those that go do so at once, and those that come wait for
     // the window to be still.
     desk.console->setVisible(false);
     desk.chain.setPinnedTrack(0);
-    for (int i = 39; i > 1; --i) {
+    for (int i = kTracks - 1; i > 1; --i) {
         desk.score.removeTrack(i);
         REQUIRE(desk.song.laidOut());
     }

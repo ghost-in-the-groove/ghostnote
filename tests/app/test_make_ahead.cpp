@@ -8,8 +8,10 @@
 #include "panel_layout.hpp"
 #include "score_document.hpp"
 #include "still_watch.hpp"
+#include "window_state.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QList>
@@ -23,6 +25,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QVariant>
 #include <QWindow>
 #include <catch2/catch_test_macros.hpp>
@@ -41,6 +44,7 @@ using ghostnote::app::DocumentSet;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::StillWatch;
+using ghostnote::app::WindowState;
 
 template <typename Done>
 bool settle(Done done, int timeoutMs = 10000) {
@@ -393,6 +397,64 @@ TEST_CASE("Panel windows: closed it goes back hidden, and quitting leaves it for
     REQUIRE_FALSE(app.window->isVisible());
     own->close();
     CHECK(app.panels->detachedPanels() == QStringList{song});
+}
+
+// Opens a file of the corpus copied as `name`, laid out.
+QUrl opened(const App& app, const char* corpus, const char* name) {
+    const QString file = app.dir.filePath(QString::fromLatin1(name));
+    REQUIRE(QFile::copy(QStringLiteral(GHOSTNOTE_CORPUS_DIR "/gp/") + QString::fromLatin1(corpus),
+                        file));
+    const QUrl url = QUrl::fromLocalFile(file);
+    app.documents->open({url});
+    REQUIRE(settle([&] { return app.documents->current()->source() == url && app.laidOut(); }));
+    return url;
+}
+
+TEST_CASE("Main window: the last song opens where it was left, and only that one goes there",
+          "[app][start]") {
+    const App app;
+    auto* state = app.window->findChild<WindowState*>();
+    REQUIRE(state != nullptr);
+    state->setStartWith(QStringLiteral("last"));
+    const QUrl last = opened(app, "band.gp", "last.gp");
+    app.documents->current()->caretToMeasure(1);
+    REQUIRE(app.documents->current()->caretMeasure() == 1);
+    app.documents->close(app.documents->currentIndex());
+    REQUIRE(app.documents->current()->source() != last);
+
+    REQUIRE(QMetaObject::invokeMethod(app.window, "startAsChosen"));
+    REQUIRE(settle([&] { return app.documents->current()->source() == last && app.laidOut(); }));
+    CHECK(app.documents->current()->caretMeasure() == 1);
+
+    // It cannot be read any more: another opened by hand stays at its start.
+    app.documents->close(app.documents->currentIndex());
+    QFile file(last.toLocalFile());
+    REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write("no song");
+    file.close();
+    int failed = 0;
+    QObject::connect(app.documents, &DocumentSet::failed, app.window, [&failed] { ++failed; });
+    REQUIRE(QMetaObject::invokeMethod(app.window, "startAsChosen"));
+    REQUIRE(settle([&] { return failed > 0; }));
+    opened(app, "band.gp", "other.gp");
+    CHECK(app.documents->current()->caretMeasure() == 0);
+}
+
+TEST_CASE("Main window: the last song is the one shown as it is asked to close", "[app][start]") {
+    const App app;
+    const auto* state = app.window->findChild<WindowState*>();
+    REQUIRE(state != nullptr);
+    opened(app, "band.gp", "first.gp");
+    const QUrl shown = opened(app, "band.gp", "shown.gp");
+    app.documents->current()->caretToMeasure(1);
+    app.documents->current()->setSongTitle(QStringLiteral("Changed"));
+    REQUIRE(settle([&] { return app.laidOut(); }));
+    app.window->close();
+    REQUIRE(app.window->isVisible());
+    app.documents->discardClosing();
+    CHECK(settle([&] { return !app.window->isVisible(); }));
+    CHECK(state->property("lastSong").toString() == shown.toString());
+    CHECK(state->property("lastMeasure").toInt() == 1);
 }
 
 TEST_CASE("Still watch: still after a moment without input, and never while busy",

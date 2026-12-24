@@ -257,6 +257,7 @@ ApplicationWindow {
         if (closing || !documents.unsaved)
             return;
         close.accepted = false;
+        lastPlace.left = [windowState.lastSong, windowState.lastMeasure];
         documents.requestCloseAll();
     }
 
@@ -868,7 +869,10 @@ ApplicationWindow {
 
         objectName: "documents"
         recoveryFolder: window.recoveryFolder
-        onFailed: message => toast.show(message)
+        onFailed: message => {
+            lastPlace.measure = -1;
+            toast.show(message);
+        }
         onPromptUnsaved: {
             const dialog = made(unsavedDialogLoader);
             if (dialog)
@@ -876,6 +880,8 @@ ApplicationWindow {
         }
         onSavePathRequested: document => saveAs(document)
         onReadyToQuit: {
+            // Closing the songs in turn showed others.
+            [windowState.lastSong, windowState.lastMeasure] = lastPlace.left;
             window.closing = true;
             window.close();
         }
@@ -1033,36 +1039,44 @@ ApplicationWindow {
         property: "caretLook"
         value: windowState.caretLook
     }
-    // Kept while a song of a file shows, for the start that goes back to it.
-    Binding {
-        target: windowState
-        property: "lastSong"
-        value: score.source.toString()
-        when: window.hasScore && score.source.toString().length > 0
-        restoreMode: Binding.RestoreNone
+    /// The song of a file shown last and its measure, kept for the start that goes
+    /// back to it. Read from the song itself: what the window derives from it, and a
+    /// Binding with a condition, may still tell of the one before.
+    Connections {
+        target: documents
+        function onCurrentChanged() {
+            lastPlace.keep();
+        }
     }
-    Binding {
-        target: windowState
-        property: "lastMeasure"
-        value: score.caretMeasure
-        when: window.atCaret && score.source.toString().length > 0 && lastPlace.measure < 0
-        restoreMode: Binding.RestoreNone
-    }
-    /// The measure the song opened at start goes back to, once it has a caret.
     Connections {
         id: lastPlace
 
+        /// The measure the song opened at start goes back to, once it has a caret.
         property int measure: -1
+        /// The song shown and its measure as the window was asked to close.
+        property var left: []
+
+        function keep() {
+            const shown = documents.current;
+            if (measure >= 0 || shown.source.toString().length === 0)
+                return;
+            windowState.lastSong = shown.source.toString();
+            if (shown.caretPage >= 0)
+                windowState.lastMeasure = shown.caretMeasure;
+        }
 
         target: score
-        enabled: measure >= 0
+        function onSourceChanged() {
+            lastPlace.keep();
+        }
         function onCaretChanged() {
-            if (!window.atCaret)
-                return;
-            const measure = Math.min(lastPlace.measure, score.measureCount - 1);
-            lastPlace.measure = -1;
-            score.caretToMeasure(measure);
-            scoreView.revealCaret(true);
+            if (lastPlace.measure >= 0 && score.caretPage >= 0) {
+                const measure = Math.min(lastPlace.measure, score.measureCount - 1);
+                lastPlace.measure = -1;
+                score.caretToMeasure(measure);
+                scoreView.revealCaret(true);
+            }
+            lastPlace.keep();
         }
     }
 

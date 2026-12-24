@@ -196,6 +196,13 @@ Rectangle {
         else
             restedPane = Qt.size(width, paneHeight);
     }
+    /// Before that, what hides keeps the size it had.
+    function paneHides() {
+        if (paneRest.running) {
+            paneRest.stop();
+            restedPane = Qt.size(width, paneHeight);
+        }
+    }
     Timer {
         id: paneRest
 
@@ -1896,6 +1903,7 @@ Rectangle {
         height: visible ? root.paneHeight : root.restedPane.height
         active: false
         visible: root.activeTab === "tracks" && root.paned
+        onVisibleChanged: if (!visible) root.paneHides()
         sourceComponent: TracksPane {
             objectName: "tracksPane"
             masterPlace: root.masterPosition
@@ -2006,6 +2014,7 @@ Rectangle {
         height: visible ? root.paneHeight : root.restedPane.height
         active: false
         visible: root.activeTab === "effects" && root.paned
+        onVisibleChanged: if (!visible) root.paneHides()
         sourceComponent: EffectsConsole {
             objectName: "effectsConsole"
             panel: root

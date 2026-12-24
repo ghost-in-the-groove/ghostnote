@@ -506,7 +506,7 @@ Item {
             id: entry
 
             objectName: root.popupObjectName
-            x: parent.width >= width ? (parent.width - width) * slider.position : 0
+            x: parent && parent.width >= width ? (parent.width - width) * slider.position : 0
             y: -height
             margins: 4
             padding: 2

@@ -44,7 +44,7 @@ ColumnLayout {
         "E", "B", "F♯", "C♯", "G♯", "D♯", "A♯"]
     readonly property list<int> denominators: [1, 2, 4, 8, 16, 32]
     /// Major or minor beside the key where there is room, under it otherwise.
-    readonly property bool modeBeside: width >= labelWidth + Theme.scaled(126) + tonicPicker.wanted
+    readonly property bool modeBeside: width >= labelWidth + 18 + tonicPicker.wanted + besideSwitch.implicitWidth
 
     function keyLabel(index: int, minorKey: bool): string {
         const tonic = minorKey ? minorTonics[index] : majorTonics[index];
@@ -170,6 +170,9 @@ ColumnLayout {
         }
 
         ModeSwitch {
+            id: besideSwitch
+
+            objectName: "modeBesideKey"
             visible: root.modeBeside
         }
     }

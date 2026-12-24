@@ -195,7 +195,7 @@ public:
     /// Every syllable goes where settleSyllables() puts it.
     [[nodiscard]] Entry settle(std::size_t row, const Caret& caret) const;
     /// What follows from syllable `syllable` on goes to the start of the next
-    /// row.
+    /// row; the last row is cut there.
     [[nodiscard]] Entry pushDown(std::size_t row, std::size_t syllable, const Caret& caret) const;
     /// The line ends before syllable `syllable`, no syllable moving.
     [[nodiscard]] Entry cut(std::size_t row, std::size_t syllable, const Caret& caret) const;

@@ -315,7 +315,12 @@ TEST_CASE("Lines are cut, joined and pushed down", "[core][lyric-sheet]") {
     run(song, sheetOf(song).pushDown(0, 1, {}));
     CHECK(sheetOf(song).rows()[0].line.text == "Ba-");
     CHECK(sheetOf(song).rows()[1].line.text == "ja la luz no digas");
-    CHECK(sheetOf(song).pushDown(1, 0, {}).command == nullptr); // no row below
+    // With no row below, the line ends there and nothing moves.
+    CHECK(sheetOf(song).pushDown(1, 0, {}).command == nullptr);
+    run(song, sheetOf(song).pushDown(1, 3, {}));
+    REQUIRE(sheetOf(song).rows().size() == 3);
+    CHECK(sheetOf(song).rows()[1].line.text == "ja la luz");
+    CHECK(sheetOf(song).rows()[2].line.text == "no digas");
 }
 
 TEST_CASE("A line with more syllables than notes is mended", "[core][lyric-sheet]") {

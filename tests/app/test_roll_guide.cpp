@@ -6,10 +6,14 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "lower_panel.hpp"
 #include "roll_guide.hpp"
+#include "roll_guide_item.hpp"
+#include "score_document.hpp"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -156,4 +160,29 @@ TEST_CASE("Roll guide: a staff without strings has no hand, and borrows the song
     CHECK(guide.parts.empty());
     REQUIRE(guide.chords.size() == 1);
     CHECK(guide.chords[0].name == "Am");
+}
+
+TEST_CASE("Roll guide: with the whole song in view its measures' numbers leave each other room",
+          "[app][lower]") {
+    Song song = guitarSong();
+    song.appendMeasures(398);
+    const auto shared = std::make_shared<const Song>(std::move(song));
+    ghostnote::app::TimeAxis axis;
+    axis.setWidth(960.0);
+    ghostnote::app::RollGuideView guide;
+    guide.setAxis(&axis);
+    axis.setSequence(std::make_shared<const Sequence>(*shared), shared);
+    while (axis.pixelsPerSecond() > ghostnote::app::TimeAxis::kMinPixelsPerSecond) {
+        axis.zoomOut();
+    }
+    double last = -100.0;
+    int numbers = 0;
+    for (const ghostnote::app::TimeMark& mark : axis.marks()) {
+        if (mark.numbered) {
+            CHECK(static_cast<double>(mark.x) - last > 18.0); // three digits of 12 px
+            last = static_cast<double>(mark.x);
+            ++numbers;
+        }
+    }
+    CHECK(numbers > 5);
 }

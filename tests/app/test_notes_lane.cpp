@@ -2510,6 +2510,22 @@ TEST_CASE("Notes lane: with the whole song in view a note still shows, and so do
     CHECK(count(QColor(Qt::red)) > 0);
 }
 
+TEST_CASE("Notes lane: the bend of a note a pixel or two wide is not drawn", "[app][lower]") {
+    GuitarLane view;
+    const auto ref = view.lane.bars().front().ref();
+    const auto painted = [&](const BendCurve& curve) {
+        view.doc.setNoteBend(ref, curve);
+        view.doc.clearRollSelection();
+        view.follow();
+        return view.paint();
+    };
+    CHECK(painted(BendCurve::bend(400)) != painted(BendCurve{})); // wide enough
+    while (view.axis.pixelsPerSecond() > TimeAxis::kMinPixelsPerSecond) {
+        view.axis.zoomOut();
+    }
+    CHECK(painted(BendCurve::bend(400)) == painted(BendCurve{}));
+}
+
 TEST_CASE("Notes lane: a drag ends when the song changes under it", "[app][lower]") {
     GuitarLane view;
     const QPointF from(static_cast<double>(view.lane.bars().front().x) + 4.0, view.middle(4));

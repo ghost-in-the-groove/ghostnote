@@ -128,6 +128,9 @@ private:
     [[nodiscard]] QString partText(const RollPart& part, double room, const QFontMetricsF& metrics,
                                    bool whole) const;
     void redraw();
+    /// Tells the axis how wide a measure's number is here, for it to number
+    /// only as many as fit.
+    void measureNumbers();
     void point(const std::optional<Spot>& spot, double y);
     void selectBetween(double from, double to, const TechniqueRun::Kind* only);
     void changeStroke(const RollStroke& stroke, std::optional<int> ticks);

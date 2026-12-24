@@ -55,8 +55,8 @@ LyricRowGeometry layOutLyricRow(const LyricRowContent& content, const LyricRowSt
             i > 0 && std::ranges::any_of(
                          content.bars,
                          [&](double at) { return std::abs(at - content.starts[i]) < kTimeSlack; })
-                ? 1
-                : 0;
+                ? char{1}
+                : char{0};
         for (const auto& [at, width] : content.marks) {
             if (at > content.starts[i] - kTimeSlack && at < end - kTimeSlack) {
                 marks[i] = std::max(marks[i], width);

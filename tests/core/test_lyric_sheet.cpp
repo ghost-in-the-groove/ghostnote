@@ -52,7 +52,7 @@ Song melody(std::initializer_list<std::string_view> measures) {
                                                : NoteValue::Sixteenth;
             const bool dotted = i + 1 < text.size() && text[i + 1] == '.';
             Beat beat{.duration = Duration(value, dotted ? 1 : 0)};
-            i += dotted ? 1 : 0;
+            i += dotted ? 1U : 0U;
             if (!rest) {
                 Note note{.pitch = Pitch::fromMidi(60)};
                 note.effects.tiedFromPrevious = tied;

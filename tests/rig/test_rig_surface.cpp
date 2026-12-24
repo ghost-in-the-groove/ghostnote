@@ -219,10 +219,81 @@ TEST_CASE_METHOD(RigSurface, "Free rig restores its view and exposes named icon 
     CHECK(surface->property("grid").toBool());
     CHECK(surface->property("zoom").toDouble() < 1.8);
     CHECK(head->position() == origin);
-    editor.setBoard(true);
-    CHECK_FALSE(editor.freeView());
-    editor.setBoard(false);
-    CHECK_FALSE(editor.freeView());
+    editor.setOpenId(amp);
+    editor.setCurrent(editor.open());
+    window.resize(966, 370);
+    item->setSize(window.size());
+    for (bool board : {true, false}) {
+        editor.setBoard(board);
+        CHECK_FALSE(editor.freeView());
+        QCoreApplication::processEvents();
+        const auto* device = visualChild(*item, board ? QStringLiteral("rigBoardPortrait")
+                                                      : QStringLiteral("rigQuickFace"));
+        REQUIRE(device);
+        CHECK(device->isVisible());
+        CHECK(device->width() > 0);
+        if (board) {
+            const auto* cables = visualChild(*item, QStringLiteral("rigCables"));
+            REQUIRE(cables);
+            const auto paths = cables->property("paths").toList();
+            REQUIRE_FALSE(paths.isEmpty());
+            CHECK(paths.size() >= editor.surfaceCables().size());
+            for (const auto& path : paths) {
+                CHECK(path.toMap().value(QStringLiteral("points")).toList().size() >= 2);
+            }
+            // Shrink only the height. The input stays in its cell but the centre of its
+            // socket (and hence the first point of the lead) moves up.
+            const auto firstPin = [&] {
+                const auto leads = cables->property("paths").toList();
+                REQUIRE_FALSE(leads.empty());
+                const auto points = leads.front().toMap().value(QStringLiteral("points")).toList();
+                REQUIRE_FALSE(points.empty());
+                return points.front().toPointF();
+            };
+            const auto before = firstPin();
+            item->setHeight(270);
+            QCoreApplication::processEvents();
+            CHECK(firstPin().y() < before.y());
+            item->setHeight(370);
+            QCoreApplication::processEvents();
+            CHECK(firstPin() == before);
+        }
+        auto* panel = visualChild(*item, QStringLiteral("rigInspector"));
+        REQUIRE(panel);
+        CHECK(panel->isVisible());
+        CHECK(panel->y() > 0);
+        CHECK(panel->y() + panel->height() <= item->height());
+        CHECK_FALSE(visualChild(*item, QStringLiteral("effectCard")));
+        CHECK_FALSE(visualChild(*item, QStringLiteral("rigBoardCostText")));
+        const auto click = [&](const char* name) {
+            CAPTURE(name);
+            auto* control = visualChild(*panel, QString::fromLatin1(name));
+            REQUIRE(control);
+            REQUIRE(control->isVisible());
+            REQUIRE(QMetaObject::invokeMethod(control, "clicked"));
+            QCoreApplication::processEvents();
+        };
+        auto* full = visualChild(*panel, QStringLiteral("rigInspectorHead"));
+        REQUIRE(full);
+        CHECK(full->width() == 704.0);
+        CHECK(full->height() == 191.0);
+        const auto body = full->mapRectToItem(panel, full->boundingRect());
+        CHECK(panel->boundingRect().contains(body));
+        const auto skin = full->property("skin").toString();
+        CHECK_FALSE(skin.isEmpty());
+        click("rigNextAmp");
+        CHECK(full->property("skin").toString() != skin);
+        song.score.undo();
+        CHECK(full->property("skin").toString() == skin);
+        click("rigPresentation");
+        CHECK(panel->property("sliders").toBool());
+        CHECK_FALSE(visualChild(*panel, QStringLiteral("rigInspectorHead")));
+        click("rigPresentation");
+        click("rigFold");
+        CHECK(panel->property("closed").toBool());
+        click("rigFold");
+        CHECK_FALSE(panel->property("closed").toBool());
+    }
     QCoreApplication::processEvents();
     INFO(warnings.join(QLatin1Char('\n')).toStdString());
     CHECK(warnings.empty());

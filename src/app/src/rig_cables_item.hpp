@@ -17,6 +17,7 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QQuickItem>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include <atomic>
@@ -48,6 +49,7 @@ class RigCablesItem : public QQuickItem {
     /// How many times the node was made and its vertices written (tests and
     /// the smoke test: the node is made once for the item's life).
     Q_PROPERTY(int nodesMade READ nodesMade)
+    Q_PROPERTY(QVariantList paths READ paths NOTIFY pathsChanged)
     Q_PROPERTY(int vertexWrites READ vertexWrites)
 
 public:
@@ -73,12 +75,15 @@ public:
     void setDrag(RigBoardDrag* drag);
     [[nodiscard]] int litCable() const noexcept { return litCable_; }
     void setLitCable(int cable);
+    /// Polylines for Qt Quick's software renderer, which cannot draw custom geometry.
+    [[nodiscard]] QVariantList paths() const;
     [[nodiscard]] int nodesMade() const noexcept { return nodesMade_; }
     [[nodiscard]] int vertexWrites() const noexcept { return writes_; }
     /// How many times the geometry was given room; a warm drag gives none.
     [[nodiscard]] int allocations() const noexcept { return allocations_; }
 
 signals:
+    void pathsChanged();
     void boardChanged();
     void dragChanged();
     void lookChanged();

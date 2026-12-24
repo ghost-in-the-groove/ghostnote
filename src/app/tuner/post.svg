@@ -1,0 +1,27 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="-19 -19 38 38">
+  <defs>
+    <linearGradient id="metal" x1=".09" x2=".75" y1=".07" y2=".76">
+      <stop stop-color="#e4e6f4"/>
+      <stop offset=".21" stop-color="#9899a9"/>
+      <stop offset=".42" stop-color="#4f5061"/>
+      <stop offset=".66" stop-color="#323441"/>
+      <stop offset=".82" stop-color="#484858"/>
+      <stop offset="1" stop-color="#a2a3b1"/>
+    </linearGradient>
+    <linearGradient id="shaft" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#4d4e5e"/>
+      <stop offset=".29" stop-color="#bcbbca"/>
+      <stop offset=".5" stop-color="#777887"/>
+      <stop offset=".82" stop-color="#414150"/>
+      <stop offset="1" stop-color="#92909e"/>
+    </linearGradient>
+  </defs>
+  <circle r="16.5" cy="2.1" fill="#12121c" opacity=".68"/>
+  <circle r="15.6" fill="url(#metal)" stroke="#161721" stroke-width="1.25"/>
+  <circle r="12.4" fill="none" stroke="#242532"/>
+  <path d="M0-12 10.4-6V6L0 12-10.4 6V-6Z" fill="url(#shaft)" stroke="url(#metal)" stroke-width="1.7"/>
+  <circle r="8.3" fill="#1d1d25" stroke="#bdbdcb" stroke-width=".5"/>
+  <circle r="6.1" fill="url(#metal)"/>
+  <path d="M-3.8 2.2 3.8-2.2" stroke="#252633" stroke-width="2" stroke-linecap="round"/>
+</svg>

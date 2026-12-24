@@ -10,6 +10,7 @@ Popup {
     id: root
 
     required property TunerController tuner
+    property string instrumentIcon
     property int dial: 0
     property var headByCount: ({})
     property int head: Math.max(0, Math.min(5, headByCount[count] ?? 0))
@@ -174,7 +175,8 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Icon {
-                path: root.meterPage ? Icons.tuner : root.headPage ? Icons.instrument("electric-guitar") : Icons.gear
+                solid: root.headPage
+                path: root.meterPage ? Icons.tuner : root.headPage ? root.instrumentIcon : Icons.gear
                 color: Theme.accentInk
             }
             PlainLabel {
@@ -215,7 +217,7 @@ Popup {
                 Link {
                     visible: root.general && root.count > 0
                     text: root.labels[TunerSettings.Instrument]
-                    iconPath: Icons.instrument("electric-guitar")
+                    iconPath: root.instrumentIcon
                     onClicked: root.page = TunerSettings.Instrument
                 }
                 GridLayout {

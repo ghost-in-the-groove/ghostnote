@@ -11831,35 +11831,35 @@
         <translation>Tablero del rig %1</translation>
     </message>
     <message>
-        <source>Rig: %1</source>
-        <translation>Rig: %1</translation>
+        <source>Zoom out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>Reset zoom</source>
+        <translation>Restablecer zoom</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation>Ajustar todo</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Bloque</translation>
+    </message>
+    <message>
+        <source>Show the bar of blocks</source>
+        <translation>Mostrar la barra de bloques</translation>
     </message>
 </context>
 <context>
     <name>RigBoardCard</name>
     <message>
-        <source>Turn %1 on</source>
-        <translation>Activar %1</translation>
-    </message>
-    <message>
-        <source>Turn %1 off</source>
-        <translation>Anular %1</translation>
-    </message>
-    <message>
         <source>Missing: %1</source>
         <translation>Falta: %1</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Desactivado</translation>
-    </message>
-    <message>
-        <source>Changes nothing yet</source>
-        <translation>Aún no cambia nada</translation>
-    </message>
-    <message>
-        <source>Changes during the song</source>
-        <translation>Cambia durante la canción</translation>
     </message>
 </context>
 <context>
@@ -12279,6 +12279,96 @@
     </message>
 </context>
 <context>
+    <name>RigInspector</name>
+    <message>
+        <source>All parameters</source>
+        <translation>Todos los parámetros</translation>
+    </message>
+</context>
+<context>
+    <name>RigInspectorBar</name>
+    <message>
+        <source>Bypass %1</source>
+        <translation>Desactivar %1</translation>
+    </message>
+    <message>
+        <source>Enable %1</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Previous amplifier</source>
+        <translation>Amplificador anterior</translation>
+    </message>
+    <message>
+        <source>Choose a circuit</source>
+        <translation>Elegir un circuito</translation>
+    </message>
+    <message>
+        <source>All parameters</source>
+        <translation>Todos los parámetros</translation>
+    </message>
+    <message>
+        <source>Next amplifier</source>
+        <translation>Amplificador siguiente</translation>
+    </message>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Light crunch</source>
+        <translation>Crunch suave</translation>
+    </message>
+    <message>
+        <source>Classic crunch</source>
+        <translation>Crunch clásico</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solista</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Alta ganancia</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Comparar</translation>
+    </message>
+    <message>
+        <source>Compare %1</source>
+        <translation>Comparar %1</translation>
+    </message>
+    <message>
+        <source>Copy to the other version</source>
+        <translation>Copiar a la otra versión</translation>
+    </message>
+    <message>
+        <source>Reset this block</source>
+        <translation>Restablecer este bloque</translation>
+    </message>
+    <message>
+        <source>Input and macros</source>
+        <translation>Entrada y macros</translation>
+    </message>
+    <message>
+        <source>Knobs</source>
+        <translation>Mandos</translation>
+    </message>
+    <message>
+        <source>Sliders</source>
+        <translation>Deslizadores</translation>
+    </message>
+    <message>
+        <source>Show inspector</source>
+        <translation>Abrir inspector</translation>
+    </message>
+    <message>
+        <source>Fold inspector</source>
+        <translation>Plegar inspector</translation>
+    </message>
+</context>
+<context>
     <name>RigLibrary</name>
     <message>
         <source>Pedals</source>
@@ -12335,6 +12425,13 @@
     <message>
         <source>Neural Amp Modeler (*.nam)</source>
         <translation>Neural Amp Modeler (*.nam)</translation>
+    </message>
+</context>
+<context>
+    <name>RigLook</name>
+    <message>
+        <source>Cab %1</source>
+        <translation>Caja %1</translation>
     </message>
 </context>
 <context>
@@ -12429,6 +12526,13 @@
     </message>
 </context>
 <context>
+    <name>RigQuickCard</name>
+    <message>
+        <source>Missing: %1</source>
+        <translation>Falta %1</translation>
+    </message>
+</context>
+<context>
     <name>RigSnapshots</name>
     <message>
         <source>Snapshots</source>
@@ -12518,10 +12622,6 @@
         <translation>Rig %1</translation>
     </message>
     <message>
-        <source>Rig: %1</source>
-        <translation>Rig: %1</translation>
-    </message>
-    <message>
         <source>Choose an amp</source>
         <translation>Elegir un amplificador</translation>
     </message>
@@ -12530,24 +12630,20 @@
         <translation>Elegir una pantalla</translation>
     </message>
     <message>
-        <source>It gives the rig its tone and its gain.</source>
-        <translation>Da al rig su tono y su ganancia.</translation>
-    </message>
-    <message>
-        <source>It turns the amp&apos;s sound into a speaker&apos;s.</source>
-        <translation>Convierte el sonido del amplificador en el de un altavoz.</translation>
-    </message>
-    <message>
-        <source>Add a block to %1</source>
-        <translation>Añadir un bloque a %1</translation>
-    </message>
-    <message>
-        <source>Effects</source>
-        <translation>Efectos</translation>
+        <source>Output</source>
+        <translation>Salida</translation>
     </message>
     <message>
         <source>Open the effects of the track</source>
         <translation>Abrir los efectos de la pista</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Bloque</translation>
+    </message>
+    <message>
+        <source>Add a block</source>
+        <translation>Añadir un bloque</translation>
     </message>
     <message numerus="yes">
         <source>A rig holds %n blocks at most.</source>

@@ -15,7 +15,9 @@ class TunerWire : public QQuickPaintedItem {
 
 public:
     explicit TunerWire(QQuickItem* parent = nullptr);
-    Q_INVOKABLE void advance(TunerController* input, double hz, double drive, double seconds);
+    Q_INVOKABLE void strike(double hz);
+    Q_INVOKABLE bool advance(TunerController* input, double seconds, double speed, bool horizontal,
+                             double toneHz);
     Q_INVOKABLE void rest();
     void paint(QPainter* painter) override;
 
@@ -27,5 +29,9 @@ private:
     QColor ink_;
     double thickness_ = 1.0;
     double phase_ = 0.0;
-    TunerController::Partials displacement_{};
+    double hz_ = 0.0;
+    double strength_ = 0.0;
+    double age_ = 0.0;
+    bool plucked_ = false;
+    TunerController::Partials modes_{};
 };

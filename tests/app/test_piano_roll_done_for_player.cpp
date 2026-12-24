@@ -538,7 +538,7 @@ TEST_CASE(
     lanes.syncWithDocument(&doc);
     CHECK(lanes.isShown(QStringLiteral("notes")));
     CHECK(lanes.isShown(QStringLiteral("dynamics")));
-    CHECK_FALSE(lanes.isShown(QStringLiteral("volume")));
+    CHECK(lanes.isShown(QStringLiteral("volume")));
     CHECK_FALSE(lanes.isShown(QStringLiteral("pan")));
     CHECK_FALSE(lanes.isShown(QStringLiteral("recording")));
 
@@ -567,7 +567,6 @@ TEST_CASE(
     // Switching to empty track 1 folds untouched track lanes while keeping song-wide recording.
     doc.caretToNote(1, 0, 0, 0, 0, 1);
     lanes.syncWithDocument(&doc);
-    CHECK_FALSE(lanes.isShown(QStringLiteral("volume")));
     CHECK_FALSE(lanes.isShown(QStringLiteral("pan")));
     CHECK(lanes.isShown(QStringLiteral("recording")));
     CHECK_FALSE(lanes.isShown(QStringLiteral("effect:1:band0-gain")));

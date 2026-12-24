@@ -1051,6 +1051,10 @@ ApplicationWindow {
         readonly property int least: tab === "effects" ? Theme.scaled(48) : Theme.panelRow + Theme.ruler + 56
         /// It spans the window, under the side panels (they end at its top).
         property alias fullWidth: windowState.lowerPanelFullWidth
+        /// The piano roll takes the score's place, which folds to a line of
+        /// tablature over it (ADR-0487).
+        property bool scoreFolded: false
+        readonly property bool overScore: scoreFolded && shown && tab === "piano-roll"
         /// The score keeps Theme.scoreRoom over it: in a short window it gives
         /// way to the score.
         readonly property bool roomFor: content.height - Theme.scoreRoom >= Theme.panelRow
@@ -1058,8 +1062,8 @@ ApplicationWindow {
         /// It is open, on a panel there is a song for, with room.
         readonly property bool shown: open && (window.hasScore || tab === "tuner") && roomFor
         /// It is shown and spans the window: the side panels and the rails
-        /// end at its top.
-        readonly property bool full: shown && fullWidth
+        /// end at its top. Over the folded score it stays between them.
+        readonly property bool full: shown && fullWidth && !overScore
 
         function toggle() {
             const opening = !open;
@@ -4481,7 +4485,7 @@ ApplicationWindow {
             onSeekRequested: seconds => audio.seek(seconds)
             onSymbolSettingsRequested: symbol => window.made(preferencesDialogLoader).openSymbol(symbol)
             opacity: window.hasScore ? 1.0 : 0.0
-            visible: opacity > 0
+            visible: opacity > 0 && !lowerPanelState.overScore
 
             Behavior on opacity {
                 NumberAnimation {
@@ -4522,6 +4526,7 @@ ApplicationWindow {
 
                 objectName: "lowerPanelLoader"
                 anchors.fill: parent
+                anchors.topMargin: lowerPanelState.overScore ? bottomDock.height - content.height : 0
                 atBottom: true
                 tabs: window.lowerTabsAt(panelLayout.bottom)
                 panel: PanelNames.isLower(bottomDock.held) ? bottomDock.held : "piano-roll"
@@ -4813,6 +4818,10 @@ ApplicationWindow {
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong
+                loopFrom: audio.loopFrom
+                loopTo: audio.looping || audio.loopMarked ? audio.loopTo : audio.loopFrom
+                looping: audio.looping
+                onLoopRequested: (from, to) => to > from ? audio.setLoop(from, to) : audio.clearLoop()
                 onTabRequested: tab => panelLayout.show(tab)
                 onMixLaneRequested: (track, parameter) => window.showMixLane(track, parameter, -1)
                 onEffectsRequested: track => effectChain.showTrack(track)
@@ -4828,8 +4837,15 @@ ApplicationWindow {
                 onTabMenuRequested: (tab, button) => window.openPanelMenu(tab, button)
                 fullWidth: lowerPanelState.fullWidth
                 onFullWidthToggled: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
-                onHeightChosen: height => lowerPanelState.height = Math.max(smallest, Math.min(
-                    height, content.height - Theme.scoreRoom))
+                scoreFolded: lowerPanelState.scoreFolded
+                onScoreFoldRequested: folded => lowerPanelState.scoreFolded = folded
+                // Dragged almost to the top, the edge folds the score.
+                onHeightChosen: height => {
+                    if (activeTab === "piano-roll")
+                        lowerPanelState.scoreFolded = height > content.height - Theme.scaled(120);
+                    lowerPanelState.height = Math.max(smallest, Math.min(
+                        height, content.height - Theme.scoreRoom));
+                }
             }
         }
 

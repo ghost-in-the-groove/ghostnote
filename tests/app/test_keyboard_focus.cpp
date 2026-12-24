@@ -819,6 +819,7 @@ TEST_CASE("Keyboard: a panel keeps it when what had it there goes", "[app][keybo
 TEST_CASE("Keyboard: a lane of the piano roll hidden with the keys leaves it in the panel",
           "[app][keyboard]") {
     const App app;
+    app.window->setHeight(1000); // room for the lane to be open, not folded
     type(app.window, Qt::Key_F3);
     QQuickItem* content = app.window->contentItem();
     const QString hideName = QStringLiteral("lowerHideLane_dynamics");

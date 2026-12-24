@@ -12,6 +12,8 @@ Rectangle {
     property list<string> labels
     property list<string> symbols
     property list<string> hints
+    /// Only the symbols are drawn; the labels stay as the choices' names.
+    property bool symbolsOnly: false
     property bool onNight: false
     /// Which choices can be picked (all when shorter than labels).
     property list<bool> enabledChoices
@@ -136,7 +138,7 @@ Rectangle {
 
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: choice.hasSymbol ? 9.5 : 0
-                    text: choice.modelData
+                    text: root.symbolsOnly ? "" : choice.modelData
                     font.pixelSize: Theme.fontBody
                     color: root.onNight ? (choice.current ? Theme.night : Theme.pearl)
                                         : (choice.current ? Theme.accentInk : Theme.ink)

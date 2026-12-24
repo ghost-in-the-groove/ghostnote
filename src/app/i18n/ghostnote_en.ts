@@ -101,6 +101,20 @@
             <numerusform>%n tracks</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n note(s) above</source>
+        <translation>
+            <numerusform>%n note above</numerusform>
+            <numerusform>%n notes above</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) below</source>
+        <translation>
+            <numerusform>%n note below</numerusform>
+            <numerusform>%n notes below</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -208,6 +222,26 @@
         <translation>
             <numerusform>A rig holds %n block at most.</numerusform>
             <numerusform>A rig holds %n blocks at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>RollHint</name>
+    <message numerus="yes">
+        <source>%n note(s) selected</source>
+        <translation>
+            <numerusform>%n note selected</numerusform>
+            <numerusform>%n notes selected</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>RollStrip</name>
+    <message numerus="yes">
+        <source>%n note(s)</source>
+        <translation>
+            <numerusform>%n note</numerusform>
+            <numerusform>%n notes</numerusform>
         </translation>
     </message>
 </context>
@@ -426,6 +460,13 @@
         <translation>
             <numerusform>A tuning that changes within a track keeps its %n string.</numerusform>
             <numerusform>A tuning that changes within a track keeps its %n strings.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) copied.</source>
+        <translation>
+            <numerusform>%n note copied.</numerusform>
+            <numerusform>%n notes copied.</numerusform>
         </translation>
     </message>
 </context>

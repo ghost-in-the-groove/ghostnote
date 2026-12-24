@@ -188,6 +188,10 @@ constexpr std::array kPianoRoll{
     Line{.keys = {"Ctrl+Up", "Ctrl+Down"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Move selected notes to the string above or below")},
+    Line{.keys = {"0", "9"},
+         .through = true,
+         .what =
+             QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "The fret of the selected note")},
     Line{.keys = {"Del", "Backspace"},
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Delete selected notes")},
     Line{.command = "roll.resetVelocity",

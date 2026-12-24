@@ -32,6 +32,31 @@ QtObject {
     readonly property string humanize: "M11.5 7.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0 M2 20V19A6 6 0 0 1 12 14.47 M19 16V4L22 6.5 M19 16A2.5 2 0 1 1 14 16A2.5 2 0 1 1 19 16"
     readonly property string quantize: "M4 3V21M10 3V21M16 3V21M4 5H8V8H4M10 11H14V14H10M16 17H20V20H16"
 
+    // The piano roll of a fretted instrument (ADR-0487).
+    readonly property string pick: "M12 21.5C9.6 21.5 2.8 10.6 2.8 6.7C2.8 3.9 7.2 2.8 12 2.8S21.2 3.9 21.2 6.7C21.2 10.6 14.4 21.5 12 21.5Z"
+    // A thin string, one that sounds and a thick one.
+    readonly property string strings: "M2.5 4.5H21.5M2.5 11.5Q12 5 21.5 11.5Q12 18 2.5 11.5ZM2.5 18.6H21.5M2.5 20H21.5"
+    readonly property string drumPieces: "M4 11V17A8 3.4 0 0 0 20 17V11M20 11A8 3.4 0 1 1 4 11A8 3.4 0 1 1 20 11M8 13.8V20M16 13.8V20M13 9.5L21 2.5M10.5 9.5L4 3.5"
+    readonly property string handPosition: "M7.6 13.2V6.6A1.45 1.45 0 0 1 10.5 6.6V11.4M10.5 11V4.4A1.45 1.45 0 0 1 13.4 4.4V11M13.4 11.2V5.4A1.45 1.45 0 0 1 16.3 5.4V12M16.3 12V8A1.45 1.45 0 0 1 19.2 8V14.4A7 7 0 0 1 12.2 21.4C9 21.4 7.6 19.8 6.2 17.4L3.7 13.2A1.45 1.45 0 0 1 6.2 11.7L7.6 13.8"
+    // The signs of a down and an up stroke of the pick.
+    readonly property string strokes: "M3 17V7H10.5V17M3 8.2H10.5M14 7L17.5 17L21 7"
+    readonly property string pickDown: "M5.5 19V6H18.5V19M5.5 7.4H18.5"
+    readonly property string pickUp: "M6 5L12 19L18 5"
+    readonly property string songMap: "M8 4.5H16V19.5H8ZM2 9.5H4.8M3 15H5.4M10.7 10H13.3M11 14.5H13M18.8 8.5H21.5M19 14H22"
+    readonly property string fitRows: "M4 3.5H20M4 20.5H20M12 7V17M8.5 10L12 6.5L15.5 10M8.5 14L12 17.5L15.5 14"
+    readonly property string foldSide: "M12 7L7 12L12 17M18 7L13 12L18 17"
+    readonly property string unfoldSide: "M6 7L11 12L6 17M12 7L17 12L12 17"
+    // The lanes: the f of forte, left and right, a clipped wave, a recording.
+    readonly property string dynamics: "M17.6 5.4C16.6 3.4 13.8 3.8 13.1 6.8L10.2 18C9.5 20.7 7 21.2 5.9 19.2M8.3 10H15.6"
+    readonly property string pan: "M7.5 7L2.5 12L7.5 17ZM16.5 7L21.5 12L16.5 17ZM12 5V19"
+    readonly property string drive: "M2 12L4 6.5H9L13.5 17.5H18.5L21 11M2.5 3.2H21.5M2.5 20.8H21.5"
+    readonly property string recording: "M2.5 12H4M6 9V15M9 5.5V18.5M12 9V15M15 3.5V20.5M18 8V16M20.5 12H21.5"
+    // The mouse, with the button in use filled.
+    readonly property string mouseClick: "M6 9A6 6 0 0 1 18 9V15A6 6 0 0 1 6 15ZM6 10H18M12 3V10M7.6 8.6V7.6M9.1 8.6V5.8M10.5 8.6V4.8"
+    readonly property string mouseRight: "M6 9A6 6 0 0 1 18 9V15A6 6 0 0 1 6 15ZM6 10H18M12 3V10M16.4 8.6V7.6M14.9 8.6V5.8M13.5 8.6V4.8"
+    readonly property string mouseDrag: "M8 9.5A4 4 0 0 1 16 9.5V14.5A4 4 0 0 1 8 14.5ZM8 10.5H16M12 5.5V10.5M10 9.4V7.8M4.5 9L2 12L4.5 15M19.5 9L22 12L19.5 15"
+    readonly property string mouseWheel: "M6 9A6 6 0 0 1 18 9V15A6 6 0 0 1 6 15ZM11.6 7V11M12.4 7V11"
+
     readonly property string tupletBracket: "M1 15 V9 H6 M18 9 H23 V15"
 
     // Files and history.
@@ -91,7 +116,7 @@ QtObject {
     /// The whole song in view: two bar lines and arrows reaching them.
     readonly property string wholeSong: "M3 5 V19 M21 5 V19 M6 12 H18 M9 9 L6 12 L9 15 M15 9 L18 12 L15 15"
     /// Automation points between lane boundaries.
-    readonly property string lanes: "M3 6 H21 M3 18 H21 M3 14 L9 10 L15 14 L21 10 M9 9.5 v1 M15 13.5 v1"
+    readonly property string lanes: "M3 5H21V10H3ZM3 14H21V19H3ZM6 8L10 7L14 8.5L18 6.5M6 17.5H11V16H18"
     readonly property string pageView: "M7 3.5 L17 3.5 L17 10.5 L7 10.5 Z M7 13.5 L17 13.5 L17 20.5 L7 20.5 Z"
     readonly property string continuousView: "M5 3 V21 M19 3 V21 M8.5 7 H15.5 M8.5 12 H15.5 M8.5 17 H15.5"
     readonly property string zoomOut: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10"
@@ -184,6 +209,7 @@ QtObject {
     readonly property string addTrack: "M4 6.5 H20 M4 12 H12 M4 17.5 H10 M17 12.5 V20.5 M13 16.5 H21"
     readonly property string plus: "M12 6 L12 18 M6 12 L18 12"
     readonly property string minus: "M6 12 L18 12"
+    readonly property string help: "M12 3.5 a8.5 8.5 0 1 0 0 17 a8.5 8.5 0 1 0 0 -17 M9.4 9.6 a2.6 2.6 0 1 1 3.9 2.3 c-0.9 0.5 -1.3 1 -1.3 1.9 M12 16.6 v0.2"
     readonly property string check: "M5.5 12.5 L10 17 L18.5 7.5"
     readonly property string search: "M10.5 4 A6.5 6.5 0 1 0 10.5 17 A6.5 6.5 0 1 0 10.5 4 Z M15.25 15.25 L20 20"
     readonly property string chevronDown: "M7 10 L12 15 L17 10"

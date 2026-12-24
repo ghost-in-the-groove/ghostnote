@@ -78,16 +78,28 @@ enum class PasteMode : std::uint8_t {
                                                  std::size_t at, std::size_t track = 0,
                                                  PasteMode mode = PasteMode::Replace);
 
+struct NoteClip; // piano_roll.hpp
+
 /// What was copied last, shared by the editing sessions of every song open
-/// (ADR-0160): measures copied in one song are pasted in any of them. A copy
-/// replaces what it held. Not for use from several threads at once.
+/// (ADR-0160): measures copied in one song are pasted in any of them, and
+/// so are notes of the piano roll (ADR-0487), until measures are copied again.
+/// A copy replaces what it held. Not for use from several threads at once.
 class Clipboard {
 public:
     /// Holds `clip` from now on, in place of what it held.
     void hold(MeasureClip clip) {
         clip_ = std::make_shared<const MeasureClip>(std::move(clip));
+        notes_.reset();
         ++revision_;
     }
+    /// Holds notes too, for the piano roll; the measures copied before stay
+    /// for the score.
+    void hold(std::shared_ptr<const NoteClip> notes) noexcept {
+        notes_ = std::move(notes);
+        ++revision_;
+    }
+    /// The notes copied after any measures; null when there are none.
+    [[nodiscard]] const std::shared_ptr<const NoteClip>& notes() const noexcept { return notes_; }
     /// What it holds; null before the first copy. It stays as it is while
     /// later copies replace it, so a paste may go on using it.
     [[nodiscard]] std::shared_ptr<const MeasureClip> clip() const noexcept { return clip_; }
@@ -97,6 +109,7 @@ public:
 
 private:
     std::shared_ptr<const MeasureClip> clip_;
+    std::shared_ptr<const NoteClip> notes_;
     std::uint64_t revision_ = 0;
 };
 

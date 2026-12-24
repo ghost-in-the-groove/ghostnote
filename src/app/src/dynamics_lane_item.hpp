@@ -40,6 +40,9 @@ class DynamicsLaneView : public LaneItem {
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
     Q_PROPERTY(QColor hue READ hue WRITE setHue NOTIFY coloursChanged)
+    /// With colours, one per string from the first, each head takes its own;
+    /// empty, they are all as the track.
+    Q_PROPERTY(QVariantList stringHues MEMBER stringHues_ NOTIFY coloursChanged)
     Q_PROPERTY(QColor surface READ surface WRITE setSurface NOTIFY coloursChanged)
     Q_PROPERTY(QColor lineColour READ lineColour WRITE setLineColour NOTIFY coloursChanged)
     Q_PROPERTY(QColor ink READ ink WRITE setInk NOTIFY coloursChanged)
@@ -48,6 +51,8 @@ class DynamicsLaneView : public LaneItem {
     Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY coloursChanged)
     Q_PROPERTY(int paints READ paints NOTIFY painted)
     Q_PROPERTY(bool dragging READ dragging NOTIFY draggingChanged)
+    /// What is under the pointer: "stalk", "mark", "wedge" or "".
+    Q_PROPERTY(QString pointing READ pointing NOTIFY pointingChanged)
 
 public:
     explicit DynamicsLaneView(QQuickItem* parent = nullptr);
@@ -71,6 +76,7 @@ public:
     [[nodiscard]] QFont font() const { return font_; }
     void setFont(const QFont& font);
     [[nodiscard]] bool dragging() const noexcept { return dragging_; }
+    [[nodiscard]] QString pointing() const;
     [[nodiscard]] static int paints();
 
     [[nodiscard]] const DynamicsLaneGeometry& geometry() const noexcept { return geometry_; }
@@ -93,6 +99,7 @@ signals:
     void coloursChanged();
     void painted();
     void draggingChanged();
+    void pointingChanged();
     void contextMenuRequested(qreal x, qreal y, bool hasTarget, int currentDynamic,
                               int currentHairpin, bool onWedge, bool hasCustomVelocity);
 
@@ -150,6 +157,7 @@ private:
     QPointer<TimeAxis> axis_;
     QPointer<ScoreDocument> document_;
     QColor hue_{Qt::cyan};
+    QVariantList stringHues_;
     QColor surface_{Qt::white};
     QColor lineColour_{Qt::gray};
     QColor ink_{Qt::black};
@@ -165,6 +173,8 @@ private:
     QPointF hoverPos_{};
     std::optional<std::size_t> hoveredStalk_{};
     std::optional<std::size_t> hoveredWedge_{};
+    std::optional<std::size_t> hoveredMark_{};
+    bool pressedSign_ = false; ///< on a mark or a hairpin, whose menu a click opens
 
     std::optional<VelocityStalk> pressedStalk_{};
     std::optional<VelocityLineDraft> lineDraft_{};
@@ -176,6 +186,9 @@ private:
     std::optional<int> dragVelocity_{};
 
     std::optional<ContextTarget> contextTarget_{};
+
+    /// The mark written nearest `x`, where one is near.
+    [[nodiscard]] std::optional<std::size_t> markAt(double x) const;
 };
 
 } // namespace ghostnote::app

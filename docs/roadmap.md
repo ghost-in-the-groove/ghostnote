@@ -895,6 +895,10 @@ limits.
         that already does it
   - [x] The selection's velocities scaled, offset or drawn as a line in the
         dynamics lane
+- [x] A piano roll for fretted instruments (ADR-0487): strings and frets on the
+      notes, rows by strings, the position of the hand, technique and strums in the
+      ruler, sections and chords as they play, bends drawn and dragged, and every
+      lane, the ruler and the score itself folded to a line that still reads
 
 ## Milestone 6 - Practice tools
 

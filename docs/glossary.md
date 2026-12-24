@@ -191,6 +191,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | utilidad | utility | `EffectKind::Utility` | The simplest effect: gain, polarity, mono and stereo width (ADR-0340) |
 | ecualizador | equaliser, eq | `EffectKind::Equalizer` | An effect of up to 24 bands and an output gain (ADR-0341) |
 | cambio de efecto (automatización) | effect change | `EffectChange`, `Effect::changes` | A parameter of an effect changing at a place in the song, at once or gradually to the next change, as a mix change does; the effect's own value holds before the first one (ADR-0342) |
+| posición de la mano | hand position | `HandSpan`, `rollGuide()` | The frets the hand covers without moving along the neck, read from the notes and shown over the piano roll of a fretted instrument (ADR-0487) |
 | carril | lane | `EffectLane`, `Sequence::effectLanes()` | One parameter's changes as the song is played, in seconds, every time their measure is played (ADR-0342) |
 | saturación | saturation | `EffectKind::Saturation` | An effect that drives the sound into a curve for its harmonics: a drive, a style (tube, tape, warm, clip), a clean band, tone, mix and output, the level matched by an estimate, oversampled 2x or 4x (ADR-0344) |
 | reverberación | reverb | `EffectKind::Reverb` | An effect that adds the sound's reflections in a space: room, hall or plate, its decay in seconds and per band, a pre-delay in ms or in note values, early reflections and a late tail (ADR-0345) |

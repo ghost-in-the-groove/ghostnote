@@ -1372,6 +1372,30 @@ through the shared build slot on the `20`-track × `500`-measure large song
 
 - Every `ScoreDocument` piano roll edit holds the interface thread for `0.64–0.73 ms` (median; `<= 1.03 ms` worst) and completes full worker relayout/resequencing plus lane painting in `40.4–47.8 ms`. On `main` at `f766ed5d`, `setRollNoteVelocity` and `applyRollTimings` still trigger `1` layout (`ADR-0111` no-layout velocity/timing separation pending).
 
+**2026-12-23, the strings, the hand and the technique over the notes (ADR-0487).**
+Reference machine, `release` preset, `ghostnote.py bench -- "[piano-roll]"`, the same
+`largeSong()` and `18 s` window, mean of 100 samples (`sd`):
+
+| Operation | Mean (`sd`) |
+|---|---|
+| `NotesLaneView::paint` (`1080 × 200`, `2,520` bars), notes alone | `8.85 ms` (`0.17 ms`) |
+| the same with the strings, frets and joins | `9.13 ms` (`0.13 ms`) |
+| the same lane as a line of tablature (the score folded) | `0.84 ms` (`0.03 ms`) |
+| `rollGuide()` (`500` measures, `8,000` notes of one guitar) | `2.91 ms` (`0.14 ms`) |
+| zoomed out to the end (`86,440` bars), notes alone | `20.4 ms` (`0.74 ms`), `291 ms` before the plain blocks |
+| the same with the strings | `21.3 ms` (`1.12 ms`), `303 ms` before |
+| `DynamicsLaneView::paint` (`1080 × 64`) zoomed out to the end (`4,320` stalks) | `1.20 ms` (`0.20 ms`), `20.8 ms` before |
+
+- The strings, frets and joins add 3 % to a paint of the notes, which happens on an edit,
+  a scroll or a zoom and never while the song plays: the lit notes are an item of their own.
+- A bar under `4 px` is a plain block and stalks closer than `3 px` have no heads: most of a
+  paint of the whole song was antialiased shapes a pixel or two wide. In a view as wide as
+  the first rows nothing changes.
+- `rollGuide()` runs on the interface thread at the first paint after an edit, once for
+  each song and sequence; it grows with the notes of the staff shown, not with the tracks.
+- An edit made in the piano roll takes what it took: `0.69` to `0.82 ms` of the interface
+  thread to add, move or resize a note, `44.6` to `49.9 ms` until the lanes are painted.
+
 ## The guitar rig's convolution
 
 **2026-12-10, the cabinet's convolution against JUCE's (ADR-0410, section

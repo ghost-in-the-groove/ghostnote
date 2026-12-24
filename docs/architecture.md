@@ -91,7 +91,11 @@ to the first played occurrence. Drag previews stay in the view until release.
 
 The Tracks timeline and piano roll share the document's played sequence.
 Each view keeps its own time window. The piano roll reuses its pitch rows
-for both the keyboard and the labels inside notes. Visual grips leave the
+for both the keyboard and the labels inside notes. For a fretted track the
+position of the hand, the technique, the sections and the chords of its ruler are
+worked out from the song and the sequence by `rollGuide()`, once for each, and
+kept nowhere (ADR-0487); the folded score is the same notes lane drawn as a line
+of tablature. Visual grips leave the
 hit regions and the mapping from played time to score positions unchanged.
 The Track inspector and mixer rows share one strip. Previews and commits
 target the same document channel. The strip and stereo master subscribe

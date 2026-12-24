@@ -557,8 +557,8 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     const std::vector<PitchRow> guitarRows =
         notesLaneRows(seq, song, 0, song.measureHeader(0).keySignature, false);
     const NotesLaneInitialView narrowView = notesLaneInitialView(guitarRows, kViewH, 52, seq, 0);
-    CHECK(narrowView.rowHeight > 14.0);
-    CHECK(narrowView.rowHeight <= 22.0);
+    CHECK(narrowView.rowHeight > 16.0);
+    CHECK(narrowView.rowHeight <= 24.0);
     const auto rowOf = [&](const std::vector<PitchRow>& r, int key) {
         return static_cast<int>(std::ranges::find(r, key, &PitchRow::key) - r.begin());
     };
@@ -571,7 +571,7 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     const std::vector<PitchRow> keysRows =
         notesLaneRows(seq, song, 1, song.measureHeader(1).keySignature, false);
     const NotesLaneInitialView wideView = notesLaneInitialView(keysRows, kViewH, 64, seq, 1);
-    CHECK(wideView.rowHeight == 8.0);
+    CHECK(wideView.rowHeight == 16.0);
     const int caretRow = rowOf(keysRows, 64);
     const double caretCenterY =
         (static_cast<double>(caretRow) + 0.5) * wideView.rowHeight - wideView.scrollY;
@@ -591,7 +591,7 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
         notesLaneRows(seq, song, 2, song.measureHeader(0).keySignature, true);
     REQUIRE(drumRows.size() == 2);
     const NotesLaneInitialView drumView = notesLaneInitialView(drumRows, kViewH, 36, seq, 2);
-    CHECK(drumView.rowHeight == 22.0);
+    CHECK(drumView.rowHeight == 24.0);
     CHECK(drumView.scrollY == 0.0);
 
     // 4. End-to-end in NotesLaneView + ScoreDocument: opening applies range zoom, takes time
@@ -635,10 +635,8 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     notesView.setVisible(true);
     paintItem(notesView, 640, 180);
 
-    // 11-row span (+2 pad = 13) in 180px -> ~13.85px, distinct from hardcoded 14px, both endpoints
-    // visible.
-    CHECK(notesView.rowHeight() < 14.0);
-    CHECK(notesView.rowHeight() >= 8.0);
+    // An 11-row span in 180 px: no lower than a string and a fret still read, both ends in view.
+    CHECK(notesView.rowHeight() == 16.0);
     const auto viewRowOf = [&](int key) {
         return static_cast<int>(std::ranges::find(notesView.rows(), key, &PitchRow::key) -
                                 notesView.rows().begin());
@@ -653,7 +651,7 @@ TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes al
     REQUIRE(loaded.laidOut());
     notesView.setVisible(true);
     paintItem(notesView, 640, 180);
-    CHECK(notesView.rowHeight() == 8.0);
+    CHECK(notesView.rowHeight() == 16.0);
     const int highCaretRow = viewRowOf(81);
     const double highCaretY =
         (static_cast<double>(highCaretRow) + 0.5) * notesView.rowHeight() - notesView.scrollY();

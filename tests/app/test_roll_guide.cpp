@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the piano roll writes over the notes of a guitar (ADR-0487): sections,
+// chords, the hand, the technique and the pick, as the song is played.
+#include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tuning.hpp>
+
+#include "roll_guide.hpp"
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <utility>
+#include <vector>
+
+namespace {
+
+using Catch::Approx;
+using ghostnote::app::RollGuide;
+using ghostnote::app::rollGuide;
+using ghostnote::app::rollNotesBetween;
+using ghostnote::app::TechniqueRun;
+using ghostnote::audio::Sequence;
+using ghostnote::core::Beat;
+using ghostnote::core::ChordSymbol;
+using ghostnote::core::Clef;
+using ghostnote::core::Duration;
+using ghostnote::core::Instrument;
+using ghostnote::core::InstrumentKind;
+using ghostnote::core::NoteValue;
+using ghostnote::core::PickStroke;
+using ghostnote::core::SharedOptional;
+using ghostnote::core::Song;
+using ghostnote::core::Staff;
+using ghostnote::core::Strum;
+using ghostnote::core::Track;
+using ghostnote::core::Tuning;
+
+/// A quarter with a note at each (string, fret).
+Beat quarter(const Staff& staff, std::vector<std::pair<int, int>> places) {
+    Beat beat{.duration = Duration(NoteValue::Quarter)};
+    for (const auto& [string, fret] : places) {
+        beat.notes.push_back(staff.frettedNote(string, fret));
+    }
+    return beat;
+}
+
+/// Two measures of 4/4 at 120: half a second a quarter.
+Song guitarSong() {
+    Song song;
+    song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                        {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+    song.appendMeasures(2);
+    const Staff staff = song.track(0).staff(0);
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        quarter(staff, {{6, 0}}), quarter(staff, {{5, 7}}), quarter(staff, {{4, 5}, {3, 7}}),
+        quarter(staff, {{1, 0}})};
+    song.track(0).staff(0).measure(1).voices[0].beats = {
+        quarter(staff, {{1, 15}}), quarter(staff, {{2, 13}}), quarter(staff, {{2, 12}, {5, 19}}),
+        Beat{.duration = Duration(NoteValue::Quarter)}};
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("Roll guide: the hand stays while five frets are enough, open strings aside",
+          "[app][lower]") {
+    const Song song = guitarSong();
+    const RollGuide guide = rollGuide(Sequence(song), song, 0, 0);
+
+    REQUIRE(guide.hand.size() == 3);
+    CHECK(guide.hand[0].low == 5);
+    CHECK(guide.hand[0].high == 7);
+    CHECK(guide.hand[0].jump == 0);
+    CHECK_FALSE(guide.hand[0].wide);
+    CHECK(guide.hand[0].start == Approx(0.0));
+    CHECK(guide.hand[0].end == Approx(2.0));
+    CHECK(guide.hand[1].low == 13);
+    CHECK(guide.hand[1].high == 15);
+    CHECK(guide.hand[1].jump == 8);
+    CHECK(guide.hand[2].low == 12);
+    CHECK(guide.hand[2].high == 19);
+    CHECK(guide.hand[2].wide);
+    CHECK(guide.hand[2].end == Approx(3.5)); // the rest is not the hand's
+}
+
+TEST_CASE("Roll guide: palm mute and let ring run together while they are written",
+          "[app][lower]") {
+    Song song = guitarSong();
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats[0].notes[0].effects.palmMute = true;
+    beats[1].notes[0].effects.palmMute = true;
+    beats[2].notes[1].effects.letRing = true;
+    beats[3].notes[0].effects.palmMute = true;
+    const Sequence sequence(song);
+    const RollGuide guide = rollGuide(sequence, song, 0, 0);
+
+    REQUIRE(guide.runs.size() == 3);
+    CHECK(guide.runs[0] ==
+          TechniqueRun{.kind = TechniqueRun::Kind::PalmMute, .start = 0.0, .end = 1.0});
+    CHECK(guide.runs[1] ==
+          TechniqueRun{.kind = TechniqueRun::Kind::LetRing, .start = 1.0, .end = 1.5});
+    CHECK(guide.runs[2].start == Approx(1.5));
+
+    const auto muted = TechniqueRun::Kind::PalmMute;
+    CHECK(rollNotesBetween(sequence, song, 0, 0, 0.0, 1.0, &muted).size() == 2);
+    CHECK(rollNotesBetween(sequence, song, 0, 0, 0.0, 2.0).size() == 5);
+}
+
+TEST_CASE("Roll guide: strokes, chords and sections each time they are played", "[app][lower]") {
+    Song song = guitarSong();
+    song.measureHeader(0).section = "Verse";
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(0).repeatTimes = 2;
+    song.measureHeader(1).section = "Solo";
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats[0].chord = SharedOptional(ChordSymbol{.name = "Em"});
+    beats[1].effects.pickStroke = PickStroke::Up;
+    beats[2].effects.strum = Strum::Down;
+    beats[2].effects.strumTiming.ticks = 60;
+    const RollGuide guide = rollGuide(Sequence(song), song, 0, 0);
+
+    REQUIRE(guide.parts.size() == 3);
+    CHECK(guide.parts[0].name == "Verse");
+    CHECK(guide.parts[1].name == "Verse");
+    CHECK(guide.parts[1].pass == 2);
+    CHECK(guide.parts[1].of == 2);
+    CHECK(guide.parts[1].start == Approx(2.0));
+    CHECK(guide.parts[2].name == "Solo");
+    CHECK(guide.parts[2].of == 1);
+
+    REQUIRE(guide.chords.size() == 2);
+    CHECK(guide.chords[1].name == "Em");
+    CHECK(guide.chords[1].at == Approx(2.0));
+
+    REQUIRE(guide.strokes.size() == 4);
+    CHECK_FALSE(guide.strokes[0].down);
+    CHECK_FALSE(guide.strokes[0].strum);
+    CHECK(guide.strokes[1].down);
+    CHECK(guide.strokes[1].strum);
+    CHECK(guide.strokes[1].ticks == 60);
+    CHECK(guide.strokes[1].note.beat == 2);
+}
+
+TEST_CASE("Roll guide: a staff without strings has no hand, and borrows the song's chords",
+          "[app][lower]") {
+    Song song = guitarSong();
+    song.addTrack(
+        Track("Piano", Instrument{.name = "Piano", .kind = InstrumentKind::Keyboard}, {Staff{}}));
+    song.track(0).staff(0).measure(0).voices[0].beats[0].chord =
+        SharedOptional(ChordSymbol{.name = "Am"});
+    const RollGuide guide = rollGuide(Sequence(song), song, 1, 0);
+
+    CHECK(guide.hand.empty());
+    CHECK(guide.runs.empty());
+    CHECK(guide.parts.empty());
+    REQUIRE(guide.chords.size() == 1);
+    CHECK(guide.chords[0].name == "Am");
+}

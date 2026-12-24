@@ -159,7 +159,7 @@ inline constexpr std::array kAll{
     flag("dimInactiveVoices", "score", true),
     flag("lowerPanelFullWidth", "score", false),
     names("zoomFit", "score", "page", kZoomFits),
-    range("lowerPanelHeight", "advanced", 300, 48, 4000),
+    range("lowerPanelHeight", "advanced", 460, 48, 4000),
     names("masterPosition", "advanced", "bottom", kMasterPositions),
     range("tracksRowHeight", "advanced", 44, 30, 120),
 };

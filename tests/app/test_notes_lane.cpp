@@ -2,6 +2,7 @@
 // Pure row model, geometry, hit-testing, ScoreDocument sync, and painted
 // item tests for the piano roll notes lane.
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effects.hpp>
@@ -40,6 +41,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -623,8 +625,8 @@ TEST_CASE("NotesLaneView & PitchHeaderView: paint, zero cursor repaints, click, 
             continue;
         }
         const int y = static_cast<int>(center);
-        CHECK(headerImg.pixelColor(42, y).lightness() < 100);
-        CHECK(headerImg.pixelColor(72, y).lightness() > 150);
+        CHECK(headerImg.pixelColor(20, y).lightness() < 100);
+        CHECK(headerImg.pixelColor(42, y - 2).lightness() > 150);
         ++accidentals;
     }
     CHECK(accidentals > 0);
@@ -1389,6 +1391,7 @@ TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "
     }
     SECTION("fixed grid inserts one cell even after a longer note") {
         REQUIRE(lane.setProperty("gridDenominator", 64));
+        doc.clearRollSelection(); // with notes selected, a click lets them go
         const QPointF cell(left + writtenWidth * 2.375, y);
         QHoverEvent hover(QEvent::HoverMove, cell, cell, cell);
         QCoreApplication::sendEvent(&lane, &hover);
@@ -1485,7 +1488,8 @@ TEST_CASE("NotesLaneView interactive mouse gestures, Escape cancel, context menu
     CHECK(lane.bars().front().row == origBar.row);
     CHECK(doc.undoName() == undoBeforeDrag); // cancelled drag produced no edit
 
-    // Click empty cell -> adds note.
+    // Click empty cell -> adds note, once none is selected.
+    doc.clearRollSelection();
     const double targetY = barCenterY - 2.0 * lane.rowHeight();
     const QPointF emptyPos(
         static_cast<double>(origBar.x) + static_cast<double>(origBar.width) + 20.0, targetY);
@@ -2224,4 +2228,451 @@ TEST_CASE("notesLaneSnapStep and notesLaneCellAt adapt to tuplets and compound m
         CHECK(notesLaneSnapStep(played, 0, 1, 0) == Fraction(1, 8));
         CHECK(notesLaneSnapStep(played, 0) == Fraction(1, 12));
     }
+}
+
+namespace {
+
+/// A guitar's first measure with an E3 on string 5, fret 7, and the lane that
+/// shows it by strings, all in view.
+struct GuitarLane {
+    SongToEdit loaded{"new"};
+    ScoreDocument& doc = loaded.score;
+    QQuickWindow window;
+    TimeAxis axis;
+    NotesLaneView lane{window.contentItem()};
+
+    GuitarLane() {
+        doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 52, 4, 5);
+        REQUIRE(loaded.laidOut());
+        axis.setSequence(doc.sequence(), doc.sequenceSong());
+        axis.setWidth(960.0);
+        axis.showWholeSong();
+        lane.setSize(QSizeF(960.0, 240.0));
+        lane.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86))});
+        lane.setSurface(QColor(Qt::white));
+        lane.setProperty("guitar", true);
+        lane.setProperty("byStrings", true);
+        lane.setAxis(&axis);
+        lane.setDocument(&doc);
+        lane.setVisible(true);
+        doc.clearRollSelection();
+        paint();
+    }
+    QImage paint() {
+        QImage image(960, 240, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        lane.paint(&painter);
+        return image;
+    }
+    /// After an edit: the song laid out, played by the axis and drawn.
+    void follow() {
+        REQUIRE(loaded.laidOut());
+        axis.setSequence(doc.sequence(), doc.sequenceSong());
+        paint();
+    }
+    void mouse(QEvent::Type type, const QPointF& at) {
+        const bool press = type == QEvent::MouseButtonPress;
+        const bool release = type == QEvent::MouseButtonRelease;
+        QMouseEvent event(type, at, at, press || release ? Qt::LeftButton : Qt::NoButton,
+                          release ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&lane, &event);
+    }
+    [[nodiscard]] double middle(int row) const {
+        return (row + 0.5) * lane.rowHeight() - lane.scrollY();
+    }
+    [[nodiscard]] ghostnote::core::Note note() const {
+        for (const auto& beat : doc.song()->track(0).staff(0).measure(0).voices[0].beats) {
+            if (!beat.notes.empty()) {
+                return beat.notes.front();
+            }
+        }
+        return {};
+    }
+};
+
+} // namespace
+
+TEST_CASE("Notes lane by strings: a row for each, and a drag changes the string, not the pitch",
+          "[app][lower]") {
+    using ghostnote::core::FretPosition;
+    GuitarLane view;
+    NotesLaneView& lane = view.lane;
+    view.paint();
+    CHECK(lane.fretted());
+    REQUIRE(lane.showsStrings());
+    REQUIRE(lane.rows().size() == 6);
+    REQUIRE(lane.bars().size() == 1);
+    const NoteBar bar = lane.bars().front();
+    CHECK(bar.row == 4);
+    REQUIRE(view.note().position == FretPosition{.string = 5, .fret = 7});
+
+    const QPointF from(static_cast<double>(bar.x) + 4.0, view.middle(4));
+    const QPointF to(from.x(), view.middle(3));
+    view.mouse(QEvent::MouseButtonPress, from);
+    view.mouse(QEvent::MouseMove, to);
+    view.mouse(QEvent::MouseButtonRelease, to);
+    view.follow();
+    CHECK(view.note().position == FretPosition{.string = 4, .fret = 2});
+    CHECK(view.note().pitch.midiNumber() == 52);
+
+    // Where no string plays it, it stays.
+    const QPointF up(from.x(), view.middle(0));
+    view.mouse(QEvent::MouseButtonPress, to);
+    view.mouse(QEvent::MouseMove, up);
+    view.mouse(QEvent::MouseButtonRelease, up);
+    view.follow();
+    CHECK(view.note().position == FretPosition{.string = 4, .fret = 2});
+}
+
+TEST_CASE("Notes lane by strings: a click writes on the string pointed at, by the tuning there",
+          "[app][lower]") {
+    using ghostnote::core::FretPosition;
+    GuitarLane view;
+    const auto notesOf = [&view](std::size_t measure) {
+        std::vector<FretPosition> found;
+        for (const auto& beat :
+             view.doc.song()->track(0).staff(0).measure(measure).voices[0].beats) {
+            for (const auto& note : beat.notes) {
+                found.push_back(note.position.value_or(FretPosition{}));
+            }
+        }
+        return found;
+    };
+    const auto click = [&view](const QPointF& at) {
+        view.doc.clearRollSelection();
+        view.mouse(QEvent::MouseButtonPress, at);
+        view.mouse(QEvent::MouseButtonRelease, at);
+        view.follow();
+    };
+    REQUIRE(view.axis.sequence()->measures().size() >= 2);
+    const double next = view.axis.sequence()->measures()[1].start;
+    const double second = 960.0 / view.axis.span();
+
+    // Beside a short note, in the room it leaves of its own beat: that note is
+    // there already, and no other is written.
+    view.lane.setProperty("gridDenominator", 4);
+    view.doc.setRollNoteTiming(0, 0, 0, 0, 0, 0, 0, 240);
+    view.follow();
+    REQUIRE(view.lane.bars().size() == 1);
+    const NoteBar bar = view.lane.bars().front();
+    click({static_cast<double>(bar.x + bar.width) + 0.2 * second, view.middle(4)});
+    CHECK(notesOf(0) == std::vector<FretPosition>{{.string = 5, .fret = 7}});
+
+    // The sixth string a tone lower from the second measure on, the caret before it.
+    view.doc.caretToNote(0, 0, 1, 0, 0, 6);
+    view.doc.setCaretTuning(QStringLiteral("D2 A2 D3 G3 B3 E4"), false);
+    view.follow();
+    CHECK(view.lane.openKeys().back() == 38);
+    view.doc.caretToNote(0, 0, 0, 0, 0, 6);
+    view.paint();
+    CHECK(view.lane.openKeys().back() == 40);
+    click({(next + 0.05) * second, view.middle(5)});
+    CHECK(notesOf(1) == std::vector<FretPosition>{{.string = 6, .fret = 0}});
+}
+
+TEST_CASE("Notes lane: with the whole song in view a note still shows, and so does its choice",
+          "[app][lower]") {
+    GuitarLane view;
+    view.lane.setProperty("guitar", false); // in the colour of its track
+    view.lane.setAccent(QColor(Qt::red));
+    while (view.axis.pixelsPerSecond() > TimeAxis::kMinPixelsPerSecond) {
+        view.axis.zoomOut();
+    }
+    const auto count = [&view](const QColor& colour) {
+        const QImage image = view.paint();
+        int found = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                found += image.pixelColor(x, y) == colour ? 1 : 0;
+            }
+        }
+        return found;
+    };
+    view.doc.caretToNote(0, 0, 1, 0, 0, 5); // the caret marks its note too
+    REQUIRE(count(QColor(0x17, 0x8f, 0x86)) > 0);
+    REQUIRE(view.lane.bars().size() == 1);
+    CHECK(view.lane.bars().front().width < 4.0F);
+    CHECK(count(QColor(Qt::red)) == 0);
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    CHECK(count(QColor(0x17, 0x8f, 0x86)) > 0);
+    CHECK(count(QColor(Qt::red)) > 0);
+}
+
+TEST_CASE("Notes lane: a drag ends when the song changes under it", "[app][lower]") {
+    GuitarLane view;
+    const QPointF from(static_cast<double>(view.lane.bars().front().x) + 4.0, view.middle(4));
+    const QPointF to(from.x(), view.middle(3));
+    view.mouse(QEvent::MouseButtonPress, from);
+    view.mouse(QEvent::MouseMove, to);
+    view.doc.addRollNoteAt(0, 0, 1, 0, 0, 1, 60, 4, 0);
+    const auto after = view.doc.undoName();
+    view.mouse(QEvent::MouseButtonRelease, to);
+    view.follow();
+    CHECK(view.doc.undoName() == after);
+    CHECK(view.note().position == ghostnote::core::FretPosition{.string = 5, .fret = 7});
+}
+
+TEST_CASE("Notes lane: the strum turns round while its note stays selected", "[app][lower]") {
+    using ghostnote::core::Strum;
+    GuitarLane view;
+    const auto strum = [&view] {
+        return view.doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].effects.strum;
+    };
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    for (const Strum next : {Strum::Down, Strum::Up, Strum::None}) {
+        view.lane.turnStrum();
+        CHECK(strum() == next);
+        CHECK(view.doc.rollSelectionCount() == 1);
+    }
+}
+
+TEST_CASE("Notes lane: the note selected says where else it can be played", "[app][lower]") {
+    using ghostnote::core::FretPosition;
+    GuitarLane view;
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    const QVariantMap told = view.lane.chosenNotes();
+    CHECK(told.value(QStringLiteral("string")).toInt() == 5);
+    CHECK(told.value(QStringLiteral("fret")).toInt() == 7);
+    CHECK_FALSE(told.value(QStringLiteral("chord")).toBool());
+    std::vector<std::pair<int, int>> places;
+    for (const QVariant& each : told.value(QStringLiteral("places")).toList()) {
+        const QVariantMap place = each.toMap();
+        places.emplace_back(place.value(QStringLiteral("string")).toInt(),
+                            place.value(QStringLiteral("fret")).toInt());
+    }
+    std::ranges::sort(places);
+    CHECK(places == std::vector<std::pair<int, int>>{{4, 2}, {6, 12}});
+
+    view.lane.playOnString(6);
+    view.follow();
+    CHECK(view.note().position == FretPosition{.string = 6, .fret = 12});
+    CHECK(view.note().pitch.midiNumber() == 52);
+
+    // The caret's beat is marked only while no note is selected.
+    CHECK_FALSE(view.lane.isMarked(false, true));
+    view.doc.clearRollSelection();
+    view.paint();
+    CHECK(view.lane.isMarked(false, true));
+
+    // A fret past the end of the neck is not offered: E5 is fret 26 on string 4.
+    view.doc.addRollNoteAt(0, 0, 1, 0, 0, 1, 76, 4, 1);
+    view.follow();
+    view.doc.selectRollNote(0, 0, 1, 0, 0, 0, false, false);
+    const QVariantList high = view.lane.chosenNotes().value(QStringLiteral("places")).toList();
+    CHECK(high.size() == 2); // strings 2 and 3
+    CHECK(std::ranges::all_of(high, [](const QVariant& place) {
+        return place.toMap().value(QStringLiteral("fret")).toInt() <= 24;
+    }));
+}
+
+TEST_CASE("Notes lane: a point of a bend is dragged to another height", "[app][lower]") {
+    using ghostnote::core::BendCurve;
+    GuitarLane view;
+    NotesLaneView& lane = view.lane;
+    lane.setHeight(480.0); // rows tall enough for the curve over the bar
+    view.doc.setNoteBend({.track = 0}, BendCurve({{0, 0}, {50, 200}, {100, 200}}));
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false); // only then it has handles
+    view.follow();
+    REQUIRE(view.note().effects.bend.points().size() == 3);
+    REQUIRE(lane.bars().size() == 1);
+
+    // The handle of the middle point is over the bar, halfway along it.
+    const NoteBar bar = lane.bars().front();
+    const double x = static_cast<double>(bar.x + bar.width / 2.0F);
+    const auto handleAt = [&](double along) -> std::optional<QPointF> {
+        for (double y = 0.0; y < view.middle(4); y += 1.0) { // the highest
+            const QPointF at(along, y);
+            QHoverEvent hover(QEvent::HoverMove, at, at, at);
+            QCoreApplication::sendEvent(&lane, &hover);
+            if (lane.pointing() == QLatin1String("bend")) {
+                return at;
+            }
+        }
+        return std::nullopt;
+    };
+    std::optional<QPointF> handle = handleAt(x);
+    REQUIRE(handle);
+    view.mouse(QEvent::MouseButtonPress, *handle);
+    view.mouse(QEvent::MouseMove, *handle + QPointF(0.0, 6.0));
+    view.mouse(QEvent::MouseButtonRelease, *handle + QPointF(0.0, 6.0));
+    view.follow();
+    const auto points = view.note().effects.bend.points();
+    REQUIRE(points.size() == 3);
+    CHECK(points[1].cents < 200);
+    CHECK(points[1].cents % 25 == 0);
+    CHECK(points[2].cents == 200);             // only the one dragged
+    CHECK(view.doc.rollSelectionCount() == 1); // its other points stay at hand
+
+    const auto drag = [&](const QPointF& from, const QPointF& by) {
+        view.mouse(QEvent::MouseButtonPress, from);
+        view.mouse(QEvent::MouseMove, from + by);
+        view.mouse(QEvent::MouseButtonRelease, from + by);
+        view.follow();
+        return BendCurve(view.note().effects.bend.points());
+    };
+    // Dragged along, one higher than a hand bends stays as high as it is.
+    view.doc.setNoteBend({.track = 0}, BendCurve({{0, 0}, {50, 600}, {100, 600}}));
+    view.follow();
+    handle = handleAt(x);
+    REQUIRE(handle);
+    const BendCurve along = drag(*handle, {static_cast<double>(bar.width) * 0.2, 0.0});
+    CHECK(along == BendCurve({{0, 0}, {70, 600}, {100, 600}}));
+
+    // With no room between its neighbours, it does not move along.
+    const BendCurve close({{0, 0}, {49, 0}, {50, 600}, {51, 0}, {100, 0}});
+    view.doc.setNoteBend({.track = 0}, close);
+    view.follow();
+    handle = handleAt(x);
+    REQUIRE(handle);
+    CHECK(drag(*handle, {static_cast<double>(bar.width) * -0.2, 0.0}) == close);
+
+    // The note gone, nothing is left to point at, painted again or not.
+    REQUIRE(handleAt(x));
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    view.doc.removeRollSelection();
+    REQUIRE(view.loaded.laidOut());
+    view.axis.setSequence(view.doc.sequence(), view.doc.sequenceSong());
+    CHECK_FALSE(handleAt(x));
+}
+
+TEST_CASE("Notes lane as a tablature: rows by strings whatever the rows of the piano roll",
+          "[app][lower]") {
+    GuitarLane view;
+    view.lane.setProperty("byStrings", false);
+    view.paint();
+    CHECK_FALSE(view.lane.showsStrings());
+    view.lane.setProperty("tablature", true);
+    view.paint();
+    CHECK(view.lane.showsStrings());
+    REQUIRE(view.lane.bars().size() == 1);
+    CHECK(view.lane.bars().front().fret == 7);
+}
+
+TEST_CASE("Notes lane: a digit typed is the fret of the note selected", "[app][lower]") {
+    using ghostnote::core::FretPosition;
+    GuitarLane view;
+    const auto type = [&view](int digit) {
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_0 + digit, Qt::NoModifier,
+                        QString::number(digit));
+        QCoreApplication::sendEvent(&view.lane, &press);
+    };
+    type(3);
+    CHECK(view.note().position == FretPosition{.string = 5, .fret = 7}); // none selected
+
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    type(3);
+    view.follow();
+    CHECK(view.note().position == FretPosition{.string = 5, .fret = 3});
+    CHECK(view.note().pitch.midiNumber() == 48);
+    // It stays selected, and a second digit makes one fret of the two.
+    CHECK(view.doc.rollSelectionCount() == 1);
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false); // the 3 is over
+    type(1);
+    type(2);
+    view.follow();
+    CHECK(view.note().position == FretPosition{.string = 5, .fret = 12});
+}
+
+TEST_CASE("Notes lane: the note to come shows in the lane beside it", "[app][lower]") {
+    GuitarLane view;
+    NotesLaneView keys(view.window.contentItem());
+    keys.setSize(QSizeF(960.0, 240.0));
+    keys.setAxis(&view.axis);
+    keys.setDocument(&view.doc);
+    keys.setTwin(&view.lane);
+    keys.setVisible(true);
+    const auto drawn = [&keys] {
+        QImage image(960, 240, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        keys.paint(&painter);
+        return image;
+    };
+    const QImage before = drawn();
+    const QPointF gap(600.0, view.middle(2));
+    QHoverEvent hover(QEvent::HoverMove, gap, gap, gap);
+    QCoreApplication::sendEvent(&view.lane, &hover);
+    REQUIRE(view.lane.ghost());
+    CHECK_FALSE(keys.ghost());
+    CHECK(drawn() != before);
+}
+
+TEST_CASE("Notes lane: Ctrl+C and Ctrl+V copy the notes selected right after them, or at the caret",
+          "[app][lower]") {
+    GuitarLane view;
+    const auto press = [&view](Qt::Key key) {
+        QKeyEvent asked(QEvent::ShortcutOverride, key, Qt::ControlModifier);
+        asked.ignore();
+        QCoreApplication::sendEvent(&view.lane, &asked);
+        QKeyEvent event(QEvent::KeyPress, key, Qt::ControlModifier);
+        QCoreApplication::sendEvent(&view.lane, &event);
+        return asked.isAccepted();
+    };
+    const auto starts = [&view] { // in beats
+        std::vector<double> found;
+        for (const NoteBar& bar : view.lane.bars()) {
+            found.push_back(static_cast<double>(bar.x) * view.axis.span() / 960.0 * 2.0);
+        }
+        return found;
+    };
+    CHECK_FALSE(press(Qt::Key_C)); // none selected: the window's own, for measures
+    CHECK_FALSE(view.doc.canPasteNotes());
+
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    CHECK(press(Qt::Key_C));
+    CHECK(view.doc.canPasteNotes());
+    CHECK(press(Qt::Key_V));
+    view.follow();
+    CHECK(view.doc.undoName() == ScoreDocument::tr("Paste notes"));
+    CHECK(starts().size() == 2);
+    CHECK(press(Qt::Key_V));
+    view.follow();
+    REQUIRE(starts().size() == 3); // a row of them
+    CHECK(starts()[1] == Approx(1.0));
+    CHECK(starts()[2] == Approx(2.0));
+    // One undone is pasted again where it was, and so are both.
+    for (const int pastes : {1, 2}) {
+        for (int i = 0; i < pastes; ++i) {
+            view.doc.undo();
+        }
+        view.follow();
+        CHECK(starts().size() == static_cast<std::size_t>(3 - pastes));
+        for (int i = 0; i < pastes; ++i) {
+            CHECK(press(Qt::Key_V));
+        }
+        view.follow();
+        REQUIRE(starts().size() == 3);
+        CHECK(starts()[1] == Approx(1.0));
+        CHECK(starts()[2] == Approx(2.0));
+    }
+
+    // Cut, and pasted where the caret went.
+    CHECK(press(Qt::Key_X));
+    view.follow();
+    CHECK(starts().size() == 2);
+    view.doc.caretToNote(0, 0, 1, 0, 0, 5); // an empty measure
+    CHECK(press(Qt::Key_V));
+    view.follow();
+    REQUIRE(starts().size() == 3);
+    CHECK(starts()[2] == Approx(4.0));
+
+    view.doc.copy(); // the measure, and the notes no more
+    CHECK_FALSE(view.doc.canPasteNotes());
+
+    // The songs open share what was copied last, notes as well as measures.
+    const auto clipboard = std::make_shared<ghostnote::core::Clipboard>();
+    SongToEdit other{"new"};
+    view.doc.shareClipboard(clipboard);
+    other.score.shareClipboard(clipboard);
+    view.doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    view.doc.copyNotes();
+    REQUIRE(other.score.canPasteNotes());
+    other.score.pasteNotes();
+    REQUIRE(other.laidOut());
+    const auto& pasted = other.score.song()->track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(pasted.front().notes.size() == 1);
+    CHECK(pasted.front().notes.front().position == view.note().position);
+    other.score.copy();
+    CHECK_FALSE(view.doc.canPasteNotes());
 }

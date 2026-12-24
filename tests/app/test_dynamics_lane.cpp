@@ -941,6 +941,28 @@ TEST_CASE("DynamicsLaneView: paints, zero cursor repaints, drag, Escape, click, 
     CHECK(menuCalls.back().hasTarget);
     CHECK(menuCalls.back().onWedge);
     CHECK(menuCalls.back().currentHairpin == static_cast<int>(Hairpin::Crescendo));
+    // A click opens it too, and so it does on a mark, once it is let go.
+    REQUIRE(sendHoverMove(view, wedgePos));
+    CHECK(view.pointing() == "wedge");
+    REQUIRE(sendMousePress(view, wedgePos, Qt::LeftButton));
+    CHECK(menuCalls.size() == 1);
+    REQUIRE(sendMouseRelease(view, wedgePos, Qt::LeftButton));
+    REQUIRE(menuCalls.size() == 2);
+    CHECK(menuCalls.back().onWedge);
+    const QPointF markPos(static_cast<double>(view.geometry().marks.front().x), 4.0);
+    REQUIRE(sendMousePress(view, markPos, Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, markPos, Qt::LeftButton));
+    CHECK(menuCalls.size() == 3);
+    CHECK_FALSE(menuCalls.back().onWedge);
+    // Not when the press was taken away by a scroll.
+    REQUIRE(sendMousePress(view, markPos, Qt::LeftButton));
+    struct Reach : DynamicsLaneView {
+        using DynamicsLaneView::mouseUngrabEvent;
+    };
+    (view.*&Reach::mouseUngrabEvent)();
+    sendMouseRelease(view, markPos, Qt::LeftButton);
+    CHECK(menuCalls.size() == 3);
+    REQUIRE(sendMousePress(view, wedgePos, Qt::RightButton));
 
     view.applyContextHairpin(static_cast<int>(Hairpin::None));
     REQUIRE(loaded.laidOut());
@@ -1096,6 +1118,13 @@ TEST_CASE("DynamicsLaneView: empty-space and Shift-drag velocity line drawing", 
             doc.song()->track(0).staff(0).measure(0).voices[0].beats[b].notes[0].effects.velocity ==
             NoteVelocity{.mode = VelocityMode::Value, .value = static_cast<std::int8_t>(expected)});
     }
+    // The score has the hairpin too, in the same step: drawn from right to
+    // left, the line goes down in time.
+    for (const auto& beat : doc.song()->track(0).staff(0).measure(0).voices[0].beats) {
+        CHECK(beat.effects.hairpin == ghostnote::core::Hairpin::Diminuendo);
+    }
+    CHECK(doc.song()->track(0).staff(0).measure(1).voices[0].beats[0].effects.hairpin ==
+          ghostnote::core::Hairpin::None);
     // Grace note and measure 1 notes were left untouched.
     CHECK_FALSE(doc.song()
                     ->track(0)

@@ -2183,6 +2183,18 @@ TEST_CASE("editing: scaleSelectedVelocities, offsetSelectedVelocities, and apply
 
     score.undo();
     CHECK(*score.song() == beforeApply);
+
+    // 6. A line over a jump back writes its hairpin on both sides, not on what it jumps over.
+    const std::array<std::pair<RollNoteRef, int>, 2> jump{{
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 1, .voice = 0, .beat = 0, .note = 0}, 40},
+        {RollNoteRef{.track = 0, .staff = 0, .measure = 0, .voice = 0, .beat = 0, .note = 0}, 90},
+    }};
+    score.drawVelocityLine(jump, 50);
+    CHECK(editing.beats(1)[0].effects.hairpin == ghostnote::core::Hairpin::Crescendo);
+    CHECK(editing.beats(0)[0].effects.hairpin == ghostnote::core::Hairpin::Crescendo);
+    CHECK(editing.beats(0)[1].effects.hairpin == ghostnote::core::Hairpin::None);
+    score.undo(); // both, in one step
+    CHECK(*score.song() == beforeApply);
 }
 
 TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings, and reset",

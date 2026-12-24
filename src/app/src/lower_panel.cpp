@@ -64,7 +64,7 @@ constexpr std::array<LaneSpec, LowerLanes::kLaneCount> kLanes{{
      .commandSuffix = "Volume",
      .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Volume"),
      .kind = "mix",
-     .defaultShown = false,
+     .defaultShown = true,
      .defaultHeight = LowerLanes::kLaneHeight,
      .smallestHeight = LowerLanes::kSmallest},
     {.id = "pan",
@@ -665,6 +665,21 @@ QHash<int, QByteArray> LowerLanes::roleNames() const {
     return roles;
 }
 
+namespace {
+
+/// `options` without what `LowerLanes::state` is cut by, one space between words.
+QString plainOptions(QStringView options) {
+    QString plain;
+    for (const QChar letter : options) {
+        if (letter != u';' && letter != u',') {
+            plain += letter;
+        }
+    }
+    return plain.simplified();
+}
+
+} // namespace
+
 QString LowerLanes::state() const {
     QStringList parts;
     QStringList manualIds;
@@ -712,6 +727,9 @@ QString LowerLanes::state() const {
     if (!instrumentOptions_.isEmpty()) {
         encoded += QStringLiteral(";inst=%1").arg(instrumentOptions_);
     }
+    if (!rollOptions_.isEmpty()) {
+        encoded += QStringLiteral(";roll=%1").arg(rollOptions_);
+    }
     return encoded;
 }
 
@@ -721,6 +739,7 @@ void LowerLanes::setState(const QString& state) {
         read[index] = first(index);
     }
     std::vector<SavedEffect> readEffects;
+    QString nextRollOptions;
     bool nextPlayedMode = false;
     double nextQuantizeStrength = kDefaultQuantizeStrength;
     double nextQuantizeSwing = kDefaultQuantizeSwing;
@@ -812,6 +831,9 @@ void LowerLanes::setState(const QString& state) {
             if (!token.isEmpty()) {
                 instTokens.append(std::move(token));
             }
+        } else if (option.startsWith(u"roll=")) {
+            inInst = false;
+            nextRollOptions = plainOptions(option.sliced(5));
         } else if (inInst && !option.isEmpty()) {
             QString token = option.toString();
             token.replace(QLatin1Char(','), QLatin1Char(';'));
@@ -901,6 +923,11 @@ void LowerLanes::setState(const QString& state) {
         emit instrumentOptionsChanged();
         anyChanged = true;
     }
+    if (nextRollOptions != rollOptions_) {
+        rollOptions_ = nextRollOptions;
+        emit rollOptionsChanged();
+        anyChanged = true;
+    }
     if (anyChanged) {
         emit changed();
     }
@@ -943,6 +970,16 @@ void LowerLanes::setHumanizeAmount(double amount) {
         emit humanizeAmountChanged();
         emit changed();
     }
+}
+
+void LowerLanes::setRollOptions(const QString& options) {
+    const QString plain = plainOptions(options);
+    if (plain == rollOptions_) {
+        return;
+    }
+    rollOptions_ = plain;
+    emit rollOptionsChanged();
+    emit changed();
 }
 
 void LowerLanes::setInstrumentOptions(const QString& options) {
@@ -1220,6 +1257,9 @@ void LowerLanes::show(const QString& lane, bool shown) {
         if (laneChanged || !wasManual) {
             emit changed();
         }
+        if (laneChanged && shown) {
+            emit laneOpened(lane);
+        }
         return;
     }
     const int fxIndex = effectRowIndexOf(lane);
@@ -1235,6 +1275,9 @@ void LowerLanes::show(const QString& lane, bool shown) {
     upsertSavedEffect(lane, shown, existing.height, /*manualShown=*/true);
     if (reconcileEffectLanes() || !wasManual) {
         emit changed();
+    }
+    if (shown) {
+        emit laneOpened(lane);
     }
 }
 

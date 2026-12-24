@@ -72,6 +72,7 @@ add_library(ghostnote_app_view STATIC
   src/rig_board_layout.hpp
   src/rig_strip.cpp
   src/rig_strip.hpp
+  src/roll_guide.cpp
   src/score_key_rules.cpp
   src/score_painter.cpp
   src/score_style.cpp
@@ -281,6 +282,15 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/RollDot.qml
+    qml/RollHead.qml
+    qml/RollHint.qml
+    qml/RollShowMenu.qml
+    qml/RollState.qml
+    qml/RollStrip.qml
+    qml/RollTools.qml
+    qml/RollTour.qml
+    qml/SongMap.qml
     qml/PercussionPane.qml
     qml/PercussionControls.qml
     qml/PercussionStage.qml
@@ -676,6 +686,11 @@ qt_add_qml_module(ghostnote_app_qml
     src/mix_lane_item.cpp
     src/notes_lane_item.hpp
     src/notes_lane_item.cpp
+    src/notes_lane_paint.cpp
+    src/roll_guide_item.hpp
+    src/roll_guide_item.cpp
+    src/song_map_item.hpp
+    src/song_map_item.cpp
     src/recording_controller.hpp
     src/recording_controller.cpp
     src/recording_lane_item.hpp

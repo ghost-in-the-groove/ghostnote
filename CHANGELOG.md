@@ -26,6 +26,21 @@ writes songs.
   words than their name.
 - "Hear without effects" plays the song with none of them, to compare, and changes
   nothing in it.
+- The piano roll of a guitar, a bass, a banjo or a ukulele shows the string and the fret
+  of each note, how it joins the next one, the position of the hand, palm mutes, let
+  ring and strums, with rows by keys or by strings; bends are drawn over their notes and
+  dragged by their points. The pick button takes it all away.
+- The piano roll says the sections and chords as they play, each repeat in its place,
+  writes a new note with a click where a preview shows it, selects several with a drag,
+  and has a strip for the grid, triplets, the voice and what is done to the notes
+  selected. A digit typed on a selected note is its fret, as in the score.
+- In the piano roll Ctrl+C, Ctrl+X and Ctrl+V are for the notes selected: they are pasted
+  right after those copied, at the caret, or where the menu was opened.
+- Every lane of the piano roll folds to a thin line that still reads, and so do its keys
+  and its ruler. The score folds to a line of tablature over the notes, and the piano
+  roll to a map of the song. Ctrl+Shift and the wheel change the height of the rows.
+- A line under the piano roll says what the mouse and the keys do on what is under the
+  pointer, and a guide goes through it a step at a time.
 - Save is offered as soon as you type in one of the song's fields: with the song saved,
   a title typed and not confirmed left it greyed out and its key did nothing.
 - Saving a song for the first time, or with another name, leaves the keyboard in the

@@ -1297,10 +1297,11 @@ void endNote(const Song& song, MeasureWorkspace& ws, const RollNoteRef& head,
 // (a bend, a stress...) to the one that sounds as long after the struck note,
 // now of `key` at `place` and `length` long. A beat gives its own back where it
 // has no notes but the `together` that sound as this one.
-void keepTiedParts(const Song& song, MeasureWorkspace& ws, const RollNoteRef& head,
-                   std::span<const ChainNote> chain, const WrittenPlace& place,
-                   const Fraction& length, int key, std::size_t together = 1) {
-    const Beat& struck = voiceOf(song, head).beats[head.beat];
+void keepTiedParts(const Song& song, const Song& from, MeasureWorkspace& ws,
+                   const RollNoteRef& head, std::span<const ChainNote> chain,
+                   const WrittenPlace& place, const Fraction& length, int key,
+                   std::size_t together = 1) {
+    const Beat& struck = voiceOf(from, head).beats[head.beat];
     const NoteEffects plain = partOf(struck.notes[head.note].effects, {});
     const BeatEffects plainBeat = ofPart(partOf(struck.effects, {}));
     Fraction into = chain.front().length;
@@ -1312,7 +1313,7 @@ void keepTiedParts(const Song& song, MeasureWorkspace& ws, const RollNoteRef& he
         }
         RollNoteRef ref = head;
         ref.measure = part.measure;
-        const Beat& was = voiceOf(song, ref).beats[part.beat];
+        const Beat& was = voiceOf(from, ref).beats[part.beat];
         const NoteEffects own = ofPart(was.notes[part.note].effects);
         const BeatEffects ownBeat = part.otherNotes ? plainBeat : ofPart(was.effects);
         if (own == plain && ownBeat == plainBeat) {
@@ -1407,7 +1408,7 @@ Entry resizeImpl(const Song& song, std::span<const RollNoteRef> refs, DurationHi
     const auto resized = [&] {
         const WrittenPlace place{.measure = ref.measure, .offset = startVoice.startOf(ref.beat)};
         for (std::size_t i = 0; i < refs.size(); ++i) {
-            keepTiedParts(song, ws, refs[i], chains[i], place, targetLength,
+            keepTiedParts(song, song, ws, refs[i], chains[i], place, targetLength,
                           headNotes[i].pitch.midiNumber(), refs.size());
         }
         for (std::size_t i = 0; i < refs.size(); ++i) {
@@ -2058,12 +2059,26 @@ constexpr Fraction kShortestLength{1, 64};
 // A note struck, with those tied on to it, and where an edit puts it.
 struct GroupNote {
     RollNoteRef head{};
+    RollNoteRef lane{}; // of the voice an edit puts it in
     std::vector<ChainNote> chain{};
     Fraction length{};
     int key = 0;
     WrittenPlace place{};
-    int string = 1; // as Caret::string counts
+    int string = 1;            // as Caret::string counts
+    std::optional<int> onto{}; // the string it goes to, and no other
 };
+
+// The string to give `note`, on `position` until now, and whether it takes no
+// other.
+std::pair<StringChoice, bool> stringFor(const GroupNote& note,
+                                        const std::optional<FretPosition>& position,
+                                        const NoteEffects& effects) {
+    if (note.onto) {
+        return {{.present = true, .value = *note.onto}, true};
+    }
+    return {position ? StringChoice{.present = true, .value = position->string} : StringChoice{},
+            effects.fingering != Finger::None};
+}
 
 struct NoteGroup {
     std::vector<GroupNote> notes{};   // in the order of the song, each once
@@ -2090,7 +2105,7 @@ std::optional<NoteGroup> groupOf(const Song& song, std::span<const RollNoteRef> 
     NoteGroup group;
     group.notes.reserve(struck.size());
     for (const RollNoteRef& head : struck) {
-        GroupNote note{.head = head, .chain = collectForwardChain(song, head)};
+        GroupNote note{.head = head, .lane = head, .chain = collectForwardChain(song, head)};
         for (const ChainNote& item : note.chain) {
             note.length += item.length;
         }
@@ -2116,7 +2131,7 @@ bool sameBeat(RollNoteRef a, RollNoteRef b) {
 
 // Where `note` is in `voice`, the voice an edit put it in.
 RollNoteRef noteIn(const Voice& voice, const GroupNote& note) {
-    RollNoteRef at = note.head;
+    RollNoteRef at = note.lane;
     at.measure = note.place.measure;
     Fraction start;
     for (at.beat = 0; at.beat < voice.beats.size() && start < note.place.offset; ++at.beat) {
@@ -2167,9 +2182,10 @@ std::vector<Vacated> beatsLeft(const Song& song, const NoteGroup& group,
 
 // Writes the notes of `group` at their places and keys, as one edit named
 // `name`. `lift` takes them all out of where they are first, so that none is
-// in the way of another; else they stay and these are copies.
-NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool lift,
-                         std::string_view name) {
+// in the way of another; else they stay and these are copies, of the notes of
+// `from`.
+NoteGroupEdit placeGroup(const Song& song, const Song& from, NoteGroup group, bool falling,
+                         bool lift, std::string_view name) {
     StaffWorkspaces staves(song);
     std::vector<RollNoteRef> lifted;
     if (lift) {
@@ -2214,15 +2230,15 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
             }
             ++end;
         }
-        const Beat& beat = voiceOf(song, beatRef).beats[beatRef.beat];
+        const Beat& beat = voiceOf(from, beatRef).beats[beatRef.beat];
         std::vector<NoteEnd> ends;
         ends.reserve(end - first);
         for (std::size_t i = first; i < end; ++i) {
             const GroupNote& note = group.notes[i];
-            ends.push_back(endOf(song, note.head, note.chain, [&](const ChainNote& part) {
+            ends.push_back(endOf(from, note.head, note.chain, [&](const ChainNote& part) {
                 RollNoteRef at = tiedAt(note.head, part);
                 at.note = 0;
-                return goesWhole(at, voiceOf(song, at).beats[at.beat].notes.size());
+                return goesWhole(at, voiceOf(from, at).beats[at.beat].notes.size());
             }));
         }
         std::optional<Beat> whole; // the beat that goes, its notes in one part
@@ -2240,25 +2256,22 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
         for (std::size_t i = first; i < end; ++i) {
             const std::size_t at = falling ? end - 1 - (i - first) : i;
             GroupNote& note = group.notes[at];
-            const Note& from = beat.notes[note.head.note];
-            NoteEffects effects = from.effects;
+            const Note& was = beat.notes[note.head.note];
+            NoteEffects effects = was.effects;
             effects.tiedFromPrevious = false;
             detail::endAs(effects, ends[at - first].note);
-            StringChoice preferred;
-            std::optional<int> fret;
-            if (from.position) {
-                preferred = {.present = true, .value = from.position->string};
-                fret = from.position->fret;
-            }
+            const auto [preferred, locked] = stringFor(note, was.position, was.effects);
+            const std::optional<int> fret =
+                was.position ? std::optional<int>(was.position->fret) : std::nullopt;
             DurationHint duration;
             if (note.chain.size() == 1) {
                 duration = {.has = true, .value = beat.duration};
             }
             const InsertOutcome outcome = insertNoteIntoWorkspace(
-                song, staves.of(note.head), note.head.track, note.head.staff, note.head.voice,
+                song, staves.of(note.lane), note.lane.track, note.lane.staff, note.lane.voice,
                 note.place.measure, note.place.offset, note.key, note.length, duration, effects,
-                preferred, from.effects.fingering != Finger::None, true, fret,
-                from.pitch.midiNumber() == note.key ? &from : nullptr, carried);
+                preferred, locked, true, fret, was.pitch.midiNumber() == note.key ? &was : nullptr,
+                carried);
             if (outcome.refused || outcome.alreadyPresent) {
                 return {.refused = outcome.refused.value_or(Refusal::Occupied)};
             }
@@ -2269,14 +2282,14 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
     }
     for (const GroupNote& note : group.notes) {
         if (note.chain.size() > 1) {
-            keepTiedParts(song, staves.of(note.head), note.head, note.chain, note.place,
+            keepTiedParts(song, from, staves.of(note.lane), note.head, note.chain, note.place,
                           note.length, note.key);
         }
     }
     std::vector<RollNoteRef> lanes; // the voices the notes are in
     for (const GroupNote& note : group.notes) {
         lanes.push_back(
-            {.track = note.head.track, .staff = note.head.staff, .voice = note.head.voice});
+            {.track = note.lane.track, .staff = note.lane.staff, .voice = note.lane.voice});
     }
     sortNotes(lanes);
     for (const RollNoteRef& lane : lanes) {
@@ -2285,7 +2298,7 @@ NoteGroupEdit placeGroup(const Song& song, NoteGroup group, bool falling, bool l
 
     NoteGroupEdit edit;
     edit.notes = placedNotes(group, [&staves](const GroupNote& note) {
-        return noteIn(staves.of(note.head).read(note.place.measure).voices[note.head.voice], note);
+        return noteIn(staves.of(note.lane).read(note.place.measure).voices[note.lane.voice], note);
     });
     edit.command = staves.buildCommand(name);
     return edit;
@@ -2322,12 +2335,9 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
             const Staff& staff = track.staff(note.head.staff);
             const Note& struck = *noteAt(song, note.head);
             MeasureWorkspace& workspace = staves.of(note.head);
-            StringChoice preferred;
-            std::optional<int> fret;
-            if (struck.position) {
-                preferred = {.present = true, .value = struck.position->string};
-                fret = struck.position->fret;
-            }
+            const auto [preferred, locked] = stringFor(note, struck.position, struck.effects);
+            const std::optional<int> fret =
+                struck.position ? std::optional<int>(struck.position->fret) : std::nullopt;
 
             std::vector<TargetSlice> targets;
             for (const ChainNote& item : note.chain) {
@@ -2348,9 +2358,9 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
             }
             note.string = 1;
             if (staff.isFretted()) {
-                const PlacedStringResult placed = chooseFrettedString(
-                    song, workspace, note.head.track, note.head.staff, targets, note.key,
-                    struck.effects, preferred, struck.effects.fingering != Finger::None, fret);
+                const PlacedStringResult placed =
+                    chooseFrettedString(song, workspace, note.head.track, note.head.staff, targets,
+                                        note.key, struck.effects, preferred, locked, fret);
                 if (placed.refused) {
                     return {.refused = placed.refused};
                 }
@@ -2362,9 +2372,11 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
             for (const ChainNote& item : note.chain) {
                 const RollNoteRef at = tiedAt(note.head, item);
                 Note rekeyed = *noteAt(song, at);
-                rekeyed.pitch = spellPitch(song, at.track, at.staff, item.measure, note.key);
-                rekeyed.drumArticulation = {};
-                rekeyed.drumSource = {};
+                if (!note.onto || rekeyed.pitch.midiNumber() != note.key) {
+                    rekeyed.pitch = spellPitch(song, at.track, at.staff, item.measure, note.key);
+                    rekeyed.drumArticulation = {};
+                    rekeyed.drumSource = {};
+                }
                 if (&item == &note.chain.front()) {
                     rekeyed.effects.tiedFromPrevious = false;
                 }
@@ -2398,14 +2410,15 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
     return edit;
 }
 
-// The notes of `refs` moved or copied `by` whole notes and `semitones`.
+// The notes of `refs` moved or copied `by` whole notes and `semitones`, and
+// `strings` strings down.
 NoteGroupEdit shiftGroup(const Song& song, std::span<const RollNoteRef> refs, const Fraction& by,
-                         int semitones, bool lift, std::string_view name) {
+                         int semitones, bool lift, std::string_view name, int strings = 0) {
     std::optional<NoteGroup> group = groupOf(song, refs);
     if (!group) {
         return {.refused = Refusal::NothingAtCaret};
     }
-    if (lift && by.isZero() && semitones == 0) {
+    if (lift && by.isZero() && semitones == 0 && strings == 0) {
         return {.notes = placedNotes(*group, [](const GroupNote& note) { return note.head; })};
     }
     for (GroupNote& note : group->notes) {
@@ -2418,11 +2431,54 @@ NoteGroupEdit shiftGroup(const Song& song, std::span<const RollNoteRef> refs, co
         if (!isMidi(note.key)) {
             return {.refused = Refusal::OutOfRange};
         }
+        if (strings != 0) {
+            const Staff& staff = song.track(note.head.track).staff(note.head.staff);
+            const Tuning* const tuning = staff.tuningAt(note.place.measure);
+            if (tuning == nullptr || !noteAt(song, note.head)->position) {
+                return {.refused = Refusal::NeedsStrings};
+            }
+            note.onto = note.string + strings;
+            if (*note.onto < 1 || *note.onto > tuning->stringCount()) {
+                return {.refused = Refusal::NoString};
+            }
+        }
     }
-    if (lift && by.isZero()) {
-        return rekeyGroup(song, std::move(*group), semitones < 0, name);
+    NoteGroupEdit edit = lift && by.isZero()
+                             ? rekeyGroup(song, std::move(*group), semitones < 0, name)
+                             : placeGroup(song, song, std::move(*group), semitones < 0, lift, name);
+    if (strings != 0 && edit.refused == Refusal::NoString) {
+        edit.refused = Refusal::Occupied; // the string is there, with a note on it
     }
-    return placeGroup(song, std::move(*group), semitones < 0, lift, name);
+    return edit;
+}
+
+// The notes of `song` in the way of `note` where it lands: all that sound there
+// in its voice, but those of a chord it joins.
+void addInTheWay(const Song& song, const GroupNote& note, const std::optional<FretPosition>& on,
+                 std::vector<RollNoteRef>& found) {
+    RollNoteRef at = note.lane;
+    Fraction from = note.place.offset;
+    Fraction to = from + note.length;
+    for (at.measure = note.place.measure; at.measure < song.measureCount() && to > Fraction{};
+         ++at.measure) {
+        const Voice& voice = voiceOf(song, at);
+        Fraction start;
+        for (at.beat = 0; at.beat < voice.beats.size(); ++at.beat) {
+            const Beat& beat = voice.beats[at.beat];
+            const Fraction end = start + beat.duration.length();
+            const bool chord = at.measure == note.place.measure && start == from && end == to;
+            for (at.note = 0; end > from && start < to && at.note < beat.notes.size(); ++at.note) {
+                const Note& there = beat.notes[at.note];
+                if (!chord || there.pitch.midiNumber() == note.key ||
+                    (on && there.position && there.position->string == on->string)) {
+                    found.push_back(at);
+                }
+            }
+            start = end;
+        }
+        to -= song.measureHeader(at.measure).timeSignature.measureLength();
+        from = Fraction{};
+    }
 }
 
 // resizeImpl() that writes `length` as one value where it is one.
@@ -2518,6 +2574,90 @@ NoteGroupEdit moveNotes(const Song& song, std::span<const RollNoteRef> notes, co
 
 NoteGroupEdit copyNotes(const Song& song, std::span<const RollNoteRef> notes, const Fraction& by) {
     return shiftGroup(song, notes, by, 0, false, edit_names::kCopyNotes);
+}
+
+std::optional<NoteClip> clipNotes(const Song& song, std::span<const RollNoteRef> notes) {
+    const std::optional<NoteGroup> group = groupOf(song, notes);
+    if (!group) {
+        return std::nullopt;
+    }
+    const RollNoteRef* first = &group->notes.front().head;
+    for (const GroupNote& note : group->notes) {
+        if (writtenDistance(song, *first, note.place.measure, note.place.offset) < Fraction{}) {
+            first = &note.head;
+        }
+    }
+    NoteClip clip{.from = song,
+                  .start = {.track = first->track,
+                            .staff = first->staff,
+                            .measure = first->measure,
+                            .voice = first->voice,
+                            .offset = voiceOf(song, *first).startOf(first->beat)}};
+    const Fraction beat(1, song.measureHeader(first->measure).timeSignature.denominator());
+    for (const GroupNote& note : group->notes) {
+        clip.notes.push_back(note.head);
+        const Fraction end =
+            writtenDistance(song, *first, note.place.measure, note.place.offset) + note.length;
+        while (clip.length < end) {
+            clip.length += beat;
+        }
+    }
+    return clip;
+}
+
+NoteGroupEdit pasteNotes(const Song& song, const NoteClip& clip, const RollPlace& to) {
+    std::optional<NoteGroup> group = groupOf(clip.from, clip.notes);
+    if (!group) {
+        return {.refused = Refusal::NothingAtCaret};
+    }
+    const bool oneStaff = std::ranges::all_of(group->notes, [&clip](const GroupNote& note) {
+        return note.head.track == clip.start.track && note.head.staff == clip.start.staff;
+    });
+    const GroupNote& first = *std::ranges::find_if(group->notes, [&clip](const GroupNote& note) {
+        return note.place.measure == clip.start.measure && note.place.offset == clip.start.offset;
+    });
+    const RollNoteRef start = first.head;
+    std::vector<RollNoteRef> met;
+    for (GroupNote& note : group->notes) {
+        if (oneStaff) {
+            note.lane.track = to.track;
+            note.lane.staff = to.staff;
+        }
+        if (note.lane.track >= song.trackCount() ||
+            note.lane.staff >= song.track(note.lane.track).staffCount()) {
+            return {.refused = Refusal::NothingAtCaret};
+        }
+        const Staff& was = clip.from.track(note.head.track).staff(note.head.staff);
+        const Staff& now = song.track(note.lane.track).staff(note.lane.staff);
+        if (was.isFretted() != now.isFretted() ||
+            (was.clef() == Clef::Percussion) != (now.clef() == Clef::Percussion)) {
+            return {.refused = Refusal::NothingAtCaret};
+        }
+        const std::optional<WrittenPlace> place = placeFrom(
+            song, {.measure = to.measure},
+            to.offset + writtenDistance(clip.from, start, note.place.measure, note.place.offset));
+        if (!place) {
+            return {.refused = Refusal::NoRoom};
+        }
+        note.place = *place;
+        addInTheWay(song, note, noteAt(clip.from, note.head)->position, met);
+    }
+    if (met.empty()) {
+        return placeGroup(song, clip.from, std::move(*group), false, false,
+                          edit_names::kPasteNotes);
+    }
+    sortNotes(met);
+    Song working = song;
+    if (const NoteGroupEdit gone = removeNotes(song, met); gone.command) {
+        gone.command->apply(working);
+    }
+    NoteGroupEdit edit =
+        placeGroup(working, clip.from, std::move(*group), false, false, edit_names::kPasteNotes);
+    if (edit.command) {
+        edit.command->apply(working);
+        edit.command = replaceMeasures(song, working, edit_names::kPasteNotes);
+    }
+    return edit;
 }
 
 NoteGroupEdit restrikeNotes(const Song& song, std::span<const RollNoteRef> notes, int key) {
@@ -2643,6 +2783,14 @@ NoteGroupEdit shiftNotesToString(const Song& song, std::span<const RollNoteRef> 
             .notes = placedNotes(*group, [&working](const GroupNote& note) {
                 return noteIn(voiceOf(working, note.head), note);
             })};
+}
+
+NoteGroupEdit moveNotesAcross(const Song& song, std::span<const RollNoteRef> notes,
+                              const Fraction& by, int semitones, int strings) {
+    const bool stays = strings != 0 && by.isZero() && semitones == 0;
+    return shiftGroup(song, notes, by, semitones, true,
+                      stays ? edit_names::kMoveNoteToAnotherString : edit_names::kMoveNote,
+                      strings);
 }
 
 Entry removeRollNote(const Song& song, const RollNoteRef& ref) {

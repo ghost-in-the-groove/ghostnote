@@ -378,11 +378,11 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
                                        QStringLiteral("recording")});
     CHECK(lanes.isShown(QStringLiteral("notes")));
     CHECK(lanes.isShown(QStringLiteral("dynamics")));
-    CHECK_FALSE(lanes.isShown(QStringLiteral("volume")));
+    CHECK(lanes.isShown(QStringLiteral("volume")));
     CHECK_FALSE(lanes.isShown(QStringLiteral("pan")));
     CHECK_FALSE(lanes.isShown(QStringLiteral("recording")));
     CHECK(lanes.height(QStringLiteral("recording")) == LowerLanes::kLaneHeight);
-    CHECK(lanes.shownHeight() == LowerLanes::kNotesHeight + LowerLanes::kLaneHeight);
+    CHECK(lanes.shownHeight() == LowerLanes::kNotesHeight + 2 * LowerLanes::kLaneHeight);
     const QString first = lanes.state();
 
     int changed = 0;
@@ -435,7 +435,7 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     // Backward-compatible 4-lane state string keeps recording hidden at its default height;
     // 5-lane state string restores recording shown state and height.
     LowerLanes legacy;
-    legacy.setState(QStringLiteral("notes 1 200,dynamics 1 64,volume 0 64,pan 0 64"));
+    legacy.setState(QStringLiteral("notes 1 200,dynamics 1 64,volume 1 64,pan 0 64"));
     CHECK_FALSE(legacy.isShown(QStringLiteral("recording")));
     CHECK(legacy.height(QStringLiteral("recording")) == LowerLanes::kLaneHeight);
     CHECK(legacy.state() == first);
@@ -444,7 +444,7 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     legacy.resize(QStringLiteral("recording"), 80);
     CHECK(legacy.isShown(QStringLiteral("recording")));
     CHECK(legacy.height(QStringLiteral("recording")) == 80);
-    CHECK(legacy.shownHeight() == LowerLanes::kNotesHeight + LowerLanes::kLaneHeight + 80);
+    CHECK(legacy.shownHeight() == LowerLanes::kNotesHeight + 2 * LowerLanes::kLaneHeight + 80);
     LowerLanes fiveLanes;
     fiveLanes.setState(legacy.state());
     CHECK(fiveLanes.isShown(QStringLiteral("recording")));
@@ -457,7 +457,7 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
     read.setState(QStringLiteral("pan 1 70,ghost 1 50,volume x 2,notes 0 9999"));
     CHECK(read.isShown(QStringLiteral("pan")));
     CHECK(read.height(QStringLiteral("pan")) == 70);
-    CHECK_FALSE(read.isShown(QStringLiteral("volume")));
+    CHECK(read.isShown(QStringLiteral("volume")));
     CHECK(read.height(QStringLiteral("volume")) == LowerLanes::kLaneHeight);
     CHECK_FALSE(read.isShown(QStringLiteral("notes")));
     CHECK(read.height(QStringLiteral("notes")) == LowerLanes::kTallest);
@@ -474,7 +474,7 @@ TEST_CASE("Lower panel: the lanes, named, shown or hidden and resized, come back
                      [&lastRoles](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
                          lastRoles = roles;
                      });
-    signaled.show(QStringLiteral("volume"), true);
+    signaled.show(QStringLiteral("volume"), false);
     CHECK(lastRoles == QList<int>{LowerLanes::ShownRole});
     signaled.resize(QStringLiteral("volume"), 96);
     CHECK(lastRoles == QList<int>{LowerLanes::SizeRole});
@@ -756,6 +756,43 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     CHECK(docLanes.isShown(QStringLiteral("effect:2:band0-frequency")));
     docLanes.show(QStringLiteral("volume"), false);
     CHECK(docLanes.hasHiddenWithPoints());
+}
+
+TEST_CASE("Lower panel: what the piano roll shows is kept with the lanes", "[app][lower]") {
+    LowerLanes lanes;
+    const QString first = lanes.state();
+    CHECK(lanes.rollOptions().isEmpty());
+    int told = 0;
+    QObject::connect(&lanes, &LowerLanes::rollOptionsChanged, [&told] { ++told; });
+    lanes.setRollOptions(QStringLiteral("view=strings slim=map+volume"));
+    CHECK(told == 1);
+    lanes.setRollOptions(QStringLiteral("view=strings slim=map+volume"));
+    CHECK(told == 1);
+
+    LowerLanes again;
+    again.setState(lanes.state());
+    CHECK(again.rollOptions() == QStringLiteral("view=strings slim=map+volume"));
+    CHECK(again.state() == lanes.state());
+    again.setState(first);
+    CHECK(again.rollOptions().isEmpty());
+
+    // What would end it in the kept text is left out.
+    lanes.setRollOptions(QStringLiteral("view=str;ings,"));
+    LowerLanes plain;
+    plain.setState(lanes.state());
+    CHECK(plain.rollOptions() == lanes.rollOptions());
+    CHECK(plain.isShown(QStringLiteral("notes")));
+}
+
+TEST_CASE("Lower panel: a hidden lane asked for says so, once it shows", "[app][lower]") {
+    LowerLanes lanes;
+    QStringList opened;
+    QObject::connect(&lanes, &LowerLanes::laneOpened,
+                     [&opened](const QString& lane) { opened.append(lane); });
+    lanes.show(QStringLiteral("pan"), true);
+    lanes.show(QStringLiteral("pan"), true);
+    lanes.show(QStringLiteral("pan"), false);
+    CHECK(opened == QStringList{QStringLiteral("pan")});
 }
 
 TEST_CASE("Lower panel: instrumentOptions persists through state() and ignores invalid tokens",
@@ -1049,21 +1086,21 @@ TEST_CASE("Lower panel: lanes auto-reveal when a track has content and keep manu
     autoLanes.resize(QStringLiteral("volume"), 92);
     autoLanes.resize(QStringLiteral("effect:1:band0-gain"), 88);
     autoLanes.syncWithSong(&song, 1);
-    CHECK_FALSE(autoLanes.isShown(QStringLiteral("volume")));
+    CHECK(autoLanes.isShown(QStringLiteral("volume")));
     CHECK_FALSE(autoLanes.isShown(QStringLiteral("pan")));
     CHECK(autoLanes.isShown(QStringLiteral("recording"))); // song-wide attachment
     CHECK(autoLanes.rowCount() == 5);
 
     LowerLanes restoredHeight;
     restoredHeight.setState(autoLanes.state());
-    CHECK_FALSE(restoredHeight.isShown(QStringLiteral("volume")));
+    CHECK(restoredHeight.isShown(QStringLiteral("volume")));
     restoredHeight.syncWithSong(&song, 0);
     CHECK(restoredHeight.isShown(QStringLiteral("volume")));
     CHECK(restoredHeight.height(QStringLiteral("volume")) == 92);
     CHECK(restoredHeight.isShown(QStringLiteral("effect:1:band0-gain")));
     CHECK(restoredHeight.height(QStringLiteral("effect:1:band0-gain")) == 88);
     restoredHeight.syncWithSong(&song, 1);
-    CHECK_FALSE(restoredHeight.isShown(QStringLiteral("volume")));
+    CHECK(restoredHeight.isShown(QStringLiteral("volume")));
     CHECK(restoredHeight.rowCount() == 5);
 
     // Clearing the recording hides an untouched recording lane; attaching reveals it again.
@@ -1115,14 +1152,14 @@ TEST_CASE("Lower panel: lanes auto-reveal when a track has content and keep manu
     shownByUser.syncWithSong(&song, 1);
     CHECK(shownByUser.isShown(QStringLiteral("pan")));
     CHECK(shownByUser.isShown(QStringLiteral("recording")));
-    CHECK_FALSE(shownByUser.isShown(QStringLiteral("volume")));
+    CHECK(shownByUser.isShown(QStringLiteral("volume")));
 
     LowerLanes restoredShown;
     restoredShown.setState(shownByUser.state());
     restoredShown.syncWithSong(&song, 1);
     CHECK(restoredShown.isShown(QStringLiteral("pan")));
     CHECK(restoredShown.isShown(QStringLiteral("recording")));
-    CHECK_FALSE(restoredShown.isShown(QStringLiteral("volume")));
+    CHECK(restoredShown.isShown(QStringLiteral("volume")));
 
     // 4. Legacy saved states without ;manual= keep explicit deviations and allow auto-reveal on
     //    untouched defaults, regardless of whether syncWithSong runs before or after setState.
@@ -1131,6 +1168,6 @@ TEST_CASE("Lower panel: lanes auto-reveal when a track has content and keep manu
     legacyAfterSync.setState(
         QStringLiteral("notes 1 200,dynamics 0 64,volume 0 64,pan 0 64,recording 0 64"));
     CHECK_FALSE(legacyAfterSync.isShown(QStringLiteral("dynamics")));
-    CHECK(legacyAfterSync.isShown(QStringLiteral("volume")));
+    CHECK_FALSE(legacyAfterSync.isShown(QStringLiteral("volume")));
     CHECK(legacyAfterSync.isShown(QStringLiteral("pan")));
 }

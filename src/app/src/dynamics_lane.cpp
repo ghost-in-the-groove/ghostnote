@@ -281,8 +281,7 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                                  writtenMeasure == caret.measure && note.voice == caret.voice &&
                                  note.beat == caret.beat;
             const bool inRollSelection =
-                note.grace == 0 && !selectedNotes.empty() &&
-                std::ranges::find(selectedNotes, stalkRef) != selectedNotes.end();
+                note.grace == 0 && std::ranges::binary_search(selectedNotes, stalkRef);
             const bool isSelected = (selection && writtenMeasure >= selection->first &&
                                      writtenMeasure <= selection->second) ||
                                     inRollSelection;

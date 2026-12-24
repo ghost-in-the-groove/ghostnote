@@ -60,7 +60,7 @@ public:
     [[nodiscard]] std::vector<Note> power(int fret) const {
         constexpr int kReach = 15;
         std::vector<Note> notes{at(0, fret)};
-        for (const auto [low, above] : {std::pair(1, 7), std::pair(2, 12)}) {
+        for (const auto& [low, above] : {std::pair(1, 7), std::pair(2, 12)}) {
             const int there = low < strings() ? open(0) + fret + above - open(low) : -1;
             if (there >= 0 && there < kReach) {
                 notes.push_back(at(low, there));
@@ -230,7 +230,7 @@ void addNotes(core::Song& song, const core::Instrument& instrument) {
         return;
     }
     const int root = writtenRoot(track.staff(0).clef(), instrument.midiProgram);
-    for (const auto [step, value] :
+    for (const auto& [step, value] :
          {std::pair(0, NoteValue::Eighth), std::pair(2, NoteValue::Eighth),
           std::pair(4, NoteValue::Eighth), std::pair(7, NoteValue::Eighth),
           std::pair(9, NoteValue::Quarter), std::pair(7, NoteValue::Eighth),

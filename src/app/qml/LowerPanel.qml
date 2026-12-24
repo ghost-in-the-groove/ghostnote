@@ -157,6 +157,24 @@ Rectangle {
         if (height > Theme.panelRow + 1)
             paneHeight = paneRoom;
     }
+    /// The size of a pane out of sight. It follows an edge once that rests, so
+    /// that each step of a drag lays out only what shows (ADR-0489).
+    property size restedPane: Qt.size(0, 0)
+
+    onWidthChanged: paneSized()
+    onPaneHeightChanged: paneSized()
+    function paneSized() {
+        if (restedPane.width > 0 && restedPane.height > 0)
+            paneRest.restart();
+        else
+            restedPane = Qt.size(width, paneHeight);
+    }
+    Timer {
+        id: paneRest
+
+        interval: 200
+        onTriggered: root.restedPane = Qt.size(root.width, root.paneHeight)
+    }
 
     /// Folds the panel to its tabs, or unfolds it to the height it had.
     function toggleFold() {
@@ -1844,8 +1862,8 @@ Rectangle {
 
         objectName: "tracksPaneLoader"
         y: root.paneTop
-        width: parent.width
-        height: root.paneHeight
+        width: visible ? root.width : root.restedPane.width
+        height: visible ? root.paneHeight : root.restedPane.height
         active: false
         visible: root.activeTab === "tracks" && root.paned
         sourceComponent: TracksPane {
@@ -1954,8 +1972,8 @@ Rectangle {
 
         objectName: "effectsPaneLoader"
         y: root.paneTop
-        width: parent.width
-        height: root.paneHeight
+        width: visible ? root.width : root.restedPane.width
+        height: visible ? root.paneHeight : root.restedPane.height
         active: false
         visible: root.activeTab === "effects" && root.paned
         sourceComponent: EffectsConsole {

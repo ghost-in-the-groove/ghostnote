@@ -537,8 +537,8 @@ TEST_CASE("symbol palette: every view, width and instrument fits and is accessib
     // The groups out of sight take a new width once it rests, one after another.
     const std::function<bool(QQuickItem*)> settled = [&](QQuickItem* item) {
         const QList<QQuickItem*> children = item->childItems();
-        const auto follows = [item](const char* width) {
-            const QVariant made = item->property(width);
+        const auto follows = [item](const char* held) {
+            const QVariant made = item->property(held);
             return !made.isValid() || made.toReal() == item->width();
         };
         return follows("laidWidth") && follows("drawnFor") &&

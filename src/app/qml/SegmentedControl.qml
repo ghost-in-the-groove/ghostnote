@@ -21,8 +21,6 @@ Rectangle {
     property int fontSize: Theme.fontBody
     /// Off, the choices with a symbol show it alone.
     property bool worded: true
-    readonly property Item currentChoice: (currentIndex >= 0 && currentIndex < repeater.count)
-                                         ? repeater.itemAt(currentIndex) : null
 
     signal activated(int index)
     signal previewed(int index)

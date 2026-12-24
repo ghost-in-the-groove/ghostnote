@@ -297,7 +297,10 @@ TEST_CASE(
     doc.setKeySignatureFrom(1, 2, false); // D major (2 sharps)
     doc.setTempoFrom(1, 96);
     doc.setSection(1, QStringLiteral("Verse"));
-    editor.setClefFrom(0, 0, 1, 2); // Alto clef on Electric Guitar from measure 2
+    doc.setCaretTrack(0);
+    doc.caretToMeasure(1);
+    editor.setClef(2); // Alto clef on Electric Guitar from measure 2
+    doc.caretToMeasure(0);
     REQUIRE(settle([&] { return !doc.busy() && doc.pageCount() > 0; }));
     REQUIRE(symbolHighlight(fx.scoreView, 0) != nullptr);
 

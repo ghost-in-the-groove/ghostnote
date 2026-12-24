@@ -292,8 +292,7 @@ Measured in `tests/app/test_themes.cpp` across every theme, palette and page
 | `quick`, `calm` | 120, 180 ms | A state under the pointer; what slides or opens. |
 | `panelRow`, `ruler`, `laneHeader` | 40, 34, 112 | The lower panel's header, its ruler and the column of the lanes' names. |
 | `scoreRoom` | 200 | The least height the score keeps over the lower panel. |
-| `tunerNote`, `tunerOctave`, `tunerCents`, `tunerWord` | 84, 28, 40, 24 | The tuner scales its note, octave and cents to fit the chosen meter, with the direction capped at `tunerWord`. |
-| `tunerSign`, `tunerArrow` | 44, 36 | The meter scales ♭ and ♯ with its ticks. The direction arrow sits beside the tuning advice. |
+| `tunerWord` | 24 | The most the tuner's direction takes; its note, octave and cents scale to fit the chosen meter, and ♭ and ♯ with its ticks. The direction arrow sits beside the tuning advice. |
 
 Figures that change (time, measure, tempo, zoom, cents) use tabular numerals
 and sit in a cell as wide as their widest value (`Readout.qml`), so that a

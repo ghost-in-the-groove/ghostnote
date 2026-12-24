@@ -1017,25 +1017,6 @@ void CaretEditor::setClef(int clef) {
                  const core::Song& song) { return core::setClef(song, where(), chosen); });
 }
 
-void CaretEditor::setClefFrom(int track, int staff, int measure, int clef) {
-    if (!editing() || clefAt(track, staff, measure) < 0 || clef < 0 ||
-        std::cmp_greater_equal(clef, kOfferedClefs.size())) {
-        return;
-    }
-    const core::Caret at{.track = static_cast<std::size_t>(track),
-                         .staff = static_cast<std::size_t>(staff),
-                         .measure = static_cast<std::size_t>(measure)};
-    document_->endTyping();
-    try {
-        core::Entry entry =
-            core::setClef(edited(), at, kOfferedClefs.at(static_cast<std::size_t>(clef)));
-        entry.caret = where(); // the edit is elsewhere: the caret stays
-        document_->enter(std::move(entry));
-    } catch (const std::exception& error) {
-        document_->refuse(failureText(error));
-    }
-}
-
 int CaretEditor::caretRepeat() const {
     if (!editing()) {
         return 0;

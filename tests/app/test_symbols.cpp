@@ -182,7 +182,7 @@ TEST_CASE("symbols: before a song is open nothing is found") {
     CaretEditor editor;
     editor.setDocument(&score);
     CHECK(editor.clefAt(0, 0, 0) == -1);
-    editor.setClefFrom(0, 0, 0, 1);
+    editor.setClef(1);
     CHECK_FALSE(score.modified());
 }
 
@@ -228,18 +228,19 @@ TEST_CASE("symbols: a measure's signatures are read by its number") {
     CHECK(pages.score.signatureAt(-1).isEmpty());
 }
 
-TEST_CASE("symbols: a clef is changed from a measure that is not the caret's, which stays") {
+TEST_CASE("symbols: a clef written again on a later system is the one set before") {
     Pages pages;
     CaretEditor& editor = pages.editor;
     CHECK(editor.clefAt(0, 0, 0) == 0);
 
-    editor.setClefFrom(0, 0, 2, 1); // bass from the third measure on
+    pages.score.moveCaret(ScoreDocument::CaretMove::NextMeasure);
+    pages.score.moveCaret(ScoreDocument::CaretMove::NextMeasure);
+    editor.setClef(1); // bass from the third measure on
     CHECK(pages.failures.isEmpty());
     CHECK(pages.score.undoName() == QStringLiteral("Change clef"));
     CHECK(editor.clefAt(0, 0, 1) == 0);
     CHECK(editor.clefAt(0, 0, 2) == 1);
     CHECK(editor.clefAt(0, 0, 31) == 1);
-    CHECK(pages.score.caret() == Caret{});
 
     // A later system writes the clef again: it is the one set at the third.
     REQUIRE(pages.laidOut());
@@ -258,20 +259,11 @@ TEST_CASE("symbols: a clef is changed from a measure that is not the caret's, wh
     REQUIRE_FALSE(first.isEmpty());
     CHECK(measureOf(first) == 0);
 
-    // A place the song lacks, or a clef that is not offered, changes nothing.
+    // A place the song lacks has none.
     CHECK(editor.clefAt(1, 0, 0) == -1);
     CHECK(editor.clefAt(0, 1, 0) == -1);
     CHECK(editor.clefAt(0, 0, 32) == -1);
     CHECK(editor.clefAt(0, 0, -1) == -1);
-    editor.setClefFrom(0, 0, 32, 2);
-    editor.setClefFrom(1, 0, 2, 2);
-    editor.setClefFrom(0, 0, 2, 9);
-    editor.setClefFrom(0, 0, 2, -1);
-    CHECK(editor.clefAt(0, 0, 2) == 1);
-
-    pages.score.undo();
-    CHECK(editor.clefAt(0, 0, 2) == 0);
-    CHECK(pages.score.caret() == Caret{});
 }
 
 TEST_CASE("symbols: the TAB of a tablature and the clef of the drums are not ones to choose") {
@@ -293,7 +285,7 @@ TEST_CASE("symbols: the TAB of a tablature and the clef of the drums are not one
         REQUIRE_FALSE(clefs.empty());
         CHECK(found(pages.score, clefs, "clef").isEmpty());
         CHECK(pages.editor.clefAt(0, 0, 0) == -1);
-        pages.editor.setClefFrom(0, 0, 0, 1);
+        pages.editor.setClef(1);
         CHECK(pages.score.undoName() != QStringLiteral("Change clef"));
     }
 }

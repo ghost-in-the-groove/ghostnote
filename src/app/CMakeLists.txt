@@ -256,7 +256,6 @@ qt_add_qml_module(ghostnote_app_qml
     qml/WordsPopup.qml
     qml/LyricSheetPane.qml
     qml/SignatureFields.qml
-    qml/SymbolCard.qml
     qml/NoteTechniques.qml
     qml/SymbolMenu.qml
     qml/ColourSwatch.qml
@@ -333,7 +332,6 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TracksMaster.qml
     qml/TracksTable.qml
     qml/HeadZoom.qml
-    qml/TrackFader.qml
     qml/TrackMeterFader.qml
     qml/MixValue.qml
     qml/MixerOptions.qml
@@ -341,9 +339,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MixerStyle.qml
     qml/MixerDialog.qml
     qml/MixerMenu.qml
-    qml/TrackMeter.qml
     qml/TrackTimeline.qml
-    qml/EffectCard.qml
     qml/EffectsConsole.qml
     qml/ConsoleButton.qml
     qml/ConsoleStrip.qml

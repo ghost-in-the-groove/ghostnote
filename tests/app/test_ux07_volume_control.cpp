@@ -17,6 +17,7 @@
 #include "meter_bars_item.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -432,6 +433,19 @@ TEST_CASE("UX-07: both panels of tracks use TrackMeterFader, live fill never edi
     CHECK(sightVol->property("value").toDouble() == Approx(0.35));
     CHECK(previewSpy.count == 0);
     CHECK(songSpy.count == 0);
+
+    // With a clip held, the slider and the badge are both keyboard stops with a name, and the
+    // slider's says the volume and the level.
+    const QList<QQuickItem*> stops = ghostnote::app::tabStops(tracksVol);
+    CHECK(stops.contains(tracksSlider));
+    CHECK(stops.contains(tracksReset));
+    const auto spokenName = [](QQuickItem* item) {
+        QAccessibleInterface* spoken = QAccessible::queryAccessibleInterface(item);
+        return spoken == nullptr ? QString() : spoken->text(QAccessible::Name);
+    };
+    CHECK(spokenName(tracksSlider).contains(QStringLiteral("35")));
+    CHECK(spokenName(tracksSlider).contains(QStringLiteral("dBFS")));
+    CHECK_FALSE(spokenName(tracksReset).isEmpty());
 
     // Clicking the peak/clip badge clears the peak hold without changing volume or firing an edit.
     mouseClick(rig.window, tracksReset->mapToScene(

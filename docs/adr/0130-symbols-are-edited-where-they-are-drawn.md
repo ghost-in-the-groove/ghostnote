@@ -45,6 +45,8 @@ staff it stands on.
   clef), each one undo step, and the caret stays where it was. The measure
   popup keeps everything about the caret's measure, and the keyboard its way
   to all of it.
+  Later the measure popup took over, and `SymbolCard` and `setClefFrom` were
+  removed.
 - A chord symbol and a beat's text are edited in the popups they have: the
   double click puts the caret on their beat and opens the popup.
 - Not edited this way: the "TAB" of a tablature and the clef of a drum staff,

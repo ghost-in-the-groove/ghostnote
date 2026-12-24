@@ -77,7 +77,7 @@ keys are in the README of the app.
 
 ## Consequences
 
-- `EffectChain.qml` is gone. `EffectCard.qml` stays for the rig (ADR-0441).
+- `EffectChain.qml` is gone. `EffectCard.qml` stays for the rig (ADR-0441). Later removed: the rig's views stopped using it too.
 - `EffectView` is the full view as before, now in the sheet.
 - The lower panel may be as low as 48 px, but only for this tab docked at the
   bottom. The lanes keep 120 px.

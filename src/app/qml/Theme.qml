@@ -197,16 +197,8 @@ QtObject {
     /// A tool button in a sheet, a popup or a row of a list, beside a field.
     readonly property int toolSmall: scaled(28)
 
-    /// The board of a rig (ADR-0441, section 6): a card, the cell it stands in
-    /// (the gap between two cards is where the cables bend), the room round the
-    /// board, and how near a point must be to a pin to be on it.
-    readonly property int boardCardWidth: scaled(136)
-    readonly property int boardCardHeight: scaled(56)
-    readonly property int boardColumnPitch: scaled(172)
-    readonly property int boardRowPitch: scaled(72)
-    /// A board with a full view open needs this much height to keep the bar of
-    /// blocks open; under it the bar folds by itself.
-    readonly property int boardTallEnough: scaled(440)
+    /// The board of a rig (ADR-0441, section 6): the room round the board, and
+    /// how near a point must be to a pin to be on it.
     readonly property int boardMargin: scaled(16)
     readonly property int boardPinRadius: scaled(8)
     /// The cables: a line's core and its feather, the gap between the two lines of
@@ -215,10 +207,7 @@ QtObject {
     readonly property real cableFeather: 1
     readonly property real cableGap: 4
     readonly property real cableTaper: 14
-    /// What the cables are drawn in: a mono one, a stereo one, and the one a
-    /// block dragged in would be dropped into.
-    readonly property color cableMono: Qt.alpha(inkSoft, 0.8)
-    readonly property color cableStereo: inkSoft
+    /// The cable a block dragged in would be dropped into.
     readonly property color cableLit: accentInk
 
     /// The colour of a category of blocks (BoardCategory: drive, dynamics, filter and
@@ -243,15 +232,8 @@ QtObject {
     readonly property int laneHeader: scaled(112)
     readonly property int scoreRoom: 200
 
-    /// The tuner, read from a metre: the note and its octave, the cents, the
-    /// word that says which way, ♭ and ♯ at the ends of its arc (a size of the
-    /// music font) and the arrows beside the note.
-    readonly property int tunerNote: 84
-    readonly property int tunerOctave: 28
-    readonly property int tunerCents: 40
+    /// The tuner's word that says which way, read from a metre.
     readonly property int tunerWord: 24
-    readonly property int tunerSign: 44
-    readonly property int tunerArrow: 36
 
     readonly property int fontCaption: scaled(11)
     readonly property int fontSmall: scaled(12)

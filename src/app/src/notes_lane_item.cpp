@@ -1652,6 +1652,7 @@ void NotesLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
         } else {
             pendingCentre_ = true;
             hovering_ = false;
+            dropOthers();
             ghost_.reset();
             cancelDrag();
             if (hoveredIndex_) {

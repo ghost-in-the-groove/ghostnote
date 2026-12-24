@@ -32,6 +32,9 @@ constexpr double kRow = 20.0;
 constexpr double kSlimRow = 18.0;
 constexpr double kDragStart = 5.0;
 constexpr double kPad = 5.0;
+/// A narrower position of the hand is a plain block: a view of the whole song
+/// has thousands of them.
+constexpr double kPlainWidth = 6.0;
 
 QFont sized(const QFont& font, int pixels, QFont::Weight weight) {
     QFont own = font;
@@ -318,6 +321,7 @@ void RollGuideView::drawHand(QPainter& painter, double top, double height) {
     painter.fillRect(QRectF(0.0, top, width(), height), surface_);
     const QFont font = sized(font_, 11, QFont::DemiBold);
     const QFontMetricsF metrics(font);
+    const double narrowest = metrics.horizontalAdvance(QLatin1Char('1'));
     painter.setFont(font);
     for (std::size_t i = 0; i < guide_.hand.size(); ++i) {
         const HandSpan& hand = guide_.hand[i];
@@ -331,12 +335,20 @@ void RollGuideView::drawHand(QPainter& painter, double top, double height) {
         const bool warns = far || hand.wide;
         QColor fill = warns ? warning_ : accent_;
         fill.setAlphaF(hot_ && hot_->sign == spot.sign && hot_->index == i ? 0.45F : 0.2F);
+        const QRectF box(from + 1.0, top + 2.0, std::max(1.0, to - from - 2.0), height - 4.0);
+        spots_.push_back(spot);
+        if (to - from < kPlainWidth) {
+            painter.fillRect(box, fill);
+            continue;
+        }
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
-        painter.drawRoundedRect(
-            QRectF(from + 1.0, top + 2.0, std::max(1.0, to - from - 2.0), height - 4.0), 4.0, 4.0);
+        painter.drawRoundedRect(box, 4.0, 4.0);
         const double left = std::max(from, kPad) + 6.0;
         const double room = std::min(to, width()) - left - 6.0;
+        if (room < narrowest) {
+            continue;
+        }
         const QString frets = hand.low == 0 ? tr("open")
                               : hand.low == hand.high
                                   ? QString::number(hand.low)
@@ -358,7 +370,6 @@ void RollGuideView::drawHand(QPainter& painter, double top, double height) {
             painter.setPen(warns ? warning_ : ink_);
             painter.drawText(QPointF(left, top + (height + metrics.capHeight()) / 2.0), text);
         }
-        spots_.push_back(spot);
     }
 }
 
@@ -383,9 +394,9 @@ void RollGuideView::drawTechnique(QPainter& painter, double top) {
             spots_.push_back({QRectF(from, top + 12.0, to - from, 6.0), Sign::Technique, i});
             continue;
         }
-        const bool struck = std::ranges::any_of(guide_.strokes, [&](const RollStroke& stroke) {
-            return std::abs(stroke.at - run.start) < 1e-4;
-        });
+        const auto stroke =
+            std::ranges::lower_bound(guide_.strokes, run.start - 1e-4, {}, &RollStroke::at);
+        const bool struck = stroke != guide_.strokes.end() && stroke->at < run.start + 1e-4;
         const double left = std::max(from + (struck ? 24.0 : 5.0), kPad);
         const double right = to - 5.0;
         // Without room for its name a bracket says nothing.

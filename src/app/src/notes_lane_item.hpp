@@ -16,9 +16,12 @@
 #include "painted_item.hpp"
 #include <QColor>
 #include <QFont>
+#include <QImage>
 #include <QPointF>
 #include <QPointer>
 #include <QRectF>
+#include <QSize>
+#include <QTransform>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQmlIntegration>
@@ -182,6 +185,8 @@ public:
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
     void setDimInactiveVoices(bool dim);
     [[nodiscard]] static int paints();
+    /// Tells one drawing of the other tracks' notes from the next; 0 without any.
+    [[nodiscard]] qint64 othersDrawn() const noexcept { return othersImage_.cacheKey(); }
 
     [[nodiscard]] const std::vector<PitchRow>& rows() const noexcept { return rows_; }
     [[nodiscard]] const std::vector<NoteBar>& bars() const noexcept { return geometry_.bars; }
@@ -385,7 +390,11 @@ private:
     void drawSelectionBand(QPainter* painter) const;
     void drawStringPaths(QPainter* painter) const;
     void drawCuts(QPainter* painter) const;
-    void drawGhostBar(QPainter* painter, const NoteBar& bar, bool hovered) const;
+    void drawOthers(QPainter* painter);
+    void dropOthers();
+    void drawGhosts(QPainter& painter, const QTransform& toPixels) const;
+    void drawPlainGhost(QPainter& painter, const NoteBar& bar, bool hovered) const;
+    [[nodiscard]] QRect ghostPlace(const NoteBar& bar, const QTransform& toPixels) const;
     void drawBar(QPainter* painter, std::size_t index, bool lit);
     void drawTwins(QPainter* painter);
     void drawLegatoJoins(QPainter* painter) const;
@@ -423,6 +432,27 @@ private:
 
     std::vector<PitchRow> rows_;
     NotesLaneGeometry geometry_;
+    /// The notes of the other tracks as last painted, and what they were painted
+    /// from: most of a paint in a band, and the pointer changes none of them.
+    struct Others {
+        struct Bar {
+            float x = 0.0F;
+            float width = 0.0F;
+            int row = 0;
+            std::uint32_t track = 0;
+            friend bool operator==(const Bar&, const Bar&) = default;
+        };
+        std::vector<Bar> bars{};
+        double rowHeight = 0.0;
+        double scrollY = 0.0;
+        QVariantList hues{};
+        QColor accent{};
+        QTransform toPixels{};
+        QSize size{};
+        friend bool operator==(const Others&, const Others&) = default;
+    };
+    Others others_{};
+    QImage othersImage_{};
     bool rowsDirty_ = true;
     bool geometryDirty_ = true;
 

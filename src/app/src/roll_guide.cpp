@@ -24,11 +24,11 @@ struct PlayedBeat {
     core::RollNoteRef ref{};
 };
 
-/// Calls `use` with the beats of each played measure, rests too, the voices
-/// together in the order they start.
-template <typename Use>
+/// Calls `use` with the beats of each played measure with one that `matters`,
+/// rests too, the voices together in the order they start.
+template <typename Matters, typename Use>
 void forEachMeasure(const audio::Sequence& sequence, const core::Song& song, std::size_t track,
-                    std::size_t staff, Use&& use) {
+                    std::size_t staff, Matters&& matters, Use&& use) {
     if (track >= song.trackCount() || staff >= song.track(track).staffCount()) {
         return;
     }
@@ -45,8 +45,13 @@ void forEachMeasure(const audio::Sequence& sequence, const core::Song& song, std
             continue;
         }
         const std::size_t source = core::repeatSource(song, written, measure);
-        beats.clear();
         const auto& voices = written.measure(source).voices;
+        if (std::ranges::none_of(voices, [&](const core::Voice& voice) {
+                return std::ranges::any_of(voice.beats, matters);
+            })) {
+            continue;
+        }
+        beats.clear();
         for (std::size_t voice = 0; voice < voices.size(); ++voice) {
             core::Fraction at{};
             for (std::size_t index = 0; index < voices[voice].beats.size(); ++index) {
@@ -67,6 +72,10 @@ void forEachMeasure(const audio::Sequence& sequence, const core::Song& song, std
         use(std::span<const PlayedBeat>(beats));
     }
 }
+
+constexpr auto kAnyBeat = [](const core::Beat&) {
+    return true;
+};
 
 std::vector<RollPart> partsOf(const audio::Sequence& sequence, const core::Song& song) {
     // The section each written measure is in.
@@ -112,10 +121,13 @@ std::vector<RollPart> partsOf(const audio::Sequence& sequence, const core::Song&
 std::vector<RollChord> chordsOf(const audio::Sequence& sequence, const core::Song& song,
                                 std::size_t track, std::size_t staff) {
     std::vector<RollChord> chords;
+    const auto named = [](const core::Beat& beat) {
+        return beat.chord && !beat.chord->name.empty();
+    };
     const auto read = [&](std::size_t from, std::size_t of) {
-        forEachMeasure(sequence, song, from, of, [&](std::span<const PlayedBeat> beats) {
+        forEachMeasure(sequence, song, from, of, named, [&](std::span<const PlayedBeat> beats) {
             for (const PlayedBeat& played : beats) {
-                if (played.beat->chord && !played.beat->chord->name.empty() &&
+                if (named(*played.beat) &&
                     (chords.empty() || played.start > chords.back().at + kSame)) {
                     chords.push_back({.at = played.start, .name = played.beat->chord->name});
                 }
@@ -213,7 +225,7 @@ RollGuide rollGuide(const audio::Sequence& sequence, const core::Song& song, std
     }
     std::optional<std::size_t> muted;
     std::optional<std::size_t> ringing;
-    forEachMeasure(sequence, song, track, staff, [&](std::span<const PlayedBeat> beats) {
+    forEachMeasure(sequence, song, track, staff, kAnyBeat, [&](std::span<const PlayedBeat> beats) {
         for (std::size_t first = 0; first < beats.size();) {
             std::size_t last = first + 1;
             while (last < beats.size() && beats[last].start <= beats[first].start + kSame) {
@@ -255,7 +267,7 @@ std::vector<core::RollNoteRef> rollNotesBetween(const audio::Sequence& sequence,
                                                 std::size_t staff, double from, double to,
                                                 const TechniqueRun::Kind* only) {
     std::vector<core::RollNoteRef> notes;
-    forEachMeasure(sequence, song, track, staff, [&](std::span<const PlayedBeat> beats) {
+    forEachMeasure(sequence, song, track, staff, kAnyBeat, [&](std::span<const PlayedBeat> beats) {
         for (const PlayedBeat& played : beats) {
             if (played.start < from - kSame || played.start >= to - kSame) {
                 continue;

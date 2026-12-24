@@ -30,8 +30,10 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPoint>
 #include <QPointF>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QSizeF>
 #include <QString>
 #include <QVariantList>
@@ -556,6 +558,115 @@ TEST_CASE("The caret goes to the lane of a drum's stroke, not to that of the key
     REQUIRE(sendLeftClick(lane, QPointF(static_cast<double>(bar.x) + 2.0, y)));
     CHECK(doc.caretTrack() == 0);
     CHECK(doc.caret().string == 2);
+}
+
+TEST_CASE("notes lane: the other tracks' notes are not drawn again for the pointer",
+          "[app][lower]") {
+    // Two guitars, no note of one over one of the other.
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(loaded.laidOut());
+    doc.addRollNoteAt(1, 0, 2, 0, 0, 1, 67);
+    REQUIRE(loaded.laidOut());
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(500.0);
+    axis.showWholeSong();
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(500.0, 400.0));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    lane.centreOnCaret();
+    // As on a screen at 200 %.
+    const auto painted = [&lane] {
+        QImage image(1000, 800, QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(2.0);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        lane.paint(&painter);
+        painter.end();
+        return image;
+    };
+    const auto pointAt = [&lane](QPointF at) {
+        QHoverEvent move(QEvent::HoverMove, at, at, at);
+        QCoreApplication::sendEvent(&lane, &move);
+    };
+    const QImage still = painted();
+    const qint64 drawn = lane.othersDrawn();
+    REQUIRE(drawn != 0);
+
+    const auto middleOf = [&lane](const NoteBar& bar) {
+        return QPointF(static_cast<double>(bar.x + bar.width / 2.0F),
+                       (static_cast<double>(bar.row) + 0.5) * lane.rowHeight() - lane.scrollY());
+    };
+    const auto alone = [&](bool ghost) {
+        return std::ranges::find_if(lane.bars(), [&](const NoteBar& bar) {
+            const QPointF at = middleOf(bar);
+            return bar.ghost == ghost && QRectF(5.0, 5.0, 490.0, 390.0).contains(at) &&
+                   std::ranges::none_of(lane.bars(), [&](const NoteBar& other) {
+                       return other.ghost != ghost && other.row == bar.row &&
+                              other.x < bar.x + bar.width && bar.x < other.x + other.width;
+                   });
+        });
+    };
+    for (const bool ghost : {true, false}) {
+        INFO("a note of " << (ghost ? "another track" : "this track"));
+        const auto bar = alone(ghost);
+        REQUIRE(bar != lane.bars().end());
+        pointAt(middleOf(*bar));
+        CHECK(painted() != still);
+        CHECK(lane.othersDrawn() == drawn);
+    }
+    QHoverEvent leave(QEvent::HoverLeave, QPointF(-1.0, -1.0), QPointF(-1.0, -1.0), QPointF());
+    QCoreApplication::sendEvent(&lane, &leave);
+    CHECK(painted() == still);
+    CHECK(lane.othersDrawn() == drawn);
+
+    // Pointed at, it lies over itself, with rows that begin between two pixels
+    // too: what it leaves plain is as the rest of the row.
+    axis.zoomAround(8.0, 0.0);
+    const double scrolled = lane.scrollY();
+    lane.setScrollY(scrolled > 1.0 ? scrolled - 0.2 : scrolled + 0.2);
+    REQUIRE(lane.scrollY() != scrolled);
+    const QImage between = painted();
+    const auto wide = alone(true);
+    REQUIRE(wide != lane.bars().end());
+    REQUIRE(wide->width > 12.0F);
+    const QPointF centre = middleOf(*wide);
+    pointAt(centre);
+    const QImage over = painted();
+    CHECK(over != between);
+    // Away from the lines of the grid.
+    const int inside = qRound(static_cast<double>(wide->x + wide->width * 0.4F) * 2.0);
+    const int beside = qRound((static_cast<double>(wide->x + wide->width) + 3.0) * 2.0);
+    const int top = qRound((centre.y() - lane.rowHeight() / 2.0) * 2.0);
+    int plain = 0;
+    for (int y = top; y < top + qRound(lane.rowHeight() * 2.0); ++y) {
+        if (between.pixel(inside, y) == between.pixel(beside, y)) {
+            ++plain;
+            INFO("line " << y - top << " of the row");
+            CHECK(over.pixel(inside, y) == over.pixel(beside, y));
+        }
+    }
+    CHECK(plain > 0);
+    QCoreApplication::sendEvent(&lane, &leave);
+
+    // Where they stand, and only while they show.
+    const auto other = alone(true);
+    REQUIRE(other != lane.bars().end());
+    const QPoint pixel = (middleOf(*other) * 2.0).toPoint();
+    REQUIRE(lane.setProperty("showOthers", false));
+    CHECK(painted().pixelColor(pixel) != between.pixelColor(pixel));
+    CHECK(lane.othersDrawn() == 0);
+    REQUIRE(lane.setProperty("showOthers", true));
+    CHECK(painted() == between);
+    const qint64 shown = lane.othersDrawn();
+    lane.setTrackHues(QVariantList(2, QVariant::fromValue(QColor(Qt::red))));
+    CHECK(painted().pixelColor(pixel) != between.pixelColor(pixel));
+    CHECK(lane.othersDrawn() != shown);
 }
 
 TEST_CASE("NotesLaneView & PitchHeaderView: paint, zero cursor repaints, click, fold, scroll",

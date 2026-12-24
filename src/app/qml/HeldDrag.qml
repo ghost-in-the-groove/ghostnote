@@ -10,7 +10,8 @@ Loader {
 
     /// Whether the hand holds what escaped() is to give up.
     property bool held: false
-    /// An editor or a document that says historyStepping(), or none.
+    /// An editor or a document that says historyStepping(), or none. An editor says it
+    /// before another song shows too.
     property QtObject history: null
 
     signal escaped()

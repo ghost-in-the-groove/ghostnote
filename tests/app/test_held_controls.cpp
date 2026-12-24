@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A control held outside the mixing console lets go when an undo or a redo is
 // asked for: it shows the song's value again, the end of the drag keeps
-// nothing and the redo is there. Mouse and keys are sent to the window.
+// nothing and the redo is there. So it does before another song shows, which the
+// rest of the drag must not edit. Mouse and keys are sent to the window.
 #include <ghostnote/core/song.hpp>
 
 #include "effect_chain_editor.hpp"
@@ -247,6 +248,81 @@ TEST_CASE("held controls: an undo drops a knob's drag and keeps what its keys tu
     CHECK(values() != added);
 }
 
+TEST_CASE("held controls: another song shown drops a knob's drag and keeps what its keys turned",
+          "[app][effects]") {
+    // Two songs with the same effect in the same place.
+    SongToEdit first("new");
+    SongToEdit second("new");
+    EffectChainEditor chain;
+    for (ScoreDocument* score : {&second.score, &first.score}) {
+        chain.setDocument(score);
+        REQUIRE(chain.add(QStringLiteral("compressor")));
+    }
+    chain.setOpenId(chain.currentId());
+    const auto valuesOf = [](const SongToEdit& song) {
+        return song.score.song()->effects(ChainPlace::ofTrack(0))[0].values;
+    };
+    const std::vector<double> added = valuesOf(first);
+    REQUIRE(valuesOf(second) == added);
+    int previewed = 0;
+    QObject::connect(&first.score, &ScoreDocument::effectPreviewed, [&previewed] { ++previewed; });
+
+    Stage stage;
+    stage.show("EffectView",
+               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                {QStringLiteral("width"), 900.0},
+                {QStringLiteral("height"), 520.0}},
+               900, 520);
+    QQuickItem* dial = nullptr;
+    const auto dialShown = [&] {
+        dial = knobDialIn(stage.root, QSizeF(900, 520));
+        return dial != nullptr;
+    };
+    REQUIRE(settle(dialShown));
+    const double way = dial->property("to").toDouble() > 0.5 ? 1.0 : -1.0;
+    const QPointF start = middleOf(dial);
+    stage.mouse(QEvent::MouseButtonPress, start);
+    stage.mouse(QEvent::MouseMove, start + QPointF(0, 5 * way));
+    stage.mouse(QEvent::MouseMove, start + QPointF(0, 45 * way));
+    REQUIRE(previewed > 0);
+    chain.setDocument(&second.score);
+    stage.mouse(QEvent::MouseMove, start + QPointF(0, 60 * way));
+    stage.mouse(QEvent::MouseButtonRelease, start + QPointF(0, 60 * way));
+    CHECK(valuesOf(first) == added);
+    CHECK(valuesOf(second) == added);
+
+    // What the keys turned and has not rested stays in the song it was turned in.
+    chain.setDocument(&first.score);
+    REQUIRE(settle(dialShown));
+    dial->parentItem()->forceActiveFocus();
+    stage.key(way > 0 ? Qt::Key_Down : Qt::Key_Up);
+    REQUIRE(dial->parentItem()->property("held").toBool());
+    chain.setDocument(&second.score);
+    CHECK(valuesOf(first) != added);
+    CHECK(valuesOf(second) == added);
+
+    // The same of a parameter as a bar of the track's view.
+    chain.setDocument(&first.score);
+    const std::vector<double> turned = valuesOf(first);
+    Stage line;
+    line.show("EffectBar",
+              {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+               {QStringLiteral("parameter"), chain.pageRows(0).at(0).toList().at(0)},
+               {QStringLiteral("width"), 200.0}},
+              200, 60);
+    const QPointF middle = middleOf(line.root);
+    previewed = 0;
+    line.mouse(QEvent::MouseButtonPress, middle);
+    line.mouse(QEvent::MouseMove, middle + QPointF(20, 0));
+    line.mouse(QEvent::MouseMove, middle + QPointF(40, 0));
+    REQUIRE(previewed > 0);
+    chain.setDocument(&second.score);
+    line.mouse(QEvent::MouseMove, middle + QPointF(50, 0));
+    line.mouse(QEvent::MouseButtonRelease, middle + QPointF(50, 0));
+    CHECK(valuesOf(first) == turned);
+    CHECK(valuesOf(second) == added);
+}
+
 TEST_CASE("held controls: an undo or Escape drops a rig's dial", "[app][rig]") {
     SongToEdit song("new");
     ScoreDocument& score = song.score;
@@ -322,6 +398,100 @@ TEST_CASE("held controls: an undo or Escape drops a rig's dial", "[app][rig]") {
     stage.mouse(QEvent::MouseButtonRelease, start - QPointF(0, 40));
     CHECK(values() == loaded);
     CHECK(score.canRedo());
+}
+
+TEST_CASE("held controls: another song shown or Escape drops what is held of a rig", "[app][rig]") {
+    // Two songs with the same rig: its blocks go by the same numbers.
+    SongToEdit first("new");
+    SongToEdit second("new");
+    RigEditor editor;
+    for (ScoreDocument* score : {&second.score, &first.score}) {
+        editor.setDocument(score);
+        REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    }
+    const auto blocksOf = [](const SongToEdit& song) {
+        return song.score.song()->track(0).rigs().front().blocks;
+    };
+    const auto loaded = blocksOf(first);
+    REQUIRE(blocksOf(second) == loaded);
+    const auto own = [&editor](int block) {
+        const QVariantList controls =
+            editor.surfaceFace(block).value(QStringLiteral("controls")).toList();
+        for (const QVariant& control : controls) {
+            if (!control.toMap().contains(QStringLiteral("macro"))) {
+                return control.toMap();
+            }
+        }
+        return QVariantMap{};
+    };
+    int block = 0;
+    for (int row = 0; row < editor.count(); ++row) {
+        if (editor.data(editor.index(row), RigEditor::KindRole).toString() ==
+            QLatin1String("amp")) {
+            block = editor.data(editor.index(row), RigEditor::EffectIdRole).toInt();
+        }
+    }
+    REQUIRE(block > 0);
+
+    Stage stage;
+    QPointF from;
+    QPointF by;
+    SECTION("a dial, or a slider") {
+        const bool slider = GENERATE(false, true);
+        CAPTURE(slider);
+        editor.setOpenId(block);
+        stage.show("RigControl",
+                   {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+                    {QStringLiteral("block"), block},
+                    {QStringLiteral("control"), own(block)},
+                    {QStringLiteral("slider"), slider},
+                    {QStringLiteral("accent"), QColor(Qt::green)},
+                    {QStringLiteral("width"), 200.0},
+                    {QStringLiteral("height"), 100.0}},
+                   200, 100);
+        from = middleOf(stage.root);
+        by = slider ? QPointF(40, 0) : QPointF(0, -40);
+    }
+    SECTION("a card of the strip") {
+        stage.show("RigStrip",
+                   {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+                    {QStringLiteral("width"), 1400.0},
+                    {QStringLiteral("height"), 160.0}},
+                   1400, 160);
+        QQuickItem* card = nullptr;
+        REQUIRE(settle([&] {
+            card = shownItem(stage.root, QStringLiteral("rigQuickFace"));
+            return card != nullptr && card->width() > 20;
+        }));
+        from = middleOf(card);
+        by = QPointF(500, 0);
+    }
+
+    // The gesture is one that edits, let go over the same song.
+    const auto drag = [&](const auto& meanwhile) {
+        stage.time += 2000; // no double click of two presses
+        stage.mouse(QEvent::MouseButtonPress, from);
+        stage.mouse(QEvent::MouseMove, from + by / 4);
+        stage.mouse(QEvent::MouseMove, from + by / 2);
+        stage.mouse(QEvent::MouseMove, from + by);
+        meanwhile();
+        stage.mouse(QEvent::MouseMove, from + by * 1.1);
+        stage.mouse(QEvent::MouseButtonRelease, from + by * 1.1);
+    };
+    drag([] {});
+    CHECK(blocksOf(first) != loaded);
+    first.score.undo();
+    REQUIRE(blocksOf(first) == loaded);
+
+    drag([&] { stage.key(Qt::Key_Escape); });
+    CHECK(blocksOf(first) == loaded);
+    CHECK(first.score.canRedo());
+
+    drag([&] { editor.setDocument(&second.score); });
+    CHECK(blocksOf(first) == loaded);
+    CHECK(blocksOf(second) == loaded);
+    CHECK_FALSE(first.score.rigPreview().value.has_value());
+    CHECK_FALSE(second.score.rigPreview().value.has_value());
 }
 
 TEST_CASE("held controls: Escape gives a handle on an effect's curve back", "[app][effects]") {

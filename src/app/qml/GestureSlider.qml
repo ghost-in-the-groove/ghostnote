@@ -14,8 +14,9 @@ T.Slider {
 
     /// The value the song holds, shown while no hand is on the slider.
     property real stored: 0
-    /// The document whose undo and redo end the gesture.
-    property ScoreDocument document
+    /// What says historyStepping(), which ends the gesture: a document, or an
+    /// editor of one.
+    property QtObject document
     /// Each value is kept as the hand gives it.
     property bool keptLive: false
     /// A double click goes back to a default, which reset() asks for.

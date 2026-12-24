@@ -322,10 +322,7 @@ FocusScope {
                                                        || (event.matches(StandardKey.Redo) && redoLayout.length > 0)
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
-            if (moving !== -2)
-                cancelMove();
-            else
-                workspace.expanded = false;
+            workspace.expanded = false;
         } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Insert) {
             insertAt(Qt.point(width / 2, room / 2), -1);
         } else if (event.key === Qt.Key_G && event.modifiers === Qt.NoModifier) {
@@ -338,6 +335,12 @@ FocusScope {
             return;
         }
         event.accepted = true;
+    }
+    HeldDrag {
+        held: root.moving !== -2
+        history: root.editor
+        onEscaped: root.cancelMove()
+        onStepping: root.cancelMove()
     }
     Component.onCompleted: Qt.callLater(sync)
     Component.onDestruction: keepLayout()

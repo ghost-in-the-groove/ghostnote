@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import Ghostnote.App
 
 // Both presentations commit through the same parameter / macro mapping.
@@ -39,28 +38,26 @@ Item {
         font.pixelSize: Theme.fontSmall
         text: dial.caption
     }
-    Slider {
+    GestureSlider {
         id: fader
         visible: root.slider
         enabled: !dial.locked
         width: parent.width
+        implicitHeight: 26
         anchors.verticalCenter: parent.verticalCenter
-        value: root.control.share
+        stored: root.control.share
+        document: root.editor
         focusPolicy: Qt.StrongFocus
         leftPadding: 7
         rightPadding: 7
         Accessible.name: dial.caption
-        property bool edited: false
-        function apply(preview: bool) {
+        function turn(at: real, preview: bool) {
             dial.select();
-            dial.setValue(root.editor.valueAt(root.control.place, value), preview);
-            edited = preview;
+            dial.setValue(root.editor.valueAt(root.control.place, at), preview);
         }
-        onMoved: apply(pressed)
-        onPressedChanged: if (!pressed && edited)
-            apply(false)
-        Component.onDestruction: if (edited)
-            dial.cancel()
+        onHeard: at => turn(at, true)
+        onKept: at => turn(at, false)
+        onDropped: dial.cancel()
         background: Rectangle {
             anchors.centerIn: parent
             width: parent.width - 12
@@ -87,7 +84,7 @@ Item {
         anchors.bottom: parent.bottom
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
-        text: root.slider && fader.pressed ? root.editor.formatValue(root.control.place, root.editor.valueAt(root.control.place, fader.value)) : dial.reading
+        text: root.slider && (fader.pressed || !isNaN(fader.pending)) ? root.editor.formatValue(root.control.place, root.editor.valueAt(root.control.place, fader.value)) : dial.reading
         color: root.accent
         font.pixelSize: 14
         font.bold: true

@@ -393,7 +393,7 @@ signals:
     /// Saving or deleting a preset failed, with the reason to show.
     void presetFailed(const QString& message);
     /// An undo or a redo was asked for and is not applied yet
-    /// (ScoreDocument::historyStepping()), or another effect is about to open:
+    /// (ScoreDocument::historyStepping()), or another effect or song is about to show:
     /// what a hand holds of the effects shown is let go, or kept, first.
     void historyStepping();
 

@@ -164,6 +164,7 @@ void RigEditor::setDocument(ScoreDocument* document) {
     if (document_ == document) {
         return;
     }
+    emit historyStepping(); // what is held is of the song that shows
     letAllGo();
     pick_.reset();
     if (document_) {

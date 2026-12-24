@@ -124,7 +124,9 @@ track sound (its layers, section 7) -> input level -> rig
   and `"rigChanges"` only when it has some. A block is written as an effect
   is (its kind, `"bypassed"` when it is, the parameters away from their
   defaults by name) with its `"id"`, `"from"` only where a cable is written,
-  `"assets"` (their hashes) and `"at"` only when it has them; `"macros"` and
+  `"assets"` (their hashes) and `"at"` only when it has them; an amp also has
+  `"circuit"`, the name of the preset chosen last, which it is shown as while
+  its knobs turn and which never changes the sound; `"macros"` and
   `"snapshots"` hold only the slots in use.
 - Each asset is one entry of the song's archive, `assets/<hash>` with its
   extension, written once however many blocks play it, and listed with its

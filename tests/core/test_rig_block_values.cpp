@@ -215,6 +215,44 @@ TEST_CASE("rig block values: a preset of a block's kind is one step", "[core][ri
     CHECK_THROWS_AS(core::setRigBlockPreset(doc.song(), 0, 1, 2, 0), std::out_of_range);
 }
 
+TEST_CASE("rig block values: an amp is the circuit chosen until its voicing is another's",
+          "[core][rig]") {
+    Document doc = documentWith({blockOf(1, EffectKind::Amp), blockOf(2, EffectKind::Cabinet)});
+    const auto circuit = [&doc](std::size_t block) {
+        return doc.song().track(0).rigs().front().blocks[block].circuit;
+    };
+    const auto place = [](std::string_view name) {
+        return *core::findPreset(EffectKind::Amp, name);
+    };
+    const auto set = [&doc](std::size_t parameter, double value) {
+        doc.execute(core::setRigBlockParameter(doc.song(), 0, 1, 1, parameter, value));
+    };
+    // One that comes with none is what it is nearest to; no other kind has one.
+    CHECK(circuit(0) == place("edge"));
+    CHECK_FALSE(circuit(1).has_value());
+
+    // Set to the very values of another of its voicing, it stays.
+    for (const ParameterValue& value : core::effectPresets(EffectKind::Amp)[place("roar")].values) {
+        if (const auto step =
+                core::setRigBlockParameter(doc.song(), 0, 1, 1, value.parameter, value.value)) {
+            doc.execute(
+                core::setRigBlockParameter(doc.song(), 0, 1, 1, value.parameter, value.value));
+        }
+    }
+    CHECK(circuit(0) == place("edge"));
+    // The preset itself is one, though no value moves.
+    runAsOneStep(doc, core::setRigBlockPreset(doc.song(), 0, 1, 1, place("roar")), "Apply preset");
+    CHECK(circuit(0) == place("roar"));
+    set(core::AmpParameter::kMiddle, 31.0);
+    CHECK(circuit(0) == place("roar"));
+    set(core::AmpParameter::kVoicing, static_cast<double>(core::AmpVoicing::Clean));
+    CHECK(circuit(0) == place("sparkle"));
+    doc.undo();
+    CHECK(circuit(0) == place("roar"));
+    CHECK(core::setRigBlockCircuit(doc.song(), 0, 1, 2, 0) == nullptr);
+    CHECK_THROWS_AS(core::setRigBlockCircuit(doc.song(), 0, 1, 1, 99), std::out_of_range);
+}
+
 TEST_CASE("rig block values: a block put back to its defaults keeps what is not a value",
           "[core][rig]") {
     Document doc = documentWith({blockOf(1, EffectKind::Cabinet), blockOf(2, EffectKind::Cabinet)});

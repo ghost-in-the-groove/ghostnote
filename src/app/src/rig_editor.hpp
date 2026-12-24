@@ -496,6 +496,10 @@ private:
     [[nodiscard]] std::unique_ptr<core::Command>
     valuesCommand(const core::Song& song, std::size_t track, core::RigId rig, core::EffectId id,
                   std::span<const core::ParameterValue> values, std::string_view name) const;
+    /// All of `setting` put into block `id` as one step.
+    [[nodiscard]] std::unique_ptr<core::Command>
+    settingCommand(const core::Song& song, std::size_t track, core::RigId rig, core::EffectId id,
+                   const EffectSetting& setting, std::string_view name) const;
     [[nodiscard]] std::unique_ptr<core::Command> macroCommand(const core::Song& song,
                                                               std::size_t track, core::RigId rig,
                                                               int slot, double position) const;

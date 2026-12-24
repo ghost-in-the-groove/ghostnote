@@ -28,10 +28,11 @@ namespace ghostnote::app {
 class ScoreDocument;
 
 /// One of the two settings A/B compares: an effect's values and, of a rig's
-/// block, where the macros that move it stand, by slot.
+/// block, where the macros that move it stand, by slot, and an amp's circuit.
 struct EffectSetting {
     std::vector<double> values;
     std::vector<std::pair<int, double>> macros;
+    std::optional<std::size_t> circuit;
 };
 
 /// What an editor of effects keeps of one of them.

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -727,6 +728,32 @@ bool inARow(const Rig& rig) noexcept {
         }
     }
     return true;
+}
+
+std::uint8_t ampCircuit(const Rig& rig, const RigBlock& block) {
+    const std::span<const EffectPreset> presets = effectPresets(EffectKind::Amp);
+    const std::vector<double>& values = block.effect.values;
+    double best = std::numeric_limits<double>::max();
+    std::uint8_t nearest = 0;
+    for (std::size_t p = 0; p < presets.size(); ++p) {
+        double distance = 0.0;
+        for (const ParameterValue& set : presets[p].values) {
+            const double away = std::abs(values[set.parameter] - set.value);
+            if (set.parameter == AmpParameter::kVoicing) {
+                if (away == 0.0 && block.circuit == p) {
+                    return *block.circuit;
+                }
+                distance += 1000.0 * away;
+            } else if (macroDriving(rig, block.id, set.parameter).macro == nullptr) {
+                distance += away;
+            }
+        }
+        if (distance < best) {
+            best = distance;
+            nearest = static_cast<std::uint8_t>(p);
+        }
+    }
+    return nearest;
 }
 
 void checkRig(const Rig& rig) {
@@ -2155,8 +2182,33 @@ std::unique_ptr<Command> setRigBlockMacro(const Song& song, std::size_t track, R
 
 std::unique_ptr<Command> setRigBlockPreset(const Song& song, std::size_t track, RigId rig,
                                            RigBlockId block, std::size_t preset) {
-    return setEffectPreset(song, RigBlockAddress{.track = track, .rig = rig, .block = block},
-                           preset);
+    // The values and the circuit one after another in a copy, whose rigs are the one step.
+    Song after = song;
+    if (const auto values = setEffectPreset(
+            song, RigBlockAddress{.track = track, .rig = rig, .block = block}, preset)) {
+        values->apply(after);
+    }
+    if (const auto circuit = setRigBlockCircuit(after, track, rig, block, preset)) {
+        circuit->apply(after);
+    }
+    if (after.track(track).rigs() == song.track(track).rigs()) {
+        return nullptr;
+    }
+    return edited(track, after.track(track).rigs(), std::string(edit_names::kApplyPreset));
+}
+
+std::unique_ptr<Command> setRigBlockCircuit(const Song& song, std::size_t track, RigId rig,
+                                            RigBlockId block, std::size_t circuit) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigBlock& held = found.rig().blocks[blockAt(found.rig(), block)];
+    if (held.effect.kind != EffectKind::Amp || held.circuit == circuit) {
+        return nullptr;
+    }
+    if (circuit >= effectPresets(EffectKind::Amp).size()) {
+        throw std::out_of_range(std::format("an amp has no circuit {}", circuit));
+    }
+    held.circuit = static_cast<std::uint8_t>(circuit);
+    return edited(track, std::move(found.rigs), std::string(edit_names::kApplyPreset));
 }
 
 std::unique_ptr<Command> resetRigBlock(const Song& song, std::size_t track, RigId rig,

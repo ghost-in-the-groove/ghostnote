@@ -45,6 +45,9 @@ public:
             for (const ParameterValue& set : effectPresets(kind)[*found].values) {
                 block.effect.values[set.parameter] = set.value;
             }
+            if (kind == EffectKind::Amp) {
+                block.circuit = static_cast<std::uint8_t>(*found);
+            }
         }
         for (const Setting& set : settings) {
             block.effect.values[set.parameter] = set.value;

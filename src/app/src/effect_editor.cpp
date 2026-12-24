@@ -946,7 +946,9 @@ bool EffectEditor::onB(core::EffectId id) const {
 
 EffectSetting EffectEditor::openSetting() const {
     const core::Effect* effect = openEffect();
-    return {.values = effect != nullptr ? effect->values : std::vector<double>{}, .macros = {}};
+    return {.values = effect != nullptr ? effect->values : std::vector<double>{},
+            .macros = {},
+            .circuit = {}};
 }
 
 bool EffectEditor::writeOpenSetting(const EffectSetting& setting) {

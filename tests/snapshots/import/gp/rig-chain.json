@@ -60,7 +60,8 @@
        {
         "id": 2,
         "kind": "amp",
-        "gain": 45
+        "gain": 45,
+        "circuit": "edge"
        },
        {
         "id": 3,
@@ -498,7 +499,8 @@
         "id": 1,
         "kind": "amp",
         "gain": 73,
-        "voicing": "clean"
+        "voicing": "clean",
+        "circuit": "sparkle"
        },
        {
         "id": 2,
@@ -1174,7 +1176,8 @@
         "id": 1,
         "kind": "amp",
         "gain": 73,
-        "voicing": "clean"
+        "voicing": "clean",
+        "circuit": "sparkle"
        },
        {
         "id": 2,
@@ -1196,7 +1199,8 @@
        {
         "id": 2,
         "kind": "amp",
-        "gain": 45
+        "gain": 45,
+        "circuit": "edge"
        },
        {
         "id": 3,

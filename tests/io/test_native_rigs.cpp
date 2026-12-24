@@ -98,6 +98,28 @@ TEST_CASE("native rigs: a rig's trim is written only when it is not 0", "[io][na
     CHECK(failure.error().message == "tracks[0].rigs[0].trim: 30 is outside -24..24");
 }
 
+TEST_CASE("native rigs: an amp keeps the circuit it is shown as", "[io][native][rig]") {
+    core::Song song = oneTrack();
+    Rig rig{.id = 1, .name = "Amp"};
+    rig.blocks = {RigBlock{.id = 1, .effect = Effect::of(EffectKind::Amp), .circuit = 2}};
+    rig.nextBlock = 2;
+    song.setRigs(0, {rig});
+    const std::string json = songToJson(song);
+    CHECK(json.find(R"("circuit":"roar")") != std::string::npos);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+
+    // Not written, or not known here: the nearest to its values.
+    for (const char* circuit : {"", R"(,"circuit":"tweed")"}) {
+        const auto other =
+            songFromJson(withRigs(std::string(R"("rigs":[{"id":1,"name":"A","blocks":[{"id":1,)") +
+                                  R"("kind":"amp")" + circuit + "}]}],"));
+        REQUIRE(other.has_value());
+        CHECK(other->track(0).rigs()[0].blocks[0].circuit == 1);
+    }
+}
+
 TEST_CASE("native rigs: a song without rigs saves the same bytes", "[io][native][rig]") {
     core::Song song = oneTrack();
     // Rigs set and taken away again are none.

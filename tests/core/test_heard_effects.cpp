@@ -88,7 +88,7 @@ Song fullSong() {
         [[maybe_unused]] const auto& [kind, bypassed, id, values, changes] = Effect{};
     }
     {
-        [[maybe_unused]] const auto& [id, effect, from, at, follows, files] = RigBlock{};
+        [[maybe_unused]] const auto& [id, effect, from, at, follows, files, circuit] = RigBlock{};
     }
     {
         [[maybe_unused]] const auto& [from, fromPort, toPort] = RigCable{};
@@ -181,6 +181,7 @@ TEST_CASE("heard effects: a rig is heard in what it sounds like at rest", "[core
     CHECK(heardAfter(held, [](Rig& r) { r.snapshots.clear(); }));
     CHECK(heardAfter(held, [](Rig& r) { r.snapshots[0].name = "Other"; }));
     CHECK(heardAfter(held, [](Rig& r) { r.blocks[1].at = std::nullopt; }));
+    CHECK(heardAfter(held, [](Rig& r) { r.blocks[0].circuit = 3; }));
     CHECK(heardAfter(held, [](Rig& r) { r.blocks[1].at->x = 40; }));
     CHECK(heardAfter(held, [](Rig& r) { r.blocks[0].effect.id = 8; }));
     CHECK(heardAfter(held, [](Rig& r) { r.blocks[0].effect.changes.clear(); }));

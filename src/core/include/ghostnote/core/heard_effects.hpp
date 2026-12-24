@@ -30,7 +30,7 @@ namespace ghostnote::core {
 [[nodiscard]] bool sameHeard(const Effect& a, const Effect& b) noexcept;
 
 /// Alike in identifier, effect, cables, followed parameters and files. Left
-/// out: its place on the board.
+/// out: its place on the board and an amp's circuit.
 [[nodiscard]] bool sameHeard(const RigBlock& a, const RigBlock& b) noexcept;
 
 /// Alike in slot, value and targets. Left out: its name and its changes

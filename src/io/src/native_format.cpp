@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/mix_parameter_facts.hpp>
@@ -694,6 +695,9 @@ private:
             out_.integer(block.at->x);
             out_.integer(block.at->y);
             out_.endArray();
+        }
+        if (block.circuit) {
+            text("circuit", effectPresets(block.effect.kind)[*block.circuit].name);
         }
         if (!block.follows.empty()) {
             // The parameters that follow a score lane (ADR-0427), each by name.
@@ -1421,7 +1425,7 @@ constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed"
 // The keys of an effect of a preset that are not its parameters (ADR-0457).
 constexpr auto kPresetEffectKeys = std::to_array<std::string_view>({"kind", "bypassed"});
 constexpr auto kBlockKeys = std::to_array<std::string_view>(
-    {"kind", "bypassed", "changes", "id", "from", "at", "follows", "assets"});
+    {"kind", "bypassed", "changes", "id", "from", "at", "circuit", "follows", "assets"});
 // The highest identifier of a rig or a block song.json holds.
 constexpr std::int64_t kMaxRigIdentifier = std::numeric_limits<std::int32_t>::max();
 // The most problems of the list of files told one by one.
@@ -2212,6 +2216,13 @@ private:
                     }
                     block.follows = readFollows(blockJson, block.effect.kind);
                     block.files = readBlockFiles(blockJson, block.effect.kind);
+                    // Only how it looks: with a name not known here, the nearest.
+                    if (const auto circuit = optionalText(blockJson, "circuit");
+                        circuit && block.effect.kind == EffectKind::Amp) {
+                        if (const auto known = findPreset(EffectKind::Amp, *circuit)) {
+                            block.circuit = static_cast<std::uint8_t>(*known);
+                        }
+                    }
                 } else {
                     unknown.push_back(rig.blocks.size());
                 }

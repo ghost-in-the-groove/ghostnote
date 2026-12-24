@@ -199,7 +199,10 @@ Rectangle {
         PlainLabel {
             objectName: "caretStatus"
             visible: text.length > 0
-            text: root.document.caretPage >= 0 ? root.editor.caretStatus : ""
+            text: root.document.caretPage < 0 ? ""
+                  : root.view.staffNote.length === 0 ? root.editor.caretStatus
+                  : qsTr("Staff · %1").arg(root.view.staffNote) + " · "
+                    + qsTr("A–G, Enter or a second click writes the note")
             font.pixelSize: Theme.fontSmall
             font.features: {
                 "tnum": 1
@@ -368,6 +371,7 @@ Rectangle {
             AbstractButton {
                 id: zoomLevel
 
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
                 implicitWidth: 48
                 implicitHeight: 24
                 hoverEnabled: true

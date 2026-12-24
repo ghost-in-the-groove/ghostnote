@@ -4,9 +4,13 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/cursor.hpp>
+#include <ghostnote/notation/measure_numbers.hpp>
+
+#include <QScopedValueRollback>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -14,58 +18,523 @@ namespace ghostnote::app {
 
 namespace {
 
-// The row of measure numbers: its height, and the air between it and the ink of
-// its system, in staff spaces. Both fit in the least room between two systems.
-constexpr double kNumberRow = 1.6;
-constexpr double kNumberAir = 0.2;
-// Between the places of two measures.
-constexpr double kNumberGap = 0.15;
+// The A-B loop's row: its height, and the air between it and the ink of its
+// system or the numbers over it, in staff spaces.
+constexpr double kLoopRow = 1.2;
+constexpr double kLoopAir = 0.25;
+constexpr double kNumbersTop = 2.1; // over the staff
 
-// The place of `box` in the row over its system.
-QRectF placeOf(const notation::DisplayList& page, const notation::MeasureBox& box) {
-    const auto system = std::ranges::find_if(page.systems, [&box](const auto& each) {
-        return box.index >= each.firstMeasure && box.index - each.firstMeasure < each.measureCount;
+// How far a selection and what is dimmed go over and under a system's staves.
+constexpr double kSelectionAir = 0.55;
+constexpr double kVeilAir = 0.3;
+// A drag starts inside a staff this near its lines, and this far out of its
+// system's ends.
+constexpr double kStaffReach = 0.7;
+constexpr double kSystemReach = 0.6;
+// From a column to the middle and to the right of its notes.
+constexpr double kHeadMiddle = 0.6;
+constexpr double kHeadRight = 1.2;
+constexpr double kGripUnder = 1.5; // from a single staff to its barline's grip
+constexpr double kNear = 1e-6;
+
+const notation::SystemBox* systemOf(const notation::DisplayList& page, std::size_t measure) {
+    const auto found = std::ranges::find_if(page.systems, [measure](const auto& each) {
+        return measure >= each.firstMeasure && measure - each.firstMeasure < each.measureCount;
     });
-    const double top = system != page.systems.end() ? system->top : box.y;
-    return {box.x, top - kNumberAir - kNumberRow, std::max(0.0, box.width - kNumberGap),
-            kNumberRow};
+    return found == page.systems.end() ? nullptr : &*found;
+}
+
+const notation::MeasureBox* boxOf(const notation::DisplayList& page, int measure) {
+    const auto found = measure < 0
+                           ? page.measures.end()
+                           : std::ranges::find(page.measures, static_cast<std::size_t>(measure),
+                                               &notation::MeasureBox::index);
+    return found == page.measures.end() ? nullptr : &*found;
+}
+
+// The system of `page` nearest to `y`, or none on a page without one.
+const notation::SystemBox* systemNear(const notation::DisplayList& page, double y) {
+    const notation::SystemBox* nearest = nullptr;
+    double best = 0.0;
+    for (const notation::SystemBox& system : page.systems) {
+        const double away = std::max({system.y - y, y - system.y - system.height, 0.0});
+        if (nearest == nullptr || away < best) {
+            nearest = &system;
+            best = away;
+        }
+    }
+    return nearest;
+}
+
+bool isIn(const notation::StaffBox& staff, const notation::SystemBox& system) {
+    return staff.y >= system.y - kNear && staff.y <= system.y + system.height + kNear;
+}
+
+QRectF rowOver(const notation::DisplayList& page, const notation::MeasureBox& box) {
+    const notation::SystemBox* system = systemOf(page, box.index);
+    const double top = std::min(system != nullptr ? system->top : box.y, box.y - kNumbersTop);
+    return {box.x, top - kLoopAir - kLoopRow, box.width, kLoopRow};
+}
+
+// Where a beat of a staff stands on a page: a column's place, or the middle of
+// a measure with a rest alone.
+struct Stop {
+    std::size_t measure = 0;
+    core::Fraction start;
+    double x = 0.0; // of the left of its notes
+    bool first = false;
+    bool last = false;
+    bool whole = false; // alone in its measure and silent
+
+    [[nodiscard]] double middle(const notation::MeasureBox& box) const {
+        return whole ? box.x + box.width / 2 : x + kHeadMiddle;
+    }
+};
+
+// The beats of a staff in a measure, every voice's, in order.
+std::vector<Stop> stopsOf(const notation::DisplayList& page, const core::Song& song,
+                          std::size_t track, std::size_t staff, const notation::MeasureBox& box) {
+    std::vector<Stop> stops;
+    if (track >= song.trackCount() || staff >= song.track(track).staffCount() ||
+        box.index >= song.measureCount()) {
+        return stops;
+    }
+    const core::Measure& measure = song.track(track).staff(staff).measure(box.index);
+    bool silent = true;
+    for (const core::Voice& voice : measure.voices) {
+        core::Fraction start;
+        for (const core::Beat& beat : voice.beats) {
+            stops.push_back({.measure = box.index, .start = start});
+            silent = silent && beat.isRest();
+            start += beat.duration.length();
+        }
+    }
+    std::ranges::sort(stops, {}, &Stop::start);
+    const auto same = std::ranges::unique(stops, {}, &Stop::start);
+    stops.erase(same.begin(), same.end());
+    auto column =
+        std::ranges::lower_bound(page.columns, box.index, {}, &notation::ColumnBox::measure);
+    std::erase_if(stops, [&](Stop& stop) {
+        while (column != page.columns.end() && column->measure == box.index &&
+               column->start < stop.start) {
+            ++column;
+        }
+        const bool shown = column != page.columns.end() && column->measure == box.index &&
+                           column->start == stop.start;
+        stop.x = shown ? column->x : 0.0;
+        return !shown;
+    });
+    if (stops.empty()) {
+        stops.push_back({.measure = box.index, .start = {}, .x = box.x});
+    }
+    stops.front().first = true;
+    stops.back().last = true;
+    stops.front().whole = silent && stops.size() == 1;
+    return stops;
 }
 
 } // namespace
 
+void ScoreGestures::setDocument(ScoreDocument* score) {
+    if (document_ == score) {
+        return;
+    }
+    if (document_) {
+        document_->disconnect(this);
+    }
+    document_ = score;
+    if (document_) {
+        connect(document_, &ScoreDocument::selectionChanged, this, &ScoreGestures::checkBeats);
+        connect(document_, &ScoreDocument::caretChanged, this, &ScoreGestures::checkBeats);
+    }
+    setBeats(std::nullopt);
+    emit documentChanged();
+}
+
 QVariantList ScoreGestures::measureNumbers(int page) const {
     QVariantList result;
-    if (const auto list = document_ ? document_->page(page) : nullptr) {
-        result.reserve(static_cast<qsizetype>(list->measures.size()));
-        for (const auto& box : list->measures) {
-            result.push_back(QVariantMap{{QStringLiteral("measure"), static_cast<int>(box.index)},
-                                         {QStringLiteral("area"), placeOf(*list, box)}});
+    const auto list = document_ ? document_->page(page) : nullptr;
+    const notation::EngravingFont* font = ScoreDocument::musicFont();
+    if (list && font != nullptr) {
+        for (const notation::MeasureNumber& each : notation::measureNumbers(*list, *font)) {
+            result.push_back(
+                QVariantMap{{QStringLiteral("number"), static_cast<int>(each.measure) + 1},
+                            {QStringLiteral("x"), each.foot.x},
+                            {QStringLiteral("y"), each.foot.y}});
         }
     }
     return result;
 }
 
-QRectF ScoreGestures::numberPlace(int page, int measure) const {
-    if (const auto list = document_ && measure >= 0 ? document_->page(page) : nullptr) {
-        const auto box = std::ranges::find(list->measures, static_cast<std::size_t>(measure),
-                                           &notation::MeasureBox::index);
-        if (box != list->measures.end()) {
-            return placeOf(*list, *box);
-        }
-    }
-    return {};
+QRectF ScoreGestures::loopPlace(int page, int measure) const {
+    const auto list = document_ ? document_->page(page) : nullptr;
+    const notation::MeasureBox* box = list ? boxOf(*list, measure) : nullptr;
+    return box != nullptr ? rowOver(*list, *box) : QRectF{};
 }
 
-int ScoreGestures::numberAt(int page, double x, double y) const {
-    if (const auto list = document_ ? document_->page(page) : nullptr) {
-        for (const auto& box : list->measures) {
-            if (x >= box.x && x < box.x + box.width &&
-                placeOf(*list, box).contains(QPointF(x, y))) {
-                return static_cast<int>(box.index);
+QVariantList ScoreGestures::loopSpans(int page, int first, int last) const {
+    QVariantList spans;
+    const auto list = document_ ? document_->page(page) : nullptr;
+    if (!list || first < 0) {
+        return spans;
+    }
+    QRectF span;
+    double system = 0.0;
+    for (const notation::MeasureBox& box : list->measures) {
+        if (box.index < static_cast<std::size_t>(first) || last < 0 ||
+            box.index > static_cast<std::size_t>(last)) {
+            continue;
+        }
+        if (!span.isEmpty() && box.y == system) {
+            span.setRight(box.x + box.width);
+            continue;
+        }
+        if (!span.isEmpty()) {
+            spans.append(span);
+        }
+        span = rowOver(*list, box);
+        system = box.y;
+    }
+    if (!span.isEmpty()) {
+        spans.append(span);
+    }
+    return spans;
+}
+
+QVariantList ScoreGestures::veils(int page, int shown) const {
+    QVariantList veils;
+    const auto list = document_ ? document_->page(page) : nullptr;
+    if (!list) {
+        return veils;
+    }
+    for (const notation::SystemBox& system : list->systems) {
+        const double top = system.top - kVeilAir;
+        const double height = system.bottom + kVeilAir - top;
+        const double end = system.x + system.width + kSystemReach;
+        const auto veil = [&](double from, double to) {
+            if (to > from) {
+                veils.append(QRectF(from, top, to - from, height));
+            }
+        };
+        const notation::MeasureBox* head = nullptr;
+        const notation::MeasureBox* first = nullptr;
+        const notation::MeasureBox* last = nullptr;
+        for (const notation::MeasureBox& box : list->measures) {
+            if (box.index < system.firstMeasure ||
+                box.index - system.firstMeasure >= system.measureCount) {
+                continue;
+            }
+            head = head == nullptr ? &box : head;
+            const int measure = static_cast<int>(box.index);
+            if (measure == shown || covers(measure)) {
+                first = first == nullptr ? &box : first;
+                last = &box;
+            }
+        }
+        if (first == nullptr) {
+            veil(system.x - kSystemReach, end);
+        } else {
+            veil(head->x, first->x);
+            veil(last->x + last->width, end);
+        }
+    }
+    return veils;
+}
+
+QVariantMap ScoreGestures::barlineAt(int page, int measure) const {
+    const auto list = document_ ? document_->page(page) : nullptr;
+    const notation::MeasureBox* box = list ? boxOf(*list, measure) : nullptr;
+    const notation::SystemBox* system = box != nullptr ? systemOf(*list, box->index) : nullptr;
+    if (system == nullptr) {
+        return {};
+    }
+    const double end = box->x + box->width;
+    double right = end;
+    for (const notation::LineItem& line : list->lines) {
+        // A repeat's or the last one's several lines are one barline.
+        if (line.role == notation::Role::Barline && line.from.x == line.to.x &&
+            line.from.x > end - 0.1 && line.from.x < end + 1.6 && line.to.y > system->y &&
+            line.from.y < system->y + system->height) {
+            right = std::max(right, line.from.x);
+        }
+    }
+    QVariantList pieces;
+    std::vector<const notation::StaffBox*> staves;
+    for (const notation::StaffBox& staff : list->staves) {
+        if (isIn(staff, *system)) {
+            pieces.append(QPointF(staff.y, staff.y + staff.height));
+            staves.push_back(&staff);
+        }
+    }
+    if (staves.empty()) {
+        return {};
+    }
+    std::ranges::sort(staves, {}, &notation::StaffBox::y);
+    const double under = staves.front()->y + staves.front()->height;
+    return {{QStringLiteral("x"), right > end ? (end + right) / 2 : end},
+            {QStringLiteral("pieces"), pieces},
+            {QStringLiteral("grip"),
+             staves.size() > 1 ? (under + staves[1]->y) / 2 : under + kGripUnder}};
+}
+
+bool ScoreGestures::onStaff(int page, double x, double y) const {
+    const auto list = document_ ? document_->page(page) : nullptr;
+    const notation::SystemBox* system = list ? systemNear(*list, y) : nullptr;
+    if (system == nullptr) {
+        return false;
+    }
+    const notation::MeasureBox* first = boxOf(*list, static_cast<int>(system->firstMeasure));
+    return first != nullptr && x > first->x - kSystemReach &&
+           x < system->x + system->width + kSystemReach &&
+           std::ranges::any_of(
+               list->staves,
+               [&](const notation::StaffBox& staff) {
+                   return isIn(staff, *system) && y > staff.y - kStaffReach &&
+                          y < staff.y + staff.height + kStaffReach;
+               });
+}
+
+void ScoreGestures::selectBeats(int fromPage, QPointF from, int toPage, QPointF to) {
+    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    const auto list = document_ ? document_->page(fromPage) : nullptr;
+    const notation::SystemBox* start = list ? systemNear(*list, from.y()) : nullptr;
+    const auto end = document_ ? document_->page(toPage) : nullptr;
+    const notation::SystemBox* stop = end ? systemNear(*end, to.y()) : nullptr;
+    if (song == nullptr || start == nullptr || stop == nullptr || document_->busy()) {
+        return;
+    }
+    const notation::StaffBox* staff = nullptr;
+    double best = 0.0;
+    for (const notation::StaffBox& each : list->staves) {
+        const double away = std::max({each.y - from.y(), from.y() - each.y - each.height, 0.0});
+        if (isIn(each, *start) && (staff == nullptr || away < best)) {
+            staff = &each;
+            best = away;
+        }
+    }
+    if (staff == nullptr) {
+        return;
+    }
+    // Reading order: the systems one after the other, then across.
+    const auto placeOf = [](const notation::SystemBox& system, double x) {
+        return std::pair{system.firstMeasure, x};
+    };
+    const auto pressed = placeOf(*start, from.x());
+    const auto reached = placeOf(*stop, to.x());
+    const auto [low, high] = std::minmax(pressed, reached);
+    std::optional<Stop> first;
+    std::optional<Stop> last;
+    for (int p = std::min(fromPage, toPage); p <= std::max(fromPage, toPage); ++p) {
+        const auto page = document_->page(p);
+        for (const notation::MeasureBox& box : page->measures) {
+            const notation::SystemBox* system = systemOf(*page, box.index);
+            if (system == nullptr || system->firstMeasure < low.first ||
+                system->firstMeasure > high.first) {
+                continue;
+            }
+            for (const Stop& each : stopsOf(*page, *song, staff->track, staff->staff, box)) {
+                const auto at = placeOf(*system, each.middle(box));
+                if (at > low && at < high) {
+                    first = first ? first : each;
+                    last = each;
+                }
             }
         }
     }
-    return -1;
+    const QScopedValueRollback guard(selecting_, true);
+    if (!first) {
+        document_->clearSelection();
+        setBeats(std::nullopt);
+        return;
+    }
+    const bool forward = pressed <= reached;
+    if (first->first && last->last) {
+        const int near = static_cast<int>(forward ? first->measure : last->measure);
+        const int far = static_cast<int>(forward ? last->measure : first->measure);
+        if (document_->selectionFirst() != std::min(near, far) ||
+            document_->selectionLast() != std::max(near, far)) {
+            selectMeasure(near, false);
+            selectMeasure(far, true);
+        }
+        setBeats(std::nullopt);
+        return;
+    }
+    Beats chosen{.track = staff->track,
+                 .staff = staff->staff,
+                 .first = {first->measure, first->start},
+                 .last = {last->measure, last->start},
+                 .notes = {},
+                 .caret = {}};
+    const core::Staff& part = song->track(chosen.track).staff(chosen.staff);
+    for (std::size_t m = chosen.first.measure; m <= chosen.last.measure; ++m) {
+        const auto& voices = part.measure(m).voices;
+        for (std::size_t v = 0; v < voices.size(); ++v) {
+            core::Fraction at;
+            for (std::size_t b = 0; b < voices[v].beats.size(); ++b) {
+                const core::Beat& beat = voices[v].beats[b];
+                const Beat here{m, at};
+                for (std::size_t n = 0;
+                     here >= chosen.first && here <= chosen.last && n < beat.notes.size(); ++n) {
+                    chosen.notes.push_back({chosen.track, chosen.staff, m, v, b, n});
+                }
+                at += beat.duration.length();
+            }
+        }
+    }
+    std::ranges::sort(chosen.notes);
+    // The caret stays where the drag started: playback and what is typed next
+    // go on from there.
+    const Stop& anchor = forward ? *first : *last;
+    const auto& voices = part.measure(anchor.measure).voices;
+    core::Caret caret = document_->caret();
+    caret.track = chosen.track;
+    caret.staff = chosen.staff;
+    caret.measure = anchor.measure;
+    if (caret.voice >= voices.size() || voices[caret.voice].beats.empty()) {
+        caret.voice = 0;
+    }
+    core::Fraction at;
+    caret.beat = 0;
+    for (const core::Beat& beat : voices[caret.voice].beats) {
+        at += beat.duration.length();
+        if (at > anchor.start) {
+            break;
+        }
+        ++caret.beat;
+    }
+    if (staff->view == notation::StaffView::Tablature && staff->lines > 1) {
+        const double space = staff->height / static_cast<double>(staff->lines - 1);
+        caret.string = std::clamp(static_cast<int>(std::lround((from.y() - staff->y) / space)) + 1,
+                                  1, static_cast<int>(staff->lines));
+    }
+    caret = core::clampCaret(*song, caret);
+    chosen.caret = caret;
+    if (beats_ == chosen) {
+        return;
+    }
+    if (document_->caret() != caret || document_->hasSelection()) {
+        document_->caretToNote(static_cast<int>(caret.track), static_cast<int>(caret.staff),
+                               static_cast<int>(caret.measure), static_cast<int>(caret.voice),
+                               static_cast<int>(caret.beat), caret.string);
+    }
+    document_->setRollSelection(chosen.notes);
+    chosen.caret = document_->caret();
+    setBeats(std::move(chosen));
+}
+
+void ScoreGestures::setBeats(std::optional<Beats> beats) {
+    if (beats_ != beats) {
+        beats_ = std::move(beats);
+        ++beatsRevision_;
+        emit beatsChanged();
+    }
+}
+
+void ScoreGestures::checkBeats() {
+    if (!beats_ || selecting_) {
+        return;
+    }
+    // Notes keep their beats through an edit that only changes them; with
+    // rests alone there is but the caret to tell by.
+    if (document_->hasSelection() || document_->rollSelection() != beats_->notes ||
+        (beats_->notes.empty() && document_->caret() != beats_->caret)) {
+        setBeats(std::nullopt);
+    }
+}
+
+bool ScoreGestures::clearBeats() {
+    const bool had = beats_.has_value();
+    if (had) {
+        document_->clearSelection();
+        setBeats(std::nullopt);
+    }
+    return had;
+}
+
+bool ScoreGestures::covers(int measure) const {
+    if (measure < 0 || !document_) {
+        return false;
+    }
+    if (beats_) {
+        const auto m = static_cast<std::size_t>(measure);
+        return m >= beats_->first.measure && m <= beats_->last.measure;
+    }
+    return document_->hasSelection() && measure >= document_->selectionFirst() &&
+           measure <= document_->selectionLast();
+}
+
+QVariantList ScoreGestures::selectedAreas(int page) const {
+    QVariantList areas;
+    const auto list = document_ ? document_->page(page) : nullptr;
+    const auto song = document_ ? document_->song() : nullptr;
+    if (!list || !song || (!beats_ && !document_->hasSelection())) {
+        return areas;
+    }
+    for (const notation::SystemBox& system : list->systems) {
+        QRectF area;
+        bool first = false;
+        bool last = false;
+        for (const notation::MeasureBox& box : list->measures) {
+            const int measure = static_cast<int>(box.index);
+            if (box.index < system.firstMeasure ||
+                box.index - system.firstMeasure >= system.measureCount || !covers(measure)) {
+                continue;
+            }
+            double left = box.x;
+            double right = box.x + box.width;
+            if (beats_) {
+                const std::vector<Stop> stops =
+                    stopsOf(*list, *song, beats_->track, beats_->staff, box);
+                for (std::size_t s = 0; s < stops.size(); ++s) {
+                    const Beat at{box.index, stops[s].start};
+                    // Halfway between two beats, from the end of one's notes.
+                    if (s > 0 && at == beats_->first) {
+                        left = (stops[s - 1].x + kHeadRight + stops[s].x) / 2;
+                        first = true;
+                    }
+                    if (s + 1 < stops.size() && at == beats_->last) {
+                        right = (stops[s].x + kHeadRight + stops[s + 1].x) / 2;
+                        last = true;
+                    }
+                }
+                first = first || box.index == beats_->first.measure;
+                last = last || box.index == beats_->last.measure;
+            } else {
+                first = first || measure == document_->selectionFirst();
+                last = last || measure == document_->selectionLast();
+            }
+            if (area.isNull()) {
+                area = QRectF(left, system.y, right - left, system.height);
+            } else {
+                area.setRight(right);
+            }
+        }
+        if (area.isNull()) {
+            continue;
+        }
+        if (beats_) {
+            // The staff alone, its notation and its tablature.
+            double top = system.y + system.height;
+            double bottom = system.y;
+            for (const notation::StaffBox& staff : list->staves) {
+                if (staff.track == beats_->track && staff.staff == beats_->staff &&
+                    isIn(staff, system)) {
+                    top = std::min(top, staff.y);
+                    bottom = std::max(bottom, staff.y + staff.height);
+                }
+            }
+            if (bottom <= top) {
+                continue;
+            }
+            area.setTop(top);
+            area.setBottom(bottom);
+        }
+        areas.append(QVariantMap{
+            {QStringLiteral("area"), area.adjusted(0.0, -kSelectionAir, 0.0, kSelectionAir)},
+            {QStringLiteral("first"), first},
+            {QStringLiteral("last"), last}});
+    }
+    return areas;
 }
 
 int ScoreGestures::measureUnder(int page, double x, double y) const {

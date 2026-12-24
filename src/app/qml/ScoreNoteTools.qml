@@ -13,10 +13,16 @@ Item {
     required property int pageIndex
     required property real unit
     required property bool selecting
+    /// Whether the notes selected are those of a stretch of beats, which the
+    /// view marks as a whole.
+    property bool inBeats: false
+    /// The pointer pressed at `from`, off the notes or with Shift, went far
+    /// enough to select: the view takes the drag over.
+    signal selectionStarted(from: point, modifiers: int)
 
     Repeater {
-        model: root.document.hasRollSelection && !root.document.busy
-               && root.document.selectionRevision >= 0
+        model: root.document.hasRollSelection && !root.inBeats && !root.document.busy
+               && root.document.selectionRevision >= 0 && root.document.caretRect.width >= 0
                ? ScoreNotePicker.boxes(root.document, root.pageIndex) : []
 
         Rectangle {
@@ -27,8 +33,9 @@ Item {
             width: modelData.width * root.unit
             height: modelData.height * root.unit
             radius: height / 3
-            color: Qt.alpha(Theme.pageAccent, 0.26)
-            border.color: Theme.pageAccentInk
+            color: Qt.alpha(Theme.marks.selection.colour, 0.4)
+            border.color: Theme.marks.selection.edge
+            border.width: Math.max(1, 0.13 * root.unit)
         }
     }
 
@@ -94,10 +101,19 @@ Item {
         end = at;
         if (!dragging && Math.hypot(end.x - start.x, end.y - start.y) >= Qt.styleHints.startDragDistance) {
             moving = ScoreNotePicker.hit(document, pageIndex, Qt.point(start.x / unit, start.y / unit));
+            // Shift draws a box round notes, from one of them too.
+            if ((modifiers & Qt.ShiftModifier) && !copying)
+                moving = false;
+            if (!moving && !copying) {
+                armed = false;
+                cancelled = true; // the press ends in no click
+                selectionStarted(start, modifiers);
+                return;
+            }
             vertical = Math.abs(end.y - start.y) > Math.abs(end.x - start.x);
             dragging = true;
         }
-        if (dragging && (moving || copying)) {
+        if (dragging) {
             if (moving && vertical && !copying)
                 end = Qt.point(start.x, at.y);
             if (!sample.running)
@@ -122,14 +138,7 @@ Item {
         cancel();
         if (!apply)
             return false;
-        if (moving || copying) {
-            plan(true);
-        } else {
-            const a = Qt.point(start.x / unit, start.y / unit);
-            const b = Qt.point(end.x / unit, end.y / unit);
-            ScoreNotePicker.marquee(document, pageIndex, Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y),
-                                    (modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-        }
+        plan(true);
         return true;
     }
 
@@ -140,7 +149,7 @@ Item {
         width: root.moving ? root.unit * 1.8 : Math.abs(root.end.x - root.start.x)
         height: root.moving ? root.unit * 1.35 : Math.abs(root.end.y - root.start.y)
         radius: root.moving ? height / 2 : 2
-        color: Qt.alpha(Theme.pageAccent, root.moving ? 0.6 : 0.12)
-        border.color: root.preview.invalid ? Theme.pageWarning : Theme.pageAccentInk
+        color: Qt.alpha(Theme.marks.selection.colour, root.moving ? 0.6 : 0.12)
+        border.color: root.preview.invalid ? Theme.pageWarning : Theme.marks.selection.edge
     }
 }

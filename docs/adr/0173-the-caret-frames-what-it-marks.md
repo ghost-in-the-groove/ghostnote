@@ -1,6 +1,6 @@
 # 0173. The caret frames what it marks, and the cursor hides while the score is worked on
 
-- Status: Accepted; the lines over the page in the page's colours since 0289
+- Status: Accepted; the lines over the page in the page's colours since 0289; the frame is one of three looks since 0491
 - Date: 2026-11-28
 
 ## Context

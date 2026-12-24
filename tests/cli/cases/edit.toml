@@ -1562,7 +1562,7 @@ makes = 'cli-loose.ghost'
 [[case]]
 name = 'render_measure_spacing'
 run = '--json render {out}/cli-loose.ghost --track 0 --layout page'
-stdout = '"systems":\[{"firstMeasure":0,"measureCount":10,'
+stdout = '"systems":\[{"firstMeasure":0,"measureCount":6,'
 
 # Locking (ADR-0152) keeps each system where it is as breaks: a system break at
 # its first measure, a keep at the others, measure 0 left alone; one undo step.

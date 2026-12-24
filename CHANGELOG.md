@@ -13,6 +13,23 @@ writes songs.
 
 ### Interface
 
+- The measure you are in, the caret, what you select and what sounds each have a colour
+  of their own, so that one is not taken for another. Settings ▸ Score changes any of
+  them and its opacity, apart for the dark page and the light one, and offers two other
+  looks for the caret: its string filled in, or everything else dimmed.
+- Drag inside a staff to select the beats you go over, as text is selected, across
+  measures and lines. Drag from outside it, or with Shift, to draw a box round notes.
+- Write on the staff as on the tablature: click where the note goes and press Enter,
+  click again or type its letter. Up from the first string goes to the staff, and Escape
+  comes back. Notes by click is gone: there is no mode to turn on.
+- The number of a measure is small and stands over its barline. It no longer lights or
+  selects: double-click a measure to select it.
+- The notes that sound are filled with the colour of the playback bar, with the fret
+  number readable on it.
+- A barline you can drag lights up, with a grip, a mark where it was and its width.
+- One scroll bar in the whole window: a thin line that grows as you come near. The
+  pointer says what each place does: text inside a staff, a hand on what is pressed or
+  taken, arrows on what is made wider.
 - Dragging the edge of the symbols panel is smooth: only the symbols in sight follow it,
   and the rest settle when it stops.
 - The Tracks and Effects tabs come back at once: they are kept while the song stays, and

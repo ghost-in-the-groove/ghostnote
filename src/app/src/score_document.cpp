@@ -5396,24 +5396,6 @@ QVariantMap ScoreDocument::notePlaceAt(int index, double x, double y) const {
     return map;
 }
 
-int ScoreDocument::writeStringAt(int index, double x, double y, bool chord) const {
-    const auto list = page(index);
-    const auto* font = musicMetrics();
-    if (!document_ || !list || busy() || !font || !hasCaret(document_->song())) {
-        return 0;
-    }
-    const auto& song = document_->song();
-    const auto place = notation::notePlaceAt(*list, song, {x, y}, session_.caret(), *font);
-    if (!place || !song.track(place->caret.track).staff(place->caret.staff).isFretted()) {
-        return 0;
-    }
-    // Ask the entry rule only when the hovered slot changes, never on a frame tick.
-    const auto entry = core::enterWritten(
-        song, place->caret, place->written, session_.input(),
-        chord ? core::PitchMode::AddToChord : core::PitchMode::Replace, session_.typing());
-    return entry.refused ? 0 : entry.caret.string;
-}
-
 bool ScoreDocument::fillGap(int track, int staff, int measure, int voice) {
     if (!document_ || busy() || track < 0 || staff < 0 || measure < 0 || voice < 1) {
         return false;

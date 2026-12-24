@@ -5242,10 +5242,10 @@ void Startup::queueSymbolClick() {
     });
 }
 
-// Notes by click (ADR-0200): with the tool on, the note a click puts shows
-// under the pointer over a staff of notation, where the document places its
-// head, and a click puts it as one undo step; with the tool off it no longer
-// shows. Nothing to check on a first page without notation.
+// Writing on the notation (ADR-0491): a click on a staff marks a note there,
+// where the document places its head, and writes nothing; a second one writes
+// it as one undo step, and Escape goes back to the tablature. Nothing to check
+// on a first page without notation.
 void Startup::queueNoteClick() {
     const auto check = scenario(QStringLiteral("note click"));
     const auto send = [this](QEvent::Type type, QPointF at) {
@@ -5298,7 +5298,6 @@ void Startup::queueNoteClick() {
             again_ = true;
             return false;
         }
-        window_->setProperty("notesByClick", true);
         found->head = QPointF(place.value(QStringLiteral("x")).toDouble() * scale,
                               place.value(QStringLiteral("y")).toDouble() * scale);
         found->at = light->parentItem()->mapToScene(onPaper);
@@ -5312,17 +5311,23 @@ void Startup::queueNoteClick() {
         }
         auto* view = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
         const QQuickItem* light = symbolHighlight(view, 0);
-        const QQuickItem* ghost =
-            light != nullptr ? findItem(light->parentItem(), QStringLiteral("noteGhost")) : nullptr;
-        check(ghost != nullptr && ghost->isVisible(),
-              "the note a click puts does not show under the pointer");
-        if (ghost != nullptr) {
-            check(std::abs(ghost->x() - found->head.x()) < 0.5 &&
-                      std::abs(ghost->y() - found->head.y()) < 0.5,
-                  "the note under the pointer is not where the document puts it");
+        const auto click = [&] {
+            send(QEvent::MouseButtonPress, *found->at);
+            send(QEvent::MouseButtonRelease, *found->at);
+        };
+        click();
+        check(*score_->song() == *found->before, "one click on the notation wrote a note");
+        const QQuickItem* mark = light != nullptr
+                                     ? findItem(light->parentItem(), QStringLiteral("staffCaret"))
+                                     : nullptr;
+        check(mark != nullptr && mark->isVisible(),
+              "a click on the notation does not mark a note there");
+        if (mark != nullptr) {
+            check(std::abs(mark->x() - found->head.x()) < 0.5 &&
+                      std::abs(mark->y() - found->head.y()) < 0.5,
+                  "the note marked is not where the document puts it");
         }
-        send(QEvent::MouseButtonPress, *found->at);
-        send(QEvent::MouseButtonRelease, *found->at);
+        click();
         return false;
     });
     steps_.emplace_back([this, found, send, check] {
@@ -5331,10 +5336,10 @@ void Startup::queueNoteClick() {
         }
         check(*score_->song() != *found->before &&
                   score_->undoName() == ScoreDocument::tr("Enter note"),
-              "a click did not put the note");
+              "a second click did not put the note");
         score_->undo();
         check(*score_->song() == *found->before, "the note a click put is not one undo step");
-        window_->setProperty("notesByClick", false);
+        pressKey(Qt::Key_Escape); // back to the tablature
         send(QEvent::MouseMove, *found->at + QPointF(0, 1));
         return false;
     });
@@ -5349,9 +5354,9 @@ void Startup::queueNoteClick() {
         }
         auto* view = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
         const QQuickItem* light = symbolHighlight(view, 0);
-        const QQuickItem* ghost =
-            light != nullptr ? findItem(light->parentItem(), QStringLiteral("noteGhost")) : nullptr;
-        check(ghost == nullptr || !ghost->isVisible(), "the note still shows with the tool off");
+        check(light == nullptr ||
+                  findItem(light->parentItem(), QStringLiteral("staffCaret")) == nullptr,
+              "Escape leaves the caret on the notation");
         return false;
     });
 }
@@ -6896,16 +6901,19 @@ void Startup::queueLoopOnScore() {
         QList<QQuickItem*> bands;
         shownItems(view(), QLatin1StringView("loopSpan"), bands);
         QList<QRectF> spans;
+        // Over which measures: the row they show in is over the system.
         for (const QQuickItem* band : bands) {
-            spans.append(band->property("span").toRectF());
+            const QRectF span = band->property("span").toRectF();
+            spans.append(QRectF(span.x(), 0.0, span.width(), 0.0));
         }
         return byPlace(spans);
     };
     const auto spanned = [this, byPlace](int first, int last) {
         QList<QRectF> spans;
         for (int page = 0; page < score_->pageCount(); ++page) {
-            for (const QVariant& span : score_->measureSpans(page, first, last)) {
-                spans.append(span.toRectF());
+            for (const QVariant& each : score_->measureSpans(page, first, last)) {
+                const QRectF span = each.toRectF();
+                spans.append(QRectF(span.x(), 0.0, span.width(), 0.0));
             }
         }
         return byPlace(spans);

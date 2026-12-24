@@ -9,28 +9,28 @@
 <line class="staffLine" x1="8.571" y1="28.188" x2="111.429" y2="28.188" stroke-width="0.13"/>
 <line class="ledgerLine" x1="15.866" y1="29.188" x2="17.846" y2="29.188" stroke-width="0.16"/>
 <line class="stem" x1="17.386" y1="29.02" x2="17.386" y2="25.688" stroke-width="0.12"/>
-<line class="stem" x1="21.53" y1="28.52" x2="21.53" y2="25.188" stroke-width="0.12"/>
-<line class="ledgerLine" x1="24.154" y1="29.188" x2="26.134" y2="29.188" stroke-width="0.16"/>
-<line class="stem" x1="25.674" y1="29.02" x2="25.674" y2="25.688" stroke-width="0.12"/>
-<line class="stem" x1="29.818" y1="28.52" x2="29.818" y2="25.188" stroke-width="0.12"/>
-<line class="barline" x1="32.922" y1="24.188" x2="32.922" y2="28.188" stroke-width="0.16"/>
-<line class="barline" x1="43.57" y1="24.188" x2="43.57" y2="28.188" stroke-width="0.16"/>
-<line class="stem" x1="46.001" y1="28.02" x2="46.001" y2="24.688" stroke-width="0.12"/>
-<line class="stem" x1="50.145" y1="28.52" x2="50.145" y2="25.188" stroke-width="0.12"/>
-<line class="ledgerLine" x1="52.769" y1="29.188" x2="54.749" y2="29.188" stroke-width="0.16"/>
-<line class="stem" x1="54.289" y1="29.02" x2="54.289" y2="25.688" stroke-width="0.12"/>
-<line class="stem" x1="58.433" y1="28.52" x2="58.433" y2="25.188" stroke-width="0.12"/>
-<line class="barline" x1="61.537" y1="24.188" x2="61.537" y2="28.188" stroke-width="0.16"/>
+<line class="stem" x1="21.32" y1="28.52" x2="21.32" y2="25.188" stroke-width="0.12"/>
+<line class="ledgerLine" x1="23.734" y1="29.188" x2="25.714" y2="29.188" stroke-width="0.16"/>
+<line class="stem" x1="25.254" y1="29.02" x2="25.254" y2="25.688" stroke-width="0.12"/>
+<line class="stem" x1="29.188" y1="28.52" x2="29.188" y2="25.188" stroke-width="0.12"/>
+<line class="barline" x1="32.082" y1="24.188" x2="32.082" y2="28.188" stroke-width="0.16"/>
+<line class="barline" x1="43.01" y1="24.188" x2="43.01" y2="28.188" stroke-width="0.16"/>
+<line class="stem" x1="46.141" y1="28.02" x2="46.141" y2="24.688" stroke-width="0.12"/>
+<line class="stem" x1="50.075" y1="28.52" x2="50.075" y2="25.188" stroke-width="0.12"/>
+<line class="ledgerLine" x1="52.489" y1="29.188" x2="54.469" y2="29.188" stroke-width="0.16"/>
+<line class="stem" x1="54.009" y1="29.02" x2="54.009" y2="25.688" stroke-width="0.12"/>
+<line class="stem" x1="57.943" y1="28.52" x2="57.943" y2="25.188" stroke-width="0.12"/>
+<line class="barline" x1="60.837" y1="24.188" x2="60.837" y2="28.188" stroke-width="0.16"/>
 <line class="ledgerLine" x1="62.448" y1="29.188" x2="64.428" y2="29.188" stroke-width="0.16"/>
 <line class="stem" x1="63.968" y1="29.52" x2="63.968" y2="26.188" stroke-width="0.12"/>
-<line class="ledgerLine" x1="66.592" y1="29.188" x2="68.572" y2="29.188" stroke-width="0.16"/>
-<line class="stem" x1="68.112" y1="29.02" x2="68.112" y2="25.688" stroke-width="0.12"/>
-<line class="stem" x1="72.256" y1="28.52" x2="72.256" y2="25.188" stroke-width="0.12"/>
-<line class="stem" x1="76.4" y1="28.02" x2="76.4" y2="24.688" stroke-width="0.12"/>
-<line class="barline" x1="79.504" y1="24.188" x2="79.504" y2="28.188" stroke-width="0.16"/>
-<line class="barline" x1="90.152" y1="24.188" x2="90.152" y2="28.188" stroke-width="0.16"/>
-<line class="barline" x1="100.8" y1="24.188" x2="100.8" y2="28.188" stroke-width="0.16"/>
-<line class="ledgerLine" x1="101.68" y1="29.188" x2="104.168" y2="29.188" stroke-width="0.16"/>
+<line class="ledgerLine" x1="66.382" y1="29.188" x2="68.362" y2="29.188" stroke-width="0.16"/>
+<line class="stem" x1="67.902" y1="29.02" x2="67.902" y2="25.688" stroke-width="0.12"/>
+<line class="stem" x1="71.836" y1="28.52" x2="71.836" y2="25.188" stroke-width="0.12"/>
+<line class="stem" x1="75.77" y1="28.02" x2="75.77" y2="24.688" stroke-width="0.12"/>
+<line class="barline" x1="78.664" y1="24.188" x2="78.664" y2="28.188" stroke-width="0.16"/>
+<line class="barline" x1="89.592" y1="24.188" x2="89.592" y2="28.188" stroke-width="0.16"/>
+<line class="barline" x1="100.52" y1="24.188" x2="100.52" y2="28.188" stroke-width="0.16"/>
+<line class="ledgerLine" x1="102.1" y1="29.188" x2="104.588" y2="29.188" stroke-width="0.16"/>
 <line class="barline" x1="110.449" y1="24.188" x2="110.449" y2="28.188" stroke-width="0.16"/>
 <line class="barline" x1="111.179" y1="24.188" x2="111.179" y2="28.188" stroke-width="0.5"/>
 <line class="staffLine" x1="8.571" y1="32.188" x2="111.429" y2="32.188" stroke-width="0.13"/>
@@ -39,12 +39,12 @@
 <line class="staffLine" x1="8.571" y1="36.688" x2="111.429" y2="36.688" stroke-width="0.13"/>
 <line class="staffLine" x1="8.571" y1="38.188" x2="111.429" y2="38.188" stroke-width="0.13"/>
 <line class="staffLine" x1="8.571" y1="39.688" x2="111.429" y2="39.688" stroke-width="0.13"/>
-<line class="barline" x1="32.922" y1="32.188" x2="32.922" y2="39.688" stroke-width="0.16"/>
-<line class="barline" x1="43.57" y1="32.188" x2="43.57" y2="39.688" stroke-width="0.16"/>
-<line class="barline" x1="61.537" y1="32.188" x2="61.537" y2="39.688" stroke-width="0.16"/>
-<line class="barline" x1="79.504" y1="32.188" x2="79.504" y2="39.688" stroke-width="0.16"/>
-<line class="barline" x1="90.152" y1="32.188" x2="90.152" y2="39.688" stroke-width="0.16"/>
-<line class="barline" x1="100.8" y1="32.188" x2="100.8" y2="39.688" stroke-width="0.16"/>
+<line class="barline" x1="32.082" y1="32.188" x2="32.082" y2="39.688" stroke-width="0.16"/>
+<line class="barline" x1="43.01" y1="32.188" x2="43.01" y2="39.688" stroke-width="0.16"/>
+<line class="barline" x1="60.837" y1="32.188" x2="60.837" y2="39.688" stroke-width="0.16"/>
+<line class="barline" x1="78.664" y1="32.188" x2="78.664" y2="39.688" stroke-width="0.16"/>
+<line class="barline" x1="89.592" y1="32.188" x2="89.592" y2="39.688" stroke-width="0.16"/>
+<line class="barline" x1="100.52" y1="32.188" x2="100.52" y2="39.688" stroke-width="0.16"/>
 <line class="barline" x1="110.449" y1="32.188" x2="110.449" y2="39.688" stroke-width="0.16"/>
 <line class="barline" x1="111.179" y1="32.188" x2="111.179" y2="39.688" stroke-width="0.5"/>
 <line class="barline" x1="8.651" y1="24.188" x2="8.651" y2="39.688" stroke-width="0.16"/>
@@ -52,52 +52,52 @@
 <text class="timeSignature" x="12.755" y="25.188" stroke="none">&#xE084;</text>
 <text class="timeSignature" x="12.755" y="27.188" stroke="none">&#xE084;</text>
 <text class="notehead" x="16.266" y="29.188" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="20.41" y="28.688" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="24.554" y="29.188" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="28.698" y="28.688" stroke="none">&#xE0A4;</text>
-<text class="repeat" x="37.182" y="26.246" stroke="none">&#xE500;</text>
-<text class="notehead" x="44.881" y="28.188" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="49.025" y="28.688" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="53.169" y="29.188" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="57.313" y="28.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="20.2" y="28.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="24.134" y="29.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="28.068" y="28.688" stroke="none">&#xE0A4;</text>
+<text class="repeat" x="36.482" y="26.246" stroke="none">&#xE500;</text>
+<text class="notehead" x="45.021" y="28.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="48.955" y="28.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="52.889" y="29.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="56.823" y="28.688" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="62.848" y="29.688" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="66.992" y="29.188" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="71.136" y="28.688" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="75.28" y="28.188" stroke="none">&#xE0A4;</text>
-<text class="repeat" x="88.548" y="26.246" stroke="none">&#xE501;</text>
-<text class="notehead" x="102.08" y="29.188" stroke="none">&#xE0A2;</text>
+<text class="notehead" x="66.782" y="29.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="70.716" y="28.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="74.65" y="28.188" stroke="none">&#xE0A4;</text>
+<text class="repeat" x="87.988" y="26.246" stroke="none">&#xE501;</text>
+<text class="notehead" x="102.5" y="29.188" stroke="none">&#xE0A2;</text>
 <text class="clef" x="9.183" y="35.97" stroke="none">&#xE06D;</text>
-<text class="repeat" x="37.182" y="35.996" stroke="none">&#xE500;</text>
-<text class="repeat" x="88.548" y="35.996" stroke="none">&#xE501;</text>
+<text class="repeat" x="36.482" y="35.996" stroke="none">&#xE500;</text>
+<text class="repeat" x="87.988" y="35.996" stroke="none">&#xE501;</text>
 <text class="tempo" x="16.266" y="21.276" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Simile</text>
 <text class="t credit" x="60" y="15.295" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
 <rect class="knockout" x="16.211" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="16.856" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="20.356" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="21" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
-<rect class="knockout" x="24.5" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="25.144" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="28.644" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="29.288" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
-<rect class="knockout" x="44.826" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="45.471" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="48.971" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="49.615" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
-<rect class="knockout" x="53.115" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="53.759" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="57.259" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="57.903" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="20.146" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="20.79" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="24.08" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="24.724" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="28.014" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="28.658" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="44.966" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="45.611" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="48.901" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="49.545" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="52.835" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="53.479" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="56.769" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="57.413" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
 <rect class="knockout" x="62.793" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="63.438" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="66.937" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="67.582" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="71.081" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="71.726" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
-<rect class="knockout" x="75.225" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="75.87" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="102.28" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="102.924" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="66.727" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="67.372" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="70.661" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="71.306" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="74.595" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="75.24" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="102.7" y="37.396" width="1.289" height="1.584" fill="white" stroke="none"/>
+<text class="t fretNumber" x="103.344" y="38.836" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
 <text class="t tempo" x="17.861" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 120</text>
 <text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>
 </g>

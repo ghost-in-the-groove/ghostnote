@@ -127,6 +127,10 @@ inline constexpr std::array<std::string_view, 4> kMasterPositions{"bottom", "top
                                                                   "button"};
 inline constexpr std::array<std::string_view, 3> kZoomFits{"page", "width", ""};
 
+/// How the caret and its measure show on the score (ADR-0491): the measure in
+/// a wash of its own, the caret's string filled as well, or the rest dimmed.
+inline constexpr std::array<std::string_view, 3> kCaretLooks{"soft", "filled", "dim"};
+
 /// The faces of the score, named as `notation::kScoreFaces` names them.
 inline constexpr std::array<std::string_view, notation::kScoreFaces.size()> kFaceNames = [] {
     std::array<std::string_view, notation::kScoreFaces.size()> faces;
@@ -161,6 +165,8 @@ inline constexpr std::array kAll{
     text("symbolDrawings", "score"), // notation::SymbolDrawings::toString()
     text("symbolColours", "score"),  // notation::SymbolColours::toString()
     text("symbolPalettes", "score"), // the reader's own (SymbolPreferences)
+    names("caretLook", "score", "soft", kCaretLooks),
+    text("scoreMarks", "score"), // the colours of the marks (MarkChoices::toString())
     flag("continuous", "score", false),
     flag("horizontalReading", "score", false),
     flag("layoutMarks", "score", false),

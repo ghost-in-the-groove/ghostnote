@@ -75,6 +75,8 @@ add_library(ghostnote_app_view STATIC
   src/rig_strip.hpp
   src/roll_guide.cpp
   src/score_key_rules.cpp
+  src/score_marks.cpp
+  src/score_marks.hpp
   src/score_painter.cpp
   src/score_style.cpp
   src/score_style_settings.cpp
@@ -246,6 +248,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/SymbolCard.qml
     qml/NoteTechniques.qml
     qml/SymbolMenu.qml
+    qml/ColourSwatch.qml
     qml/SymbolSwatches.qml
     qml/SymbolTiles.qml
     qml/WelcomePane.qml
@@ -437,6 +440,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PreferenceValues.qml
     qml/PreferenceRow.qml
     qml/PreferenceControl.qml
+    qml/MarkControl.qml
     qml/PreferenceArt.qml
     qml/PreferenceStage.qml
     qml/PreferencePreview.qml
@@ -668,6 +672,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_document.cpp
     src/score_gestures.hpp
     src/score_gestures.cpp
+    src/note_ink_item.cpp
+    src/note_ink_item.hpp
+    src/staff_caret.cpp
+    src/staff_caret.hpp
     src/note_handles.hpp
     src/note_handles.cpp
     src/sounding_notes.hpp

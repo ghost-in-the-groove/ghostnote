@@ -135,6 +135,10 @@ void WindowState::setLanguage(const QString& language) {
     setName(language_, "language", language, &WindowState::generalChanged);
 }
 
+void WindowState::setCaretLook(const QString& look) {
+    setName(caretLook_, "caretLook", look, &WindowState::scoreMarksChanged);
+}
+
 void WindowState::setStartWith(const QString& what) {
     setName(startWith_, "startWith", what, &WindowState::generalChanged);
 }

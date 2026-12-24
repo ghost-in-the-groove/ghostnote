@@ -628,6 +628,7 @@ FocusScope {
             height: Theme.scaled(112)
             focusPolicy: Qt.StrongFocus
             Accessible.name: qsTr("Mark %1").arg(lines.nextSyllable)
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
             onPressed: root.tap()
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
                                                                || event.key === Qt.Key_Escape

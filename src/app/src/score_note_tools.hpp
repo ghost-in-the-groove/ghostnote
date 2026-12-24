@@ -14,7 +14,13 @@ public:
     using QObject::QObject;
     Q_INVOKABLE bool tap(ScoreDocument* document, int page, QPointF point, int modifiers) const;
     Q_INVOKABLE bool hit(ScoreDocument* document, int page, QPointF point) const;
-    Q_INVOKABLE void marquee(ScoreDocument* document, int page, QRectF area, bool extend) const;
+    /// Selects the notes inside the box from `from` on page `fromPage` to `to`
+    /// on page `toPage`, whatever staves and pages are between; the pages
+    /// follow one another across with `across`, down otherwise.
+    Q_INVOKABLE void selectBox(ScoreDocument* document, int fromPage, QPointF from, int toPage,
+                               QPointF to, bool across) const;
+    /// The notes selected, round their heads and their numbers on page `page`.
+    /// The caret's own note alone has none: the caret marks it already.
     Q_INVOKABLE QVariantList boxes(ScoreDocument* document, int page) const;
     /// Copies measure `source`, or the measures selected when it is one of
     /// them, before measure `destination`, as one undo step when `apply`. What

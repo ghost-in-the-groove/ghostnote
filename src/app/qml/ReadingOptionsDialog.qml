@@ -248,7 +248,7 @@ AppDialog {
             spacing: 6
             model: root.document.importWarnings
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll {}
             delegate: PlainLabel {
                 required property string modelData
 

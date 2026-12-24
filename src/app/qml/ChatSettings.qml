@@ -131,6 +131,7 @@ AppDialog {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.scaled(132)
                         clip: true
+                        ScrollBar.vertical: Scroll {}
                         TextArea {
                             Accessible.name: instructionsLabel.text
                             enabled: !root.controller.busy

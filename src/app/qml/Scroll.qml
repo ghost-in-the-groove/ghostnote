@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A slim scroll bar that shows whenever there is more than fits, so that a
-// list cut by the edge of its panel says so. It also keeps what has the
-// keyboard in view (ADR-0235): a view that has one needs nothing more for Tab.
+// The app's scroll bar: a thin line that shows whenever there is more than fits,
+// so that a list cut by the edge of its panel says so, and grows with its track
+// as the pointer comes near (ADR-0491). It also keeps what has the keyboard in
+// view (ADR-0235): a view that has one needs nothing more for Tab.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -30,19 +31,40 @@ ScrollBar {
                  && (root.orientation === Qt.Vertical || !root.parent?.ScrollBar.vertical)
     }
 
-    implicitWidth: 8
-    implicitHeight: 8
-    padding: 2
+    /// The pointer is by it, or drags it.
+    readonly property bool near: (enabled && hovered) || pressed
+
+    implicitWidth: 14
+    implicitHeight: 14
+    padding: 0
     minimumSize: 0.1
     policy: ScrollBar.AsNeeded
 
-    contentItem: Rectangle {
-        implicitWidth: 4
-        implicitHeight: 4
-        radius: 2
+    HoverHandler { cursorShape: Qt.ArrowCursor }
+
+    contentItem: Item {
+        implicitWidth: 14
+        implicitHeight: 14
         visible: root.size < 1.0
-        color: root.pressed ? Theme.inkSoft : root.hovered ? Qt.alpha(Theme.inkSoft, 0.7) : Theme.faint
+
+        Rectangle {
+            property real thick: root.near ? 10 : 4
+            readonly property real edge: root.near ? 2 : 3
+            readonly property bool upright: root.vertical
+
+            x: upright ? parent.width - width - edge : 2
+            y: upright ? 2 : parent.height - height - edge
+            width: upright ? thick : parent.width - 4
+            height: upright ? parent.height - 4 : thick
+            radius: thick / 2
+            color: root.pressed ? Theme.accent : root.near ? Theme.inkSoft : Theme.faint
+
+            Behavior on thick { NumberAnimation { duration: Theme.quick } }
+        }
     }
 
-    background: Item {}
+    background: Rectangle {
+        visible: root.size < 1.0
+        color: root.near ? Theme.hover : "transparent"
+    }
 }

@@ -2,27 +2,27 @@
 <style>@font-face{font-family:"Bravura";src:url("Bravura.otf")}text{font-family:"Bravura";font-size:4px}text.t{font-family:Arial,Helvetica,sans-serif}</style>
 <rect x="0" y="0" width="120" height="169.714" fill="white"/>
 <g fill="black" stroke="black">
-<line class="staffLine" x1="21.294" y1="21.192" x2="48.948" y2="21.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="22.192" x2="48.948" y2="22.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="23.192" x2="48.948" y2="23.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="24.192" x2="48.948" y2="24.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="25.192" x2="48.948" y2="25.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="21.192" x2="49.648" y2="21.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="22.192" x2="49.648" y2="22.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="23.192" x2="49.648" y2="23.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="24.192" x2="49.648" y2="24.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="25.192" x2="49.648" y2="25.192" stroke-width="0.13"/>
 <line class="stem" x1="36.345" y1="21.86" x2="36.345" y2="25.192" stroke-width="0.12"/>
 <line class="barline" x1="39.365" y1="21.192" x2="39.365" y2="25.192" stroke-width="0.16"/>
-<line class="stem" x1="40.705" y1="21.36" x2="40.705" y2="24.692" stroke-width="0.12"/>
-<line class="stem" x1="44.948" y1="22.36" x2="44.948" y2="25.692" stroke-width="0.12"/>
-<line class="barline" x1="47.968" y1="21.192" x2="47.968" y2="25.192" stroke-width="0.16"/>
-<line class="barline" x1="48.698" y1="21.192" x2="48.698" y2="25.192" stroke-width="0.5"/>
-<line class="staffLine" x1="21.294" y1="29.192" x2="48.948" y2="29.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="30.192" x2="48.948" y2="30.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="31.192" x2="48.948" y2="31.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="32.192" x2="48.948" y2="32.192" stroke-width="0.13"/>
-<line class="staffLine" x1="21.294" y1="33.192" x2="48.948" y2="33.192" stroke-width="0.13"/>
+<line class="stem" x1="41.405" y1="21.36" x2="41.405" y2="24.692" stroke-width="0.12"/>
+<line class="stem" x1="45.648" y1="22.36" x2="45.648" y2="25.692" stroke-width="0.12"/>
+<line class="barline" x1="48.668" y1="21.192" x2="48.668" y2="25.192" stroke-width="0.16"/>
+<line class="barline" x1="49.398" y1="21.192" x2="49.398" y2="25.192" stroke-width="0.5"/>
+<line class="staffLine" x1="21.294" y1="29.192" x2="49.648" y2="29.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="30.192" x2="49.648" y2="30.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="31.192" x2="49.648" y2="31.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="32.192" x2="49.648" y2="32.192" stroke-width="0.13"/>
+<line class="staffLine" x1="21.294" y1="33.192" x2="49.648" y2="33.192" stroke-width="0.13"/>
 <line class="stem" x1="37.405" y1="32.524" x2="37.405" y2="29.192" stroke-width="0.12"/>
 <line class="barline" x1="39.365" y1="29.192" x2="39.365" y2="33.192" stroke-width="0.16"/>
-<line class="stem" x1="40.705" y1="31.36" x2="40.705" y2="34.692" stroke-width="0.12"/>
-<line class="barline" x1="47.968" y1="29.192" x2="47.968" y2="33.192" stroke-width="0.16"/>
-<line class="barline" x1="48.698" y1="29.192" x2="48.698" y2="33.192" stroke-width="0.5"/>
+<line class="stem" x1="41.405" y1="31.36" x2="41.405" y2="34.692" stroke-width="0.12"/>
+<line class="barline" x1="48.668" y1="29.192" x2="48.668" y2="33.192" stroke-width="0.16"/>
+<line class="barline" x1="49.398" y1="29.192" x2="49.398" y2="33.192" stroke-width="0.5"/>
 <line class="barline" x1="21.374" y1="21.192" x2="21.374" y2="33.192" stroke-width="0.16"/>
 <text class="clef" x="21.894" y="24.192" stroke="none">&#xE050;</text>
 <text class="keySignature" x="25.55" y="21.192" stroke="none">&#xE262;</text>
@@ -31,15 +31,15 @@
 <text class="timeSignature" x="28.562" y="24.192" stroke="none">&#xE084;</text>
 <text class="rest" x="32.042" y="23.192" stroke="none">&#xE4E4;</text>
 <text class="notehead" x="36.285" y="21.692" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="40.645" y="21.192" stroke="none">&#xE0A3;</text>
-<text class="notehead" x="44.888" y="22.192" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="41.345" y="21.192" stroke="none">&#xE0A3;</text>
+<text class="notehead" x="45.588" y="22.192" stroke="none">&#xE0A4;</text>
 <text class="clef" x="21.914" y="30.192" stroke="none">&#xE064;</text>
 <text class="timeSignature" x="28.66" y="30.192" stroke="none">&#xE083;</text>
 <text class="timeSignature" x="28.562" y="32.192" stroke="none">&#xE084;</text>
 <text class="rest" x="32.042" y="31.192" stroke="none">&#xE4E4;</text>
 <text class="notehead" x="36.285" y="32.692" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="40.645" y="31.192" stroke="none">&#xE0A3;</text>
-<text class="dot" x="42.125" y="30.692" stroke="none">&#xE1E7;</text>
+<text class="notehead" x="41.345" y="31.192" stroke="none">&#xE0A3;</text>
+<text class="dot" x="42.825" y="30.692" stroke="none">&#xE1E7;</text>
 <text class="tempo" x="32.042" y="18.272" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Transposing</text>
 <text class="t tempo" x="33.638" y="18.772" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 120</text>

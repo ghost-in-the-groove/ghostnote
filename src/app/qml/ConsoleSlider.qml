@@ -24,6 +24,7 @@ GestureSlider {
     hoverEnabled: true
     handle: null
     Keys.onMenuPressed: menuRequested()
+    HoverHandler { cursorShape: Qt.SizeHorCursor }
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: root.menuRequested()

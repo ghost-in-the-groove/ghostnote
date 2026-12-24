@@ -72,7 +72,7 @@ using notation::textLeft;
 inline constexpr double kClefX = 0.6;        // left edge of the clef
 inline constexpr double kHeaderGap = 0.9;    // between clef, key and time signatures
 inline constexpr double kFirstNoteGap = 1.6; // after the header, before the first note
-inline constexpr double kBarlineGap = 1.2;   // after a barline, before the first note
+inline constexpr double kBarlineGap = 1.9;   // after a barline, before the first note
 inline constexpr double kRepeatGap =
     0.9; // after a header or signature changes, before a start repeat
 inline constexpr double kMinNoteGap = 0.4;   // between the ink of neighbouring columns

@@ -202,6 +202,8 @@ RowLayout {
         ToolTip.text: trainerOn ? qsTr("Playback speed (Speed trainer active)") : ActionLabels.speedHelp
         onClicked: speedPopup.opened ? speedPopup.close() : speedPopup.open()
 
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+
         // As wide as the widest speed, so that a change moves nothing.
         TextMetrics {
             id: speedMetrics

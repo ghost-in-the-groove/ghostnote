@@ -57,13 +57,19 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     CHECK(sample.value(QStringLiteral("velocityUp")).toInt() >
           sample.value(QStringLiteral("velocity")).toInt());
     CHECK(document.selectedNotePreview() == sample);
-    REQUIRE(tools.boxes(&document, 0).size() == 2);
+    // The caret is on it and marks it: a box says nothing more.
+    CHECK(tools.boxes(&document, 0).isEmpty());
     REQUIRE(tools.tap(&document, 0, last, Qt::ShiftModifier));
     REQUIRE(document.rollSelectionCount() == 2);
     CHECK(document.selectedNotePreview().isEmpty());
     REQUIRE(tools.tap(&document, 0, first, Qt::ControlModifier));
     REQUIRE(document.rollSelectionCount() == 1);
-    tools.marquee(&document, 0, QRectF(last, first), false);
+    // A box round both, drawn from either corner.
+    tools.selectBox(&document, 0, last + QPointF(1.0, 1.0), 0, first - QPointF(1.0, 1.0), false);
+    REQUIRE(document.rollSelectionCount() == 2);
+    tools.selectBox(&document, 0, first - QPointF(1.0, 1.0), 0, first + QPointF(1.0, 1.0), false);
+    REQUIRE(document.rollSelectionCount() == 1);
+    tools.selectBox(&document, 0, first - QPointF(1.0, 1.0), 0, last + QPointF(1.0, 1.0), false);
     REQUIRE(document.rollSelectionCount() == 2);
     CHECK(document.selectedNotePreview().isEmpty());
     REQUIRE(tools.boxes(&document, 0).size() == 4);

@@ -113,6 +113,11 @@ class WindowState : public QObject {
     Q_PROPERTY(QString symbolDrawings MEMBER symbolDrawings_ NOTIFY symbolsChanged)
     Q_PROPERTY(QString symbolColours MEMBER symbolColours_ NOTIFY symbolsChanged)
     Q_PROPERTY(QString symbolPalettes MEMBER symbolPalettes_ NOTIFY symbolsChanged)
+    /// How the caret and its measure show ("soft", "filled" or "dim"), and the
+    /// colours the reader gave the marks over the score, as MarkChoices keeps
+    /// them (ADR-0491).
+    Q_PROPERTY(QString caretLook READ caretLook WRITE setCaretLook NOTIFY scoreMarksChanged)
+    Q_PROPERTY(QString scoreMarks MEMBER scoreMarks_ NOTIFY scoreMarksChanged)
     Q_PROPERTY(bool horizontalReading READ horizontalReading WRITE setHorizontalReading NOTIFY
                    horizontalReadingChanged)
     /// The continuous view (ADR-0057).
@@ -211,6 +216,8 @@ public:
     [[nodiscard]] QString symbolDrawings() const { return symbolDrawings_; }
     [[nodiscard]] QString symbolColours() const { return symbolColours_; }
     [[nodiscard]] QString symbolPalettes() const { return symbolPalettes_; }
+    [[nodiscard]] QString caretLook() const { return caretLook_; }
+    void setCaretLook(const QString& look);
     [[nodiscard]] bool horizontalReading() const noexcept { return horizontalReading_; }
     void setHorizontalReading(bool on);
     void setContinuous(bool on);
@@ -265,6 +272,7 @@ signals:
     void lastSongChanged();
     void engravingChanged();
     void symbolsChanged();
+    void scoreMarksChanged();
     void horizontalReadingChanged();
     void continuousChanged();
     void layoutMarksChanged();
@@ -329,6 +337,8 @@ private:
     QString symbolDrawings_;
     QString symbolColours_;
     QString symbolPalettes_;
+    QString caretLook_ = preferences::defaultText("caretLook");
+    QString scoreMarks_;
     bool horizontalReading_ = preferences::get("horizontalReading").defaultFlag();
     bool continuous_ = preferences::get("continuous").defaultFlag();
     bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();

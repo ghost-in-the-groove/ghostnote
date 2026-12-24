@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_places.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/percussion.hpp>
@@ -72,29 +73,54 @@ bool ScoreNotePicker::tap(ScoreDocument* document, int page, QPointF point, int 
     return true;
 }
 
-void ScoreNotePicker::marquee(ScoreDocument* document, int page, QRectF area, bool extend) const {
+void ScoreNotePicker::selectBox(ScoreDocument* document, int fromPage, QPointF from, int toPage,
+                                QPointF to, bool across) const {
     if (!document || document->busy()) {
         return;
     }
+    if (toPage < fromPage) {
+        std::swap(fromPage, toPage);
+        std::swap(from, to);
+    }
+    // On one page a plain box; on several, each page's part of it.
+    constexpr double kFar = 1e6;
+    std::vector<core::RollNoteRef> selected;
+    for (int page = fromPage; page <= toPage; ++page) {
+        QPointF start = from;
+        QPointF end = to;
+        if (page != fromPage) {
+            (across ? start.rx() : start.ry()) = -kFar;
+        }
+        if (page != toPage) {
+            (across ? end.rx() : end.ry()) = kFar;
+        }
+        const QRectF area = QRectF(start, end).normalized();
+        for (const auto& note : targets(document, page)) {
+            if (area.contains(centre(note))) {
+                selected.push_back(note.ref);
+            }
+        }
+    }
+    // A note stands on the notation and on the tablature.
+    std::ranges::sort(selected);
+    const auto twice = std::ranges::unique(selected);
+    selected.erase(twice.begin(), twice.end());
     if (document->hasSelection()) {
         document->clearSelection();
     }
-    std::vector<core::RollNoteRef> selected;
-    if (extend) {
-        selected = document->rollSelection();
+    if (selected != document->rollSelection()) {
+        document->setRollSelection(std::move(selected));
     }
-    area = area.normalized();
-    for (const auto& note : targets(document, page)) {
-        if (area.contains(centre(note))) {
-            selected.push_back(note.ref);
-        }
-    }
-    document->setRollSelection(std::move(selected));
 }
 
 QVariantList ScoreNotePicker::boxes(ScoreDocument* document, int page) const {
     QVariantList result;
     if (!document || !document->hasRollSelection()) {
+        return result;
+    }
+    if (document->rollSelectionCount() == 1 && document->editedSong() != nullptr &&
+        core::notesAtCaret(*document->editedSong(), document->caret()) ==
+            document->rollSelection()) {
         return result;
     }
     // The document keeps its selection in the order of the song.

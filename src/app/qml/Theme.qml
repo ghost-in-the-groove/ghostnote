@@ -79,6 +79,13 @@ QtObject {
     readonly property color gapWash: Qt.alpha(pageDark ? "#F4DFC0" : "#806641", pageDark ? 0.11 : 0.08)
     readonly property color gapHatch: Qt.alpha(pageInk, pageDark ? 0.15 : 0.12)
     readonly property color pageWarning: pageColours.warning
+    /// The marks over the score (ADR-0491): the measure one is in, the caret,
+    /// what is selected and playback, each a MarkLook, from what the reader
+    /// chose; and how the caret shows, "soft", "filled" or "dim". The window
+    /// writes both from its state.
+    property string markChoices: ""
+    property string caretLook: "soft"
+    readonly property var marks: ScoreMarks.looks(markChoices, pageDark, pageColours, caretLook !== "dim")
     /// A light page in a dark theme lies under a veil, so that it does not
     /// glare on the dark desk; and that page seen through it, where the veil
     /// cannot lie over it.

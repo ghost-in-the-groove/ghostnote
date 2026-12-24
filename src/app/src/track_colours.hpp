@@ -7,6 +7,8 @@
 #include <QColor>
 #include <QVariantList>
 
+#include <optional>
+
 namespace ghostnote::app {
 
 /// The least contrast a track's colour keeps with the theme's surface, and
@@ -19,6 +21,13 @@ inline constexpr double kTrackColourContrast = 3.0;
 /// lightness (OKLab) moved, and its chroma lowered where that lightness
 /// cannot hold it. An invalid colour shows as the accent.
 [[nodiscard]] QColor shownTrackColour(const QColor& stored, const ThemeColours& theme);
+
+/// How far apart two colours are to the eye, from 1 to 21 (WCAG 2), and how
+/// far in OKLab, where equal steps look about as large as each other.
+[[nodiscard]] double colourContrast(const QColor& one, const QColor& other);
+[[nodiscard]] double colourDistance(const QColor& one, const QColor& other);
+/// Its hue in OKLab, from 0 to 360 degrees; none for a grey.
+[[nodiscard]] std::optional<double> colourHue(const QColor& colour);
 
 /// The palettes the track colour picker offers, each a map of "name" (in
 /// English, translated in the context of Themes) and "colours" ("#rrggbb", as

@@ -19,6 +19,16 @@ Rectangle {
     property bool ended: true
     property var caret: null
     property real most: 9 * Theme.fontBody
+    /// The marks over it (ADR-0491): from where to where goes the measure one is
+    /// in and what is selected, or null, and which note sounds, or -1.
+    property var measure: null
+    property var marked: null
+    property int sounding: -1
+    /// What is chosen for them.
+    property string chosen: look.values.windowSettings.scoreMarks
+    readonly property string caretLook: look.now("caretLook")
+    readonly property bool dimmed: measure !== null && caretLook === "dim"
+    readonly property var marks: ScoreMarks.looks(chosen, look.look.pageDark, look.page, !dimmed)
     default property alias over: strings.data
 
     /// A staff space, in pixels.
@@ -47,15 +57,6 @@ Rectangle {
         width: root.length * root.space
         height: 7.5 * root.space
 
-        Rectangle {
-            visible: root.caret !== null
-            x: ((root.caret?.[0] ?? 0) - 1.1) * root.space
-            y: -0.9 * root.space
-            width: 2.2 * root.space
-            height: 9.3 * root.space
-            radius: 0.4 * root.space
-            color: Qt.alpha(root.look.page.accent, 0.17)
-        }
         Repeater {
             model: 6
 
@@ -81,14 +82,15 @@ Rectangle {
             }
         }
         Rectangle {
-            visible: root.caret !== null
             x: ((root.caret?.[0] ?? 0) - 1.1) * root.space
             y: root.stringY(root.caret?.[1] ?? 1) - height / 2
             width: 2.2 * root.space
             height: 1.7 * root.space
             radius: 0.35 * root.space
             color: "transparent"
-            border.color: root.look.page.accent
+            border.color: root.marks.caret.edge
+            border.width: root.dimmed ? 1.5 : 1
+            visible: root.caret !== null && root.caretLook !== "filled"
             z: 1
         }
         Repeater {
@@ -115,6 +117,90 @@ Rectangle {
                     color: parent.modelData[3] ? root.look.page.accentInk : root.look.page.ink
                 }
             }
+        }
+
+        // Over the music, as on the score.
+        component Wash: Rectangle {
+            property var span: null
+
+            visible: span !== null
+            x: (span?.[0] ?? 0) * root.space
+            y: -0.9 * root.space
+            width: ((span?.[1] ?? 0) - (span?.[0] ?? 0)) * root.space
+            height: 9.3 * root.space
+        }
+        component Solid: Rectangle {
+            property var note: null
+
+            x: (note?.[0] ?? 0) * root.space - width / 2
+            y: root.stringY(note?.[1] ?? 1) - height / 2
+            z: 1
+            visible: note !== null
+            width: 2 * root.space
+            height: 1.7 * root.space
+            radius: 0.45 * root.space
+            property color ink
+
+            Text {
+                anchors.centerIn: parent
+                text: parent.note?.[2] ?? ""
+                textFormat: Text.PlainText
+                font.pixelSize: Math.max(6, 2 * root.space)
+                color: parent.ink
+            }
+        }
+        Wash {
+            span: root.dimmed ? null : root.measure
+            color: root.marks.measure.wash
+        }
+        Wash {
+            span: root.dimmed ? [root.measure[1] + 0.1, root.length + 0.1] : null
+            color: Qt.alpha(root.look.page.paper, root.marked ? 0 : 0.58)
+        }
+        Wash {
+            id: chosenBeats
+
+            span: root.marked
+            radius: 0.3 * root.space
+            color: root.marks.selection.wash
+            border.color: Qt.alpha(root.marks.selection.edge, 0.55)
+
+            Repeater {
+                model: 2
+
+                Rectangle {
+                    required property int index
+
+                    x: index * chosenBeats.width - width / 2
+                    width: Math.max(2, 0.28 * root.space)
+                    height: chosenBeats.height
+                    radius: width / 2
+                    color: root.marks.selection.edge
+                }
+            }
+        }
+        Wash {
+            span: root.caret ? [root.caret[0] - 1.1, root.caret[0] + 1.1] : null
+            radius: 0.4 * root.space
+            color: root.marks.caret.wash
+        }
+        Wash {
+            readonly property real at: root.notes[root.sounding]?.[0] ?? 0
+
+            span: root.sounding >= 0 ? [at - 0.9, at + 0.9] : null
+            color: root.marks.playback.wash
+        }
+        Solid {
+            note: root.sounding >= 0 ? root.notes[root.sounding] : null
+            color: root.marks.playback.colour
+            ink: root.marks.playback.text
+        }
+        Solid {
+            note: root.caret && root.caretLook === "filled"
+                  ? root.notes.find(one => one[0] === root.caret[0] && one[1] === root.caret[1]) ?? [...root.caret, ""]
+                  : null
+            color: root.marks.caret.colour
+            ink: root.marks.caret.text
         }
     }
     Rectangle {

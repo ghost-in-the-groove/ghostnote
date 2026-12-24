@@ -98,6 +98,22 @@ std::vector<ScoreNote> scoreNotes(const DisplayList& page, const core::Song& son
     return result;
 }
 
+std::optional<int> writtenStep(const core::Song& song, const core::RollNoteRef& ref) {
+    const core::Note* note = core::noteAt(song, ref);
+    if (note == nullptr) {
+        return std::nullopt;
+    }
+    const core::Track& track = song.track(ref.track);
+    const core::Staff& staff = track.staff(ref.staff);
+    const core::Clef clef = staff.clefAt(ref.measure);
+    if (staff.clef() == core::Clef::Percussion) {
+        return std::nullopt;
+    }
+    const core::Beat& beat = staff.measure(ref.measure).voices[ref.voice].beats[ref.beat];
+    const double depth = detail::noteDepth(*note, beat, clef, track.instrument().writtenOffset);
+    return detail::topLineIndex(clef) - static_cast<int>(std::lround(2 * depth));
+}
+
 bool soundsAt(const ScoreNote& note, double offset) noexcept {
     // A cursor put right on a beat may come a rounding short of it.
     constexpr double kSlack = 1e-6;

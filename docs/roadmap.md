@@ -644,6 +644,11 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] Edit ▸ Notes by click (Ctrl+Shift+N) in the app: the note under the
         pointer with its ledger lines, a click puts it, Shift and a click adds
         it to the chord
+  - [x] No mode for it: the caret goes to the notation too, where a click marks
+        a note and Enter, a letter or a second click writes it (ADR-0491)
+- [x] What is marked over the score told apart: the measure, the caret, the
+      selection and playback, each in a colour and an opacity the reader chooses;
+      beats selected as text is, and notes with a box (ADR-0491)
 - [x] Keys the player chooses: every command's keys changed in one dialog,
       a clash named before it is kept, the defaults restored, kept with the
       window's settings; the default keys checked on AZERTY, QWERTZ and

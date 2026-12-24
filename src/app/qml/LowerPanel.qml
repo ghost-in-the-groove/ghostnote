@@ -380,6 +380,7 @@ Rectangle {
                 resting.stop();
             }
         }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         Keys.onPressed: event => {
             if (root.docked && (event.key === Qt.Key_Menu
                     || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
@@ -488,6 +489,7 @@ Rectangle {
             AbstractButton {
                 id: actionBtn
 
+                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 objectName: splitGroup.actionObjectName
                 text: splitGroup.actionText
                 enabled: splitGroup.actionEnabled
@@ -530,6 +532,7 @@ Rectangle {
             AbstractButton {
                 id: optionsBtn
 
+                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 objectName: splitGroup.optionsObjectName
                 checked: splitGroup.popupOpened
                 implicitWidth: 20
@@ -1417,6 +1420,7 @@ Rectangle {
                         AbstractButton {
                             id: writtenModeButton
 
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                             objectName: "lowerNotesModeWritten"
                             text: qsTr("Written")
                             checked: !(root.lanes && root.lanes.playedMode)
@@ -1464,6 +1468,7 @@ Rectangle {
                         AbstractButton {
                             id: playedModeButton
 
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                             objectName: "lowerNotesModePlayed"
                             text: qsTr("Played")
                             checked: root.lanes ? root.lanes.playedMode : false
@@ -1770,6 +1775,7 @@ Rectangle {
 
                 AbstractButton {
                     id: instrumentShowButton
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     ToolTip.visible: hovered && !checked
                     ToolTip.delay: Theme.tipDelay
                     ToolTip.text: text

@@ -78,9 +78,11 @@ enum class Role : std::uint8_t {
     Harmonic,      ///< "A.H." and the like, and the fret the other hand touches
     Stroke,        ///< the way the pick goes, on one note or across a chord
     Whammy,        ///< the whammy bar's line and figures (ADR-0061)
+    PlayedStroke,  ///< what strikes a note where nothing is written, as its track's
+                   ///< playing style gives it (ADR-0495): seen on request, never edited
 };
 
-inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::Whammy) + 1;
+inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::PlayedStroke) + 1;
 
 /// The role's name in JSON and SVG output ("staffLine", "fretNumber").
 [[nodiscard]] std::string_view roleName(Role role) noexcept;

@@ -401,6 +401,53 @@ TEST_CASE("editing: a track takes another colour, as one undo step") {
     CHECK_FALSE(editing.score.modified());
 }
 
+TEST_CASE("editing: a track is plucked in another style, as one undo step (ADR-0495)") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    const auto style = [&score] {
+        return score.tracks().front().toMap().value(QStringLiteral("playingStyle")).toString();
+    };
+    const QStringList offered =
+        score.tracks().front().toMap().value(QStringLiteral("playingStyles")).toStringList();
+    REQUIRE(offered.size() > 1);
+    CHECK(style() == offered.front());
+    score.setPlayingStyle(0, QStringLiteral("pick-down"));
+    CHECK(style() == QStringLiteral("pick-down"));
+    CHECK(score.undoName() == QStringLiteral("Change playing style"));
+    // The usual one of the instrument is kept as such, and follows it.
+    score.setPlayingStyle(0, offered.front());
+    CHECK(score.song()->track(0).playingStyle() == ghostnote::core::PlayingStyle::Auto);
+    score.undo();
+    score.undo();
+    CHECK_FALSE(score.modified());
+    // The style it has, one the guitar is not played in, no style, no track.
+    score.setPlayingStyle(0, offered.front());
+    score.setPlayingStyle(0, QStringLiteral("clawhammer"));
+    score.setPlayingStyle(0, QStringLiteral("fast"));
+    score.setPlayingStyle(3, QStringLiteral("pick-down"));
+    score.setPlayingStyle(-1, QStringLiteral("pick-down"));
+    CHECK_FALSE(score.modified());
+}
+
+TEST_CASE("editing: a track's repeated notes vary until it is turned off (ADR-0495)") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    const auto varied = [&score] {
+        return score.tracks().front().toMap().value(QStringLiteral("variedTakes")).toBool();
+    };
+    CHECK(varied());
+    score.setVariedTakes(0, true);
+    score.setVariedTakes(3, false);
+    score.setVariedTakes(-1, false);
+    CHECK_FALSE(score.modified());
+    score.setVariedTakes(0, false);
+    CHECK_FALSE(varied());
+    CHECK(score.undoName() == QStringLiteral("Change repeated notes"));
+    score.undo();
+    CHECK(varied());
+    CHECK_FALSE(score.modified());
+}
+
 TEST_CASE("editing: a track plays another sound, as one undo step") {
     Editing editing;
     const auto row = [&editing](int track) {
@@ -1507,6 +1554,42 @@ TEST_CASE("editing: a capo a fret higher keeps the frets, and taking it off keep
     REQUIRE(song.laidOut());
     CHECK(score.trackTuning(0) == before);
     CHECK(song.unchanged());
+}
+
+TEST_CASE("editing: a tuning tried step by step is one undo step (ADR-0495)") {
+    SongToEdit song("guitar-techniques.gp");
+    ScoreDocument& score = song.score;
+    const QVariantMap before = score.trackTuning(0);
+    const auto notes = [&score] {
+        return score.trackTuning(0).value(QStringLiteral("notes")).toString();
+    };
+    CHECK(score.retuned().isEmpty());
+    REQUIRE(score.turnString(0, 6, -1, true));
+    const QString lower = notes();
+    CHECK_FALSE(lower == before.value(QStringLiteral("notes")).toString());
+    CHECK(score.retuned().value(QStringLiteral("moved")).toInt() > 0);
+    REQUIRE(score.turnString(0, 6, -1, true));
+    CHECK_FALSE(notes() == lower);
+    // Back up and the other way of keeping the notes: still the same step.
+    REQUIRE(score.turnString(0, 6, 1, true));
+    CHECK(notes() == lower);
+    REQUIRE(score.retune(0, notes(), 0, false));
+    CHECK(score.undoName() == ScoreDocument::tr("Change tuning"));
+    score.undo();
+    CHECK(score.trackTuning(0) == before);
+    CHECK(song.unchanged());
+    CHECK(score.retuned().isEmpty());
+
+    // Another edit in between ends the step.
+    REQUIRE(score.turnString(0, 6, -1, true));
+    score.setTrackName(0, QStringLiteral("Lead"));
+    CHECK(score.retuned().isEmpty());
+    REQUIRE(score.turnString(0, 6, -1, true));
+    score.undo();
+    CHECK(notes() == lower);
+    // A string and a track that are not there.
+    CHECK_FALSE(score.turnString(0, 9, -1, true));
+    CHECK_FALSE(score.turnString(9, 1, -1, true));
 }
 
 TEST_CASE("editing: a tuning from the second measure on, and the change taken away again") {

@@ -174,6 +174,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "pitch bends dropped",
     "pitches corrected to match string and fret",
     "pizzicato and arco marks dropped",
+    "playing styles dropped",
     "plucking fingers other than p, i, m, a and c dropped",
     "quarter tones rounded to semitones",
     "referenced backing track asset missing",

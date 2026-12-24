@@ -21,7 +21,7 @@ constexpr std::array<std::string_view, kRoleCount> kRoleNames{
     "section",     "brace",      "arpeggio",     "hairpin",       "chord",        "beatText",
     "lyric",       "fermata",    "octaveLine",   "ornament",      "pedal",        "fingering",
     "parenthesis", "tuning",     "sound",        "rig",           "snapshot",     "palmMute",
-    "letRing",     "harmonic",   "stroke",       "whammy",
+    "letRing",     "harmonic",   "stroke",       "whammy",        "playedStroke",
 };
 
 // Advance widths in em of a Helvetica-like font for printable ASCII; other

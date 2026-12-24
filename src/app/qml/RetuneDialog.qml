@@ -8,29 +8,22 @@ AppDialog {
     id: root
 
     required property ScoreDocument document
-    property int track: -1
     property string tuning
-    property int capo
     property bool frets
     property int affected
     property string original
-    property int oldCapo
     property string proposed
 
     function apply(preview: bool): int {
-        return track < 0 ? document.setCaretTuning(tuning, frets, preview)
-                         : document.setTrackTuning(track, tuning, capo, frets, preview);
+        return document.setCaretTuning(tuning, frets, preview);
     }
 
-    function request(notes: string, fret: int, keepFrets: bool) {
+    function request(notes: string, keepFrets: bool) {
         tuning = notes;
-        capo = fret;
         frets = keepFrets;
         affected = apply(true);
         if (affected > 0) {
-            const info = track < 0 ? document.caretTuning : document.tracks[track];
-            original = info?.notes ?? info?.tuning ?? "";
-            oldCapo = info?.capo ?? 0;
+            original = document.caretTuning?.notes ?? "";
             proposed = document.tuningPresets.find(item => item.id === notes)?.notes ?? notes;
             open();
         } else if (affected === 0)
@@ -44,7 +37,6 @@ AppDialog {
     standardButtons: Dialog.Ok | Dialog.Cancel
     onAboutToShow: standardButton(Dialog.Ok).text = qsTr("Apply tuning")
     onDocumentChanged: if (visible) reject()
-    onTrackChanged: if (visible) reject()
     contentItem: ColumnLayout {
         spacing: 8
         StringPreview {
@@ -57,10 +49,8 @@ AppDialog {
             Layout.fillWidth: true
             color: Theme.inkSoft
             wrapMode: Text.Wrap
-            visible: text.length > 0
-            text: !root.proposed ? qsTr("Remove the tuning change")
-                  : root.track >= 0 && root.capo !== root.oldCapo
-                    ? qsTr("Capo %1 → %2").arg(root.oldCapo).arg(root.capo) : ""
+            visible: !root.proposed
+            text: qsTr("Remove the tuning change")
         }
         Label {
             Layout.fillWidth: true

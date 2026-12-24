@@ -503,11 +503,10 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     CHECK(panels->track()->open());
     CHECK_FALSE(panels->song()->open());
     QQuickItem* trackPanel = nullptr;
-    QQuickItem* removeBtn = nullptr;
+    QObject* removeItem = nullptr;
     REQUIRE(settle([&] {
         trackPanel = visualChild(window->contentItem(), QStringLiteral("trackPanel"));
-        removeBtn = visualChild(window->contentItem(), QStringLiteral("trackRemoveButton"));
-        return trackPanel != nullptr && removeBtn != nullptr;
+        return trackPanel != nullptr;
     }));
     // No Add track button or AddTrackMenu remains in SongPane.
     QList<QQuickItem*> stack{trackPanel};
@@ -518,7 +517,12 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
             stack.append(child);
         }
     }
-    CHECK_FALSE(removeBtn->isVisible());
+    // The last track cannot be removed; its menu says why (ADR-0495).
+    QObject* menu = window->findChild<QObject*>(QStringLiteral("trackPaneMenu"));
+    REQUIRE(menu != nullptr);
+    removeItem = menu->findChild<QObject*>(QStringLiteral("trackRowRemove"));
+    REQUIRE(removeItem != nullptr);
+    CHECK_FALSE(removeItem->property("enabled").toBool());
 
     // The existing colour menu reaches the same filtered picker as Add track.
     auto* tile = visualChild(trackPanel, QStringLiteral("trackColourTile"));
@@ -544,7 +548,7 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     CHECK(score->tracks().front().toMap().value(QStringLiteral("icon")).toString() ==
           QStringLiteral("electric-guitar"));
     score->addTrack(QStringLiteral("electric-bass"));
-    REQUIRE(settle([&] { return removeBtn->isVisible() && !score->busy(); }));
+    REQUIRE(settle([&] { return removeItem->property("enabled").toBool() && !score->busy(); }));
 
     // A rename in progress belongs to this tab, even if the next track has
     // the same name and editingFinished arrives after the document switch.

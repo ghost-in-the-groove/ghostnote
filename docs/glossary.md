@@ -113,6 +113,9 @@ base speaks one vocabulary. American terms follow MusicXML.
 | palm mute | palm mute | `palmMute` | `P.M.` |
 | dejar sonar | let ring | `letRing` | |
 | púa abajo / arriba | pick stroke | `PickStroke` | Down / up |
+| estilo de tocar | playing style | `PlayingStyle`, `playingStyleOf()` | How a track's strings are plucked where nothing is written: pick, fingers, slap... `Auto` is the instrument's usual one (ADR-0495) |
+| golpe de la mano | hand stroke | `HandStroke`, `strokeOn()` | What strikes one note: the pick down or up, or a finger (ADR-0495) |
+| variar las notas repetidas | varied takes | `Track::variedTakes()` | Whether a sampled instrument goes round its takes of a note and changes each a little (ADR-0495) |
 | rasgueo | strum | `Strum`, `StrumStyle::Brush` | Down strikes a chord from its lowest string, up from its highest; 0.01 s between strings in playback unless it says how long it takes (ADR-0025, ADR-0478) |
 | arpegio | arpeggio | `StrumStyle::Arpeggio` | A chord whose strings sound one by one, a wavy line beside it (ADR-0478) |
 | rasgueado | rasgueado | `StrumStyle::Rasgueado` | A chord strummed by each finger in turn, "rasg." (ADR-0478) |

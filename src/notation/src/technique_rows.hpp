@@ -152,6 +152,8 @@ private:
     };
 
     static void extend(Run& run, const MarkPlace& place);
+    // The strokes a playing style decides, in the row of the written ones.
+    void styled(const ColumnTechniques& marks, const MarkPlace& place);
     // A wave from a little before `start`, `over` the bottom of its row.
     void wave(Row row, core::Vibrato vibrato, double start, Role role, const MarkPlace& place,
               double over = 0.0);

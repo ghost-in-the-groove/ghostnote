@@ -10241,6 +10241,108 @@
     </message>
 </context>
 <context>
+    <name>PlayingStyleFields</name>
+    <message>
+        <source>A finger for each string, from the thumb to the ring finger.</source>
+        <translation>Un dedo para cada cuerda, del pulgar al anular.</translation>
+    </message>
+    <message>
+        <source>Alternate</source>
+        <translation>Alterna</translation>
+    </message>
+    <message>
+        <source>Clawhammer</source>
+        <translation>Clawhammer</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Down and up, note by note, wherever they fall.</source>
+        <translation>Abajo y arriba, nota a nota, caigan donde caigan.</translation>
+    </message>
+    <message>
+        <source>Down on each beat and up in between. A rest does not turn it round.</source>
+        <translation>Abajo en cada pulso y arriba en medio. Un silencio no le da la vuelta.</translation>
+    </message>
+    <message>
+        <source>Every stroke down: harder and more even, for riffs.</source>
+        <translation>Todos los golpes abajo: más duros e iguales, para riffs.</translation>
+    </message>
+    <message>
+        <source>Everything with the flesh of the thumb: soft and round.</source>
+        <translation>Todo con la yema del pulgar: suave y redondo.</translation>
+    </message>
+    <message>
+        <source>Fingers</source>
+        <translation>Dedos</translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation>Púa y dedos</translation>
+    </message>
+    <message>
+        <source>Index and middle</source>
+        <translation>Índice y medio</translation>
+    </message>
+    <message>
+        <source>On the beat</source>
+        <translation>Al pulso</translation>
+    </message>
+    <message>
+        <source>One a string</source>
+        <translation>Por cuerda</translation>
+    </message>
+    <message>
+        <source>Pick</source>
+        <translation>Púa</translation>
+    </message>
+    <message>
+        <source>Playing style</source>
+        <translation>Estilo de tocar</translation>
+    </message>
+    <message>
+        <source>Slap</source>
+        <translation>Slap</translation>
+    </message>
+    <message>
+        <source>The index and the middle finger by turns, for melodies and scales.</source>
+        <translation>El índice y el medio por turnos, para melodías y escalas.</translation>
+    </message>
+    <message>
+        <source>The nail comes down on the strings and the thumb answers on the fifth.</source>
+        <translation>La uña baja sobre las cuerdas y el pulgar responde en la quinta.</translation>
+    </message>
+    <message>
+        <source>The pick plays the low strings, and the middle and ring fingers the high ones.</source>
+        <translation>La púa toca las cuerdas graves, y el medio y el anular las agudas.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The thumb on the %n low string(s), and a finger for each high one.</source>
+        <translation>
+            <numerusform>El pulgar en la cuerda grave, y un dedo para cada aguda.</numerusform>
+            <numerusform>El pulgar en las %n cuerdas graves, y un dedo para cada aguda.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The thumb strikes the low strings and the index pulls the two high ones.</source>
+        <translation>El pulgar golpea las cuerdas graves y el índice tira de las dos agudas.</translation>
+    </message>
+    <message>
+        <source>Three fingers</source>
+        <translation>Tres dedos</translation>
+    </message>
+    <message>
+        <source>Thumb</source>
+        <translation>Pulgar</translation>
+    </message>
+    <message>
+        <source>Thumb, index and middle in a roll. No finger plays twice in a row.</source>
+        <translation>Pulgar, índice y medio en rueda. Ningún dedo toca dos veces seguidas.</translation>
+    </message>
+</context>
+<context>
     <name>PracticeControls</name>
     <message>
         <source>More practice controls</source>
@@ -13225,6 +13327,22 @@
         <source>Show voice gaps</source>
         <translation>Mostrar huecos de voz</translation>
     </message>
+    <message>
+        <source>Faint strokes and fingers over the notes that have none written. They are never printed.</source>
+        <translation>Púas y dedos tenues sobre las notas que no llevan ninguno escrito. No se imprimen nunca.</translation>
+    </message>
+    <message>
+        <source>Only what is written on the notes.</source>
+        <translation>Solo lo que está escrito en las notas.</translation>
+    </message>
+    <message>
+        <source>Shows, faint, the pick strokes and fingers each track&apos;s playing style decides.</source>
+        <translation>Muestra, tenues, las púas y los dedos que decide el estilo de tocar de cada pista.</translation>
+    </message>
+    <message>
+        <source>Strokes of the playing style</source>
+        <translation>Golpes del estilo de tocar</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -13535,10 +13653,6 @@
     <message>
         <source>Remove the tuning change</source>
         <translation>Quitar el cambio de afinación</translation>
-    </message>
-    <message>
-        <source>Capo %1 → %2</source>
-        <translation>Cejilla %1 → %2</translation>
     </message>
     <message>
         <source>Notes changing pitch: %1</source>
@@ -15986,20 +16100,12 @@
         <translation>Sonido</translation>
     </message>
     <message>
-        <source>Tuning</source>
-        <translation>Afinación</translation>
-    </message>
-    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
     <message>
         <source>Open the effects of this track</source>
         <translation>Abrir los efectos de esta pista</translation>
-    </message>
-    <message>
-        <source>Tracks</source>
-        <translation>Pistas</translation>
     </message>
     <message>
         <source>Track name</source>
@@ -16010,12 +16116,48 @@
         <translation>Sonido: %1</translation>
     </message>
     <message>
-        <source>Tuning and capo</source>
-        <translation>Afinación y cejilla</translation>
+        <source>Changes during the song</source>
+        <translation>Cambios durante la canción</translation>
     </message>
     <message>
-        <source>Remove track</source>
-        <translation>Quitar pista</translation>
+        <source>Goes round the takes and changes each a little, as a hand does.</source>
+        <translation>Alterna las tomas y cambia un poco cada una, como hace la mano.</translation>
+    </message>
+    <message>
+        <source>How it is played</source>
+        <translation>Cómo se toca</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Escuchar</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Show in the score the strokes the style decides</source>
+        <translation>Ver en la partitura los golpes que decide el estilo</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Parar</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cuerdas</translation>
+    </message>
+    <message>
+        <source>The same note always sounds the same.</source>
+        <translation>La misma nota suena siempre igual.</translation>
+    </message>
+    <message>
+        <source>Vary repeated notes</source>
+        <translation>Variar las notas repetidas</translation>
+    </message>
+    <message>
+        <source>What this track can do</source>
+        <translation>Qué se puede hacer con esta pista</translation>
     </message>
 </context>
 <context>
@@ -17471,10 +17613,6 @@
         <translation>Ancho de los controles de pista</translation>
     </message>
     <message>
-        <source>Track effects</source>
-        <translation>Efectos de pista</translation>
-    </message>
-    <message>
         <source>Track effects: %1</source>
         <translation>Efectos de pista de %1</translation>
     </message>
@@ -17893,14 +18031,6 @@
 <context>
     <name>TuningFields</name>
     <message>
-        <source>Strings</source>
-        <translation>Cuerdas</translation>
-    </message>
-    <message>
-        <source>Open strings from the lowest; Enter applies them</source>
-        <translation>Cuerdas al aire desde la más grave; Intro las aplica</translation>
-    </message>
-    <message>
         <source>Capo</source>
         <translation>Cejilla</translation>
     </message>
@@ -17913,24 +18043,28 @@
         <translation>Traste %1</translation>
     </message>
     <message>
-        <source>What should stay the same?</source>
-        <translation>¿Qué quieres mantener?</translation>
+        <source>Lower string %1</source>
+        <translation>Bajar la cuerda %1</translation>
     </message>
     <message>
-        <source>Pitches</source>
-        <translation>Alturas</translation>
+        <source>Raise string %1</source>
+        <translation>Subir la cuerda %1</translation>
     </message>
     <message>
-        <source>Fret positions</source>
-        <translation>Trastes</translation>
+        <source>String %1: %2</source>
+        <translation>Cuerda %1: %2</translation>
     </message>
     <message>
-        <source>Keep the fingering. The notes may sound different.</source>
-        <translation>Conserva la digitación. Las notas pueden sonar distintas.</translation>
+        <source>The frets</source>
+        <translation>Los trastes</translation>
     </message>
     <message>
-        <source>Keep the sound. Notes may move to different strings or frets.</source>
-        <translation>Conserva el sonido. Las notas pueden cambiar de cuerda o traste.</translation>
+        <source>The notes</source>
+        <translation>Las notas</translation>
+    </message>
+    <message>
+        <source>When the tuning changes, keep:</source>
+        <translation>Al cambiar la afinación, mantener:</translation>
     </message>
 </context>
 <context>
@@ -22653,6 +22787,10 @@
         <source>and</source>
         <translation>y</translation>
     </message>
+    <message>
+        <source>playing styles dropped</source>
+        <translation>estilos de tocar descartados</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::LowerLanes</name>
@@ -26416,6 +26554,14 @@
     <message>
         <source>The song cannot hold more measures.</source>
         <translation>La canción no admite más compases.</translation>
+    </message>
+    <message>
+        <source>Change playing style</source>
+        <translation>Cambiar el estilo de tocar</translation>
+    </message>
+    <message>
+        <source>Change repeated notes</source>
+        <translation>Cambiar las notas repetidas</translation>
     </message>
 </context>
 <context>

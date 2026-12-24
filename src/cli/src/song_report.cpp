@@ -99,8 +99,15 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
             .field("solo", mix.solo)
             .endObject()
             .field("mixChanges", track.mixChanges().size()) // ADR-0191
-            .field("colour", track.colour().hex())          // ADR-0419
-            .key("tuning");
+            .field("colour", track.colour().hex());         // ADR-0419
+        if (const core::PlayingStyle style = core::playingStyleOf(track);
+            style != core::PlayingStyle::Auto) {
+            json.field("playingStyle", core::nameOf(style)); // ADR-0495
+        }
+        if (!track.variedTakes()) {
+            json.field("variedTakes", false); // ADR-0495
+        }
+        json.key("tuning");
         if (first.tuning()) {
             json.string(first.tuning()->toString());
         } else {

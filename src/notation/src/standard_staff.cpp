@@ -509,7 +509,8 @@ public:
           offset_(percussion_ ? 0 : track.instrument().writtenOffset), techniques_(techniques),
           rolls_(!percussion_ &&
                  (techniques || track.instrument().kind != core::InstrumentKind::Fretted)),
-          rows_(font, overStaff(drawings)), dynamics_(font),
+          strokes_(track, drawings.playedStrokes), rows_(font, overStaff(drawings)),
+          dynamics_(font),
           aboveRow_(font, staff.isFretted() && !percussion_, lowerStaff ? nullptr : &track),
           lyrics_(staff) {}
 
@@ -3513,11 +3514,13 @@ private:
             return;
         }
         const double centre = widthOf(Glyph::NoteheadBlack) / 2;
+        strokes_.read(staff_.measure(measureIndex_));
         for (const Column& column : columns_) {
             ColumnTechniques marks;
             for (const std::size_t c : column.chords) {
                 const Chord& chord = chords_[c];
                 addTechniques(marks, *chord.beat, static_cast<std::uint8_t>(chord.voice + 1));
+                strokes_.add(marks, *chord.beat, static_cast<std::uint8_t>(chord.voice + 1));
                 if (percussion_) {
                     drumMark(marks, chord);
                 }
@@ -3916,6 +3919,7 @@ private:
     int offset_;
     bool techniques_;
     bool rolls_; // strums are lines beside their chords (ADR-0076, ADR-0478)
+    StyledStrokes strokes_;
     TechniqueRows rows_;
     std::vector<int> reachesOf_; // of the bend being read
     DynamicMarks dynamics_;

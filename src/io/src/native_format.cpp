@@ -1010,6 +1010,10 @@ private:
         textIfAny("shortName", value.shortName());
         textIfAny("icon", value.icon());
         text("colour", value.colour().hex()); // ADR-0419
+        if (value.playingStyle() != PlayingStyle::Auto) {
+            text("playingStyle", nameOf(value.playingStyle())); // ADR-0495
+        }
+        flag("steadyTakes", !value.variedTakes()); // ADR-0495
         const Instrument& instrument = value.instrument();
         out_.key("instrument");
         out_.beginObject();
@@ -2104,6 +2108,8 @@ private:
             if (colour) {
                 track.setColour(*colour);
             }
+            track.setPlayingStyle(enumValue(object, "playingStyle", PlayingStyle::Auto));
+            track.setVariedTakes(!flag(object, "steadyTakes"));
             return song.addTrack(std::move(track));
         });
 

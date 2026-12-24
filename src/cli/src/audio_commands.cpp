@@ -729,9 +729,23 @@ std::string touchText(audio::Touch touch) {
                                          : std::format("  {}", audio::touchName(touch));
 }
 
+// What strikes a string (ADR-0495): what is written, else what the track's
+// playing style gives; "" where nothing says it or nothing is struck.
+std::string_view strokeName(const audio::PlayedNote& note) {
+    if (!note.struck) {
+        return {};
+    }
+    if (note.bass != core::BassTechnique::None) {
+        return core::nameOf(note.bass);
+    }
+    static constexpr auto kNames = std::to_array<std::string_view>(
+        {"", "down", "up", "finger", "middle", "slap", "pop", "tap", "harmonic"});
+    return kNames.at(static_cast<std::size_t>(note.pick));
+}
+
 // Where a played note is written (ADR-0211), counted from 0 as the model
 // counts: its measure, its beat, its grace when it is a grace note, its note
-// and, on a fretted staff, its string.
+// and, on a fretted staff, its string and what strikes it.
 void writeWritten(JsonWriter& json, const audio::PlayedNote& note) {
     json.field("measure", note.measure).field("beat", note.beat);
     if (note.grace != 0) {
@@ -741,15 +755,19 @@ void writeWritten(JsonWriter& json, const audio::PlayedNote& note) {
     if (note.string != 0) {
         json.field("string", static_cast<int>(note.string));
     }
+    if (const std::string_view stroke = strokeName(note); !stroke.empty()) {
+        json.field("stroke", stroke);
+    }
 }
 
 // The same counted from 1, as measures and beats are named to a player.
 std::string writtenText(const audio::PlayedNote& note) {
-    return std::format("measure {} beat {}{} note {}{}", note.measure + 1, note.beat + 1,
-                       note.grace != 0 ? std::format(" grace {}", note.grace) : std::string(),
-                       note.note + 1,
-                       note.string != 0 ? std::format(" string {}", static_cast<int>(note.string))
-                                        : std::string());
+    const std::string_view stroke = strokeName(note);
+    return std::format(
+        "measure {} beat {}{} note {}{}{}{}", note.measure + 1, note.beat + 1,
+        note.grace != 0 ? std::format(" grace {}", note.grace) : std::string(), note.note + 1,
+        note.string != 0 ? std::format(" string {}", static_cast<int>(note.string)) : std::string(),
+        stroke.empty() ? "" : " ", stroke);
 }
 
 // The tracks that sound one key on two strings at once (ADR-0486), whose

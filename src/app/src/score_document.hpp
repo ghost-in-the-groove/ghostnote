@@ -138,6 +138,9 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
     Q_PROPERTY(QString symbolDrawings READ symbolDrawings WRITE setSymbolDrawings NOTIFY
                    symbolDrawingsChanged)
+    Q_PROPERTY(
+        bool playedStrokes READ playedStrokes WRITE setPlayedStrokes NOTIFY playedStrokesChanged)
+    Q_PROPERTY(QVariantMap retuned READ retuned NOTIFY retunedChanged)
     /// Whether typing a fret or a note name on a beat inserts a new beat
     /// before it instead of changing it (core::TypingMode::Insert); off for a
     /// new document.
@@ -396,6 +399,10 @@ public:
     /// it cannot read is as at first.
     [[nodiscard]] QString symbolDrawings() const;
     void setSymbolDrawings(const QString& drawings);
+    /// Whether the strokes that each track's playing style decides show, faint
+    /// (ADR-0495): the window's choice, never exported.
+    [[nodiscard]] bool playedStrokes() const noexcept { return drawings_.playedStrokes; }
+    void setPlayedStrokes(bool shown);
     [[nodiscard]] bool insertMode() const noexcept {
         return session_.typing() == core::TypingMode::Insert;
     }
@@ -773,6 +780,13 @@ public:
     Q_INVOKABLE void setTrackName(int track, const QString& name, bool abbreviated = false);
     /// Only the current instrument's alternatives or an empty key (automatic).
     Q_INVOKABLE void setTrackIcon(int track, const QString& key);
+    /// Has a track of plucked strings played in `style`, a core::PlayingStyle by
+    /// name, one of its row's "playingStyles", as one undo step ("Change playing
+    /// style"). Its instrument's usual one follows the instrument.
+    Q_INVOKABLE void setPlayingStyle(int track, const QString& style);
+    /// Whether a track's repeated notes vary, its row's "variedTakes", as one
+    /// undo step ("Change repeated notes").
+    Q_INVOKABLE void setVariedTakes(int track, bool varied);
     /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
     Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
     [[nodiscard]] QList<QColor> trackColours() const;
@@ -802,6 +816,18 @@ public:
     /// returns the changed note count without editing, a commit returns zero.
     Q_INVOKABLE int setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets,
                                    bool preview = false);
+    /// Retunes as setTrackTuning() does, as the tuning is tried step by step:
+    /// while nothing else is edited, one after another is one undo step, each
+    /// from the notes as they were before the first (ADR-0495). False when it
+    /// is refused, and then nothing changes.
+    Q_INVOKABLE bool retune(int track, const QString& tuning, int capo, bool keepFrets);
+    /// retune() with string `string`, 1 the highest, `semitones` higher. False
+    /// too for one past what a string takes (TrackDraft::kLowestString).
+    Q_INVOKABLE bool turnString(int track, int string, int semitones, bool keepFrets);
+    /// What the last retune() did, until something else is edited: "track" and
+    /// "moved", how many notes changed their place or their pitch. Empty for
+    /// none.
+    [[nodiscard]] QVariantMap retuned() const;
     /// The tuning in force on a staff at a measure (ADR-0201): "fretted"
     /// (false without strings), "notes" (its open strings from the lowest),
     /// "preset" (the id of the preset it matches, else empty), "strings",
@@ -1440,6 +1466,8 @@ signals:
     void tabRhythmChanged();
     void continuousChanged();
     void symbolDrawingsChanged();
+    void playedStrokesChanged();
+    void retunedChanged();
     void insertModeChanged();
     void secondDigitTimeChanged();
     void layoutChanged();
@@ -1773,6 +1801,23 @@ private:
     std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
     notation::SymbolDrawings drawings_;
+    struct MadeRetune {
+        std::unique_ptr<core::Command> command; ///< none when nothing changes
+        int moved = 0;                          ///< notes given another place or pitch
+    };
+    /// What retunes `track` of `song`, or nullopt once editFailed() says why not.
+    [[nodiscard]] std::optional<MadeRetune> makeTrackRetune(const core::Song& song, int track,
+                                                            const QString& tuning, int capo,
+                                                            bool keepFrets);
+    /// The song before and after the last retune(), and what it moved.
+    struct Retuned {
+        std::shared_ptr<const core::Song> before;
+        std::shared_ptr<const core::Song> after;
+        int track = 0;
+        int moved = 0;
+    };
+    std::optional<Retuned> retuned_;
+    bool retuning_ = false; ///< its own edits do not end it
     bool showsStrips_ = false;
     QList<qreal> pageTops_;
     QList<int> pageRevisions_;

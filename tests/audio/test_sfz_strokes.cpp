@@ -214,3 +214,31 @@ TEST_CASE("SFZ chance: a note starts within the frames written", "[audio][sfz]")
     }
     CHECK(starts == std::set<long>{100, 101, 102, 103});
 }
+
+TEST_CASE("SFZ chance: a track whose repeated notes do not vary plays one take", "[audio][sfz]") {
+    const auto sound = soundOf("<group> amp_random=6 pitch_random=50\n"
+                               "<region> sample=*sine amplitude=10 seq_length=2 seq_position=1\n"
+                               "<region> sample=*sine amplitude=20 seq_length=2 seq_position=2\n"
+                               "<group> lorand=0 hirand=0.5\n"
+                               "<region> sample=*sine amplitude=30\n"
+                               "<group> lorand=0.5 hirand=1\n"
+                               "<region> sample=*sine amplitude=60\n");
+    const auto takes = [&sound](bool varied) {
+        std::vector<std::vector<float>> heard;
+        for (int i = 0; i < 6; ++i) {
+            sound->reset();
+            audio::NoteStrike note{kKey, 127};
+            note.varied = varied;
+            sound->noteOn(note);
+            heard.push_back(render(*sound, 480));
+        }
+        return heard;
+    };
+    for (const auto& take : takes(false)) {
+        CHECK(take == takes(false).front());
+    }
+    const auto varied = takes(true);
+    for (std::size_t i = 1; i < varied.size(); ++i) {
+        CHECK_FALSE(varied[i] == varied[i - 1]);
+    }
+}

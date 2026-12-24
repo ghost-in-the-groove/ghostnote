@@ -1010,6 +1010,39 @@ std::unique_ptr<Command> changeTrackIcon(const Song& song, std::size_t track, st
     return std::make_unique<SetTrackIcon>(track, std::move(key));
 }
 
+void SetPlayingStyle::apply(Song& song) {
+    Track& track = song.track(track_);
+    const PlayingStyle before = track.playingStyle();
+    track.setPlayingStyle(style_);
+    style_ = before;
+}
+
+std::unique_ptr<Command> changePlayingStyle(const Song& song, std::size_t track,
+                                            PlayingStyle style) {
+    const Track& target = song.track(track);
+    if (style == target.playingStyle()) {
+        return nullptr;
+    }
+    if (style != PlayingStyle::Auto && !std::ranges::contains(playingStyles(target), style)) {
+        throw std::invalid_argument("The instrument is not played in that style");
+    }
+    return std::make_unique<SetPlayingStyle>(track, style);
+}
+
+void SetVariedTakes::apply(Song& song) {
+    Track& track = song.track(track_);
+    const bool before = track.variedTakes();
+    track.setVariedTakes(varied_);
+    varied_ = before;
+}
+
+std::unique_ptr<Command> changeVariedTakes(const Song& song, std::size_t track, bool varied) {
+    if (varied == song.track(track).variedTakes()) {
+        return nullptr;
+    }
+    return std::make_unique<SetVariedTakes>(track, varied);
+}
+
 std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track, Colour colour) {
     if (colour == song.track(track).colour()) {
         return nullptr;

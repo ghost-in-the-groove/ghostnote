@@ -257,8 +257,9 @@ public:
                 played.touch = Touch::Normal;
             }
         }
+        played.varied = note.varied;
         const Played requested = played;
-        played.chance = random();
+        played.chance = note.varied ? draw() : 0.0;
         const auto tryStrike = [&] {
             // An unrecorded stroke uses the bank's own, and an unrecorded
             // string its default position: the string is given up last.
@@ -304,7 +305,8 @@ public:
                       .stroke = requested.stroke,
                       .keyswitch = switch_,
                       .cc = -1,
-                      .chance = played.chance};
+                      .chance = played.chance,
+                      .varied = played.varied};
             if (!strike(note, velocity, played, othersHeld) && played.strokeController >= 0) {
                 played.strokeController = -1;
                 strike(note, velocity, played, othersHeld);
@@ -401,8 +403,9 @@ public:
                                          : onString(note, playing(Touch::Normal, nullptr));
         if (entry == nullptr) {
             picked.attack = data_->program.defaultAttack;
+            picked.varied = note.varied;
         }
-        picked.chance = random();
+        picked.chance = picked.varied ? draw() : 0.0;
         const SfzTechnique& technique = data_->techniques.legato;
         std::array<std::uint32_t, kVoices> regions{};
         if (technique.keyswitch >= 0) {
@@ -413,7 +416,8 @@ public:
                                 .stroke = picked.stroke,
                                 .keyswitch = technique.keyswitch,
                                 .cc = picked.cc,
-                                .chance = picked.chance};
+                                .chance = picked.chance,
+                                .varied = picked.varied};
             const std::size_t count = joinedRegions(target, velocity, played, false, regions);
             if (count > 0) {
                 join(note, target, clampedCents, velocity, played, std::span(regions).first(count));
@@ -475,6 +479,7 @@ private:
         int keyswitch = -1;
         int cc = -1;
         double chance = 0.0; ///< the note's random number in [0, 1) (lorand, hirand)
+        bool varied = true;  ///< false: the first take, with nothing drawn (ADR-0495)
 
         // A controller's value for this note.
         [[nodiscard]] int value(const std::array<int, core::kMidiValues>& values,
@@ -634,6 +639,9 @@ private:
         if (played.chance < region.loRand || played.chance >= region.hiRand) {
             return false;
         }
+        if (region.seqLength > 1 && !played.varied) {
+            return region.seqPosition == 1;
+        }
         if (region.seqLength > 1) {
             const std::uint32_t turn = sequence_[r]++;
             return static_cast<int>(turn % static_cast<std::uint32_t>(region.seqLength)) ==
@@ -705,7 +713,7 @@ private:
                 return nullptr;
             }
             double offset = static_cast<double>(region.offset);
-            if (region.offsetRandom > 0) {
+            if (played.varied && region.offsetRandom > 0) {
                 offset += std::floor(random() * static_cast<double>(region.offsetRandom + 1));
             }
             voice.position = std::clamp(offset, 0.0, voice.end);
@@ -774,10 +782,10 @@ private:
             }
         }
         // Drawn only where asked for, so every other library keeps its takes.
-        if (region.ampRandom > 0.0) {
+        if (played.varied && region.ampRandom > 0.0) {
             volume += random() * region.ampRandom;
         }
-        if (region.pitchRandom > 0.0) {
+        if (played.varied && region.pitchRandom > 0.0) {
             tune += (2.0 * random() - 1.0) * region.pitchRandom;
         }
         amplitude = clampTargetValue(SfzTarget::Amplitude, amplitude);
@@ -892,6 +900,14 @@ private:
         random_ ^= random_ >> 27U;
         const std::uint64_t bits = random_ * 0x2545F4914F6CDD1DULL;
         return static_cast<double>(bits >> 11U) * 0x1.0p-53;
+    }
+
+    // A note's own number: at least a quarter of the way round from the last
+    // one, so that of four takes chosen by chance none comes twice running.
+    double draw() noexcept {
+        chance_ += 0.25 + 0.5 * random();
+        chance_ -= std::floor(chance_);
+        return chance_;
     }
 
     static void release(Voice& voice) noexcept {
@@ -1080,6 +1096,7 @@ private:
     std::int64_t frame_ = 0;
     std::uint64_t order_ = 0;
     std::uint64_t random_ = 0x9E3779B97F4A7C15ULL;
+    double chance_ = 0.0; ///< the last note's own number, of draw()
 };
 
 // A sample file as a bank keeps it: its channels averaged. No frames for a

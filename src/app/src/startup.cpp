@@ -697,7 +697,6 @@ void Startup::queueSteps() {
         });
         queueMeasurePopup();
         queueTrackRow();
-        queueTuningFields();
         if (window_->width() == 760) {
             steps_.emplace_back([this] {
                 auto* more = window_->findChild<QQuickItem*>(QStringLiteral("practiceMore"));
@@ -2678,10 +2677,9 @@ void Startup::queueReadingOptions() {
     });
 }
 
-// The song panel open on a track's tuning (`--tuning`, ADR-0046) shows it as
-// it changes: a capo a fret higher shows in its fields, and goes on undo. The
-// tunings themselves are the document's, checked in
-// tests/app/test_score_editing.cpp (ADR-0181).
+// The Track tab shows a track's tuning (ADR-0046) as it changes: a capo a fret
+// higher shows in its fields, and goes on undo. The tunings themselves are the
+// document's, checked in tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueTuningFields() {
     struct State {
         std::optional<int> capoBefore; ///< the capo the tuning fields showed first
@@ -5120,6 +5118,12 @@ void Startup::queueTrackRow() {
         }
         check(!score_->modified() && programOf() == state->trackProgram,
               "undoing the sound did not restore the track's");
+        return false;
+    });
+    // While the Track tab is open: one that closes slides out of sight, sooner
+    // or later than the capo is moved and undone.
+    queueTuningFields();
+    steps_.emplace_back([this, state] {
         window_->findChild<PanelLayout*>()->setState(state->panels);
         return false;
     });

@@ -202,6 +202,7 @@ TEST_CASE("SFZ sampler: a random round robin plays one take of a key per note", 
                              "<region> sample=*sine amplitude=80 lorand=0.75 hirand=1\n");
     const auto sound = bank->sound(kGuitar, kRate);
     std::vector<int> takes(4, 0);
+    std::size_t last = takes.size();
     for (int i = 0; i < 64; ++i) {
         sound->noteOn({60, 127});
         CHECK(sound->activeVoices() == 1);
@@ -209,6 +210,8 @@ TEST_CASE("SFZ sampler: a random round robin plays one take of a key per note", 
         sound->reset();
         const auto take = static_cast<std::size_t>(std::lround(level / (0.2 / std::sqrt(2.0)))) - 1;
         REQUIRE(take < takes.size());
+        CHECK(take != last); // never the same one twice running (ADR-0495)
+        last = take;
         ++takes[take];
     }
     // Each take comes up, none far more often than the others.

@@ -137,6 +137,8 @@ TEST_CASE("Song changes: a track's colour, send, effects and rigs, and the buses
           "[cli][changes]") {
     Run run;
     CHECK(run.changes({"track-colour 0 #ff8800"}).tracks == changed(0, {"colour"}));
+    CHECK(run.changes({"playing-style 0 pick-down"}).tracks == changed(0, {"playing-style"}));
+    CHECK(run.changes({"vary-takes 0 off"}).tracks == changed(0, {"varied-takes"}));
     CHECK(run.changes({"send 0 reverb 0.4"}).tracks == changed(0, {"sends"}));
     CHECK(run.changes({"effect-add 0 compressor"}).tracks == changed(0, {"effects"}));
     CHECK(run.changes({"rig-add 0 Crunch"}).tracks == changed(0, {"rigs"}));
@@ -181,6 +183,8 @@ std::vector<Example> examples() {
         {.step = "short-name 0 Ld"},
         {.step = "track-colour 0 #ff8800"},
         {.step = "track-icon 0 acoustic-guitar"},
+        {.step = "playing-style 0 pick-down"},
+        {.step = "vary-takes 0 off"},
         {.step = "program 0 30"},
         {.step = "insert-measures 1"},
         {.step = "append-measures 1"},

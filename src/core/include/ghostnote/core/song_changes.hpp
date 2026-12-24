@@ -31,10 +31,10 @@ struct MeasureSpan {
 struct TrackChange {
     std::size_t track = 0;
     /// Which parts differ, in this order: "name" (the short one too),
-    /// "instrument", "icon", "staves" (how many, clefs, tunings, capos),
-    /// "colour", "mix", "mix-changes", "sends", "effects", "rigs", "rig-changes", or
-    /// "other" alone for a difference none of them explains. "new" alone for a
-    /// track the song before had not.
+    /// "instrument", "icon", "playing-style", "varied-takes", "staves" (how
+    /// many, clefs, tunings, capos), "colour", "mix", "mix-changes", "sends",
+    /// "effects", "rigs", "rig-changes", or "other" alone for a difference none
+    /// of them explains. "new" alone for a track the song before had not.
     std::vector<std::string_view> parts;
 
     friend bool operator==(const TrackChange&, const TrackChange&) = default;

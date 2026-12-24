@@ -630,7 +630,32 @@ int harmonicKey(const core::Note& note, int key) {
     return sounding >= 0 && sounding < kKeys ? sounding : key;
 }
 
-Attack strokeOf(const core::BeatEffects& beat, const core::NoteEffects& effects) {
+Attack attackOf(core::HandStroke stroke) noexcept {
+    switch (stroke) {
+    case core::HandStroke::Down:
+        return Attack::Down;
+    case core::HandStroke::Up:
+        return Attack::Up;
+    case core::HandStroke::Thumb:
+    case core::HandStroke::Index:
+    case core::HandStroke::Ring:
+        return Attack::Finger;
+    case core::HandStroke::Middle:
+        return Attack::Middle;
+    case core::HandStroke::Slap:
+        return Attack::Slap;
+    case core::HandStroke::Pop:
+        return Attack::Pop;
+    case core::HandStroke::None:
+        break;
+    }
+    return Attack::Auto;
+}
+
+// The stroke written on a note, else `styled`, the one its track's playing
+// style gives it (ADR-0495).
+Attack strokeOf(const core::BeatEffects& beat, const core::NoteEffects& effects,
+                core::HandStroke styled) {
     if (beat.pickStroke != core::PickStroke::None) {
         return beat.pickStroke == core::PickStroke::Up ? Attack::Up : Attack::Down;
     }
@@ -643,10 +668,11 @@ Attack strokeOf(const core::BeatEffects& beat, const core::NoteEffects& effects)
     if (beat.strum != core::Strum::None) {
         return beat.strum == core::Strum::Up ? Attack::Up : Attack::Down;
     }
-    return Attack::Auto;
+    return attackOf(styled);
 }
 
-Articulation articulationOf(const core::Song& song, const core::SoundingNote& sounding) {
+Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& strokes,
+                            const core::SoundingNote& sounding) {
     const core::Track& track = song.track(sounding.track);
     const core::Beat& beat = core::beatOf(song, sounding);
     const core::Note& note = core::noteOf(song, sounding);
@@ -669,10 +695,12 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
         .measure = core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
         .velocityOverride = effects.velocity,
         .timingOverride = effects.timing,
-        .pick = strokeOf(beatEffects, effects),
+        .pick = Attack::Auto,
         .bass = beat.effects.bassTechnique,
         .end = tiedOn ? core::endMarksOf(song, sounding)
                       : core::EndMarks{.slideOut = effects.slideOut, .breath = beatEffects.breath}};
+    result.pick =
+        strokeOf(beatEffects, effects, strokes.of(sounding, result.measure, result.string));
     if (effects.accent == core::Accent::Accent) {
         result.velocity += kDynamicStep;
     } else if (effects.accent == core::Accent::Marcato) {
@@ -1281,6 +1309,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     }
     std::vector<Timing> timings(sounding.size());
     std::vector<Articulation> articulations(sounding.size());
+    const core::PlayedStrokes strokes(song);
     const std::size_t blocks = (sounding.size() + kNotesPerBlock - 1) / kNotesPerBlock;
     core::forEachIndex(
         0, blocks, core::threadsFor(0, sounding.size(), kParallelNotes, blocks),
@@ -1288,7 +1317,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             const std::size_t last = std::min(sounding.size(), (block + 1) * kNotesPerBlock);
             for (std::size_t i = block * kNotesPerBlock; i < last; ++i) {
                 const core::SoundingNote& note = sounding[i];
-                const Articulation& art = articulations[i] = articulationOf(song, note);
+                const Articulation& art = articulations[i] = articulationOf(song, strokes, note);
                 if (!art.timingOverride.isCustom()) [[likely]] {
                     const Fraction offset = note.start - written[note.measure];
                     const Fraction end = offset + heldLength(note.length, art);
@@ -1816,6 +1845,14 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 barLanes[t] = whammyBarLane(std::move(bars));
             }
         });
+    // Every kind of event, as one joined after a seek may be the first heard.
+    for (std::size_t t = 0; t < trackCount; ++t) {
+        if (!song.track(t).variedTakes()) {
+            for (NoteEvent& event : tracks[t]) {
+                event.note.varied = false;
+            }
+        }
+    }
     for (std::vector<core::PerformedPitch>& track : pitchedBy) {
         pitched_.insert(pitched_.end(), track.begin(), track.end());
     }

@@ -429,6 +429,37 @@ private:
     std::string key_;
 };
 
+/// Changes how a track's strings are plucked (ADR-0495).
+class SetPlayingStyle final : public Command {
+public:
+    SetPlayingStyle(std::size_t track, PlayingStyle style) noexcept
+        : track_(track), style_(style) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangePlayingStyle;
+    }
+
+private:
+    std::size_t track_;
+    PlayingStyle style_;
+};
+
+/// Changes whether a track's repeated notes vary (ADR-0495).
+class SetVariedTakes final : public Command {
+public:
+    SetVariedTakes(std::size_t track, bool varied) noexcept : track_(track), varied_(varied) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeVariedTakes;
+    }
+
+private:
+    std::size_t track_;
+    bool varied_;
+};
+
 /// Gives a track another colour (ADR-0419).
 class SetTrackColour final : public Command {
 public:
@@ -744,6 +775,19 @@ struct RestFill {
 /// Empty restores the automatic icon. An unchanged key gives no command.
 [[nodiscard]] std::unique_ptr<Command> changeTrackIcon(const Song& song, std::size_t track,
                                                        std::string key);
+
+/// Plays track `track` in `style` (ADR-0495), Auto for its instrument's own
+/// way, as one undo step, "Change playing style"; null when it already does.
+/// Throws std::out_of_range for a missing track, and std::invalid_argument for
+/// a style its instrument is not played in.
+[[nodiscard]] std::unique_ptr<Command> changePlayingStyle(const Song& song, std::size_t track,
+                                                          PlayingStyle style);
+
+/// Varies the repeated notes of track `track` or leaves them alike (ADR-0495),
+/// as one undo step, "Change repeated notes"; null when it already does. Throws
+/// std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeVariedTakes(const Song& song, std::size_t track,
+                                                         bool varied);
 
 /// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
 /// "Change track colour"; null when it has that colour already. Throws

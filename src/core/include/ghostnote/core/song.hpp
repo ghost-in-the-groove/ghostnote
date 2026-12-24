@@ -9,6 +9,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
+#include <ghostnote/core/playing_style.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/signature.hpp>
@@ -194,6 +195,17 @@ public:
     void setIcon(std::string key) { icon_ = std::move(key); }
     void swapIcon(std::string& key) noexcept { icon_.swap(key); }
 
+    /// How its strings are plucked where nothing is written (ADR-0495); Auto
+    /// is the instrument's own way. playingStyleOf() is the one it plays in.
+    [[nodiscard]] PlayingStyle playingStyle() const noexcept { return playingStyle_; }
+    void setPlayingStyle(PlayingStyle style) noexcept { playingStyle_ = style; }
+
+    /// Whether a sampled instrument takes its takes of a note by turns and
+    /// changes each a little, so that a repeated note is never the same sound
+    /// twice (ADR-0495).
+    [[nodiscard]] bool variedTakes() const noexcept { return variedTakes_; }
+    void setVariedTakes(bool varied) noexcept { variedTakes_ = varied; }
+
     /// The colour it shows in, in the window's lists, lanes and panels
     /// (ADR-0419). A track in a song always has one: Song::insertTrack()
     /// gives one without nextTrackColour(). Until then a track may have none
@@ -270,6 +282,8 @@ private:
     std::string shortName_;
     std::string icon_;
     std::optional<Colour> colour_;
+    PlayingStyle playingStyle_ = PlayingStyle::Auto;
+    bool variedTakes_ = true;
     Instrument instrument_;
     std::vector<Staff> staves_;
     TrackMix mix_;

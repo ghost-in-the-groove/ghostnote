@@ -87,6 +87,8 @@ std::vector<std::string_view> trackParts(const Track& a, const Track& b) {
     part(a.name() != b.name() || a.shortName() != b.shortName(), "name");
     part(!(a.instrument() == b.instrument()), "instrument");
     part(a.icon() != b.icon(), "icon");
+    part(a.playingStyle() != b.playingStyle(), "playing-style");
+    part(a.variedTakes() != b.variedTakes(), "varied-takes");
     bool staves = a.staffCount() != b.staffCount();
     for (std::size_t s = 0; !staves && s < a.staffCount(); ++s) {
         const Staff& old = a.staff(s);

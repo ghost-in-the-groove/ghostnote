@@ -2501,8 +2501,20 @@ void AudioController::auditionTrack(ghostnote::app::TrackDraft* draft) {
     if (draft == nullptr || !draft->isReady()) {
         return;
     }
+    auditionPhrase(draft->sound());
+}
+
+void AudioController::auditionSongTrack(int track) {
+    stopInstrumentAudition();
+    const auto song = document_ ? document_->editedSong() : nullptr;
+    if (song && track >= 0 && static_cast<std::size_t>(track) < song->trackCount()) {
+        auditionPhrase(song->track(static_cast<std::size_t>(track)));
+    }
+}
+
+void AudioController::auditionPhrase(const ghostnote::core::Track& track) {
     instrumentAuditioning_ = true;
-    if (!startPhrase(ghostnote::app::trackPhrase(draft->sound()))) {
+    if (!startPhrase(ghostnote::app::trackPhrase(track))) {
         instrumentAuditioning_ = false;
         return;
     }
@@ -2545,13 +2557,10 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     const QString expectedName = percussion ? tr("Drum kit") : ghostnote::app::soundName(program);
 
     QVariantMap out{
-        {QStringLiteral("missing"), false},
-        {QStringLiteral("usingBuiltin"), false},
-        {QStringLiteral("loading"), loading_},
-        {QStringLiteral("sourceName"), QString()},
-        {QStringLiteral("resolvedSound"), expectedName},
-        {QStringLiteral("message"), QString()},
-        {QStringLiteral("deviceError"), errorMessage_},
+        {QStringLiteral("missing"), false},     {QStringLiteral("usingBuiltin"), false},
+        {QStringLiteral("loading"), loading_},  {QStringLiteral("sourceName"), QString()},
+        {QStringLiteral("takes"), false},       {QStringLiteral("resolvedSound"), expectedName},
+        {QStringLiteral("message"), QString()}, {QStringLiteral("deviceError"), errorMessage_},
     };
 
     if (loading_) {
@@ -2565,6 +2574,7 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     out.insert(QStringLiteral("resolvedSound"), resolved);
     if (sound.origin != ghostnote::audio::SoundOrigin::Builtin) {
         out.insert(QStringLiteral("sourceName"), library.isEmpty() ? tr("Sound bank") : library);
+        out.insert(QStringLiteral("takes"), sound.origin == ghostnote::audio::SoundOrigin::Library);
         if (sound.missingSamples > 0) {
             out.insert(QStringLiteral("missing"), true);
             out.insert(QStringLiteral("message"), tr("%n sample(s) of “%1” could not be read.", "",

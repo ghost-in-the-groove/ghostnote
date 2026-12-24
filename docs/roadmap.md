@@ -1655,6 +1655,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         sends and effect parameters
   - [x] Instrument icons chosen per track and shared across the console,
         inspector and track lists (ADR-0474)
+  - [x] A playing style for each plucked track, repeated notes that vary, and
+        the track's panel with both and its strings at hand (ADR-0495)
   - [x] The panel at any height: the console, one track and a line of 48 px, the
         inspector in pages, a drawing for every effect, and the song heard
         without its effects (ADR-0484)

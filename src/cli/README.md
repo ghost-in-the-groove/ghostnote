@@ -119,7 +119,7 @@ ghostnote-cli [--json] sfz [--no-samples] <FILE.sfz>              # what Ghostno
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
                            [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
                            [--tab-rhythm auto|show|hide] [--track-tab-rhythm TRACK=MODE,...]
-                           [--symbols SYMBOL=DRAWING,...] [--symbol-colours PALETTE|SYMBOL=COLOUR,...]
+                           [--symbols SYMBOL=DRAWING,...] [--played-strokes] [--symbol-colours PALETTE|SYMBOL=COLOUR,...]
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
@@ -468,7 +468,10 @@ way than `--view`, as each track of the app shows its own way (ADR-0418).
 `arc`), `slide` (`straight`, `curved`), `tie` (`number`, `arc`), `ornament`
 (`fret`, `sign`), `palm-mute` (`bar`, `dashes`, `sleeve`), `let-ring` (`line`,
 `arcs`) and `stroke` (`signs`, `arrows`), the first of each unless given;
-`"symbols"` then says what each is drawn as. `--symbol-colours` gives symbols a
+`"symbols"` then says what each is drawn as. `--played-strokes` shows, faint
+and with the role `playedStroke`, the pick strokes and fingers that each
+track's playing style decides where none is written (ADR-0495).
+`--symbol-colours` gives symbols a
 colour of their own in SVG and PDF: a palette (`notes`, `family`, `two-inks`,
 `varied`, `warm`, `cold`, `blue-amber`, `grey`) or `SYMBOL=COLOUR` pairs, the
 symbols those above and `whammy`, `harmonic` and `articulation`, the colours
@@ -742,6 +745,12 @@ Steps: `add-track <preset> [at]`, `remove-track <i>`, `rename-track <i> [name]`
 when omitted, ADR-0460),
 `track-icon <i> [key]` (the optional `icon` in the output, for example
 `guitar_body_sg`, cleared when omitted, ADR-0474),
+`playing-style <i> <auto|pick|pick-alternate|pick-down|fingers|fingers-alternate|hybrid|slap|three-finger|clawhammer|thumb>`
+(how its strings are plucked, of those its instrument is
+played in, or `auto` for the instrument's own; each fretted track of the output
+says the one it plays in as `playingStyle`, ADR-0495),
+`vary-takes <i> <on|off>` (whether a sampled instrument varies its repeated
+notes, on at first; a track with it off says `"variedTakes":false`, ADR-0495),
 `program <track> <0..127>` (its General MIDI program, counted from 0; not on
 drums; each track of the output says its `kind`, `program` and `sound`,
 ADR-0206), `track-colour <i> <#rrggbb>` (the colour the window shows it in;
@@ -1264,7 +1273,9 @@ and final velocity; when a note carries a per-note velocity override or offset,
 and the text appends `(offset +15)` or `(value 110)` after the velocity.
 When a note carries a played timing override, `--json` adds `"startOffset"`
 and/or `"playedLength"`, and the text appends `(start +120)`, `(len 480)`, or
-`(start -120 len 480)`.
+`(start -120 len 480)`. After the string comes what strikes it, as written or
+as the track's playing style gives it (`"stroke"` in `--json`, ADR-0495):
+`down`, `up`, `finger`, `middle`, `slap`, `pop` or `tap`.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on

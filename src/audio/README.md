@@ -34,6 +34,9 @@ score writes none, down and up go by turns, or the two fingers when `set_ccN`
 is 3 or more. `amp_random`, `pitch_random` and `offset_random` make two takes
 of a note differ. See [ADR-0493](../../docs/adr/0493-sfz-strokes-and-chance.md).
 
+The sequence tells every note its stroke, as written or as the track's playing
+style has it, and whether repeated notes vary (`NoteStrike::varied`, ADR-0495).
+
 ## FreePats dynamics
 
 The optional `scripts/rse_dynamics.py` experiment fits the level of three

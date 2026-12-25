@@ -219,7 +219,7 @@ QString InstrumentView::about() const {
         const InstrumentLabelMode mode = instrumentNames(options_.labelMode);
         std::vector<core::Pitch> strings;
         for (const int midi : snapshot_.openStringMidis) {
-            strings.push_back(core::Pitch::fromMidi(midi - snapshot_.capo));
+            strings.push_back(core::Pitch::fromMidi(midi));
         }
         const QString preset = tuningId(core::Tuning(std::span<const core::Pitch>(strings)));
         for (const int midi : snapshot_.openStringMidis) {
@@ -465,13 +465,16 @@ void InstrumentView::refreshSnapshot() {
     }
     const bool chordChanged = next.chordName != snapshot_.chordName;
     const bool instrumentChanged = next.kind != snapshot_.kind || next.body != snapshot_.body;
+    // The place under the pointer is another one, or none, on other strings.
+    const bool stringsChanged =
+        next.openStringMidis != snapshot_.openStringMidis || next.capo != snapshot_.capo;
     const bool moved = next.active != snapshot_.active;
     snapshot_ = std::move(next);
     rebuildGeometry();
     if (moved || instrumentChanged) {
         followNotes();
     }
-    if (instrumentChanged) {
+    if (instrumentChanged || stringsChanged) {
         struck_.reset();
         setUnder(std::nullopt);
     }

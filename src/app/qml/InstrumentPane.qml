@@ -22,7 +22,7 @@ Item {
     readonly property alias view: view
     /// Sustain, sostenuto and una corda, held down.
     property list<bool> pedals: [false, false, false]
-    readonly property bool pedalled: view.kind === "keyboard" && view.options.pedals === true
+    readonly property bool pedalled: foot.shown && view.kind === "keyboard" && view.options.pedals === true
     readonly property int track: document ? document.caretTrack : -1
 
     /// A note pressed is to sound, on and on when it `rings`.

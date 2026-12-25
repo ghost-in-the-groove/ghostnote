@@ -57,6 +57,40 @@ static_assert(std::ranges::none_of(kEffects,
                                    [](const EffectKey& effect) { return effect.name == nullptr; }),
               "every core::NoteEffect needs a name and a key here");
 
+/// Where the neck at the caret has the note `midi` of a key: where it is written,
+/// else on the first string that reaches it and has none.
+std::optional<core::FretPosition> neckPlace(const core::Song& song, const core::Caret& where,
+                                            int midi) {
+    const core::Caret caret = core::clampCaret(song, where);
+    const core::Staff& staff = song.track(caret.track).staff(caret.staff);
+    const core::Tuning* tuning = staff.tuningAt(caret.measure);
+    if (!staff.isFretted() || tuning == nullptr || !core::isMidi(midi)) {
+        return std::nullopt;
+    }
+    const std::vector<core::FretPosition> places =
+        tuning->positionsFor(core::Pitch::fromMidi(midi), staff.capo());
+    if (places.empty()) {
+        return std::nullopt;
+    }
+    const std::vector<core::Beat>& beats =
+        staff.measure(caret.measure).voices.at(caret.voice).beats;
+    if (caret.beat >= beats.size()) {
+        return places.front();
+    }
+    const std::vector<core::Note>& notes = beats[caret.beat].notes;
+    for (const core::Note& note : notes) {
+        if (note.position && std::ranges::contains(places, *note.position)) {
+            return note.position;
+        }
+    }
+    const auto free = std::ranges::find_if(places, [&](const core::FretPosition& place) {
+        return std::ranges::none_of(notes, [&](const core::Note& note) {
+            return note.position && note.position->string == place.string;
+        });
+    });
+    return free != places.end() ? *free : places.front();
+}
+
 } // namespace
 
 CaretEditor::CaretEditor(QObject* parent) : QObject(parent) {}
@@ -436,6 +470,12 @@ void CaretEditor::toggleDrum() {
 }
 
 void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
+    if (string < 1 && editing()) {
+        if (const std::optional<core::FretPosition> place = neckPlace(edited(), where(), midi)) {
+            string = place->string;
+            fret = place->fret;
+        }
+    }
     typeEntry([this, string, fret, midi](const core::Song& song) -> core::Entry {
         core::Caret caret = core::clampCaret(song, where());
         const core::Track& track = song.track(caret.track);

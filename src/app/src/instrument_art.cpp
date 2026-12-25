@@ -1164,6 +1164,7 @@ struct InstrumentArt::Still {
     int capo = 0;
     InstrumentViewOptions options{};
     std::array<QString, 12> names{};
+    core::KeySignature key{}; ///< spells the open strings
     FretboardGeometry neck{};
     KeyboardGeometry keys{};
     InstrumentPalette palette{};
@@ -1174,9 +1175,9 @@ struct InstrumentArt::Still {
 
     explicit Still(const InstrumentScene& scene)
         : kind(scene.shown.kind), body(scene.shown.body), capo(scene.shown.capo),
-          options(scene.options), names(scene.shown.pitchClassLabels), neck(scene.neck),
-          keys(scene.keys), palette(scene.palette), view(scene.view), origin(scene.origin),
-          scale(scene.scale), ratio(scene.ratio) {}
+          options(scene.options), names(scene.shown.pitchClassLabels), key(scene.shown.key),
+          neck(scene.neck), keys(scene.keys), palette(scene.palette), view(scene.view),
+          origin(scene.origin), scale(scene.scale), ratio(scene.ratio) {}
     friend bool operator==(const Still&, const Still&) = default;
 };
 

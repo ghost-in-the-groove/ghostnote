@@ -185,6 +185,8 @@ TEST_CASE("track sample: one note pressed is played as its track plays it, from 
     CHECK(fretted.song->track(0).instrument().midiProgram == 27);
     CHECK(noteOf(fretted).pitch.midiNumber() == 64); // B3, the capo's two and three more
     CHECK(noteOf(fretted).position == core::FretPosition{.string = 2, .fret = 3});
+    // Where the song has another tuning, its string sounds as told.
+    CHECK(noteOf(ghostnote::app::notePhrase(guitar, 40, 6, 0, false)).pitch.midiNumber() == 40);
 
     const core::Track piano("Piano", core::Instrument{.name = "Piano"},
                             {core::Staff(core::Clef::Treble)});

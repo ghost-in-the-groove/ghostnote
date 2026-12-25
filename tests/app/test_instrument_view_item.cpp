@@ -23,6 +23,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QHoverEvent>
 #include <QImage>
 #include <QMouseEvent>
 #include <QPainter>
@@ -511,6 +512,92 @@ TEST_CASE("InstrumentView: every instrument is painted at every size, and its no
         }
         view.setSize(QSizeF(900.0, 230.0));
     }
+}
+
+TEST_CASE("CaretEditor: a key pressed on a neck shown as a keyboard is written on its strings",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    using Notes = std::vector<std::tuple<int, int, int>>; // string, fret and MIDI number
+    const auto written = [&doc] {
+        Notes notes;
+        for (const auto& note : doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes) {
+            REQUIRE(note.position);
+            notes.emplace_back(note.position->string, note.position->fret, note.pitch.midiNumber());
+        }
+        return notes;
+    };
+    const auto press = [&](int midi) {
+        loaded.editor.toggleInstrumentNote(0, -1, midi);
+        REQUIRE(loaded.laidOut());
+    };
+    press(64);
+    CHECK(written() == Notes{{1, 0, 64}});
+    press(65); // the first string has a note already
+    CHECK(written() == Notes{{1, 0, 64}, {2, 6, 65}});
+    press(64); // again takes it away
+    CHECK(written() == Notes{{2, 6, 65}});
+    press(20); // no string goes so low
+    CHECK(written() == Notes{{2, 6, 65}});
+}
+
+TEST_CASE("InstrumentView: other strings forget the place under the pointer, and keep their name "
+          "with a capo",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    const QString six = doc.trackTuning(0).value(QStringLiteral("notes")).toString();
+    doc.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(loaded.laidOut());
+    doc.setTrackTuning(1, QStringLiteral("B1 ") + six, 0, true);
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(1000.0, 260.0));
+    view.setDocument(&doc);
+    doc.setCaretTrack(1);
+    REQUIRE(view.fretboard().stringY.size() == 7);
+    const QPointF low =
+        view.toItem(QPointF(view.fretboard().fretSlots[3].center(), view.fretboard().stringY[6]));
+    QHoverEvent over(QEvent::HoverMove, low, low, low);
+    QCoreApplication::sendEvent(&view, &over);
+    REQUIRE_FALSE(view.pointed().isEmpty());
+    doc.setCaretTrack(0);
+    REQUIRE(view.fretboard().stringY.size() == 6);
+    CHECK(view.pointed().isEmpty());
+
+    const QString standard = view.about();
+    doc.setTrackTuning(0, six, 2, true);
+    REQUIRE(loaded.laidOut());
+    REQUIRE(view.snapshot().capo == 2);
+    CHECK(view.about() == standard);
+}
+
+TEST_CASE("InstrumentView: the open strings are spelled again in another key",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setTrackTuning(0, QStringLiteral("Eb2 Ab2 Db3 Gb3 Bb3 Eb4"), 0, true);
+    REQUIRE(loaded.laidOut());
+    QQuickWindow window;
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(1000.0, 260.0));
+    view.setDocument(&doc);
+    view.setOptionsState(QStringLiteral("labels=none"));
+    const auto painted = [&view] {
+        QImage frame(view.size().toSize(), QImage::Format_RGB32);
+        QPainter painter(&frame);
+        view.paint(&painter);
+        return frame;
+    };
+    doc.setKeySignature(-3, false);
+    REQUIRE(loaded.laidOut());
+    const QImage flats = painted();
+    CHECK(flats == painted());
+    doc.setKeySignature(4, false);
+    REQUIRE(loaded.laidOut());
+    CHECK(flats != painted());
 }
 
 TEST_CASE("InstrumentView: what painting an instrument and a new note costs",

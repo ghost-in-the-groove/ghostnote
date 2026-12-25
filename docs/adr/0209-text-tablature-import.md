@@ -36,7 +36,8 @@ one line ("Standard tuning, capo III, 96 bpm").
 2026-12-25: strings spelled out after "tuning" or in brackets are read. "Eb",
 "B" (seven strings) and "F#" (eight) standard are read; standard for another
 note ("D standard"), a drop other than D ("drop Db"), a step other than a half
-down and a drop on top of one are not, and warn.
+down and a drop on top of one are not, and warn. The note of a key ("Key: Eb,
+Standard tuning") is not the tuning's.
 
 **Tuning.** The letters at the start of the lines give it, the top line the
 highest string: the lowest string goes in the octave where a guitar's lowest

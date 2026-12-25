@@ -474,9 +474,14 @@ std::optional<std::vector<Letter>> tuningOf(std::string_view line) {
         return std::vector<Letter>{}; // written, but not understood
     }
     // A bare "a" is the article or a pitch reference ("A = 440") unless it is
-    // written as a note: in capitals, with no number after it.
+    // written as a note: in capitals, with no number after it. The note of
+    // "key: Eb" or "key of Eb" is the song's, not the tuning's; that of
+    // "tuning/key: Eb" is both.
     const auto isNote = [&](auto word) {
-        if (!namesNote(*word)) {
+        const auto before = word - words.begin();
+        if (!namesNote(*word) ||
+            (before > 0 && word[-1] == "key" && !(before > 1 && word[-2] == "tuning")) ||
+            (before > 1 && word[-1] == "of" && word[-2] == "key")) {
             return false;
         }
         const auto next = word + 1;

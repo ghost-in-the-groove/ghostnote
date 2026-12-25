@@ -59,7 +59,7 @@ std::vector<core::Tempo> temposBefore(const core::Song& song) {
 
 // Whether what the staves' writers read of their tracks besides the measures
 // is the same in both songs: names (the first system's, and its indent),
-// instruments, clefs, tunings and capos.
+// instruments, playing styles, clefs, tunings and capos.
 bool sameTracks(const core::Song& before, const core::Song& now,
                 std::span<const StaffSelection> staves) {
     for (const StaffSelection& selection : staves) {
@@ -69,7 +69,7 @@ bool sameTracks(const core::Song& before, const core::Song& now,
         const core::Track& was = before.track(selection.track);
         const core::Track& is = now.track(selection.track);
         if (was.name() != is.name() || was.instrument() != is.instrument() ||
-            was.staffCount() != is.staffCount()) {
+            was.playingStyle() != is.playingStyle() || was.staffCount() != is.staffCount()) {
             return false;
         }
         for (std::size_t s = 0; s < is.staffCount(); ++s) {

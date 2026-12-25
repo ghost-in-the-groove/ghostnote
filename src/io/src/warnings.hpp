@@ -200,15 +200,18 @@ inline void reportLoopsDropped(const core::Song& song, Warnings& warnings) {
 
 /// Adds what only Ghostnote's own file holds of `song` beside its music: the
 /// icons chosen for its tracks (ADR-0474), colours a reader would not give them
-/// back (ADR-0419) and the attached recording.
+/// back (ADR-0419), how they are plucked (ADR-0495) and the attached recording.
 inline void reportOwnDataDropped(const core::Song& song, Warnings& warnings) {
     // A reader adds the tracks one by one, each taking the next of these.
     const std::span<const core::Colour> colours = core::trackColours();
     bool icons = false;
     bool ownColours = false;
+    bool styles = false;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         icons = icons || !song.track(t).icon().empty();
         ownColours = ownColours || song.track(t).colour() != colours[t % colours.size()];
+        styles = styles || song.track(t).playingStyle() != core::PlayingStyle::Auto ||
+                 !song.track(t).variedTakes();
     }
     // Once for the song: nearly every Guitar Pro file colours all its tracks.
     if (icons) {
@@ -216,6 +219,9 @@ inline void reportOwnDataDropped(const core::Song& song, Warnings& warnings) {
     }
     if (ownColours) {
         warnings.add({}, "track colours dropped");
+    }
+    if (styles) {
+        warnings.add({}, "playing styles dropped");
     }
     if (song.recording()) {
         warnings.add({}, "attached recording dropped");

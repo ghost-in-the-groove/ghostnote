@@ -134,6 +134,9 @@ class WindowState : public QObject {
     /// (ADR-0476).
     Q_PROPERTY(bool noteTechniques READ noteTechniques WRITE setNoteTechniques NOTIFY
                    noteTechniquesChanged)
+    /// Whether the score shows the strokes each track's playing style decides
+    /// (ADR-0495).
+    Q_PROPERTY(bool playedStrokes MEMBER playedStrokes_ NOTIFY playedStrokesChanged)
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
@@ -287,6 +290,7 @@ signals:
     void continuousChanged();
     void layoutMarksChanged();
     void noteTechniquesChanged();
+    void playedStrokesChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
     void extendOnWriteAdvanceChanged();
@@ -360,6 +364,7 @@ private:
     bool continuous_ = preferences::get("continuous").defaultFlag();
     bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();
     bool noteTechniques_ = preferences::get("noteTechniques").defaultFlag();
+    bool playedStrokes_ = preferences::get("playedStrokes").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
     bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();

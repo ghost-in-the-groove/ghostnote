@@ -121,7 +121,7 @@ stdout = '"start":4\.4,"end":4\.7,"key":45,"velocity":96},{[^}]*"start":4\.7,"en
 [[case]]
 name = 'sequence_grace_on_measure_start'
 run = '--json sequence {corpus}/gp/guitar-techniques.gp --notes'
-stdout = '"pass":5,"measure":2,"beat":0,"grace":0,"note":0,"string":4,"start":12\.6,"end":12\.975,"key":59,"velocity":80},{[^}]*"pass":5,"measure":2,"beat":0,"note":0,"string":4,"start":12\.975,"end":13\.35,"key":57,'
+stdout = '"pass":5,"measure":2,"beat":0,"grace":0,"note":0,"string":4,"stroke":"down","start":12\.6,"end":12\.975,"key":59,"velocity":80},{[^}]*"pass":5,"measure":2,"beat":0,"note":0,"string":4,"stroke":"down","start":12\.975,"end":13\.35,"key":57,'
 
 # Each played note knows where it is written (ADR-0211): the palm-muted E on
 # the sixth string, struck in the first and the third pass of measure 1; the
@@ -131,12 +131,12 @@ stdout = '"pass":5,"measure":2,"beat":0,"grace":0,"note":0,"string":4,"start":12
 [[case]]
 name = 'sequence_written_places'
 run = '--json sequence {corpus}/gp/guitar-techniques.gp --notes'
-stdout = '"notes":\[{"track":0,"staff":0,"voice":0,"pass":0,"measure":0,"beat":0,"note":0,"string":6,"start":0,[^}]*},{[^}]*"pass":0,"measure":0,"beat":1,"note":0,"string":5,[^}]*},{[^}]*"pass":0,"measure":0,"beat":2,"note":0,"string":5,[^}]*"struck":false}.*{"track":0,"staff":0,"voice":0,"pass":2,"measure":0,"beat":0,"note":0,"string":6,"start":5\.1,'
+stdout = '"notes":\[{"track":0,"staff":0,"voice":0,"pass":0,"measure":0,"beat":0,"note":0,"string":6,"stroke":"down","start":0,[^}]*},{[^}]*"pass":0,"measure":0,"beat":1,"note":0,"string":5,[^}]*},{[^}]*"pass":0,"measure":0,"beat":2,"note":0,"string":5,[^}]*"struck":false}.*{"track":0,"staff":0,"voice":0,"pass":2,"measure":0,"beat":0,"note":0,"string":6,"stroke":"down","start":5\.1,'
 
 [[case]]
 name = 'sequence_written_places_simile'
 run = 'sequence {corpus}/gp/simile.gp --notes'
-stdout = ' +2\.000 +2\.500  track 0 staff 0 voice 0  measure 1 beat 1 note 1 string 5  key  48 velocity  80\n'
+stdout = ' +2\.000 +2\.500  track 0 staff 0 voice 0  measure 1 beat 1 note 1 string 5 down  key  48 velocity  80\n'
 
 [[case]]
 name = 'sequence_rejects_missing_file'

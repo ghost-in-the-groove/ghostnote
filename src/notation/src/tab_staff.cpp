@@ -240,11 +240,13 @@ public:
     /// `track`: the staff's track when the staff is its first, whose sound
     /// and rig changes it writes when alone (ADR-0208, ADR-0410).
     TabWriter(const core::Song& song, const core::Staff& staff, const EngravingFont& font,
-              bool alone, bool rhythm, const SymbolDrawings& drawings, const core::Track* track)
+              bool alone, bool rhythm, const SymbolDrawings& drawings, const core::Track* track,
+              StyledStrokes strokes)
         : StaffWriter(font, kLineSpace * (staff.tuning()->stringCount() - 1),
                       static_cast<std::size_t>(staff.tuning()->stringCount())),
           song_(song), staff_(staff), alone_(alone), showRhythm_(rhythm), drawings_(drawings),
-          rows_(font, drawings), dynamics_(font), aboveRow_(font, true, track), lyrics_(staff) {}
+          strokes_(std::move(strokes)), rows_(font, drawings), dynamics_(font),
+          aboveRow_(font, true, track), lyrics_(staff) {}
 
     double header(std::size_t first, HeaderPart part, double x) override {
         measure_ = first;
@@ -452,6 +454,7 @@ public:
             closeMeasure(barline);
             return;
         }
+        strokes_.read(staff_.measure(measureIndex_));
         for (std::size_t c = 0; c < columns_.size(); ++c) {
             TabColumn& column = columns_[c];
             column.x = columnX(positions, column.start);
@@ -468,6 +471,7 @@ public:
             std::optional<core::Dynamic> loudest;
             for (const core::Beat* beat : column.beats) {
                 addTechniques(marks, *beat, voiceOf(*beat));
+                strokes_.add(marks, *beat, voiceOf(*beat));
                 addStruck(loudest, *beat);
             }
             const double end = nextColumnX(positions, column.start, barline) - kRunEndGap;
@@ -1624,6 +1628,7 @@ private:
     std::vector<RhythmItem> rhythm_; // the voice whose rhythm shows, in the measure read last
     std::vector<double> rhythmX_;    // the stems' x
     SymbolDrawings drawings_;
+    StyledStrokes strokes_;
     TechniqueRows rows_;
     DynamicMarks dynamics_;
     AboveRow aboveRow_; // chord symbols, beat text, tuning and sound changes, when alone
@@ -1650,7 +1655,8 @@ std::unique_ptr<StaffWriter> makeTabWriter(const core::Song& song, std::size_t t
                                            bool rhythm, const SymbolDrawings& drawings) {
     const core::Track& part = song.track(track);
     return std::make_unique<TabWriter>(song, part.staff(staff), font, alone, rhythm, drawings,
-                                       staff == 0 ? &part : nullptr);
+                                       staff == 0 ? &part : nullptr,
+                                       StyledStrokes(part, drawings.playedStrokes));
 }
 
 } // namespace ghostnote::notation::detail

@@ -93,6 +93,7 @@ add_library(ghostnote_core STATIC
   src/personal_templates.cpp
   src/personal_tuning.cpp
   src/piano_roll.cpp
+  src/playing_style.cpp
   src/pitch.cpp
   src/pitch_line.cpp
   src/retune.cpp

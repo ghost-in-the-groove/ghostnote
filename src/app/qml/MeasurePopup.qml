@@ -839,7 +839,7 @@ Sheet {
                                 preset: root.tuning.preset ?? ""
                                 notes: root.tuning.notes ?? ""
                                 fixedStrings: true
-                                onSelected: tuning => confirmation.request(tuning, 0, root.keepFrets)
+                                onSelected: tuning => confirmation.request(tuning, root.keepFrets)
                                 ToolTip.visible: hovered && !popup.visible && !nameCut
                                 ToolTip.delay: Theme.tipDelay
                                 ToolTip.text: qsTr("The tuning of this staff from this measure on")
@@ -848,7 +848,7 @@ Sheet {
                                 objectName: "removeTuningButton"
                                 visible: root.tuning.own === true
                                 tip: qsTr("Remove the tuning change")
-                                onClicked: confirmation.request("", 0, root.keepFrets)
+                                onClicked: confirmation.request("", root.keepFrets)
                             }
                         }
                         // What a tuning change keeps: the sound or the frets.

@@ -907,6 +907,11 @@ ApplicationWindow {
         property: "symbolDrawings"
         value: windowState.symbolDrawings
     }
+    Binding {
+        target: window.score
+        property: "playedStrokes"
+        value: windowState.playedStrokes
+    }
     // Typing goes into the song shown, at the window's pace.
     Binding {
         target: window.score
@@ -4946,6 +4951,8 @@ ApplicationWindow {
                         tab: 1
                         onCloseRequested: panelLayout.hide("track")
                         meters: meterHub
+                        playback: audio
+                        onPlayedStrokesRequested: shown => windowState.playedStrokes = shown
                         onEffectsRequested: track => effectChain.showTrack(track)
                         onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
                         onSendRequested: (track, bus) => effectChain.showSend(track, bus)

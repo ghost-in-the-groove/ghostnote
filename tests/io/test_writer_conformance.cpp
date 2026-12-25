@@ -53,10 +53,10 @@ struct ghostnote::core::Members {
     }
 
     static auto of(const Track& track) {
-        const auto& [name, shortName, icon, colour, instrument, staves, mix, mixChanges, layouts,
-                     effects, sends, rigs, rigChanges] = track;
-        return std::make_tuple(name, shortName, icon, colour, instrument, staves, mix, mixChanges,
-                               layouts, effects, sends, rigs, rigChanges);
+        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, instrument, staves,
+                     mix, mixChanges, layouts, effects, sends, rigs, rigChanges] = track;
+        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, instrument,
+                               staves, mix, mixChanges, layouts, effects, sends, rigs, rigChanges);
     }
 
     static auto of(const Staff& staff) {
@@ -558,6 +558,16 @@ const std::vector<Feature>& kFeatures() {
         push(trackFeature(
             "track icon", {"icon"}, [](Song& song) { song.track(0).setIcon("guitar-acoustic"); },
             [](const Track& track) { return track.icon() == "guitar-acoustic"; }));
+        push(trackFeature(
+            "playing style", {"playing style"},
+            [](Song& song) { song.track(0).setPlayingStyle(core::PlayingStyle::PickDown); },
+            [](const Track& track) {
+                return track.playingStyle() == core::PlayingStyle::PickDown;
+            }));
+        push(trackFeature(
+            "steady takes", {"playing style"},
+            [](Song& song) { song.track(0).setVariedTakes(false); },
+            [](const Track& track) { return !track.variedTakes(); }));
         push(trackFeature(
             "track colour", {"colour"},
             [](Song& song) { song.track(0).setColour(*core::Colour::parse("#123456")); },

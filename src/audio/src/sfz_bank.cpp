@@ -52,6 +52,7 @@ struct SfzData {
     std::array<bool, core::kMidiValues> switches{}; ///< keys in a keyswitch range
     int defaultSwitch = -1;
     int stringController = -1;
+    int strokeController = -1;
     SfzTechniques techniques;
     std::vector<std::string> missing;
 };
@@ -237,40 +238,45 @@ public:
         const bool othersHeld = notes_.size() > 0;
         const SfzTechnique* const technique = libraryTechnique(note);
         Played played = onString(note, playing(touch, technique));
+        if (fretted_ && data_->strokeController >= 0) {
+            const auto standing =
+                data_->program.ccDefaults[static_cast<std::size_t>(data_->strokeController)];
+            // Slaps, pops and taps are made with the fingers.
+            const bool fingers =
+                attack == Attack::Slap || attack == Attack::Pop || attack == Attack::Tap;
+            played.strokeController = static_cast<std::int8_t>(data_->strokeController);
+            played.stroke = static_cast<std::int8_t>(alternated(
+                fingers ? Attack::Finger : attack,
+                standing >= static_cast<int>(Attack::Finger) ? Attack::Finger : Attack::Down));
+        }
         const auto ordinary = data_->program.defaultAttack;
         if (ordinary != Attack::Auto) {
-            if (touch == Touch::Harmonic) {
-                attack = Attack::Harmonic;
-            } else if (attack == Attack::Auto) {
-                if (lastStroke_ != frame_) {
-                    alternate_ = lastStroke_ >= 0 && !alternate_;
-                    lastStroke_ = frame_;
-                }
-                attack = alternate_ && ordinary == Attack::Down     ? Attack::Up
-                         : alternate_ && ordinary == Attack::Finger ? Attack::Middle
-                                                                    : ordinary;
-            } else if (attack == Attack::Up || attack == Attack::Down) {
-                lastStroke_ = frame_;
-                alternate_ = attack == Attack::Up;
-            }
+            attack = touch == Touch::Harmonic ? Attack::Harmonic : alternated(attack, ordinary);
             played.attack = attack;
             if (attack == Attack::Harmonic) {
                 played.touch = Touch::Normal;
             }
         }
+        played.varied = note.varied;
         const Played requested = played;
-        played.chance = random();
+        played.chance = note.varied ? draw() : 0.0;
         const auto tryStrike = [&] {
-            played.stringController = requested.stringController;
-            if (strike(note, velocity, played, othersHeld)) {
-                return true;
-            }
-            if (played.stringController < 0) {
-                return false;
-            }
-            // An unrecorded string uses the bank's default position.
-            played.stringController = -1;
-            return strike(note, velocity, played, othersHeld);
+            // An unrecorded stroke uses the bank's own, and an unrecorded
+            // string its default position: the string is given up last.
+            const auto strikeOnString = [&](std::int8_t stringController) {
+                played.stringController = stringController;
+                played.strokeController = requested.strokeController;
+                if (strike(note, velocity, played, othersHeld)) {
+                    return true;
+                }
+                if (played.strokeController < 0) {
+                    return false;
+                }
+                played.strokeController = -1;
+                return strike(note, velocity, played, othersHeld);
+            };
+            return strikeOnString(requested.stringController) ||
+                   (requested.stringController >= 0 && strikeOnString(-1));
         };
         bool struck = tryStrike();
         // A plucked guitar may have one finger take per string, while a
@@ -294,8 +300,17 @@ public:
         if (!struck && technique != nullptr) {
             // The library's technique has nothing for this key: imitate a
             // touch, play the rest plain.
-            played = {.touch = touch, .keyswitch = switch_, .cc = -1, .chance = played.chance};
-            strike(note, velocity, played, othersHeld);
+            played = {.touch = touch,
+                      .strokeController = requested.strokeController,
+                      .stroke = requested.stroke,
+                      .keyswitch = switch_,
+                      .cc = -1,
+                      .chance = played.chance,
+                      .varied = played.varied};
+            if (!strike(note, velocity, played, othersHeld) && played.strokeController >= 0) {
+                played.strokeController = -1;
+                strike(note, velocity, played, othersHeld);
+            }
         }
         notes_.add(note, frame_, {.velocity = velocity, .played = played});
     }
@@ -388,17 +403,21 @@ public:
                                          : onString(note, playing(Touch::Normal, nullptr));
         if (entry == nullptr) {
             picked.attack = data_->program.defaultAttack;
+            picked.varied = note.varied;
         }
-        picked.chance = random();
+        picked.chance = picked.varied ? draw() : 0.0;
         const SfzTechnique& technique = data_->techniques.legato;
         std::array<std::uint32_t, kVoices> regions{};
         if (technique.keyswitch >= 0) {
             const Played played{.touch = Touch::Normal,
                                 .stringController = picked.stringController,
                                 .string = picked.string,
+                                .strokeController = picked.strokeController,
+                                .stroke = picked.stroke,
                                 .keyswitch = technique.keyswitch,
                                 .cc = picked.cc,
-                                .chance = picked.chance};
+                                .chance = picked.chance,
+                                .varied = picked.varied};
             const std::size_t count = joinedRegions(target, velocity, played, false, regions);
             if (count > 0) {
                 join(note, target, clampedCents, velocity, played, std::span(regions).first(count));
@@ -455,15 +474,21 @@ private:
         Touch touch = Touch::Normal;
         std::int8_t stringController = -1;
         std::int8_t string = 0;
+        std::int8_t strokeController = -1;
+        std::int8_t stroke = 0; ///< as Attack counts them: 1 down, 2 up, 3 and 4 the fingers
         int keyswitch = -1;
         int cc = -1;
         double chance = 0.0; ///< the note's random number in [0, 1) (lorand, hirand)
+        bool varied = true;  ///< false: the first take, with nothing drawn (ADR-0495)
 
         // A controller's value for this note.
         [[nodiscard]] int value(const std::array<int, core::kMidiValues>& values,
                                 int controller) const noexcept {
             if (controller == stringController) {
                 return string;
+            }
+            if (controller == strokeController) {
+                return stroke;
             }
             return controller == cc ? core::kMidiMax : values[static_cast<std::size_t>(controller)];
         }
@@ -487,6 +512,25 @@ private:
             played.string = note.string;
         }
         return played;
+    }
+
+    // The stroke of a note struck now: the one written, or else down and up, or
+    // the two fingers, by turns. Notes struck at one time share a turn.
+    Attack alternated(Attack written, Attack ordinary) noexcept {
+        if (written == Attack::Auto) {
+            if (lastStroke_ != frame_) {
+                alternate_ = lastStroke_ >= 0 && !alternate_;
+                lastStroke_ = frame_;
+            }
+            return alternate_ && ordinary == Attack::Down     ? Attack::Up
+                   : alternate_ && ordinary == Attack::Finger ? Attack::Middle
+                                                              : ordinary;
+        }
+        if (written == Attack::Up || written == Attack::Down) {
+            lastStroke_ = frame_;
+            alternate_ = written == Attack::Up;
+        }
+        return written;
     }
 
     // The library's control for the technique of `note`; null when it has none,
@@ -595,6 +639,9 @@ private:
         if (played.chance < region.loRand || played.chance >= region.hiRand) {
             return false;
         }
+        if (region.seqLength > 1 && !played.varied) {
+            return region.seqPosition == 1;
+        }
         if (region.seqLength > 1) {
             const std::uint32_t turn = sequence_[r]++;
             return static_cast<int>(turn % static_cast<std::uint32_t>(region.seqLength)) ==
@@ -665,7 +712,11 @@ private:
             if (voice.end <= 0.0) {
                 return nullptr;
             }
-            voice.position = std::clamp(static_cast<double>(region.offset), 0.0, voice.end);
+            double offset = static_cast<double>(region.offset);
+            if (played.varied && region.offsetRandom > 0) {
+                offset += std::floor(random() * static_cast<double>(region.offsetRandom + 1));
+            }
+            voice.position = std::clamp(offset, 0.0, voice.end);
             const bool looping = region.loopMode == SfzLoopMode::Continuous ||
                                  region.loopMode == SfzLoopMode::Sustain;
             voice.loopStart =
@@ -729,6 +780,13 @@ private:
                 releaseTime += amount;
                 break;
             }
+        }
+        // Drawn only where asked for, so every other library keeps its takes.
+        if (played.varied && region.ampRandom > 0.0) {
+            volume += random() * region.ampRandom;
+        }
+        if (played.varied && region.pitchRandom > 0.0) {
+            tune += (2.0 * random() - 1.0) * region.pitchRandom;
         }
         amplitude = clampTargetValue(SfzTarget::Amplitude, amplitude);
         volume = clampTargetValue(SfzTarget::Volume, volume);
@@ -842,6 +900,14 @@ private:
         random_ ^= random_ >> 27U;
         const std::uint64_t bits = random_ * 0x2545F4914F6CDD1DULL;
         return static_cast<double>(bits >> 11U) * 0x1.0p-53;
+    }
+
+    // A note's own number: at least a quarter of the way round from the last
+    // one, so that of four takes chosen by chance none comes twice running.
+    double draw() noexcept {
+        chance_ += 0.25 + 0.5 * random();
+        chance_ -= std::floor(chance_);
+        return chance_;
     }
 
     static void release(Voice& voice) noexcept {
@@ -1030,6 +1096,7 @@ private:
     std::int64_t frame_ = 0;
     std::uint64_t order_ = 0;
     std::uint64_t random_ = 0x9E3779B97F4A7C15ULL;
+    double chance_ = 0.0; ///< the last note's own number, of draw()
 };
 
 // A sample file as a bank keeps it: its channels averaged. No frames for a
@@ -1353,9 +1420,12 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
     }
     data->techniques = sfzTechniques(kept);
     const auto& labels = kept.ccLabels;
-    if (const auto it = std::ranges::find(labels, "StringNumber"); it != labels.end()) {
-        data->stringController = static_cast<int>(it - labels.begin());
-    }
+    const auto labelled = [&](std::string_view label) {
+        const auto it = std::ranges::find(labels, label);
+        return it != labels.end() ? static_cast<int>(it - labels.begin()) : -1;
+    };
+    data->stringController = labelled("StringNumber");
+    data->strokeController = labelled("Stroke");
     data->program = std::move(kept);
     return std::make_shared<const SfzBank>(std::move(data));
 }

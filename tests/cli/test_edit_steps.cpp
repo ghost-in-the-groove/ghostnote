@@ -36,6 +36,7 @@ using ghostnote::core::Document;
 using ghostnote::core::Hairpin;
 using ghostnote::core::JumpThen;
 using ghostnote::core::JumpTo;
+using ghostnote::core::PlayingStyle;
 using ghostnote::core::Song;
 using ghostnote::core::Strum;
 using ghostnote::core::Tempo;
@@ -401,6 +402,8 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
         {"mix", "mix: missing argument 2"},
         {"rest", "rest: missing argument 3"},
         {"fill", "fill: missing argument 2"},
+        {"playing-style", "playing-style: missing argument 2"},
+        {"vary-takes", "vary-takes: missing argument 2"},
     };
     const std::set<std::string_view> run{"unlock-breaks",
                                          "fretting",
@@ -424,7 +427,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 173);
+    CHECK(verbs.size() == 175);
     CHECK(verbs.contains("track-icon"));
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
@@ -627,6 +630,20 @@ TEST_CASE("Edit steps: a track takes another name, or none", "[cli][edit]") {
     runStep(run.doc, "track-icon 1", run.state);
     CHECK(run.doc.song().track(1).icon().empty());
     CHECK(failureOf(run, "track-icon 2 missing") == Failure::Rejected);
+    runStep(run.doc, "playing-style 1 slap", run.state);
+    CHECK(run.doc.song().track(1).playingStyle() == PlayingStyle::Slap);
+    runStep(run.doc, "playing-style 1 auto", run.state);
+    CHECK(run.doc.song().track(1).playingStyle() == PlayingStyle::Auto);
+    CHECK(failureOf(run, "playing-style 1 clawhammer") == Failure::Rejected);
+    CHECK(failureOf(run, "playing-style 1 fast") == Failure::Syntax);
+    CHECK(failureOf(run, "playing-style 2 pick") == Failure::Rejected);
+    CHECK(run.doc.song().track(0).variedTakes());
+    runStep(run.doc, "vary-takes 0 off", run.state);
+    CHECK_FALSE(run.doc.song().track(0).variedTakes());
+    runStep(run.doc, "undo", run.state);
+    CHECK(run.doc.song().track(0).variedTakes());
+    CHECK(failureOf(run, "vary-takes 0 maybe") == Failure::Syntax);
+    CHECK(failureOf(run, "vary-takes 2 off") == Failure::Rejected);
 }
 
 namespace {

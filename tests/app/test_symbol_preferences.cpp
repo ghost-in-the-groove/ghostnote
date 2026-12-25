@@ -266,6 +266,30 @@ TEST_CASE("Score document: another drawing of a symbol lays the pages out, not t
     CHECK(next.symbolDrawings() == QStringLiteral("vibrato=above,palm-mute=sleeve"));
 }
 
+TEST_CASE("Score document: the strokes of the playing style show when asked for (ADR-0495)",
+          "[app][symbols]") {
+    SongToEdit opened("guitar-techniques.gp");
+    ScoreDocument& score = opened.score;
+    const auto plain = *score.page(0);
+    CHECK_FALSE(score.playedStrokes());
+    score.setPlayedStrokes(true);
+    REQUIRE(opened.laidOut());
+    const auto marked = *score.page(0);
+    CHECK_FALSE(marked == plain);
+    CHECK(opened.unchanged());
+    CHECK_FALSE(score.canUndo());
+    // Another drawing of the symbols leaves them there.
+    score.setSymbolDrawings(QStringLiteral("palm-mute=sleeve"));
+    REQUIRE(opened.laidOut());
+    CHECK(score.playedStrokes());
+    score.setSymbolDrawings(QString());
+    REQUIRE(opened.laidOut());
+    CHECK(*score.page(0) == marked);
+    score.setPlayedStrokes(false);
+    REQUIRE(opened.laidOut());
+    CHECK(*score.page(0) == plain);
+}
+
 TEST_CASE("Score samples: each is laid out once, and shows what it is for", "[app][symbols]") {
     using ghostnote::app::scoreSample;
     CHECK(scoreSample("nothing", "both", "") == nullptr);

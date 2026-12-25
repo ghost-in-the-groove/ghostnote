@@ -259,6 +259,7 @@ struct MarkVoices {
     std::uint8_t pizzicato = 0;
     std::uint8_t barVibrato = 0;
     std::uint8_t golpe = 0;
+    std::uint8_t styled = 0;
 };
 
 /// The marks of one column of notes that go into lanes.
@@ -280,6 +281,11 @@ struct ColumnTechniques {
     core::Pizzicato pizzicato = core::Pizzicato::None;
     core::Vibrato barVibrato = core::Vibrato::None;
     bool golpe = false;
+    // What the track's playing style strikes the notes with (ADR-0495): the
+    // way the pick goes, and the letters of the fingers, the lowest string's
+    // first.
+    core::PickStroke styledPick = core::PickStroke::None;
+    std::string styledFingers{};
     MarkVoices voices{};
 
     [[nodiscard]] bool any() const noexcept {
@@ -289,13 +295,33 @@ struct ColumnTechniques {
                harmonic != core::HarmonicKind::None || !whammy.isEmpty() ||
                bass != core::BassTechnique::None || fade != core::Fade::None ||
                pickScrape != core::PickScrape::None || pizzicato != core::Pizzicato::None ||
-               barVibrato != core::Vibrato::None || golpe;
+               barVibrato != core::Vibrato::None || golpe || styledPick != core::PickStroke::None ||
+               !styledFingers.empty();
     }
 };
 
 /// Adds the marks of the notes of `beat`, of voice `voice` (from 1), to `marks`;
 /// of a rest, only those it can have.
 void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t voice);
+
+/// What a track's playing style strikes the beats of a measure with, for a
+/// reader who asked to see it (SymbolDrawings::playedStrokes).
+class StyledStrokes {
+public:
+    StyledStrokes(const core::Track& track, bool shown)
+        : style_(shown ? core::playingStyleOf(track) : core::PlayingStyle::Auto) {}
+
+    /// Takes `measure`, which has to outlive the add() calls after it.
+    void read(const core::Measure& measure);
+    /// Adds to `marks` what strikes `beat` of voice `voice` (from 1) of the
+    /// measure read: nothing where a stroke is written.
+    void add(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t voice) const;
+
+private:
+    core::PlayingStyle style_; // Auto shows none
+    const core::Measure* measure_ = nullptr;
+    std::array<std::vector<core::HandStroke>, core::Measure::kMaxVoices> turns_;
+};
 
 /// The marks of the beats that start `measure`, in every voice: what a run
 /// reaching the end of a line goes on with on the next (ADR-0190).

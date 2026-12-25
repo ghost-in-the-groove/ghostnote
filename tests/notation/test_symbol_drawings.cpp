@@ -95,7 +95,10 @@ Song guitar(std::vector<Beat> beats) {
     Song song;
     song.appendMeasures(1);
     song.addTrack(Track("Guitar",
-                        Instrument{.name = "Guitar", .midiProgram = 25, .writtenOffset = 12},
+                        Instrument{.name = "Guitar",
+                                   .kind = ghostnote::core::InstrumentKind::Fretted,
+                                   .midiProgram = 25,
+                                   .writtenOffset = 12},
                         {Staff(Clef::Treble8vb, Tuning::standardGuitar())}));
     song.track(0).staff(0).measure(0).voices[0].beats = std::move(beats);
     return song;
@@ -389,4 +392,46 @@ TEST_CASE("Technique rows: marks that do not meet share a height", "[notation][t
     both.effects.letRing = true;
     const auto together = rows(guitar({beatOf({both}), beatOf({both}), beatOf({both})}));
     CHECK(together.second < together.first - 1.4);
+}
+
+TEST_CASE("Symbol drawings: the strokes a playing style decides show when asked for",
+          "[notation][tab][symbols]") {
+    using ghostnote::core::Finger;
+    using ghostnote::core::PlayingStyle;
+    const SymbolDrawings shown{.playedStrokes = true};
+    const auto glyphs = [](const DisplayList& list) {
+        std::vector<Glyph> found;
+        for (const GlyphItem& item : byRole(list.glyphs, Role::PlayedStroke)) {
+            found.push_back(item.glyph);
+        }
+        return found;
+    };
+    const auto eighths = [] {
+        return std::vector<Beat>(4, beatOf({fretted(5, 2)}, NoteValue::Eighth));
+    };
+
+    // Down on the beat and up in between: the usual way of a guitar.
+    Song song = guitar(eighths());
+    CHECK(glyphs(tab(song)).empty());
+    CHECK(glyphs(tab(song, shown)) == std::vector{Glyph::StringsDownBow, Glyph::StringsUpBow,
+                                                  Glyph::StringsDownBow, Glyph::StringsUpBow});
+    song.track(0).setPlayingStyle(PlayingStyle::PickDown);
+    CHECK(glyphs(tab(song, shown)) == std::vector(4, Glyph::StringsDownBow));
+
+    // One written stands in its own ink, and a joined note has none.
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats[1].effects.pickStroke = PickStroke::Up;
+    beats[3].notes[0].effects.legatoFromPrevious = true;
+    const DisplayList written = tab(song, shown);
+    CHECK(glyphs(written) == std::vector(2, Glyph::StringsDownBow));
+    CHECK(byRole(written.glyphs, Role::Stroke).size() == 1);
+
+    // Fingers go by their letters, the lowest string's first, but for the one written.
+    song = guitar({beatOf({fretted(1, 0), fretted(2, 1), fretted(5, 3)})});
+    song.track(0).setPlayingStyle(PlayingStyle::Fingers);
+    CHECK(contents(byRole(tab(song, shown).texts, Role::PlayedStroke)) ==
+          std::vector<std::string>{"pma"});
+    song.track(0).staff(0).measure(0).voices[0].beats[0].notes[1].effects.pluck = Finger::Index;
+    CHECK(contents(byRole(tab(song, shown).texts, Role::PlayedStroke)) ==
+          std::vector<std::string>{"pa"});
 }

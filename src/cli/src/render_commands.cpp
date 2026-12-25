@@ -68,6 +68,7 @@ struct RenderOptions {
     std::string tabRhythm = "auto";
     // SYMBOL=DRAWING: how the symbols with several drawings are drawn (ADR-0476).
     std::string symbols;
+    bool playedStrokes = false; // what the playing styles decide too (ADR-0495)
     // A palette or SYMBOL=COLOUR: their colours in SVG and PDF.
     std::string symbolColours;
     // TRACK=MODE: a track of `tracks` with another tab rhythm mode than `tabRhythm` (SE-21).
@@ -813,6 +814,7 @@ int runRender(bool json, RenderOptions options) {
     }
     for (notation::StaffSelection& staff : *selection) {
         staff.drawings = *drawings;
+        staff.drawings.playedStrokes = options.playedStrokes;
     }
     const auto colours = notation::SymbolColours::parse(options.symbolColours);
     if (!colours) {
@@ -1173,6 +1175,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->delimiter(',');
         render->add_option("--symbols", options->symbols,
                            "SYMBOL=DRAWING,... for the symbols with several, as vibrato=above");
+        render->add_flag("--played-strokes", options->playedStrokes,
+                         "The playing style's strokes too, faint");
         render->add_option("--symbol-colours", options->symbolColours,
                            "Palette, or SYMBOL=COLOUR,..., of SVG and PDF, as vibrato=blue");
         render
@@ -1189,9 +1193,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->add_option("--staff-space", options->staffSpace,
                          "Staff space in mm (default: the song's, 1.75 unless set)")
             ->check(CLI::Range(0.5, 10.0));
-        render->add_flag(
-            "--fit-staves", options->fitStaves,
-            "Shrink the staff space to fit two systems a page and a measure in its width");
+        render->add_flag("--fit-staves", options->fitStaves,
+                         "Shrink staves to fit two systems a page and a measure a line");
         render
             ->add_option("--margin", options->margin,
                          "Page margins in mm (default: the song's, 15 unless set)")
@@ -1208,12 +1211,12 @@ void addRenderCommands(CLI::App& app, Context& context) {
                            "Measures in every system (default: as many as space evenly)");
         render
             ->add_option("--cursor-at", options->cursorAt,
-                         "Report where the playback cursor stands this many seconds in")
+                         "Report where the playback cursor is this many seconds in")
             ->check(CLI::NonNegativeNumber);
         render
             ->add_option("--time-at", options->timeAt,
                          "Report when playback would start for a click at PAGE X Y (the page from "
-                         "0, x and y in staff spaces, as the cursor reports them)")
+                         "0, x and y in staff spaces)")
             ->expected(3);
         render
             ->add_option("--symbol-at", options->symbolAt,

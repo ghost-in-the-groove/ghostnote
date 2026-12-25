@@ -464,6 +464,24 @@ std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
     return changeTrackColour(song, track, *colour);
 }
 
+// playing-style <track> <style>: how its strings are plucked (ADR-0495)
+std::unique_ptr<Command> playingStyleStep(const Song& song, const Step& step) {
+    const std::optional<PlayingStyle> style = parseName<PlayingStyle>(step.word(2));
+    if (!style || step.has(3)) {
+        throw StepSyntaxError("playing-style: a track and a style, e.g. pick-down, or auto");
+    }
+    return changePlayingStyle(song, step.index(1), *style);
+}
+
+// vary-takes <track> <on|off>: whether its repeated notes vary (ADR-0495)
+std::unique_ptr<Command> varyTakesStep(const Song& song, const Step& step) {
+    const std::string_view value = step.word(2);
+    if ((value != "on" && value != "off") || step.has(3)) {
+        throw StepSyntaxError("vary-takes: a track, and on or off", wordsOf({"on", "off"}));
+    }
+    return changeVariedTakes(song, step.index(1), value == "on");
+}
+
 // program <track> <0..127>: its sound (ADR-0206)
 std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -3649,6 +3667,15 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"track-colour <i> <#rrggbb>"},
      .run = &trackColourStep},
+    {.verb = "playing-style",
+     .section = Section::Song,
+     .forms = {"playing-style <i> <auto|pick|pick-alternate|pick-down|fingers|"
+               "fingers-alternate|hybrid|slap|three-finger|clawhammer|thumb>"},
+     .run = &playingStyleStep},
+    {.verb = "vary-takes",
+     .section = Section::Song,
+     .forms = {"vary-takes <i> <on|off>"},
+     .run = &varyTakesStep},
     {.verb = "program",
      .section = Section::Song,
      .forms = {"program <track> <0..127>"},

@@ -119,7 +119,11 @@ struct SfzRegion {
     std::int64_t loopEnd = -1;   ///< frames (-1: the sample's own loop or end)
     std::int64_t offset = 0;     ///< frames skipped at the start
     std::int64_t end = -1;       ///< the last frame played (-1: the sample's end)
-    double rtDecay = 0.0;        ///< dB a release region loses per second the key was held
+    // Chance, drawn when a note starts (ADR-0493).
+    double ampRandom = 0.0;        ///< dB, from 0 to this
+    double pitchRandom = 0.0;      ///< cents, up or down
+    std::int64_t offsetRandom = 0; ///< frames, from 0 to this, added to offset
+    double rtDecay = 0.0;          ///< dB a release region loses per second the key was held
     std::vector<SfzCcModulation> ccModulations; ///< one per target and controller
 
     friend bool operator==(const SfzRegion&, const SfzRegion&) = default;

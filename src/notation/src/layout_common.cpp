@@ -628,6 +628,50 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t
     }
 }
 
+void StyledStrokes::read(const core::Measure& measure) {
+    if (style_ == core::PlayingStyle::Auto) {
+        return;
+    }
+    measure_ = &measure;
+    for (std::size_t v = 0; v < turns_.size(); ++v) {
+        turns_[v].clear();
+        core::addBeatTurns(style_, measure.voices[v], turns_[v]);
+    }
+}
+
+void StyledStrokes::add(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t voice) const {
+    if (style_ == core::PlayingStyle::Auto || !core::isPlucked(beat) ||
+        beat.effects.pickStroke != core::PickStroke::None ||
+        beat.effects.strum != core::Strum::None) {
+        return;
+    }
+    const std::size_t v = voice - 1U;
+    const core::HandStroke turn =
+        turns_[v][static_cast<std::size_t>(&beat - measure_->voices[v].beats.data())];
+    const bool had = marks.styledPick != core::PickStroke::None || !marks.styledFingers.empty();
+    for (int string = core::Tuning::kMaxStrings; string > 0; --string) {
+        for (const core::Note& note : beat.notes) {
+            if (!note.position || note.position->string != string ||
+                note.effects.tiedFromPrevious || note.effects.legatoFromPrevious ||
+                note.effects.pluck != core::Finger::None) {
+                continue;
+            }
+            const core::HandStroke stroke = core::strokeOn(style_, turn, string);
+            if (stroke == core::HandStroke::Down || stroke == core::HandStroke::Up) {
+                marks.styledPick =
+                    stroke == core::HandStroke::Up ? core::PickStroke::Up : core::PickStroke::Down;
+                continue;
+            }
+            static constexpr std::string_view kLetters = "   pimaSP"; // by core::HandStroke
+            const char letter = kLetters.at(static_cast<std::size_t>(stroke));
+            if (letter != ' ' && !marks.styledFingers.contains(letter)) {
+                marks.styledFingers += letter;
+            }
+        }
+    }
+    marks.voices.styled = !had || marks.voices.styled == voice ? voice : std::uint8_t{0};
+}
+
 ColumnTechniques openingTechniques(const core::Measure& measure) {
     ColumnTechniques marks;
     for (std::size_t v = 0; v < measure.voices.size(); ++v) {

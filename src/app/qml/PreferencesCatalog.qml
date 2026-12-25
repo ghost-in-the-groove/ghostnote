@@ -751,6 +751,18 @@ QtObject {
             keywords: "bar floating bend vibrato slide handles drag technique barra flotante tiradores arrastrar técnica tecnica"
         },
         {
+            prefId: "playedStrokes",
+            categoryId: "score",
+            section: qsTr("Aids over the score"),
+            title: qsTr("Strokes of the playing style"),
+            description: qsTr("Shows, faint, the pick strokes and fingers each track's playing style decides."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("Faint strokes and fingers over the notes that have none written. They are never printed."),
+            off: qsTr("Only what is written on the notes."),
+            keywords: "pick stroke down up finger fingering style plucking púa pua golpe dedos digitación digitacion estilo tocar"
+        },
+        {
             prefId: "layoutMarks",
             categoryId: "score",
             section: qsTr("Aids over the score"),

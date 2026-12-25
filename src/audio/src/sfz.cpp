@@ -48,6 +48,8 @@ constexpr SfzRange kAmpVelcurveGainRange{0.0, 1.0, 0.0};
 constexpr SfzRange kLoRandRange{0.0, 1.0, 0.0};
 constexpr SfzRange kHiRandRange{0.0, 1.0, 1.0};
 constexpr SfzRange kRtDecayRange{0.0, 200.0, 0.0};
+constexpr SfzRange kAmpRandomRange{0.0, 24.0, 0.0};
+constexpr SfzRange kPitchRandomRange{0.0, 9600.0, 0.0};
 
 int clampWholeToInt(int value, WholeRange range) noexcept {
     return static_cast<int>(std::clamp<std::int64_t>(value, range.min, range.max));
@@ -267,10 +269,9 @@ bool controllerIdle(const NotPlayedOpcode& opcode, std::span<const NotPlayedOpco
 // Not `width` (100) or `cutoff` (no filter), whose 0 sounds.
 bool zeroIsUnset(std::string_view name) noexcept {
     for (const std::string_view unset :
-         {"resonance", "resonance2", "pan", "position", "delay", "offset", "pitch_random",
-          "amp_random", "delay_random", "offset_random", "cutoff_random", "fil_random",
-          "fil_keytrack", "fil2_keytrack", "fil_veltrack", "fil2_veltrack", "fil_gain", "fil2_gain",
-          "pitch_veltrack"}) {
+         {"resonance", "resonance2", "pan", "position", "delay", "offset", "delay_random",
+          "cutoff_random", "fil_random", "fil_keytrack", "fil2_keytrack", "fil_veltrack",
+          "fil2_veltrack", "fil_gain", "fil2_gain", "pitch_veltrack"}) {
         if (name == unset) {
             return true;
         }
@@ -958,6 +959,12 @@ private:
             setClampedWhole(region.offset, kSampleOffsetRange);
         } else if (name == "end") {
             setClampedWhole(region.end, kSampleEndRange);
+        } else if (name == "amp_random") {
+            setClampedReal(region.ampRandom, kAmpRandomRange);
+        } else if (name == "pitch_random") {
+            setClampedReal(region.pitchRandom, kPitchRandomRange);
+        } else if (name == "offset_random") {
+            setClampedWhole(region.offsetRandom, kSampleOffsetRange);
         } else if (name == "rt_decay") {
             setClampedReal(region.rtDecay, kRtDecayRange);
         } else if (name == "sw_label") {
@@ -1092,6 +1099,10 @@ void clampRegionBounds(SfzRegion& region) {
     region.loopEnd = std::clamp(region.loopEnd, kSampleEndRange.min, kSampleEndRange.max);
     region.offset = std::clamp(region.offset, kSampleOffsetRange.min, kSampleOffsetRange.max);
     region.end = std::clamp(region.end, kSampleEndRange.min, kSampleEndRange.max);
+    region.ampRandom = clampSfzValue(region.ampRandom, kAmpRandomRange);
+    region.pitchRandom = clampSfzValue(region.pitchRandom, kPitchRandomRange);
+    region.offsetRandom =
+        std::clamp(region.offsetRandom, kSampleOffsetRange.min, kSampleOffsetRange.max);
     region.rtDecay = clampSfzValue(region.rtDecay, kRtDecayRange);
     for (SfzCcModulation& mod : region.ccModulations) {
         mod.depth = clampTargetDepth(mod.target, mod.depth);

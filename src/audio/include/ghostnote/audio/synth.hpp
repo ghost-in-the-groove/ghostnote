@@ -74,7 +74,7 @@ struct NoteStrike {
         : key(static_cast<std::int8_t>(core::isMidi(struckKey) ? struckKey : -1)),
           velocity(static_cast<std::uint8_t>(std::clamp(struckVelocity, 0, 255))), touch(how),
           string(static_cast<std::int8_t>(onString)), attack(stroke),
-          staff(static_cast<std::uint8_t>(onStaff)), id(strikeId) {}
+          staff(static_cast<unsigned>(onStaff) & 127U), id(strikeId) {}
 
     std::int8_t key = 60;       ///< the MIDI key, 0-127; -1 for one outside them
     std::uint8_t velocity = 80; ///< 1-127
@@ -83,7 +83,10 @@ struct NoteStrike {
     std::int8_t string = 0;
     Stroke attack = Attack::Auto;
     /// The staff of its track the string is on: each has strings of its own.
-    std::uint8_t staff = 0;
+    /// Below 128: it shares its byte with `varied`.
+    std::uint8_t staff : 7 = 0;
+    /// False for the same take every time (core::Track::variedTakes()).
+    bool varied : 1 = true;
     /// Which strike of its track this is (ADR-0486): never that of another
     /// note still held. 0 for a note known by its key alone.
     std::uint16_t id = 0;

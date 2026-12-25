@@ -17,6 +17,11 @@
 
 namespace ghostnote::app {
 
+/// `tuning` with string `string`, 1 the highest, `semitones` higher; nullopt when
+/// there is no such string or it takes no such note (TrackDraft::kLowestString).
+[[nodiscard]] std::optional<core::Tuning> turnedString(const core::Tuning& tuning, int string,
+                                                       int semitones);
+
 /// A track of an instrument, or of a bare General MIDI sound, as it would be
 /// added: what the Add track window shows, changes and plays. Nothing reaches
 /// the document until add().

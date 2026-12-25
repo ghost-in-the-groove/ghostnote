@@ -71,6 +71,7 @@ constexpr double kWhammyStroke = 0.21;
 constexpr double kWhammyLeast = 1.0;
 
 constexpr double kStrokeScale = 0.85; // of an arrow for the pick
+constexpr double kPickBesideFingers = 0.3;
 constexpr double kTremoloScale = 0.85;
 constexpr double kTremoloStem = 2.5;
 constexpr double kHandScale = 0.9;   // of a tap with the fretting hand, a golpe and a fade
@@ -212,6 +213,30 @@ void TechniqueRows::sign(Row row, Glyph glyph, double centre, const MarkPlace& p
     reserve(row, centre - half, centre + half, over + height, over);
 }
 
+void TechniqueRows::styled(const ColumnTechniques& marks, const MarkPlace& place) {
+    const bool picked = marks.styledPick != core::PickStroke::None;
+    const double letters = textWidth(marks.styledFingers, kLabelSize, TextFace::Italic);
+    double left = place.centre - letters / 2;
+    if (picked) {
+        const bool down = marks.styledPick == core::PickStroke::Down;
+        const bool arrows = drawings_.stroke == StrokeDrawing::Arrows;
+        const Glyph glyph = arrows ? (down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp)
+                                   : (down ? Glyph::StringsDownBow : Glyph::StringsUpBow);
+        const double width = font_.metrics(glyph).box.width() * kStrokeScale;
+        // The pick and the fingers of a chord side by side.
+        const double beside = letters > 0.0 ? letters + kPickBesideFingers : 0.0;
+        sign(Row::Stroke, glyph, place.centre - beside / 2, place, Role::PlayedStroke, kStrokeScale,
+             arrows ? 0.1 : 0.2);
+        left = place.centre + (width + kPickBesideFingers - letters) / 2;
+    }
+    if (letters > 0.0) {
+        text(Row::Stroke, marks.styledFingers, {left, -kBaseline}, kLabelSize, place,
+             TextAlign::Left, TextFace::Italic);
+        ink(Row::Stroke).texts.back().role = Role::PlayedStroke;
+        reserve(Row::Stroke, left, left + letters, kRunHeight);
+    }
+}
+
 void TechniqueRows::extend(Run& run, const MarkPlace& place) {
     if (!run.open) {
         run =
@@ -309,6 +334,9 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
         sign(Row::Stroke,
              marks.strum == core::Strum::Down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp,
              place.centre + aside, place.of(voices.strum), Role::Stroke, 1.0, 0.1);
+    }
+    if (!picked && marks.strum == core::Strum::None) {
+        styled(marks, place.of(voices.styled));
     }
     // The wah pedal: "o" for open, "+" for closed, as Guitar Pro writes it.
     if (marks.wah != core::Wah::None) {

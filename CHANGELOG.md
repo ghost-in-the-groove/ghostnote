@@ -13,6 +13,14 @@ writes songs.
 
 ### Interface
 
+- The track's panel, made again: its sound, how it is played, its strings and its effects
+  one under another, with nothing hidden behind another window. Each string is tuned with
+  the arrows beside it, and trying a tuning is one undo step.
+- A plucked track has a playing style: pick on the beat, alternate or down, fingers,
+  hybrid, slap, three fingers, clawhammer or thumb. It decides the strokes the score does
+  not write, and an eye shows them, faint, over the notes.
+- Repeated notes vary: a sampled instrument goes round its takes and changes each a
+  little. A switch in the track's panel turns it off.
 - Tracks in view, a new panel at the left: an eye for each track says whether the score
   shows it, beside its notation and tablature, volume, pan, mute and solo. An eye drawn
   down opens or closes several, and Alt leaves one alone. It gets smaller to a strip of
@@ -712,6 +720,9 @@ writes songs.
   the names under a pedal's knobs can be read and told apart.
 - The tags of the factory presets are shown in the interface's language and found by
   either word.
+- An SFZ instrument can have samples of its own for down strokes, up strokes and fingers:
+  the score's are played, and where it writes none they go by turns. `amp_random`,
+  `pitch_random` and `offset_random` are played, so two takes of a note differ.
 - SFZ instruments play the slap, pop and tapping keyswitches they name, as the MIDI
   export already wrote.
 - A note tapped with the left hand sounds as a tap with the instruments that record one.

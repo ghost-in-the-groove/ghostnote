@@ -312,32 +312,34 @@ if(TARGET ghostnote)
   # commands of the Layout menu, one each, three the grips: a drag, a drag
   # ended by Escape and the undo of the first, one each however many steps,
   # two the hour the audio export is stopped in and its undo, two for
-  # adding a second console track and returning to the original score, and
-  # one for opening an electric guitar song in the symbol panel check.
+  # adding a second console track and returning to the original score, two a
+  # capo moved and undone, and one for opening an electric guitar song in the
+  # symbol panel check.
   set_tests_properties(app.smoke PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
     FAIL_REGULAR_EXPRESSION "should be coerced to void;DelegateModel::cancel: index out range"
-    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 39 layouts\\)[\r\n]+.*graphics-backend: .+ \\(offscreen\\)")
+    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 41 layouts\\)[\r\n]+.*graphics-backend: .+ \\(offscreen\\)")
   # A file's smoke test lays out once more for the note a click puts on a
   # staff of notation, which it undoes (ADR-0200).
-  # Two more than quartet.gp4 lays out alone: the tuning fields follow a capo
-  # moved and undone.
+  # As many as quartet.gp4 lays out alone: the panel is open on the track
+  # already (ADR-0495).
   set_tests_properties(app.smoke_song_pane PROPERTIES
     PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 14 layouts\\)")
   # The file opened is the first of the recent scores (ADR-0071) with the two
   # things its import dropped. What its exports hold is checked in the
-  # app.exporting tests (ADR-0181).
+  # app.exporting tests (ADR-0181). In a file with strings, two of the layouts
+  # are a capo moved and undone, which the track panel's fields follow.
   set_tests_properties(app.smoke_open_tracks PROPERTIES
-    PASS_REGULAR_EXPRESSION "recent: quartet \\(GP4\\)[\r\n]+.*import: 3 warnings[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 12 layouts\\)")
+    PASS_REGULAR_EXPRESSION "recent: quartet \\(GP4\\)[\r\n]+.*import: 3 warnings[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 14 layouts\\)")
   set_tests_properties(app.smoke_open_views PROPERTIES
-    PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 10 layouts\\)")
+    PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 12 layouts\\)")
   # Three more: the measure popup follows a measure inserted, edited and undone.
   set_tests_properties(app.smoke_measure PROPERTIES
-    PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 13 layouts\\)")
+    PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 15 layouts\\)")
   # Three more: the note effects palette lights the tiles of effects set on a
   # note typed, and puts them out again on undo.
   set_tests_properties(app.smoke_effects PROPERTIES
-    PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 13 layouts\\)")
+    PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 15 layouts\\)")
   set_tests_properties(app.smoke_narrow app.smoke_menu app.smoke_hold_still PROPERTIES
     PASS_REGULAR_EXPRESSION "smoke-test: ok")
   set_tests_properties(app.smoke_follow PROPERTIES

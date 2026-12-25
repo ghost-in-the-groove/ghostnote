@@ -2,9 +2,9 @@
 // Two independent inspectors, each made on demand. Song: what
 // the whole song is (title, artist, credits, tempo, signatures, length).
 // Track: the track under the caret, in its own hue, with its name, its sound,
-// its tuning, its mix, how its volume and pan change during the song, and a
-// way to its effects. Every change is one edit of the document, so Ctrl+Z
-// takes it back.
+// how it is played, its strings, a way to its effects, and how its volume and
+// pan change during the song (ADR-0495). Every change is one edit of the
+// document, so Ctrl+Z takes it back.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -33,6 +33,13 @@ Rectangle {
     /// `bus` ("reverb" or "delay"); the lower panel shows it.
     signal effectOpenRequested(int track, int effectId)
     signal sendRequested(int track, string bus)
+    /// The strokes the playing styles decide are to show in the score, or not.
+    signal playedStrokesRequested(bool shown)
+    /// The Track tab is to scroll to the strings, which openTuning() asks for.
+    signal stringsWanted
+
+    /// What the Track tab's sound is heard with; none, it has no Listen button.
+    property AudioController playback: null
 
     /// The window's meters, which the card's gain reduction reads while it
     /// shows; none, it reads none.
@@ -59,14 +66,11 @@ Rectangle {
     /// How many tracks the song has.
     readonly property int trackCount: trackMade ? document.tracks.length : 0
 
-    /// The track whose tuning shows in the Track tab, -1 for none.
-    property int tuningTrack: -1
-
-    /// Shows the tuning of `track` in the Track tab, which shows that track.
+    /// Shows the strings of `track` in the Track tab, which shows that track.
     function openTuning(track: int) {
         document.focusTrack(track);
         tab = 1;
-        tuningTrack = track;
+        stringsWanted();
     }
 
     onTabChanged: {
@@ -76,8 +80,6 @@ Rectangle {
     onTrackIndexChanged: {
         if (tab === 1)
             finish();
-        if (tuningTrack !== trackIndex)
-            tuningTrack = -1;
     }
 
     color: Theme.bar
@@ -107,10 +109,7 @@ Rectangle {
         editText = "";
     }
 
-    onDocumentChanged: {
-        finish();
-        tuningTrack = -1;
-    }
+    onDocumentChanged: finish()
     onVisibleChanged: {
         if (!visible)
             finish();
@@ -351,9 +350,11 @@ Rectangle {
         }
     }
 
-    // A name over a hairline, to set one section off from the next.
+    // A name over a hairline, to set one section off from the next, and what
+    // the section has at the right of its name.
     component Section: ColumnLayout {
         property string text
+        default property alias tools: tools.data
 
         Layout.fillWidth: true
         Layout.topMargin: 6
@@ -364,15 +365,25 @@ Rectangle {
             Layout.preferredHeight: 1
             color: Theme.line
         }
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 26
-            verticalAlignment: Text.AlignVCenter
-            text: parent.text
-            font.pixelSize: Theme.fontSmall
-            font.weight: Font.DemiBold
-            color: Theme.inkSoft
-            Accessible.role: Accessible.Heading
+            Layout.minimumHeight: Theme.scaled(30)
+            spacing: 6
+
+            PlainLabel {
+                Layout.fillWidth: true
+                text: parent.parent.text
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: Theme.inkSoft
+                elide: Text.ElideRight
+                Accessible.role: Accessible.Heading
+            }
+            RowLayout {
+                id: tools
+
+                spacing: 4
+            }
         }
     }
 
@@ -396,6 +407,18 @@ Rectangle {
                 elide: Text.ElideRight
             }
 
+            IconButton {
+                id: menuButton
+
+                objectName: "trackMenuButton"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 6
+                visible: root.tab === 1
+                iconPath: Icons.more
+                tip: qsTr("What this track can do")
+                onClicked: trackTab.item?.openMenu(menuButton)
+            }
             IconButton {
                 implicitWidth: Theme.toolSmall
                 implicitHeight: Theme.toolSmall
@@ -639,8 +662,8 @@ Rectangle {
         }
 
         // The Track tab: the track under the caret, in sections one under
-        // another (name, sound, tuning, mix, effects), made the first time it
-        // shows and kept (START-1).
+        // another (name, sound, playing style, strings, effects, changes), made
+        // the first time it shows and kept (START-1).
         Loader {
             id: trackTab
 
@@ -652,6 +675,20 @@ Rectangle {
 
             sourceComponent: Flickable {
                 id: trackFlick
+
+                function openMenu(under: Item) {
+                    trackMenu.track = root.trackIndex;
+                    trackMenu.popup(under, 0, under.height + 4);
+                }
+
+                TrackRowMenu {
+                    id: trackMenu
+
+                    objectName: "trackPaneMenu"
+                    document: root.document
+                    onRenameRequested: trackPanel.rename()
+                    onLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter, -1)
+                }
 
                 // One menu of sounds: the Track tab's button sets its track.
                 ProgramMenu {
@@ -692,7 +729,16 @@ Rectangle {
                     /// which of them do (ADR-0193).
                     readonly property var lanes: info.mixLane ?? ({})
                     readonly property var changing: ["volume", "pan"].filter(p => lanes[p] !== undefined)
-                    readonly property bool tuningOpen: root.tuningTrack === index && info.fretted === true
+                    readonly property bool plucked: (info.playingStyles ?? []).length > 0
+                    /// What plays its sound: a library, or the synthesizer.
+                    readonly property var source: root.playback && info.program >= 0
+                        ? sourceWith([root.playback.soundFont, root.playback.guitarSfz, root.playback.bassSfz,
+                                      root.playback.loadingSoundFont]) : ({})
+
+                    // Asked again when any of the `banks` changes.
+                    function sourceWith(banks: var): var {
+                        return root.playback.instrumentSoundStatus(info.kind, info.program);
+                    }
 
                     /// Puts the cursor in the name to type another.
                     function rename() {
@@ -710,6 +756,8 @@ Rectangle {
                     Connections {
                         target: root
                         function onDocumentChanged() { nameField.text = trackPanel.name; }
+                        // Once the fields of that track have their places.
+                        function onStringsWanted() { Qt.callLater(() => trackBar.show(tuning)); }
                     }
 
                     // Its name, in its hue, and whether the score shows it.
@@ -776,22 +824,203 @@ Rectangle {
                                     }
                                 }
                             }
-                            PlainLabel {
-                                Layout.fillWidth: true
-                                text: trackPanel.info.detail ?? ""
-                                font.pixelSize: Theme.fontCaption
-                                color: Theme.inkSoft
-                                elide: Text.ElideRight
+                        }
+                    }
+
+                    // How it sounds: the General MIDI program it plays
+                    // (ADR-0206); a drum track plays the kit.
+                    Section {
+                        objectName: "trackSoundSection"
+                        text: qsTr("Sound")
+                        visible: trackPanel.info.program >= 0
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: trackPanel.info.program >= 0
+                        spacing: 6
+
+                        IconButton {
+                            objectName: "trackListenButton"
+                            implicitWidth: Theme.scaled(38)
+                            implicitHeight: Theme.scaled(38)
+                            visible: root.playback !== null
+                            enabled: !root.playback?.playingSong
+                            iconPath: root.playback?.instrumentAuditioning ? Icons.stop : Icons.play
+                            tip: root.playback?.instrumentAuditioning ? qsTr("Stop") : qsTr("Listen")
+                            onClicked: {
+                                if (root.playback.instrumentAuditioning)
+                                    root.playback.stopInstrumentAudition();
+                                else
+                                    root.playback.auditionSongTrack(trackPanel.index);
+                            }
+                        }
+                        AbstractButton {
+                            id: soundButton
+
+                            objectName: "trackSoundButton"
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.scaled(42)
+                            hoverEnabled: true
+                            focusPolicy: Qt.TabFocus
+                            text: trackPanel.info.sound ?? ""
+                            Accessible.role: Accessible.ButtonMenu
+                            Accessible.name: qsTr("Sound: %1").arg(text)
+                            onClicked: {
+                                programMenu.track = trackPanel.index;
+                                programMenu.popup(soundButton, 0, soundButton.height + 4);
+                            }
+
+                            HoverHandler {
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                            background: Rectangle {
+                                radius: Theme.radiusSmall
+                                color: soundButton.down ? Theme.pressed : soundButton.hovered ? Theme.hover : "transparent"
+                                border.width: soundButton.visualFocus ? 2 : 1
+                                border.color: soundButton.visualFocus ? Theme.accentInk : Theme.line
+                            }
+                            contentItem: Item {
+                                Column {
+                                    x: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: soundChevron.x - x - 4
+
+                                    PlainLabel {
+                                        width: parent.width
+                                        text: soundButton.text
+                                        font.pixelSize: Theme.fontBody
+                                        color: Theme.ink
+                                        elide: Text.ElideRight
+                                    }
+                                    PlainLabel {
+                                        objectName: "trackSoundSource"
+                                        width: parent.width
+                                        visible: text.length > 0
+                                        text: trackPanel.source.sourceName ?? ""
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.inkSoft
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                Icon {
+                                    id: soundChevron
+
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: parent.width - width - 8
+                                    width: 14
+                                    height: 14
+                                    path: Icons.chevronDown
+                                    color: Theme.inkSoft
+                                }
                             }
                         }
                     }
 
+                    // A library alone has takes to go round (ADR-0495).
+                    SwitchRow {
+                        objectName: "trackVariedTakes"
+                        Layout.fillWidth: true
+                        visible: trackPanel.source.takes === true
+                        text: qsTr("Vary repeated notes")
+                        explained: on ? qsTr("Goes round the takes and changes each a little, as a hand does.")
+                                      : qsTr("The same note always sounds the same.")
+                        on: trackPanel.info.variedTakes !== false
+                        onTurned: on => root.document.setVariedTakes(trackPanel.index, on)
+                    }
+
+                    // How its strings are plucked where nothing is written, and
+                    // whether the score says so (ADR-0495).
+                    Section {
+                        objectName: "trackStyleSection"
+                        text: qsTr("How it is played")
+                        visible: trackPanel.plucked
+
+                        IconButton {
+                            objectName: "playedStrokesButton"
+                            implicitWidth: Theme.toolSmall
+                            implicitHeight: Theme.toolSmall
+                            padding: 4
+                            iconPath: Icons.eye
+                            tip: qsTr("Show in the score the strokes the style decides")
+                            checked: root.document.playedStrokes
+                            Accessible.checkable: true
+                            Accessible.checked: checked
+                            onClicked: root.playedStrokesRequested(!root.document.playedStrokes)
+                        }
+                    }
+                    PlayingStyleFields {
+                        objectName: "playingStyleFields"
+                        Layout.fillWidth: true
+                        visible: trackPanel.plucked
+                        document: root.document
+                        track: trackPanel.index
+                        info: trackPanel.info
+                    }
+
+                    // Its strings and a capo bar.
+                    Section {
+                        text: qsTr("Strings")
+                        visible: trackPanel.info.fretted === true
+
+                        TuningPicker {
+                            objectName: "trackTuningPicker"
+                            Layout.maximumWidth: trackPanel.width - Theme.scaled(70)
+                            implicitHeight: Theme.toolSmall
+                            presets: root.document.tuningPresets
+                            family: trackPanel.info.tuningFamily ?? ""
+                            preset: trackPanel.info.tuningPreset ?? ""
+                            notes: trackPanel.info.tuning ?? ""
+                            onSelected: notes => tuning.apply(notes, tuning.capo)
+                        }
+                    }
+                    TuningFields {
+                        id: tuning
+
+                        objectName: "tuningFields"
+                        Layout.fillWidth: true
+                        visible: trackPanel.info.fretted === true
+                        document: root.document
+                        track: trackPanel.index
+                        info: trackPanel.info
+                    }
+
+                    // Its effects, in the lower panel.
+                    Section {
+                        text: qsTr("Effects")
+
+                        TextButton {
+                            objectName: "trackEffectsButton"
+                            implicitHeight: Theme.toolSmall
+                            text: qsTr("Open")
+                            Accessible.name: qsTr("Open the effects of this track")
+                            onClicked: root.effectsRequested(trackPanel.index)
+                        }
+                    }
+                    // Its equalisers' curve, its gain reduction and its sends,
+                    // each a door to the Effects tab (ADR-0413).
+                    TrackCard {
+                        objectName: "trackCard"
+                        Layout.fillWidth: true
+                        document: root.document
+                        track: trackPanel.index
+                        hue: trackPanel.hue
+                        meters: root.meters
+                        open: root.visible && root.tab === 1
+                        onEffectRequested: effectId => root.effectOpenRequested(trackPanel.index, effectId)
+                        onSendRequested: bus => root.sendRequested(trackPanel.index, bus)
+                    }
+
                     // How the volume and pan change during the song: only on
                     // a track whose do (ADR-0193).
+                    Section {
+                        text: qsTr("Changes during the song")
+                        visible: trackPanel.changing.length > 0
+                    }
                     Column {
                         id: mixLanes
 
                         Layout.fillWidth: true
+                        visible: trackPanel.changing.length > 0
                         spacing: 4
 
                         Repeater {
@@ -807,103 +1036,6 @@ Rectangle {
                                 track: trackPanel.index
                             }
                         }
-                    }
-
-                    // How it sounds: the General MIDI program it plays
-                    // (ADR-0206); a drum track plays the kit.
-                    Section {
-                        objectName: "trackSoundSection"
-                        text: qsTr("Sound")
-                        visible: trackPanel.info.program >= 0
-                    }
-                    TextButton {
-                        Layout.preferredHeight: Theme.tool
-                        id: soundButton
-
-                        objectName: "trackSoundButton"
-                        Layout.fillWidth: true
-                        visible: trackPanel.info.program >= 0
-                        iconPath: Icons.sound
-                        text: trackPanel.info.sound ?? ""
-                        Accessible.name: qsTr("Sound: %1").arg(text)
-                        onClicked: {
-                            programMenu.track = trackPanel.index;
-                            programMenu.popup(soundButton, 0, soundButton.height + 4);
-                        }
-                    }
-
-                    // Strings and a capo bar: the tuning under its button.
-                    Section {
-                        text: qsTr("Tuning")
-                        visible: trackPanel.info.fretted === true
-                    }
-                    TextButton {
-                        Layout.preferredHeight: Theme.tool
-                        objectName: "trackTuningButton"
-                        Layout.fillWidth: true
-                        visible: trackPanel.info.fretted === true
-                        iconPath: Icons.tuning
-                        text: qsTr("Tuning and capo")
-                        Accessible.name: qsTr("Tuning and capo")
-                        onClicked: root.tuningTrack = trackPanel.tuningOpen ? -1 : trackPanel.index
-                    }
-                    // Made only while the tuning shows.
-                    Loader {
-                        id: tuning
-
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: item ? item.implicitHeight : 0
-                        active: trackPanel.tuningOpen
-                        onLoaded: Qt.callLater(() => trackBar.show(tuning))
-
-                        sourceComponent: TuningFields {
-                            objectName: "tuningFields"
-                            document: root.document
-                            track: trackPanel.index
-                            info: trackPanel.info
-                        }
-                    }
-
-                    // Its effects, in the lower panel.
-                    Section {
-                        text: qsTr("Effects")
-                    }
-                    // Its equalisers' curve, its gain reduction and its sends,
-                    // each a door to the Effects tab (ADR-0413).
-                    TrackCard {
-                        objectName: "trackCard"
-                        Layout.fillWidth: true
-                        document: root.document
-                        track: trackPanel.index
-                        hue: trackPanel.hue
-                        meters: root.meters
-                        open: root.visible && root.tab === 1
-                        onEffectRequested: effectId => root.effectOpenRequested(trackPanel.index, effectId)
-                        onSendRequested: bus => root.sendRequested(trackPanel.index, bus)
-                    }
-                    TextButton {
-                        Layout.preferredHeight: Theme.tool
-                        objectName: "trackEffectsButton"
-                        Layout.fillWidth: true
-                        text: qsTranslate("TracksPane", "Track effects")
-                        Accessible.name: qsTr("Open the effects of this track")
-                        onClicked: root.effectsRequested(trackPanel.index)
-                    }
-
-                    // Removing the current track when the song has more than one.
-                    Section {
-                        visible: root.trackCount > 1
-                        text: qsTr("Tracks")
-                    }
-                    TextButton {
-                        Layout.preferredHeight: Theme.tool
-                        objectName: "trackRemoveButton"
-                        Layout.fillWidth: true
-                        visible: root.trackCount > 1
-                        kind: "danger"
-                        iconPath: Icons.trash
-                        text: qsTr("Remove track")
-                        onClicked: root.document.removeTrack(trackPanel.index)
                     }
 
                     Item {

@@ -262,6 +262,8 @@ core::Song trackSampleSong(const core::Track& track) {
     song.appendMeasures(1);
     song.setStartTempo(core::Tempo(kTempo));
     song.addTrack(core::Track("", track.instrument(), std::move(staves)));
+    song.track(0).setPlayingStyle(track.playingStyle());
+    song.track(0).setVariedTakes(track.variedTakes());
     const core::Staff& first = song.track(0).staff(0);
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
         addGroove(song);

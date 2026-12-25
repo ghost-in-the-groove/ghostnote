@@ -60,6 +60,7 @@ struct PaintInk {
     QColor full;
     QColor faded;
     QColor tried;
+    QColor styled; // of what the playing style decides (ADR-0495)
     int activeVoice = 0;
     std::array<QColor, 3> voices{};
     std::array<QColor, notation::kSymbolKindCount> symbols{};
@@ -71,6 +72,9 @@ struct PaintInk {
         }
         if (activeVoice > 0 && voice > 0 && static_cast<int>(voice) != activeVoice) {
             return faded;
+        }
+        if (role == notation::Role::PlayedStroke) {
+            return styled;
         }
         if (coloured) {
             const auto kind = notation::symbolKind(role);
@@ -90,6 +94,7 @@ PaintInk inkOf(const ScoreColours& colours) {
         .full = colours.ink,
         .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
         .tried = colours.tried.isValid() ? colours.tried : colours.ink,
+        .styled = dimmedInk(colours.paper, colours.ink),
         .activeVoice = colours.activeVoice,
         .voices = colours.voiceInks,
     };

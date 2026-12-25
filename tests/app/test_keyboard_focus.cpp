@@ -850,7 +850,7 @@ TEST_CASE("Keyboard: a lane of the piano roll hidden with the keys leaves it in 
     CHECK(app.score->undoName() == undo);
 }
 
-TEST_CASE("Keyboard: a button of the track's panel that goes once pressed leaves it there",
+TEST_CASE("Keyboard: a track removed from its panel's menu leaves the keyboard in the panel",
           "[app][keyboard]") {
     App app;
     app.addTrack();
@@ -858,15 +858,24 @@ TEST_CASE("Keyboard: a button of the track's panel that goes once pressed leaves
     REQUIRE(panels != nullptr);
     panels->show(QStringLiteral("track"));
     QQuickItem* content = app.window->contentItem();
-    QQuickItem* remove = nullptr;
+    QQuickItem* more = nullptr;
     REQUIRE(settle([&] {
-        remove = shownIn(content, QStringLiteral("trackRemoveButton"));
-        return remove != nullptr;
+        more = shownIn(content, QStringLiteral("trackMenuButton"));
+        return more != nullptr;
     }));
-    remove->forceActiveFocus(Qt::TabFocusReason);
+    more->forceActiveFocus(Qt::TabFocusReason);
     letPopupsFinish();
-    REQUIRE(remove->hasActiveFocus());
+    REQUIRE(more->hasActiveFocus());
     type(app.window, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QObject* menu = nullptr;
+    REQUIRE(settle([&] {
+        menu = app.window->findChild<QObject*>(QStringLiteral("trackPaneMenu"));
+        return menu != nullptr && menu->property("opened").toBool();
+    }));
+    QObject* remove = menu->findChild<QObject*>(QStringLiteral("trackRowRemove"));
+    REQUIRE(remove != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(remove, "triggered"));
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
     REQUIRE(settle([&] { return app.score->tracks().size() == 1 && !app.score->busy(); }));
     letPopupsFinish();
     INFO("the keyboard is with " << holderIn(app.window));

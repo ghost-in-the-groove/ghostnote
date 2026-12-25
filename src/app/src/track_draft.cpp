@@ -63,6 +63,24 @@ bool hasFlats(const core::Tuning& tuning) {
 
 } // namespace
 
+std::optional<core::Tuning> turnedString(const core::Tuning& tuning, int string, int semitones) {
+    if (string < 1 || string > tuning.stringCount()) {
+        return std::nullopt;
+    }
+    std::vector<core::Pitch> open;
+    for (int s = 1; s <= tuning.stringCount(); ++s) {
+        open.push_back(tuning.openString(s));
+    }
+    core::Pitch& turned = open[static_cast<std::size_t>(string - 1)];
+    const int note = turned.midiNumber() + semitones;
+    if (note < TrackDraft::kLowestString || note > TrackDraft::kHighestString) {
+        return std::nullopt;
+    }
+    turned = core::Pitch::fromMidi(note, hasFlats(tuning) ? core::SpellingPreference::Flats
+                                                          : core::SpellingPreference::Sharps);
+    return core::Tuning(std::span<const core::Pitch>(open));
+}
+
 void TrackDraft::setDocument(ScoreDocument* document) {
     if (document_ == document) {
         return;
@@ -320,22 +338,12 @@ QString TrackDraft::tune(const QString& text) {
 }
 
 void TrackDraft::turn(int string, int semitones) {
-    if (string < 1 || string > strings() || semitones == 0) {
-        return;
+    auto turned = tuning_ && semitones != 0 ? turnedString(*tuning_, string, semitones)
+                                            : std::optional<core::Tuning>{};
+    if (turned) {
+        tuning_ = *std::move(turned);
+        emit changed();
     }
-    std::vector<core::Pitch> open;
-    for (int s = 1; s <= strings(); ++s) {
-        open.push_back(tuning_->openString(s));
-    }
-    core::Pitch& turned = open[static_cast<std::size_t>(string - 1)];
-    const int note = turned.midiNumber() + semitones;
-    if (note < kLowestString || note > kHighestString) {
-        return;
-    }
-    turned = core::Pitch::fromMidi(note, hasFlats(*tuning_) ? core::SpellingPreference::Flats
-                                                            : core::SpellingPreference::Sharps);
-    tuning_ = core::Tuning(std::span<const core::Pitch>(open));
-    emit changed();
 }
 
 bool TrackDraft::choosesStaves() const {

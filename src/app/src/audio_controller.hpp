@@ -507,10 +507,14 @@ public:
     /// Plays the sample of `draft` (trackPhrase()) with the sounds in use, from
     /// the start each time, while the song is stopped (ADR-0485).
     Q_INVOKABLE void auditionTrack(ghostnote::app::TrackDraft* draft);
+    /// The same for track `track` of the song, in its playing style and tuning.
+    Q_INVOKABLE void auditionSongTrack(int track);
     /// Ends it, or what it waits for.
     Q_INVOKABLE void stopInstrumentAudition();
     /// Reports whether the active sound banks have a dedicated sound for
     /// (`kind`, `midiProgram`) or fall back / miss samples, without blocking.
+    /// "takes" is whether a sampled instrument plays it, which can vary the
+    /// takes of a repeated note (ADR-0495).
     Q_INVOKABLE [[nodiscard]] QVariantMap instrumentSoundStatus(const QString& kind,
                                                                 int midiProgram) const;
     /// Plays `phrase` once with the sound bank in use, while the song is
@@ -618,6 +622,8 @@ private:
     void pollInstrumentAudition();
     /// playPhrase()'s work. Whether it will be heard, unless something fails.
     bool startPhrase(ghostnote::app::Phrase phrase);
+    /// Plays the sample of `track`, which stopInstrumentAudition() ends.
+    void auditionPhrase(const ghostnote::core::Track& track);
     void pollTransport();
     void tidyRetired();
     void followDeviceRate();

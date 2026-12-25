@@ -19,6 +19,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/playing_style.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/section_passage.hpp>
 #include <ghostnote/core/song_extend.hpp>
@@ -58,6 +59,7 @@
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
+#include "track_draft.hpp"
 #include "track_icons.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
@@ -1275,13 +1277,23 @@ QString ScoreDocument::symbolDrawings() const {
 }
 
 void ScoreDocument::setSymbolDrawings(const QString& drawings) {
-    const auto chosen = notation::SymbolDrawings::parse(drawings.toStdString())
-                            .value_or(notation::SymbolDrawings{});
+    auto chosen = notation::SymbolDrawings::parse(drawings.toStdString())
+                      .value_or(notation::SymbolDrawings{});
+    chosen.playedStrokes = drawings_.playedStrokes;
     if (chosen == drawings_) {
         return;
     }
     drawings_ = chosen;
     emit symbolDrawingsChanged();
+    relayout();
+}
+
+void ScoreDocument::setPlayedStrokes(bool shown) {
+    if (shown == playedStrokes()) {
+        return;
+    }
+    drawings_.playedStrokes = shown;
+    emit playedStrokesChanged();
     relayout();
 }
 
@@ -2107,6 +2119,7 @@ QVariantList ScoreDocument::tracks() const {
         QVariantMap row{
             {QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
             {QStringLiteral("shortName"), qstring(track.shortName())},
+            {QStringLiteral("kind"), qstring(core::nameOf(track.instrument().kind))},
             {QStringLiteral("program"), program},
             {QStringLiteral("sound"), soundName(program)},
             {QStringLiteral("detail"), trackDetail(track)},
@@ -2121,11 +2134,21 @@ QVariantList ScoreDocument::tracks() const {
             {QStringLiteral("canHide"), visible && visibleCount > 1},
             {QStringLiteral("marked"), visible || !std::ranges::binary_search(hiddenTracks_, t)},
             {QStringLiteral("effects"), effectNames(track)},
+            {QStringLiteral("variedTakes"), track.variedTakes()},
             {QStringLiteral("fretted"), tuning.value(QStringLiteral("fretted"))},
             {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
             {QStringLiteral("tuningFamily"), tuning.value(QStringLiteral("family"))},
             {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
             {QStringLiteral("capo"), tuning.value(QStringLiteral("capo"))}};
+        if (const auto styles = core::playingStyles(track); !styles.empty()) {
+            QStringList offered;
+            for (const core::PlayingStyle style : styles) {
+                offered.append(qstring(core::nameOf(style)));
+            }
+            row.insert(QStringLiteral("playingStyles"), offered);
+            row.insert(QStringLiteral("playingStyle"),
+                       qstring(core::nameOf(core::playingStyleOf(track))));
+        }
         if (core::hasLevelChanges(track)) {
             row.insert(QStringLiteral("mixLane"), mixLanes(*states_.song(), t));
         }
@@ -4235,6 +4258,7 @@ void ScoreDocument::exportPdf(const QUrl& file) {
                                                              tabRhythmsOf(tracks, tabRhythms));
                                   for (notation::StaffSelection& staff : staves) {
                                       staff.drawings = drawings;
+                                      staff.drawings.playedStrokes = false; // a reader's aid
                                   }
                                   const notation::FittedPages fitted = notation::layoutView(
                                       *song, staves, *font, song->layoutSettings());
@@ -4309,6 +4333,10 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command, EditRun* run
 // the tracks and measures it moved.
 void ScoreDocument::edited() {
     clearHighlights();
+    if (retuned_ && !retuning_) {
+        retuned_.reset();
+        emit retunedChanged();
+    }
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
     // then it plays on as before, with the new mix. An edit of no sound or
@@ -4375,6 +4403,36 @@ void ScoreDocument::setTrackIcon(int track, const QString& key) {
         return;
     }
     if (auto change = core::changeTrackIcon(song, index, key.toStdString())) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::setPlayingStyle(int track, const QString& style) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    const auto index = static_cast<std::size_t>(track);
+    const auto offered = core::playingStyles(document_->song().track(index));
+    auto chosen = core::parseName<core::PlayingStyle>(style.toStdString());
+    if (!chosen || std::ranges::find(offered, *chosen) == offered.end()) {
+        return;
+    }
+    if (*chosen == offered.front()) {
+        chosen = core::PlayingStyle::Auto;
+    }
+    if (auto change = core::changePlayingStyle(document_->song(), index, *chosen)) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::setVariedTakes(int track, bool varied) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    if (auto change =
+            core::changeVariedTakes(document_->song(), static_cast<std::size_t>(track), varied)) {
         execute(std::move(change));
     }
 }
@@ -4458,41 +4516,101 @@ void ScoreDocument::clearMutesAndSolos() {
     }
 }
 
-int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets,
-                                  bool preview) {
-    if (!document_ || track < 0 ||
-        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
-        return -1;
+std::optional<ScoreDocument::MadeRetune> ScoreDocument::makeTrackRetune(const core::Song& song,
+                                                                        int track,
+                                                                        const QString& tuning,
+                                                                        int capo, bool keepFrets) {
+    if (track < 0 || static_cast<std::size_t>(track) >= song.trackCount()) {
+        return std::nullopt;
     }
     const auto index = static_cast<std::size_t>(track);
-    if (!document_->song().track(index).staff(0).tuning()) {
+    if (!song.track(index).staff(0).tuning()) {
         emit editFailed(tr("Tuning unchanged. Choose a track with strings and try again."));
-        return -1;
+        return std::nullopt;
     }
     const std::optional<core::Tuning> chosen = readTuning(tuning);
     if (!chosen) {
         emit editFailed(tr("%1 is not a tuning: give open strings from the lowest, such as "
                            "D2 A2 D3 G3 B3 E4.")
                             .arg(tuning));
-        return -1;
+        return std::nullopt;
     }
     const core::Retuning what{.track = index,
                               .staff = 0,
                               .tuning = *chosen,
                               .capo = std::clamp(capo, 0, core::Tuning::kMaxFret),
                               .keep = keepFrets ? core::Retune::Frets : core::Retune::Pitches};
-    std::unique_ptr<core::Command> command;
-    int count = 0;
     try {
-        command = core::makeRetune(document_->song(), what, preview ? &count : nullptr);
+        MadeRetune made;
+        made.command = core::makeRetune(song, what, &made.moved);
+        return made;
     } catch (const std::invalid_argument& error) {
         emit editFailed(retuneFailure(trackNames().value(track), keepFrets, error));
+        return std::nullopt;
+    }
+}
+
+int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets,
+                                  bool preview) {
+    if (!document_) {
         return -1;
     }
-    if (!preview && command) {
-        execute(std::move(command));
+    auto made = makeTrackRetune(document_->song(), track, tuning, capo, keepFrets);
+    if (!made) {
+        return -1;
     }
-    return count;
+    if (preview) {
+        return made->moved;
+    }
+    if (made->command) {
+        execute(std::move(made->command));
+    }
+    return 0;
+}
+
+bool ScoreDocument::retune(int track, const QString& tuning, int capo, bool keepFrets) {
+    if (!document_) {
+        return false;
+    }
+    const bool again =
+        retuned_ && retuned_->track == track && retuned_->after == states_.song() && canUndo();
+    const std::shared_ptr<const core::Song> before = again ? retuned_->before : states_.song();
+    auto made = before ? makeTrackRetune(*before, track, tuning, capo, keepFrets) : std::nullopt;
+    if (!made) {
+        return false;
+    }
+    retuning_ = true;
+    if (again) {
+        undo();
+    }
+    if (made->command) {
+        execute(std::move(made->command));
+        retuned_ = Retuned{
+            .before = before, .after = states_.song(), .track = track, .moved = made->moved};
+    } else { // as it was before the first
+        retuned_.reset();
+    }
+    retuning_ = false;
+    emit retunedChanged();
+    return true;
+}
+
+bool ScoreDocument::turnString(int track, int string, int semitones, bool keepFrets) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return false;
+    }
+    const core::Staff& staff = document_->song().track(static_cast<std::size_t>(track)).staff(0);
+    const auto turned = staff.tuning() ? turnedString(*staff.tuning(), string, semitones)
+                                       : std::optional<core::Tuning>{};
+    return turned && retune(track, qstring(turned->toString()), staff.capo(), keepFrets);
+}
+
+QVariantMap ScoreDocument::retuned() const {
+    if (!retuned_ || retuned_->after != states_.song()) {
+        return {};
+    }
+    return {{QStringLiteral("track"), retuned_->track}, {QStringLiteral("moved"), retuned_->moved}};
 }
 
 int ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets, bool preview) {

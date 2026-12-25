@@ -51,6 +51,10 @@ struct SymbolDrawings {
     PalmMuteDrawing palmMute = PalmMuteDrawing::Bar;
     LetRingDrawing letRing = LetRingDrawing::Line;
     StrokeDrawing stroke = StrokeDrawing::Signs;
+    /// Whether the strokes a track's playing style decides are drawn, faint
+    /// (ADR-0495). Not one of the symbols below: a look at what sounds, which
+    /// no export takes.
+    bool playedStrokes = false;
 
     /// Chooses the drawing called `drawing` for the symbol called `symbol`
     /// ("vibrato", "above"); false, changing nothing, for an unknown name.

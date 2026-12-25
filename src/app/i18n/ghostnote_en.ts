@@ -178,6 +178,16 @@
     </message>
 </context>
 <context>
+    <name>PlayingStyleFields</name>
+    <message numerus="yes">
+        <source>The thumb on the %n low string(s), and a finger for each high one.</source>
+        <translation>
+            <numerusform>The thumb on the low string, and a finger for each high one.</numerusform>
+            <numerusform>The thumb on the %n low strings, and a finger for each high one.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>PreferenceStage</name>
     <message numerus="yes">
         <source>Reset %n option(s)?</source>

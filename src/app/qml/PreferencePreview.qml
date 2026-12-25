@@ -68,6 +68,7 @@ Loader {
             zoomFit: zoom,
             scoreZoom: zoom,
             noteTechniques: techniques,
+            playedStrokes: playedStrokes,
             layoutMarks: layoutMarks,
             lowerTabStyle: lowerTabs,
             lowerFoldButton: lowerFold,
@@ -1425,6 +1426,37 @@ Loader {
                             path: modelData
                             color: root.c.pearl
                         }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: playedStrokes
+
+        Item {
+            implicitHeight: struck.height + 2.4 * root.em
+
+            PreviewTab {
+                id: struck
+
+                y: 2.4 * root.em
+                look: root.look
+                length: 23
+                notes: [[3, 4, "5"], [8.5, 4, "7"], [14, 3, "5"], [19.5, 3, "7"]]
+
+                Repeater {
+                    model: root.value === true ? struck.notes : []
+
+                    MusicSymbol {
+                        required property int index
+                        required property var modelData
+
+                        x: modelData[0] * struck.space - width / 2
+                        y: -1.4 * struck.space - height
+                        size: 5 * struck.space
+                        symbol: index % 2 === 0 ? "\ue610" : "\ue612"
+                        color: root.look.page.staff
                     }
                 }
             }

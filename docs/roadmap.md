@@ -1655,6 +1655,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         sends and effect parameters
   - [x] Instrument icons chosen per track and shared across the console,
         inspector and track lists (ADR-0474)
+  - [x] A playing style for each plucked track, repeated notes that vary, and
+        the track's panel with both and its strings at hand (ADR-0495)
   - [x] The panel at any height: the console, one track and a line of 48 px, the
         inspector in pages, a drawing for every effect, and the song heard
         without its effects (ADR-0484)
@@ -2267,9 +2269,9 @@ repository. Every reader is bounded and fuzzed from its first pull request.
 - [ ] **SL-08** Layers that fade into each other by velocity and key
       (`xfin_`, `xfout_`, their curves), envelope shapes, and velocity moving
       pitch and envelope times.
-- [ ] **SL-09** Chance and time: `delay`, `delay_random`, `offset_random`,
-      `pitch_random`, `amp_random`, from a generator seeded per track, so a
-      song renders the same samples twice.
+- [ ] **SL-09** Chance and time: `delay`, `delay_random`, and a generator
+      seeded per track, so a song renders the same samples twice.
+      `offset_random`, `pitch_random` and `amp_random` are played (ADR-0493).
 - [ ] **SL-10** Which region plays and how many: `sw_previous` and its kin,
       `loprog`/`hiprog`, `on_loccN`, `note_polyphony`, `polyphony`,
       `loop_crossfade`, `direction`, exclusive groups as sets, and up to 256

@@ -542,6 +542,8 @@ struct EffectRun {
 /// Swaps voices `voiceA` and `voiceB` (0-based, 0 to Measure::kMaxVoices - 1) in
 /// the caret's measure, keeping the caret on its voice. No-op when both voices
 /// are equal or equal indexes are given. Throws std::out_of_range on invalid voice.
+/// Ties over its barlines stay written, as moveVoice() leaves them too, so that
+/// they join again when the measures around it are swapped as well (ADR-0394).
 [[nodiscard]] Entry swapVoices(const Song& song, const Caret& at, std::size_t voiceA,
                                std::size_t voiceB);
 
@@ -555,7 +557,8 @@ struct EffectRun {
                               std::size_t toVoice);
 
 /// Clears every beat from the caret's voice in its measure, moving the caret to
-/// beat 0. No-op when that voice is already empty.
+/// beat 0. The notes after it held from that voice are struck (ADR-0394).
+/// No-op when that voice is already empty.
 [[nodiscard]] Entry clearVoice(const Song& song, const Caret& at);
 
 } // namespace ghostnote::core

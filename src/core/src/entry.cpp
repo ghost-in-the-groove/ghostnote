@@ -13,6 +13,7 @@
 #include <ghostnote/core/voice_dynamic.hpp>
 
 #include "beat_parts.hpp"
+#include "lost_ties.hpp"
 #include "note_edits.hpp"
 
 #include <algorithm>
@@ -2193,7 +2194,11 @@ Entry clearVoice(const Song& song, const Caret& at) {
     content.voices[caret.voice].beats.clear();
     Caret next = caret;
     next.beat = 0;
-    return replace(next, std::move(content), std::string(edit_names::kClearVoice));
+    Entry entry = replace(next, std::move(content), std::string(edit_names::kClearVoice));
+    entry.command = detail::strikeLostTies(
+        song, std::move(entry.command),
+        {detail::seamAt(caret.measure + 1, caret.track, caret.staff, caret.voice)});
+    return entry;
 }
 
 } // namespace ghostnote::core

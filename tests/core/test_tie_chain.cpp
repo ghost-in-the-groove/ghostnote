@@ -611,3 +611,64 @@ TEST_CASE("Tie chain: a measure written over a held note strikes what comes afte
     tuned.tuning = SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 A3 B3 E4").value());
     CHECK_FALSE(hasOrphanTie(after(0, tuned)));
 }
+
+TEST_CASE("Tie chain: clearing a voice strikes what was held from it",
+          "[core][tie-chain][voices]") {
+    using Measures = std::vector<std::size_t>;
+    // Voice 1 holds A4, voice 2 B4.
+    Song held = heldOnGuitar(4);
+    const Note b4 = held.track(0).staff(0).frettedNote(1, 7);
+    for (std::size_t m = 0; m < 4; ++m) {
+        beatsOf(held, m, 1)[0].notes[0] = m == 0 ? b4 : tiedOn(b4);
+    }
+    const Caret caret{.measure = 1};
+    const auto after = [&held](Entry entry) {
+        REQUIRE(entry.command != nullptr);
+        Document doc{Song(held)};
+        doc.execute(std::move(entry.command));
+        Song edited = doc.song();
+        CHECK_FALSE(hasOrphanTie(edited));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return edited;
+    };
+    const Song cleared = after(clearVoice(held, caret));
+    CHECK(tiedMeasures(cleared, 0) == Measures{3});
+    CHECK(tiedMeasures(cleared, 1) == Measures{1, 2, 3});
+
+    // Over a measure repeat, to the note held from the voice repeated.
+    Measure sign;
+    sign.repeat = MeasureRepeat::One;
+    held.track(0).staff(0).measure(2) = sign;
+    CHECK(tiedMeasures(after(clearVoice(held, caret)), 0).empty());
+}
+
+TEST_CASE("Tie chain: voices swapped or moved a measure at a time keep their ties",
+          "[core][tie-chain][voices]") {
+    using Measures = std::vector<std::size_t>;
+    // Voice 1 holds A4, voice 2 B4.
+    Song held = heldOnGuitar(3);
+    const Note b4 = held.track(0).staff(0).frettedNote(1, 7);
+    for (std::size_t m = 0; m < 3; ++m) {
+        beatsOf(held, m, 1)[0].notes[0] = m == 0 ? b4 : tiedOn(b4);
+    }
+    Document doc{Song(held)};
+    const auto throughTheSong = [&doc](std::size_t from, std::size_t to, bool swap) {
+        for (std::size_t m = 0; m < 3; ++m) {
+            const Caret caret{.measure = m};
+            Entry entry = swap ? swapVoices(doc.song(), caret, from, to)
+                               : moveVoice(doc.song(), caret, from, to);
+            REQUIRE(entry.command != nullptr);
+            doc.execute(std::move(entry.command));
+        }
+        CHECK_FALSE(hasOrphanTie(doc.song()));
+        CHECK(tiedMeasures(doc.song(), to) == Measures{1, 2});
+        CHECK(tiedMeasures(doc.song(), 1) == Measures{1, 2});
+    };
+    throughTheSong(0, 1, true);
+    throughTheSong(0, 1, true);
+    CHECK(doc.song() == held); // swapped back
+    throughTheSong(0, 2, false);
+    CHECK(tiedMeasures(doc.song(), 0).empty());
+}

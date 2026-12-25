@@ -548,6 +548,32 @@ TEST_CASE("MixLaneView: paints, click adds, drag commits 1 undo step, Escape/key
     const QPointF dotPos = beforeDrag.points.front().pos;
     const MixChange snapshot = *suddenIt;
 
+    // A click beside its middle whose hand slips a pixel moves nothing.
+    const auto held = [&]() -> const MixChange& {
+        return *std::ranges::find(doc.song()->track(0).mixChanges(), MixParameter::Volume,
+                                  &MixChange::parameter);
+    };
+    const QPointF beside = dotPos + QPointF(-4.0, 5.0);
+    REQUIRE(sendMousePress(view, beside, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, beside + QPointF(-1.0, 0.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, beside + QPointF(-1.0, 0.0), Qt::LeftButton));
+    CHECK(held() == snapshot);
+
+    // Dragged straight up from there it keeps its beat, and its distance from
+    // the hand.
+    REQUIRE(sendMousePress(view, beside, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, beside + QPointF(1.0, -10.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, beside + QPointF(1.0, -10.0), Qt::LeftButton));
+    REQUIRE(loaded.laidOut());
+    CHECK(held().measure == snapshot.measure);
+    CHECK(held().offset == snapshot.offset);
+    CHECK(held().value ==
+          Approx(mixLaneValue(MixParameter::Volume, dotPos.y() - 10.0, view.height()))
+              .margin(0.006)); // to the hundredth
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(held() == snapshot);
+
     // Escape mid-drag cancels without touching the document.
     REQUIRE(sendMousePress(view, dotPos, Qt::LeftButton));
     CHECK(view.dragging());

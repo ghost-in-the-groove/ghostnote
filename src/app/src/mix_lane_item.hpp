@@ -218,6 +218,10 @@ private:
     bool dragging_ = false;
     MixLaneDrag drag_{};
     double dragOriginalValue_ = 0.0;
+    QPointF pressPos_{};
+    QPointF grab_{};            ///< from the point taken to where it was pressed
+    MixLanePlace pressPlace_{}; ///< the place taken or pressed
+    bool dragMoved_ = false;    ///< went far enough to be more than a click
     bool dragPreviewed_ = false;
     int dragTrack_ = -1;
     int dragEffectId_ = 0;

@@ -42,8 +42,8 @@ they are.
 - **Crush** is a new curve, `Curve::Steps`: x rounded to the nearest whole
   number, a staircase. The drive sets the bits instead of a gain: 16 at 0 dB
   down to 2 at 48 dB, a bit fewer every 3.4 dB; the core's gain into the
-  curve is 2^(bits - 1) (gliding as any drive does) and the makeup brings a
-  step back to its size, 1 / 2^(bits - 1). Matched, the makeup is the usual
+  curve is 2^(bits - 1) (crossing over as any drive does) and the
+  makeup brings a step back to its size, 1 / 2^(bits - 1). Matched, the makeup is the usual
   estimate but never more than 4 times that, since with few bits a quiet
   sound rounds to almost nothing and matching it would shout. It keeps the
   rate: reducing the sample rate as well is left for later.
@@ -82,9 +82,9 @@ Three parameters at the end of the list:
   passes everything, and the high cut at the highest it may sit (0.45 of the
   high rate), its state started on the first sample it hears, and each glides
   to its frequency over the grid's 256 frames; turned off, each glides back
-  there before it stops. A frequency that moves glides as the drive does.
-  Their ringing is added to the tail while they are on, at the last frequency
-  each was set to.
+  there before it stops. A frequency that moves glides over the grid's
+  256 frames. Their ringing is added to the tail while they are on, at the
+  last frequency each was set to.
 - **`dynamics` is the drive following the level.** A peak follower on the
   louder side, rising in 3 ms and falling in 120 ms, measures what goes in at
   the high rate; at each 64-frame grid point the gain into the curve moves by
@@ -104,7 +104,11 @@ Three parameters at the end of the list:
 - Turned off, the gain and the makeup glide back over the next grid piece;
   turned on, and after silence, the follower starts at the reference, where
   the drive is the one set, and the level pulls it from there. Both depend on the frames since a
-  reset and the grid, never on how the frames are split.
+  reset and the grid, never on how the frames are split. (Amended 2026-12-25:
+  while a style or a drive crosses into another (ADR-0344, section 2), each of
+  the two is pushed and made up for by its own dynamics, the new one's from
+  the start where the level then takes them. A crush's go the other way: one
+  push for both would burst many times over both ends.)
 - With no cut and no dynamics, the core runs its loop as before them (a
   template parameter): the drive pedals, the colours (ADR-0412) and a plain
   saturation take not one instruction more.

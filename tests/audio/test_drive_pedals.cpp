@@ -16,6 +16,7 @@
 #include <format>
 #include <numeric>
 #include <span>
+#include <utility>
 #include <vector>
 
 using ghostnote::audio::EffectChain;
@@ -183,6 +184,32 @@ TEST_CASE("drive pedals: silence stays silent and the split does not matter",
         run(effect, whole, 12000);
         run(effect, split, 97);
         CHECK(whole == split);
+    }
+}
+
+TEST_CASE("drive pedals: a drive that jumps is no burst over both its ends",
+          "[audio][effects][drive-pedals]") {
+    for (const EffectKind kind :
+         {EffectKind::Overdrive, EffectKind::Distortion, EffectKind::Fuzz}) {
+        for (const auto& [from, to] : {std::pair{30.0, 0.0}, std::pair{0.0, 30.0}}) {
+            INFO(ghostnote::core::nameOf(kind) << " from " << from << " to " << to);
+            Effect effect = pedal(kind);
+            effect.values[P::kDrive] = from;
+            EffectChain chain(std::vector{effect}, kRate);
+            std::vector<float> frames = ghostnote::test::binSine(61, kN, 3 * kN, 0.25);
+            const auto peak = [&](std::size_t first, std::size_t end) {
+                double most = 0.0;
+                for (std::size_t i = first; i < end; ++i) {
+                    most = std::max(most, static_cast<double>(std::abs(frames[i])));
+                }
+                return most;
+            };
+            chain.process(std::span<float>(frames).first(kN), {});
+            effect.values[P::kDrive] = to;
+            REQUIRE(chain.update(std::vector{effect}));
+            chain.process(std::span<float>(frames).subspan(kN), {});
+            CHECK(peak(kN, 2 * kN) < 2.0 * std::max(peak(kN / 2, kN), peak((5 * kN) / 2, 3 * kN)));
+        }
     }
 }
 

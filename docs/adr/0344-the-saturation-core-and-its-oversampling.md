@@ -88,7 +88,20 @@ kept; JUCE's is not wrapped.
   √(1 + x'²)), which has no cancellation when x and x' are close; the hard
   clip's in closed form on each piece, in double precision across pieces.
 - Coefficients are worked out when a value changes, never per frame; drive,
-  wet and dry gains, output and tone glide linearly over 256 frames.
+  wet and dry gains, output and tone glide linearly over 256 frames. (Amended
+  2026-12-25: the drive no longer glides. It and the makeup that undoes it,
+  each on its own straight line, gave together a burst half way between two
+  drives far apart, from 10 dB in an overdrive to 78 dB in a crush. The curve,
+  drive, bias and makeup now change as one: the sound bent as before and as it
+  is to be, each through its own shaper and DC blocker, cross over the 256
+  frames, so that what is heard lies between the two. One set again while it
+  crosses goes on from there once across. The new DC blocker starts from the
+  offset the old one had found, moved as a sine at the level match's level
+  (or at the one the dynamics follow) would have it and no further than the
+  drive moves, or from none after a curve that leaves none; always from none, a
+  fuzz's drive rising along the song would carry an offset all the way. The
+  second shaper runs only while it crosses, some 15 to 40 % more of
+  the core's time; a drive that stands renders as before, bit for bit.)
 - Silence in is silence out, exactly: the shaper's rest is taken off and
   follows the bias. States below 1e-20 are flushed to zero every 64 frames,
   counted from a reset, so a long tail leaves no denormal numbers and the
@@ -131,7 +144,9 @@ section 2):
   of silence the core is heard at once.)
 - Its parameters change during the song as any effect's do (ADR-0342): the
   drive, tone, mix and output glide over the grid's 256 frames, the style,
-  clean band, match and oversampling change at once.
+  clean band, match and oversampling change at once. (Amended 2026-12-25: a
+  style's curve crosses as the drive does, section 2, its filters change at
+  once, and the match glides.)
 - A saturation set to `oversampling 4x` runs at 4x; one at 2x runs at 2x in
   playback. Exports run every saturation at 4x (section 5).
 - `EffectChain::latency()` (ADR-0343) adds up its effects' latencies in whole

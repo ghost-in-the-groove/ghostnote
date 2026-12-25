@@ -271,21 +271,22 @@ int floorDiv(int a, int b) {
     return (a % b != 0 && (a < 0) != (b < 0)) ? quotient - 1 : quotient;
 }
 
-/// The note of `beat` that `note` (at `index` in its own beat) continues: the
+/// The one of `notes` that `note` (at `index` among its own) continues: the
 /// one on the same string, else the one at the same index, else the first.
-std::optional<std::size_t> partnerIn(const Beat& beat, const Note& note, std::size_t index) {
-    if (beat.notes.empty()) {
+std::optional<std::size_t> partnerIn(const std::vector<Note>& notes, const Note& note,
+                                     std::size_t index) {
+    if (notes.empty()) {
         return std::nullopt;
     }
     if (note.position) {
-        for (std::size_t k = 0; k < beat.notes.size(); ++k) {
-            const auto& position = beat.notes[k].position;
+        for (std::size_t k = 0; k < notes.size(); ++k) {
+            const auto& position = notes[k].position;
             if (position && position->string == note.position->string) {
                 return k;
             }
         }
     }
-    return index < beat.notes.size() ? index : 0;
+    return index < notes.size() ? index : 0;
 }
 
 const Beat* beatBefore(const Staff& staff, std::size_t measure, std::size_t voice,
@@ -446,12 +447,11 @@ struct Onset {
     Dynamic dynamic = Dynamic::MF;
 };
 
-/// Where a beat is written: its neighbours in the voice (across measures), the
-/// MusicXML voice and staff numbers and its tuplet bracket marks.
+/// Where a beat is written: its place among its neighbours, the MusicXML voice
+/// and staff numbers and its tuplet bracket marks.
 struct BeatPlace {
     const Beat* beat = nullptr;
-    const Beat* previous = nullptr;
-    const Beat* next = nullptr;
+    std::size_t at = 0;            // its place in PartWriter::line_
     const Beat* tieNext = nullptr; // the beat a tie from this one reaches (TieChains, ADR-0394)
     const TieChains* ties = nullptr;
     std::size_t beatIndex = 0;
@@ -1675,6 +1675,7 @@ private:
                 writePizzicato(xml, beat.effects.pizzicato, s + 1);
                 writeStress(xml, beat.effects.stress, s + 1);
             }
+            lineUp(previous, beat, next);
             writeGraces(xml, beat, voiceNumber, s + 1, m);
             // A slur from the first beat slurred in a row to the beat after the
             // last (ADR-0086), numbered by staff and voice; a beat slurred to
@@ -1684,8 +1685,7 @@ private:
             const bool starts = !tabPass_ && beat.effects.slur && !slurred && next != nullptr;
             const bool stops = slurred && (!beat.effects.slur || next == nullptr);
             writeBeat(xml, BeatPlace{.beat = &beat,
-                                     .previous = previous,
-                                     .next = next,
+                                     .at = principal_,
                                      .tieNext = ties.beatAfter(m, i),
                                      .ties = &ties,
                                      .beatIndex = i,
@@ -1819,12 +1819,51 @@ private:
         xml.close("frame");
     }
 
+    /// The notes written around `beat`, in the order they are written, for the
+    /// slides, hammer-ons and pull-offs between them: the beat before it, its
+    /// grace notes, its own, the next beat's grace notes and that beat's.
+    void lineUp(const Beat* previous, const Beat& beat, const Beat* next) {
+        line_.clear();
+        line_.push_back(previous != nullptr ? &previous->notes : nullptr);
+        for (const Grace& grace : beat.graces) {
+            line_.push_back(&grace.notes);
+        }
+        principal_ = line_.size();
+        line_.push_back(&beat.notes);
+        if (next != nullptr) {
+            for (const Grace& grace : next->graces) {
+                line_.push_back(&grace.notes);
+            }
+            line_.push_back(&next->notes);
+        }
+    }
+
+    /// The place in line_ that a note at `at` goes on from: the nearest with a
+    /// note on its string, back to the beat before, taken when none has one;
+    /// without a string, the place just before.
+    [[nodiscard]] std::size_t continuedFrom(std::size_t at, const Note& note) const {
+        if (!note.position) {
+            return at - 1;
+        }
+        const std::size_t beatBeforeAt = at > principal_ ? principal_ : 0;
+        for (std::size_t j = at - 1; j > beatBeforeAt; --j) {
+            if (std::ranges::any_of(*line_[j], [&note](const Note& other) {
+                    return other.position && other.position->string == note.position->string;
+                })) {
+                return j;
+            }
+        }
+        return beatBeforeAt;
+    }
+
     /// The grace notes leading into `beat`, before it and with no duration: a
     /// slash for those before the beat (acciaccaturas), none for those on it.
     void writeGraces(XmlWriter& xml, const Beat& beat, int voice, int staff, std::size_t m) {
-        for (const Grace& grace : beat.graces) {
+        for (std::size_t g = 0; g < beat.graces.size(); ++g) {
+            const Grace& grace = beat.graces[g];
             const Beat notes{.duration = grace.duration, .notes = grace.notes};
             const BeatPlace place{.beat = &notes,
+                                  .at = g + 1,
                                   .voice = voice,
                                   .staff = staff,
                                   .measure = m,
@@ -1978,29 +2017,37 @@ private:
         const bool firstNote = n == 0;
         const int midi = note.pitch.midiNumber();
 
-        // Connections to the neighbouring beats of the voice.
+        // Connections to the notes written around it.
         const bool tieStart =
             place.tieNext != nullptr &&
             std::ranges::any_of(place.tieNext->notes, [&beat, n](const Note& other) {
                 return other.effects.tiedFromPrevious && tiedNoteIn(beat, other) == n;
             });
         const Note* previousNote = nullptr;
-        if (place.previous != nullptr) {
-            if (const auto from = partnerIn(*place.previous, note, n)) {
-                previousNote = &place.previous->notes[*from];
+        if (const auto* before = line_[continuedFrom(place.at, note)]) {
+            if (const auto from = partnerIn(*before, note, n)) {
+                previousNote = &(*before)[*from];
             }
         }
         const auto slides = [](const Note* other) {
             return other != nullptr && (other->effects.slideOut == SlideOut::Legato ||
                                         other->effects.slideOut == SlideOut::Shift);
         };
-        const bool slideStop = slides(previousNote);
+        // A note on another string takes the slide only as partnerIn()'s
+        // fallback: never a grace note, nor past one on the sliding string.
+        const bool slideStop =
+            slides(previousNote) && (!note.position || !previousNote->position ||
+                                     previousNote->position->string == note.position->string ||
+                                     (place.grace == 0 && continuedFrom(place.at, *previousNote) ==
+                                                              continuedFrom(place.at, note)));
         const bool slideStart = slides(&note);
         std::optional<bool> legatoStart; // true: hammer-on, false: pull-off
-        if (place.next != nullptr) {
-            for (std::size_t j = 0; j < place.next->notes.size(); ++j) {
-                const Note& other = place.next->notes[j];
-                if (other.effects.legatoFromPrevious && partnerIn(beat, other, j) == n) {
+        for (std::size_t later = place.at + 1; later < line_.size() && !legatoStart; ++later) {
+            const std::vector<Note>& others = *line_[later];
+            for (std::size_t j = 0; j < others.size(); ++j) {
+                const Note& other = others[j];
+                if (other.effects.legatoFromPrevious && continuedFrom(later, other) == place.at &&
+                    partnerIn(beat.notes, other, j) == n) {
                     legatoStart = other.pitch.midiNumber() >= midi;
                     break;
                 }
@@ -2483,7 +2530,9 @@ private:
     std::vector<MixMark> mixMarks_{};
     bool rampOpen_ = false; // dashes started and not yet stopped
     std::vector<DynamicMark> dynamicMarks_{};
-    std::vector<PedalMark> pedalMarks_{}; // of the staff's measure, in order
+    std::vector<PedalMark> pedalMarks_{};          // of the staff's measure, in order
+    std::vector<const std::vector<Note>*> line_{}; // lineUp()'s, of the beat being written
+    std::size_t principal_ = 0;                    // where the beat itself is in line_
     std::vector<Onset> onsets_{};
     std::vector<std::uint8_t> tuplets_{};
 };

@@ -158,6 +158,65 @@ TEST_CASE("SFZ strokes: joined notes and releases keep the stroke", "[audio][sfz
     CHECK(level(*sound) == 80);
 }
 
+TEST_CASE("SFZ directional joins follow the last fret and release it", "[audio][sfz]") {
+    const audio::MonoRecording flat{.frames = std::vector<float>(48000, 1.0f), .rate = kRate};
+    const auto bank = audio::SfzBank::fromSamples(
+        parsed("<control> label_cc20=StringNumber label_cc22=Stroke\n"
+               "<global> sw_lokey=24 sw_hikey=31 sw_default=24 ampeg_release=0.001\n"
+               "<region> sample=flat amplitude=10 sw_last=24 sw_label=Sustain\n"
+               "<region> sample=flat amplitude=15 sw_last=27 sw_label=Legato\n"
+               "<group> locc20=2 hicc20=2 locc22=2 hicc22=2\n"
+               "<region> sample=flat amplitude=20 sw_last=28 sw_label=HammerOn\n"
+               "<region> sample=flat amplitude=30 sw_last=29 sw_label=PullOff\n"
+               "<region> sample=flat amplitude=40 sw_last=30 sw_label=SlideUp\n"
+               "<region> sample=flat amplitude=50 sw_last=31 sw_label=SlideDown\n"
+               "<region> sample=flat amplitude=60 sw_last=24 key=71 trigger=release\n"),
+        {{"flat", flat}}, "joins");
+    REQUIRE(bank);
+    const auto sound = (*bank)->sound(kGuitar, kRate);
+    audio::NoteStrike note(kKey, 127, Touch::Normal, 2, Attack::Up, 0, 7);
+    sound->noteOn(note);
+    CHECK(level(*sound) == 10);
+    const auto to = [&](int cents) {
+        sound->legato(note, cents);
+        render(*sound, 480);
+        return level(*sound);
+    };
+    CHECK(to(400) == 20);
+    CHECK(to(200) == 30);
+    note.slideJoin = true;
+    CHECK(to(500) == 40);
+    CHECK(to(200) == 50);
+    sound->noteOff(note);
+    render(*sound, 480);
+    CHECK(level(*sound) == 60);
+}
+
+TEST_CASE("SFZ optional attacks fall back when a key is missing", "[audio][sfz]") {
+    const auto sound =
+        soundOf("<global> sw_lokey=23 sw_hikey=34 sw_default=24\n"
+                "<region> sample=*sine amplitude=10 sw_last=24 sw_label=Sustain\n"
+                "<region> sample=*sine amplitude=20 sw_last=23 sw_label=Accent\n"
+                "<region> sample=*sine amplitude=30 sw_last=32 sw_label=SlideIn\n"
+                "<region> sample=*sine amplitude=40 sw_last=34 sw_label=Pinch key=69\n");
+    audio::NoteStrike note(kKey, 127);
+    sound->noteOn(note);
+    CHECK(level(*sound) == 20);
+    sound->reset();
+    note.slideIn = true;
+    sound->noteOn(note);
+    CHECK(level(*sound) == 30);
+    sound->reset();
+    note.slideIn = false;
+    note.artificial = true;
+    sound->noteOn(note);
+    CHECK(level(*sound) == 40);
+    sound->reset();
+    ++note.key;
+    sound->noteOn(note);
+    CHECK(level(*sound) == 10);
+}
+
 TEST_CASE("SFZ strokes: a library without the label plays as before", "[audio][sfz]") {
     const auto sound = soundOf("<region> sample=*sine amplitude=10 locc22=0 hicc22=0\n"
                                "<region> sample=*sine amplitude=20 locc22=1 hicc22=127\n");

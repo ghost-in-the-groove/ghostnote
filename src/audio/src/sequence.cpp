@@ -77,8 +77,12 @@ NoteStrike strikeOf(const PlayedNote& note) noexcept {
         attack = Attack::Pop;
         break;
     }
-    return {note.strikeKey(), note.velocity, note.touch,
-            note.string,      attack,        static_cast<int>(note.staff)};
+    NoteStrike strike(note.strikeKey(), note.velocity, note.touch, note.string, attack,
+                      static_cast<int>(note.staff));
+    strike.slideIn = note.slideIn;
+    strike.slideOut = note.slideOut;
+    strike.artificial = note.artificial;
+    return strike;
 }
 
 // Numbers the strikes of a track in turn (ADR-0486), passing over the numbers
@@ -1429,6 +1433,15 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .bass = articulation.bass,
                               .pick = articulation.pick,
                               .drumArticulation = articulation.drumArticulation};
+            if (articulation.effects != nullptr) {
+                attack.slideIn = articulation.effects->slideIn != core::SlideIn::None;
+                attack.slideOut = articulation.end.slideOut == core::SlideOut::Upwards ||
+                                  articulation.end.slideOut == core::SlideOut::Downwards;
+                const auto kind = articulation.effects->harmonic.kind;
+                attack.artificial = kind == core::HarmonicKind::Artificial ||
+                                    kind == core::HarmonicKind::Pinch ||
+                                    kind == core::HarmonicKind::Tapped;
+            }
             if (!articulation.timingOverride.isCustom()) [[likely]] {
                 attack.start =
                     timing.late ? timeAfter(note, k, note.start - written[m]) : base + timing.start;
@@ -1674,6 +1687,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             if (joined && notes_[q].end >= note.start) {
                 head[p] = head[q];
                 notes_[p].struck = false;
+                notes_[p].slideJoin = slide == core::SlideOut::Legato;
             }
         }
         // A tremolo-picked note slides to the note after its last attack;
@@ -1820,6 +1834,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     events.push_back(legatoEvent(note.start, t, voice,
                                                  base + (line.empty() ? 0.0 : line.front().cents),
                                                  note.velocity));
+                    events.back().note.slideJoin = note.slideJoin;
+                    events.back().note.slideOut = note.slideOut;
                     remember(events.back(), head[p], p);
                 } else if (!line.empty() && line.front().cents != 0.0) {
                     events.push_back(pitchEvent(note.start, t, voice, line.front().cents, 0.0));

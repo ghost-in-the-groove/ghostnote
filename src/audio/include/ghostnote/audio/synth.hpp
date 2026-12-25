@@ -78,7 +78,11 @@ struct NoteStrike {
 
     std::int8_t key = 60;       ///< the MIDI key, 0-127; -1 for one outside them
     std::uint8_t velocity = 80; ///< 1-127
-    Touch touch = Touch::Normal;
+    Touch touch : 2 = Touch::Normal;
+    bool slideIn : 1 = false;
+    bool slideOut : 1 = false;
+    bool slideJoin : 1 = false;
+    bool artificial : 1 = false;
     /// The string of the tablature, 1 the first; 0 leaves it to the instrument.
     std::int8_t string = 0;
     Stroke attack = Attack::Auto;

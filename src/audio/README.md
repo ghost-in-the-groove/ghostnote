@@ -254,8 +254,14 @@ Five targets with different rules:
   strike)
   play on the library's own keyswitch or controller for them, found by name
   (`techniques()`, ADR-0068); without one the first three are imitated and
-  the others play plain. Hammer-ons and pull-offs
-  play a keyswitch named for legato or the `trigger=legato` regions, and
+  the others play plain. Fretted banks can give a keyswitch the exact
+  `sw_label` of `HammerOn`, `PullOff`, `SlideUp` or `SlideDown`. The sampler
+  chooses by the direction from the last fret of the same strike and uses
+  the destination key for release. A slide in can use `SlideIn`, a slide
+  off can add one `SlideOut` sample during the glide, and artificial, tapped
+  and pinch harmonics can use `Pinch`. A plain attack at velocity 127 can
+  use `Accent`. When a directional join has no matching region, joined notes
+  try a keyswitch named for legato or the `trigger=legato` regions, and
   glide when the library has neither (ADR-0070); a fretted track's picked
   notes are never legato. `sfzTechniques()` and `readSfzTechniques()` find the library's
   techniques without its samples (they also find the keyswitch of plain notes,

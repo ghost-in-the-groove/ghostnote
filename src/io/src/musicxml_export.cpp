@@ -419,6 +419,20 @@ struct DynamicMark {
     bool written = false;
 };
 
+/// A run of a staff's measure under one octave line.
+struct OctaveSpan {
+    Fraction start{};
+    Fraction end{};
+    Ottava ottava = Ottava::None;
+};
+
+struct OctaveMark {
+    Fraction at{};
+    Ottava ottava = Ottava::None;
+    bool stop = false;
+    bool written = false;
+};
+
 struct PedalMark {
     Fraction at{};
     std::string_view type{}; // "start", "change" or "stop"
@@ -744,6 +758,7 @@ private:
             if (!tabPass_) {
                 collectDynamicMarks(measure, modelStaff, m);
             }
+            collectOctaveMarks(staff, m);
             collectPedalMarks(staff, m);
             std::size_t last = 0;
             for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
@@ -1519,6 +1534,81 @@ private:
         xml.close("direction");
     }
 
+    /// The octave lines of a measure, in order: the runs of all its voices
+    /// joined (ADR-0089). A staff holds one line at a time, so where two
+    /// different ones overlap, the one that started first ends first.
+    static std::vector<OctaveSpan> octaveSpans(const Measure& measure) {
+        std::vector<OctaveSpan> spans;
+        for (const Voice& voice : measure.voices) {
+            Fraction at;
+            for (const Beat& beat : voice.beats) {
+                const Fraction end = at + beat.duration.length();
+                if (beat.effects.ottava != Ottava::None) {
+                    spans.push_back({.start = at, .end = end, .ottava = beat.effects.ottava});
+                }
+                at = end;
+            }
+        }
+        std::ranges::stable_sort(spans, {}, &OctaveSpan::start);
+        std::size_t kept = 0;
+        for (OctaveSpan span : spans) {
+            if (kept > 0) {
+                OctaveSpan& last = spans[kept - 1];
+                if (last.ottava == span.ottava && span.start <= last.end) {
+                    last.end = std::max(last.end, span.end);
+                    continue;
+                }
+                span.start = std::max(span.start, last.end);
+            }
+            if (span.start < span.end) {
+                spans[kept++] = span;
+            }
+        }
+        spans.resize(kept);
+        return spans;
+    }
+
+    /// Where the octave lines of a staff's measure start and stop, whichever
+    /// voices hold them. A TAB staff has none of its own.
+    void collectOctaveMarks(const Staff& staff, std::size_t m) {
+        octaveMarks_.clear();
+        if (tabPass_) {
+            return;
+        }
+        for (const OctaveSpan& span : octaveSpans(staff.measure(m))) {
+            // One that reaches the barline goes on under the same line.
+            bool goesOn = false;
+            if (span.start.isZero() && m > 0) {
+                const std::vector<OctaveSpan> before = octaveSpans(staff.measure(m - 1));
+                goesOn = !before.empty() && before.back().ottava == span.ottava &&
+                         before.back().end == lengthOf(staff.measure(m - 1));
+            }
+            if (!goesOn) {
+                octaveMarks_.push_back({.at = span.start, .ottava = span.ottava});
+            }
+            bool staysOn = false;
+            if (m + 1 < staff.measureCount() && span.end == lengthOf(staff.measure(m))) {
+                const std::vector<OctaveSpan> after = octaveSpans(staff.measure(m + 1));
+                staysOn = !after.empty() && after.front().ottava == span.ottava &&
+                          after.front().start.isZero();
+            }
+            if (!staysOn) {
+                octaveMarks_.push_back({.at = span.end, .ottava = span.ottava, .stop = true});
+            }
+        }
+    }
+
+    /// Writes the octave marks at `at`, the stops or the starts, that no voice
+    /// before had a beat to write them at.
+    void flushOctaves(XmlWriter& xml, const Fraction& at, bool stops, int staffNumber) {
+        for (OctaveMark& mark : std::ranges::equal_range(octaveMarks_, at, {}, &OctaveMark::at)) {
+            if (!mark.written && mark.stop == stops) {
+                writeOctaveShift(xml, mark.ottava, stops, staffNumber);
+                mark.written = true;
+            }
+        }
+    }
+
     /// A start, change or stop of the sustain pedal (ADR-0092), drawn as a line.
     void writePedal(XmlWriter& xml, std::string_view type, int staffNumber) {
         xml.start("direction");
@@ -1631,12 +1721,6 @@ private:
         const TieChains ties(song_, staff, v);
         std::vector<bool>* words =
             tabPass_ ? nullptr : &words_[static_cast<std::size_t>(s) * Measure::kMaxVoices + v];
-        // The staff's octave lines go with its first voice that has beats, which
-        // readers apply to every voice (ADR-0089).
-        const auto& voices = staff.measure(m).voices;
-        const bool writesLines = !tabPass_ && std::ranges::find_if(voices, [](const Voice& other) {
-                                                  return !other.isEmpty();
-                                              }) == voices.begin() + static_cast<std::ptrdiff_t>(v);
         Fraction onset;
         for (std::size_t i = 0; i < voice.beats.size(); ++i) {
             const Beat& beat = voice.beats[i];
@@ -1651,11 +1735,7 @@ private:
             flushDynamics(xml, onset, s + 1);
             const Beat* previous = beatBefore(staff, m, v, i);
             const Beat* next = beatAfter(staff, m, v, i);
-            const Ottava ottava = writesLines ? beat.effects.ottava : Ottava::None;
-            if (ottava != Ottava::None &&
-                (previous == nullptr || previous->effects.ottava != ottava)) {
-                writeOctaveShift(xml, ottava, false, s + 1);
-            }
+            flushOctaves(xml, onset, false, s + 1);
             flushPedals(xml, onset, false, s + 1);
             // A run of beats with one hairpin is a wedge from its first beat to
             // the end of its last (ADR-0078).
@@ -1699,10 +1779,8 @@ private:
             if (hairpin != Hairpin::None && (next == nullptr || next->effects.hairpin != hairpin)) {
                 writeWedge(xml, "stop", v, s + 1);
             }
-            if (ottava != Ottava::None && (next == nullptr || next->effects.ottava != ottava)) {
-                writeOctaveShift(xml, ottava, true, s + 1);
-            }
             onset += length;
+            flushOctaves(xml, onset, true, s + 1);
             flushPedals(xml, onset, true, s + 1);
         }
         if (carriesTempo) {
@@ -2530,6 +2608,7 @@ private:
     std::vector<MixMark> mixMarks_{};
     bool rampOpen_ = false; // dashes started and not yet stopped
     std::vector<DynamicMark> dynamicMarks_{};
+    std::vector<OctaveMark> octaveMarks_{};        // of the staff's measure, in order
     std::vector<PedalMark> pedalMarks_{};          // of the staff's measure, in order
     std::vector<const std::vector<Note>*> line_{}; // lineUp()'s, of the beat being written
     std::size_t principal_ = 0;                    // where the beat itself is in line_

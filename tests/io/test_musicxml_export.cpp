@@ -786,8 +786,8 @@ TEST_CASE("MusicXML export: fermatas come back with their lengths", "[musicxml][
 
 TEST_CASE("MusicXML export: octave lines come back on every voice of their staff",
           "[musicxml][export]") {
-    // ADR-0089: one octave-shift per run of the staff's first voice, which the
-    // import gives every voice; 8va over a rest and into the next measure,
+    // ADR-0089: one octave-shift per run of the staff, its voices' runs joined,
+    // which the import gives every voice; 8va over a rest and into the next measure,
     // 15ma, and 8vb on the left hand.
     core::Song song;
     song.appendMeasures(2);

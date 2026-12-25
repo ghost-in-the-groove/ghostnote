@@ -28,6 +28,7 @@ using ghostnote::core::Effect;
 using ghostnote::core::EffectKind;
 using ghostnote::core::EqBand;
 using ghostnote::core::EqShape;
+using ghostnote::core::ParameterUnit;
 
 namespace {
 
@@ -116,6 +117,32 @@ std::vector<Kind> kinds() {
         {"wah", with(EffectKind::Wah, {{ghostnote::core::WahParameter::kMix, 100.0}}),
          with(EffectKind::Wah, {{ghostnote::core::WahParameter::kMix, 0.0}})},
     };
+}
+
+// Settings of `kind` far from those of kinds(): every parameter at its most,
+// and each switch on and each choice at its last one alone. An equaliser, of
+// 24 bands alike, has tests of its own.
+std::vector<std::pair<std::string, Effect>> farSettings(const Kind& kind) {
+    std::vector<std::pair<std::string, Effect>> out;
+    if (kind.sounding.kind == EffectKind::Equalizer) {
+        return out;
+    }
+    const auto parameters = ghostnote::core::effectParameters(kind.sounding.kind);
+    Effect most = kind.sounding;
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        if (!parameters[p].allows(parameters[p].max)) {
+            continue;
+        }
+        most.values[p] = parameters[p].max;
+        if (parameters[p].unit == ParameterUnit::Switch ||
+            parameters[p].unit == ParameterUnit::Choice) {
+            Effect one = kind.sounding;
+            one.values[p] = parameters[p].max;
+            out.emplace_back(std::string(parameters[p].name), one);
+        }
+    }
+    out.emplace_back("everything", most);
+    return out;
 }
 
 // Frames, left and right (right empty for a mono sound).
@@ -264,6 +291,31 @@ TEST_CASE("Effect conformance: sleep() forgets what the chain ran", "[audio][eff
             run(used, again);
             run(fresh, first);
             CHECK(again == first);
+        }
+    }
+}
+
+TEST_CASE("Effect conformance: at far settings too, neither the cut nor what was run is heard",
+          "[audio][effects]") {
+    constexpr std::array<std::size_t, 6> kSizes{1, 7, 64, 333, 1000, 17};
+    for (const Kind& kind : kinds()) {
+        for (const auto& [name, effect] : farSettings(kind)) {
+            INFO(kind.name << ", " << name << " at its most");
+            const std::span<const Effect> one(&effect, 1);
+            const Frames in = burst(3000, 1000, true);
+            EffectChain fresh(one, kRate);
+            Frames once = in;
+            const std::size_t all = in.left.size();
+            run(fresh, once, std::span(&all, 1));
+            // In pieces, then the same again after sleep().
+            EffectChain used(one, kRate);
+            Frames pieces = in;
+            run(used, pieces, kSizes);
+            CHECK(once == pieces);
+            used.sleep();
+            Frames again = in;
+            run(used, again, std::span(&all, 1));
+            CHECK(once == again);
         }
     }
 }

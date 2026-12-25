@@ -121,6 +121,7 @@ protected:
     void clear() noexcept override {
         sides_ = {};
         follow_ = 0.0;
+        smooth_ = static_cast<double>(position_.now);
         until_ = 0;
     }
 

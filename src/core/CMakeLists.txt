@@ -82,7 +82,6 @@ add_library(ghostnote_core STATIC
   src/measure.cpp
   src/measure_batch.cpp
   src/note_edits.cpp
-  src/open_string_editor.cpp
   src/mix_changes.cpp
   src/mix_parameter_facts.cpp
   src/mix_effects.cpp

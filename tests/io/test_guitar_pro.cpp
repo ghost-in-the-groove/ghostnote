@@ -612,7 +612,7 @@ TEST_CASE("Guitar Pro: the marks of a beat are read, whoever carries them", "[io
     CHECK(read[2].effects.fade == core::Fade::Swell);
     CHECK(read[3].effects.strum == core::Strum::Down);
     CHECK(read[3].effects.strumStyle == core::StrumStyle::Arpeggio);
-    CHECK(read[3].effects.strumTiming == core::StrumTiming{.ticks = 120});
+    CHECK(read[3].effects.strumTiming == core::StrumTiming{.ticks = 240}); // as GP5's speed 5
     CHECK(read[4].effects.strum == core::Strum::Up);
     CHECK(read[4].effects.strumStyle == core::StrumStyle::Brush);
     CHECK(read[4].effects.barVibrato == core::Vibrato::Wide);

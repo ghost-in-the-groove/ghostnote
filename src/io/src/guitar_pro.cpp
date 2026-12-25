@@ -1550,9 +1550,9 @@ private:
         }
         if (const auto ticks = intOf(textOf(fields.strumTicks));
             ticks && *ticks > 0 && effects.strum != core::Strum::None) {
-            // In 960ths of a quarter note, twice the model's.
-            effects.strumTiming.ticks = static_cast<std::uint16_t>(
-                std::clamp((*ticks + 1) / 2, 1, core::StrumTiming::kMaxTicks));
+            // In the model's own ticks: 480 for what the older files call a quarter (ADR-0478).
+            effects.strumTiming.ticks =
+                static_cast<std::uint16_t>(std::clamp(*ticks, 1, core::StrumTiming::kMaxTicks));
         }
         if (const std::string_view fade = textOf(fields.fade); fade == "FadeIn") {
             effects.fade = core::Fade::In;

@@ -35,7 +35,7 @@ only while Edit is on, which another track turns off.
 **Violet is what sounds, green what comes.** The colours of the strings, which
 ADR-0488 gave to the notes, are for the neck's Studio style; the hand's place is
 a choice, off at first. The line under the instrument tells the chord, the notes
-and what the instrument is.
+and what the instrument is; a track with no chords of its own is told the song's.
 
 **Its look belongs to each instrument, what it marks to all.** The options are
 one line of `key=value`; those of an instrument carry its name
@@ -43,9 +43,11 @@ one line of `key=value`; those of an instrument carry its name
 brings its own wood, keys and labels until the user picks others. Names of notes
 start as the language has them: Do, Re, Mi in Spanish.
 
-**The wood and the winds are pictures.** Four boards of 512 px and four
-drawings whose keys have an id (`src/app/art/instruments/`), made for Ghostnote.
-The fingerings of the winds are a guide: one per note, without alternates.
+**The wood and the winds are pictures.** Four boards of 1280 x 280 px and four
+drawings whose keys have an id (`src/app/art/instruments/`), drawn by code for
+Ghostnote: no photograph nor anyone else's drawing. The fingerings of the winds
+are a guide (`instrumentFingering()`): one per note as it is written, in its
+octave, without alternates nor the small keys.
 
 ## Consequences
 

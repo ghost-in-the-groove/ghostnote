@@ -477,6 +477,9 @@ private:
     /// The rig as the card and knobs show it: the song's, or its view.
     [[nodiscard]] const core::Rig* viewNow() const;
 
+    /// Another song is shown: nothing picked, pinned or opened in the one
+    /// before is left.
+    void forgetSong();
     /// Reads the song again and tells the views what changed, row by row.
     void sync();
     /// The snapshots, the macros, the marks and the audition, from what sync()

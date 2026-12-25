@@ -944,6 +944,26 @@ TEST_CASE("rig editor: a knob turned while a snapshot is heard in place is heard
     CHECK(audio.auditionAsked()->rig.trim == Approx(0.0));
 }
 
+TEST_CASE("rig editor: nothing picked or opened in one song is in the next", "[app][rig]") {
+    // Two songs with the same rigs at the same places.
+    WithRig first;
+    WithRig second;
+    RigEditor& editor = first.editor;
+    REQUIRE(second.editor.loadBuiltin(QStringLiteral("metal")));
+    REQUIRE(editor.loadBuiltin(QStringLiteral("metal"))); // shown, though it plays nowhere
+    REQUIRE(editor.rigName() == QStringLiteral("Metal"));
+    editor.setCurrent(0);
+    editor.setOpenId(editor.currentId());
+    REQUIRE(editor.open() == 0);
+    editor.browse(false);
+    REQUIRE(editor.browsing());
+
+    editor.setDocument(&second.score());
+    CHECK(editor.rigName() == QStringLiteral("Crunch"));
+    CHECK(editor.open() == -1);
+    CHECK_FALSE(editor.browsing());
+}
+
 TEST_CASE("rig editor: what is heard in place ends with the tab, the song and the rig",
           "[app][rig]") {
     WithRig held;

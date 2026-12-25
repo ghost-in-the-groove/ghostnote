@@ -158,23 +158,17 @@ void RigEditor::setDocument(ScoreDocument* document) {
     }
     emit historyStepping(); // what is held is of the song that shows
     letAllGo();
-    pick_.reset();
     if (document_) {
         disconnect(document_, nullptr, this, nullptr);
     }
+    forgetSong(); // while the song that goes is still the document's
     document_ = document;
-    forgetPresets();
-    looks_.clear();
-    ++songs_;
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another measure or track. Another song has none of what was picked.
         connect(document_, &ScoreDocument::songChanged, this, &RigEditor::sync);
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
-            pick_.reset();
-            forgetPresets();
-            looks_.clear();
-            ++songs_;
+            forgetSong();
             sync();
         });
         connect(document_, &ScoreDocument::caretChanged, this, &RigEditor::sync);
@@ -182,6 +176,19 @@ void RigEditor::setDocument(ScoreDocument* document) {
     }
     emit documentChanged();
     sync();
+}
+
+void RigEditor::forgetSong() {
+    setBrowsing(false);
+    forgetPresets();
+    pick_.reset();
+    pinned_.reset();
+    if (shown_) {
+        openAs(0);
+        shown_->rig = 0; // another song's rig is never this one, wherever it stands
+    }
+    looks_.clear();
+    ++songs_;
 }
 
 int RigEditor::track() const noexcept {

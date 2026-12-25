@@ -101,6 +101,19 @@ ChordShapeFilters clipFiltersToNeck(const ChordShapeFilters& filters, int string
     return clipped;
 }
 
+bool rootLowest(const ChordShapeFilters& filters, const Tuning& tuning) {
+    constexpr int kG3 = 55;
+    int lowest = kMidiMax;
+    for (int string = 1; string <= tuning.stringCount(); ++string) {
+        const int open = tuning.midiAt(string, 0);
+        if (open > lowest) {
+            return false; // re-entrant
+        }
+        lowest = open;
+    }
+    return filters.requireBass && lowest < kG3;
+}
+
 std::vector<FilterValidationIssue> validateChordFilters(const ChordShapeFilters& filters,
                                                         int stringCount, int capo,
                                                         int maxPhysicalFret) {

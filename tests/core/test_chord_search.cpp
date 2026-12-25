@@ -10,12 +10,14 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -170,11 +172,14 @@ TEST_CASE("Chord search matches exhaustive enumeration on tiny 3-string and 4-st
     }
     CHECK(defaultOmissionShapes.contains(std::vector<int>{-1, 2, 3}));
 
-    // Re-entrant tuning (ukulele: A4 E4 C4 G4) exhaustive comparison for C.
+    // Re-entrant tuning (ukulele: A4 E4 C4 G4) exhaustive comparison for C,
+    // whose shapes may have any of its notes lowest.
     const Tuning uke = *Tuning::preset("ukulele");
     filters.minSoundingStrings = 3;
+    ChordShapeFilters anyLowest = filters;
+    anyLowest.requireBass = false;
     const std::set<std::vector<int>> expectedUke =
-        exhaustiveTinyNeckSearch(uke, cMajor, 0, filters, 4);
+        exhaustiveTinyNeckSearch(uke, cMajor, 0, anyLowest, 4);
     const ChordSearchPage actualUke = searchChordShapes(
         ChordSearchRequest{
             .chord = cMajor,
@@ -193,7 +198,6 @@ TEST_CASE("Chord search matches exhaustive enumeration on tiny 3-string and 4-st
     for (const ChordSearchCandidate& cand : actualUke.candidates) {
         actualSetUke.insert(cand.relativeFrets);
         CHECK(cand.lowestSoundingMidi.has_value());
-        CHECK((*cand.lowestSoundingMidi % 12) == (Pitch(Step::C, 0, 4).midiNumber() % 12));
     }
     CHECK(actualSetUke == expectedUke);
     CHECK(actualSetUke.contains(std::vector<int>{3, 0, 0, 0}));
@@ -213,6 +217,37 @@ TEST_CASE("Chord search matches exhaustive enumeration on tiny 3-string and 4-st
         },
         0);
     CHECK(actualUkeCG.status == ChordSearchStatus::NoValidShape);
+}
+
+TEST_CASE("Chord search offers the usual shapes of instruments with no bass",
+          "[core][chord][search]") {
+    struct Usual {
+        std::string_view tuning;
+        std::string_view chord;
+        std::vector<int> frets; // string 1 first
+    };
+    const auto usual = GENERATE(values<Usual>({{"ukulele", "Am", {0, 0, 0, 2}},
+                                               {"ukulele", "F", {0, 1, 0, 2}},
+                                               {"ukulele", "A", {0, 0, 1, 2}},
+                                               {"ukulele", "G", {2, 3, 2, 0}},
+                                               {"mandolin", "C", {0, 3, 2, 0}},
+                                               {"banjo", "G", {0, 0, 0, 0, 0}}}));
+    CAPTURE(usual.tuning, usual.chord);
+    const ChordSearchPage page = searchChordShapes(
+        ChordSearchRequest{
+            .chord = *describeChordName(usual.chord),
+            .tuning = *Tuning::preset(usual.tuning),
+            .filters = chordFilterPreset(ChordDifficulty::Beginner),
+            .bounds = {.pageSize = 256},
+        },
+        0);
+    CHECK(
+        std::ranges::contains(page.candidates, usual.frets, &ChordSearchCandidate::relativeFrets));
+
+    // A slash chord still has its bass lowest, and a guitar its root.
+    const ChordShapeFilters filters = chordFilterPreset(ChordDifficulty::Intermediate);
+    CHECK_FALSE(rootLowest(filters, *Tuning::preset(usual.tuning)));
+    CHECK(rootLowest(filters, Tuning::standardGuitar()));
 }
 
 TEST_CASE(

@@ -196,15 +196,17 @@ struct HarmonySpec {
     bool impossible = false;
 };
 
-HarmonySpec buildHarmonySpec(const ChordAnalysis& chord, const ChordShapeFilters& clipped) {
+HarmonySpec buildHarmonySpec(const ChordAnalysis& chord, const ChordShapeFilters& clipped,
+                             const Tuning& tuning) {
     HarmonySpec spec;
+    const bool bassLowest = chord.description.bass || rootLowest(clipped, tuning);
     for (const ChordTone& tone : chord.tones) {
         spec.allowedPcMask |= static_cast<std::uint16_t>(1U << tone.pitchClass);
         // A power chord without its fifth is its root alone.
         const bool omissible = chord.description.quality != ChordQuality::Power &&
                                containsInt(clipped.allowedOmissions, tone.interval.degree) &&
                                (tone.interval.degree != 5 || tone.interval.alter == 0);
-        const bool bassNeeded = tone.isBass && clipped.requireBass;
+        const bool bassNeeded = tone.isBass && bassLowest;
         const bool essential = clipped.requireEssentialTones &&
                                ((tone.required && !omissible) ||
                                 (!tone.required && !omissible && tone.interval.degree == 5 &&
@@ -226,15 +228,14 @@ HarmonySpec buildHarmonySpec(const ChordAnalysis& chord, const ChordShapeFilters
             spec.impossible = true;
             return spec;
         }
-        if ((clipped.requireBass || chord.description.bass) && chord.description.bass &&
-            chordPitchClass(chord.bassPitch) != *invPc) {
+        if (chord.description.bass && chordPitchClass(chord.bassPitch) != *invPc) {
             spec.impossible = true;
             return spec;
         }
         spec.requiredBassPc = *invPc;
         spec.requiredPcMask |= static_cast<std::uint16_t>(1U << *invPc);
         spec.allowedPcMask |= static_cast<std::uint16_t>(1U << *invPc);
-    } else if (clipped.requireBass || chord.description.bass) {
+    } else if (bassLowest) {
         const int bassPc = chordPitchClass(chord.bassPitch);
         spec.requiredBassPc = bassPc;
         spec.requiredPcMask |= static_cast<std::uint16_t>(1U << bassPc);
@@ -260,7 +261,7 @@ ChordSearchCache::StoredSearch runSearch(const ChordSearchRequest& req,
                                          std::span<const int> sortedReserved) {
     ChordSearchCache::StoredSearch out;
     const int stringCount = req.tuning.stringCount();
-    const HarmonySpec harmony = buildHarmonySpec(req.chord, clipped);
+    const HarmonySpec harmony = buildHarmonySpec(req.chord, clipped, req.tuning);
     if (harmony.impossible) {
         out.status = ChordSearchStatus::NoValidShape;
         return out;

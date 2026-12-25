@@ -1604,6 +1604,7 @@ bool AudioController::listenToAudition() {
     const double before = position_;
     seek(passage->from);
     listen_ = Listen{.from = passage->from, .to = passage->to, .before = before, .started = false};
+    applyLoop();
     emit listeningChanged();
     togglePlayback();
     if (!playWhenOpen_ && !playWhenLoaded_ && !(player_ && player_->isPlaying())) {
@@ -1620,6 +1621,7 @@ void AudioController::endListening(bool restore) {
     }
     const Listen listen = *listen_;
     listen_.reset();
+    applyLoop();
     emit listeningChanged();
     if (!listen.started) {
         playWhenOpen_ = false;
@@ -1830,7 +1832,8 @@ void AudioController::applyLoop() {
     if (!player_) {
         return;
     }
-    if (loop_ == Loop::Looping) {
+    // A Listen plays its passage once, whatever loops.
+    if (loop_ == Loop::Looping && !listen_) {
         player_->setLoop(loopFrom_, loopTo_);
     } else {
         player_->setLoop(0.0, 0.0);

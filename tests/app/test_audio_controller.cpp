@@ -2213,6 +2213,36 @@ TEST_CASE("Listen stops when the audition ends or the transport is touched",
     CHECK(rig.audio.auditioning());
 }
 
+TEST_CASE("Listen plays its passage once and stops with a loop marked before its end",
+          "[app][rig][audition]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.setLoop(0.0, 1.0);
+    rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(rig.audio.listenToAudition());
+    REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
+    double furthest = 0.0;
+    for (int steps = 0; steps < 200 && rig.audio.listening(); ++steps) {
+        rig.device.play(0.25);
+        pump(20);
+        furthest = std::max(furthest, rig.audio.position());
+    }
+    CHECK_FALSE(rig.audio.listening());
+    CHECK(furthest > 2.0);
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+
+    // The loop is as it was, and playback keeps to it again.
+    CHECK(rig.audio.looping());
+    rig.audio.endAudition();
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    for (int steps = 0; steps < 10; ++steps) {
+        rig.device.play(0.25);
+        pump(20);
+        CHECK(rig.audio.position() < 1.05);
+    }
+}
+
 TEST_CASE("AudioController::auditionMidi plays short tone when stopped without altering playing "
           "state",
           "[app]") {

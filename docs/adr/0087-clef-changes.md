@@ -35,10 +35,15 @@ How the formats keep them:
 `Staff::clefAt(m)` is the clef in force at measure m: the latest change at or
 before it, else the staff's own clef. Changes live in the measures, so
 inserting, deleting, copying and undoing measures carry them with no more
-code. A change in the middle of a measure is not kept: a change mid-measure
-moves to the start of the next measure, with a warning ("clef changes inside a
-measure moved to the next measure") when notes follow it in the measure. The
-notes keep their pitches either way, so only where they are drawn moves.
+code. (Amended 2026-12-25: removing measures keeps the clef in force after
+them, as it keeps the tuning (ADR-0201): the last change removed moves to the
+first measure after the gap, unless that measure has its own or the clef there
+would not change. Music written in the bass clef no longer reads in the treble
+clef because the measure that changed it went.) A change in the middle of a
+measure is not kept: a change mid-measure moves to the start of the next
+measure, with a warning ("clef changes inside a measure moved to the next
+measure") when notes follow it in the measure. The notes keep their pitches
+either way, so only where they are drawn moves.
 
 **Drawn** as engravers do: a measure followed by a change ends with the new
 clef at three quarters of the size, before its barline, also at the end of a

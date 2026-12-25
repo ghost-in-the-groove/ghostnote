@@ -20,6 +20,7 @@
 
 using ghostnote::core::Beat;
 using ghostnote::core::Caret;
+using ghostnote::core::Clef;
 using ghostnote::core::copyMeasures;
 using ghostnote::core::Document;
 using ghostnote::core::Duration;
@@ -246,6 +247,24 @@ TEST_CASE("Removing measures keeps the tuning in force after them", "[core][tuni
         CHECK(validate(doc.song()).empty());
         doc.undo();
         CHECK(doc.song() == before);
+    }
+    SECTION("and the clef in force, which a measure removed changed too") {
+        Song song = before;
+        song.track(0).staff(0).measure(2).clef = Clef::Bass8vb;
+        Document both{Song(song)};
+        for (const std::size_t first : {std::size_t{1}, std::size_t{0}}) {
+            both.execute(std::make_unique<RemoveMeasures>(first, 3 - first));
+            CHECK(staffOf(both.song()).measure(first).clef == Clef::Bass8vb);
+            CHECK(*staffOf(both.song()).tuningAt(first) == kDropD);
+            CHECK(staffOf(both.song()).clefAt(first + 1) == Clef::Bass8vb);
+            both.undo();
+            CHECK(both.song() == song);
+        }
+        // Back under the clef from before the gap, nothing moves.
+        song.track(0).staff(0).measure(3).clef = Clef::Treble8vb;
+        song.removeMeasures(2, 2);
+        CHECK_FALSE(staffOf(song).measure(2).clef);
+        CHECK(staffOf(song).clefAt(2) == Clef::Treble8vb);
     }
     SECTION("at the start the effective tuning becomes the starting tuning") {
         for (const std::size_t count : {std::size_t{2}, std::size_t{3}}) {

@@ -745,7 +745,7 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
         return;
     }
     const std::size_t end = at + count;
-    struct TuningAfterGap {
+    struct AfterGap {
         std::size_t track = 0;
         std::size_t staff = 0;
         Staff* staffPtr = nullptr;
@@ -756,7 +756,7 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
     };
     MeasureLayouts songLayout = withRemoved(layouts_, at, count);
     std::vector<std::pair<MeasureLayouts*, MeasureLayouts>> trackLayouts;
-    std::vector<TuningAfterGap> tunings;
+    std::vector<AfterGap> carried;
     for (std::size_t t = 0; t < tracks_.size(); ++t) {
         Track& track = tracks_[t];
         if (track.layouts_) {
@@ -778,7 +778,7 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
                         measure = *priorMeasure;
                         measure->edit().tuning.reset();
                     }
-                    tunings.push_back({.track = t,
+                    carried.push_back({.track = t,
                                        .staff = s,
                                        .staffPtr = &staff,
                                        .initial = initial,
@@ -796,7 +796,7 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
                         SharedValue<Measure> priorMeasure = staff.measures_[end];
                         SharedValue<Measure> measure = priorMeasure;
                         measure.edit().tuning = tuning;
-                        tunings.push_back({.track = t,
+                        carried.push_back({.track = t,
                                            .staff = s,
                                            .staffPtr = &staff,
                                            .measure = std::move(measure),
@@ -805,6 +805,25 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
                     break;
                 }
             }
+        }
+    }
+    // The clef in force after the gap stays, as its tuning does (ADR-0087).
+    for (std::size_t t = 0; end < headers_.size() && t < tracks_.size(); ++t) {
+        for (std::size_t s = 0; s < tracks_[t].staves_.size(); ++s) {
+            Staff& staff = tracks_[t].staves_[s];
+            const Clef clef = staff.clefAt(end);
+            if (staff.measures_[end].get().clef ||
+                clef == (at > 0 ? staff.clefAt(at - 1) : staff.clef_)) {
+                continue;
+            }
+            auto kept = std::ranges::find(carried, &staff, &AfterGap::staffPtr);
+            if (kept == carried.end()) {
+                kept = carried.insert(kept, AfterGap{.track = t, .staff = s, .staffPtr = &staff});
+            }
+            if (!kept->measure) {
+                kept->measure = kept->priorMeasure = staff.measures_[end];
+            }
+            kept->measure->edit().clef = clef;
         }
     }
     RemovedMeasures snapshot;
@@ -846,21 +865,21 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
                 }
             }
         }
-        snapshot.carried_.reserve(tunings.size());
-        for (auto& tuning : tunings) {
-            snapshot.carried_.push_back({.track = tuning.track,
-                                         .staff = tuning.staff,
-                                         .measure = std::move(tuning.priorMeasure),
-                                         .initial = std::move(tuning.priorInitial)});
+        snapshot.carried_.reserve(carried.size());
+        for (auto& kept : carried) {
+            snapshot.carried_.push_back({.track = kept.track,
+                                         .staff = kept.staff,
+                                         .measure = std::move(kept.priorMeasure),
+                                         .initial = std::move(kept.priorInitial)});
         }
     }
     // From here on, only move, erase and update the prepared values.
-    for (auto& tuning : tunings) {
-        if (tuning.initial) {
-            tuning.staffPtr->tuning_ = *tuning.initial;
+    for (auto& kept : carried) {
+        if (kept.initial) {
+            kept.staffPtr->tuning_ = *kept.initial;
         }
-        if (tuning.measure) {
-            tuning.staffPtr->measures_[end] = std::move(*tuning.measure);
+        if (kept.measure) {
+            kept.staffPtr->measures_[end] = std::move(*kept.measure);
         }
     }
     const auto first = static_cast<std::ptrdiff_t>(at);

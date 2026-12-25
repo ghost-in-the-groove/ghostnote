@@ -622,8 +622,8 @@ class Song;
 /// An opaque reversible slice removed by Song::takeMeasures() and put back by
 /// Song::restoreMeasures() (ADR-0005, ADR-0306). Holds removed measures as
 /// shared handles along with headers, layout adjustments, mix changes, the
-/// effects' changes (ADR-0342), named loops, and any ADR-0201 tuning
-/// carryover.
+/// effects' changes (ADR-0342), named loops, and the tuning
+/// and the clef carried over the gap (ADR-0201, ADR-0087).
 class RemovedMeasures {
 public:
     [[nodiscard]] std::size_t count() const noexcept { return headers_.size(); }
@@ -656,7 +656,8 @@ private:
     std::vector<NamedLoop> loops_;
     // The attached external recording as it was.
     std::optional<RecordingAttachment> recording_;
-    // The measures after the gap that a tuning change moved onto (ADR-0201).
+    // The measures after the gap that a tuning or a clef change moved onto
+    // (ADR-0201, ADR-0087).
     std::vector<Carried> carried_;
 };
 
@@ -734,9 +735,10 @@ public:
     void appendMeasures(std::size_t count) { insertMeasures(measureCount(), count); }
 
     /// Removes measures [at, at + count) from every staff. A staff's strings
-    /// stay tuned as they were after the gap: the last tuning change removed
-    /// moves to the measure after it (ADR-0201). Throws std::out_of_range when
-    /// the range is not inside the song.
+    /// stay tuned, and its clef stays, as they were after the gap: the last
+    /// tuning and clef change removed move to the measure after it (ADR-0201,
+    /// ADR-0087). Throws std::out_of_range when the range is not inside the
+    /// song.
     void removeMeasures(std::size_t at, std::size_t count = 1);
 
     /// Removes measures [at, at + count) from every staff and returns them in

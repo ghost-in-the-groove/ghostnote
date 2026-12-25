@@ -453,7 +453,8 @@ FocusScope {
         footer: Item {
             width: list.width
             height: visible ? extra.height + 40 : 0
-            visible: lines.unplaced.length > 0
+            // With no line to place them on, the words in the middle say so.
+            visible: lines.count > 0 && lines.unplaced.length > 0
 
             Column {
                 id: extra

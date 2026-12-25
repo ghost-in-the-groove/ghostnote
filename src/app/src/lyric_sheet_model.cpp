@@ -818,7 +818,7 @@ void LyricSheetModel::reload() {
         return;
     }
     if (reads && (caret().track != track_ || caret().staff != staff_)) {
-        forgetSong(); // the lines left over were pasted into the part last shown
+        starts_.clear(); // of the part last shown; the lines left over wait for their place
     }
     beginResetModel();
     sheet_.reset();

@@ -232,7 +232,8 @@ TEST_CASE("lyric sheet: pasted lyrics take a line each", "[app][lyrics]") {
     CHECK(song.sheet.unplaced().isEmpty());
 }
 
-TEST_CASE("lyric sheet: lines that did not fit are not another song's or part's", "[app][lyrics]") {
+TEST_CASE("lyric sheet: lines that did not fit wait in any part, not in another song",
+          "[app][lyrics]") {
     const QString text = QStringLiteral("Baja la luz\nno digas nada\nno cabe");
     Sung song;
     Sung other;
@@ -241,21 +242,25 @@ TEST_CASE("lyric sheet: lines that did not fit are not another song's or part's"
     song.sheet.setDocument(&other.score);
     CHECK(song.sheet.unplaced().isEmpty());
 
+    // Another track looked at: they are still to be placed.
     other.sheet.pour(text);
-    REQUIRE_FALSE(other.sheet.unplaced().isEmpty());
+    const QStringList left = other.sheet.unplaced();
+    REQUIRE_FALSE(left.isEmpty());
     other.score.addTrack(QStringLiteral("electric-guitar"));
     other.score.setCaretTrack(1);
-    CHECK(other.sheet.unplaced().isEmpty());
+    CHECK(other.sheet.unplaced() == left);
+    other.score.setCaretTrack(0);
+    CHECK(other.sheet.unplaced() == left);
 
     // The part changes while the sheet is closed.
     Sung closed;
     closed.sheet.pour(text);
-    REQUIRE_FALSE(closed.sheet.unplaced().isEmpty());
+    REQUIRE(closed.sheet.unplaced() == left);
     closed.sheet.setActive(false);
     closed.score.addTrack(QStringLiteral("electric-guitar"));
     closed.score.setCaretTrack(1);
     closed.sheet.setActive(true);
-    CHECK(closed.sheet.unplaced().isEmpty());
+    CHECK(closed.sheet.unplaced() == left);
 }
 
 TEST_CASE("lyric sheet: words that are not Spanish are not parted", "[app][lyrics]") {
@@ -486,4 +491,44 @@ TEST_CASE("lyric sheet: an undo while the lyrics are marked by ear ends all of i
     CHECK_FALSE(lines->property("marking").toBool());
     CHECK_FALSE(playback.countIn());
     CHECK_FALSE(playback.playingSong());
+}
+
+TEST_CASE("lyric sheet: lines that did not fit show only where there is music", "[app][lyrics]") {
+    Sung song;
+    AudioController playback([] { return std::make_unique<NullDevice>(); });
+    playback.setDocument(&song.score);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LyricSheetPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
+         {QStringLiteral("playback"), QVariant::fromValue(&playback)},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 600}}));
+    REQUIRE(pane != nullptr);
+    auto* lines = pane->findChild<LyricSheetModel*>(QStringLiteral("lyricSheetModel"));
+    REQUIRE(lines != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(pane.get(), "open"));
+    const auto shows = [&](const char* name) {
+        const auto* part = pane->findChild<QObject*>(QString::fromLatin1(name));
+        REQUIRE(part != nullptr);
+        return part->property("visible").toBool();
+    };
+    lines->pour(QStringLiteral("Baja la luz\nno digas nada\nno cabe"));
+    REQUIRE_FALSE(lines->unplaced().isEmpty());
+    CHECK(shows("lyricUnplaced"));
+    CHECK_FALSE(shows("lyricNothing"));
+
+    // A track with nothing to sing says that alone.
+    song.score.addTrack(QStringLiteral("electric-guitar"));
+    song.score.setCaretTrack(1);
+    REQUIRE(lines->count() == 0);
+    CHECK_FALSE(lines->unplaced().isEmpty());
+    CHECK_FALSE(shows("lyricUnplaced"));
+    CHECK(shows("lyricNothing"));
+    song.score.setCaretTrack(0);
+    CHECK(shows("lyricUnplaced"));
+    CHECK_FALSE(shows("lyricNothing"));
 }

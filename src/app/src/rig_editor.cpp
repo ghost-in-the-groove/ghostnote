@@ -332,14 +332,17 @@ std::optional<RigEditor::Shown> RigEditor::shownNow(bool& onTrack) {
         pinned_.reset();
         return std::nullopt;
     }
+    const auto at = static_cast<std::size_t>(caret);
+    const std::uint64_t number = trackNumber(caret);
     if (pinned_) {
-        if (pinned_->track == static_cast<std::size_t>(caret) && pinnedOver_ == inForce->id &&
+        if (pinned_->number == number && pinnedOver_ == inForce->id &&
             core::findRig(track.rigs(), pinned_->rig) != nullptr) {
+            pinned_->track = at;
             return pinned_;
         }
         pinned_.reset();
     }
-    return Shown{.track = static_cast<std::size_t>(caret), .rig = inForce->id};
+    return Shown{.track = at, .number = number, .rig = inForce->id};
 }
 
 const core::Rig* RigEditor::rigNow() const {
@@ -1596,7 +1599,7 @@ void RigEditor::showRig(int rig) {
     if (wanted == nullptr || playing == nullptr) {
         return;
     }
-    pinned_ = Shown{.track = track, .rig = wanted->id};
+    pinned_ = Shown{.track = track, .number = trackNumber(track_), .rig = wanted->id};
     pinnedOver_ = playing->id;
     sync();
 }
@@ -1628,7 +1631,8 @@ bool RigEditor::addRig(core::Rig rig) {
         const core::Track& held = edited->track(track);
         const core::Rig* playing =
             inForceAt(held, static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
-        pinned_ = Shown{.track = track, .rig = held.rigs().back().id};
+        pinned_ =
+            Shown{.track = track, .number = trackNumber(track_), .rig = held.rigs().back().id};
         pinnedOver_ = playing != nullptr ? playing->id : 0;
         sync();
     }

@@ -944,6 +944,36 @@ TEST_CASE("rig editor: a knob turned while a snapshot is heard in place is heard
     CHECK(audio.auditionAsked()->rig.trim == Approx(0.0));
 }
 
+TEST_CASE("rig editor: the rig picked goes with its track, not with the track in its place",
+          "[app][rig]") {
+    // Two tracks with the same rigs.
+    WithRig held;
+    RigEditor& editor = held.editor;
+    ScoreDocument& score = held.score();
+    REQUIRE(editor.loadBuiltin(QStringLiteral("metal")));
+    score.addTrack(QStringLiteral("electric-guitar"));
+    score.setCaretTrack(1);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    REQUIRE(editor.loadBuiltin(QStringLiteral("metal")));
+    const auto metal = static_cast<int>(score.song()->track(1).rigs().back().id);
+    REQUIRE(metal == static_cast<int>(score.song()->track(0).rigs().back().id));
+
+    // Picked on the second track, it stays as the first one goes.
+    editor.showRig(metal);
+    score.removeTrack(0);
+    REQUIRE(score.caretTrack() == 0);
+    CHECK(editor.rigId() == metal);
+
+    // Picked on a track that goes, the one that takes its place shows its own.
+    score.undo();
+    score.setCaretTrack(0);
+    editor.showRig(metal);
+    REQUIRE(editor.rigId() == metal);
+    score.removeTrack(0);
+    REQUIRE(score.caretTrack() == 0);
+    CHECK(editor.rigId() == static_cast<int>(rigOfTrack(score).id));
+}
+
 TEST_CASE("rig editor: nothing picked or opened in one song is in the next", "[app][rig]") {
     // Two songs with the same rigs at the same places.
     WithRig first;

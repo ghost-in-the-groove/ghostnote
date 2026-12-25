@@ -452,9 +452,11 @@ protected:
     [[nodiscard]] core::ValueReading valueReading() const override;
 
 private:
-    /// The rig shown: its track and its identifier.
+    /// The rig shown: where its track stands, the track's number (which goes
+    /// with it as tracks are added and removed) and its identifier.
     struct Shown {
         std::size_t track = 0;
+        std::uint64_t number = 0;
         core::RigId rig = 0;
 
         friend bool operator==(const Shown&, const Shown&) = default;

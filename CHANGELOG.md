@@ -273,6 +273,8 @@ writes songs.
   effect.
 - Made the numbers around effect graphs readable in every theme.
 - Fixed the reverb's legend running over the meters in a narrow window in Spanish.
+- Fixed the bar at the top staying a little too tall when a song opened just as the
+  window changed its width.
 - Fixed the text under the compressor's curve being cut in a small window.
 - Fixed "Not timed yet" being cut on the rig's cards.
 - Fixed knob names such as "Profundidad" being cut.

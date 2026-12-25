@@ -4466,8 +4466,10 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 document: score
                 editor: caretEditor
-                roomy: toolRow.width >= 1210
-                compactVoices: toolRow.width < 1040
+                // Of the window's width, not the row's: they set the header's
+                // height, and a new height gives the header its width again.
+                roomy: window.width >= 1210
+                compactVoices: window.width < 1040
                 dimInactiveVoices: windowState.dimInactiveVoices
                 onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                 // Tools for the caret: there is none before a staff is shown.

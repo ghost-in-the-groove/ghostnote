@@ -22026,6 +22026,10 @@
         <translation>keyswitches de la librería sin escribir: ninguno devuelve a las notas normales</translation>
     </message>
     <message>
+        <source>linked recording {} not found: left out</source>
+        <translation>grabación enlazada {} no encontrada: se deja fuera</translation>
+    </message>
+    <message>
         <source>lyric extenders dropped</source>
         <translation>líneas de extensión de la letra descartadas</translation>
     </message>

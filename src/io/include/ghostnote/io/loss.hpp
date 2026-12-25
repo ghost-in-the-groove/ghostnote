@@ -126,6 +126,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "layout settings dropped",
     "let ring dropped",
     "library keyswitches not written: none brings plain notes back",
+    "linked recording {} not found: left out",
     "lyric extenders dropped",
     "lyrics after the last note dropped",
     "lyrics of a missing track dropped",

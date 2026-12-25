@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/external_recording.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
@@ -414,10 +415,10 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
         result.embeddedAudioPath = *written;
         result.tempDir = std::move(tempDir);
     } else if (!info.originalFilePath.empty()) {
-        const audio::ExternalRecordingPath parsed =
-            audio::parseExternalRecordingPath(info.originalFilePath);
+        const files::ExternalRecordingPath parsed =
+            files::parseExternalRecordingPath(info.originalFilePath);
         const std::filesystem::path baseDir = gpPath.parent_path();
-        const std::optional<std::filesystem::path> found = audio::findExternalRecordingFile(
+        const std::optional<std::filesystem::path> found = files::findExternalRecordingFile(
             info.originalFilePath, info.suggestedFilename, baseDir, searchDirs);
         if (found) {
             settings.path = files::utf8(*found);

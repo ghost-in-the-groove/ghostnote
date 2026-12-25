@@ -33,3 +33,28 @@ name = 'recording_stems_skip_native_attachment'
 run = '--json render-audio {out}/rec-saved.ghost --tail 0 --stems --out {out}/rec-native-stem.wav --force'
 json_has = '{"peak":0}'
 absent = '"recording"'
+
+# A linked recording is the one the .gp plays, not another take of its name
+# beside the score; one its folder does not hold is said and left out.
+[[case]]
+name = 'recording_save_linked_gp_as_native'
+run = 'import {out}/rec-relative/linked.gp --out {out}/rec-saved-linked.ghost --force'
+absent = 'not found'
+makes = 'rec-saved-linked.ghost'
+
+[[case]]
+name = 'recording_native_keeps_the_linked_take'
+run = '--json render-audio {out}/rec-saved-linked.ghost --tail 0'
+stdout = '"recording":\{"path":"[^"]*recording-takes[\\/]+rec-take\.wav"'
+
+[[case]]
+name = 'recording_save_missing_linked_gp_as_native'
+run = '--json import {out}/rec-relative/missing.gp --out {out}/rec-saved-missing.ghost --force'
+stdout = 'linked recording missing-takes/rec-take\.wav not found: left out'
+makes = 'rec-saved-missing.ghost'
+
+[[case]]
+name = 'recording_native_does_not_substitute_the_missing_take'
+run = '--json render-audio {out}/rec-saved-missing.ghost --tail 0'
+json_has = '{"peak":0}'
+absent = '"recording"'

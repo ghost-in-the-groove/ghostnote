@@ -36,6 +36,7 @@
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
+#include <ghostnote/files/external_recording.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -338,18 +339,6 @@ struct RecordingResolveFailure {
     Failure failure{};
 };
 
-std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
-    const std::size_t sep = rawPath.find_last_of("/\\");
-    if (sep != std::string_view::npos) {
-        return rawPath.substr(sep + 1);
-    }
-    if (rawPath.size() >= 2 && std::isalpha(static_cast<unsigned char>(rawPath[0])) != 0 &&
-        rawPath[1] == ':') {
-        return rawPath.substr(2);
-    }
-    return rawPath;
-}
-
 bool isGp7Archive(const std::filesystem::path& path) {
     const std::u8string ext = path.extension().u8string();
     std::string lower(ext.begin(), ext.end());
@@ -608,35 +597,9 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         if (songPath.has_parent_path()) {
             searchDirs.push_back(songPath.parent_path());
         }
-        const std::array<std::uint8_t, 32> noSha256{};
-        std::string portablePath = gpInfo->originalFilePath;
-        std::ranges::replace(portablePath, '\\', '/');
-        const std::filesystem::path savedPath = files::pathFromUtf8(portablePath);
-        const bool drivePath = portablePath.size() >= 2 && portablePath[1] == ':' &&
-                               std::isalpha(static_cast<unsigned char>(portablePath.front())) != 0;
-        const bool relative = !savedPath.has_root_path() && !drivePath;
-        const bool explicitFolder = relative && savedPath.has_parent_path();
-        const auto candidate = relative ? songPath.parent_path() / savedPath : savedPath;
-        std::optional<std::filesystem::path> found =
-            audio::findRecordingFile(candidate, noSha256, {});
-        if (!found && !explicitFolder) {
-            // A relocated take can still be found beside the score by its basename.
-            const std::string_view basename = crossPlatformBasename(gpInfo->originalFilePath);
-            if (!basename.empty() && basename != "." && basename != "..") {
-                const std::filesystem::path basePath = files::pathFromUtf8(basename);
-                if (basePath != savedPath) {
-                    found = audio::findRecordingFile(basePath, noSha256, searchDirs);
-                }
-            }
-        }
-        if (!found && !explicitFolder && !gpInfo->suggestedFilename.empty() &&
-            gpInfo->suggestedFilename != "recording.audio") {
-            const std::filesystem::path suggestedPath =
-                files::pathFromUtf8(gpInfo->suggestedFilename);
-            if (suggestedPath != savedPath) {
-                found = audio::findRecordingFile(suggestedPath, noSha256, searchDirs);
-            }
-        }
+        const std::optional<std::filesystem::path> found =
+            files::findExternalRecordingFile(gpInfo->originalFilePath, gpInfo->suggestedFilename,
+                                             songPath.parent_path(), searchDirs);
         if (!found) {
             std::cerr << std::format("warning: {}: recording file not found: {}\n", songFile,
                                      gpInfo->originalFilePath);

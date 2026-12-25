@@ -501,6 +501,7 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "let ring dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "library keyswitches not written: none brings plain notes back"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses", "linked recording {} not found: left out"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "lyric extenders dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "lyrics after the last note dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "lyrics of a missing track dropped"),

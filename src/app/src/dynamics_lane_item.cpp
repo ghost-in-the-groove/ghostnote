@@ -175,9 +175,7 @@ void DynamicsLaneView::setDocument(ScoreDocument* document) {
 void DynamicsLaneView::setHue(const QColor& colour) {
     if (colour != hue_) {
         hue_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -185,9 +183,7 @@ void DynamicsLaneView::setHue(const QColor& colour) {
 void DynamicsLaneView::setSurface(const QColor& colour) {
     if (colour != surface_) {
         surface_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -195,9 +191,7 @@ void DynamicsLaneView::setSurface(const QColor& colour) {
 void DynamicsLaneView::setLineColour(const QColor& colour) {
     if (colour != lineColour_) {
         lineColour_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -205,9 +199,7 @@ void DynamicsLaneView::setLineColour(const QColor& colour) {
 void DynamicsLaneView::setInk(const QColor& colour) {
     if (colour != ink_) {
         ink_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -215,9 +207,7 @@ void DynamicsLaneView::setInk(const QColor& colour) {
 void DynamicsLaneView::setInkSoft(const QColor& colour) {
     if (colour != inkSoft_) {
         inkSoft_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -225,9 +215,7 @@ void DynamicsLaneView::setInkSoft(const QColor& colour) {
 void DynamicsLaneView::setAccent(const QColor& colour) {
     if (colour != accent_) {
         accent_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -235,9 +223,7 @@ void DynamicsLaneView::setAccent(const QColor& colour) {
 void DynamicsLaneView::setFont(const QFont& font) {
     if (font != font_) {
         font_ = font;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -291,9 +277,7 @@ bool DynamicsLaneView::dragTargetMatches(const VelocityStalk& stalk) const noexc
 
 void DynamicsLaneView::invalidateGeometry() {
     geometryDirty_ = true;
-    if (isVisible()) {
-        update();
-    }
+    update();
 }
 
 void DynamicsLaneView::ensureGeometry() const {
@@ -357,7 +341,7 @@ void DynamicsLaneView::updateHover() {
         hoveredWedge_ = newWedge;
         hoveredStalk_ = newStalk;
         hoveredMark_ = newMark;
-        if (drawn && isVisible()) {
+        if (drawn) {
             update();
         }
         emit pointingChanged();
@@ -392,7 +376,7 @@ void DynamicsLaneView::cancelDrag() {
     setDragging(false);
     setKeepMouseGrab(false);
     unsetCursor();
-    if (hadState && isVisible()) {
+    if (hadState) {
         update();
     }
 }
@@ -579,31 +563,26 @@ void DynamicsLaneView::geometryChange(const QRectF& newGeometry, const QRectF& o
 
 void DynamicsLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
     LaneItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged) {
-        if (value.boolValue) {
-            invalidateGeometry();
-        } else {
-            hovering_ = false;
-            hoveredStalk_.reset();
-            hoveredWedge_.reset();
-            hoveredMark_.reset();
-            cancelDrag();
+    if (change == ItemVisibleHasChanged && !value.boolValue) {
+        hovering_ = false;
+        if (hoveredStalk_ || hoveredWedge_) {
+            update();
         }
+        hoveredStalk_.reset();
+        hoveredWedge_.reset();
+        hoveredMark_.reset();
+        cancelDrag();
     }
 }
 
 void DynamicsLaneView::focusInEvent(QFocusEvent* event) {
     LaneItem::focusInEvent(event);
-    if (isVisible()) {
-        update();
-    }
+    update();
 }
 
 void DynamicsLaneView::focusOutEvent(QFocusEvent* event) {
     LaneItem::focusOutEvent(event);
-    if (isVisible()) {
-        update();
-    }
+    update();
 }
 
 void DynamicsLaneView::hoverEnterEvent(QHoverEvent* event) {
@@ -629,7 +608,7 @@ void DynamicsLaneView::hoverLeaveEvent(QHoverEvent* /*event*/) {
     unsetCursor();
     if (changed) {
         emit pointingChanged();
-        if (drawn && isVisible()) {
+        if (drawn) {
             update();
         }
     }
@@ -744,9 +723,7 @@ void DynamicsLaneView::mouseMoveEvent(QMouseEvent* event) {
             hoverPos_ = event->position();
             lineDraft_->x1 = event->position().x();
             lineDraft_->v1 = dynamicsVelocityAtY(event->position().y(), top, bottom);
-            if (isVisible()) {
-                update();
-            }
+            update();
         }
         event->accept();
         return;
@@ -768,9 +745,7 @@ void DynamicsLaneView::mouseMoveEvent(QMouseEvent* event) {
         const double clampedY = std::clamp(event->position().y(), top, bottom);
         hoverPos_ = event->position();
         dragVelocity_ = dynamicsVelocityAtY(clampedY, top, bottom);
-        if (isVisible()) {
-            update();
-        }
+        update();
     }
     event->accept();
 }
@@ -851,9 +826,7 @@ void DynamicsLaneView::mouseReleaseEvent(QMouseEvent* event) {
     }
     hoverPos_ = event->position();
     updateHover();
-    if (isVisible()) {
-        update();
-    }
+    update();
     event->accept();
 }
 
@@ -1097,8 +1070,7 @@ void DynamicsLaneView::drawLevelGuides(QPainter* painter, double top, double bot
             std::floor(dynamicsVelocityY(core::dynamicVelocity(dyn), top, bottom)) + 0.5;
         QColor guide = lineColour_;
         guide.setAlphaF(dyn == core::Dynamic::MF ? 0.55f : 0.35f);
-        painter->setPen(QPen(guide, 1.0, Qt::DashLine));
-        painter->drawLine(QPointF(0.0, y), QPointF(width(), y));
+        drawDashes(painter, y, guide);
     }
 
     const qreal baseY = std::floor(bottom) + 0.5;

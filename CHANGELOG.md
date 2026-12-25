@@ -93,7 +93,9 @@ writes songs.
   handle to turn it.
 - Panels and dialogs open at once. What has not been opened yet is prepared while you are
   not using the program, and closing the lower panel or the chat no longer throws away
-  what they hold.
+  what they hold. What is opened before that takes half as long or less, and going from
+  one tab of the lower panel, or one category of Settings, to another finds it as it was.
+- Dragging the edge of any panel is smooth with any other panel open.
 - Removing, adding back or moving a track no longer makes every channel of the console
   again.
 - Opening a song or going to another tab no longer holds the window while the Effects

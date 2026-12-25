@@ -2,8 +2,8 @@
 // Settings (ADR-0490): the categories at the left, their options in the middle
 // and at the right the one pointed at, drawn and explained. What there is comes
 // from PreferencesCatalog and what it is worth from PreferenceValues; a row is
-// made for each option of the category shown or found by the search, and only
-// for those.
+// made for each option of the category shown or found by the search. The rows of
+// a category are kept, and those of the others are made ahead (ADR-0494).
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
@@ -72,14 +72,20 @@ AppDialog {
 
     /// The lines of the list, top to bottom: {kind: "heading" | "fold" | "row" |
     /// "note" | "elsewhere" | "nothing" | "changed" | "libraries", …}.
-    readonly property var lines: found ? foundLines() : category === "changed" ? changedLines() : categoryLines()
+    readonly property var lines: linesOf(sheet)
+    /// The sheet of rows shown: a category's, "changed" or "found".
+    readonly property string sheet: found ? "found" : category
     readonly property int symbolsChanged: values.changes.filter(id => id.startsWith("symbol-")).length
 
     function row(entry: var, hit: var): var {
         return { kind: "row", prefId: entry.prefId, hit: hit ?? null };
     }
 
-    function categoryLines(): var {
+    function linesOf(sheet: string): var {
+        return sheet === "found" ? found ? foundLines() : [] : sheet === "changed" ? changedLines() : categoryLines(sheet);
+    }
+
+    function categoryLines(category: string): var {
         const list = [];
         let section = "";
         let folding = false;
@@ -330,8 +336,26 @@ AppDialog {
 
     property bool libraries: false
 
+    /// Makes the rows of the next category not shown yet, in steps between
+    /// frames; false with none left (MakeAhead).
+    function makeMore(): bool {
+        for (let i = 0; i < PreferencesCatalog.categories.length; ++i) {
+            const next = sheets.itemAt(i);
+            if (!next.active) {
+                next.kept = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------- the rows' focus
+    function shownRows(): Repeater {
+        return sheets.itemAt(sheets.model.indexOf(sheet)).rows;
+    }
+
     function rowOf(prefId: string): Item {
+        const rows = shownRows();
         for (let i = 0; i < rows.count; ++i) {
             if (rows.itemAt(i)?.prefId === prefId)
                 return rows.itemAt(i);
@@ -357,6 +381,7 @@ AppDialog {
     }
 
     function step(from: int, delta: int) {
+        const rows = shownRows();
         for (let i = from + delta; i >= 0 && i < rows.count; i += delta) {
             const option = rows.itemAt(i)?.row;
             if (option) {
@@ -774,250 +799,278 @@ AppDialog {
                 width: list.width - 2 * x
 
                 Repeater {
-                    id: rows
+                    id: sheets
 
-                    model: root.lines
+                    model: [...PreferencesCatalog.categories.map(category => category.id), "changed", "found"]
 
+                    // The rows of a category stay once made; what changed and
+                    // what was found are other rows each time.
                     Loader {
-                        id: line
+                        id: each
 
                         required property int index
-                        required property var modelData
-                        readonly property string prefId: modelData.prefId ?? ""
-                        readonly property PreferenceRow row: item as PreferenceRow
+                        required property string modelData
+                        readonly property bool shown: root.sheet === modelData
+                        readonly property Repeater rows: item?.rows ?? null
+                        property bool kept: false
 
                         width: page.width
-                        sourceComponent: ({
-                                heading: heading,
-                                fold: fold,
-                                note: note,
-                                elsewhere: elsewhere,
-                                nothing: nothing,
-                                changed: changed
-                            })[modelData.kind] ?? option
+                        active: shown || kept
+                        asynchronous: !shown
+                        visible: shown
+                        onLoaded: kept = index < PreferencesCatalog.categories.length
 
-                        Component {
-                            id: option
+                        sourceComponent: Column {
+                            readonly property Repeater rows: lines
 
-                            PreferenceRow {
-                                entry: PreferencesCatalog.entryById(line.prefId)
-                                values: root.values
-                                hit: line.modelData.hit
-                                current: root.onStage === line.prefId
-                                tight: Theme.compactSettings
-                                onPointed: (value, atOnce) => root.point(line.prefId, value, atOnce)
-                                onUsed: root.used(line.prefId)
-                                onActed: root.act(line.prefId)
-                                onStepped: delta => root.step(line.index, delta)
-                                onRestored: {
-                                    if (root.category === "changed" && root.found === null) {
-                                        root.changedShown = root.changedShown.filter(id => id !== line.prefId);
-                                        root.shown();
-                                    }
-                                }
-                                onColourRequested: from => tones.ask(line.prefId, from)
-                                onOtherRequested: from => {
-                                    markDialog.prefId = line.prefId;
-                                    markDialog.selectedColor = from;
-                                    markDialog.open();
-                                }
-                            }
-                        }
-                        Component {
-                            id: heading
+                            Repeater {
+                                id: lines
 
-                            PlainLabel {
-                                text: line.modelData.text
-                                topPadding: 1.15 * root.em
-                                bottomPadding: 0.4 * root.em
-                                leftPadding: 0.7 * root.em
-                                font.pixelSize: 0.95 * root.em
-                                font.weight: Font.DemiBold
-                                color: Theme.inkSoft
-                                Accessible.role: Accessible.Heading
-                            }
-                        }
-                        Component {
-                            id: note
+                                model: root.linesOf(each.modelData)
 
-                            Label {
-                                text: line.modelData.text
-                                textFormat: Text.PlainText
-                                wrapMode: Text.Wrap
-                                topPadding: root.em
-                                leftPadding: 0.7 * root.em
-                                rightPadding: leftPadding
-                                font.pixelSize: root.em
-                                color: Theme.inkSoft
-                            }
-                        }
-                        Component {
-                            id: fold
+                                Loader {
+                                    id: line
 
-                            AbstractButton {
-                                id: folder
+                                    required property int index
+                                    required property var modelData
+                                    readonly property string prefId: modelData.prefId ?? ""
+                                    readonly property PreferenceRow row: item as PreferenceRow
 
-                                objectName: "prefFold"
-                                implicitHeight: 2.5 * root.em
-                                hoverEnabled: true
-                                focusPolicy: Qt.TabFocus
-                                text: PreferencesCatalog.foldTitle
-                                Accessible.role: Accessible.Button
-                                Accessible.name: text
-                                Accessible.checkable: true
-                                Accessible.checked: root.unfolded
-                                Keys.onReturnPressed: clicked()
-                                Keys.onEnterPressed: clicked()
-                                Keys.onUpPressed: root.step(line.index, -1)
-                                Keys.onDownPressed: root.step(line.index, 1)
-                                onClicked: {
-                                    root.unfolded = !root.unfolded;
-                                    root.settle();
-                                    Qt.callLater(() => {
-                                        for (let i = 0; i < rows.count; ++i) {
-                                            if (rows.itemAt(i).modelData.kind === "fold")
-                                                rows.itemAt(i).item.forceActiveFocus(Qt.TabFocusReason);
-                                        }
-                                    });
-                                }
+                                    width: page.width
+                                    sourceComponent: ({
+                                            heading: heading,
+                                            fold: fold,
+                                            note: note,
+                                            elsewhere: elsewhere,
+                                            nothing: nothing,
+                                            changed: changed
+                                        })[modelData.kind] ?? option
 
-                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    Component {
+                                        id: option
 
-                                background: Rectangle {
-                                    radius: Theme.radiusCard
-                                    color: folder.hovered ? Theme.hover : "transparent"
-                                    border.width: folder.visualFocus ? 2 : 0
-                                    border.color: Theme.accentInk
-                                }
-                                contentItem: Row {
-                                    leftPadding: 0.5 * root.em
-                                    spacing: 0.5 * root.em
-                                    Icon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 1.35 * root.em
-                                        height: width
-                                        path: Icons.chevronRight
-                                        rotation: root.unfolded ? 90 : 0
-                                        color: Theme.accentInk
-                                        Behavior on rotation { NumberAnimation { duration: Theme.calm } }
-                                    }
-                                    PlainLabel {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: folder.text
-                                        font.pixelSize: root.em
-                                        color: Theme.accentInk
-                                    }
-                                    PlainLabel {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: root.symbolsChanged > 0
-                                        text: qsTr("%n changed", "", root.symbolsChanged)
-                                        font.pixelSize: Theme.fontSmall
-                                        color: Theme.inkSoft
-                                    }
-                                }
-                            }
-                        }
-                        Component {
-                            id: elsewhere
-
-                            Item {
-                                implicitHeight: 2.4 * root.em
-                                Icon {
-                                    x: 0.7 * root.em
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 1.35 * root.em
-                                    height: width
-                                    path: Icons.chevronRight
-                                    color: Theme.inkSoft
-                                }
-                                Label {
-                                    x: 2.7 * root.em
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - x - where.width - 1.7 * root.em
-                                    text: line.modelData.text
-                                    textFormat: Text.RichText
-                                    clip: true
-                                    font.pixelSize: root.em
-                                    color: Theme.ink
-                                }
-                                PlainLabel {
-                                    id: where
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 0.7 * root.em
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: line.modelData.place
-                                    font.pixelSize: Theme.fontSmall
-                                    color: Theme.inkSoft
-                                }
-                            }
-                        }
-                        Component {
-                            id: nothing
-
-                            Column {
-                                topPadding: 3 * root.em
-                                spacing: 0.6 * root.em
-
-                                Label {
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: line.modelData.text
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: 1.1 * root.em
-                                    font.weight: Font.DemiBold
-                                    color: Theme.ink
-                                }
-                                Label {
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: line.modelData.more
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: root.em
-                                    color: Theme.inkSoft
-                                }
-                                Row {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: 0.5 * root.em
-                                    Repeater {
-                                        model: line.modelData.tries
-                                        TextButton {
-                                            required property string modelData
-                                            text: modelData
-                                            onClicked: {
-                                                searchField.text = modelData;
-                                                root.find(modelData);
-                                                searchField.forceActiveFocus(Qt.TabFocusReason);
+                                        PreferenceRow {
+                                            entry: PreferencesCatalog.entryById(line.prefId)
+                                            values: root.values
+                                            hit: line.modelData.hit
+                                            current: root.onStage === line.prefId
+                                            tight: Theme.compactSettings
+                                            onPointed: (value, atOnce) => root.point(line.prefId, value, atOnce)
+                                            onUsed: root.used(line.prefId)
+                                            onActed: root.act(line.prefId)
+                                            onStepped: delta => root.step(line.index, delta)
+                                            onRestored: {
+                                                if (root.category === "changed" && root.found === null) {
+                                                    root.changedShown = root.changedShown.filter(id => id !== line.prefId);
+                                                    root.shown();
+                                                }
+                                            }
+                                            onColourRequested: from => tones.ask(line.prefId, from)
+                                            onOtherRequested: from => {
+                                                markDialog.prefId = line.prefId;
+                                                markDialog.selectedColor = from;
+                                                markDialog.open();
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                        Component {
-                            id: changed
+                                    Component {
+                                        id: heading
 
-                            Item {
-                                implicitHeight: 3.4 * root.em
-                                PlainLabel {
-                                    x: 0.7 * root.em
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - every.width - 2 * root.em
-                                    elide: Text.ElideRight
-                                    text: qsTr("%n option(s) not at their default", "", root.values.changes.length)
-                                    font.pixelSize: 0.95 * root.em
-                                    font.weight: Font.DemiBold
-                                    color: Theme.inkSoft
-                                }
-                                TextButton {
-                                    id: every
-                                    objectName: "prefResetEvery"
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 0.7 * root.em
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: qsTr("Reset everything…")
-                                    onClicked: root.act("resetAll")
+                                        PlainLabel {
+                                            text: line.modelData.text
+                                            topPadding: 1.15 * root.em
+                                            bottomPadding: 0.4 * root.em
+                                            leftPadding: 0.7 * root.em
+                                            font.pixelSize: 0.95 * root.em
+                                            font.weight: Font.DemiBold
+                                            color: Theme.inkSoft
+                                            Accessible.role: Accessible.Heading
+                                        }
+                                    }
+                                    Component {
+                                        id: note
+
+                                        Label {
+                                            text: line.modelData.text
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            topPadding: root.em
+                                            leftPadding: 0.7 * root.em
+                                            rightPadding: leftPadding
+                                            font.pixelSize: root.em
+                                            color: Theme.inkSoft
+                                        }
+                                    }
+                                    Component {
+                                        id: fold
+
+                                        AbstractButton {
+                                            id: folder
+
+                                            objectName: "prefFold"
+                                            implicitHeight: 2.5 * root.em
+                                            hoverEnabled: true
+                                            focusPolicy: Qt.TabFocus
+                                            text: PreferencesCatalog.foldTitle
+                                            Accessible.role: Accessible.Button
+                                            Accessible.name: text
+                                            Accessible.checkable: true
+                                            Accessible.checked: root.unfolded
+                                            Keys.onReturnPressed: clicked()
+                                            Keys.onEnterPressed: clicked()
+                                            Keys.onUpPressed: root.step(line.index, -1)
+                                            Keys.onDownPressed: root.step(line.index, 1)
+                                            onClicked: {
+                                                root.unfolded = !root.unfolded;
+                                                root.settle();
+                                                Qt.callLater(() => {
+                                                    for (let i = 0; i < lines.count; ++i) {
+                                                        if (lines.itemAt(i).modelData.kind === "fold")
+                                                            lines.itemAt(i).item.forceActiveFocus(Qt.TabFocusReason);
+                                                    }
+                                                });
+                                            }
+
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                                            background: Rectangle {
+                                                radius: Theme.radiusCard
+                                                color: folder.hovered ? Theme.hover : "transparent"
+                                                border.width: folder.visualFocus ? 2 : 0
+                                                border.color: Theme.accentInk
+                                            }
+                                            contentItem: Row {
+                                                leftPadding: 0.5 * root.em
+                                                spacing: 0.5 * root.em
+                                                Icon {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 1.35 * root.em
+                                                    height: width
+                                                    path: Icons.chevronRight
+                                                    rotation: root.unfolded ? 90 : 0
+                                                    color: Theme.accentInk
+                                                    Behavior on rotation { NumberAnimation { duration: Theme.calm } }
+                                                }
+                                                PlainLabel {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: folder.text
+                                                    font.pixelSize: root.em
+                                                    color: Theme.accentInk
+                                                }
+                                                PlainLabel {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    visible: root.symbolsChanged > 0
+                                                    text: qsTr("%n changed", "", root.symbolsChanged)
+                                                    font.pixelSize: Theme.fontSmall
+                                                    color: Theme.inkSoft
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Component {
+                                        id: elsewhere
+
+                                        Item {
+                                            implicitHeight: 2.4 * root.em
+                                            Icon {
+                                                x: 0.7 * root.em
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 1.35 * root.em
+                                                height: width
+                                                path: Icons.chevronRight
+                                                color: Theme.inkSoft
+                                            }
+                                            Label {
+                                                x: 2.7 * root.em
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: parent.width - x - where.width - 1.7 * root.em
+                                                text: line.modelData.text
+                                                textFormat: Text.RichText
+                                                clip: true
+                                                font.pixelSize: root.em
+                                                color: Theme.ink
+                                            }
+                                            PlainLabel {
+                                                id: where
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 0.7 * root.em
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: line.modelData.place
+                                                font.pixelSize: Theme.fontSmall
+                                                color: Theme.inkSoft
+                                            }
+                                        }
+                                    }
+                                    Component {
+                                        id: nothing
+
+                                        Column {
+                                            topPadding: 3 * root.em
+                                            spacing: 0.6 * root.em
+
+                                            Label {
+                                                width: parent.width
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: line.modelData.text
+                                                textFormat: Text.PlainText
+                                                wrapMode: Text.Wrap
+                                                font.pixelSize: 1.1 * root.em
+                                                font.weight: Font.DemiBold
+                                                color: Theme.ink
+                                            }
+                                            Label {
+                                                width: parent.width
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: line.modelData.more
+                                                textFormat: Text.PlainText
+                                                wrapMode: Text.Wrap
+                                                font.pixelSize: root.em
+                                                color: Theme.inkSoft
+                                            }
+                                            Row {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                spacing: 0.5 * root.em
+                                                Repeater {
+                                                    model: line.modelData.tries
+                                                    TextButton {
+                                                        required property string modelData
+                                                        text: modelData
+                                                        onClicked: {
+                                                            searchField.text = modelData;
+                                                            root.find(modelData);
+                                                            searchField.forceActiveFocus(Qt.TabFocusReason);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Component {
+                                        id: changed
+
+                                        Item {
+                                            implicitHeight: 3.4 * root.em
+                                            PlainLabel {
+                                                x: 0.7 * root.em
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: parent.width - every.width - 2 * root.em
+                                                elide: Text.ElideRight
+                                                text: qsTr("%n option(s) not at their default", "", root.values.changes.length)
+                                                font.pixelSize: 0.95 * root.em
+                                                font.weight: Font.DemiBold
+                                                color: Theme.inkSoft
+                                            }
+                                            TextButton {
+                                                id: every
+                                                objectName: "prefResetEvery"
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 0.7 * root.em
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: qsTr("Reset everything…")
+                                                onClicked: root.act("resetAll")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -347,13 +347,6 @@ void InstrumentView::geometryChange(const QRectF& newGeometry, const QRectF& old
     }
 }
 
-void InstrumentView::itemChange(ItemChange change, const ItemChangeData& value) {
-    PaintedItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged && value.boolValue) {
-        update();
-    }
-}
-
 void InstrumentView::hoverMoveEvent(QHoverEvent* event) {
     setUnder(placeAt(event->position()));
 }
@@ -425,7 +418,21 @@ void InstrumentView::wheelEvent(QWheelEvent* event) {
     event->accept();
 }
 
+void InstrumentView::itemChange(ItemChange change, const ItemChangeData& value) {
+    PaintedItem::itemChange(change, value);
+    if (change == ItemVisibleHasChanged && value.boolValue && stale_) {
+        refreshSnapshot();
+    }
+}
+
 void InstrumentView::refreshSnapshot() {
+    // Out of sight it follows neither the caret nor what plays, and keeps no
+    // sequence that is not the song's any more.
+    stale_ = !isVisible();
+    if (stale_) {
+        cachedSequence_.reset();
+        return;
+    }
     InstrumentSnapshot next;
     if (document_ != nullptr) {
         // Playing, the notes the axis's sequence plays at its cursor, in its

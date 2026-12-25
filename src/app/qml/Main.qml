@@ -5562,6 +5562,7 @@ ApplicationWindow {
             () => sightPaneLoader,
             () => addTrackDialogLoader,
             () => preferencesDialogLoader,
+            () => preferencesDialogLoader.item?.makeMore(),
             () => scoreView.chordExplorerLoader
         ]
     }

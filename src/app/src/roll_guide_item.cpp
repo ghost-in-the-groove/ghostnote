@@ -77,7 +77,7 @@ void drawPick(QPainter& painter, double x, double y, bool down, const QColor& in
 
 } // namespace
 
-RollGuideView::RollGuideView(QQuickItem* parent) : QQuickPaintedItem(parent) {
+RollGuideView::RollGuideView(QQuickItem* parent) : PaintedItem(parent) {
     setAntialiasing(true);
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptHoverEvents(true);
@@ -88,9 +88,7 @@ RollGuideView::RollGuideView(QQuickItem* parent) : QQuickPaintedItem(parent) {
 }
 
 void RollGuideView::redraw() {
-    if (isVisible()) {
-        update();
-    }
+    update();
 }
 
 void RollGuideView::measureNumbers() {

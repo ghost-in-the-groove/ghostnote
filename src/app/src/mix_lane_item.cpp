@@ -550,9 +550,7 @@ void MixLaneView::commitRemovePoint(const Target& target, int track, std::size_t
 
 void MixLaneView::invalidateGeometry() {
     geometryDirty_ = true;
-    if (isVisible()) {
-        update();
-    }
+    update();
 }
 
 void MixLaneView::ensureGeometry() const {
@@ -752,14 +750,11 @@ void MixLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeo
 
 void MixLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
     LaneItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged) {
-        if (value.boolValue) {
-            update(); // what changed while it was hidden is not painted yet
-        } else {
-            hovering_ = false;
-            hoveredIndex_.reset();
-            cancelDrag();
-        }
+    if (change == ItemVisibleHasChanged && !value.boolValue) {
+        hovering_ = false;
+        hoveredIndex_.reset();
+        cancelDrag();
+        update(); // without what was under the pointer
     }
 }
 
@@ -1124,9 +1119,7 @@ void MixLaneView::drawZeroGuide(QPainter* painter, const Target& target) const {
     const qreal y = std::floor(yForValue(target, 0.0)) + 0.5;
     QColor guide = lineColour_;
     guide.setAlphaF(0.6f);
-    QPen pen(guide, 1.0, Qt::DashLine);
-    painter->setPen(pen);
-    painter->drawLine(QPointF(0.0, y), QPointF(width(), y));
+    drawDashes(painter, y, guide);
 }
 
 void MixLaneView::drawAreaFill(QPainter* painter, const Target& target) const {

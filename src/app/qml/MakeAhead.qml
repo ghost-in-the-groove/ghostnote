@@ -47,6 +47,9 @@ Item {
         pending = false;
     }
 
+    // The more is made, the more each move of an edge would cost without it.
+    QuietTexts {}
+
     StillWatch {
         id: watch
 

@@ -135,6 +135,26 @@ TEST_CASE("Track timeline: fit every resize before the next frame and preserve m
     REQUIRE(QMetaObject::invokeMethod(timeline, "zoom", Q_ARG(double, 0.5), Q_ARG(double, 0.0)));
     CHECK(timeline->property("fitted").toBool());
     CHECK_FALSE(mapped());
+
+    // While an edge moves the whole song is stretched to the room, to its last
+    // pixel, and painted at the width it ends with.
+    auto* overview = findItem(timeline, QStringLiteral("tracksOverview"));
+    REQUIRE(overview);
+    const auto end = [&] {
+        return overview->mapToItem(timeline, QPointF(overview->width(), 0)).x();
+    };
+    const double painted = overview->width();
+    for (int width : {575, 560, 545}) {
+        timeline->setWidth(width);
+        CHECK(overview->width() == painted);
+        CHECK(std::abs(end() - width) < 0.01);
+    }
+    CHECK(turnUntil([&] { return overview->width() == 545.0; }, 5000));
+    CHECK(std::abs(end() - 545) < 0.01);
+    CHECK(axis->property("width").toDouble() == 545.0);
+    // Too far from what is painted to stretch it, it is painted there.
+    timeline->setWidth(480);
+    CHECK(overview->width() == 480.0);
 }
 
 TEST_CASE("Track timeline: a track's clips are the measures it plays in", "[app][tracks]") {
@@ -453,19 +473,24 @@ TEST_CASE("Tracks pane: a right click on a track's icon opens its colours alone"
             QCoreApplication::sendEvent(&window, &click);
         }
     };
-    auto* colours = pane->findChild<QObject*>(QStringLiteral("trackColourPopup"));
-    auto* menu = pane->findChild<QObject*>(QStringLiteral("lowerRowMenu"));
-    REQUIRE(colours);
-    REQUIRE(menu);
+    const auto made = [&pane](const char* name) {
+        return pane->findChild<QObject*>(QString::fromLatin1(name));
+    };
+    // Each is made the first time it opens.
+    CHECK(made("trackColourPopup") == nullptr);
 
     rightClick(tile()->mapToScene(QPointF(tile()->width() / 2, tile()->height() / 2)));
+    auto* colours = made("trackColourPopup");
+    REQUIRE(colours);
     CHECK(turnUntil([&] { return colours->property("opened").toBool(); }, 15000));
-    CHECK_FALSE(menu->property("visible").toBool());
+    CHECK(made("lowerRowMenu") == nullptr);
     REQUIRE(QMetaObject::invokeMethod(colours, "close"));
     REQUIRE(turnUntil([&] { return !colours->property("visible").toBool(); }, 15000));
 
     // Beside it, the row's menu.
     rightClick(tile()->mapToScene(QPointF(tile()->width() + 4, 2)));
+    auto* menu = made("lowerRowMenu");
+    REQUIRE(menu);
     CHECK(turnUntil([&] { return menu->property("opened").toBool(); }, 15000));
     CHECK_FALSE(colours->property("visible").toBool());
 }
@@ -501,12 +526,12 @@ TEST_CASE("Tracks pane: master position follows the available toolbar space",
     REQUIRE(master);
     REQUIRE(list);
     REQUIRE(overview);
-    auto* menu = panel->findChild<QObject*>(QStringLiteral("masterPositionMenu"));
-    REQUIRE(menu);
-    CHECK(menu->property("count").toInt() == 5);
     QKeyEvent openMenu(QEvent::KeyPress, Qt::Key_Menu, Qt::NoModifier);
     QCoreApplication::sendEvent(master, &openMenu);
     QCoreApplication::processEvents();
+    auto* menu = panel->findChild<QObject*>(QStringLiteral("masterPositionMenu"));
+    REQUIRE(menu);
+    CHECK(menu->property("count").toInt() == 5);
     CHECK(menu->property("visible").toBool());
     REQUIRE(QMetaObject::invokeMethod(menu, "close"));
     // Beside the ruler, over the mix, it takes no row.

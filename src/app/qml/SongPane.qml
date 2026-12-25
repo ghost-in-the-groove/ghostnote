@@ -684,17 +684,19 @@ Rectangle {
                 id: trackFlick
 
                 function openMenu(under: Item) {
-                    trackMenu.track = root.trackIndex;
+                    trackMenu.made().track = root.trackIndex;
                     trackMenu.popup(under, 0, under.height + 4);
                 }
 
-                TrackRowMenu {
+                LaterMenu {
                     id: trackMenu
 
-                    objectName: "trackPaneMenu"
-                    document: root.document
-                    onRenameRequested: trackPanel.rename()
-                    onLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter, -1)
+                    sourceComponent: TrackRowMenu {
+                        objectName: "trackPaneMenu"
+                        document: root.document
+                        onRenameRequested: trackPanel.rename()
+                        onLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter, -1)
+                    }
                 }
 
                 // One menu of sounds: the Track tab's button sets its track.
@@ -705,10 +707,12 @@ Rectangle {
                     document: root.document
                 }
 
-                TrackColourPopup {
+                LaterMenu {
                     id: trackColours
 
-                    document: root.document
+                    sourceComponent: TrackColourPopup {
+                        document: root.document
+                    }
                 }
 
                 contentWidth: width
@@ -783,11 +787,11 @@ Rectangle {
                             hue: trackPanel.hue
                             iconPath: Icons.instrument(trackPanel.info.icon ?? "")
                             trackName: trackPanel.info.name ?? ""
-                            onClicked: trackColours.openFor(trackPanel.index, trackTile)
-                            Keys.onMenuPressed: trackColours.openFor(trackPanel.index, trackTile)
+                            onClicked: trackColours.made().openFor(trackPanel.index, trackTile)
+                            Keys.onMenuPressed: trackColours.made().openFor(trackPanel.index, trackTile)
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
-                                onTapped: trackColours.openFor(trackPanel.index, trackTile)
+                                onTapped: trackColours.made().openFor(trackPanel.index, trackTile)
                             }
                         }
 

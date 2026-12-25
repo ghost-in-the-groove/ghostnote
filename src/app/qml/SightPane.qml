@@ -299,7 +299,7 @@ Rectangle {
             Keys.onSpacePressed: root.document.focusTrack(index)
             Keys.onReturnPressed: root.document.focusTrack(index)
             Keys.onEnterPressed: root.document.focusTrack(index)
-            Keys.onMenuPressed: menu.openFor(index, row)
+            Keys.onMenuPressed: menu.made().openFor(index, row)
             // F2, a command elsewhere, is the name's here.
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_F2 && event.modifiers === Qt.NoModifier
             Keys.onPressed: event => {
@@ -325,7 +325,7 @@ Rectangle {
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: menu.openFor(row.index, null)
+                onTapped: menu.made().openFor(row.index, null)
             }
 
             Rectangle {
@@ -515,16 +515,19 @@ Rectangle {
         }
     }
 
-    TrackRowMenu {
+    LaterMenu {
         id: menu
 
-        objectName: "sightRowMenu"
-        document: root.document
-        sight: true
-        names: !root.strip
-        readings: root.readings
-        switches: !root.strip
-        onLaneRequested: (track, parameter) => root.laneRequested(track, parameter)
-        onRenameRequested: track => (list.itemAtIndex(track) as Item)?.["rename"]()
+        objectName: "sightRowMenuLoader"
+        sourceComponent: TrackRowMenu {
+            objectName: "sightRowMenu"
+            document: root.document
+            sight: true
+            names: !root.strip
+            readings: root.readings
+            switches: !root.strip
+            onLaneRequested: (track, parameter) => root.laneRequested(track, parameter)
+            onRenameRequested: track => (list.itemAtIndex(track) as Item)?.["rename"]()
+        }
     }
 }

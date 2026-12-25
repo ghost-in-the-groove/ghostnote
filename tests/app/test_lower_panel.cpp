@@ -1045,11 +1045,15 @@ TEST_CASE("Lower panel: the effects of the lanes menu are listed as it opens, no
     QCoreApplication::processEvents();
     CHECK(score.effectListBuilds() == 0);
 
+    // It opens from the menu of what the piano roll shows, which is made as it
+    // first opens.
+    CHECK(panel->findChild<QObject*>(QStringLiteral("rollShowMenu")) == nullptr);
+    auto* button = panel->findChild<QQuickItem*>(QStringLiteral("rollShowButton"));
+    REQUIRE(button != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
     auto* menu = panel->findChild<QObject*>(QStringLiteral("lowerLanesMenu"));
-    // It opens from the menu of what the piano roll shows.
     auto* shows = panel->findChild<QObject*>(QStringLiteral("rollShowMenu"));
     REQUIRE((menu != nullptr && shows != nullptr));
-    REQUIRE(QMetaObject::invokeMethod(shows, "open"));
     CHECK(score.effectListBuilds() == 0);
     REQUIRE(QMetaObject::invokeMethod(menu, "open"));
     CHECK(score.effectListBuilds() == 1);
@@ -1100,7 +1104,8 @@ LowerPanel {
         INFO(component.errorString().toStdString());
         REQUIRE(component.isReady());
         made.reset(component.createWithInitialProperties(
-            {{QStringLiteral("document"), QVariant::fromValue(&edited.score)},
+            {{QStringLiteral("activeTab"), QStringLiteral("piano-roll")},
+             {QStringLiteral("document"), QVariant::fromValue(&edited.score)},
              {QStringLiteral("lanes"), QVariant::fromValue(&lanes)},
              {QStringLiteral("effects"), QVariant::fromValue(&chain)},
              {QStringLiteral("rig"), QVariant::fromValue(&rig)},

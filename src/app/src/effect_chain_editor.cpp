@@ -13,6 +13,7 @@
 #include "effect_view.hpp"
 #include "failure_text.hpp"
 #include "mix_lane.hpp"
+#include "song_memory.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -308,8 +309,10 @@ bool EffectChainEditor::add(const QString& kind, int at) {
     // The player's own default for the kind, when they made one: the effect
     // starts from it, in the same step.
     const std::vector<double> start = ownStart(*made);
-    const bool added = edit([&](const core::Song& song, core::ChainPlace place) {
-        return core::addEffect(song, place, *made, before, start);
+    const bool added = addingEffects(*document_, [&] {
+        return edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::addEffect(song, place, *made, before, start);
+        });
     });
     if (added) {
         setCurrent(before ? at : count() - 1);
@@ -420,8 +423,10 @@ bool EffectChainEditor::chooseChainPreset(int row) {
     if (!preset) {
         return false;
     }
-    const bool changed = edit([&](const core::Song& song, core::ChainPlace place) {
-        return core::applyChainPreset(song, place, *preset);
+    const bool changed = addingEffects(*document_, [&] {
+        return edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::applyChainPreset(song, place, *preset);
+        });
     });
     // The effects heard are gone (their identifiers with them), or stand at
     // the preset's values already.
@@ -511,9 +516,7 @@ QString EffectChainEditor::presetPlace() const {
     if (!place_) {
         return {};
     }
-    return place_->track && document_
-               ? QStringLiteral("track:%1").arg(document_->trackNumbers().of(*place_->track))
-               : QString::fromUtf8(core::nameOf(place_->bus));
+    return document_ ? keptPlace(*document_, *place_) : QString{};
 }
 
 bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {

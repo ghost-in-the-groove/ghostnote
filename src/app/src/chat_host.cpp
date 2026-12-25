@@ -5,6 +5,7 @@
 #include "chat_window.hpp"
 #include "document_set.hpp"
 #include "score_common.hpp"
+#include "song_memory.hpp"
 #include <QByteArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -184,7 +185,8 @@ void ChatHost::apply(std::unique_ptr<core::Command> change,
                      std::span<const steps::MeasureSpan> measures) {
     auto& score = current();
     const bool continuing = run_.revision != 0 && score.editRevision() == run_.revision;
-    if (!active_ || !score.executeEdit(std::move(change), run_)) {
+    if (!active_ ||
+        !addingEffects(score, [&] { return score.executeEdit(std::move(change), run_); })) {
         throw std::runtime_error("Could not apply the edit to the current song");
     }
     undoTarget_ = target_;

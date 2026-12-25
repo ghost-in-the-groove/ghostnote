@@ -237,8 +237,10 @@ bool MixConsole::pasteEffect(int channel) {
         return change.measure >= song.measureCount() ||
                change.offset >= song.measureHeader(change.measure).timeSignature.measureLength();
     });
-    return document_->executeEdit(std::make_unique<core::SetEffects>(
-        *place, std::move(chain), std::string(core::edit_names::kAddEffect)));
+    return addingEffects(*document_, [&] {
+        return document_->executeEdit(std::make_unique<core::SetEffects>(
+            *place, std::move(chain), std::string(core::edit_names::kAddEffect)));
+    });
 }
 
 QVariantMap MixConsole::channelMix(int channel) const {
@@ -309,7 +311,7 @@ bool MixConsole::transfer(int from, int id, int to, int before, bool copy) {
     if (!copy) {
         edits.push_back(core::removeEffect(song, *src, *index));
     }
-    return commit(*document_, std::move(edits), name);
+    return addingEffects(*document_, [&] { return commit(*document_, std::move(edits), name); });
 }
 
 void MixConsole::bypass(int channel, bool bypassed) {

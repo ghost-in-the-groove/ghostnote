@@ -15,6 +15,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -82,5 +83,19 @@ private:
 
     std::uint64_t song_ = 0; // ScoreDocument::documentNumber() it was kept for
 };
+
+/// The name of a chain's place in SongMemory::effects' keys: a track's by its
+/// number, a bus's by its name.
+[[nodiscard]] QString keptPlace(const ScoreDocument& document, const core::ChainPlace& place);
+
+/// Runs `edit`, which may put new effects into chains, and returns what it
+/// did. An identifier is given again once its effect is removed (ADR-0415), so
+/// what is still kept under one that no effect of the song has, A/B and that
+/// it stood off, is of an effect removed: it steps aside with the edit, and
+/// comes back when the edit is undone.
+// shortcut: an edit that removes an effect and adds one under its identifier
+// at once (a chat batch) keeps what was the removed one's; telling them apart
+// needs the edit to name what it added.
+bool addingEffects(ScoreDocument& document, const std::function<bool()>& edit);
 
 } // namespace ghostnote::app

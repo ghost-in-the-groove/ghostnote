@@ -5,6 +5,7 @@
 // rest of the drag must not edit. Mouse and keys are sent to the window.
 #include <ghostnote/core/song.hpp>
 
+#include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
 #include "eq_editor.hpp"
 #include "meter_hub.hpp"
@@ -12,6 +13,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
+#include "tempo_map_view.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -35,6 +37,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -54,6 +57,8 @@ using ghostnote::app::MeterHub;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::SymbolPanel;
+using ghostnote::app::TempoMapGraph;
+using ghostnote::app::TempoMapModel;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 
@@ -789,4 +794,52 @@ TEST_CASE("held controls: Escape or an undo drops a point of a bend's curve", "[
     score.redo();
     REQUIRE(song.laidOut());
     CHECK(panel.curve(bend) == dragged);
+}
+
+TEST_CASE("held controls: an undo lets go of the tempo point held, and takes no other",
+          "[app][tempo]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    TempoMapModel map;
+    map.setDocument(&score);
+    map.setActive(true);
+    REQUIRE(map.measureCount() > 3);
+    map.addPointAt(3, 180.0);
+    map.addPointAt(1, 100.0); // the step undone under the hand
+    REQUIRE(song.laidOut());
+    REQUIRE(map.count() == 3);
+
+    AudioController audio;
+    Stage stage;
+    stage.show("TempoPlot",
+               {{QStringLiteral("map"), QVariant::fromValue(&map)},
+                {QStringLiteral("playback"), QVariant::fromValue(&audio)},
+                {QStringLiteral("width"), 600.0}},
+               640, 320);
+    auto* graph =
+        qobject_cast<TempoMapGraph*>(shownItem(stage.root, QStringLiteral("tempoMapGraph")));
+    REQUIRE(graph != nullptr);
+    std::optional<QPointF> point;
+    REQUIRE(settle([&] {
+        for (int x = 0; x < graph->width() && !point; x += 4) {
+            for (int y = 0; y < graph->height() && !point; y += 4) {
+                if (graph->pointIndexAt(x, y) == 1) {
+                    point = graph->mapToScene(QPointF(x, y));
+                }
+            }
+        }
+        return point.has_value();
+    }));
+
+    stage.mouse(QEvent::MouseButtonPress, *point);
+    score.undo();
+    REQUIRE(song.laidOut());
+    REQUIRE(map.count() == 2);
+    const ghostnote::core::Song undone = *score.song();
+    stage.mouse(QEvent::MouseMove, *point + QPointF(20, 20));
+    stage.mouse(QEvent::MouseMove, *point + QPointF(40, 30));
+    stage.mouse(QEvent::MouseButtonRelease, *point + QPointF(40, 30));
+    REQUIRE(song.laidOut());
+    CHECK(*score.song() == undone);
+    CHECK(score.canRedo());
 }

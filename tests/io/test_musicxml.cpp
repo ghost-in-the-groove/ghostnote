@@ -1169,6 +1169,31 @@ TEST_CASE("MusicXML: notes after a transposition change sound by it", "[musicxml
                                    "first transposition (2 times, first in measure 2)"});
 }
 
+TEST_CASE("MusicXML: a transposition first written after notes leaves them as they are",
+          "[musicxml]") {
+    // A rest and a cue note do not count: the transposition after them still
+    // opens the part. One written after a note is a change (ADR-0278).
+    const std::string change = R"(<attributes><transpose><diatonic>-5</diatonic>)"
+                               R"(<chromatic>-9</chromatic></transpose></attributes>)";
+    const std::string whole =
+        R"(<note><pitch><step>C</step><octave>5</octave></pitch><duration>16</duration>)"
+        R"(<type>whole</type></note>)";
+    const ImportResult later =
+        parse(onePart(whole + R"(</measure><measure number="2">)" + change + whole));
+    CHECK(summary(voiceOf(later.song, 0, 0, 0)) == "1=C5");
+    CHECK(summary(voiceOf(later.song, 0, 0, 1)) == "1=Eb4");
+    CHECK(hasWarning(later, "transposition change", "measure 2"));
+    CHECK(later.song.track(0).instrument().writtenOffset == 0);
+
+    const ImportResult opening = parse(
+        onePart(R"(<note><rest measure="yes"/><duration>16</duration></note></measure>)"
+                R"(<measure number="2"><note><cue/><pitch><step>C</step><octave>5</octave></pitch>)"
+                R"(<duration>16</duration></note></measure><measure number="3">)" +
+                change + whole));
+    CHECK(summary(voiceOf(opening.song, 0, 0, 2)) == "1=Eb4");
+    CHECK_FALSE(hasWarning(opening, "transposition change", "measure"));
+}
+
 TEST_CASE("MusicXML: every corpus file imports to a valid song that the native format keeps",
           "[musicxml]") {
     int files = 0;

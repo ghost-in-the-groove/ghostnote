@@ -561,8 +561,24 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
         }
         return list[static_cast<std::size_t>(number - 1)];
     };
+    // Only a transposition written before the first note is the part's own: a
+    // later one is a change, read where it stands (ADR-0278).
+    bool opening = true;
     for (pugi::xml_node measure : part.children("measure")) {
-        for (pugi::xml_node attributes : measure.children("attributes")) {
+        for (pugi::xml_node child : measure.children()) {
+            const std::string_view name = child.name();
+            if (name == "note") {
+                const bool drum = static_cast<bool>(child.child("unpitched"));
+                unpitched = unpitched || drum;
+                if ((drum || child.child("pitch")) && !child.child("cue")) {
+                    opening = false;
+                }
+                continue;
+            }
+            if (name != "attributes") {
+                continue;
+            }
+            const pugi::xml_node attributes = child;
             const int declaredStaves = attributes.child("staves").text().as_int(1);
             if (declaredStaves > 0) {
                 budget.checkStavesPerTrack(static_cast<std::size_t>(declaredStaves));
@@ -588,16 +604,9 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
                 }
             }
             if (const pugi::xml_node transpose = attributes.child("transpose");
-                transpose && !transposition) {
+                transpose && opening && !transposition) {
                 transposition = readTranspose(transpose);
             }
-        }
-        if (!unpitched) {
-            // pugixml iterators predate C++20 ranges: use the classic algorithms.
-            const auto notes = measure.children("note");
-            unpitched = std::any_of(notes.begin(), notes.end(), [](pugi::xml_node note) {
-                return static_cast<bool>(note.child("unpitched"));
-            });
         }
     }
     staffCount = std::clamp(staffCount, 1, 16);

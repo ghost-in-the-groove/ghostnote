@@ -65,7 +65,10 @@ it. The 48 cheapest ways of a moment are weighed against the ways before.
 
 **What keeps its place**: a natural harmonic (its node is its sound), a note
 whose finger is written (ADR-0093: the player decided), a note tied to or
-from a note outside the measures, and a note no other string plays. The
+from a note outside the measures, over a measure repeat or into a change of
+tuning (the last two added 2026-12-25: the sign plays the music of a measure
+that can be far from there, and each tuning has its own frets for the note,
+but a tie holds on one string only), and a note no other string plays. The
 measure before and the measure after the passage take part as they are, so
 the passage joins them; they are never changed. A note's grace notes are
 moments of their own just before it.

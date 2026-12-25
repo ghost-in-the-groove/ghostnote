@@ -448,8 +448,9 @@ struct RigChange {
 
 /// The measures where the rig changes a score draws differ between two
 /// versions of a track (`wasRigs` and `wasChanges`, then `isRigs` and
-/// `isChanges`): one added, taken away, to another rig or snapshot, or to a
-/// rig that has another name now. In order, each once.
+/// `isChanges`): one added, taken away, to another rig or snapshot, to a rig
+/// that has another name now, or whose snapshot stands with or without its
+/// rig's name now. In order, each once.
 [[nodiscard]] std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
                                                          std::span<const RigChange> wasChanges,
                                                          std::span<const Rig> isRigs,

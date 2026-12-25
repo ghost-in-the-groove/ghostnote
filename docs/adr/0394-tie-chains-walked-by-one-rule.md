@@ -85,7 +85,11 @@ tie over a measure rest.
 
 The edit that adds a tie keeps its own choice of what to tie to (the note on
 the string, or a single note of the beat before, whose pitch it takes); it
-reaches back by `beatBefore()`.
+reaches back by `beatBefore()`. (Amended 2026-12-25: the notes tied on to the
+one it ties take that pitch with it, as one held note. It is an edit of single
+notes, so that is the chain as written (point 4): a note held over a measure
+repeat after it keeps its pitch and its tie, and is struck by playback, as when
+a fret is typed over a held note.)
 
 ## Consequences
 

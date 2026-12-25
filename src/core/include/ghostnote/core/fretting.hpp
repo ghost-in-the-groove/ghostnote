@@ -68,7 +68,8 @@ struct FrettingResult {
 ///
 /// These notes keep their place: a natural harmonic (its node is the sound),
 /// a note with its finger written (ADR-0093), one tied to or from a note
-/// outside the measures, and one its tuning cannot play elsewhere.
+/// outside the measures, over a measure repeat (ADR-0102) or into a change of
+/// tuning (ADR-0201), and one its tuning cannot play elsewhere.
 ///
 /// Throws std::out_of_range for a missing track or a first measure past the
 /// end. Staves without strings are left alone.

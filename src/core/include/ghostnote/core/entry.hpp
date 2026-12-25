@@ -233,9 +233,12 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// as one undo step ("Change effect"); any slide off the note counts as a
 /// slide, any bend as a bend. A tie takes the pitch (and fret) of the note it
 /// continues, in the beat just before: on a fretted staff its note on the same
-/// string, elsewhere its note of the same pitch or its only note. Refused on a
-/// rest, the free slot or a string without a note (NothingAtCaret), for a tie
-/// with nothing to continue (NoNoteToTie), for a hammer-on or pull-off with no
+/// string, elsewhere its note of the same pitch or its only note; the notes tied
+/// on to it take that pitch too, up to a measure repeat, over which the edits of
+/// single notes do not look (ADR-0394). Refused on a rest, the free slot or
+/// a string without a note (NothingAtCaret), for a tie with nothing to continue
+/// (NoNoteToTie) or to a pitch the string does not reach under the tuning there
+/// (NoString), for a hammer-on or pull-off with no
 /// earlier note of the voice on its string (NoNoteBefore), for a technique of
 /// strings (needsStrings()) going on a staff without them (NeedsStrings) and for a
 /// natural harmonic at a fret without a node (NoNaturalHarmonic).

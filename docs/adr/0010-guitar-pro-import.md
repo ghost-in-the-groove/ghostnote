@@ -100,6 +100,8 @@ takes the version (300, 400, 406, 500, 510) and skips what it does not use
 - Strums: the first speed is the upward strum, the second the downward one.
   This reading is the least certain one; a file that shows otherwise becomes a
   corpus case and a fix.
+  2026-12-25: it was wrong before version 5. Versions 3 and 4 write the
+  downward speed first; only version 5 writes the upward one first.
 - Tempo changes come from mix-table changes, at the offset of their beat.
 - In Guitar Pro 5 each track's measure ends with a line-break byte. Some
   writers leave out the last one, at the very end of the file: such a file is

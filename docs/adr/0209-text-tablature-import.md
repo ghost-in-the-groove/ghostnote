@@ -33,6 +33,10 @@ letters of their own; a line naming a tuning it cannot read warns. "Capo"
 with a number or a Roman numeral, "tempo" or "bpm" with a number, and the
 labels "Title:", "Artist:", "Album:", "Tabbed by:" are read too, several on
 one line ("Standard tuning, capo III, 96 bpm").
+2026-12-25: strings spelled out after "tuning" or in brackets are read. "Eb",
+"B" (seven strings) and "F#" (eight) standard are read; standard for another
+note ("D standard"), a drop other than D ("drop Db"), a step other than a half
+down and a drop on top of one are not, and warn.
 
 **Tuning.** The letters at the start of the lines give it, the top line the
 highest string: the lowest string goes in the octave where a guitar's lowest

@@ -14,6 +14,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace core = ghostnote::core;
@@ -155,6 +156,60 @@ TEST_CASE("Text tab: tunings from the letters, a tuning line and a capo", "[io][
         CHECK(result.song.startTempo().bpm() == 96.0);
         CHECK_FALSE(warned(result, "tuning"));
     }
+}
+
+TEST_CASE("Text tab: a standard tuning named for another note is not read as E standard",
+          "[io][texttab]") {
+    const auto read = [](std::string_view line, std::string_view strings) {
+        return parse(std::string(line) + "\n\n" + std::string(strings));
+    };
+    constexpr std::string_view kSix = "|--0--|\n|--0--|\n|--0--|\n|--0--|\n|--0--|\n|--0--|\n";
+    const auto tuningIn = [](const ImportResult& result) {
+        return result.song.track(0).staff(0).tuning();
+    };
+    for (const std::string_view line :
+         {"Tuning: Eb Standard", "Eb Standard (Eb Ab Db Gb Bb Eb) tuning"}) {
+        CAPTURE(line);
+        const ImportResult result = read(line, kSix);
+        CHECK(tuningIn(result) == core::Tuning::preset("guitar-half-step-down"));
+        CHECK_FALSE(warned(result, "tuning not understood"));
+    }
+    const ImportResult listed = read("Tuning: Standard D (D G C F A D)", kSix);
+    REQUIRE(tuningIn(listed).has_value());
+    CHECK(tuningIn(listed)->openString(6).midiNumber() == 38); // D2
+    for (const std::string_view line :
+         {"Tuning: D Standard", "Tuning: Standard, whole step down", "Tuning: half step up",
+          "Tuning: Drop Db", "Tuning: Drop D, half step down", "Tuning: Drop C"}) {
+        CAPTURE(line);
+        CHECK(warned(read(line, kSix), "tuning not understood"));
+    }
+    for (const std::string_view line :
+         {"E Standard tuning", "Standard tuning, capo 2, 96 bpm", "Tuning: Standard",
+          "Played in a standard tuning", "A guitar in a standard tuning",
+          "Tuning: standard (A = 440)", "Tuning: Standard - A 440"}) {
+        CAPTURE(line);
+        const ImportResult result = read(line, kSix);
+        CHECK(tuningIn(result) == core::Tuning::standardGuitar());
+        CHECK_FALSE(warned(result, "tuning not understood"));
+    }
+    // Strings spelled out are read, whatever the words beside them say.
+    const std::array<std::pair<std::string_view, int>, 5> spelled{
+        {{"Tuning: D G C F A D (whole step down)", 38},
+         {"Tuning: DGCFAD, one step down", 38},
+         {"Tuning: C G C F A D (Drop C)", 36},
+         {"Tuning: Drop D (low E down one whole step)", 38},
+         {"Tuning: E A D G B E, half step down", 39}}};
+    for (const auto& [line, lowest] : spelled) {
+        CAPTURE(line);
+        const ImportResult result = read(line, kSix);
+        REQUIRE(tuningIn(result).has_value());
+        CHECK(tuningIn(result)->openString(6).midiNumber() == lowest);
+        CHECK_FALSE(warned(result, "tuning not understood"));
+    }
+    CHECK(warned(read("Tuning: A Standard", kSix), "tuning not understood"));
+    const ImportResult seven = read("Tuning: B Standard", std::string(kSix) + "|--0--|\n");
+    CHECK(tuningIn(seven) == core::Tuning::preset("guitar-7"));
+    CHECK_FALSE(warned(seven, "tuning not understood"));
 }
 
 TEST_CASE("Text tab: techniques as text tabs write them", "[io][texttab]") {

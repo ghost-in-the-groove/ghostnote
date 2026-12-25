@@ -241,6 +241,9 @@ private:
     [[nodiscard]] TimeWindow timeWindow() const noexcept;
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
     [[nodiscard]] bool isPinned(const Place& place) const noexcept;
+    /// The marker of `focused_` the keys are on: the times a measure is played
+    /// share a place unless the recording follows the play order.
+    [[nodiscard]] std::optional<std::size_t> markerFocused() const noexcept;
     [[nodiscard]] VisualSnapshot currentSnapshot() const;
 
     void invalidateGeometry();
@@ -291,6 +294,7 @@ private:
     int hoveredMeasure_ = -1;
     std::optional<std::size_t> hoveredMarkerIndex_;
     std::optional<Place> focused_;
+    std::size_t focusedMarker_ = 0; ///< which of the markers there: markerFocused()
 
     bool dragging_ = false;
     RecordingLaneDrag drag_{};

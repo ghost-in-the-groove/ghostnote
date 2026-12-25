@@ -383,6 +383,14 @@ TEST_CASE("RecordingLaneView: drag preview, attack snap, Shift bypass, Escape, p
     CHECK(drags.empty());
     CHECK(view.syncPoints() == initialSync);
 
+    // Nor does one whose hand slips a pixel, though an attack is in reach of the snap.
+    view.setSnapRadiusPx(30.0);
+    REQUIRE(sendMousePress(view, m1Pos, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, m1Pos + QPointF(1.0, 0.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, m1Pos + QPointF(1.0, 0.0), Qt::LeftButton));
+    CHECK(drags.empty());
+    view.setSnapRadiusPx(10.0);
+
     // 2. Drag inferred marker 1 close to attack 2.60s (x=214 -> raw rec = 2.4 + 0.14*1.2 = 2.568s,
     // within 0.12s radius -> snaps to 2.60s!) then cancel with Escape: zero edits emitted!
     REQUIRE(sendMousePress(view, m1Pos, Qt::LeftButton));
@@ -509,6 +517,43 @@ TEST_CASE("RecordingLaneView: drag preview, attack snap, Shift bypass, Escape, p
     CHECK(drags.back().measure == 1);
     CHECK(drags.back().recordingSeconds == Approx(2.60));
     CHECK(drags.back().snapped);
+}
+
+TEST_CASE("RecordingLaneView: the arrows go past a repeat, and Enter pins the time reached",
+          "[app][recording_lane_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setMeasureCount(4);
+    REQUIRE(loaded.laidOut());
+    doc.setRepeats(1, {{QStringLiteral("start"), true}, {QStringLiteral("times"), 2}});
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setWidth(900.0);
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    RecordingLaneView view(window.contentItem());
+    view.setSize(QSizeF(900.0, 96.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    view.setRecordingData(makePeaks(1200), {{.measure = 0, .recordingSeconds = 0.0}}, {},
+                          QStringLiteral("drums.wav"));
+    QImage frame(900, 96, QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&frame);
+    view.paint(&painter);
+    const std::size_t markers = view.geometry().markers.size();
+    REQUIRE(markers == 5); // 1 2 2 3 4
+
+    std::vector<PinEvent> pins;
+    QObject::connect(&view, &RecordingLaneView::syncPointPinned,
+                     [&](int measure, double sec) { pins.push_back({measure, sec}); });
+    for (std::size_t at = 0; at < markers; ++at) {
+        REQUIRE(sendKeyPress(view, Qt::Key_Right));
+        REQUIRE(sendKeyPress(view, Qt::Key_Return));
+        REQUIRE(pins.size() == at + 1);
+        CHECK(pins[at].measure == static_cast<int>(view.geometry().markers[at].measure));
+        CHECK(pins[at].recordingSeconds == view.geometry().markers[at].recordingSeconds);
+    }
 }
 
 TEST_CASE("RecordingLaneView: right-click contextMenuRequested across empty, unpinned, and pinned",

@@ -354,6 +354,20 @@ bool RecordingLaneView::isPinned(const Place& place) const noexcept {
     });
 }
 
+std::optional<std::size_t> RecordingLaneView::markerFocused() const noexcept {
+    const std::vector<RecordingSyncMarker>& markers = geometry_.markers;
+    const auto here = [this](const RecordingSyncMarker& marker) {
+        return focused_ == placeOf(marker);
+    };
+    if (focusedMarker_ < markers.size() && here(markers[focusedMarker_])) {
+        return focusedMarker_;
+    }
+    const auto found = std::ranges::find_if(markers, here);
+    return found == markers.end()
+               ? std::nullopt
+               : std::optional(static_cast<std::size_t>(found - markers.begin()));
+}
+
 RecordingLaneView::VisualSnapshot RecordingLaneView::currentSnapshot() const {
     const TimeWindow win = timeWindow();
     return VisualSnapshot{
@@ -644,6 +658,7 @@ void RecordingLaneView::mousePressEvent(QMouseEvent* event) {
             .occurrence = marker.occurrence,
         };
         focused_ = placeOf(marker);
+        focusedMarker_ = *hit;
         hoveredMarkerIndex_ = hit;
         setHoveredMeasureValue(static_cast<int>(marker.measure));
         setDragging(true);
@@ -670,6 +685,14 @@ void RecordingLaneView::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
+    // A click whose hand slips is no drag, however near an attack is.
+    dragState_.moved =
+        dragState_.moved ||
+        std::abs(event->position().x() - dragState_.pressPos.x()) >= kDragMoveThresholdPx;
+    if (!dragState_.moved) {
+        event->accept();
+        return;
+    }
     const PlayedTime time = *played();
     const TimeWindow& win = time.window();
     const double adjustedX = event->position().x() - dragState_.pointerOffsetPx;
@@ -685,11 +708,6 @@ void RecordingLaneView::mouseMoveEvent(QMouseEvent* event) {
                                              rawTargetSec, snapRadiusPx_);
     }
     const double finalTargetSec = snapped.value_or(rawTargetSec);
-    if (std::abs(event->position().x() - dragState_.pressPos.x()) >= kDragMoveThresholdPx ||
-        std::abs(finalTargetSec - dragState_.originalRecordingSeconds) > kDragMatchEpsSeconds) {
-        dragState_.moved = true;
-    }
-
     if (finalTargetSec != drag_.targetRecordingSeconds || snapped != drag_.snappedAttackSeconds) {
         drag_.targetRecordingSeconds = finalTargetSec;
         drag_.snappedAttackSeconds = snapped;
@@ -837,15 +855,7 @@ void RecordingLaneView::keyPressEvent(QKeyEvent* event) {
             ensureGeometry();
             if (!geometry_.markers.empty()) {
                 const std::size_t n = geometry_.markers.size();
-                std::optional<std::size_t> currentIdx;
-                if (focused_.has_value()) {
-                    for (std::size_t i = 0; i < n; ++i) {
-                        if (placeOf(geometry_.markers[i]) == *focused_) {
-                            currentIdx = i;
-                            break;
-                        }
-                    }
-                }
+                const std::optional<std::size_t> currentIdx = markerFocused();
                 std::size_t nextIdx = 0;
                 if (event->key() == Qt::Key_Right) {
                     nextIdx = currentIdx ? (*currentIdx + 1) % n : 0;
@@ -853,6 +863,7 @@ void RecordingLaneView::keyPressEvent(QKeyEvent* event) {
                     nextIdx = currentIdx ? (*currentIdx + n - 1) % n : n - 1;
                 }
                 focused_ = placeOf(geometry_.markers[nextIdx]);
+                focusedMarker_ = nextIdx;
                 scheduleUpdateIfChanged();
                 event->accept();
                 return;
@@ -862,13 +873,12 @@ void RecordingLaneView::keyPressEvent(QKeyEvent* event) {
                event->key() == Qt::Key_Space) {
         if (focused_.has_value() && hasSongAndSequence()) {
             ensureGeometry();
-            for (const RecordingSyncMarker& marker : geometry_.markers) {
-                if (placeOf(marker) == *focused_) {
-                    emit syncPointPinned(static_cast<int>(marker.measure), marker.recordingSeconds,
-                                         static_cast<int>(marker.occurrence));
-                    event->accept();
-                    return;
-                }
+            if (const std::optional<std::size_t> at = markerFocused()) {
+                const RecordingSyncMarker& marker = geometry_.markers[*at];
+                emit syncPointPinned(static_cast<int>(marker.measure), marker.recordingSeconds,
+                                     static_cast<int>(marker.occurrence));
+                event->accept();
+                return;
             }
         }
     }

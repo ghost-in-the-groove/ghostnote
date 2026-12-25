@@ -521,8 +521,7 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
 void CaretEditor::changeEach(const core::PlaceEdit& make) {
     if (editing()) {
         document_->change([&](const core::Song& song) {
-            return core::editPlaces(
-                song, document_->session().places(song, core::EffectScope::Note), make);
+            return core::editPlaces(song, document_->places(core::EffectScope::Note), make);
         });
     }
 }
@@ -534,7 +533,7 @@ auto CaretEditor::shared(const Read& read) const {
         return Value{};
     }
     // One place answers for all of them when it has nothing.
-    const std::span<const core::RollNoteRef> chosen = document_->rollSelection();
+    const std::span<const core::RollNoteRef> chosen = document_->notesGiven();
     const std::vector<core::Caret> first =
         core::effectPlaces(edited(), where(), chosen.first(std::min<std::size_t>(chosen.size(), 1)),
                            core::EffectScope::Note);
@@ -564,8 +563,8 @@ void CaretEditor::toggleEffect(int effect) {
         return core::hasEffectAtCaret(song, at, which);
     };
     document_->change([&](const core::Song& song) {
-        return core::togglePlaces(song, document_->session().places(song, core::EffectScope::Note),
-                                  has, toggle, toggle)
+        return core::togglePlaces(song, document_->places(core::EffectScope::Note), has, toggle,
+                                  toggle)
             .entry;
     });
 }

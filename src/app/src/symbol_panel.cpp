@@ -396,8 +396,10 @@ core::Caret SymbolPanel::notePlace() const {
     const core::Song& song = *this->song();
     const core::Caret caret = core::clampCaret(song, document_->session().caret());
     std::optional<core::Caret> first;
-    for (const core::RollNoteRef& note : document_->rollSelection()) {
-        if (core::noteAt(song, note) == nullptr) {
+    for (const core::RollNoteRef& note : document_->notesGiven()) {
+        // Of measures selected the caret's is the one a sign of a measure goes to.
+        if (core::noteAt(song, note) == nullptr ||
+            (document_->hasSelection() && note.measure != caret.measure)) {
             continue;
         }
         const core::Caret on = core::caretOn(song, note);
@@ -420,9 +422,8 @@ std::optional<CaretSymbols> SymbolPanel::caretSymbols() const {
 
 std::vector<core::Caret> SymbolPanel::places(Symbol symbol, std::string_view form) const {
     const SymbolEntry& entry = state(symbol).entry();
-    return entry.scope == SymbolScope::Measure
-               ? std::vector{notePlace()}
-               : document_->session().places(*song(), effectScope(entry, form));
+    return entry.scope == SymbolScope::Measure ? std::vector{notePlace()}
+                                               : document_->places(effectScope(entry, form));
 }
 
 CaretSymbols::Mark SymbolPanel::sharedMark(Symbol symbol, const CaretSymbols& here) const {
@@ -430,7 +431,7 @@ CaretSymbols::Mark SymbolPanel::sharedMark(Symbol symbol, const CaretSymbols& he
     const SymbolEntry& entry = state(symbol).entry();
     // The last of the notes joined has no slur of its own.
     const bool joins = effectScope(entry, mark.form) == core::EffectScope::Join;
-    if (document_->rollSelectionCount() < 2 || entry.scope == SymbolScope::Measure ||
+    if (document_->notesGiven().size() < 2 || entry.scope == SymbolScope::Measure ||
         (!mark && !joins)) {
         return mark;
     }
@@ -455,7 +456,7 @@ QString SymbolPanel::refusalFor(Symbol symbol, std::string_view form, const Care
     QString why = here.refusal(symbol, form);
     const SymbolEntry& entry = state(symbol).entry();
     const SymbolScope scope = entry.scope;
-    const int chosen = document_->rollSelectionCount();
+    const std::size_t chosen = document_->notesGiven().size();
     if (why.isEmpty() || chosen < 2 || scope == SymbolScope::Measure ||
         scope == SymbolScope::Action) {
         return why;
@@ -463,7 +464,7 @@ QString SymbolPanel::refusalFor(Symbol symbol, std::string_view form, const Care
     // Every symbol the caret refuses would look at every note of a whole song
     // each time the caret moves: with many chosen they are all offered, and the
     // edit says so when none could have it.
-    constexpr int kLookedAt = 64;
+    constexpr std::size_t kLookedAt = 64;
     if (chosen > kLookedAt) {
         return {};
     }
@@ -1105,7 +1106,7 @@ QVariantList SymbolPanel::foreign(const QString& text) const {
 QVariantList SymbolPanel::commands() const {
     QVariantList all;
     const std::optional<CaretSymbols> caret = caretSymbols();
-    const bool several = caret && document_->rollSelectionCount() > 1;
+    const bool several = caret && document_->notesGiven().size() > 1;
     const auto list = [&](Symbol which, const QString& where) {
         const PanelSymbolState& symbol = state(which);
         const SymbolEntry& entry = symbol.entry();

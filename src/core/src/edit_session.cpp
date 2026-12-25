@@ -295,6 +295,11 @@ EntryResult EditSession::enter(Document& document, NoteGroupEdit edit) {
         document.execute(std::move(edit.command));
         result.changed = true;
     }
+    if (edit.notes.empty() && hasSelection()) {
+        fit(document.song());
+        followBeat(document.song());
+        return result;
+    }
     std::vector<RollNoteRef> notes;
     notes.reserve(edit.notes.size());
     for (const PlacedNote& note : edit.notes) {

@@ -479,9 +479,11 @@ Rectangle {
                          .arg(KeyNames.native("Ctrl+3")).arg(KeyNames.native("Ctrl+2"))
                          .arg(KeyNames.native("Ctrl+9"))
                     lit: on
-                    // With notes chosen it goes to their beats, whatever the caret's has.
+                    // With notes chosen, or measures, it goes to their beats, whatever
+                    // the caret's has.
                     onClicked: root.document.setInputTuplet(
-                                   on && root.document.rollSelectionCount < 2 ? 0 : 3)
+                                   on && root.document.rollSelectionCount < 2
+                                   && !root.document.hasSelection ? 0 : 3)
                     onPressAndHold: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
 
                     contentItem: Item {

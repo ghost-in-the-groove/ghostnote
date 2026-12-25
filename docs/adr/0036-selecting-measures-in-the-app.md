@@ -42,6 +42,11 @@ range can come later on top of the same anchor and caret.
   What is inserted, removed or repeated is whole measures, which are every
   track's. A copy still takes the hidden tracks among those shown, as a clip is
   of tracks in a row, unless only one is in view.
+- (Amended 2026-12-25.) A duration or an effect of notes goes on every note of
+  the caret's track in the measures selected, as a velocity and a played timing
+  do and as with the notes themselves chosen (ADR-0302), so that a drag that
+  takes one beat more does the same. A digit or a note name is still typed at the
+  caret.
 
 **On the page** each selected measure is tinted across its system, with a short
 fade, under the caret. The status line starts with the selected range.

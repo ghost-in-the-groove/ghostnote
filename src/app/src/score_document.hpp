@@ -64,6 +64,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -1374,6 +1375,15 @@ public:
     }
     /// The caret, the input duration and the selection.
     [[nodiscard]] const core::EditSession& session() const noexcept { return session_; }
+    /// The notes a duration or an effect goes to: those chosen, or with measures
+    /// selected those of the caret's track in them; none for the caret's. Held
+    /// until the next edit or selection.
+    [[nodiscard]] const std::vector<core::RollNoteRef>& notesGiven() const;
+    /// Where one that goes on `scope` goes, in a song with a caret: those notes or
+    /// their beats, or the caret (core::effectPlaces()).
+    [[nodiscard]] std::vector<core::Caret> places(core::EffectScope scope) const {
+        return core::effectPlaces(document_->song(), session_.caret(), notesGiven(), scope);
+    }
     /// The metrics used to lay out this song, including for edits that lock breaks.
     [[nodiscard]] static const notation::EngravingFont* musicFont();
     /// A revision is unique within one document, not across songs opened here.
@@ -1615,16 +1625,22 @@ private:
     /// The duration typing uses from now on, which the caret's beat takes too;
     /// reports through editFailed() a beat that cannot take it.
     void giveInput(core::Duration duration);
-    /// The beats of the notes chosen, each once, when a duration goes to them:
-    /// none without notes chosen, or with only the caret's beat among them.
+    /// The beats of notesGiven(), each once, when a duration goes to them: none
+    /// without such notes, or with only the caret's beat among them.
     [[nodiscard]] std::vector<core::Caret> beatsGiven() const;
     /// Gives each of `beats` the duration `change` makes of its own, as one undo
-    /// step; the notes stay chosen, with the caret on the first.
+    /// step; the notes stay chosen, with the caret on the first, or the measures.
     void giveEach(std::span<const core::Caret> beats,
                   const std::function<core::Duration(const core::Duration&)>& change);
     /// The note value `steps` further on in kInputValues (shorter), given as
     /// setInputValue(); nothing past the ends.
     void stepInputValue(int steps);
+    /// Makes each of notesGiven() `steps` written values longer, or the caret's
+    /// beat when they are not several.
+    void stepLengths(int steps);
+    /// The notes of `tracks` in the measures selected, in the order of the song.
+    [[nodiscard]] std::vector<core::RollNoteRef>
+    notesInSelectedMeasures(std::span<const std::size_t> tracks) const;
     /// Puts the caret on `caret`, or the nearest place the song has.
     void placeCaretAt(const core::Caret& caret);
     /// The caret back on the track shown and inside the song being edited.
@@ -1847,7 +1863,11 @@ private:
     QString recoveredFrom_;            ///< a recovered copy, to discard once this run's is written
     std::function<void(bool)> follow_; ///< followNextEdit()
     std::uint64_t documentsMade_ = 0;  ///< documents opened or made so far: a save knows its own
-    int saving_ = 0;                   ///< saves being written
+    /// notesGiven() of the measures selected, and what they were read for.
+    mutable std::vector<core::RollNoteRef> given_;
+    mutable std::tuple<std::uint64_t, std::uint64_t, std::size_t, std::size_t, std::size_t>
+        givenOf_{};
+    int saving_ = 0; ///< saves being written
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
     std::shared_ptr<audio::ExportProgress> audioExport_;

@@ -228,7 +228,8 @@ public:
 
     /// Enters an edit of a group of notes: its command is executed and the
     /// notes are selected where they are after it, the caret on the first one
-    /// given. A refused edit leaves the selection as it was.
+    /// given; one that gives none leaves the measures selected as they are. A
+    /// refused edit leaves the selection as it was.
     [[nodiscard]] EntryResult enter(Document& document, NoteGroupEdit edit);
 
     /// Types a digit at `now`: a fret on the caret's string (enterFret()).

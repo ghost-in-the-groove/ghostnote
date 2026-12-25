@@ -173,6 +173,15 @@ TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
     test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
     CHECK(muted() == QStringLiteral("xx-"));
     score.clearRollSelection();
+
+    // Measures selected are the notes in them, and stay selected.
+    score.selectAll();
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(muted() == QStringLiteral("xxx"));
+    CHECK(mute.form() == QStringLiteral("on"));
+    test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
+    CHECK(muted() == QStringLiteral("---"));
+    CHECK(score.hasSelection());
 }
 
 TEST_CASE("symbol panel: with notes chosen it refuses only what none of them can have") {

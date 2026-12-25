@@ -2796,13 +2796,10 @@ void ScoreDocument::tryOut(std::unique_ptr<core::Command> command) {
         triedOver_ = pages_;
     }
     triedAt_ = session_.caret();
-    // It may go to the notes chosen, not the caret alone.
-    std::size_t first = triedAt_.measure;
-    std::size_t last = first;
-    for (const core::RollNoteRef& note : session_.notes()) {
-        first = std::min(first, note.measure);
-        last = std::max(last, note.measure);
-    }
+    // It may go to the notes or the measures selected, not the caret alone.
+    const core::EditSession::Measures given = session_.selection();
+    const std::size_t first = std::min(triedAt_.measure, given.first);
+    const std::size_t last = std::max(triedAt_.measure, given.last());
     auto copy = std::make_shared<core::Song>(*states_.song());
     command->apply(*copy);
     requestPreview(std::move(copy), triedOver_, first, last);
@@ -5657,19 +5654,33 @@ void ScoreDocument::setInputTuplet(int actual) {
 }
 
 void ScoreDocument::longerDuration() {
-    if (rollSelectionCount() > 1) {
-        resizeRollSelectionBy(1);
-        return;
-    }
-    stepInputValue(-1);
+    stepLengths(1);
 }
 
 void ScoreDocument::shorterDuration() {
+    stepLengths(-1);
+}
+
+void ScoreDocument::stepLengths(int steps) {
     if (rollSelectionCount() > 1) {
-        resizeRollSelectionBy(-1);
+        resizeRollSelectionBy(steps);
         return;
     }
-    stepInputValue(1);
+    if (notesGiven().size() < 2) {
+        stepInputValue(-steps);
+        return;
+    }
+    core::NoteGroupEdit edit;
+    try {
+        edit = core::resizeNotesEach(
+            document_->song(), notesGiven(),
+            [steps](const core::Fraction& length) { return core::steppedLength(length, steps); });
+    } catch (const std::exception& error) {
+        emit editFailed(failureText(error));
+        return;
+    }
+    edit.notes.clear(); // the measures stay selected
+    takeNotes(std::move(edit));
 }
 
 void ScoreDocument::stepInputValue(int steps) {
@@ -5682,10 +5693,10 @@ void ScoreDocument::stepInputValue(int steps) {
 }
 
 std::vector<core::Caret> ScoreDocument::beatsGiven() const {
-    if (!document_ || !hasRollSelection()) {
+    if (notesGiven().empty()) {
         return {};
     }
-    std::vector<core::Caret> beats = session_.places(document_->song(), core::EffectScope::Beat);
+    std::vector<core::Caret> beats = places(core::EffectScope::Beat);
     if (beats.size() == 1) {
         core::Caret caret = session_.caret();
         caret.string = beats.front().string;
@@ -5711,7 +5722,7 @@ void ScoreDocument::giveEach(std::span<const core::Caret> beats,
         emit editFailed(failureText(error));
         return;
     }
-    edit.notes.reserve(rollSelection().size());
+    edit.notes.reserve(rollSelection().size()); // none with measures selected, which stay so
     for (const core::RollNoteRef& ref : rollSelection()) {
         edit.notes.push_back({.ref = ref, .string = core::caretOn(song, ref).string});
     }
@@ -6436,14 +6447,12 @@ void ScoreDocument::removeRollSelection() {
     }
 }
 
-void ScoreDocument::emptySelectedMeasures() {
-    if (!document_ || !hasSelection()) {
-        return;
-    }
+std::vector<core::RollNoteRef>
+ScoreDocument::notesInSelectedMeasures(std::span<const std::size_t> tracks) const {
     const core::Song& song = document_->song();
     const core::EditSession::Measures range = session_.selection();
     std::vector<core::RollNoteRef> notes;
-    for (const std::size_t t : visibleTrackIndices(song)) {
+    for (const std::size_t t : tracks) {
         for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
             const core::Staff& staff = song.track(t).staff(s);
             for (std::size_t m = range.first; m < std::min(range.last() + 1, staff.measureCount());
@@ -6459,6 +6468,30 @@ void ScoreDocument::emptySelectedMeasures() {
             }
         }
     }
+    return notes;
+}
+
+const std::vector<core::RollNoteRef>& ScoreDocument::notesGiven() const {
+    if (!document_ || !hasSelection() || !hasCaret(document_->song())) {
+        return rollSelection();
+    }
+    const core::EditSession::Measures range = session_.selection();
+    const std::array track{session_.caret().track};
+    const auto of =
+        std::tuple(documentsMade_, document_->revision(), track.front(), range.first, range.count);
+    if (givenOf_ != of) {
+        given_ = notesInSelectedMeasures(track);
+        givenOf_ = of;
+    }
+    return given_;
+}
+
+void ScoreDocument::emptySelectedMeasures() {
+    if (!document_ || !hasSelection()) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const std::vector<core::RollNoteRef> notes = notesInSelectedMeasures(visibleTrackIndices(song));
     if (notes.empty()) {
         return;
     }
@@ -6537,25 +6570,9 @@ std::vector<core::RollNoteRef> ScoreDocument::resolveRollTargets(bool* fromCaret
         return rollSelection();
     }
     if (hasSelection()) {
-        const std::size_t t = session_.caret().track;
-        std::vector<core::RollNoteRef> refs;
-        inSelectedMeasures([&refs, t](std::size_t s, std::size_t m, const core::Measure& measure) {
-            for (std::size_t v = 0; v < core::Measure::kMaxVoices; ++v) {
-                const std::vector<core::Beat>& beats = measure.voices[v].beats;
-                for (std::size_t b = 0; b < beats.size(); ++b) {
-                    for (std::size_t n = 0; n < beats[b].notes.size(); ++n) {
-                        if (!beats[b].notes[n].effects.tiedFromPrevious) {
-                            refs.push_back({.track = t,
-                                            .staff = s,
-                                            .measure = m,
-                                            .voice = v,
-                                            .beat = b,
-                                            .note = n});
-                        }
-                    }
-                }
-            }
-            return false;
+        std::vector<core::RollNoteRef> refs = notesGiven();
+        std::erase_if(refs, [&song](const core::RollNoteRef& ref) {
+            return core::noteAt(song, ref)->effects.tiedFromPrevious;
         });
         return refs;
     }

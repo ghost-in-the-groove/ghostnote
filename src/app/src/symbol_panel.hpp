@@ -345,10 +345,11 @@ private:
     /// The song when the caret has a place in it, else null.
     [[nodiscard]] const core::Song* song() const;
     /// Where the panel is: the caret, or with notes chosen elsewhere the first
-    /// of them, since those are what an edit changes.
+    /// of them, since those are what an edit changes; with measures selected, the
+    /// first note of the caret's.
     [[nodiscard]] core::Caret notePlace() const;
     [[nodiscard]] std::optional<CaretSymbols> caretSymbols() const;
-    /// Where `form` of `symbol` goes: the notes chosen or their beats, the caret,
+    /// Where `form` of `symbol` goes (ScoreDocument::places()): notes or beats, the caret,
     /// or the measure of notePlace().
     [[nodiscard]] std::vector<core::Caret> places(Symbol symbol, std::string_view form) const;
     [[nodiscard]] PanelSymbolState& state(Symbol symbol) const {

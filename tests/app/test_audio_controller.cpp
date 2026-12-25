@@ -1462,6 +1462,52 @@ TEST_CASE("The song is heard without its effects while the player asks for it", 
     REQUIRE(settle(quiet));
 }
 
+TEST_CASE("transport: a pass of the speed trainer is made with the effect being compared",
+          "[app][effects]") {
+    // A utility at -48 dB, heard the other way while its button is held: making
+    // the next pass, at another speed, does not put it back, nor does playing it.
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    // Past the first moments, over which an effect's values glide.
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        rig.device.play(0.05);
+        return rig.device.play(0.15);
+    };
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+    const auto quiet = [&peak, open] {
+        return peak() < open * 0.05f;
+    };
+    const auto loud = [&peak, open] {
+        return peak() > open * 0.5f;
+    };
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    chain.setValue(0, QStringLiteral("gain"), -48.0);
+    REQUIRE(settle(quiet));
+
+    rig.audio.compare(0, static_cast<int>(rig.score.song()->track(0).effects().at(0).id));
+    REQUIRE(settle(loud));
+    rig.audio.setTrainerFrom(100);
+    rig.audio.setTrainerTo(80);
+    rig.audio.setTrainerStep(20);
+    rig.audio.setTrainerEvery(1);
+    rig.audio.setLoop(0.0, 1.0);
+    rig.audio.setTrainer(true);
+    REQUIRE(settle([&rig] { return rig.audio.nextPassWaiting(); }));
+    CHECK(loud());
+    rig.playAlong(1.1);
+    REQUIRE(settle([&rig] { return rig.score.speed() == 80; }));
+    CHECK(loud());
+
+    rig.audio.compare(0, 0);
+    REQUIRE(settle(quiet));
+}
+
 TEST_CASE("A track's rig edited during playback is heard without stopping", "[app][rig]") {
     // A rig of one utility block on the track: its value, its switch, a snapshot
     // a rig change plays and a macro are heard as they are edited, the song

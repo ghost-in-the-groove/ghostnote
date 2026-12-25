@@ -1730,12 +1730,16 @@ void AudioController::makeTrainerSession() {
         *player_, trainer_,
         [this](ghostnote::audio::TrainerSession::Request request) {
             // The pass is of the document's song, which followPass() hands back
-            // to it; what is heard of it is made ready as the rest.
-            if (dry_) {
-                request.prepare = [prepare = std::move(request.prepare)](
+            // to it; what is heard of it is made ready as the rest: on the
+            // worker, so with what is asked for now.
+            if (dry_ || compared_) {
+                request.prepare = [prepare = std::move(request.prepare),
+                                   heard = dry_ ? std::nullopt : compared_](
                                       const ghostnote::core::Song& song,
                                       const ghostnote::audio::Sequence& sequence) {
-                    return prepare(ghostnote::core::songWithoutEffects(song), sequence);
+                    return prepare(heard ? ghostnote::core::songWithEffectFlipped(song, *heard)
+                                         : ghostnote::core::songWithoutEffects(song),
+                                   sequence);
                 };
             }
             nextPassLane_.request(

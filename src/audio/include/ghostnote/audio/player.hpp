@@ -398,9 +398,9 @@ public:
     struct RecordingSlot;
 
 private:
-    /// Renders up to the size of `left`, stopping early at the start of a
-    /// pass that takes a song handed over with publishAtLoop(); returns the
-    /// frames rendered, at least one.
+    /// Renders up to the size of `left`, stopping early at the end of the
+    /// loop, where the next pass starts; returns the frames rendered, at least
+    /// one.
     std::size_t renderBlock(std::span<float> left, std::span<float> right, std::uint64_t transport,
                             bool& active) noexcept;
     void start(const CountIn& countIn, std::int64_t interval) noexcept;

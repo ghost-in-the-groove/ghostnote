@@ -111,14 +111,19 @@ protected:
         }
     }
 
-    void clear() noexcept override { clearState(); }
+    void clear() noexcept override {
+        clearState();
+        clipper_.reset();
+    }
+
+    void enter() noexcept override { clipper_.enter(); }
 
 private:
+    // The clip is not among it: turned on, it crosses in by itself.
     void clearState() noexcept {
         followers_ = {};
         sinceFlush_ = 0;
         lowsState_ = {};
-        clipper_.reset();
     }
 
     static void hold(std::span<float> frames) noexcept {

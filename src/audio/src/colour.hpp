@@ -77,6 +77,10 @@ public:
     /// Audio thread: forgets the sound before, and stands where it is to be.
     void reset() noexcept;
 
+    /// Audio thread, after reset(): the sound came through as it is up to
+    /// here (EffectProcessor::enter()), so that one turned on crosses in.
+    void enter() noexcept { direct_ = true; }
+
 private:
     // The frames through the core or as they came, or crossing between.
     void cross(std::span<float> left, std::span<float> right) noexcept;

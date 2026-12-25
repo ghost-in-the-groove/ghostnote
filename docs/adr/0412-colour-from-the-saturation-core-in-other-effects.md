@@ -49,7 +49,11 @@ another effect, and every effect that colours its sound uses it:
   sound passes as it came, so that its filters have settled on the sound
   before it is heard (a straight crossing from a cold core showed its
   filters' start as a kink on a quiet sine; section 6). A colour turned on while the chain sleeps
-  or after a jump stands there at once. A change of style is at once, as a
+  or after a jump stands there at once. (Amended 2026-12-25: only out of
+  silence or after a jump. A chain whose effects all leave the sound as it is
+  sleeps while the sound passes: where the frame before the one it wakes at
+  was not silent, one turned on crosses in as any other, where it left a gap
+  of a few frames.) A change of style is at once, as a
   choice's always is; a drive glides over the grid's 256 frames.
 - **Its tail and latency follow the values.** Each time its effect takes its
   values (on the grid of ADR-0342), it works out its tail: the core's and

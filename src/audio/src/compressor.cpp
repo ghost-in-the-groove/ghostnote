@@ -315,6 +315,8 @@ protected:
         reduction_.store(0.0f, std::memory_order_relaxed);
     }
 
+    void enter() noexcept override { colour_.enter(); }
+
 private:
     // The most the colour's drive may be, its link included: the
     // saturation's.

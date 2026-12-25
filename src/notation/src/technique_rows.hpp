@@ -197,6 +197,7 @@ private:
     double fretsRight_ = kNowhere;    // of ornaments
     double harmonicRight_ = kNowhere; // of the names
     double nodeRight_ = kNowhere;     // of the frets over them
+    double letRingRight_ = kNowhere;  // of the words
 };
 
 /// Tablature of a fretted staff; `alone` when no standard notation of the staff

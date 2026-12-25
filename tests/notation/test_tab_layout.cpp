@@ -581,6 +581,23 @@ TEST_CASE("Tablature layout: palm mute and let ring run over their notes", "[not
     CHECK(list.measures.size() == 2);
 }
 
+TEST_CASE("Tablature layout: let ring on every other note is not written over itself",
+          "[notation][tab]") {
+    std::vector<Beat> beats;
+    for (int i = 0; i < 8; ++i) {
+        const bool bass = i % 2 == 0;
+        Note note = fretted(bass ? 6 : 4, bass ? 3 : 0);
+        note.effects.letRing = bass;
+        beats.push_back(beatOf({note}, NoteValue::Eighth));
+    }
+    const DisplayList list = tab(guitar({beats, beats}));
+    CHECK(ghostnote::notation::overlaps(std::span(&list, 1), bravura()).empty());
+    // Eight runs, and words only where they have room.
+    const std::size_t words = texts(list, Role::LetRing).size();
+    CHECK(words > 1);
+    CHECK(words < 8);
+}
+
 TEST_CASE("Tablature layout: a palm mute the next line goes on with reaches the line's end",
           "[notation][tab]") {
     // Palm-muted quarters through the first measure and into the second.

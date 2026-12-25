@@ -1401,6 +1401,10 @@ public:
     /// (refusalText()). Returns whether the song changed. Only with a song
     /// open.
     bool enter(core::Entry entry);
+    /// enter() for what is typed at the caret, a note, a drum or a rest: once
+    /// taken it lets go of the measures selected, so that the duration or
+    /// effect given next is its own (ADR-0036).
+    bool enterTyped(core::Entry entry);
     /// Why no drum moves by semitones: its keys are drums, not pitches.
     [[nodiscard]] static QString drumPitchText();
     /// Reports through editFailed() an edit that cannot be made.

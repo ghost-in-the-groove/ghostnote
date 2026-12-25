@@ -5572,8 +5572,8 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
             emit editFailed(tr("This piece has no such stroke. Press 0 to see the kit."));
             return;
         }
-        if (enter(core::enterDrum(document_->song(), session_.caret(), session_.input(), id,
-                                  false))) {
+        if (enterTyped(core::enterDrum(document_->song(), session_.caret(), session_.input(), id,
+                                       false))) {
             emit noteEntered();
         }
         return;
@@ -5582,13 +5582,13 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
         emit editFailed(tr("Frets are typed on a track with strings."));
         return;
     }
-    const bool hadRoll = hasRollSelection();
+    const bool hadSelection = hasRollSelection() || hasSelection();
     const core::EntryResult typed = session_.typeDigit(*document_, digit, at);
     if (typed.refused) {
         emit editFailed(refusalText(*typed.refused));
     }
     showEdit(typed.changed);
-    if (hadRoll) {
+    if (hadSelection) {
         selectionMoved();
     }
     if (typed.changed) {
@@ -5747,6 +5747,15 @@ bool ScoreDocument::enter(core::Entry entry) {
         selectionMoved();
     }
     return entered.changed;
+}
+
+bool ScoreDocument::enterTyped(core::Entry entry) {
+    const bool taken = !entry.refused;
+    const bool changed = enter(std::move(entry));
+    if (taken) {
+        clearSelection();
+    }
+    return changed;
 }
 
 QString ScoreDocument::retuneFailure(const QString& track, bool keepFrets,

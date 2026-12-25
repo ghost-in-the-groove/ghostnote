@@ -236,8 +236,9 @@ public:
     /// A second digit within twoDigitWindow() of a first one that was not 0,
     /// with nothing done in between, makes the two-digit fret instead, as one
     /// undo step; when that fret is off the neck the first digit stays and
-    /// the second starts a fret of its own. Returns whether the song changed,
-    /// or why the fret of one digit was refused (a staff without strings).
+    /// the second starts a fret of its own. Nothing stays selected once it is
+    /// in. Returns whether the song changed, or why the fret of one digit was
+    /// refused (a staff without strings).
     [[nodiscard]] EntryResult typeDigit(Document& document, int digit, Clock::time_point now);
 
     /// The time a second digit has to come in to make a two-digit fret with

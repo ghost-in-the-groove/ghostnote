@@ -811,6 +811,43 @@ TEST_CASE("Session: whatever takes the caret elsewhere or types ends the notes s
     CHECK(ends([&] { (void)session.enter(doc, deleteAtCaret(doc.song(), session.caret())); }));
 }
 
+TEST_CASE("Session: a digit typed lets go of the measures selected, once it is taken",
+          "[core][session]") {
+    Document doc(bandSong());
+    EditSession session;
+    session.showTrack(doc.song(), 0);
+    session.copy(doc.song());
+    session.place(doc.song(), Caret{.measure = 1});
+    REQUIRE(session.paste(doc, PasteMode::Replace));
+    REQUIRE(session.hasSelection());
+    const Caret caret = session.caret();
+    CHECK(session.typeDigit(doc, 9, {}).changed);
+    CHECK_FALSE(session.hasSelection());
+    CHECK(session.caret() == caret);
+
+    // The same fret again changes nothing, and is typed all the same.
+    session.selectAll(doc.song());
+    (void)session.typeDigit(doc, 9, {});
+    session.selectAll(doc.song());
+    CHECK_FALSE(session.typeDigit(doc, 9, {}).changed);
+    CHECK_FALSE(session.hasSelection());
+
+    // A duration keeps them, as an edit that is not typed does.
+    session.selectAll(doc.song());
+    CHECK(session.setInput(doc, Duration(NoteValue::Sixteenth)).changed);
+    CHECK(session.hasSelection());
+
+    // A refused digit is not taken: the piano has no strings.
+    Song keys = bandSong();
+    keys.addTrack(Track::fromPreset(*findInstrumentPreset("piano")));
+    Document piano(std::move(keys));
+    EditSession refusing;
+    refusing.start(piano.song().trackCount() - 1);
+    refusing.selectAll(piano.song());
+    CHECK(refusing.typeDigit(piano, 9, {}).refused.has_value());
+    CHECK(refusing.hasSelection());
+}
+
 TEST_CASE("Session: the notes selected follow the edits that move them", "[core][session]") {
     Document doc(bandSong());
     EditSession session;

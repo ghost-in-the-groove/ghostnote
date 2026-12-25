@@ -14,8 +14,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::SongToEdit;
@@ -399,6 +401,59 @@ TEST_CASE("Score gestures: a duration or an effect goes on a measure taken whole
     REQUIRE(after.size() == before.size());
     CHECK(after[0] != before[0]);
     CHECK(std::equal(after.begin() + 1, after.end(), before.begin() + 1));
+}
+
+TEST_CASE("Score gestures: a digit typed over pasted measures takes the next length alone") {
+    Quarters song;
+    auto& score = song.score;
+    using ghostnote::core::NoteValue;
+    const auto lengths = [&score](std::size_t measure) {
+        std::vector<NoteValue> values;
+        for (const auto& beat : score.song()->track(0).staff(0).measure(measure).voices[0].beats) {
+            values.push_back(beat.duration.value());
+        }
+        return values;
+    };
+    const std::vector<NoteValue> quarters(4, NoteValue::Quarter);
+    score.caretToMeasure(0);
+    score.copy();
+    score.caretToMeasure(2);
+    score.paste(false);
+    REQUIRE(score.hasSelection());
+    REQUIRE(lengths(2) == quarters);
+    int announced = 0;
+    QObject::connect(&score, &ScoreDocument::selectionChanged, [&] { ++announced; });
+    score.typeDigit(9);
+    CHECK_FALSE(score.hasSelection());
+    CHECK(announced > 0);
+    score.shorterDuration();
+    std::vector<NoteValue> firstShort = quarters;
+    firstShort.front() = NoteValue::Eighth;
+    CHECK(lengths(2) == firstShort);
+    CHECK(lengths(0) == quarters);
+
+    // All selected, then a fret, a note name, a rest or a fret clicked.
+    const std::vector<std::function<void()>> typed{
+        [&] { score.typeDigit(7); }, [&] { song.editor.typeNoteName(0, false); },
+        [&] { song.editor.insertRest(); }, [&] { song.editor.toggleInstrumentNote(6, 3, 43); }};
+    for (std::size_t i = 0; i < typed.size(); ++i) {
+        CAPTURE(i);
+        score.selectAll();
+        announced = 0;
+        typed[i]();
+        CHECK_FALSE(score.hasSelection());
+        CHECK(announced > 0);
+        score.setInputValue(8);
+        CHECK(lengths(1) == quarters);
+    }
+
+    // What is not typed keeps them.
+    score.selectAll();
+    score.copy();
+    song.editor.toggleEffect(song.editor.effectForKey(QStringLiteral("P")));
+    CHECK(score.hasSelection());
+    song.editor.deleteAtCaret();
+    CHECK(score.hasSelection());
 }
 
 TEST_CASE("Score gestures: a barline is taken where it is drawn, a repeat's too") {

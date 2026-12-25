@@ -225,8 +225,11 @@ private:
     [[nodiscard]] QString harmonicName(int kind) const;
     /// Makes an entry from the song being edited and enters it, reporting
     /// what it throws through editFailed(). Whether the song changed.
-    bool runEntry(const std::function<core::Entry(const core::Song&)>& make);
-    /// runEntry() for a note written, which the document says (noteEntered()).
+    bool runEntry(const std::function<core::Entry(const core::Song&)>& make,
+                  bool (ScoreDocument::*enter)(core::Entry) = &ScoreDocument::enter);
+    /// runEntry() for what is typed at the caret (ScoreDocument::enterTyped()).
+    bool typeEntry(const std::function<core::Entry(const core::Song&)>& make);
+    /// typeEntry() for a note written, which the document says (noteEntered()).
     void writeNote(const std::function<core::Entry(const core::Song&)>& make);
     QPointer<ScoreDocument> document_;
 };

@@ -47,6 +47,11 @@ range can come later on top of the same anchor and caret.
   do and as with the notes themselves chosen (ADR-0302), so that a drag that
   takes one beat more does the same. A digit or a note name is still typed at the
   caret.
+- (Amended 2026-12-25.) What is typed at the caret, a fret, a note name, a drum
+  or a rest, lets go of the measures selected once it is taken, as it does of
+  notes chosen (ADR-0302): the duration or effect that follows is of the note
+  just typed, not of everything pasted before it. A duration, an effect, a
+  velocity, Delete and a copy leave the measures selected.
 
 **On the page** each selected measure is tinted across its system, with a short
 fade, under the caret. The status line starts with the selected range.

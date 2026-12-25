@@ -362,6 +362,7 @@ EntryResult EditSession::typeDigit(Document& document, int digit, Clock::time_po
     const EntryResult result =
         enter(document, enterFret(document.song(), caret_, digit, input_, typing_));
     if (!result.refused) {
+        clearSelection();
         typed_ = Typed{.digit = digit,
                        .caret = caret_,
                        .revision = document.revision(),

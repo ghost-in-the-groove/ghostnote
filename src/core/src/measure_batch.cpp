@@ -25,6 +25,18 @@ MeasureBatchPreview makeErrorPreview(MeasureBatchStatus status, std::size_t curr
     return preview;
 }
 
+// Writes in `copy`, a copy of measure `lo` of `staff` after measure `hi`, the
+// tuning and the clef `lo` is read with where `hi` ends on others.
+void startAs(const Staff& staff, std::size_t lo, std::size_t hi, SharedValue<Measure>& copy) {
+    const Tuning* const tuning = staff.tuningAt(lo);
+    if (!copy.get().tuning && tuning != nullptr && *tuning != *staff.tuningAt(hi)) {
+        copy.edit().tuning = SharedOptional<Tuning>(*tuning);
+    }
+    if (const Clef clef = staff.clefAt(lo); !copy.get().clef && clef != staff.clefAt(hi)) {
+        copy.edit().clef = clef;
+    }
+}
+
 MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
                                  std::size_t lastMeasure, std::size_t copyCount,
                                  std::size_t maxSongMeasures, std::string commandName) {
@@ -64,8 +76,11 @@ MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
                 const Track& track = song.track(t);
                 for (std::size_t s = 0; s < track.staffCount(); ++s) {
                     // Shared with the measure it repeats, not copied.
-                    steps.push_back(std::make_unique<ReplaceMeasure>(
-                        t, s, dst, track.staff(s).sharedMeasure(src)));
+                    SharedValue<Measure> copy = track.staff(s).sharedMeasure(src);
+                    if (offset == 0) {
+                        startAs(track.staff(s), lo, hi, copy);
+                    }
+                    steps.push_back(std::make_unique<ReplaceMeasure>(t, s, dst, std::move(copy)));
                 }
             }
         }

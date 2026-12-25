@@ -66,6 +66,13 @@ private:
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
               std::span<const SongPiece> pieces) noexcept;
 
+/// A strike before the bar line of its note's measure, held past it: a start
+/// at that measure strikes it there (EngineTrack::seat()).
+struct AheadStrike {
+    std::int64_t bar = 0;  ///< the frame its measure starts at
+    std::size_t event = 0; ///< its place in the track's events
+};
+
 /// One track as playback and the offline render play it.
 struct EngineTrack {
     /// Its place in the song, which its mix and its stem have, also after
@@ -74,7 +81,11 @@ struct EngineTrack {
     bool metronome = false;
     std::shared_ptr<TrackSound> sound;
     std::vector<FrameEvent> events{};
-    std::size_t next = 0; ///< the next event to dispatch
+    std::vector<AheadStrike> ahead{}; ///< in the order of its events
+    std::size_t next = 0;             ///< the next event to dispatch
+    /// Those of `ahead` still to strike where it was seated, up to `aheadEnd`.
+    std::size_t aheadNext = 0;
+    std::size_t aheadEnd = 0;
     /// The first event not played: at or after the end of a range, which
     /// lets every note go there (play()).
     std::size_t stop = std::numeric_limits<std::size_t>::max();
@@ -95,10 +106,17 @@ struct EngineTrack {
     std::vector<float> right{};
 
     /// Points it at its first event at or after `frame`, its sound on the
-    /// program in force there, as a seek does. Returns that program, or
-    /// nothing when its program never changes. A track that plays `early`
-    /// strikes the events of its first `early` frames at once (play()).
+    /// program in force there, as a seek does, and at the notes struck before
+    /// it whose measure starts there or later, which are struck at once.
+    /// Returns that program, or nothing when its program never changes. A
+    /// track that plays `early` strikes the events of its first `early` frames
+    /// at once (play()).
     std::optional<int> seat(std::int64_t frame) noexcept;
+
+    /// Ends it at the song's `frame`, for good: its events from there on are
+    /// not played, nor a note struck before it whose measure starts there or
+    /// later. For a range, once seated at its start.
+    void endAt(std::int64_t frame);
 
     /// Its level at the song's `frame`, at `rate`, with its fader at `mix`
     /// and heard or not (`audible`), moved by its mix changes (ADR-0191),
@@ -134,6 +152,10 @@ struct EngineTrack {
         const std::int64_t from = songFrom + early;
         const std::int64_t releaseAt = songReleaseAt < 0 ? -1 : songReleaseAt + early;
         sound->position(from);
+        strikeAhead([&](const FrameEvent& event) {
+            tell(*sound, event);
+            dispatched(event);
+        });
         const std::int64_t end = from + static_cast<std::int64_t>(count);
         if (releaseAt < from || releaseAt >= end) {
             playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),
@@ -158,8 +180,24 @@ struct EngineTrack {
         const std::span<const FrameEvent> playable =
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
         const std::int64_t end = songEnd + early;
+        strikeAhead(followed);
         for (; next < playable.size() && playable[next].frame < end; ++next) {
             followed(playable[next]);
+        }
+    }
+
+    /// Calls `with(event)` for the events, before where it was seated, of each
+    /// note to strike there: its attack and what bends it from the start.
+    template <typename With>
+    void strikeAhead(With&& with) {
+        for (; aheadNext < aheadEnd; ++aheadNext) {
+            const std::size_t attack = ahead[aheadNext].event;
+            const NoteStrike note = events[attack].note;
+            for (std::size_t at = attack; at < next; ++at) {
+                if (isOf(events[at], note)) {
+                    with(events[at]);
+                }
+            }
         }
     }
 

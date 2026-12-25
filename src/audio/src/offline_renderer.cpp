@@ -193,14 +193,15 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
         player.headroom = made.headroom;
         player.releaseAt = stopAt;
         player.heldAt = held_;
-        // A track played early (ADR-0410, section 8) has played that far
-        // ahead of the range's end when playback pauses there.
-        engine.stop = stopAt < 0 ? engine.events.size()
-                                 : detail::firstAt(engine.events, stopAt + engine.early);
         // Started at the range's start as a player seeking there is: on the
         // program in force, with the events from there on (ADR-0210).
         if (start_ > 0) {
             engine.seat(start_);
+        }
+        // A track played early (ADR-0410, section 8) has played that far
+        // ahead of the range's end when playback pauses there.
+        if (stopAt >= 0) {
+            engine.endAt(stopAt);
         }
         player.engine = std::move(engine);
     }

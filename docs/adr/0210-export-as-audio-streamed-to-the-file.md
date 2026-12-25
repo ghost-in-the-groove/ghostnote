@@ -57,7 +57,9 @@ and JUCE.
   as seconds.
 - A range does not chase notes struck before its start, as playback does not.
   If players expect an export of measure 9 to include a chord held from
-  measure 8, both should change together.
+  measure 8, both should change together. Since 2026-12-25 both do strike, at
+  the start, a note of a measure from there on played before its own bar line (a
+  rushed or humanised first note): it is of the passage, and was left out.
 - Left for later: FLAC, MP3 and Ogg Vorbis, normalisation to a peak or a
   loudness, the master's chain once there is one, and the app's menu and
   worker.

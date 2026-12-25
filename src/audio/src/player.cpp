@@ -116,7 +116,7 @@ struct Player::Loaded {
         mutable std::vector<std::int64_t> lateBy{};
 
         // Points it at its first event at or after `frame`, on the program in
-        // force there.
+        // force there (EngineTrack::seat()).
         void seat(std::int64_t frame) noexcept {
             if (const std::optional<int> program = engine.seat(frame)) {
                 held.setProgram(*program);

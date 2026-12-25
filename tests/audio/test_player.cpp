@@ -311,6 +311,57 @@ TEST_CASE("Player: a seek goes on from there without striking earlier notes", "[
     CHECK_THAT(player.position(), WithinAbs(4.0, kFrame));
 }
 
+TEST_CASE("Player: a note played before its bar line is heard when its measure starts playback",
+          "[audio][player][timing]") {
+    Song s = heldNote(); // two seconds each measure
+    std::swap(s.track(0).staff(0).measure(0).voices[0].beats,
+              s.track(0).staff(0).measure(1).voices[0].beats);
+    s.track(0).staff(0).measure(1).voices[0].beats[0].notes[0].effects.timing.startOffset = -20;
+    const Sequence sequence(s);
+    REQUIRE(sequence.notes().size() == 1);
+    REQUIRE(sequence.notes()[0].start < 2.0);
+    Player player(kRate);
+    player.load(s, sequence);
+
+    SECTION("a seek there") {
+        player.seek(2.0);
+        player.play();
+        CHECK(peakLevel(play(player, 0.2)) > 0.02f);
+    }
+    SECTION("every pass of a loop there") {
+        player.setLoop(2.0, 2.5);
+        player.seek(2.0);
+        player.play();
+        const std::vector<float> passes = play(player, 1.5);
+        for (const double pass : {0.0, 0.5, 1.0}) {
+            CHECK(peakLevel(between(passes, pass + 0.1, pass + 0.4)) > 0.02f);
+        }
+    }
+    SECTION("not one within the measure") {
+        player.seek(2.5);
+        player.play();
+        CHECK(peakLevel(play(player, 0.5)) == 0.0f);
+    }
+    SECTION("a muted track holds it, and strikes it when it is heard again") {
+        Song muted = s;
+        muted.track(0).setMix(TrackMix{.mute = true});
+        player.load(muted, sequence);
+        player.seek(2.0);
+        player.play();
+        CHECK(peakLevel(play(player, 0.2)) == 0.0f);
+        player.updateMix(s);
+        CHECK(peakLevel(play(player, 0.2)) > 0.02f);
+    }
+    SECTION("an exported range has it, and the one before it has not") {
+        const auto rendered = [&](double from, double to) {
+            OfflineRenderer renderer(s, sequence, {.tail = 0.5, .range = std::pair{from, to}});
+            return peakLevel(renderer.renderRest());
+        };
+        CHECK(rendered(2.0, 3.0) > 0.02f);
+        CHECK(rendered(0.0, 2.0) == 0.0f);
+    }
+}
+
 TEST_CASE("Player: after the end, play starts again from the start", "[audio][player]") {
     const Song s = song(1, 60);
     Player player(kRate);

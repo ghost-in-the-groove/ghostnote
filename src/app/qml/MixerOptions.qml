@@ -160,11 +160,9 @@ Column {
                     }
                 }
                 PlainLabel {
-                    readonly property int amount: Math.round((panExample.item?.value ?? root.pan) * 100)
                     visible: root.showPanValue
                     Layout.preferredWidth: Theme.scaled(40)
-                    text: amount === 0 ? qsTr("C", "centre")
-                          : amount < 0 ? qsTr("%1 L").arg(-amount) : qsTr("%1 R").arg(amount)
+                    text: PanText.written(panExample.item?.value ?? root.pan)
                     color: Theme.ink
                     font.pixelSize: Theme.fontSmall
                 }

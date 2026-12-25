@@ -9058,21 +9058,6 @@
 <context>
     <name>MixPopup</name>
     <message>
-        <source>C</source>
-        <comment>pan centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>L %1</source>
-        <comment>pan left</comment>
-        <translation>I %1</translation>
-    </message>
-    <message>
-        <source>R %1</source>
-        <comment>pan right</comment>
-        <translation>D %1</translation>
-    </message>
-    <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
     </message>
@@ -9136,19 +9121,6 @@
     <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>C</source>
-        <comment>centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>%1 L</source>
-        <translation>%1 I</translation>
-    </message>
-    <message>
-        <source>%1 R</source>
-        <translation>%1 D</translation>
     </message>
     <message>
         <source>Pan</source>
@@ -9262,19 +9234,6 @@
     <message>
         <source>Pan</source>
         <translation>Panorama</translation>
-    </message>
-    <message>
-        <source>C</source>
-        <comment>centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>%1 L</source>
-        <translation>%1 I</translation>
-    </message>
-    <message>
-        <source>%1 R</source>
-        <translation>%1 D</translation>
     </message>
     <message>
         <source>Design</source>
@@ -23729,21 +23688,6 @@
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
-    <message>
-        <source>C</source>
-        <comment>pan centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>%1% L</source>
-        <comment>pan left</comment>
-        <translation>%1% I</translation>
-    </message>
-    <message>
-        <source>%1% R</source>
-        <comment>pan right</comment>
-        <translation>%1% D</translation>
-    </message>
 </context>
 <context>
     <name>ghostnote::app::NoteHandles</name>
@@ -24015,6 +23959,22 @@
     <message>
         <source>full</source>
         <translation>1</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::PanText</name>
+    <message>
+        <source>C</source>
+        <comment>centre</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>%1 L</source>
+        <translation>%1 I</translation>
+    </message>
+    <message>
+        <source>%1 R</source>
+        <translation>%1 D</translation>
     </message>
 </context>
 <context>

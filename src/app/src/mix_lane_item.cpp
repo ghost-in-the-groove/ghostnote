@@ -446,16 +446,19 @@ bool MixLaneView::hasZeroGuide(const Target& target) const noexcept {
     return target.spec.min < 0.0 && target.spec.max > 0.0;
 }
 
-QString MixLaneView::formatMixValue(core::MixParameter parameter, double value) const {
+QString PanText::written(double value) {
     const int percent = static_cast<int>(std::lround(std::abs(value) * 100.0));
-    if (parameter != core::MixParameter::Pan) {
-        return tr("%1%").arg(percent);
-    }
     if (percent == 0) {
-        return tr("C", "pan centre");
+        return tr("C", "centre");
     }
-    return value < 0.0 ? tr("%1% L", "pan left").arg(percent)
-                       : tr("%1% R", "pan right").arg(percent);
+    return value < 0.0 ? tr("%1 L").arg(percent) : tr("%1 R").arg(percent);
+}
+
+QString MixLaneView::formatMixValue(core::MixParameter parameter, double value) const {
+    if (parameter == core::MixParameter::Pan) {
+        return PanText::written(value);
+    }
+    return tr("%1%").arg(static_cast<int>(std::lround(std::abs(value) * 100.0)));
 }
 
 QString MixLaneView::formatTargetValue(const Target& target, double value) const {

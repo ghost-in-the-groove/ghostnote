@@ -30,6 +30,19 @@ namespace ghostnote::app {
 
 class ScoreDocument;
 
+/// A pan, -1 to 1, as the window writes it wherever it shows one: "30 L", "C",
+/// "30 R".
+class PanText : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+public:
+    using QObject::QObject;
+
+    Q_INVOKABLE [[nodiscard]] static QString written(double value);
+};
+
 /// Painted interactive volume or pan lane in the lower panel. Reads
 /// `document->song()` for immediate feedback on edits, `axis->sequence()` for
 /// played-measure timing, and `document->caretTrack()` for the track shown.

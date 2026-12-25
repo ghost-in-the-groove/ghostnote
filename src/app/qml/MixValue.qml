@@ -15,7 +15,8 @@ AbstractButton {
     property bool editing: false
     /// Whether it showed that it had the keyboard as its number was opened.
     property bool ringed: false
-    readonly property int number: Math.round(value * 100)
+    // Halves round away from zero, as PanText writes them.
+    readonly property int number: Math.sign(value) * Math.round(Math.abs(value) * 100)
     signal commit(real amount)
     /// `byKey`: with the Menu key, so that a menu opens beside it and not at the
     /// pointer.
@@ -49,9 +50,7 @@ AbstractButton {
     Accessible.role: Accessible.Button
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
-    text: !root.pan ? qsTr("%1 %").arg(root.number)
-                    : root.number === 0 ? qsTr("C", "centre")
-                    : root.number < 0 ? qsTr("%1 L").arg(-root.number) : qsTr("%1 R").arg(root.number)
+    text: root.pan ? PanText.written(root.value) : qsTr("%1 %").arg(root.number)
     Accessible.name: (root.pan ? qsTr("Pan") : qsTr("Volume")) + " " + text
     ToolTip.visible: hovered && !editing
     ToolTip.delay: Theme.tipDelay

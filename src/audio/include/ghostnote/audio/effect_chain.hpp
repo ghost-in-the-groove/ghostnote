@@ -281,7 +281,8 @@ public:
                  bool held) noexcept;
 
     /// Audio thread: forgets what it was running, as after a seek: the next
-    /// sound it gets wakes it from a reset state.
+    /// sound it gets wakes it from a reset state. Called too where it is not
+    /// run for want of any sound: it knows of silence only by what it is given.
     void sleep() noexcept;
 
     /// Audio thread, or any thread while it does not run: the frames by
@@ -415,8 +416,9 @@ private:
     // Where the most each effect takes off is kept while a meter reads it;
     // null otherwise (reductionsInto()).
     BandReductions* deepest_ = nullptr;
-    // Asleep for having nothing to compute while sound goes through, with
-    // lanes: what a lane moves is glided to, not jumped to.
+    // Asleep for having nothing to compute, the last frame that went through
+    // not silent: what a lane moves is glided to, not jumped to, and an effect
+    // turned on enters a sound (EffectProcessor::enter()).
     bool passing_ = false;
     // Where its latency changed in the block running (followLatency()).
     std::vector<LatencyStep> steps_;

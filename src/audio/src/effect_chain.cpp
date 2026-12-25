@@ -170,8 +170,11 @@ double EffectProcessor::base(std::size_t parameter) const noexcept {
     return base_.empty() ? taken_[parameter] : base_[parameter];
 }
 
-void EffectProcessor::reset() noexcept {
+void EffectProcessor::reset(bool passing) noexcept {
     clear(); // a bypass that flipped still crossfades
+    if (passing && !off_ && !fading_) {
+        enter();
+    }
 }
 
 void EffectProcessor::crossfade(std::span<float> left, std::span<float> right) noexcept {
@@ -1008,6 +1011,9 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
             heldFrames_ = 0;
         }
         const bool snap = heldFrames_ == 0;
+        if (snap) {
+            passing_ = false; // what passed was elsewhere in the song
+        }
         takeLanes(frame, snap);
         takeTempo(frame, snap);
         framed_ = true;
@@ -1027,8 +1033,11 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
         const std::int64_t now = frame + static_cast<std::int64_t>(at);
         const std::int64_t into = ((now % kGrid) + kGrid) % kGrid;
         const std::size_t count = std::min(n - at, static_cast<std::size_t>(kGrid - into));
+        if (now != next_) {
+            passing_ = false; // what passed was elsewhere in the song
+        }
         if (now != next_ || into == 0) {
-            const bool snap = now != next_ || (asleep_ && !passing_);
+            const bool snap = now != next_ || (asleep_ && (!passing_ || lanes_.empty()));
             takeLanes(now - into + kGrid, snap);
             if (!tempi_.empty()) {
                 takeTempo(now - into + kGrid, snap);
@@ -1122,12 +1131,15 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
     noteLatency(left.data());
     if (!any) {
         // Nothing to compute: the frames go through as they are, and an
-        // effect turned on later starts from a reset state. With lanes that
-        // may move a value, sound going through is told apart from none
-        // (passing_): a step of a value is then glided to, as when awake,
-        // and not jumped to, as when nothing sounds that it could be heard in.
+        // effect turned on later starts from a reset state. Sound going
+        // through is told apart from silence (passing_): a step of a lane's
+        // value is then glided to, as when awake, and not jumped to, as when
+        // nothing sounds that it could be heard in. The last frame alone
+        // says so, whatever the blocks: from a silent one nothing can jump.
         settle(true);
-        passing_ = !lanes_.empty() && detail::firstSound(left, right).has_value();
+        if (!left.empty()) {
+            passing_ = left.back() != 0.0f || (!right.empty() && right.back() != 0.0f);
+        }
         return;
     }
     // Frame by frame: asleep, it wakes at the first sound, from a reset
@@ -1143,11 +1155,13 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
             const std::optional<std::size_t> first =
                 detail::firstSound(left.subspan(at), stereo ? right.subspan(at) : right);
             if (!first) {
+                passing_ = false;
                 return; // silence in, silence out
             }
             at += *first;
+            const bool passing = passing_ && *first == 0;
             for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
-                effect->reset();
+                effect->reset(passing);
             }
             settle(false);
             passing_ = false;

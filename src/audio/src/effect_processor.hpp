@@ -162,8 +162,10 @@ public:
 
     /// Audio thread: forgets the sound it holds (a filter's memory, a
     /// reverb's tail), as after silence. Its values stay where they stand
-    /// and glide on, and a bypass that flipped crossfades.
-    void reset() noexcept;
+    /// and glide on, and a bypass that flipped crossfades. With `passing`,
+    /// the sound it now runs over came through as it is up to here, its chain
+    /// asleep with nothing to compute (enter()).
+    void reset(bool passing) noexcept;
 
     /// Control thread, before it runs: it opens with the notes in `spans`
     /// (EffectChain::keyTo()), the sound it is given being that of the song
@@ -233,6 +235,11 @@ protected:
     virtual void process(std::span<float> left, std::span<float> right) noexcept = 0;
     /// Audio thread: forgets the sound it holds, not its values.
     virtual void clear() noexcept = 0;
+    /// Audio thread, after clear(): the sound passed it by up to the frame it
+    /// runs next. A kind that crosses from the frames as they came to its own,
+    /// late ones starts from the former; without this it stands where its
+    /// values put it, as out of silence.
+    virtual void enter() noexcept {}
     /// Audio thread: the frames by which it delays the sound, as its values
     /// stand; none for most kinds.
     [[nodiscard]] virtual std::int64_t latencyFrames() const noexcept { return 0; }

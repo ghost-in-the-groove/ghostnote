@@ -153,7 +153,8 @@ void TrackRigs::process(std::span<float> left, std::span<float> right,
         Rig& rig = *played_[r].rig;
         const bool feeds = fed(slot, pieces);
         if (!feeds && !rig.awake() && slot.held <= 0) {
-            continue; // asleep: silence in, silence out
+            rig.sleep(); // told so: what went through it has ended
+            continue;    // asleep: silence in, silence out
         }
         ++running_;
         const bool wide = rig.stereo() || rig.stereoIn();

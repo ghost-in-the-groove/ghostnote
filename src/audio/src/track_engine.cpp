@@ -393,7 +393,11 @@ void Buses::finish(std::span<float> left, std::span<float> right, std::span<cons
     for (const core::Bus place : kSendBuses) {
         Bus& bus = buses_[static_cast<std::size_t>(place)];
         // Sent nothing and asleep, a bus gives silence: it is skipped.
-        if (!bus.used || (!bus.fed && !bus.chain.awake())) {
+        if (!bus.used) {
+            continue;
+        }
+        if (!bus.fed && !bus.chain.awake()) {
+            bus.chain.sleep(); // told so: what went through it has ended
             continue;
         }
         const std::span<float> busLeft = std::span(bus.left).first(n);

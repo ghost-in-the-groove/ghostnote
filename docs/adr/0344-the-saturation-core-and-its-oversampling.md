@@ -124,7 +124,11 @@ section 2):
   raising it by as much after; that band comes out barely driven, at its
   level.
 - A mix of 0 is the sound left as it came, bit for bit: the effect then skips
-  the core, crossfading over 64 frames into and out of it.
+  the core, crossfading over 64 frames into and out of it. (Amended
+  2026-12-25: the core stands at its values at once while it is not heard, the
+  dry frames' gain where the core's output is when they take over, and a mix
+  that leaves 0 crosses in too when its chain slept while the sound passed; out
+  of silence the core is heard at once.)
 - Its parameters change during the song as any effect's do (ADR-0342): the
   drive, tone, mix and output glide over the grid's 256 frames, the style,
   clean band, match and oversampling change at once.

@@ -384,6 +384,11 @@ struct Player::Loaded {
     // effect's tail.
     void reset() noexcept {
         silenceSounds();
+        sleepEffects();
+    }
+
+    // Forgets what the rigs and the chains were running.
+    void sleepEffects() noexcept {
         for (Track& track : tracks) {
             track.engine.sleepEffects();
         }
@@ -1595,6 +1600,9 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     // What meters read (ADR-0386): nothing more than one load when none do.
     detail::MeterTaps::Block meters = meters_->begin();
     if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
+        if (current_ != nullptr && active_.load(std::memory_order_relaxed)) {
+            current_->sleepEffects(); // told once that what went through them has ended
+        }
         if (currentRecording_ != nullptr) {
             currentRecording_->playback->reset();
         }

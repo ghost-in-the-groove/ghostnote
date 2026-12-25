@@ -378,7 +378,8 @@ public:
                 item.right = dotsFrom(i, centre) + dotsWidth(beat->duration.dots());
             }
             if (column.notes.empty()) {
-                const double width = showRhythm_ ? widthOf(restFor(*column.beats.front())) : 0.0;
+                const bool rests = beat != rhythm_.end() && beat->rest;
+                const double width = rests ? widthOf(restFor(beat->duration)) : 0.0;
                 item.left = centre - width / 2;
                 item.right = centre + width / 2;
                 makeRoomForBreath(column, item);
@@ -462,10 +463,11 @@ public:
             spreadEdge_ = spreadEdge(column, column.x);
             const double centre = column.x + centreOf(column);
             if (column.notes.empty()) {
-                if (showRhythm_) {
-                    const ScopedVoice scopedVoice(
-                        *this, rhythmVoice_ != 0 ? rhythmVoice_ : static_cast<std::uint8_t>(1));
-                    glyphCentred(restFor(*column.beats.front()), centre, height() / 2, Role::Rest);
+                // Another voice's rest is rhythm, which is not shown (ADR-0041).
+                const auto item = std::ranges::find(rhythm_, column.start, &RhythmItem::start);
+                if (item != rhythm_.end() && item->rest) {
+                    const ScopedVoice scopedVoice(*this, rhythmVoice_);
+                    glyphCentred(restFor(item->duration), centre, height() / 2, Role::Rest);
                 }
             }
             ColumnTechniques marks;
@@ -1208,8 +1210,8 @@ private:
         return (box.southWest.x + box.northEast.x) / 2;
     }
 
-    [[nodiscard]] static Glyph restFor(const core::Beat& beat) {
-        return offsetGlyph(Glyph::RestDoubleWhole, static_cast<int>(beat.duration.value()));
+    [[nodiscard]] static Glyph restFor(const core::Duration& duration) {
+        return offsetGlyph(Glyph::RestDoubleWhole, static_cast<int>(duration.value()));
     }
 
     // A bend made before the attack, and one that comes back down.

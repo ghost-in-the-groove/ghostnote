@@ -1041,6 +1041,20 @@ TEST_CASE("Tablature layout: rhythm under the tablature without notation", "[not
                   flags[i].origin.x + bravura().metrics(flags[i].glyph).box.northEast.x);
         }
     }
+    SECTION("the rests of another voice are not drawn") {
+        Song song = guitar({{play(2, 5, NoteValue::Half), play(2, 7, NoteValue::Half)}});
+        auto& lower = song.track(0).staff(0).measure(0).voices[1].beats;
+        lower = {play(6, 0, NoteValue::Half), play(6, 0), rest()};
+        CHECK(byRole(tab(song).glyphs, Role::Rest).empty());
+        // With the rhythm in the lower voice, its own rest and no other.
+        auto& upper = song.track(0).staff(0).measure(0).voices[0].beats;
+        upper = {rest(NoteValue::Half), rest(NoteValue::Half)};
+        lower = {play(6, 0, NoteValue::Half), rest(), play(6, 0)};
+        const DisplayList list = tab(song);
+        const auto rests = byRole(list.glyphs, Role::Rest);
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].glyph == Glyph::RestQuarter);
+    }
     SECTION("sixteenths: a second beam, a beamlet after a dotted eighth") {
         const Song song =
             guitar({{play(1, 0, NoteValue::Sixteenth), play(1, 1, NoteValue::Sixteenth),

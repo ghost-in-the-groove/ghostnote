@@ -42,6 +42,8 @@ struct Retuning {
 /// does (a note on a string the tuning lacks too). Keeping the frets, each
 /// note sounds its fret on its string's new open pitch above the capo, spelled
 /// in the key of its measure; notes on unchanged strings stay as they were.
+/// Either way a tie is cut where its notes end up on two strings or two
+/// pitches: the later note is struck (ADR-0394).
 ///
 /// Throws std::out_of_range for a missing track or staff, and
 /// std::invalid_argument for a staff without strings, a capo outside

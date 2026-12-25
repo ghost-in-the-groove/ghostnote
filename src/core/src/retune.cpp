@@ -6,6 +6,7 @@
 #include <ghostnote/core/signature.hpp>
 
 #include "fret_placement.hpp"
+#include "lost_ties.hpp"
 
 #include <algorithm>
 #include <format>
@@ -123,15 +124,18 @@ std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what, int*
     const bool drops = what.tuning.stringCount() != staff.tuning()->stringCount();
     const bool capo = what.capo != staff.capo();
     const Tuning* tuning = &what.tuning;
+    std::vector<detail::Seam> seams; // a tied note may lose the string or the key it was held on
     detail::FollowedByVoice followed{};
     for (std::size_t m = 0; m < staff.measureCount(); ++m) {
         const Measure& old = staff.measure(m);
         if (old.tuning && !drops) {
             if (!capo) {
+                seams.push_back(detail::seamAt(m, what.track, what.staff));
                 break; // the changes keep their tunings, and the capo is the same
             }
             tuning = &*old.tuning;
         }
+        detail::addTiedBeats(seams, old, m, what.track, what.staff);
         Measure content = old;
         if (drops) {
             content.tuning.reset();
@@ -145,8 +149,10 @@ std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what, int*
                 std::make_unique<ReplaceMeasure>(what.track, what.staff, m, std::move(content)));
         }
     }
-    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTuning),
-                                          std::move(commands));
+    return detail::strikeLostTies(
+        song,
+        std::make_unique<CommandGroup>(std::string(edit_names::kChangeTuning), std::move(commands)),
+        std::move(seams));
 }
 
 std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& what,
@@ -197,8 +203,10 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
     const Tuning& tuning = changes ? *what.tuning : before;
 
     std::vector<std::unique_ptr<Command>> commands;
+    std::vector<detail::Seam> seams{detail::seamAt(what.measure, what.track, what.staff)};
     detail::FollowedByVoice followed{};
-    for (std::size_t m = what.measure; m < staff.measureCount(); ++m) {
+    std::size_t m = what.measure;
+    for (; m < staff.measureCount(); ++m) {
         const Measure& old = staff.measure(m);
         if (m > what.measure && (old.tuning || was == tuning)) {
             break; // the next change, or nothing for the notes to move to
@@ -209,6 +217,7 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
                 changes ? SharedOptional<Tuning>(*what.tuning) : SharedOptional<Tuning>{};
         }
         if (was != tuning) {
+            detail::addTiedBeats(seams, old, m, what.track, what.staff);
             retune(content, tuning, staff.capo(), what.keep, song, followed, m);
         }
         if (m == what.measure || content != old) {
@@ -219,8 +228,11 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
                 std::make_unique<ReplaceMeasure>(what.track, what.staff, m, std::move(content)));
         }
     }
-    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTuning),
-                                          std::move(commands));
+    seams.push_back(detail::seamAt(m, what.track, what.staff));
+    return detail::strikeLostTies(
+        song,
+        std::make_unique<CommandGroup>(std::string(edit_names::kChangeTuning), std::move(commands)),
+        std::move(seams));
 }
 
 std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t track, std::size_t s,

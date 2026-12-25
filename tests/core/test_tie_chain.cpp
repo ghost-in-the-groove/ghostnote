@@ -10,6 +10,7 @@
 #include <ghostnote/core/measure_batch.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -506,4 +507,56 @@ TEST_CASE("Tie chain: transposing part of a held note strikes what it cuts",
         beatsOf(held, 0, v) = {Beat{.duration = kWhole, .notes = {loud}}};
     }
     CHECK(tiedMeasures(after(0, 2, -2)).empty());
+}
+
+TEST_CASE("Tie chain: retuning part of a held note strikes what it cuts",
+          "[core][tie-chain][retune]") {
+    using Measures = std::vector<std::size_t>;
+    const Tuning lower = Tuning::preset("guitar-half-step-down").value();
+    Song held = heldOnGuitar(5);
+    const auto checked = [&held](std::unique_ptr<Command> edit) {
+        REQUIRE(edit != nullptr);
+        Document doc{Song(held)};
+        doc.execute(std::move(edit));
+        Song after = doc.song();
+        CHECK_FALSE(hasOrphanTie(after));
+        CHECK(tiedMeasures(after, 0) == tiedMeasures(after, 1));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return tiedMeasures(after);
+    };
+    // The strings change from the third measure on, the frets stay.
+    CHECK(checked(makeTuningChange(held, {.measure = 2, .tuning = lower, .keep = Retune::Frets})) ==
+          Measures{1, 3, 4});
+    CHECK(checked(makeTuningChange(held, {.measure = 2, .tuning = lower})) == Measures{1, 2, 3, 4});
+
+    // And from there up to the next change, or from the start up to it.
+    held.track(0).staff(0).measure(3).tuning = SharedOptional<Tuning>(Tuning::standardGuitar());
+    REQUIRE_FALSE(hasOrphanTie(held));
+    CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = lower, .keep = Retune::Frets})) ==
+          Measures{2, 4});
+    CHECK(checked(makeRetune(held, {.tuning = lower, .keep = Retune::Frets})) == Measures{1, 2, 4});
+
+    // Keeping the pitches cuts one that has to go to another string.
+    Song raised = song("electric-guitar", 2);
+    const Note open = raised.track(0).staff(0).frettedNote(2, 0);
+    beatsOf(raised, 0) = {Beat{.duration = kWhole, .notes = {open}}};
+    beatsOf(raised, 1) = {Beat{.duration = kWhole, .notes = {tiedOn(open)}}};
+    held = raised;
+    const Tuning higher = Tuning::parse("E2 A2 D3 G3 C4 E4").value();
+    CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = higher})).empty());
+
+    // Also inside a measure, where another note has the string the first one goes to.
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    const Note g3 = staff.frettedNote(3, 0);
+    const std::vector<Beat> parted{
+        Beat{.duration = kHalf, .notes = {g3}},
+        Beat{.duration = kHalf, .notes = {tiedOn(g3), staff.frettedNote(4, 4)}}};
+    beatsOf(held, 0) = parted;
+    beatsOf(held, 1) = parted;
+    REQUIRE_FALSE(hasOrphanTie(held));
+    const Tuning third = Tuning::parse("E2 A2 D3 A3 B3 E4").value();
+    CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = third})).empty());
+    CHECK(checked(makeRetune(held, {.tuning = third})).empty());
 }

@@ -18932,11 +18932,6 @@
         <source>The unreadable chord library was kept as %1.</source>
         <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
     </message>
-    <message>
-        <source>Copy</source>
-        <comment>as in: a copy of a chord</comment>
-        <translation>Copia</translation>
-    </message>
 </context>
 <context>
     <name>ghostnote::app::DocumentSet</name>

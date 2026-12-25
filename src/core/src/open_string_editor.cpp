@@ -101,22 +101,6 @@ bool OpenStringEditorSession::setStringStep(int stringNumber, Step step) {
     return setStringPitch(stringNumber, step, cur.alter(), cur.octave());
 }
 
-bool OpenStringEditorSession::setStringAlter(int stringNumber, int alter) {
-    if (!validString(stringNumber)) {
-        return false;
-    }
-    const Pitch& cur = staged_[static_cast<std::size_t>(stringNumber - 1)];
-    return setStringPitch(stringNumber, cur.step(), alter, cur.octave());
-}
-
-bool OpenStringEditorSession::setStringOctave(int stringNumber, int octave) {
-    if (!validString(stringNumber)) {
-        return false;
-    }
-    const Pitch& cur = staged_[static_cast<std::size_t>(stringNumber - 1)];
-    return setStringPitch(stringNumber, cur.step(), cur.alter(), octave);
-}
-
 bool OpenStringEditorSession::stepSemitones(int stringNumber, int semitones,
                                             SpellingPreference preference) {
     if (!validString(stringNumber)) {

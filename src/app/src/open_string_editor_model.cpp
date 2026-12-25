@@ -63,52 +63,10 @@ QString OpenStringEditorModel::originalTuningText() const {
     return QString::fromStdString(session_.originalTuning().toString());
 }
 
-bool OpenStringEditorModel::loadTuningText(const QString& tuningText) {
-    const std::optional<core::Tuning> parsed =
-        core::Tuning::parse(tuningText.toUtf8().toStdString());
-    if (!parsed) {
-        setError(QStringLiteral("Invalid tuning string: '%1'.").arg(tuningText));
-        return false;
-    }
-    load(*parsed);
-    return true;
-}
-
 bool OpenStringEditorModel::setRowStep(int stringNumber, int stepIndex) {
     const std::optional<core::Step> step = stepFromIndex(stepIndex);
     if (!step || !session_.setStringStep(stringNumber, *step)) {
         setError(QStringLiteral("Invalid step or string %1.").arg(stringNumber));
-        return false;
-    }
-    clearError();
-    emit rowsChanged();
-    return true;
-}
-
-bool OpenStringEditorModel::setRowAlter(int stringNumber, int alter) {
-    if (!session_.setStringAlter(stringNumber, alter)) {
-        setError(
-            QStringLiteral("Invalid accidental %1 on string %2.").arg(alter).arg(stringNumber));
-        return false;
-    }
-    clearError();
-    emit rowsChanged();
-    return true;
-}
-
-bool OpenStringEditorModel::setRowOctave(int stringNumber, int octave) {
-    if (!session_.setStringOctave(stringNumber, octave)) {
-        setError(QStringLiteral("Invalid octave %1 on string %2.").arg(octave).arg(stringNumber));
-        return false;
-    }
-    clearError();
-    emit rowsChanged();
-    return true;
-}
-
-bool OpenStringEditorModel::stepRowSemitones(int stringNumber, int delta) {
-    if (!session_.stepSemitones(stringNumber, delta)) {
-        setError(QStringLiteral("Pitch step moves string %1 out of range.").arg(stringNumber));
         return false;
     }
     clearError();

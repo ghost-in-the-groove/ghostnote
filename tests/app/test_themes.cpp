@@ -98,7 +98,6 @@ struct MeasuredSummary {
     double dangerInkBar = 0.0;
     double dangerInkDangerSurface = 0.0;
     double successInkSurface = 0.0;
-    double successInkWash = 0.0;
     double warningSurface = 0.0;
     double tintDanger = 0.0;
     double tintSolo = 0.0;
@@ -165,12 +164,9 @@ MeasuredSummary checkThemeColours(const ThemeColours& colours, bool dark, bool h
     CHECK(gaugeSurface >= graphicMin);
 
     // Selection and chosen chips (accentWash: accentInk at 22 % dark / 13 % light),
-    // hover (ink at 7 %) and pressed (ink at 14 %), and tuner in-tune badge
-    // (successWash: success at 22 % dark / 16 % light).
+    // hover (ink at 7 %) and pressed (ink at 14 %).
     const float accentAlpha = dark ? 0.22F : 0.13F;
-    const float successAlpha = dark ? 0.22F : 0.16F;
     double accentWashMin = 21.0;
-    double successWashMin = 21.0;
     for (const QColor& ground : {colours.bar, colours.surface}) {
         const QColor accentWash = over(colours.accentInk, accentAlpha, ground);
         const double aiWash = contrast(colours.accentInk, accentWash);
@@ -179,14 +175,6 @@ MeasuredSummary checkThemeColours(const ThemeColours& colours, bool dark, bool h
         CHECK(aiWash >= 4.5);
         CHECK(inkWash >= (highContrast ? 7.0 : 4.5));
         accentWashMin = std::min(accentWashMin, aiWash);
-
-        const QColor successWash = over(colours.success, successAlpha, ground);
-        const double siWash = contrast(colours.successInk, successWash);
-        const double inkSuccessWash = contrast(colours.ink, successWash);
-        INFO("successInk on successWash = " << siWash);
-        CHECK(siWash >= 4.5);
-        CHECK(inkSuccessWash >= 7.0);
-        successWashMin = std::min(successWashMin, siWash);
 
         const double inkHover = contrast(colours.ink, over(colours.ink, 0.07F, ground));
         const double inkPressed = contrast(colours.ink, over(colours.ink, 0.14F, ground));
@@ -252,7 +240,6 @@ MeasuredSummary checkThemeColours(const ThemeColours& colours, bool dark, bool h
         .dangerInkBar = contrast(colours.dangerInk, colours.bar),
         .dangerInkDangerSurface = contrast(colours.dangerInk, colours.dangerSurface),
         .successInkSurface = contrast(colours.successInk, colours.surface),
-        .successInkWash = successWashMin,
         .warningSurface = contrast(colours.warning, colours.surface),
         .tintDanger = contrast(colours.tintText, colours.danger),
         .tintSolo = contrast(colours.tintText, colours.solo),
@@ -434,13 +421,13 @@ TEST_CASE("Themes: each theme's colours read against what they lie on", "[app][t
             "  %-15s %-11s | ink/surf=%.2f ink/bar=%.2f soft/surf=%.2f soft/bar=%.2f "
             "pearl/night=%.2f pSoft=%.2f lilac=%.2f accTxt=%.2f accInk/surf=%.2f accInk/bar=%.2f "
             "accWash=%.2f dngInk/surf=%.2f dngInk/bar=%.2f dngInk/dngS=%.2f sucInk/surf=%.2f "
-            "sucWash=%.2f warn=%.2f tint/dng=%.2f tint/solo=%.2f gauge=%.2f line=%.2f dis=%.2f "
+            "warn=%.2f tint/dng=%.2f tint/solo=%.2f gauge=%.2f line=%.2f dis=%.2f "
             "trk=%.2f\n",
             theme.id.toUtf8().constData(), "(default)", s.inkSurface, s.inkBar, s.inkSoftSurface,
             s.inkSoftBar, s.pearlNight, s.pearlSoftNight, s.lilacNight, s.accentText,
             s.accentInkSurface, s.accentInkBar, s.accentInkWash, s.dangerInkSurface, s.dangerInkBar,
-            s.dangerInkDangerSurface, s.successInkSurface, s.successInkWash, s.warningSurface,
-            s.tintDanger, s.tintSolo, s.gaugeMin, s.lineMin, s.disabledMin, s.trackMin);
+            s.dangerInkDangerSurface, s.successInkSurface, s.warningSurface, s.tintDanger,
+            s.tintSolo, s.gaugeMin, s.lineMin, s.disabledMin, s.trackMin);
     }
 }
 

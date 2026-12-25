@@ -60,16 +60,12 @@ class ChordPositionsModel : public QAbstractListModel {
     Q_PROPERTY(int rankingPreference READ rankingPreference WRITE setRankingPreference NOTIFY
                    filtersChanged)
     Q_PROPERTY(int maxSpan READ maxSpan NOTIFY filtersChanged)
-    Q_PROPERTY(int fretMin READ fretMin NOTIFY filtersChanged)
-    Q_PROPERTY(int fretMax READ fretMax NOTIFY filtersChanged)
     Q_PROPERTY(bool allowBarres READ allowBarres NOTIFY filtersChanged)
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY selectionChanged)
     Q_PROPERTY(quint64 searchesAsked READ searchesAsked NOTIFY searchingChanged)
-    Q_PROPERTY(quint64 searchesRun READ searchesRun NOTIFY searchingChanged)
     Q_PROPERTY(quint64 searchesSkipped READ searchesSkipped NOTIFY searchingChanged)
     Q_PROPERTY(quint64 searchesStale READ searchesStale NOTIFY searchingChanged)
     Q_PROPERTY(quint64 cacheBytes READ cacheBytes NOTIFY resultsChanged)
-    Q_PROPERTY(int cacheEntries READ cacheEntries NOTIFY resultsChanged)
 
 public:
     enum Roles {
@@ -141,19 +137,15 @@ public:
         return static_cast<int>(rankingPreference_);
     }
     [[nodiscard]] int maxSpan() const noexcept { return filters_.maxSpan; }
-    [[nodiscard]] int fretMin() const noexcept { return filters_.minFret; }
-    [[nodiscard]] int fretMax() const noexcept { return filters_.maxFret; }
     [[nodiscard]] bool allowBarres() const noexcept {
         return filters_.barres != core::TriStatePolicy::Forbid;
     }
     [[nodiscard]] QVariantMap preview() const { return preview_; }
 
     [[nodiscard]] quint64 searchesAsked() const noexcept { return searchLane_.work().asked; }
-    [[nodiscard]] quint64 searchesRun() const noexcept { return searchLane_.work().run; }
     [[nodiscard]] quint64 searchesSkipped() const noexcept { return searchLane_.work().skipped; }
     [[nodiscard]] quint64 searchesStale() const noexcept { return searchLane_.work().stale; }
     [[nodiscard]] quint64 cacheBytes() const noexcept;
-    [[nodiscard]] int cacheEntries() const noexcept;
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index,
@@ -174,7 +166,6 @@ public:
     Q_INVOKABLE void setRankingPreference(int pref);
     Q_INVOKABLE void auditionSelected();
     Q_INVOKABLE void stopAudition();
-    Q_INVOKABLE void clearCache();
 
     /// Installs optional callbacks for testing or custom audio drivers.
     void setAuditionCallbacks(AuditionStartCallback onStart, AuditionStopCallback onStop);

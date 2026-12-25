@@ -133,12 +133,6 @@ void InstrumentChoices::addFavourite(const QString& presetId) {
     saveFavourites();
 }
 
-void InstrumentChoices::removeFavourite(const QString& presetId) {
-    if (favourites_.removeAll(presetId) > 0) {
-        saveFavourites();
-    }
-}
-
 bool InstrumentChoices::toggleFavourite(const QString& presetId) {
     if (!isKnownPreset(presetId)) {
         return false;
@@ -152,13 +146,6 @@ bool InstrumentChoices::toggleFavourite(const QString& presetId) {
     return true;
 }
 
-void InstrumentChoices::clearFavourites() {
-    if (!favourites_.isEmpty()) {
-        favourites_.clear();
-        saveFavourites();
-    }
-}
-
 void InstrumentChoices::recordRecent(const QString& presetId) {
     if (!isKnownPreset(presetId)) {
         return;
@@ -169,19 +156,6 @@ void InstrumentChoices::recordRecent(const QString& presetId) {
         recent_.resize(kRecentLimit);
     }
     saveRecent();
-}
-
-void InstrumentChoices::removeRecent(const QString& presetId) {
-    if (recent_.removeAll(presetId) > 0) {
-        saveRecent();
-    }
-}
-
-void InstrumentChoices::clearRecent() {
-    if (!recent_.isEmpty()) {
-        recent_.clear();
-        saveRecent();
-    }
 }
 
 void InstrumentChoices::saveFavourites() {

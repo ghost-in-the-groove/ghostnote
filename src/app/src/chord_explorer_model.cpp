@@ -70,10 +70,6 @@ bool ChordExplorerModel::resolved() const noexcept {
     return session_.queryResult().status == core::ChordQueryStatus::Resolved;
 }
 
-QString ChordExplorerModel::statusMessage() const {
-    return QString::fromStdString(session_.queryResult().message);
-}
-
 QString ChordExplorerModel::activeSymbol() const {
     return QString::fromStdString(session_.activeSymbol());
 }
@@ -172,20 +168,6 @@ QVariantList ChordExplorerModel::alterations() const {
     return result;
 }
 
-bool ChordExplorerModel::hasBass() const noexcept {
-    return session_.builderState().bass.has_value();
-}
-
-int ChordExplorerModel::bassStep() const noexcept {
-    const auto& bass = session_.builderState().bass;
-    return bass ? static_cast<int>(bass->step) : rootStep();
-}
-
-int ChordExplorerModel::bassAlter() const noexcept {
-    const auto& bass = session_.builderState().bass;
-    return bass ? bass->alter : 0;
-}
-
 void ChordExplorerModel::openForSymbol(const QString& existingSymbol) {
     session_.openForSymbol(existingSymbol.toUtf8().toStdString());
     emit stateChanged();
@@ -194,10 +176,6 @@ void ChordExplorerModel::openForSymbol(const QString& existingSymbol) {
 void ChordExplorerModel::setQuery(const QString& query) {
     session_.setQuery(query.toUtf8().toStdString());
     emit stateChanged();
-}
-
-void ChordExplorerModel::applySuggestion(const QString& symbol) {
-    setQuery(symbol);
 }
 
 void ChordExplorerModel::setFreeTextMode(bool enabled) {
@@ -268,16 +246,6 @@ void ChordExplorerModel::toggleAlteration(int degree, int alter) {
                       [degree](const core::ChordInterval& item) { return item.degree == degree; });
         next.alterations.push_back(target);
     }
-    session_.setBuilderState(next);
-    emit stateChanged();
-}
-
-void ChordExplorerModel::clearAlterations() {
-    core::ChordBuilderState next = session_.builderState();
-    if (next.alterations.empty()) {
-        return;
-    }
-    next.alterations.clear();
     session_.setBuilderState(next);
     emit stateChanged();
 }

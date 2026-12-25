@@ -64,7 +64,6 @@ QtObject {
     readonly property string trackList: "M3 6H5M3 12H5M3 18H5M9 6H21M9 12H17M9 18H19"
     readonly property string keyboardKeys: "M3 5H21V19H3ZM9 13V19M15 13V19M8 5V13H10V5M14 5V13H16V5"
     readonly property string effectSliders: "M6 4V12M6 16V20M4 12H8V16H4ZM12 4V7M10 7H14V11H10ZM12 11V20M18 4V13M16 13H20V17H16ZM18 17V20"
-    readonly property string showAllTracks: "M3 5H17M3 10H8M3 15H7M3 20H17M9 12.5Q15 4 21.5 12.5Q15 21 9 12.5Z M13.7 12.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"
     readonly property string foldNotes: "M12 2V9M8.5 5.5L12 9L15.5 5.5M4 12H20M12 22V15M8.5 18.5L12 15L15.5 18.5"
     readonly property string muteRecording: "M3 9H7L12 5V19L7 15H3ZM16 10L21 15M21 10L16 15"
     readonly property string attachRecording: "M12 15V3.5 M7 8.5L12 3.5L17 8.5 M4 14V18Q4 20 6 20H18Q20 20 20 18V14"
@@ -147,7 +146,6 @@ QtObject {
         "M6 4.5 L18 4.5 L18 19.5 L6 19.5 Z M8.2 14.5 A3.8 3.8 0 1 1 15.8 14.5 A3.8 3.8 0 1 1 8.2 14.5 M12 8 L12 8",
         "M4 8 L20 8 M4 16 L20 16 M9 5.5 L9 10.5 M15 13.5 L15 18.5"
     ]
-    readonly property string rigInput: "M3.5 12 L14 12 M10.5 8 L14.5 12 L10.5 16 M18 5.5 L18 18.5"
     readonly property string rigOutput: "M6 5.5 L6 18.5 M9.5 12 L20.5 12 M17 8 L21 12 L17 16"
     /// A panel taken into a window of its own, and put back in the main one.
     readonly property string popOut: "M13.5 4.5 L19.5 4.5 L19.5 10.5 M19.5 4.5 L11.5 12.5 M17.5 14 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L10 6.5"
@@ -170,7 +168,6 @@ QtObject {
     /// Both: the note over the tablature's strings.
     readonly property string both: "M3.5 5.5 L8 5.5 M15 5.5 L20.5 5.5 M8.4 8.6 A2.6 1.9 -20 1 1 13.3 6.8 A2.6 1.9 -20 1 1 8.4 8.6 Z M13.4 7.3 L13.4 1.8 M3.5 13 L20.5 13 M3.5 17 L20.5 17 M3.5 21 L20.5 21"
     /// Three tablature strings with beamed stems below.
-    readonly property string tabRhythm: "M3 4 L21 4 M3 8 L21 8 M3 12 L21 12 M6 15 L6 20 L18 20 L18 15 M12 15 L12 20"
     readonly property string eyeOff: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12 M5 19 L19 5"
 
     // Entry.
@@ -219,7 +216,6 @@ QtObject {
     readonly property string crescendo: "M19 7 L5 12 L19 17"
     readonly property string diminuendo: "M5 7 L19 12 L5 17"
     readonly property string slur: "M4 13 Q12 4 20 13 M5 18 A1.6 1.2 0 1 0 8.2 18 A1.6 1.2 0 1 0 5 18 M15.8 18 A1.6 1.2 0 1 0 19 18 A1.6 1.2 0 1 0 15.8 18"
-    readonly property string graceNote: "M8 18 A2.5 2 0 1 0 13 18 A2.5 2 0 1 0 8 18 M13 18 L13 5 Q16 7 17 10 M9 12 L17 7"
 
     // The beat: strums and tremolo picking.
     readonly property string strumDown: "M5 6 H13 M5 12 H13 M5 18 H13 M18 4 V20 M15 17 L18 20 L21 17"
@@ -288,8 +284,7 @@ QtObject {
     /// The tuner's arrow, filled: the way the note has to go.
     readonly property string towards: "M8 5.5 L17.5 12 L8 18.5 Z"
 
-    /// The mixing console and hearing the song without its effects (ADR-0484).
-    readonly property string desk: "M6 3.6v16.8M12 3.6v16.8M18 3.6v16.8M3.6 14.4h4.8M9.6 8.4h4.8M15.6 13.2h4.8"
+    /// Hearing the song without its effects (ADR-0484).
     readonly property string listen: "M7.2 9.6a4.8 4.8 0 0 1 9.6 0c0 3.6 -3.6 3.6 -3.6 7.2a2.4 2.4 0 0 1 -4.8 0M10.2 10.2a1.8 1.8 0 0 1 3.6 0"
     /// Where a bus takes what is sent to it.
     readonly property string route: "M4.8 5.4v13.2M8.4 12h11.4M16.2 7.8 20.4 12l-4.2 4.2"

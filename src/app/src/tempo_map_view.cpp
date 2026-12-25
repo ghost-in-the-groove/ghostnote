@@ -208,10 +208,6 @@ QString TempoMapModel::currentBeatSymbol() const {
     return beatUnitSymbol(currentBeatDenominator(), currentBeatDotted());
 }
 
-QString TempoMapModel::currentBeatLabel() const {
-    return beatUnitLabel(currentBeatDenominator(), currentBeatDotted());
-}
-
 int TempoMapModel::rowCount(const QModelIndex& parent) const {
     if (parent.isValid()) {
         return 0;
@@ -465,31 +461,6 @@ TempoMapSnapshot TempoMapModel::currentOrLiveSnapshot() const {
     return {};
 }
 
-int TempoMapModel::defaultNewMeasureNumber() const {
-    const TempoMapSnapshot snap = currentOrLiveSnapshot();
-    if (snap.measureCount <= 0) {
-        return 1;
-    }
-    const auto occupiedAtStart = [&](int zeroBasedMeasure) {
-        for (const TempoMapPoint& pt : snap.points) {
-            if (pt.measure == zeroBasedMeasure && pt.offset == core::Fraction{}) {
-                return true;
-            }
-        }
-        return false;
-    };
-    const int clampedCurrent = std::clamp(currentMeasure_, 0, snap.measureCount - 1);
-    if (!occupiedAtStart(clampedCurrent)) {
-        return clampedCurrent + 1;
-    }
-    for (int m = 1; m < snap.measureCount; ++m) {
-        if (!occupiedAtStart(m)) {
-            return m + 1;
-        }
-    }
-    return clampedCurrent + 1;
-}
-
 QVariantMap TempoMapModel::addPoint(const QString& measureText, const QString& bpmText,
                                     int beatDenominator, bool dotted, bool gradual,
                                     bool replaceExisting) {
@@ -671,42 +642,6 @@ bool TempoMapModel::isFinalPoint(int row) const noexcept {
     return row >= 0 && static_cast<std::size_t>(row) + 1 == snapshot_.points.size();
 }
 
-QString TempoMapModel::previewTransitionLabel(int row, int measureNumber, double bpm,
-                                              int beatDenominator, bool dotted,
-                                              bool gradual) const {
-    if (!gradual) {
-        return transitionLabel(TempoTransition::Hold);
-    }
-    const std::optional<core::Duration> beatUnit =
-        core::tempoBeatUnitFromDenominator(beatDenominator, dotted);
-    if (!beatUnit || !std::isfinite(bpm) || !core::Tempo::inRange(bpm)) {
-        return transitionLabel(TempoTransition::Hold);
-    }
-    const TempoMapSnapshot snap = currentOrLiveSnapshot();
-    const double candidateSpeed = core::Tempo(bpm, *beatUnit).wholesPerSecond();
-    const double targetPos = (measureNumber >= 1 && static_cast<std::size_t>(measureNumber - 1) <
-                                                        snap.measureStarts.size())
-                                 ? snap.measureStarts[static_cast<std::size_t>(measureNumber - 1)]
-                                 : -1.0;
-
-    const TempoMapPoint* nextPoint = nullptr;
-    if (row >= 0 && static_cast<std::size_t>(row) + 1 < snap.points.size()) {
-        nextPoint = &snap.points[static_cast<std::size_t>(row) + 1];
-    } else if (row < 0 && targetPos >= 0.0) {
-        for (const TempoMapPoint& pt : snap.points) {
-            if (pt.position > targetPos) {
-                nextPoint = &pt;
-                break;
-            }
-        }
-    }
-    if (nextPoint == nullptr) {
-        return transitionLabel(TempoTransition::Hold);
-    }
-    return transitionLabel(
-        classifyTempoTransition(true, candidateSpeed, nextPoint->wholesPerSecond));
-}
-
 QVariantMap TempoMapModel::removePoint(int row) {
     if (!document_ || !document_->editedSong()) {
         return makeEditReply(
@@ -768,28 +703,6 @@ void TempoMapGraph::handleModelReset() {
         emit previewChanged();
     }
     update();
-}
-
-void TempoMapGraph::setSelectedRow(int row) {
-    if (row == selectedRow_) {
-        return;
-    }
-    selectedRow_ = row;
-    emit selectedRowChanged();
-    update();
-}
-
-QString TempoMapGraph::previewTransition() const {
-    if (!preview_.active || !model_) {
-        return {};
-    }
-    const TempoMapSnapshot effective = applyTempoDragPreview(model_->snapshot(), preview_);
-    if (preview_.pointIndex < 0 ||
-        static_cast<std::size_t>(preview_.pointIndex) >= effective.points.size()) {
-        return {};
-    }
-    return transitionKey(
-        effective.points[static_cast<std::size_t>(preview_.pointIndex)].transition);
 }
 
 QString TempoMapGraph::previewLabel() const {
@@ -1285,9 +1198,8 @@ void TempoMapGraph::paint(QPainter* painter) {
         }
         const int rowIdx = static_cast<int>(i);
         const bool isDragged = preview_.active && preview_.pointIndex == rowIdx;
-        const bool isSelected = selectedRow_ == rowIdx;
         const bool isActive = activeIdx == rowIdx;
-        const bool hot = isDragged || isSelected || isActive;
+        const bool hot = isDragged || isActive;
         painter->setBrush(hot ? activePointColor_ : surfaceColor_);
         painter->setPen(QPen(lineColor_, 2));
         const double radius = hot ? 5.5 : 4.2;

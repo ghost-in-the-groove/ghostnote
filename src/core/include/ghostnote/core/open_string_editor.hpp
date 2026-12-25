@@ -66,8 +66,6 @@ public:
 
     bool setStringPitch(int stringNumber, Step step, int alter, int octave);
     bool setStringStep(int stringNumber, Step step);
-    bool setStringAlter(int stringNumber, int alter);
-    bool setStringOctave(int stringNumber, int octave);
     bool stepSemitones(int stringNumber, int semitones,
                        SpellingPreference preference = SpellingPreference::Sharps);
 

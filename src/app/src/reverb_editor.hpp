@@ -81,8 +81,7 @@ public:
     /// Where a frequency stands across, and a time in seconds stands down.
     Q_INVOKABLE [[nodiscard]] static double xOfHz(double hz) noexcept;
     Q_INVOKABLE [[nodiscard]] static double yOfSeconds(double seconds) noexcept;
-    /// Where a time stands across the tail's display, and a level in dB down.
-    Q_INVOKABLE [[nodiscard]] double tailX(double seconds) const noexcept;
+    /// Where a level in dB down stands on the tail's display.
     Q_INVOKABLE [[nodiscard]] static double tailY(double decibels) noexcept;
     /// The seconds the tail takes to fall 60 dB at `hz` (interpolated on the
     /// curve), and in tail line `band` (0 to 2, the lows to the highs).

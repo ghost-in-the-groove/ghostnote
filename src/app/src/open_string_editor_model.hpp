@@ -40,11 +40,7 @@ public:
     [[nodiscard]] int lastAuditionedString() const noexcept { return lastAuditionedString_; }
     [[nodiscard]] int lastAuditionedMidi() const noexcept { return lastAuditionedMidi_; }
 
-    Q_INVOKABLE bool loadTuningText(const QString& tuningText);
     Q_INVOKABLE bool setRowStep(int stringNumber, int stepIndex);
-    Q_INVOKABLE bool setRowAlter(int stringNumber, int alter);
-    Q_INVOKABLE bool setRowOctave(int stringNumber, int octave);
-    Q_INVOKABLE bool stepRowSemitones(int stringNumber, int delta);
 
     Q_INVOKABLE void setFocusedString(int stringNumber);
     Q_INVOKABLE void focusNext();

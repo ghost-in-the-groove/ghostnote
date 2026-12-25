@@ -164,7 +164,6 @@ public:
     [[nodiscard]] static double frequencyOf(const QString& text);
     /// The grid's gains for the range shown, from the top down.
     Q_INVOKABLE [[nodiscard]] QVariantList gridGains() const;
-    Q_INVOKABLE [[nodiscard]] static QVariantList gridFrequencies();
 
     // ---- What the display draws (C++) -------------------------------------
     /// The curve as heard, the bands, the output and the auto gain together,

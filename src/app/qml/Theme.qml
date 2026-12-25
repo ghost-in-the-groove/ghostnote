@@ -126,7 +126,6 @@ QtObject {
     /// Success as text, four and a half to one where the fill may read only
     /// three; and a wash of it behind what is in tune.
     readonly property color successInk: colours.successInk
-    readonly property color successWash: Qt.alpha(success, dark ? 0.22 : 0.16)
     readonly property color warning: colours.warning
     readonly property color solo: colours.solo
     readonly property color panInk: dark ? "#58edf6" : "#00788b"

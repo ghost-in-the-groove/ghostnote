@@ -265,9 +265,6 @@ QVariantList ChordLibraryModel::items() const {
         .tag = tagFilter_.toStdString(),
         .favouritesOnly = favouritesOnly_,
         .personalOnly = personalOnly_,
-        .stringCount =
-            stringCountFilter_ > 0 ? std::optional<int>(stringCountFilter_) : std::nullopt,
-        .tuning = tuningFilter_.toStdString(),
     };
     const std::vector<core::ChordLibraryItem> matched = library_.filter(criteria);
     QVariantList out;
@@ -330,22 +327,6 @@ void ChordLibraryModel::setPersonalOnly(bool personalOnly) {
     }
 }
 
-void ChordLibraryModel::setStringCountFilter(int stringCount) {
-    if (stringCountFilter_ != stringCount) {
-        stringCountFilter_ = stringCount;
-        emit filterChanged();
-        emit itemsChanged();
-    }
-}
-
-void ChordLibraryModel::setTuningFilter(const QString& tuning) {
-    if (tuningFilter_ != tuning) {
-        tuningFilter_ = tuning;
-        emit filterChanged();
-        emit itemsChanged();
-    }
-}
-
 QVariantMap ChordLibraryModel::saveItem(const QString& name, const QString& chordSymbol,
                                         const QString& shapeText, const QStringList& tags,
                                         const QString& tuning, int capo, bool favourite,
@@ -390,41 +371,6 @@ QVariantMap ChordLibraryModel::saveFavourite(const QString& name, const QString&
         emit itemsChanged();
     }
     return mutationToMap(res, name);
-}
-
-QVariantMap ChordLibraryModel::updateItem(const QString& id, const QString& name,
-                                          const QString& chordSymbol, const QString& shapeText,
-                                          const QStringList& tags, const QString& tuning, int capo,
-                                          bool favourite) {
-    QString buildError;
-    const auto item =
-        buildItem(name, chordSymbol, shapeText, tags, tuning, capo, favourite, buildError);
-    if (!item) {
-        return {
-            {QStringLiteral("ok"), false},
-            {QStringLiteral("code"), QStringLiteral("invalid-input")},
-            {QStringLiteral("id"), id},
-            {QStringLiteral("message"), buildError},
-        };
-    }
-
-    const core::ChordLibraryMutation res = library_.updateItem(id.toStdString(), *item);
-    if (res.ok) {
-        persistIfRemembering();
-        emit itemsChanged();
-    }
-    return mutationToMap(res, name);
-}
-
-QVariantMap ChordLibraryModel::duplicateItem(const QString& sourceId, const QString& newName) {
-    const core::ChordLibraryMutation res =
-        library_.duplicateItem(sourceId.toStdString(), newName.toStdString(),
-                               tr("Copy", "as in: a copy of a chord").toStdString());
-    if (res.ok) {
-        persistIfRemembering();
-        emit itemsChanged();
-    }
-    return mutationToMap(res, newName);
 }
 
 bool ChordLibraryModel::toggleFavourite(const QString& id) {

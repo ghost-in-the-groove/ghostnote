@@ -80,6 +80,7 @@ runs:
       with:
         path: build/_downloads
         key: third-party-${{ runner.os }}-${{ hashFiles('cmake/**') }}
+        restore-keys: third-party-${{ runner.os }}-
 
     - name: Cache Qt
       if: inputs.qt != ''

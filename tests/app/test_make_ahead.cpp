@@ -341,6 +341,44 @@ TEST_CASE("Make ahead: a menu has its rows in the order it has when made at once
     CHECK(made(true) == atOnce);
 }
 
+TEST_CASE("Make ahead: nothing closed is begun while the pictures of Settings are being made",
+          "[app][make-ahead]") {
+    const App app;
+    app.named("preferencesDialogLoader")->setProperty("active", true);
+    QObject* dialog = app.heldBy("preferencesDialogLoader");
+    REQUIRE(dialog != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(dialog, "open"));
+    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+    // How many are there, and how many of them are not made yet.
+    std::size_t shown = 0;
+    const auto left = [&] {
+        std::vector<QQuickItem*> pictures;
+        collect(app.window->contentItem(), QStringLiteral("preferenceArt"), pictures);
+        shown = pictures.size();
+        return std::ranges::count_if(pictures, [](const QQuickItem* picture) {
+            return picture->property("item").value<QObject*>() == nullptr;
+        });
+    };
+    dialog->setProperty("category", QStringLiteral("panels"));
+    REQUIRE(settle([&] { return left() > 0; }));
+    app.named("makeAhead")->setProperty("wait", 1);
+    app.makeAhead();
+    const QObject* closed = app.named("lowerPanelLoader");
+    bool begun = false;
+    REQUIRE(settle(
+        [&] {
+            if (left() == 0) {
+                return true;
+            }
+            begun = begun || closed->property("active").toBool();
+            return false;
+        },
+        60000));
+    CHECK(shown > 1);
+    CHECK_FALSE(begun);
+    CHECK(settle([&] { return closed->property("active").toBool(); }));
+}
+
 TEST_CASE("Make ahead: Settings made ahead has its choices as wide as made at once",
           "[app][make-ahead]") {
     const App app;

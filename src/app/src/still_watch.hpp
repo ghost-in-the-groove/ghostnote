@@ -26,6 +26,8 @@ public:
     explicit StillWatch(QObject* parent = nullptr);
 
     [[nodiscard]] bool isStill() const noexcept { return still_; }
+    /// Whether anything of the interface is being made in slices between frames.
+    Q_INVOKABLE [[nodiscard]] bool making() const;
 
     bool eventFilter(QObject* watched, QEvent* event) override;
 

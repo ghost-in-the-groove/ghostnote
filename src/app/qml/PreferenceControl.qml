@@ -372,6 +372,7 @@ Item {
                         PreferenceArt {
                             id: art
 
+                            objectName: "preferenceArt"
                             x: 3
                             y: 3
                             width: parent.width - 6

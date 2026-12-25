@@ -67,11 +67,12 @@ struct RollPlace {
                                 Duration duration,
                                 std::optional<int> preferredString = std::nullopt);
 
-/// A note after an edit of several: where it is, and the string or drum lane
-/// it is on, as Caret::string counts them.
+/// A note after an edit of several: where it is, the string or drum lane it is
+/// on, as Caret::string counts them, and the key it is written with.
 struct PlacedNote {
     RollNoteRef ref{};
     int string = 1;
+    int key = 0;
 
     /// The caret on it.
     [[nodiscard]] Caret caret() const {
@@ -187,7 +188,8 @@ struct NoteClip {
 /// (ADR-0487). Unlike shiftNotesToString() it goes to that string and no other,
 /// all the notes or none: refused Occupied when another note is on it,
 /// OffTheNeck when it does not play the pitch, NoString when there is none and
-/// NeedsStrings on a staff without them.
+/// NeedsStrings on a staff without them. With 0 `semitones` a natural harmonic
+/// keeps the key it sounds, as shiftNoteString() does.
 [[nodiscard]] NoteGroupEdit moveNotesAcross(const Song& song, std::span<const RollNoteRef> notes,
                                             const Fraction& by, int semitones, int strings);
 
@@ -216,7 +218,8 @@ struct NoteClip {
 /// and barlines) to the next reachable unoccupied string in the direction of
 /// `deltaString` (`< 0` for higher-pitched strings, `> 0` for lower-pitched
 /// strings, `0` for no-op) in one undo step ("Move note to another string").
-/// Updates `caret.string` to the new string.
+/// A natural harmonic keeps the key it sounds, as in moveToString(). Updates
+/// `caret.string` to the new string.
 [[nodiscard]] Entry shiftNoteString(const Song& song, const Caret& caret, int deltaString);
 
 /// Gives each note its velocity, over the whole tie chain it belongs to

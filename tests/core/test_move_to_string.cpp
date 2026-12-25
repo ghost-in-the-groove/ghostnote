@@ -3,6 +3,7 @@
 // above or below, the next free one, the notes tied to it along.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
@@ -153,18 +154,92 @@ TEST_CASE("Move to string: the notes tied to it go along, across the barline",
     CHECK(places(doc.song(), 2, 0) == "5/7 4/5");
 }
 
-TEST_CASE("Move to string: a natural harmonic is touched at its new fret",
+TEST_CASE("Move to string: a natural harmonic sounds the same key", "[core][entry][string]") {
+    // The key a harmonic rings: a partial of the open string, or of the note
+    // fretted under an artificial one.
+    const auto rings = [](const Note& note) {
+        const Harmonic& harmonic = note.effects.harmonic;
+        const int partial =
+            naturalHarmonicSemitones(static_cast<double>(harmonic.fretTenths) / 10.0).value();
+        const int from = harmonic.kind == HarmonicKind::Natural ? note.position->fret : 0;
+        return note.pitch.midiNumber() - from + partial;
+    };
+    // The harmonic at `fret` of `string`, its second half tied on over the barline.
+    const auto held = [](int string, int fret) {
+        Song song = guitar();
+        Note note = staffOf(song).frettedNote(string, fret);
+        note.effects.harmonic = harmonicAt(HarmonicKind::Natural, fret).value();
+        beatsOf(song, 0) = {Beat{.duration = kWhole, .notes = {note}}};
+        note.effects.tiedFromPrevious = true;
+        beatsOf(song, 1) = {Beat{.duration = kWhole, .notes = {note}}};
+        return song;
+    };
+    const auto moves = [&](const Song& from, int string, CaretMove side, const char* to,
+                           Harmonic harmonic) {
+        Document doc(from);
+        const int key = rings(from.track(0).staff(0).measure(0).voices[0].beats.at(0).notes.at(0));
+        run(doc, moveToString(doc.song(), at(1, 0, string), side));
+        for (const std::size_t m : {std::size_t{0}, std::size_t{1}}) {
+            CAPTURE(string, m);
+            const Note& moved =
+                doc.song().track(0).staff(0).measure(m).voices[0].beats.at(0).notes.at(0);
+            CHECK(places(doc.song(), m, 0) == to);
+            CHECK(moved.effects.harmonic == harmonic);
+            CHECK(rings(moved) == key);
+            CHECK(moved.pitch.midiNumber() ==
+                  doc.song()
+                      .track(0)
+                      .staff(0)
+                      .frettedNoteAt(m, moved.position->string, moved.position->fret)
+                      .pitch.midiNumber());
+        }
+        doc.undo();
+        CHECK(doc.song() == from);
+    };
+    // The 5th fret of a string rings as the 7th of the next higher one.
+    moves(held(6, 5), 6, CaretMove::StringUp, "5/7",
+          {.kind = HarmonicKind::Natural, .fretTenths = 70});
+    moves(held(5, 7), 5, CaretMove::StringDown, "6/5",
+          {.kind = HarmonicKind::Natural, .fretTenths = 50});
+    // No node of the D string rings G4: the string is stopped at the open G.
+    moves(held(3, 12), 3, CaretMove::StringDown, "4/5",
+          {.kind = HarmonicKind::Artificial, .fretTenths = 120});
+    // The higher strings are above what these ring, or have no node for it.
+    CHECK(moveToString(held(3, 12), at(0, 0, 3), CaretMove::StringUp).refused == Refusal::NoString);
+    CHECK(moveToString(held(6, 12), at(0, 0, 6), CaretMove::StringUp).refused == Refusal::NoString);
+}
+
+TEST_CASE("Move to string: a harmonic marked on a tied note alone goes along with the fret",
           "[core][entry][string]") {
     Song song = guitar();
-    Staff& staff = staffOf(song);
-    Note harmonic = staff.frettedNote(6, 12);
-    harmonic.effects.harmonic = Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 120};
-    beatsOf(song, 0) = {Beat{.duration = kWhole, .notes = {harmonic}}};
-    Document doc(std::move(song));
-    run(doc, moveToString(doc.song(), at(0, 0, 6), CaretMove::StringUp));
-    const Note& moved = doc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
-    CHECK(places(doc.song(), 0, 0) == "5/7");
-    CHECK(moved.effects.harmonic == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    Note note = staffOf(song).frettedNote(6, 12);
+    beatsOf(song, 0) = {Beat{.duration = kWhole, .notes = {note}}};
+    note.effects.tiedFromPrevious = true;
+    note.effects.harmonic = harmonicAt(HarmonicKind::Natural, 12).value();
+    beatsOf(song, 1) = {Beat{.duration = kWhole, .notes = {note}}};
+    const auto noteOf = [](const Document& doc, std::size_t m) -> const Note& {
+        return doc.song().track(0).staff(0).measure(m).voices[0].beats.at(0).notes.at(0);
+    };
+    for (const std::size_t m : {std::size_t{0}, std::size_t{1}}) {
+        CAPTURE(m);
+        Document doc(song);
+        run(doc, moveToString(doc.song(), at(m, 0, 6), CaretMove::StringUp));
+        CHECK(places(doc.song(), 0, 0) == "5/7");
+        CHECK(places(doc.song(), 1, 0) == "5/7");
+        CHECK(noteOf(doc, 0).effects.harmonic == Harmonic{});
+        CHECK(noteOf(doc, 1).effects.harmonic ==
+              Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    }
+
+    // No node at the 11th fret, where the 16th of the string below goes.
+    Note high = staffOf(song).frettedNote(6, 16);
+    REQUIRE_FALSE(naturalHarmonicSemitones(11).has_value());
+    beatsOf(song, 0)[0].notes = {high};
+    high.effects.tiedFromPrevious = true;
+    high.effects.harmonic = harmonicAt(HarmonicKind::Natural, 16).value();
+    beatsOf(song, 1)[0].notes = {high};
+    CHECK(moveToString(song, at(1, 0, 6), CaretMove::StringUp).refused ==
+          Refusal::NoNaturalHarmonic);
 }
 
 TEST_CASE("Move to string: what has no note or no strings is refused", "[core][entry][string]") {

@@ -7295,7 +7295,9 @@ void ScoreDocument::transposeSelection(int semitones) {
             std::vector<core::PlacedNote> still;
             for (const core::RollNoteRef& note : notes) {
                 if (drum(note)) {
-                    still.push_back({.ref = note, .string = core::caretOn(in, note).string});
+                    still.push_back({.ref = note,
+                                     .string = core::caretOn(in, note).string,
+                                     .key = core::noteAt(in, note)->pitch.midiNumber()});
                 } else {
                     pitched.push_back(note);
                 }

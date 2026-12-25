@@ -67,6 +67,18 @@ name = 'sequence_bare_harmonics'
 run = '--json sequence {out}/cli-bare-harmonics.ghost --notes'
 stdout = '"key":83,.*"key":83,'
 
+# A natural harmonic moved to the string below rings the same key (ADR-0196):
+# G4 over the open G string, now over the G fretted on the D string.
+[[case]]
+name = 'edit_moves_a_harmonic_to_a_string'
+run = '--json edit --out {out}/cli-moved-harmonic.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 4 3:12/hm=natural r r r" "caret 0 0 0 3" "string down"'
+makes = 'cli-moved-harmonic.ghost'
+
+[[case]]
+name = 'sequence_moved_harmonic'
+run = '--json sequence {out}/cli-moved-harmonic.ghost --notes'
+stdout = '"string":4,.*"key":67,'
+
 # Bends one after the other on the same string play as written: each note is
 # picked again and bends from its own pitch, the bend and release comes back
 # down, and the pre-bend starts bent. Harmonics with vibrato sound as

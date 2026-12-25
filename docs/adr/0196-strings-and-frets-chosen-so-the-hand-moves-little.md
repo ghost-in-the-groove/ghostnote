@@ -102,3 +102,10 @@ where, changing nothing; the edit step `fretting [measures <m> <n>] [tracks
 - What the search chooses stays the player's to change: Ctrl+Up/Down
   (`moveToString()`, the edit step `string <up|down>`) moves the caret's
   note to the nearest free string above or below, with the notes tied to it.
+  (Amended 2026-12-25.) Keeping its pitch means the key it sounds. A natural
+  harmonic is a partial of its open string, so on another string it goes to the
+  node that rings the same key (the 5th fret of a string, the 7th of the next
+  higher one), or else becomes an artificial harmonic over the note its old
+  string gave open, as transposing does (ADR-0026); where the neck has neither
+  the string is passed over. It used to be touched as many frets further along,
+  which rang another partial, more than an octave away.

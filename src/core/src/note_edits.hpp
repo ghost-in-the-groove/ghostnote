@@ -24,18 +24,38 @@ namespace ghostnote::core {
 class Command;
 class Song;
 class Staff;
+class Tuning;
 
 namespace detail {
+
+/// Where a note is stopped or touched on a string, and its harmonic there.
+struct Touched {
+    int fret = 0;
+    Harmonic harmonic;
+};
+
+/// The semitones over its open string natural harmonic `harmonic` rings; none
+/// for the other kinds and where the string has no node.
+[[nodiscard]] std::optional<int> naturalPartial(const Harmonic& harmonic);
+
+/// Where string `string` of `tuning` rings the key of `note`, a fretted note
+/// that rings natural partial `partial` (naturalPartial()): at the node nearest
+/// its fret that sounds it, or else as an artificial harmonic over a note
+/// fretted as high as its open string (ADR-0196). None when the neck has neither.
+[[nodiscard]] std::optional<Touched> sameHarmonicOn(const Tuning& tuning, int capo, int string,
+                                                    const Note& note, int partial);
 
 /// Moves the note on `caret`'s string, and the notes tied with it, to the
 /// `strings`-th string (`< 0` higher, `> 0` lower) that plays its pitch and
 /// is free on every beat of the chain, keeping each chord from the highest
 /// string down, as one undo step named `name`; the caret follows the note.
-/// A natural harmonic is touched at its new fret. `caret` is clamped.
-/// Unchanged for 0 strings; refused NeedsStrings on a staff without strings,
-/// NothingAtCaret with no note on the caret's string, NoString when no
-/// string is free (or the chain crosses a tuning change, ADR-0201) and
-/// NoNaturalHarmonic when the new fret has no natural harmonic.
+/// A natural harmonic keeps the key it sounds (ADR-0196): it goes to the node
+/// of the other string that rings it, or becomes an artificial one there.
+/// `caret` is clamped. Unchanged for 0 strings; refused NeedsStrings on a staff
+/// without strings, NothingAtCaret with no note on the caret's string,
+/// NoString when no string is free (or the chain crosses a tuning change,
+/// ADR-0201) and NoNaturalHarmonic when a note tied on to one that rings none
+/// carries a natural harmonic of its own and the new fret has no node for it.
 [[nodiscard]] Entry moveChainToString(const Song& song, const Caret& caret, int strings,
                                       std::string_view name);
 

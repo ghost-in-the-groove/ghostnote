@@ -25,7 +25,8 @@ window; "Colour of the string" is a choice in the Show menu.
 **The rows are keys or strings.** By strings a row is a string and a note says its
 fret first. Dragging a note to another row keeps its pitch and changes the string;
 where a string cannot give that pitch the row turns red while the note is over it
-and the drop does nothing.
+and the drop does nothing. (Amended 2026-12-25: a natural harmonic keeps the key it
+sounds, at the node of the new string, ADR-0196.)
 
 **What is not a note goes in the ruler.** `rollGuide()` (`roll_guide.hpp`) reads it
 from the song and the played notes, without Qt:

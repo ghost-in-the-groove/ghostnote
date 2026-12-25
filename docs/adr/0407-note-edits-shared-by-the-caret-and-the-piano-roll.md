@@ -38,7 +38,8 @@ chain", once for both:
    string and its chain some strings up or down, skipping strings that are
    taken or out of reach, and puts the moved note back where the chord keeps
    it. The caret moves one string ("Change string"), the roll any number
-   ("Move note to another string").
+   ("Move note to another string"). (Amended 2026-12-25: a natural harmonic
+   keeps the key it sounds, ADR-0196.)
 3. **Front ends.** The caret resolves its beat and string to the notes its
    edits reach (`caretReaches()`); the roll checks its address and names
    one note. Neither walks a chain or builds the commands any more.

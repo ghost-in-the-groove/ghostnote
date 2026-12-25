@@ -152,13 +152,16 @@ enum class PitchMode : std::uint8_t {
 /// `side` is CaretMove::StringUp for the higher strings, StringDown for the
 /// lower. It goes to the nearest string that way that reaches the note on the
 /// neck and holds no other note on its beat, nor on the beats of the notes tied
-/// to it, before and after it across barlines, which move with it; a natural
-/// harmonic is touched as many frets further along. The caret follows it.
-/// Named "Change string". Refused on a staff without a tuning (NeedsStrings),
-/// on a rest, the free slot or a string without a note (NothingAtCaret), when
-/// no string that way can take it (NoString) and for a natural harmonic whose
-/// new fret has no node (NoNaturalHarmonic). Throws std::invalid_argument for
-/// another `side`.
+/// to it, before and after it across barlines, which move with it. A natural
+/// harmonic keeps the key it sounds: it goes to the node of the other string
+/// that rings it (fret 5 of a string is fret 7 of the next higher one), or else
+/// becomes an artificial one over the note its old string gave open. The caret
+/// follows it. Named "Change string". Refused on a staff without a tuning
+/// (NeedsStrings), on a rest, the free slot or a string without a note
+/// (NothingAtCaret), when no string that way can take it (NoString) and when a
+/// note tied on to a plain one is marked as a natural harmonic that the new fret
+/// has no node for (NoNaturalHarmonic). Throws std::invalid_argument for another
+/// `side`.
 [[nodiscard]] Entry moveToString(const Song& song, const Caret& caret, CaretMove side);
 
 /// The caret's beat gets `duration`; nothing changes on the free slot.

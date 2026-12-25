@@ -762,6 +762,74 @@ TEST_CASE("Note groups: a chord goes down a string together, whatever order name
     CHECK(shiftNotesToString(doc.song(), std::array{at(0, 0, 0)}, -1).refused == Refusal::NoString);
 }
 
+TEST_CASE("Note groups: a natural harmonic moved to another string is still the note given",
+          "[core][note-groups]") {
+    // Fret 5 of the low E string rings the key of fret 7 of the A string.
+    Song song = withPreset("electric-guitar", 1);
+    Note harmonic = song.track(0).staff(0).frettedNote(6, 5);
+    harmonic.effects.harmonic = Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 50};
+    beatsOf(song, 0) = {Beat{.duration = kQuarter, .notes = {harmonic}}};
+    Document doc(std::move(song));
+
+    const NoteGroupEdit up = run(doc, shiftNotesToString(doc.song(), std::array{at(0, 0, 0)}, -1));
+    REQUIRE(up.notes.size() == 1);
+    CHECK(up.notes[0].ref == at(0, 0, 0));
+    CHECK(up.notes[0].string == 5);
+    const Note& moved = doc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes.at(0);
+    CHECK(moved.position == FretPosition{.string = 5, .fret = 7});
+    CHECK(moved.effects.harmonic == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+}
+
+TEST_CASE("Note groups: a natural harmonic taken across the strings keeps the key it sounds",
+          "[core][note-groups]") {
+    // The harmonic at `fret` of `string`, held over the barline: a half and a tied quarter.
+    const auto held = [](int string, int fret) {
+        Song song = withPreset("electric-guitar", 3);
+        Note note = song.track(0).staff(0).frettedNote(string, fret);
+        note.effects.harmonic = harmonicAt(HarmonicKind::Natural, fret).value();
+        beatsOf(song, 0) = {Beat{.duration = kHalf}, Beat{.duration = kHalf, .notes = {note}}};
+        note.effects.tiedFromPrevious = true;
+        beatsOf(song, 1) = {Beat{.duration = kQuarter, .notes = {note}}, Beat{.duration = kQuarter},
+                            Beat{.duration = kHalf}};
+        return song;
+    };
+    const auto goes = [](Song from, const Fraction& by, int strings, FretPosition to,
+                         Harmonic harmonic) {
+        Document doc(std::move(from));
+        const NoteGroupEdit edit =
+            run(doc, moveNotesAcross(doc.song(), std::array{at(0, 1, 0)}, by, 0, strings));
+        CAPTURE(by.toString(), strings);
+        REQUIRE(edit.notes.size() == 1);
+        CHECK(edit.notes[0].string == to.string);
+        const Note* const struck = noteAt(doc.song(), edit.notes[0].ref);
+        REQUIRE(struck != nullptr);
+        CHECK(struck->pitch.midiNumber() == edit.notes[0].key);
+        const Beat& after = doc.song().track(0).staff(0).measure(1).voices[0].beats.at(0);
+        REQUIRE(after.notes.size() == 1);
+        for (const Note* const note : {struck, &after.notes[0]}) {
+            CHECK(note->position == to);
+            CHECK(note->effects.harmonic == harmonic);
+            CHECK(note->pitch.midiNumber() ==
+                  doc.song().track(0).staff(0).frettedNote(to.string, to.fret).pitch.midiNumber());
+        }
+        CHECK(after.notes[0].effects.tiedFromPrevious);
+    };
+    // Where it is, and an eighth earlier, still held over the barline.
+    for (const Fraction& by : {Fraction{}, Fraction(-1, 8)}) {
+        // The 7th fret of a string rings as the 5th of the next lower one.
+        goes(held(5, 7), by, 1, {.string = 6, .fret = 5},
+             {.kind = HarmonicKind::Natural, .fretTenths = 50});
+        goes(held(6, 5), by, -1, {.string = 5, .fret = 7},
+             {.kind = HarmonicKind::Natural, .fretTenths = 70});
+        // No node of the D string rings G4: the string is stopped at the open G.
+        goes(held(3, 12), by, 1, {.string = 4, .fret = 5},
+             {.kind = HarmonicKind::Artificial, .fretTenths = 120});
+        const Song low = held(6, 12);
+        CHECK(moveNotesAcross(low, std::array{at(0, 1, 0)}, by, 0, -1).refused ==
+              Refusal::OffTheNeck);
+    }
+}
+
 TEST_CASE("replaceMeasures: one step for the measures that differ, sharing what did not change",
           "[core][note-groups]") {
     Document doc(withPreset("piano", 3));

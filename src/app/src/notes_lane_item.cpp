@@ -1950,21 +1950,18 @@ void NotesLaneView::previewMove(const NotesLanePlace& to, int strings) {
     if (const core::Tuning* const tuning = staff.tuningAt(to.measure)) {
         const std::size_t count = std::min(edit.notes.size(), drag_.preview.targets.size());
         for (std::size_t i = 0; i < count; ++i) {
-            const core::Note* const from = core::noteAt(song, drag_.preview.targets[i]);
             const int string = edit.notes[i].string;
-            if (from == nullptr || string < 1 || string > tuning->stringCount()) {
+            if (string < 1 || string > tuning->stringCount()) {
                 continue;
             }
-            const int sounds =
-                from->pitch.midiNumber() + (strings != 0 ? 0 : to.key - note->pitch.midiNumber());
             const core::FretPosition at{
                 .string = static_cast<std::int8_t>(string),
-                .fret = static_cast<std::int8_t>(sounds - staff.capo() -
+                .fret = static_cast<std::int8_t>(edit.notes[i].key - staff.capo() -
                                                  tuning->openString(string).midiNumber())};
             drag_.placed.emplace_back(drag_.preview.targets[i], at);
             if (drag_.preview.targets[i] == drag_.anchorRef) {
-                dragText_ += QStringLiteral(" \u00B7 ") +
-                             tr("string %1, fret %2").arg(at.string).arg(at.fret);
+                dragText_ = pitchLabel(edit.notes[i].key, key) + QStringLiteral(" \u00B7 ") +
+                            tr("string %1, fret %2").arg(at.string).arg(at.fret);
             }
         }
     }

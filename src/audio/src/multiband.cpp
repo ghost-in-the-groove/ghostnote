@@ -32,6 +32,10 @@ constexpr double kRangeDb = 60.0;
 // The tail: a band's reduction falls from its range to this (dB) once the
 // sound stops, as the compressor's does.
 constexpr double kTailFloorDb = 0.01;
+// Frames over which the sound crosses between the bands and the frames left as
+// they came: the crossovers turn its phase, so a cut from one to the other
+// jumps.
+constexpr auto kFade = static_cast<std::size_t>(kGlideFrames);
 
 class Multiband final : public EffectProcessor {
 public:
@@ -60,7 +64,6 @@ public:
 protected:
     void take(std::span<const double> values, bool snapping) noexcept override {
         const bool snap = snapping || !primed_;
-        const bool was = changes();
         const std::size_t heard = core::multibandBands(values);
         bandsHeard_.store(heard, std::memory_order_relaxed);
         lowTan_.retune(crossoverTan(values[MbP::kLowCrossover], rate_), snap);
@@ -96,16 +99,55 @@ protected:
         const double fall = std::log(kRangeDb / kTailFloorDb);
         tail_ = static_cast<std::int64_t>(std::ceil(release * fall * rate_)) +
                 crossoverTail(std::max(kLowestCrossover, values[MbP::kLowCrossover]), rate_);
-        if (!changes()) {
-            for (std::atomic<float>& r : reductions_) {
-                r.store(0.0f, std::memory_order_relaxed);
-            }
-        } else if (primed_ && !was) {
-            clearState(); // back from passing the sound: from a reset state
+        if (snap) {
+            stand();
         }
     }
 
     [[nodiscard]] bool changes() const noexcept override {
+        return !direct_ || fade_ > 0 || works();
+    }
+
+    [[nodiscard]] std::int64_t tailFrames() const noexcept override { return tail_; }
+
+    void process(std::span<float> left, std::span<float> right) noexcept override {
+        if (direct_ == works() && fade_ == 0) {
+            direct_ = !direct_;
+            fade_ = kFade;
+            if (!direct_) {
+                clearState(); // back from passing the sound: from a reset state
+            }
+        }
+        const std::size_t m = std::min(fade_, left.size());
+        std::copy_n(left.begin(), m, dryLeft_.begin());
+        // Crossed out, the frames after are left as they came.
+        const std::size_t n = direct_ ? m : left.size();
+        if (right.empty()) {
+            run<false>(left.first(n), right);
+        } else {
+            std::copy_n(right.begin(), m, dryRight_.begin());
+            run<true>(left.first(n), right.first(n));
+            cross(right.first(m), dryRight_);
+        }
+        cross(left.first(m), dryLeft_);
+        fade_ -= m;
+        if (direct_ && fade_ == 0) {
+            clearReductions();
+        }
+    }
+
+    void clear() noexcept override {
+        clearState();
+        clearReductions();
+        stand();
+    }
+
+    // Off the frames as they came if it works: process() crosses in.
+    void enter() noexcept override { direct_ = true; }
+
+private:
+    // Whether, as its values stand and glide, any band's gain moves the sound.
+    [[nodiscard]] bool works() const noexcept {
         bool gliding = mix_.left > 0 || depth_.left > 0;
         bool gained = false;
         for (const Moving& gain : gains_) {
@@ -115,24 +157,34 @@ protected:
         return gliding || (mix_.now > 0.0 && ((depth_.now > 0.0 && compresses_) || gained));
     }
 
-    [[nodiscard]] std::int64_t tailFrames() const noexcept override { return tail_; }
-
-    void process(std::span<float> left, std::span<float> right) noexcept override {
-        if (right.empty()) {
-            run<false>(left, right);
-        } else {
-            run<true>(left, right);
+    // Heard as its values ask at once, with no crossing.
+    void stand() noexcept {
+        const bool passed = direct_;
+        direct_ = !works();
+        fade_ = 0;
+        if (direct_) {
+            clearReductions();
+        } else if (passed) {
+            clearState();
         }
     }
 
-    void clear() noexcept override {
-        clearState();
+    // `frames`, the bands', crossed with `dry` as far as the crossing has come.
+    void cross(std::span<float> frames, const std::array<float, kFade>& dry) const noexcept {
+        const std::size_t done = kFade - fade_;
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            const float t = static_cast<float>(done + i + 1) / static_cast<float>(kFade);
+            const float share = direct_ ? 1.0f - t : t;
+            frames[i] = (frames[i] * share) + (dry[i] * (1.0f - share));
+        }
+    }
+
+    void clearReductions() noexcept {
         for (std::atomic<float>& r : reductions_) {
             r.store(0.0f, std::memory_order_relaxed);
         }
     }
 
-private:
     void clearState() noexcept {
         filters_ = {};
         detectors_ = {};
@@ -240,6 +292,10 @@ private:
     bool compresses_ = false;
     bool joined_ = false; // two bands: the middle and the high as one
     std::int64_t tail_ = 0;
+    bool direct_ = true;   // the frames left as they came, or crossing out to them
+    std::size_t fade_ = 0; // frames of a crossing still to come
+    std::array<float, kFade> dryLeft_{};
+    std::array<float, kFade> dryRight_{};
     Glide lowTan_{};
     Glide highTan_{};
     Moving depth_{};

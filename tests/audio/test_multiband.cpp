@@ -262,6 +262,57 @@ TEST_CASE("Multiband: crossovers, bands and depth change during the song without
     CHECK(whole.bands(0) == 2);
 }
 
+TEST_CASE("Multiband: turned on and off over a sound, it crosses in and out without a jump",
+          "[audio][effects][multiband]") {
+    // Neutral, it leaves the frames as they came; at work, its crossovers turn
+    // their phase: at any frequency, wherever in the wave it goes in or out.
+    // Alone in its chain, or with a gain before it that keeps the chain awake.
+    Effect neutral = untouched();
+    neutral.values[P::kDepth] = 0.0;
+    Effect gained = neutral;
+    gained.values[P::kLowGain] = 1.0;
+    Effect unmixed = gained;
+    unmixed.values[P::kMix] = 0.0;
+    Effect gain = Effect::of(EffectKind::Utility);
+    gain.values[ghostnote::core::UtilityParameter::kGain] = -1.0;
+    constexpr std::size_t kBefore = 9600;
+    constexpr double kAmplitude = 0.25;
+    for (const bool alone : {true, false}) {
+        const auto chained = [&](const Effect& effect) {
+            return alone ? std::vector{effect} : std::vector{gain, effect};
+        };
+        for (const Effect& off : {neutral, unmixed}) {
+            for (const double frequency : {80.0, 120.0, 330.0, 1000.0, 3000.0}) {
+                for (int phase = 0; phase < 8; ++phase) {
+                    CAPTURE(alone, off.values[P::kMix], frequency, phase);
+                    std::vector<float> left =
+                        sine(frequency, 4 * kBefore, kAmplitude, phase * std::numbers::pi / 4.0);
+                    std::vector<float> right = left;
+                    const std::vector<float> in = left;
+                    EffectChain chain(chained(off), kRate);
+                    const auto play = [&](std::size_t from, std::size_t n) {
+                        chain.process(std::span(left).subspan(from, n),
+                                      std::span(right).subspan(from, n));
+                    };
+                    play(0, kBefore);
+                    REQUIRE(chain.update(chained(gained)));
+                    play(kBefore, kBefore);
+                    REQUIRE(chain.update(chained(off)));
+                    play(2 * kBefore, kBefore);
+                    play(3 * kBefore, kBefore);
+                    const double steepest = kAmplitude * 2.0 * std::numbers::pi * frequency / kRate;
+                    CHECK(static_cast<double>(largestStep(left, right)) < (1.2 * steepest) + 0.005);
+                    if (alone) {
+                        // Off, bit for bit as it came, once it has crossed out.
+                        CHECK(std::equal(left.begin(), left.begin() + kBefore, in.begin()));
+                        CHECK(std::equal(left.end() - 4800, left.end(), in.end() - 4800));
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("Multiband: it rings out and lets go, then the chain sleeps",
           "[audio][effects][multiband]") {
     const std::vector<Effect> effects{onlyBand(0)};

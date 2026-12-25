@@ -579,9 +579,10 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
         for (pugi::xml_node child : measure.children()) {
             const std::string_view name = child.name();
             if (name == "note") {
-                const bool drum = static_cast<bool>(child.child("unpitched"));
+                // Asked only until answered: this runs on every note of the file.
+                const bool drum = (opening || !unpitched) && child.child("unpitched");
                 unpitched = unpitched || drum;
-                if ((drum || child.child("pitch")) && !child.child("cue")) {
+                if (opening && (drum || child.child("pitch")) && !child.child("cue")) {
                     opening = false;
                 }
                 continue;

@@ -14196,6 +14196,14 @@
 <context>
     <name>RigInspectorBar</name>
     <message>
+        <source>Circuits</source>
+        <translation>Circuitos</translation>
+    </message>
+    <message>
+        <source>Captures</source>
+        <translation>Capturas</translation>
+    </message>
+    <message>
         <source>Bypass %1</source>
         <translation>Desactivar %1</translation>
     </message>

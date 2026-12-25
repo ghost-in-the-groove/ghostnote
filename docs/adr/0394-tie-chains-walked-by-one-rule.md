@@ -78,3 +78,8 @@ reaches back by `beatBefore()`.
 - Staff notation still draws ties by staff position (`standard_staff.cpp`),
   and the fretboard's note toggle clears the next tie by its own test: both
   can ask `TieChains` when next changed.
+  (Amended 2026-12-25: staff notation joins the noteheads by `continuesTie()`,
+  as staff position lost the tie across a change of clef or of octave line.
+  A tie that continues no note of the beat before has no arc and its note
+  takes its accidental; unlike `TieChains`, the drawing still joins over a
+  short or overfull measure.)

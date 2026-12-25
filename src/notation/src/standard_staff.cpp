@@ -8,6 +8,7 @@
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 
 #include "layout_common.hpp"
@@ -316,7 +317,7 @@ struct Head {
     int step = 0; // half staff spaces below the top line
     int diatonic = 0;
     int alter = 0;
-    bool tied = false;
+    bool tied = false; // its tie continues a note of the beat before
     bool foot = false; // a drum played with a foot
     Glyph glyph = Glyph::NoteheadBlack;
     std::optional<Glyph> accidental;
@@ -607,7 +608,6 @@ private:
     void startLine(std::size_t first) {
         clef_ = clefIn(first);
         lineFirst_ = first;
-        incoming_.fill(first > 0);
         slideIncoming_.fill(first > 0);
         for (auto& starts : slideStarts_) {
             starts.clear();
@@ -697,7 +697,6 @@ private:
         for (Chord& chord : chords_) {
             if (chord.measureRest) {
                 tieStarts_[chord.voice].clear();
-                incoming_[chord.voice] = false;
                 slideStarts_[chord.voice].clear();
                 slideIncoming_[chord.voice] = false;
                 continue;
@@ -725,7 +724,6 @@ private:
             for (auto& starts : tieStarts_) {
                 starts.clear();
             }
-            incoming_.fill(false);
             for (auto& starts : slideStarts_) {
                 starts.clear();
             }
@@ -974,6 +972,11 @@ private:
             const auto& beats = measure.voices[v].beats;
             Fraction at;
             const std::size_t voiceStart = chords_.size();
+            // What a tie on the next beat's notes would continue.
+            const Beat* before = nullptr;
+            if (m > 0 && !staff_.measure(m - 1).voices[v].beats.empty()) {
+                before = &staff_.measure(m - 1).voices[v].beats.back();
+            }
             for (const Beat& beat : beats) {
                 Chord chord;
                 chord.beat = &beat;
@@ -989,7 +992,12 @@ private:
                 }
                 chord.heads.reserve(beat.notes.size());
                 for (const core::Note& note : beat.notes) {
-                    chord.heads.push_back(headOf(note, beat.duration.value(), beat.effects.ottava));
+                    Head head = headOf(note, beat.duration.value(), beat.effects.ottava);
+                    // A tie that continues nothing (ADR-0394) has no arc, and
+                    // its note its accidental.
+                    head.tied = note.effects.tiedFromPrevious && before != nullptr &&
+                                core::tiedNoteIn(*before, note).has_value();
+                    chord.heads.push_back(head);
                 }
                 std::ranges::sort(chord.heads, {}, &Head::step);
                 readBends(chord, m);
@@ -1010,6 +1018,7 @@ private:
                 }
                 at += chord.length;
                 chords_.push_back(std::move(chord));
+                before = &beat;
             }
             groupVoice(voiceStart, time);
         }
@@ -1716,7 +1725,6 @@ private:
     [[nodiscard]] Head headOf(const core::Note& note, NoteValue value, core::Ottava ottava) const {
         Head head;
         head.note = &note;
-        head.tied = note.effects.tiedFromPrevious;
         head.ghost = note.effects.ghost;
         if (percussion_) {
             const core::DrumSound drum = core::drumSound(core::drumId(note));
@@ -3042,26 +3050,40 @@ private:
 
     // ---- Ties, articulations and techniques ----
 
+    struct TieStart {
+        const core::Note* note = nullptr;
+        int step = 0;
+        double right = 0.0; // after the notehead and its dots
+        bool above = false; // the side the tie leaves on
+    };
+
+    // The notehead a tie on `note` continues (ADR-0394), by pitch and not by
+    // staff position: a clef or an octave line between them moves the latter.
+    [[nodiscard]] static std::vector<TieStart>::const_iterator
+    tiedFrom(const std::vector<TieStart>& starts, const core::Note& note) {
+        return std::ranges::find_if(starts, [&note](const TieStart& start) {
+            return core::continuesTie(*start.note, note);
+        });
+    }
+
     // Ties the tied noteheads of `chord` to the same notes of the previous chord
-    // of its voice (or to the start of the line for its first chord), then
+    // of its voice (or to the start of the line when the line before holds it), then
     // remembers its noteheads for the next chord.
     void ties(const Chord& chord) {
         std::vector<TieStart>& previous = tieStarts_[chord.voice];
-        const bool incoming = std::exchange(incoming_[chord.voice], false);
         const std::size_t count = chord.heads.size();
         for (std::size_t i = 0; i < count; ++i) {
             const Head& head = chord.heads[i];
             if (!head.tied) {
                 continue;
             }
-            const auto from = std::ranges::find(previous, head.step, &TieStart::step);
-            if (from == previous.end() && !incoming) {
-                continue;
-            }
-            const double left = from == previous.end() ? lineStart_ : from->right;
+            const auto from = tiedFrom(previous, *head.note);
+            const bool incoming = from == previous.end(); // from the line before
+            const double left = incoming ? lineStart_ : from->right;
             const double right = chord.x + head.dx + metrics(head.glyph).box.southWest.x -
                                  (head.ghost ? chord.ghostPad : 0.0);
-            tie(head.step, tieAbove(chord, i), left + kTieGap, right - kTieGap);
+            tie(incoming ? head.step : from->step, head.step, tieAbove(chord, i), left + kTieGap,
+                right - kTieGap);
         }
         previous.clear();
         if (chord.rest) {
@@ -3069,8 +3091,10 @@ private:
         }
         for (std::size_t i = 0; i < count; ++i) {
             const Head& head = chord.heads[i];
-            previous.push_back(TieStart{
-                .step = head.step, .right = inkRightOf(chord, head), .above = tieAbove(chord, i)});
+            previous.push_back(TieStart{.note = head.note,
+                                        .step = head.step,
+                                        .right = inkRightOf(chord, head),
+                                        .above = tieAbove(chord, i)});
         }
     }
 
@@ -3084,15 +3108,15 @@ private:
         return !chord.stemUp;
     }
 
-    void tie(int step, bool above, double left, double right) {
+    void tie(int fromStep, int toStep, bool above, double left, double right) {
         if (right - left < kEpsilon) {
             return;
         }
         const double direction = above ? -1.0 : 1.0;
-        const double y = yOf(step) + direction * kTieOffset;
+        const double lift = direction * kTieOffset;
         const double height = std::clamp((right - left) * kTieRise, kTieMinHeight, kTieMaxHeight);
-        curve({left, y}, {right, y}, direction * height, defaults_.tieMidpointThickness,
-              defaults_.tieEndpointThickness, Role::Tie);
+        curve({left, yOf(fromStep) + lift}, {right, yOf(toStep) + lift}, direction * height,
+              defaults_.tieMidpointThickness, defaults_.tieEndpointThickness, Role::Tie);
     }
 
     // At the end of a line: the first half of the ties the first notes of the
@@ -3107,7 +3131,9 @@ private:
         for (std::size_t v = 0; v < measure.voices.size(); ++v) {
             const std::vector<TieStart>& starts = tieStarts_[v];
             const std::vector<Beat>& beats = measure.voices[v].beats;
-            if (starts.empty() || beats.empty()) {
+            // The starts of a voice this measure lacks are an earlier measure's.
+            if (starts.empty() || beats.empty() ||
+                staff_.measure(measureIndex_).voices[v].beats.empty()) {
                 continue;
             }
             const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
@@ -3115,11 +3141,9 @@ private:
                 if (!note.effects.tiedFromPrevious) {
                     continue;
                 }
-                const int step =
-                    headOf(note, beats.front().duration.value(), beats.front().effects.ottava).step;
-                const auto from = std::ranges::find(starts, step, &TieStart::step);
+                const auto from = tiedFrom(starts, note);
                 if (from != starts.end()) {
-                    tie(step, from->above, from->right + kTieGap, end);
+                    tie(from->step, from->step, from->above, from->right + kTieGap, end);
                 }
             }
         }
@@ -3893,12 +3917,6 @@ private:
         std::uint8_t voice = 0;
     };
 
-    struct TieStart {
-        int step = 0;
-        double right = 0.0; // after the notehead and its dots
-        bool above = false; // the side the tie leaves on
-    };
-
     // A note sliding to the next note on its string (ADR-0098): where its line
     // starts, in which measure, and whether the line is cut, coming from the
     // line before (its height then follows the note it goes to).
@@ -3929,7 +3947,6 @@ private:
     core::MeasureRepeat repeat_ = core::MeasureRepeat::None; // the sign of the measure read
     std::size_t voiceCount_ = 0;
     std::array<std::vector<TieStart>, core::Measure::kMaxVoices> tieStarts_{};
-    std::array<bool, core::Measure::kMaxVoices> incoming_{}; // ties from the line before
     // Per voice, the slides of its last chord to the next, and whether its
     // first chord on the line takes slides from the line before (ADR-0098).
     std::array<std::vector<SlideStart>, core::Measure::kMaxVoices> slideStarts_{};

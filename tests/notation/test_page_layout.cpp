@@ -247,6 +247,34 @@ TEST_CASE("Page layout: ties across systems are drawn in two halves", "[notation
     CHECK_THAT(in.from.y, WithinAbs(in.to.y, kEpsilon));
 }
 
+TEST_CASE("Page layout: an octave line at a line's start keeps the tie into it", "[notation]") {
+    Song song = quarters(8);
+    song.track(0).staff(0).measure(4).voices[0].beats.front() =
+        note("F5", NoteValue::Quarter, true);
+    song.track(0).staff(0).measure(4).voices[0].beats.front().effects.ottava =
+        ghostnote::core::Ottava::Alta;
+    PageLayoutOptions options = narrow();
+    options.measuresPerSystem = 4;
+    const auto all = pages(song, options);
+    const auto systems = systemsOf(all);
+    REQUIRE(systems.size() == 2);
+    CHECK(inSystem(all.front().curves, systems[0], Role::Tie).size() == 1);
+    CHECK(inSystem(all.front().curves, systems[1], Role::Tie).size() == 1);
+}
+
+TEST_CASE("Page layout: a tie that continues nothing has no half on either system", "[notation]") {
+    Song song = quarters(8);
+    song.track(0).staff(0).measure(4).voices[0].beats.front() =
+        note("F#5", NoteValue::Quarter, true);
+    PageLayoutOptions options = narrow();
+    options.measuresPerSystem = 4;
+    const auto all = pages(song, options);
+    REQUIRE(systemsOf(all).size() == 2);
+    CHECK(std::ranges::count(all.front().curves, Role::Tie, &CurveItem::role) == 0);
+    // The sharp, and the natural that takes it back on the last F.
+    CHECK(std::ranges::count(all.front().glyphs, Role::Accidental, &GlyphItem::role) == 2);
+}
+
 TEST_CASE("Page layout: systems after the first show their measure number", "[notation]") {
     const auto all = pages(quarters(16), narrow());
     const DisplayList& page = all.front();

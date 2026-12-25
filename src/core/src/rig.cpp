@@ -1069,14 +1069,19 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
                                            std::span<const RigChange> wasChanges,
                                            std::span<const Rig> isRigs,
                                            std::span<const RigChange> isChanges) {
-    // What a change draws: its place, its rig's name and its snapshot.
-    const auto drawn = [](std::span<const Rig> rigs, const RigChange& change) {
+    // What a change draws: its place, its rig's name and its snapshot, which
+    // stands without the rig's name when that rig was in force already.
+    const auto drawn = [](std::span<const Rig> rigs, std::span<const RigChange> changes,
+                          const RigChange& change) {
         const Rig* rig = findRig(rigs, change.rig);
         const RigSnapshot* snapshot =
             rig != nullptr && change.snapshot ? rig->snapshot(*change.snapshot) : nullptr;
+        const auto place = static_cast<std::size_t>(&change - changes.data());
+        const bool alone = snapshot != nullptr &&
+                           change.rig == (place > 0 ? changes[place - 1].rig : rigs.front().id);
         return std::tuple(change.offset, rig != nullptr ? std::string_view(rig->name) : "",
                           change.snapshot,
-                          snapshot != nullptr ? std::string_view(snapshot->name) : "");
+                          snapshot != nullptr ? std::string_view(snapshot->name) : "", alone);
     };
     std::vector<std::size_t> measures;
     const auto differ = [&](std::span<const RigChange> one, std::span<const Rig> oneRigs,
@@ -1084,7 +1089,7 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
         for (const RigChange& change : one) {
             const auto same = std::ranges::find_if(other, [&](const RigChange& there) {
                 return there.measure == change.measure &&
-                       drawn(otherRigs, there) == drawn(oneRigs, change);
+                       drawn(otherRigs, other, there) == drawn(oneRigs, one, change);
             });
             if (same == other.end()) {
                 measures.push_back(change.measure);

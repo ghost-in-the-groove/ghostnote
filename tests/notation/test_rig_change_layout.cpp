@@ -7,6 +7,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -34,6 +36,7 @@ using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
 using ghostnote::core::Rig;
 using ghostnote::core::RigChange;
+using ghostnote::core::RigSnapshot;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
@@ -41,7 +44,10 @@ using ghostnote::core::Tuning;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::EngravingFont;
 using ghostnote::notation::GlyphItem;
+using ghostnote::notation::layoutPages;
 using ghostnote::notation::layoutSystem;
+using ghostnote::notation::PageLayoutCache;
+using ghostnote::notation::PageLayoutOptions;
 using ghostnote::notation::Role;
 using ghostnote::notation::roleName;
 using ghostnote::notation::StaffSelection;
@@ -158,4 +164,48 @@ TEST_CASE("Rig change: drawn in tablature too, and renamed with its rig",
     const auto now = texts(layout(song));
     REQUIRE(now.size() == 1);
     CHECK(now[0].text == "Glass");
+}
+
+TEST_CASE("Rig change: a cached layout names a later snapshot as a fresh one does",
+          "[notation][layout][rig]") {
+    const std::vector<StaffSelection> staves{StaffSelection{}};
+    const PageLayoutOptions options{.width = 100.0, .threads = 1};
+    // The snapshot of Lead at measure 12 stands alone while Lead is in force.
+    const RigChange solo{.measure = 12, .rig = 2, .snapshot = 0};
+    Song song = guitar(14, {});
+    std::vector<Rig> rigs = song.track(0).rigs();
+    rigs[1].snapshots = {RigSnapshot{.slot = 0, .name = "Solo"}};
+    song.setRigs(0, rigs);
+    song.setRigChanges(0, {RigChange{.measure = 2, .rig = 2}, solo});
+    // What names it, in the song as it is now: laid out from the last version and afresh.
+    PageLayoutCache cache;
+    const auto expect = [&](std::string_view name) {
+        std::vector<std::string> kept;
+        std::vector<std::string> fresh;
+        const auto read = [](const DisplayList& page, std::vector<std::string>& into) {
+            for (const TextItem& item : page.texts) {
+                if (item.measure == 12 && (item.role == Role::Rig || item.role == Role::Snapshot)) {
+                    into.push_back(item.text);
+                }
+            }
+        };
+        for (const auto& page :
+             cache.layout(std::make_shared<const Song>(song), staves, bravura(), options)) {
+            read(*page, kept);
+        }
+        for (const DisplayList& page : layoutPages(song, staves, bravura(), options)) {
+            read(page, fresh);
+        }
+        CHECK(fresh == std::vector<std::string>{std::string(name)});
+        CHECK(kept == fresh);
+    };
+    expect("Solo");
+    song.setRigChanges(0, {RigChange{.measure = 2, .rig = 1}, solo});
+    expect("Lead: Solo");
+    song.setRigChanges(0, {solo});
+    expect("Lead: Solo");
+    // Lead becomes the rig the track starts with.
+    std::ranges::reverse(rigs);
+    song.setRigs(0, rigs);
+    expect("Solo");
 }

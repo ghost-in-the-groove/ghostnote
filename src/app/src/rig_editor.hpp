@@ -601,11 +601,8 @@ private:
     int touchedWhich_ = -1;
     bool touched_ = false;
 
-    // The views' own, by lookKey() and name, and how many songs were opened.
+    // The views' own, by lookKey() and name.
     QHash<QString, QVariantMap> looks_;
-    // The blocks left on their B setting, each by its rig's lookKey() and itself.
-    std::uint32_t songs_ = 0;
-
     bool board_ = false;
     bool freeView_ = false;
     bool direct_ = false;

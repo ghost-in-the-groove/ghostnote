@@ -1049,6 +1049,8 @@ TEST_CASE("rig editor: nothing picked or opened in one song is in the next", "[a
     REQUIRE(editor.open() == 0);
     editor.browse(false);
     REQUIRE(editor.browsing());
+    // By which a track is told from another song's at the same place.
+    CHECK(first.score().trackNumbers().of(0) != second.score().trackNumbers().of(0));
 
     editor.setDocument(&second.score());
     CHECK(editor.rigName() == QStringLiteral("Crunch"));

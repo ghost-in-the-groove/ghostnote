@@ -262,7 +262,7 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
-    followTrack(true);
+    followTrack();
     lastKey_ = currentKey();
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, [this] {
@@ -304,12 +304,12 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
     emit documentChanged();
 }
 
-bool NotesLaneView::followTrack(bool anotherSong) {
+bool NotesLaneView::followTrack() {
     const std::uint64_t now =
         document_ != nullptr
             ? document_->trackNumbers().of(static_cast<std::size_t>(currentTrack()))
             : 0;
-    if (!anotherSong && now == trackNumber_) {
+    if (now == trackNumber_) {
         return false;
     }
     trackNumber_ = now;

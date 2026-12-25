@@ -342,10 +342,10 @@ private:
     [[nodiscard]] std::optional<int> caretFocusKey() const;
 
     /// Whether the caret is on another track than when last asked, by the
-    /// tracks' numbers, which are of one song only: then what was looked at on
+    /// tracks' numbers, which no two songs share: then what was looked at on
     /// that one (a string, a time through a repeat, where it was scrolled to) is
     /// forgotten.
-    bool followTrack(bool anotherSong = false);
+    bool followTrack();
     void invalidateRows();
     void invalidateGeometry();
     void ensureRows();

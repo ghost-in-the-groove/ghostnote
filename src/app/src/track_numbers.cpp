@@ -5,8 +5,8 @@
 
 namespace ghostnote::app {
 
-// The numbers go on from those of the song before: what holds one of them
-// finds no track by it.
+// The numbers go on from every song's before: what holds one of them finds no
+// track by it.
 void TrackNumbers::open(std::size_t tracks, std::uint64_t revision) {
     first_ = last_ = revision;
     tracks_.clear();
@@ -17,7 +17,7 @@ void TrackNumbers::open(std::size_t tracks, std::uint64_t revision) {
 // Gives new numbers to `count` tracks put in at `from`.
 void TrackNumbers::numberNew(std::size_t from, std::size_t count) {
     std::vector<std::uint64_t> made(count);
-    std::ranges::generate(made, [this] { return ++newest_; });
+    std::ranges::generate(made, [] { return ++newest_; });
     tracks_.insert(tracks_.begin() + static_cast<std::ptrdiff_t>(from), made.begin(), made.end());
 }
 

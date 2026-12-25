@@ -185,10 +185,8 @@ void RigEditor::forgetSong() {
     pinned_.reset();
     if (shown_) {
         openAs(0);
-        shown_->rig = 0; // another song's rig is never this one, wherever it stands
     }
     looks_.clear();
-    ++songs_;
 }
 
 int RigEditor::track() const noexcept {
@@ -219,7 +217,7 @@ std::uint64_t RigEditor::trackNumber(int track) const {
 }
 
 QString RigEditor::lookKey() const {
-    return QStringLiteral("%1/%2/%3").arg(songs_).arg(trackNumber(track())).arg(rigId());
+    return QStringLiteral("%1/%2").arg(trackNumber(track())).arg(rigId());
 }
 
 void RigEditor::keepLook(const QString& key, const QString& name, const QVariantMap& look) {

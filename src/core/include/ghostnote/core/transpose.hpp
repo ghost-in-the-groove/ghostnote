@@ -81,7 +81,9 @@ struct Transposition {
 /// when nothing moves, as with drums alone. Chord symbols move with their
 /// beats' notes (transposedChordName, transposedDiagram). A fretted note keeps
 /// its string when its new fret is on the neck; otherwise it moves to the
-/// nearest free string that can play it. Throws std::out_of_range for a
+/// nearest free string that can play it. A tie from or to a note that stays, or
+/// whose notes end up on two strings, is cut: the later note is struck
+/// (ADR-0394). Throws std::out_of_range for a
 /// missing track or measure, and std::invalid_argument when a note would leave
 /// the MIDI range or no string can play it.
 [[nodiscard]] std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& what);

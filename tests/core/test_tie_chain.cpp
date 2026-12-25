@@ -12,6 +12,7 @@
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
+#include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -49,6 +50,36 @@ Song song(const char* preset, std::size_t measures) {
     result.appendMeasures(measures);
     result.addTrack(Track::fromPreset(*findInstrumentPreset(preset)));
     return result;
+}
+
+// A4 on the first string of a guitar, loud and held over `measures` measures
+// in voices 1 and 2, as one whole note in each.
+Song heldOnGuitar(std::size_t measures) {
+    Song held = song("electric-guitar", measures);
+    Staff& staff = held.track(0).staff(0);
+    const Note plain = staff.frettedNote(1, 5);
+    Note loud = plain;
+    loud.effects.dynamic = Dynamic::FF;
+    for (std::size_t m = 0; m < measures; ++m) {
+        const Beat beat{.duration = kWhole, .notes = {m == 0 ? loud : tiedOn(plain)}};
+        staff.measure(m).voices[0].beats = {beat};
+        staff.measure(m).voices[1].beats = {beat};
+    }
+    return held;
+}
+
+// The measures of `song`'s first staff whose first note is tied on, in `voice`.
+std::vector<std::size_t> tiedMeasures(const Song& song, std::size_t voice = 0) {
+    std::vector<std::size_t> found;
+    const Staff& staff = song.track(0).staff(0);
+    for (std::size_t m = 0; m < staff.measureCount(); ++m) {
+        const std::vector<Beat>& beats = staff.measure(m).voices.at(voice).beats;
+        if (!beats.empty() && !beats[0].notes.empty() &&
+            beats[0].notes[0].effects.tiedFromPrevious) {
+            found.push_back(m);
+        }
+    }
+    return found;
 }
 
 std::vector<Beat>& beatsOf(Song& song, std::size_t measure, std::size_t voice = 0) {
@@ -408,4 +439,71 @@ TEST_CASE("Tie chain: measures and chords put into a held note, or taken out of 
         CHECK(at(1, 2) == loud);
         CHECK(undone());
     }
+}
+
+TEST_CASE("Tie chain: transposing part of a held note strikes what it cuts",
+          "[core][tie-chain][transpose]") {
+    using Measures = std::vector<std::size_t>;
+    Song held = heldOnGuitar(4);
+    const auto after = [&held](std::size_t first, std::size_t count, int semitones = 2) {
+        Document doc{Song(held)};
+        doc.execute(
+            makeTranspose(doc.song(), {.semitones = semitones, .first = first, .count = count}));
+        Song moved = doc.song();
+        CHECK_FALSE(hasOrphanTie(moved));
+        CHECK(tiedMeasures(moved, 0) == tiedMeasures(moved, 1));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return moved;
+    };
+    const Song middle = after(1, 1);
+    CHECK(tiedMeasures(middle) == Measures{3});
+    CHECK(middle.track(0).staff(0).measure(1).voices[1].beats[0].notes[0].effects.dynamic ==
+          Dynamic::FF);
+    CHECK(tiedMeasures(after(0, 1)) == Measures{2, 3});
+    CHECK(tiedMeasures(after(2, 2)) == Measures{1, 3});
+    CHECK(tiedMeasures(after(0, 4)) == Measures{1, 2, 3});
+
+    // Over a measure repeat after the measures moved, and at their start.
+    Measure sign;
+    sign.repeat = MeasureRepeat::One;
+    held.track(0).staff(0).measure(1) = sign;
+    CHECK(tiedMeasures(after(0, 1)) == Measures{3});
+    CHECK(tiedMeasures(after(1, 3)) == Measures{3});
+
+    // A harmonic held to a fret without a node is a plain note there.
+    held = heldOnGuitar(2);
+    Note& twelfth = beatsOf(held, 0)[0].notes[0];
+    twelfth = held.track(0).staff(0).frettedNote(1, 12);
+    twelfth.effects.harmonic = {.kind = HarmonicKind::Natural, .fretTenths = 120};
+    beatsOf(held, 1)[0].notes[0] = tiedOn(held.track(0).staff(0).frettedNote(1, 12));
+    const Song moved = after(1, 1, 1);
+    const Note& struck = moved.track(0).staff(0).measure(1).voices[0].beats[0].notes[0];
+    CHECK(struck.position->fret == 13);
+    CHECK(struck.effects.harmonic == Harmonic{});
+
+    // Inside the passage, where another note has the string the first one goes to.
+    held = song("electric-guitar", 2);
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    const Note g3 = staff.frettedNote(3, 0);
+    Note loud = g3;
+    loud.effects.dynamic = Dynamic::FF;
+    const std::vector<Note> chord{tiedOn(g3), staff.frettedNote(4, 4)};
+    for (std::size_t v = 0; v < 2; ++v) {
+        beatsOf(held, 0, v) = {Beat{.duration = kHalf, .notes = {loud}},
+                               Beat{.duration = kHalf, .notes = chord}};
+        beatsOf(held, 1, v) = {Beat{.duration = kWhole, .notes = chord}};
+    }
+    REQUIRE_FALSE(hasOrphanTie(held));
+    const Song inside = after(0, 2, -2);
+    const Note& parted = inside.track(0).staff(0).measure(0).voices[0].beats[1].notes[0];
+    CHECK(parted.position == FretPosition{.string = 5, .fret = 8});
+    CHECK(parted.effects.dynamic == Dynamic::FF);
+    CHECK(tiedMeasures(inside) == Measures{1}); // it stays on that string
+    // And over a barline.
+    for (std::size_t v = 0; v < 2; ++v) {
+        beatsOf(held, 0, v) = {Beat{.duration = kWhole, .notes = {loud}}};
+    }
+    CHECK(tiedMeasures(after(0, 2, -2)).empty());
 }

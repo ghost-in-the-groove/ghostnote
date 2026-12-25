@@ -33,6 +33,22 @@ struct Seam {
     std::size_t voice = kEvery;
 };
 
+/// The start of `measure` for an edit that leaves every measure in its place.
+[[nodiscard]] inline Seam seamAt(std::size_t measure, std::size_t track,
+                                 std::size_t staff = Seam::kEvery,
+                                 std::size_t voice = Seam::kEvery) {
+    return {.after = {.measure = measure},
+            .before = Seam::Place{.measure = measure},
+            .track = track,
+            .staff = staff,
+            .voice = voice};
+}
+
+/// Adds a seam at each beat of `content`, a measure of a staff, with a tied note:
+/// for an edit that finds strings again for its notes, which may part any two.
+void addTiedBeats(std::vector<Seam>& seams, const Measure& content, std::size_t measure,
+                  std::size_t track, std::size_t staff);
+
 /// `edit`, an edit of `song`, and with it as one step the notes at `seams` it
 /// leaves tied to nothing struck: each takes up the sound of the note its
 /// chain was struck with in `song`. One tied to nothing before stays as it was.

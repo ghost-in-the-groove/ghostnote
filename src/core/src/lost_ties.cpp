@@ -3,6 +3,8 @@
 
 #include <ghostnote/core/tie_chain.hpp>
 
+#include "note_edits.hpp"
+
 #include <algorithm>
 #include <initializer_list>
 #include <map>
@@ -53,6 +55,11 @@ std::size_t pastRepeats(const Staff& staff, std::size_t measure) {
     return measure;
 }
 
+bool hasTie(const Beat& beat) {
+    return std::ranges::any_of(beat.notes,
+                               [](const Note& note) { return note.effects.tiedFromPrevious; });
+}
+
 bool startsTied(const Song& song, const Seam& seam) {
     bool tied = false;
     forVoices(song, seam, [&](std::size_t t, std::size_t s, std::size_t v) {
@@ -64,16 +71,40 @@ bool startsTied(const Song& song, const Seam& seam) {
         // The edit may write out a sign there, so the music it repeats counts too.
         for (const std::size_t m : {repeatSource(song, staff, first), pastRepeats(staff, first)}) {
             const Beat* beat = beatAt(staff, v, {.measure = m, .beat = seam.before->beat});
-            tied =
-                tied || (beat != nullptr && std::ranges::any_of(beat->notes, [](const Note& note) {
-                             return note.effects.tiedFromPrevious;
-                         }));
+            tied = tied || (beat != nullptr && hasTie(*beat));
         }
     });
     return tied;
 }
 
+/// The harmonic `note` is struck with after `head`, the note it was held from,
+/// whose fret it may have left.
+Harmonic harmonicFrom(const Note& head, const Note& note) {
+    const Harmonic& held = head.effects.harmonic;
+    if (!head.position || !note.position || head.position->fret == note.position->fret) {
+        return held;
+    }
+    if (note.effects.harmonic.kind != HarmonicKind::None) {
+        return note.effects.harmonic; // moved with it
+    }
+    return movedHarmonic(held, head.position->fret, note.position->fret).value_or(Harmonic{});
+}
+
 } // namespace
+
+void addTiedBeats(std::vector<Seam>& seams, const Measure& content, std::size_t measure,
+                  std::size_t track, std::size_t staff) {
+    for (std::size_t v = 0; v < content.voices.size(); ++v) {
+        const std::vector<Beat>& beats = content.voices[v].beats;
+        for (std::size_t b = 0; b < beats.size(); ++b) {
+            if (hasTie(beats[b])) {
+                const Seam::Place place{.measure = measure, .beat = b};
+                seams.push_back(
+                    {.after = place, .before = place, .track = track, .staff = staff, .voice = v});
+            }
+        }
+    }
+}
 
 std::unique_ptr<Command> strikeLostTies(const Song& song, std::unique_ptr<Command> edit,
                                         std::vector<Seam> seams) {
@@ -123,7 +154,7 @@ std::unique_ptr<Command> strikeLostTies(const Song& song, std::unique_ptr<Comman
                 if (head != nullptr) {
                     effects.dynamic = head->effects.dynamic;
                     effects.velocity = head->effects.velocity;
-                    effects.harmonic = head->effects.harmonic;
+                    effects.harmonic = harmonicFrom(*head, beat->notes[n]);
                 }
             }
         });

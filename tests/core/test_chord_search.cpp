@@ -436,3 +436,20 @@ TEST_CASE("Chord search handles 12-string necks and enforces bounded cache memor
     CHECK(smallCache.entryCount() == 0);
     CHECK(smallCache.cachedBytes() == 0);
 }
+
+TEST_CASE("Chord search keeps the open shapes of a seven-string guitar", "[core][chord][search]") {
+    // They mute the low B, which the search tries last.
+    const Tuning seven({Pitch(Step::E, 0, 4), Pitch(Step::B, 0, 3), Pitch(Step::G, 0, 3),
+                        Pitch(Step::D, 0, 3), Pitch(Step::A, 0, 2), Pitch(Step::E, 0, 2),
+                        Pitch(Step::B, 0, 1)});
+    const ChordSearchPage page = searchChordShapes(ChordSearchRequest{
+        .chord = *describeChordName("Em7"),
+        .tuning = seven,
+        .filters = chordFilterPreset(ChordDifficulty::Intermediate),
+        .bounds = {.pageSize = 100'000},
+    });
+    CHECK(page.status == ChordSearchStatus::Complete);
+    CHECK(std::ranges::any_of(page.candidates, [](const ChordSearchCandidate& candidate) {
+        return candidate.shapeText == "x020000";
+    }));
+}

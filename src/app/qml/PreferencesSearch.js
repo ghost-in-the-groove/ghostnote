@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+.pragma library
 // The search of Settings (ADR-0490). An option scores by the best match of each
 // word typed, and every word has to match: a whole word counts more than a
 // beginning, that more than a word mistyped and that more than a piece of one,
 // and a match in the title counts more than one in the explanation. Accents
 // and capitals make no difference.
-.pragma library
 
 const FIELDS = [["title", 10], ["value", 8], ["keys", 7], ["synonyms", 6], ["section", 4], ["text", 2]];
 // Words that say nothing of the option looked for, in both languages.

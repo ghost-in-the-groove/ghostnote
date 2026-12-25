@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -312,6 +313,12 @@ TEST_CASE_METHOD(RigSurface, "Free rig restores its view and exposes named icon 
         CHECK(full->height() == 191.0);
         const auto body = full->mapRectToItem(panel, full->boundingRect());
         CHECK(panel->boundingRect().contains(body));
+        // While it is made it has no size yet: its scale is a number even then.
+        const QSizeF size = full->size();
+        full->setSize({0, 0});
+        CHECK(std::isfinite(full->scale()));
+        full->setSize(size);
+        CHECK(full->scale() < 1.0);
         const auto skin = full->property("skin").toString();
         CHECK_FALSE(skin.isEmpty());
         click("rigNextAmp");

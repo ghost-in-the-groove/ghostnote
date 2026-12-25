@@ -1612,7 +1612,10 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
             const std::int64_t bendEnd =
                 custom && hasNext ? std::min(end, playedTicks[mine[j + 1]].start) : end;
             const double perTick = tempos.secondsPerTick(start);
-            const core::BeatEffects& beat = notes[index].beat->effects;
+            // A grace note has none of its beat's whammy bar (ADR-0079), as in playback.
+            static const core::BeatEffects kGraceBeat{};
+            const core::BeatEffects& beat =
+                note.grace == 0 ? notes[index].beat->effects : kGraceBeat;
             core::pitchLine(
                 effects, beat.whammyBar, beat.barVibrato,
                 static_cast<double>(end - start) * perTick,

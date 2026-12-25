@@ -1792,6 +1792,32 @@ TEST_CASE("MIDI export writes bends, slides and vibrato as their string's pitch 
     }
 }
 
+TEST_CASE("MIDI export a channel a string leaves a grace note out of its beat's whammy bar",
+          "[io][midi]") {
+    Song song;
+    song.appendMeasures(1);
+    Staff& guitar = song.track(song.addTrack(presetTrack("electric-guitar"))).staff(0);
+    Beat dived{.duration = Duration(NoteValue::Quarter), .notes = {guitar.frettedNote(3, 7)}};
+    dived.graces = {ghostnote::core::Grace{.duration = Duration(NoteValue::Eighth),
+                                           .notes = {guitar.frettedNote(3, 5)}}};
+    dived.effects.whammyBar =
+        ghostnote::core::BendCurve({{.position = 0, .cents = 0}, {.position = 100, .cents = -300}});
+    guitar.measure(0).voices[0].beats = {rest(Duration(NoteValue::Quarter)), dived,
+                                         rest(Duration(NoteValue::Half))};
+
+    const std::vector<Message> messages = messagesOf(exportMidi(song, kStringChannels).data);
+    const auto struck = [&messages](int key) {
+        const auto note = std::ranges::find_if(
+            messages, [key](const Message& m) { return m.isNoteOn() && m.a == key; });
+        REQUIRE(note != messages.end());
+        return note->tick;
+    };
+    const auto bend = std::ranges::find_if(messages, [](const Message& m) { return m.is(0xE0); });
+    REQUIRE(bend != messages.end());
+    CHECK(struck(60) < struck(62));
+    CHECK(bend->tick > struck(62)); // only the main note dives
+}
+
 TEST_CASE("MIDI export writes strings on one channel when MIDI's channels run out, and says so",
           "[io][midi]") {
     // Four pitched tracks leave eleven channels: five more strings for each

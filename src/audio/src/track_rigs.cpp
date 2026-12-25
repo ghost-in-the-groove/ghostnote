@@ -152,7 +152,8 @@ void TrackRigs::process(std::span<float> left, std::span<float> right,
         Slot& slot = slots_[r];
         Rig& rig = *played_[r].rig;
         const bool feeds = fed(slot, pieces);
-        if (!feeds && !rig.awake() && slot.held <= 0) {
+        const bool rang = rig.awake();
+        if (!feeds && !rang && slot.held <= 0) {
             rig.sleep(); // told so: what went through it has ended
             continue;    // asleep: silence in, silence out
         }
@@ -181,9 +182,11 @@ void TrackRigs::process(std::span<float> left, std::span<float> right,
         runRig(rig, inLeft, inRight, pieces);
         const bool out = rig.stereo();
         delay(slot, inLeft, out ? inRight : std::span<float>());
-        // Its delay holds sound while the rig gives any.
-        slot.held = feeds || rig.awake() ? slot.delay
-                                         : std::max<std::int64_t>(0, slot.held - std::ssize(left));
+        // Its delay holds sound while the rig gives any, the block it falls
+        // asleep in included.
+        slot.held = feeds || rang || rig.awake()
+                        ? slot.delay
+                        : std::max<std::int64_t>(0, slot.held - std::ssize(left));
         if (!stereo_) {
             for (std::size_t i = 0; i < n; ++i) {
                 sumLeft[i] += inLeft[i];

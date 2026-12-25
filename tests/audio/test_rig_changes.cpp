@@ -333,6 +333,35 @@ TEST_CASE("rig changes: playback plays what the render does, however the frames 
     CHECK(wrong == got.end());
 }
 
+TEST_CASE("rig changes: the end of a late rig is heard whole, however the frames are cut",
+          "[audio][rig][changes][player]") {
+    // Two rigs late by other frames, taking turns at each beat: what the one
+    // left gives last waits in its delay.
+    Song s = organ(2);
+    const Effect limiter = Effect::of(EffectKind::Limiter);
+    s.setRigs(0, {rigOf(1, {limiter}), rigOf(2, {lookingAhead(10.0), limiter})});
+    std::vector<RigChange> changes;
+    for (std::size_t beat = 1; beat < 8; ++beat) {
+        changes.push_back({.measure = beat / 4,
+                           .offset = Fraction(static_cast<std::int64_t>(beat % 4), 4),
+                           .rig = static_cast<core::RigId>(beat % 2 + 1)});
+    }
+    s.setRigChanges(0, changes);
+    const Sequence sequence(s);
+    const auto count = static_cast<std::size_t>(frameAt(s, 1, 1.0));
+    const auto inBlocksOf = [&](std::size_t block) {
+        Player player(kRate, 1024);
+        player.load(s, sequence);
+        player.play();
+        return played(player, count, block);
+    };
+    const std::vector<float> expected = inBlocksOf(1);
+    for (const std::size_t block : {std::size_t{256}, std::size_t{480}}) {
+        INFO("blocks of " << block);
+        CHECK(largestDifference(inBlocksOf(block), expected) < 1e-6);
+    }
+}
+
 TEST_CASE("rig changes: a seek lands in the rig in force there, from a reset state",
           "[audio][rig][changes][player]") {
     Song with = organ(4);

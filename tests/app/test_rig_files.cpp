@@ -524,6 +524,45 @@ TEST_CASE("rig files: a file offered in one song is not offered in the next", "[
     CHECK(with.files.offer().isEmpty());
 }
 
+TEST_CASE("rig files: an offered file goes to its track after an earlier one is removed",
+          "[app][rig]") {
+    WithFiles with;
+    with.score().addTrack(QStringLiteral("electric-guitar"));
+    with.score().setCaretTrack(1);
+    REQUIRE(with.editor.loadBuiltin(QStringLiteral("crunch")));
+    REQUIRE(with.files.drop({urlOf(fixture("../cli/fixtures/two-size.nam"))}, 0));
+    REQUIRE(with.idle());
+    REQUIRE_FALSE(with.files.offer().isEmpty());
+    const std::size_t blocks = with.rig().blocks.size(); // the same rig on both
+    with.score().removeTrack(0);
+    with.files.acceptOffer();
+    CHECK(with.rig().blocks.size() == blocks + 1);
+}
+
+TEST_CASE("rig files: another file accepted after its track is removed says the block is gone",
+          "[app][rig]") {
+    WithFiles with;
+    const int id = with.addAndOpen("cabinet", StripSection::Cabinet);
+    const auto here =
+        core::Asset::make(responseBytes(700.0), {.kind = core::AssetKind::ImpulseResponse,
+                                                 .extension = "wav",
+                                                 .name = "Studio",
+                                                 .author = {},
+                                                 .licence = {}});
+    REQUIRE(with.score().executeEdit(core::setRigBlockFile(
+        *with.score().song(), 0, with.rig().id, static_cast<core::RigBlockId>(id), 0,
+        core::Asset::withoutBytes(here->hash(), here->about()))));
+    REQUIRE(with.idle());
+    const QString other = writeFile(with.dir, QStringLiteral("other.wav"), responseBytes(1500.0));
+    REQUIRE(with.files.find(0, urlOf(other)));
+    REQUIRE(with.idle());
+    REQUIRE_FALSE(with.files.difference().isEmpty());
+    with.score().addTrack(QStringLiteral("electric-guitar"));
+    with.score().removeTrack(0);
+    with.files.useDifferent();
+    CHECK(with.files.notice().contains(QStringLiteral("other")));
+}
+
 TEST_CASE("rig files: a second file replaces one that waits, and the block or the song gone "
           "drops the answer",
           "[app][rig]") {

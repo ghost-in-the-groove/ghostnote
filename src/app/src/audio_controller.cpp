@@ -1825,6 +1825,13 @@ void AudioController::carryLoop(const ghostnote::audio::Sequence& from,
     const double a = ghostnote::audio::carriedPosition(from, loopFrom_, to);
     const double b =
         loop_ == Loop::Looping ? ghostnote::audio::carriedPosition(from, loopTo_, to) : 0.0;
+    // Its measures went from the end of the song: nothing of it is left to play,
+    // or only the last notes ringing on.
+    if (loop_ == Loop::Looping &&
+        (b - a < 1e-3 || (!to.measures().empty() && a >= to.measures().back().end - 1e-3))) {
+        clearLoop();
+        return;
+    }
     if (a != loopFrom_ || b != loopTo_) {
         loopFrom_ = a;
         loopTo_ = b;

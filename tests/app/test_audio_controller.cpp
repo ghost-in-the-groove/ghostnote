@@ -1110,6 +1110,32 @@ TEST_CASE("transport: an edit keeps playback's place and the loop, and a new son
     CHECK_FALSE(audio.loopMarked());
 }
 
+TEST_CASE("transport: a loop ends when its measures go from the end of the song") {
+    Paused paused("new");
+    ScoreDocument& score = paused.song.score;
+    AudioController& audio = paused.audio;
+    const int count = score.measureCount();
+    REQUIRE(count >= 3);
+    const double measure = score.duration() / count;
+
+    // One of its two measures goes: the other one loops.
+    audio.setLoop((count - 2) * measure, count * measure);
+    REQUIRE(audio.looping());
+    score.setMeasureCount(count - 1);
+    REQUIRE(paused.song.laidOut());
+    REQUIRE(score.measureCount() == count - 1);
+    REQUIRE(audio.looping());
+    CHECK(samePlace(audio.loopFrom(), (count - 2) * measure));
+    CHECK(samePlace(audio.loopTo(), (count - 1) * measure));
+
+    score.setMeasureCount(count - 2);
+    REQUIRE(paused.song.laidOut());
+    CHECK_FALSE(audio.looping());
+    score.undo();
+    REQUIRE(paused.song.laidOut());
+    CHECK_FALSE(audio.looping());
+}
+
 TEST_CASE("transport: stopped in a measure an undo takes away, it waits at the last one") {
     Paused paused("new");
     ScoreDocument& score = paused.song.score;

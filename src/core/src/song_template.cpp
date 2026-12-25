@@ -191,6 +191,8 @@ SongTemplate extractSongTemplate(const Song& source, const SongTemplateOptions& 
             Track dstTrack(srcTrack.name(), srcTrack.instrument(), std::move(staves));
             dstTrack.setShortName(srcTrack.shortName());
             dstTrack.setIcon(srcTrack.icon());
+            dstTrack.setPlayingStyle(srcTrack.playingStyle());
+            dstTrack.setVariedTakes(srcTrack.variedTakes());
             if (srcTrack.hasColour()) {
                 dstTrack.setColour(srcTrack.colour());
             }

@@ -21,7 +21,8 @@ or stale automation/repeat state when parts of the song are left out.
    `ghostnote_core`.
 2. **Six-group boundary matrix.** Every field belongs to one of six groups:
    - **Ensemble** (`includeEnsemble`, default on): track order, track names,
-     instruments, staves, open tunings, capos, colours, and per-track identity.
+     instruments, staves, open tunings, capos, colours, playing styles, and
+     per-track identity.
    - **Score setup** (`includeScoreSetup`, default on): starting key and time
      signature at measure 0, initial tempo (`startTempo`), paper/margin/spacing
      settings (`layoutSettings`), measure layout breaks matching the score

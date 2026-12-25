@@ -154,13 +154,20 @@ struct NoteClip {
 /// NothingAtCaret when the notes are not for an instrument of that kind.
 [[nodiscard]] NoteGroupEdit pasteNotes(const Song& song, const NoteClip& clip, const RollPlace& to);
 
-/// Makes each of the notes as long as `length` says for the length it has, down
-/// to a 64th. One that meets another note, or the end of the song, grows as far
+/// Makes each of the notes as long as `length` says, above zero, for the length
+/// it has. One that meets another note, or the end of the song, grows as far
 /// as there; the notes of a chord that end together grow together.
 [[nodiscard]] NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> notes,
                                             const std::function<Fraction(const Fraction&)>& length);
 
-/// resizeNotesEach() that makes all of them `by` whole notes longer, or shorter.
+/// `length` made `steps` written values longer, or shorter (`< 0`), along
+/// EditSession::kInputValues, with its dots and tuplet. A length that no one
+/// duration writes, or with no value that far, goes by eighths instead, no
+/// shorter than a 64th or than it already is.
+[[nodiscard]] Fraction steppedLength(const Fraction& length, int steps);
+
+/// resizeNotesEach() that makes all of them `by` whole notes longer, or shorter,
+/// down to a 64th.
 [[nodiscard]] NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
                                         const Fraction& by);
 

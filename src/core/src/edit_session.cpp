@@ -388,6 +388,15 @@ void EditSession::fit(const Song& song) {
     }
 }
 
+std::optional<NoteValue> EditSession::steppedValue(NoteValue value, int steps) {
+    const auto it = std::ranges::find(kInputValues, value);
+    const auto to = it - kInputValues.begin() + steps;
+    if (it == kInputValues.end() || to < 0 || to >= std::ssize(kInputValues)) {
+        return std::nullopt;
+    }
+    return kInputValues.at(static_cast<std::size_t>(to));
+}
+
 void EditSession::followBeat(const Song& song) {
     if (onFreeSlot(song, caret_)) {
         return;

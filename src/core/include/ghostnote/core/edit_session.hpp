@@ -48,6 +48,10 @@ public:
         NoteValue::Whole,     NoteValue::Half,         NoteValue::Quarter,    NoteValue::Eighth,
         NoteValue::Sixteenth, NoteValue::ThirtySecond, NoteValue::SixtyFourth};
 
+    /// The value `steps` further on in kInputValues (shorter), or none past the
+    /// ends or from a value that is not one of them.
+    [[nodiscard]] static std::optional<NoteValue> steppedValue(NoteValue value, int steps);
+
     /// A tuplet the input duration takes (ADR-0050): `actual` notes in the
     /// time of `normal` ones.
     struct InputTuplet {

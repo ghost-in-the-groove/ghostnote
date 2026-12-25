@@ -282,6 +282,45 @@ TEST_CASE("editing: an input duration given on a beat is given to the beat, as o
     CHECK(editing.failures.isEmpty());
 }
 
+TEST_CASE("editing: the roll steps a triplet by its note value") {
+    Editing editing;
+    editing.score.setInputValue(8);
+    editing.score.setInputTuplet(3);
+    editing.fret(3);
+    editing.move(Move::NextBeat);
+    editing.fret(5);
+    editing.move(Move::NextBeat);
+    editing.fret(7);
+    REQUIRE(editing.beats(0).size() == 3);
+    editing.score.selectRollNote(0, 0, 0, 0, 0, 0);
+    REQUIRE(editing.score.rollSelectionCount() == 1);
+    const QVariantMap preview = editing.score.selectedNotePreview();
+    CHECK(preview.value(QStringLiteral("lengthDown")).toString() == QStringLiteral("1/24"));
+    CHECK(preview.value(QStringLiteral("lengthUp")).toString() == QStringLiteral("1/6"));
+    // The next note is in the way: nothing grows, and the length drawn stays.
+    editing.score.resizeRollSelectionBy(1);
+    CHECK(editing.beats(0)[0].duration ==
+          ghostnote::core::Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet{3, 2}));
+    CHECK(editing.score.rollLastDuration() ==
+          ghostnote::core::Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet{3, 2}));
+    editing.score.resizeRollSelectionBy(-1);
+    CHECK(editing.beats(0)[0].duration ==
+          ghostnote::core::Duration(NoteValue::Sixteenth, 0, ghostnote::core::Tuplet{3, 2}));
+    CHECK(editing.failures.isEmpty());
+}
+
+TEST_CASE("editing: a grid step does not lengthen a note shorter than a 64th") {
+    Editing editing;
+    editing.score.setInputValue(64);
+    editing.score.setInputTuplet(3);
+    editing.fret(3);
+    editing.score.selectRollNote(0, 0, 0, 0, 0, 0);
+    editing.score.resizeRollSelectionBy(-1, 1, 16);
+    CHECK(editing.beats(0)[0].duration ==
+          ghostnote::core::Duration(NoteValue::SixtyFourth, 0, ghostnote::core::Tuplet{3, 2}));
+    CHECK(editing.failures.isEmpty());
+}
+
 TEST_CASE("editing: delete takes the note, then the rest; insert puts a rest before the beat") {
     Editing editing;
     editing.fret(3);

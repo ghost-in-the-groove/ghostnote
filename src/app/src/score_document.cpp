@@ -5327,26 +5327,6 @@ void ScoreDocument::updateBusy() {
 
 namespace {
 
-std::optional<std::size_t> inputIndex(core::NoteValue value) {
-    const auto it = std::ranges::find(core::EditSession::kInputValues, value);
-    if (it == core::EditSession::kInputValues.end()) {
-        return std::nullopt;
-    }
-    return static_cast<std::size_t>(it - core::EditSession::kInputValues.begin());
-}
-
-// The value `steps` further on among those typed (shorter), or none past the
-// ends or from one typing does not offer.
-std::optional<core::NoteValue> steppedValue(core::NoteValue value, int steps) {
-    const auto index = inputIndex(value);
-    const auto count = static_cast<int>(core::EditSession::kInputValues.size());
-    const int to = index ? static_cast<int>(*index) + steps : -1;
-    if (to < 0 || to >= count) {
-        return std::nullopt;
-    }
-    return core::EditSession::kInputValues.at(static_cast<std::size_t>(to));
-}
-
 core::Duration durationAt(const core::Song& song, const core::Caret& at) {
     return song.track(at.track)
         .staff(at.staff)
@@ -5689,7 +5669,7 @@ void ScoreDocument::stepInputValue(int steps) {
     const std::vector<core::Caret> beats = beatsGiven();
     const core::Duration from =
         beats.empty() ? session_.input() : durationAt(document_->song(), beats.front());
-    if (const auto to = steppedValue(from.value(), steps)) {
+    if (const auto to = core::EditSession::steppedValue(from.value(), steps)) {
         setInputValue(denominatorOf(*to));
     }
 }
@@ -6415,13 +6395,17 @@ void ScoreDocument::resizeRollNoteLength(const core::RollNoteRef& anchor,
             return core::resizeNotes(in, notes, by);
         });
     if (done) {
-        keepRollLength(targetLen);
+        keepRollLength();
     }
 }
 
-void ScoreDocument::keepRollLength(const core::Fraction& length) {
-    if (const auto parts = core::splitIntoDurations(length); parts.size() == 1) {
-        rollLastDuration_ = parts.front();
+void ScoreDocument::keepRollLength() {
+    // Read back: the note may not have got the length asked for.
+    if (const std::optional<core::RollNoteRef> focused = session_.focusedNote()) {
+        const core::Fraction length = rollNoteChainLength(document_->song(), *focused);
+        if (const auto parts = core::splitIntoDurations(length); parts.size() == 1) {
+            rollLastDuration_ = parts.front();
+        }
     }
 }
 
@@ -6980,38 +6964,18 @@ void ScoreDocument::moveRollSelectionTime(int steps, int stepNum, int stepDen) {
 
 namespace {
 core::Fraction steppedLength(core::Fraction origLen, int steps, int stepNum, int stepDen) {
-    core::Fraction targetLen = origLen;
-    if (stepNum > 0 && stepDen > 0) {
-        const core::Fraction step(stepNum, stepDen);
-        const core::Fraction delta = core::Fraction(steps) * step;
-        if (origLen + delta > core::Fraction{}) {
-            targetLen = origLen + delta;
-        } else {
-            for (int s = 0; s < -steps; ++s) {
-                targetLen = std::max(core::Fraction(1, 64), targetLen / core::Fraction(2));
-            }
-        }
-    } else {
-        const auto single = core::splitIntoDurations(origLen);
-        bool stepped = false;
-        if (single.size() == 1 && single.front().dots() == 0 && single.front().tuplet().isNone()) {
-            const auto& vals = core::EditSession::kInputValues;
-            const auto it = std::ranges::find(vals, single.front().value());
-            if (it != vals.end()) {
-                const int idx = static_cast<int>(it - vals.begin());
-                const int nextIdx = idx - steps;
-                if (nextIdx >= 0 && nextIdx < static_cast<int>(vals.size())) {
-                    targetLen = core::Duration(vals[static_cast<std::size_t>(nextIdx)]).length();
-                    stepped = true;
-                }
-            }
-        }
-        if (!stepped) {
-            const core::Fraction unit(1, 8);
-            targetLen = std::max(core::Fraction(1, 64), origLen + core::Fraction(steps) * unit);
+    if (stepNum <= 0 || stepDen <= 0) {
+        return core::steppedLength(origLen, steps);
+    }
+    core::Fraction targetLen = origLen + core::Fraction(steps) * core::Fraction(stepNum, stepDen);
+    if (!(targetLen > core::Fraction{})) {
+        targetLen = origLen;
+        for (int s = 0; s < -steps; ++s) {
+            targetLen = targetLen / core::Fraction(2);
         }
     }
-    return targetLen;
+    // Down to a 64th; a note already shorter stays as it is.
+    return std::max(std::min(core::Fraction(1, 64), origLen), targetLen);
 }
 } // namespace
 
@@ -7059,8 +7023,8 @@ QVariantMap ScoreDocument::selectedNotePreview() const {
             {QStringLiteral("pitchUp"), moved(1)},
             {QStringLiteral("pitchDown"), moved(-1)},
             {QStringLiteral("length"), showLength(length)},
-            {QStringLiteral("lengthUp"), showLength(steppedLength(length, 1, 0, 0))},
-            {QStringLiteral("lengthDown"), showLength(steppedLength(length, -1, 0, 0))},
+            {QStringLiteral("lengthUp"), showLength(core::steppedLength(length, 1))},
+            {QStringLiteral("lengthDown"), showLength(core::steppedLength(length, -1))},
             {QStringLiteral("velocity"), velocity},
             {QStringLiteral("velocityUp"), offsetVelocity(velocity, 10)},
             {QStringLiteral("velocityDown"), offsetVelocity(velocity, -10)},
@@ -7078,9 +7042,7 @@ void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
     if (!anchor) {
         return;
     }
-    const core::Song& song = document_->song();
-    const core::Fraction origLen = rollNoteChainLength(song, *anchor);
-    if (!(origLen > core::Fraction{})) {
+    if (core::noteAt(document_->song(), *anchor) == nullptr) {
         return;
     }
     // Each note chosen steps from its own length, so that a short one beside a
@@ -7088,13 +7050,12 @@ void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
     const auto stepped = [&](const core::Fraction& length) {
         return steppedLength(length, steps, stepNum, stepDen);
     };
-    const core::Fraction target = stepped(origLen);
     const bool done = editNotesWith(
         *anchor, [&stepped](const core::Song& in, std::span<const core::RollNoteRef> notes) {
             return core::resizeNotesEach(in, notes, stepped);
         });
     if (done) {
-        keepRollLength(target);
+        keepRollLength();
     }
 }
 

@@ -679,6 +679,44 @@ TEST_CASE("Note groups: each note can take a length of its own", "[core][note-gr
     CHECK(beats[2].notes.front().pitch.midiNumber() == 62);
 }
 
+TEST_CASE("Note groups: a step longer or shorter moves the note value, keeping dots and tuplet",
+          "[core][note-groups]") {
+    // A triplet eighth and quarter, a dotted 16th and a double-dotted quarter.
+    CHECK(steppedLength(Fraction(1, 12), -1) == Fraction(1, 24));
+    CHECK(steppedLength(Fraction(1, 12), 1) == Fraction(1, 6));
+    CHECK(steppedLength(Fraction(1, 6), -1) == Fraction(1, 12));
+    CHECK(steppedLength(Fraction(1, 6), 1) == Fraction(1, 3));
+    CHECK(steppedLength(Fraction(3, 32), -1) == Fraction(3, 64));
+    CHECK(steppedLength(Fraction(3, 32), 1) == Fraction(3, 16));
+    CHECK(steppedLength(Fraction(7, 16), -1) == Fraction(7, 32));
+    CHECK(steppedLength(Fraction(7, 16), 1) == Fraction(7, 8));
+    // Past the ends of the values, an eighth.
+    CHECK(steppedLength(Fraction(1), 1) == Fraction(9, 8));
+    // What no one duration writes, as a half tied to an eighth, an eighth.
+    CHECK(steppedLength(Fraction(5, 8), -1) == Fraction(1, 2));
+    CHECK(steppedLength(Fraction(5, 8), 1) == Fraction(3, 4));
+    // The shortest stays as it is, even one under a 64th.
+    CHECK(steppedLength(Fraction(1, 64), -1) == Fraction(1, 64));
+    CHECK(steppedLength(Fraction(1, 96), -1) == Fraction(1, 96));
+
+    // The edit makes the same step: a triplet 32nd becomes a triplet 64th.
+    const Duration triplet(NoteValue::ThirtySecond, 0, Tuplet{3, 2});
+    Song song = withPreset("piano", 1);
+    beatsOf(song, 0) = {play(triplet, {60}),
+                        play(triplet, {}),
+                        play(triplet, {}),
+                        play(Duration(NoteValue::Sixteenth), {}),
+                        play(Duration(NoteValue::Eighth), {}),
+                        play(kQuarter, {}),
+                        play(kHalf, {})};
+    Document doc(std::move(song));
+    const std::array notes{at(0, 0)};
+    run(doc, resizeNotesEach(doc.song(), notes,
+                             [](const Fraction& length) { return steppedLength(length, -1); }));
+    CHECK(doc.song().track(0).staff(0).measure(0).voices[0].beats[0].duration ==
+          Duration(NoteValue::SixtyFourth, 0, Tuplet{3, 2}));
+}
+
 TEST_CASE("Note groups: notes removed leave rests, and a note that is not there is refused",
           "[core][note-groups]") {
     Song song = withPreset("piano", 2);

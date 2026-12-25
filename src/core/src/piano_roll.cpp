@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/piano_roll.hpp>
@@ -2692,9 +2693,21 @@ NoteGroupEdit removeNotes(const Song& song, std::span<const RollNoteRef> notes) 
     return {.command = staves.buildCommand(edit_names::kDeleteNote)};
 }
 
+Fraction steppedLength(const Fraction& length, int steps) {
+    if (const std::vector<Duration> parts = splitIntoDurations(length); parts.size() == 1) {
+        const Duration& one = parts.front();
+        if (const auto value = EditSession::steppedValue(one.value(), -steps)) {
+            return Duration(*value, one.dots(), one.tuplet()).length();
+        }
+    }
+    return std::max(std::min(kShortestLength, length), length + Fraction(steps, 8));
+}
+
 NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
                           const Fraction& by) {
-    return resizeNotesEach(song, notes, [&by](const Fraction& length) { return length + by; });
+    return resizeNotesEach(song, notes, [&by](const Fraction& length) {
+        return std::max(std::min(kShortestLength, length), length + by);
+    });
 }
 
 NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> notes,
@@ -2726,8 +2739,7 @@ NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> not
             }
         }
         sortNotes(together);
-        const Fraction shortest = std::min(kShortestLength, note.length);
-        Entry step = resizeTo(now, together, std::max(shortest, length(note.length)));
+        Entry step = resizeTo(now, together, length(note.length));
         if (step.refused) {
             return {.refused = step.refused};
         }

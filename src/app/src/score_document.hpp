@@ -1585,8 +1585,9 @@ private:
     template <typename Build>
     bool editNotesWith(const core::RollNoteRef& note, Build&& build);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
-    // The next note put on the roll is as long, when one written value is.
-    void keepRollLength(const core::Fraction& length);
+    // The next note put on the roll is as long as the focused one is now, when
+    // one written value is.
+    void keepRollLength();
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
     void resetRollNoteTimings(std::span<const core::RollNoteRef> refs);
     [[nodiscard]] std::vector<core::RollNoteRef>

@@ -78,6 +78,10 @@ int printFailure(const Failure& failure, int exitCode);
 [[nodiscard]] std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool force,
                                                    const std::filesystem::path& input = {});
 
+/// Why a song may not be saved as `out`: its extension names another format
+/// Ghostnote reads, so the .ghost file written there would not open again.
+[[nodiscard]] std::optional<Failure> refusedSongName(const std::filesystem::path& out);
+
 /// CLI11 takes "nan" and "inf" for numbers, and its ranges compare with < and >,
 /// which NaN passes: every option of `command` and its subcommands that takes a
 /// number with a decimal point refuses what is not finite. Text that is not a

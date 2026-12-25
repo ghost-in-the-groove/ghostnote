@@ -194,6 +194,9 @@ int runNew(bool json, const NewOptions& options) {
     if (!options.libraryPath.empty() && options.templateId.empty()) {
         return usageError("--library needs --template");
     }
+    if (const auto refused = refusedSongName(options.file)) {
+        return usageError(*refused);
+    }
     core::Song song;
     if (!options.templateId.empty()) {
         if (!options.tracks.empty()) {
@@ -366,6 +369,9 @@ int runImport(bool json, const ImportOptions& options) {
             Failure{.message = std::format("cannot read {} with --tuning, --time or --beat-columns",
                                            options.file),
                     .hint = "they tell how to read text tablature (.txt); other files say it"});
+    }
+    if (const auto refused = refusedSongName(options.out)) {
+        return usageError(*refused);
     }
     io::TextTabOptions chosen{.beatColumns = options.beatColumns};
     for (const std::string& text : options.tunings) {

@@ -129,6 +129,16 @@ std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool forc
     return std::nullopt;
 }
 
+std::optional<Failure> refusedSongName(const std::filesystem::path& out) {
+    const auto format = io::songFormatFor(out);
+    if (!format || format->format == io::SongFormat::Native) {
+        return std::nullopt;
+    }
+    return Failure{.message = std::format("{} names another format: a song is saved as a .ghost "
+                                          "file",
+                                          files::utf8(out))};
+}
+
 void requireFiniteNumbers(CLI::App& command) {
     const CLI::Validator finite(
         [](std::string& value) -> std::string {

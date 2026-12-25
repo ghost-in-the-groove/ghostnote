@@ -89,6 +89,25 @@ name = 'import_musicxml_saves_native'
 run = 'import {corpus}/musicxml/guitar-tab.musicxml --out {out}/cli-imported.ghost --force'
 makes = 'cli-imported.ghost'
 
+# A song is saved as .ghost: a name of another format would not open again.
+[[case]]
+name = 'import_out_refuses_another_format'
+run = 'import {corpus}/musicxml/melody.musicxml --out {out}/cli-refused.musicxml --force'
+exit = 2
+stderr = 'names another format'
+
+[[case]]
+name = 'new_refuses_another_format'
+run = 'new {out}/cli-refused.gp5'
+exit = 2
+stderr = 'names another format'
+
+[[case]]
+name = 'edit_out_refuses_another_format'
+run = 'edit --out {out}/cli-refused.mid'
+exit = 2
+stderr = 'names another format'
+
 [[case]]
 name = 'dump_reads_imported_song'
 run = '--json dump {out}/cli-imported.ghost'

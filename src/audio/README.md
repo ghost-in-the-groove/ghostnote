@@ -575,8 +575,8 @@ Five targets with different rules:
   seconds with the practice speed beside, compute `stretchRate`
   (`[0.125, 4.0]`) and fine tuning `pitchSemitones` (`[415, 466]` Hz relative
   to 440 Hz) via lock-free zero-allocation `O(log N)` binary search (`at()`),
-  a played measure read whole (`measure()`) and inverse play-order lookup
-  (`secondsFor()`). `findRecordingFile()` relocates moved or
+  a played measure read whole (`measure()`), where the next piece starts
+  (`nextPiece()`) and inverse play-order lookup (`secondsFor()`). `findRecordingFile()` relocates moved or
   renamed recordings by SHA-256 content match without throwing, and
   `suggestSyncPointNear()` proposes non-binding attack snap candidates;
 - pitch-preserving recording time-stretching (`recording_stretch.hpp`, ADR-0382):

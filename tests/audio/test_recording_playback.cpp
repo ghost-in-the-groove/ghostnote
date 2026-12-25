@@ -401,6 +401,45 @@ TEST_CASE("RecordingPlayback: multi-rate adaptation preserves duration and pitch
     }
 }
 
+TEST_CASE("RecordingPlayback: a repeat inside a block starts the recording on its frame",
+          "[audio][recording_playback]") {
+    // A measure at 117 BPM ends inside a block of any usual size.
+    Song song = simpleSong(2, 117.0);
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(0).repeatTimes = 2;
+    constexpr double kMeasure = 4.0 * 60.0 / 117.0;
+
+    // A hit of 40 ms on the recording's first downbeat, and nothing else.
+    std::vector<float> rec = makeMonoSine(1000.0, kOutRate, 0.04, 0.6f);
+    rec.resize(static_cast<std::size_t>(3.0 * kMeasure * kOutRate), 0.0f);
+    const RecordingInfo info{.sampleRate = static_cast<std::uint32_t>(kOutRate),
+                             .channels = 1,
+                             .frames = static_cast<std::uint64_t>(rec.size())};
+    const std::array anchors{RecordingSyncPoint{.measure = 0, .recordingSeconds = 0.0}};
+    const RecordingSyncMap syncMap(song, anchors);
+
+    const auto render = [&](std::size_t blockFrames) {
+        MemoryRecordingReader reader(info, rec);
+        RecordingPlayback playback({.outputSampleRate = kOutRate,
+                                    .sourceSampleRate = kOutRate,
+                                    .sourceChannels = 1,
+                                    .sourceFrames = info.frames,
+                                    .volume = 1.0});
+        playback.setSyncMap(syncMap);
+        return renderOfflineRange(playback, reader, 0.0, 2.5 * kMeasure, kOutRate, 1.0, blockFrames)
+            .left;
+    };
+
+    const std::vector<float> whole = render(2048);
+    const auto secondPass = static_cast<std::size_t>(std::ceil(kMeasure * kOutRate));
+    CHECK(peakAbs(std::span<const float>(whole).subspan(secondPass - 480, 480)) < 0.05);
+    CHECK(peakAbs(std::span<const float>(whole).subspan(secondPass, 960)) > 0.5);
+    // The jump falls on the same frame whatever the size of the blocks.
+    CHECK(render(480) == whole);
+    CHECK(render(4096) == whole);
+    CHECK(render(1021) == whole);
+}
+
 TEST_CASE("RecordingPlayback: Speed Trainer stretches time while preserving pitch and anchors",
           "[audio][recording_playback]") {
     const Song song = simpleSong(4, 120.0); // written measures: 2.0 s each

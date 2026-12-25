@@ -95,8 +95,8 @@ struct RecordingMeasure {
 /// at its own seconds times `s`; a view whose axis is in written-tempo seconds
 /// asks at them directly.
 ///
-/// Built away from the audio thread; `at()`, `secondsFor()`, `measure()` and
-/// `segmentCount()` are `noexcept` and allocate no memory.
+/// Built away from the audio thread; `at()`, `secondsFor()`, `measure()`,
+/// `nextPiece()` and `segmentCount()` are `noexcept` and allocate no memory.
 class RecordingSyncMap {
 public:
     RecordingSyncMap() = default;
@@ -119,6 +119,11 @@ public:
     /// recording, read whole rather than looked up at its boundary, where a
     /// repeat or a jump changes the recording's time. Past the last, the last.
     [[nodiscard]] RecordingMeasure measure(std::size_t pass) const noexcept;
+
+    /// Where the map's next piece (a played measure, or a part of one between
+    /// pins) starts after `seconds`: the recording may jump or change its rate
+    /// there. Infinity past the last.
+    [[nodiscard]] double nextPiece(double seconds) const noexcept;
 
     [[nodiscard]] std::size_t segmentCount() const noexcept {
         return firstSegmentOfPass_.empty() ? segments_.size() : firstSegmentOfPass_.size();

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -440,6 +441,11 @@ RecordingMeasure RecordingSyncMap::measure(std::size_t pass) const noexcept {
     const double end = last.recStart + last.recDuration;
     const double rate = (end - first.recStart) / (last.seqEnd - first.seqStart);
     return {.start = first.recStart, .end = end, .stretchRate = clampStretchRate(rate)};
+}
+
+double RecordingSyncMap::nextPiece(double seconds) const noexcept {
+    const auto next = std::ranges::upper_bound(segments_, seconds, {}, &Segment::seqStart);
+    return next == segments_.end() ? std::numeric_limits<double>::infinity() : next->seqStart;
 }
 
 std::optional<std::filesystem::path> findRecordingFile(

@@ -154,6 +154,7 @@ private:
 
     [[nodiscard]] RecordingPosition querySyncMap(double sequenceSeconds, double playbackSpeed,
                                                  double recordingDurationSeconds) const noexcept;
+    [[nodiscard]] double nextMapPiece(double sequenceSeconds) const noexcept;
     void resetContinuityState() noexcept;
     void engageDeclick(bool resetGainToZero) noexcept;
     void renderSilenceWithDeclick(std::span<float> outLeft, std::span<float> outRight) noexcept;

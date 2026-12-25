@@ -29,6 +29,7 @@ constexpr double kReferenceA4Hz = 440.0;
 constexpr double kMinResampleRatioBeforePreStage = 0.55;
 constexpr double kMaxResampleRatioBeforePreStage = 1.80;
 constexpr std::size_t kMaxScratchFrames = 65536;
+constexpr double kPieceRoundingFrames = 1e-4; // a frame's time misses its piece by less
 constexpr std::size_t kMaxLiveInlineSkipFrames = 8192;
 
 double clampVolume(double volume) noexcept {
@@ -410,6 +411,11 @@ RecordingPosition RecordingPlayback::querySyncMap(double sequenceSeconds, double
         return RecordingPosition{};
     }
     return syncMap->at(sequenceSeconds, playbackSpeed, recordingDurationSeconds);
+}
+
+double RecordingPlayback::nextMapPiece(double sequenceSeconds) const noexcept {
+    const detail::SlotHandover<RecordingSyncMap>::ConstPin syncMap = syncMaps_.pin();
+    return syncMap ? syncMap->nextPiece(sequenceSeconds) : std::numeric_limits<double>::infinity();
 }
 
 void RecordingPlayback::resetContinuityState() noexcept {
@@ -1050,9 +1056,22 @@ RecordingPlayback::renderBlockImpl(Source& source, double sequenceSeconds, doubl
     const double songPerOutput = songSecondsPerOutputSecond(playbackSpeed) / effectiveOutputRate_;
     std::size_t done = 0;
     while (done < totalFrames) {
-        const std::size_t chunkOut = std::min(totalFrames - done, safeMaxOut);
-        const double chunkSeqSeconds =
-            sequenceSeconds + (static_cast<double>(done) * songPerOutput);
+        std::size_t chunkOut = std::min(totalFrames - done, safeMaxOut);
+        double chunkSeqSeconds = sequenceSeconds + (static_cast<double>(done) * songPerOutput);
+        // A chunk ends where the map's next piece starts, for a repeat or a jump
+        // to be heard on its frame whatever the size of the block. The first
+        // frame at the piece or after it opens it, one short of it by rounding
+        // alone included.
+        double piece = nextMapPiece(chunkSeqSeconds);
+        if ((piece - chunkSeqSeconds) / songPerOutput < kPieceRoundingFrames) {
+            chunkSeqSeconds = piece;
+            piece = nextMapPiece(piece);
+        }
+        const double framesToPiece =
+            std::ceil(((piece - chunkSeqSeconds) / songPerOutput) - kPieceRoundingFrames);
+        if (framesToPiece < static_cast<double>(chunkOut)) {
+            chunkOut = std::max<std::size_t>(1, static_cast<std::size_t>(framesToPiece));
+        }
         const PlaybackError err =
             renderChunkImpl(source, chunkSeqSeconds, playbackSpeed, outLeft.subspan(done, chunkOut),
                             outRight.subspan(done, chunkOut));

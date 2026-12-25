@@ -59,6 +59,7 @@ Playing an external recording in lockstep with score playback and offline render
 - Gain changes ramp linearly sample-by-sample over `rampSeconds` (default `5 ms`, `240` frames at `48 kHz`).
 - Discontinuities beyond `discontinuityToleranceFrames` (default `256` frames) or backward jumps reset the stretcher and fractional driver, engage a `5 ms` fade-in from `0.0`, and crossfade any previous non-zero output tail over `5 ms` so seek, A-B loop, repeat/jump, count-in, and EOF boundaries produce zero step clicks.
 - Outside active bounds (`!pos.active`, `pos.recordingSeconds < 0`, or `pos.recordingSeconds >= recordingDurationSeconds`), `RecordingPlayback` emits silence (ramping down any prior output tail without issuing seeks during count-in/pre-roll). Sub-block entry across `0.0 s` and sub-block fade-out into `recordingDurationSeconds` keep start and end boundaries sample-accurate regardless of callback block size.
+- **Amended 2026-12-25.** A chunk also ends where the sync map's next piece starts (`RecordingSyncMap::nextPiece()`: a played measure, or a part of one between pins), so a repeat, a jump or a change of rate inside a block is heard on its own frame instead of at the next chunk, up to 43 ms late and past the hit on the downbeat. At the recording's own rate a render gives the same samples whatever the size of its blocks; stretched, the stretcher still answers slightly differently to blocks of other sizes. Live, a jump back still waits, silent, for the stream's worker to serve the seek (ADR-0409).
 
 ## Consequences
 

@@ -163,8 +163,9 @@ std::expected<std::string, std::string> savePresetInFolder(const fs::path& folde
         }
         file = *replace;
     } else {
-        // File systems may ignore case: a name is taken when any file of the
-        // folder has it in any case.
+        // A name is taken when any file of the folder has it in any ASCII
+        // case, or when the file system finds a file by it: some ignore the
+        // case of other letters too, by rules only they know.
         std::vector<std::string> names;
         std::error_code ec;
         if (fs::is_directory(folder, ec)) {
@@ -173,7 +174,8 @@ std::expected<std::string, std::string> savePresetInFolder(const fs::path& folde
             }
         }
         file = core::presetFileNameFor(preset.name, [&](std::string_view candidate) {
-            return std::ranges::find(names, lowered(candidate)) != names.end();
+            return std::ranges::find(names, lowered(candidate)) != names.end() ||
+                   fs::exists(folder / files::pathFromUtf8(candidate), ec);
         });
     }
     try {

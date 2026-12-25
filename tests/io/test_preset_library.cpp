@@ -157,6 +157,18 @@ TEST_CASE("Preset files: Ghostnote's own are each read whole, a few for every ki
     CHECK(ghostnote::io::findBuiltinPreset(std::nullopt, "gentle-glue") == nullptr);
 }
 
+TEST_CASE("Preset files: a name differing in a non-ASCII case never writes over a preset",
+          "[io][presets]") {
+    const fs::path folder = ghostnote::testing::temporaryPath("ghostnote-preset-case");
+    const ghostnote::testing::RemovedAfter removed(folder);
+    // "épico" and "Épico": one file to Windows and macOS, two to Linux.
+    for (const char* name : {"\xC3\xA9pico", "\xC3\x89pico"}) {
+        const PresetFile preset = ghostnote::core::effectPresetOf(eqWithBand(), name);
+        REQUIRE(ghostnote::io::savePresetInFolder(folder, preset).has_value());
+    }
+    CHECK(ghostnote::io::listPresetFolder(folder)->size() == 2);
+}
+
 TEST_CASE("Preset files: the player's folder listed, saved into and deleted from",
           "[io][presets]") {
     const fs::path folder = ghostnote::testing::temporaryPath("ghostnote-preset-folder");

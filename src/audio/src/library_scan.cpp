@@ -161,6 +161,12 @@ LibraryScan scanLibraries(std::span<const fs::path> roots, const std::atomic<boo
                     result.truncated = true;
                 } else if (!seen.insert(path).second) {
                     it.disable_recursion_pending();
+                } else if (const fs::directory_iterator folder(path, ec); ec) {
+                    // One that cannot be read is skipped alone: going into it
+                    // would end the whole iteration.
+                    it.disable_recursion_pending();
+                    ++result.unavailable;
+                    ec.clear();
                 }
             } else if (fs::is_regular_file(status)) {
                 const auto format = candidate(path);

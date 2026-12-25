@@ -112,6 +112,9 @@ AppDialog {
 
     /// Adds the track; `more` keeps the window open for another one.
     function add(more: bool) {
+        // Asked for with a key, a number being typed is still in its field.
+        if (search.Window.activeFocusItem?.holdsNumber === true)
+            search.forceActiveFocus();
         if (leaving || rows.length === 0 || !trackDraft.ready)
             return;
         setup.closeSheets();

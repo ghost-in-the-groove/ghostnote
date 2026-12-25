@@ -45,7 +45,11 @@ alternate endings and jumps written as played (ADR-0083):
 1. *Events.* Format 0 and 1 (2 read as 1); running status, system exclusive and
    unknown chunks; damaged headers and events fail with the byte offset, damaged
    lengths and missing end-of-track events are tolerated with a warning. Each
-   channel of each track becomes a track, in order of first use. A note-off ends
+   channel of each track becomes a track, in order of first use. (2026-12-25: a
+   channel without notes is no track when its MIDI track plays other channels,
+   sets up several or is the first of a format 1 file; its program, volume, pan
+   and sends go to the tracks that play that channel. In a file without notes
+   those channels stay tracks.) A note-off ends
    the oldest sounding note of its key; notes never released end with their
    track. Lyrics, sustain pedal, pitch bends and later program changes are
    reported.

@@ -1177,6 +1177,88 @@ TEST_CASE("MIDI import splits a format 0 file by channel and names tracks by pro
                                 Duration(NoteValue::Half)});
 }
 
+TEST_CASE("MIDI import gives a setup track's programs and volumes to the notes, and makes no "
+          "empty tracks",
+          "[io][midi]") {
+    const auto volume = [](std::int64_t tick, int channel, int value) {
+        return Event{tick, bytes({0xB0 | channel, 7, value})};
+    };
+    const std::vector<Event> setup{metaText(0, 0x03, "Song"), program(0, 0, 29), program(0, 1, 33),
+                                   program(0, 2, 40),         volume(0, 0, 100), volume(0, 1, 60),
+                                   program(960, 0, 30)};
+    const std::vector<Event> lead{on(0, 0, 64), off(480, 0, 64), on(1440, 0, 64), off(1920, 0, 64)};
+    const std::vector<Event> bass{on(0, 1, 40), off(1920, 1, 40)};
+    const auto imported = importMidi(bytesOf(smf(1, 480, {setup, lead, bass})));
+    REQUIRE(imported.has_value());
+    const Song& song = imported->song;
+    CHECK(song.info().title == "Song");
+    REQUIRE(song.trackCount() == 2);
+    CHECK(song.track(0).instrument().midiProgram == 29);
+    CHECK(song.track(1).instrument().midiProgram == 33);
+    CHECK(song.track(0).mix().volume > 0.78);
+    CHECK(song.track(0).mix().volume < 0.79);
+    CHECK(song.track(1).mix().volume > 0.47);
+    CHECK(song.track(1).mix().volume < 0.48);
+    // The program set after the lead's first note is a change of its sound.
+    CHECK_FALSE(song.track(0).mixChanges().empty());
+
+    // A reset of all sixteen channels beside the notes of one.
+    std::vector<Event> reset;
+    for (int channel = 0; channel < 16; ++channel) {
+        reset.push_back(program(0, channel, 0));
+    }
+    reset.push_back(on(0, 0, 60));
+    reset.push_back(off(1920, 0, 60));
+    const auto one = importMidi(bytesOf(smf(0, 480, {reset})));
+    REQUIRE(one.has_value());
+    CHECK(one->song.trackCount() == 1);
+
+    // A wind quintet set up apart from its notes is no guitar's five strings.
+    const std::array<int, 5> winds{73, 68, 71, 60, 70};
+    const std::array<int, 5> keys{76, 72, 67, 60, 52};
+    std::vector<Event> quintet;
+    std::vector<Event> chord;
+    for (int c = 0; c < 5; ++c) {
+        quintet.push_back(program(0, c, winds.at(static_cast<std::size_t>(c))));
+        chord.push_back(on(0, c, keys.at(static_cast<std::size_t>(c))));
+    }
+    for (int c = 0; c < 5; ++c) {
+        chord.push_back(off(1920, c, keys.at(static_cast<std::size_t>(c))));
+    }
+    const auto five = importMidi(bytesOf(smf(1, 480, {quintet, chord})));
+    REQUIRE(five.has_value());
+    REQUIRE(five->song.trackCount() == 5);
+    CHECK(five->song.track(4).instrument().midiProgram == 70);
+
+    // A reset, then the real setup: the last by tick holds. A volume alone,
+    // on a channel no program is set on, holds too.
+    const std::vector<Event> zeros{program(0, 0, 0), program(0, 1, 0), volume(0, 2, 60)};
+    const std::vector<Event> real{program(10, 0, 29), program(10, 1, 33)};
+    const std::vector<Event> guitar{on(480, 0, 64), off(960, 0, 64)};
+    const std::vector<Event> flute{program(0, 2, 73), on(480, 2, 72), off(960, 2, 72)};
+    const auto twice = importMidi(bytesOf(smf(1, 480, {zeros, real, guitar, flute})));
+    REQUIRE(twice.has_value());
+    REQUIRE(twice->song.trackCount() == 2);
+    CHECK(twice->song.track(0).instrument().midiProgram == 29);
+    CHECK(twice->song.track(1).mix().volume > 0.47);
+    CHECK(twice->song.track(1).mix().volume < 0.48);
+
+    // Without any note, the instruments set up are the song.
+    const std::vector<Event> silent{program(0, 0, 29), program(0, 1, 33)};
+    for (const int format : {0, 1}) {
+        const auto kept = importMidi(bytesOf(smf(format, 480, {silent})));
+        REQUIRE(kept.has_value());
+        CHECK(kept->song.trackCount() == 2);
+    }
+
+    // Ghostnote's own empty tracks, a drum one beside another on channel 10 too.
+    Song written = pianoSong(1);
+    for (const char* id : {"electric-guitar", "drum-kit", "drum-kit"}) {
+        written.addTrack(presetTrack(id));
+    }
+    CHECK(reimport(written).song.trackCount() == 4);
+}
+
 // ---- A channel a string (ADR-0257) -------------------------------------------
 
 // Each note of a voice as (MIDI key, string, fret), beat by beat and highest

@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -111,6 +112,7 @@ struct Source {
     std::optional<core::Tuning> tuning{}; // a guitar's channels, one a string
     int capo = 0;
     std::vector<std::pair<std::int64_t, core::Tuning>> retunings{}; // by tick
+    bool setupOnly = false; // a channel set up but not played: no track of its own
 };
 
 // A controller's value as the model holds it: volume / 127; pan with 64 the
@@ -630,11 +632,149 @@ struct KeyAttacks {
     }
 };
 
+// What a program change, or a volume, pan or reverb send controller, sets.
+std::optional<MixControl> controlOf(const MidiEvent& event) {
+    const auto set = [&event](core::MixParameter parameter, int value) {
+        return MixControl{.tick = event.tick, .parameter = parameter, .value = value};
+    };
+    if (event.kind() == detail::kProgramChange) {
+        return set(core::MixParameter::Program, event.data[0]);
+    }
+    if (event.kind() != detail::kController) {
+        return std::nullopt;
+    }
+    switch (event.data[0]) {
+    case 7:
+        return set(core::MixParameter::Volume, event.data[1]);
+    case 10:
+        return set(core::MixParameter::Pan, event.data[1]);
+    case 91:
+        // The reverb send. Before the channel's first note it is the track's
+        // send; set later it is a change of the send during the song, which
+        // core settles as it does a volume's (ADR-0347, ADR-0456).
+        return set(core::MixParameter::ReverbSend, event.data[1]);
+    default:
+        return std::nullopt;
+    }
+}
+
+// What a channel is set to in the MIDI tracks that play no note on it, by tick.
+struct Setup {
+    std::vector<MixControl> controls{};
+    bool chorus = false;
+};
+using Setups = std::array<Setup, 16>;
+
+// Read ahead of the tracks: a setup track or a reset of all sixteen channels
+// says what the notes of any of them are played with.
+Setups readSetups(const MidiFile& file) {
+    Setups setups;
+    for (std::size_t t = 0; t < file.tracks.size(); ++t) {
+        Setups own;
+        std::bitset<16> played;
+        std::bitset<16> programmed;
+        for (const MidiEvent& event : file.tracks[t].events) {
+            if (!event.isChannelMessage()) {
+                continue;
+            }
+            const auto channel = static_cast<std::size_t>(event.channel());
+            if (event.kind() == detail::kNoteOn && event.data[1] > 0) {
+                played.set(channel);
+            } else if (const std::optional<MixControl> control = controlOf(event)) {
+                own[channel].controls.push_back(*control);
+                if (event.kind() == detail::kProgramChange) {
+                    programmed.set(channel);
+                }
+            } else if (event.kind() == detail::kController && event.data[0] == 93 &&
+                       event.data[1] > 0) {
+                own[channel].chorus = true;
+            }
+        }
+        // One channel with a program and no notes, alone in a track that does
+        // not lead the file, is an empty track, as Ghostnote writes one: what
+        // it is set to is its own.
+        const bool leading = file.format != 0 && t == 0;
+        const bool alone = !leading && played.none() && programmed.count() == 1;
+        for (std::size_t c = 0; c < own.size(); ++c) {
+            if (played[c] || (alone && programmed[c])) {
+                continue;
+            }
+            setups[c].chorus = setups[c].chorus || own[c].chorus;
+            std::ranges::move(own[c].controls, std::back_inserter(setups[c].controls));
+        }
+    }
+    for (Setup& setup : setups) {
+        std::ranges::stable_sort(setup.controls, {}, &MixControl::tick);
+    }
+    return setups;
+}
+
+// The volume, pan, reverb send and program `source` starts with.
+void readInitial(Source& source) {
+    const auto last = [&source](core::MixParameter parameter) {
+        return settingAt(source.before, parameter, std::numeric_limits<std::int64_t>::max());
+    };
+    source.program = last(core::MixParameter::Program);
+    source.volume = last(core::MixParameter::Volume);
+    source.pan = last(core::MixParameter::Pan);
+    source.reverb = last(core::MixParameter::ReverbSend);
+}
+
+// Gives the sources that play notes what their channels were set to elsewhere.
+// What a source was set to itself before its first note wins.
+void shareSetups(std::span<Source> sources, const Setups& setups) {
+    for (Source& source : sources) {
+        if (source.notes.empty()) {
+            continue;
+        }
+        const Setup& setup = setups[static_cast<std::size_t>(source.channel)];
+        source.chorus = source.chorus || setup.chorus;
+        if (setup.controls.empty()) {
+            continue;
+        }
+        const std::int64_t start = startOf(source);
+        std::vector<MixControl> before;
+        for (MixControl control : setup.controls) {
+            if (control.tick > start) {
+                source.mix.push_back(control);
+            } else {
+                control.tick = 0; // ahead of the source's own, which stay by tick
+                before.push_back(control);
+            }
+        }
+        std::ranges::copy(source.before, std::back_inserter(before));
+        source.before = std::move(before);
+        readInitial(source);
+        std::ranges::stable_sort(source.mix, {}, &MixControl::tick);
+    }
+}
+
+// Drops the channels only set up: they are no instruments.
+void dropSetups(Gathered& out) {
+    if (std::ranges::none_of(out.sources, &Source::setupOnly)) {
+        return;
+    }
+    // Where each source is once those are gone, for the lines of words.
+    std::vector<std::size_t> moved{0};
+    moved.reserve(out.sources.size() + 1);
+    for (const Source& source : out.sources) {
+        moved.push_back(moved.back() + (source.setupOnly ? 0U : 1U));
+    }
+    for (std::vector<LyricLine>* lines : {&out.lyrics, &out.texts}) {
+        for (LyricLine& line : *lines) {
+            line.firstSource = moved[line.firstSource];
+            line.endSource = moved[line.endSource];
+        }
+    }
+    std::erase_if(out.sources, [](const Source& source) { return source.setupOnly; });
+}
+
 Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter& budget) {
     Gathered out;
     bool anyNotes = false;
     std::int64_t maxSmallEmptyEnd = 0;
     std::int64_t conductorEnd = 0; // where a format 1 file's conductor track ends
+    const Setups setups = readSetups(file);
     for (std::size_t t = 0; t < file.tracks.size(); ++t) {
         const detail::MidiTrack& track = file.tracks[t];
         bool trackHasNotes = false;
@@ -698,27 +838,13 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                     lastTrackNoteTick = std::max(lastTrackNoteTick, event.tick);
                     queue.endOldest(event.tick, key, source(channel).notes);
                 }
-            } else if (kind == detail::kProgramChange) {
+            } else if (const std::optional<MixControl> control = controlOf(event)) {
                 // The last program before the channel's first note is its
                 // instrument's; later ones change its sound (ADR-0208).
-                (void)source(channel);
-                controlled(channel).push_back({.tick = event.tick,
-                                               .parameter = core::MixParameter::Program,
-                                               .value = event.data[0]});
-            } else if (kind == detail::kController && (event.data[0] == 7 || event.data[0] == 10)) {
-                controlled(channel).push_back({.tick = event.tick,
-                                               .parameter = event.data[0] == 7
-                                                                ? core::MixParameter::Volume
-                                                                : core::MixParameter::Pan,
-                                               .value = event.data[1]});
-            } else if (kind == detail::kController && event.data[0] == 91) {
-                // The reverb send. Before the channel's first note it is the
-                // track's send; set later it is a change of the send during
-                // the song, which core settles as it does a volume's
-                // (ADR-0347, ADR-0456).
-                controlled(channel).push_back({.tick = event.tick,
-                                               .parameter = core::MixParameter::ReverbSend,
-                                               .value = event.data[1]});
+                if (kind == detail::kProgramChange) {
+                    (void)source(channel);
+                }
+                controlled(channel).push_back(*control);
             } else if (kind == detail::kController && event.data[0] == 93) {
                 chorusOf[static_cast<std::size_t>(channel)] =
                     chorusOf[static_cast<std::size_t>(channel)] || event.data[1] > 0;
@@ -757,13 +883,7 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
             if (sourceOf[channel]) {
                 Source& s = out.sources[*sourceOf[channel]];
                 s.before = std::move(beforeOf[channel]);
-                const auto last = [&s](core::MixParameter parameter) {
-                    return settingAt(s.before, parameter, std::numeric_limits<std::int64_t>::max());
-                };
-                s.program = last(core::MixParameter::Program);
-                s.volume = last(core::MixParameter::Volume);
-                s.pan = last(core::MixParameter::Pan);
-                s.reverb = last(core::MixParameter::ReverbSend);
+                readInitial(s);
                 s.chorus = chorusOf[channel];
                 if (downOf[channel] && effectiveTrackEnd > *downOf[channel]) { // down to the end
                     pedalsOf[channel].push_back(
@@ -802,12 +922,22 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
             return named.has_value();
         });
         std::ranges::stable_sort(tunings, {}, &Timed<NamedTuning>::tick);
+        // Before the strings are told apart: their programs say what they are.
+        shareSetups(std::span(out.sources).subspan(firstSource), setups);
         readStrings(out.sources, firstSource, tunings, file.division);
         budget.checkTracks(out.sources.size());
-        // The first track of a format 1 file without channel events is the
-        // conductor track: its name is the title. In format 0 too.
-        const bool conductor =
-            (file.format != 0 && t == 0 && !hasChannelEvents) || (file.format == 0 && t == 0);
+        // The first track of a format 1 file without notes is the conductor
+        // track: its name is the title. In format 0 too.
+        const bool leading = file.format != 0 && t == 0 && !trackHasNotes;
+        // A channel without notes is only set up when its track plays others,
+        // leads the file or sets up several. Alone, it is an empty track, as
+        // Ghostnote writes one.
+        if (trackHasNotes || leading || out.sources.size() - firstSource > 1) {
+            for (std::size_t s = firstSource; s < out.sources.size(); ++s) {
+                out.sources[s].setupOnly = out.sources[s].notes.empty();
+            }
+        }
+        const bool conductor = leading || (file.format == 0 && t == 0);
         if (conductor && out.title.empty()) {
             out.title = trackName;
         }
@@ -827,6 +957,10 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                                  .firstSource = firstSource,
                                  .endSource = out.sources.size()});
         }
+    }
+    // A file of settings alone keeps them as empty tracks.
+    if (anyNotes) {
+        dropSetups(out);
     }
     readKaraoke(out);
     if (!anyNotes) {

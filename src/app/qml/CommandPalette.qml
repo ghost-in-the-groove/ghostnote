@@ -388,8 +388,10 @@ Popup {
         into.push(entry("track.all", group, qsTranslate("Main", "All tracks"),
                         () => document.showAllTracks(),
                         { chosen: document.track < 0, words: "show tracks" }));
-        document.trackNames.forEach((name, index) => {
-            into.push(entry("track." + index, group, qsTr("Show “%1”").arg(name),
+        document.trackNames.forEach((name, index, names) => {
+            // Its number tells two of one name apart.
+            const number = names.indexOf(name) === names.lastIndexOf(name) ? "" : ` (${index + 1})`;
+            into.push(entry("track." + index, group, qsTr("Show “%1”").arg(name) + number,
                             () => document.track = index,
                             { chosen: document.track === index, words: "show track" }));
         });

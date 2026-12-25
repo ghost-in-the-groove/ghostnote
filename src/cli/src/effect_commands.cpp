@@ -712,12 +712,17 @@ RigExtras extrasOf(const core::Song& song, std::size_t track, std::size_t r, dou
     return extras;
 }
 
-// The name of parameter `parameter` of block `block` of `rig`.
+// Parameter `parameter` of block `block` of `rig`; null when the block is gone.
+const EffectParameter* rigParameter(const core::Rig& rig, core::RigBlockId block,
+                                    std::size_t parameter) {
+    const core::RigBlock* held = rig.find(block);
+    return held != nullptr ? &core::effectParameters(held->effect.kind)[parameter] : nullptr;
+}
+
 std::string_view rigParameterName(const core::Rig& rig, core::RigBlockId block,
                                   std::size_t parameter) {
-    const core::RigBlock* held = rig.find(block);
-    return held != nullptr ? core::effectParameters(held->effect.kind)[parameter].name
-                           : std::string_view();
+    const EffectParameter* held = rigParameter(rig, block, parameter);
+    return held != nullptr ? held->name : std::string_view();
 }
 
 // A rig's macros and snapshots (ADR-0410, section 2), a line each.
@@ -741,8 +746,11 @@ void printRigMotion(const core::Rig& rig) {
             std::format("    snapshot {} {}", static_cast<int>(snapshot.slot), snapshot.name);
         const char* separator = ":";
         for (const core::SnapshotValue& value : snapshot.values) {
-            line += std::format("{} block {} {} {:g}", separator, value.block,
-                                rigParameterName(rig, value.block, value.parameter), value.value);
+            const EffectParameter* parameter = rigParameter(rig, value.block, value.parameter);
+            line += std::format("{} block {} {} {}", separator, value.block,
+                                rigParameterName(rig, value.block, value.parameter),
+                                parameter != nullptr ? valueText(*parameter, value.value)
+                                                     : std::format("{:g}", value.value));
             separator = ",";
         }
         for (const core::SnapshotMacro& macro : snapshot.macros) {
@@ -773,11 +781,7 @@ void writeLaneChanges(JsonWriter& out, std::span<const core::EffectChange> chang
             kind != nullptr ? &core::effectParameters(*kind)[change.parameter] : nullptr;
         if (parameter != nullptr) {
             out.field("parameter", parameter->name);
-            if (parameter->unit == core::ParameterUnit::Choice) {
-                out.field("value", parameter->choices[static_cast<std::size_t>(change.value)]);
-            } else {
-                out.field("value", change.value);
-            }
+            writeValue(out, *parameter, "value", change.value);
         } else {
             out.field("value", change.value);
         }
@@ -819,9 +823,14 @@ void writeRigMotion(JsonWriter& out, const core::Rig& rig) {
         for (const core::SnapshotValue& value : snapshot.values) {
             out.beginObject()
                 .field("block", value.block)
-                .field("parameter", rigParameterName(rig, value.block, value.parameter))
-                .field("value", value.value)
-                .endObject();
+                .field("parameter", rigParameterName(rig, value.block, value.parameter));
+            if (const EffectParameter* parameter =
+                    rigParameter(rig, value.block, value.parameter)) {
+                writeValue(out, *parameter, "value", value.value);
+            } else {
+                out.field("value", value.value);
+            }
+            out.endObject();
         }
         out.endArray().key("macros").beginArray();
         for (const core::SnapshotMacro& macro : snapshot.macros) {

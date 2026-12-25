@@ -89,6 +89,7 @@ private slots:
     // Named, as the popups' type is not public: theirs are connected by name.
     void popupOpens();
     void popupLeaves();
+    void popupGone();
     void fieldChanged();
     void readTyped();
 

@@ -659,6 +659,30 @@ TEST_CASE("Keyboard: a popup that fades out takes it from no other", "[app][keyb
     }
 }
 
+TEST_CASE("Keyboard: a field gone to as a popup ends its fade keeps it", "[app][keyboard]") {
+    const SmallWindow tiny;
+    for (const char* name : {"card", "dialog"}) {
+        for (const bool homeMeanwhile : {true, false}) {
+            INFO(name << (homeMeanwhile ? ", the home with it as it fades" : ""));
+            tiny.home->forceActiveFocus();
+            QObject* popup = tiny.open(name);
+            // Once Qt has given it back and before anything queued runs.
+            const auto once =
+                QObject::connect(popup, SIGNAL(closed()), tiny.field, SLOT(forceActiveFocus()));
+            REQUIRE(once);
+            REQUIRE(QMetaObject::invokeMethod(popup, "close"));
+            if (homeMeanwhile) {
+                tiny.home->forceActiveFocus();
+            }
+            letPopupsFinish();
+            QObject::disconnect(once);
+            INFO("the keyboard is with " << holderIn(tiny.window));
+            CHECK_FALSE(shown(popup));
+            CHECK(tiny.field->hasActiveFocus());
+        }
+    }
+}
+
 TEST_CASE("Keyboard: a modal dialog keeps it from what is under it", "[app][keyboard]") {
     const SmallWindow tiny;
     tiny.field->forceActiveFocus();

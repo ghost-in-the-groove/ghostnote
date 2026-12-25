@@ -324,7 +324,7 @@ void WindowKeyboard::popupsChanged() {
         moves = moves || (gone && popup.takes);
         return gone;
     });
-    if (moves && before_ == nullptr) {
+    if (moves) {
         before_ = now_;
         settleSoon();
     }
@@ -339,6 +339,7 @@ void WindowKeyboard::popupsChanged() {
         popups_.push_back({.item = item, .takes = takesKeyboard(popup), .leaving = false});
         connect(popup, SIGNAL(aboutToShow()), this, SLOT(popupOpens()), Qt::UniqueConnection);
         connect(popup, SIGNAL(aboutToHide()), this, SLOT(popupLeaves()), Qt::UniqueConnection);
+        connect(popup, SIGNAL(closed()), this, SLOT(popupGone()), Qt::UniqueConnection);
     }
 }
 
@@ -372,6 +373,20 @@ void WindowKeyboard::popupLeaves() {
     }
 }
 
+// Qt has just given the keyboard back. What was gone to while the popup faded
+// keeps it, in a popup or not. Now and not in settle(): what is gone to from
+// here on keeps it too.
+void WindowKeyboard::popupGone() {
+    const QPointer<QQuickItem> before = std::exchange(before_, nullptr);
+    if (now_ == nullptr || now_ == before || !canHave(before)) {
+        return;
+    }
+    const int popup = openAt(popupOf(now_));
+    if (openAt(popupOf(before)) > popup || (popup < 0 && popupOf(before) == nullptr)) {
+        before->forceActiveFocus(Qt::PopupFocusReason);
+    }
+}
+
 // After what is going on has ended: a popup that closes and the item pressed
 // then, or the dialog its command opens, are one move of the keyboard.
 void WindowKeyboard::settleSoon() {
@@ -385,7 +400,7 @@ void WindowKeyboard::settleSoon() {
 void WindowKeyboard::settle() {
     queued_ = false;
     const bool opened = std::exchange(opened_, false);
-    const QPointer<QQuickItem> before = std::exchange(before_, nullptr);
+    before_ = nullptr;
     if (window_ == nullptr) {
         return;
     }
@@ -397,21 +412,13 @@ void WindowKeyboard::settle() {
         return;
     }
     const int popup = openAt(popupOf(now_));
-    const int popupBefore = canHave(before) ? openAt(popupOf(before)) : -1;
     const auto modal =
         std::ranges::find_if(popups_.rbegin(), popups_.rend(), [](const Popup& open) {
             return open.takes && !open.leaving && open.item->parent()->property("modal").toBool();
         });
     const int least = modal != popups_.rend() ? openAt(modal->item) : -1;
     if (popup < least) {
-        QQuickItem* item = popupBefore >= least ? before.data() : modal->item;
-        item->forceActiveFocus(Qt::PopupFocusReason);
-        return;
-    }
-    // What was gone to while the popup faded keeps it, in a popup or not.
-    if (popup < 0 && now_ != before && canHave(before) &&
-        (popupBefore >= 0 || popupOf(before) == nullptr)) {
-        before->forceActiveFocus(Qt::PopupFocusReason);
+        modal->item->forceActiveFocus(Qt::PopupFocusReason);
         return;
     }
     if (canHave(now_)) {

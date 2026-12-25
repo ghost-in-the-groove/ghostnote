@@ -355,6 +355,22 @@ TEST_CASE(
     CHECK_FALSE(unsupported.limitation.empty());
 }
 
+TEST_CASE("Chord search never leaves the fifth out of a power chord", "[core][chord][search]") {
+    const ChordAnalysis c5 = *describeChordName("C5");
+    const ChordSearchPage page = searchChordShapes(ChordSearchRequest{
+        .chord = c5,
+        .tuning = Tuning::standardGuitar(),
+        .bounds = {.pageSize = 200},
+    });
+    REQUIRE_FALSE(page.candidates.empty());
+    for (const ChordSearchCandidate& candidate : page.candidates) {
+        INFO(candidate.shapeText);
+        CHECK(std::ranges::any_of(candidate.fingering.strings, [](const StringFingering& string) {
+            return string.midi && *string.midi % 12 == 7;
+        }));
+    }
+}
+
 TEST_CASE("Chord search handles 12-string necks and enforces bounded cache memory",
           "[core][chord][search]") {
     const Tuning twelveString({

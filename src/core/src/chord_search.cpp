@@ -200,7 +200,9 @@ HarmonySpec buildHarmonySpec(const ChordAnalysis& chord, const ChordShapeFilters
     HarmonySpec spec;
     for (const ChordTone& tone : chord.tones) {
         spec.allowedPcMask |= static_cast<std::uint16_t>(1U << tone.pitchClass);
-        const bool omissible = containsInt(clipped.allowedOmissions, tone.interval.degree) &&
+        // A power chord without its fifth is its root alone.
+        const bool omissible = chord.description.quality != ChordQuality::Power &&
+                               containsInt(clipped.allowedOmissions, tone.interval.degree) &&
                                (tone.interval.degree != 5 || tone.interval.alter == 0);
         const bool bassNeeded = tone.isBass && clipped.requireBass;
         const bool essential = clipped.requireEssentialTones &&

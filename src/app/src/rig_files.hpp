@@ -247,6 +247,8 @@ private:
     void onRead(const FileReading& reading);
     void onDescribed(const BlockReading& reading);
     void connectDocument();
+    /// What waits for the player, or was said, of the song that was.
+    void forgetAnswers();
     [[nodiscard]] QVariantMap fileMap(const Open& open, std::size_t slot) const;
     [[nodiscard]] QVariantMap captureMap(const Open& open) const;
     [[nodiscard]] QString descriptionKey(const Open& open) const;

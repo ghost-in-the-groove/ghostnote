@@ -514,6 +514,16 @@ TEST_CASE("rig files: a file dropped on the tab offers a new block where it belo
     CHECK(with.undoName() == ScoreDocument::tr("Add block"));
 }
 
+TEST_CASE("rig files: a file offered in one song is not offered in the next", "[app][rig]") {
+    WithFiles with;
+    SongToEdit other{"new"};
+    REQUIRE(with.files.drop({urlOf(fixture("../cli/fixtures/two-size.nam"))}, 0));
+    REQUIRE(with.idle());
+    REQUIRE_FALSE(with.files.offer().isEmpty());
+    with.editor.setDocument(&other.score);
+    CHECK(with.files.offer().isEmpty());
+}
+
 TEST_CASE("rig files: a second file replaces one that waits, and the block or the song gone "
           "drops the answer",
           "[app][rig]") {

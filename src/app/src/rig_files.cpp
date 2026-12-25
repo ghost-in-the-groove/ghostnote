@@ -155,6 +155,7 @@ void RigFiles::connectDocument() {
     }
     ++epoch_;
     document_ = now;
+    forgetAnswers();
     if (document_) {
         connect(document_, &ScoreDocument::songChanged, this, &RigFiles::refresh);
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
@@ -165,12 +166,15 @@ void RigFiles::connectDocument() {
                 }
                 setAsk(std::nullopt);
             }
-            offered_.reset();
-            different_.reset();
-            emit offerChanged();
+            forgetAnswers();
             refresh();
         });
     }
+}
+
+void RigFiles::forgetAnswers() {
+    dismissOffer();
+    dismissNotice();
 }
 
 void RigFiles::setAudio(AudioController* audio) {

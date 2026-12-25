@@ -267,14 +267,14 @@ void PanelSymbolState::describe(SymbolPlayer player) {
     emit changed();
 }
 
-void PanelSymbolState::read(const CaretSymbols* caret, int amount,
+void PanelSymbolState::read(const std::optional<CaretSymbols::Mark>& mark, int amount,
                             const std::function<QString(std::string_view)>& refused) {
     const std::string_view usual = entry_.forms[entry_.usual].id;
     State now{.amount = amount, .shown = latin(usual)};
-    if (caret != nullptr) {
-        if (const CaretSymbols::Mark mark = caret->mark(entry_.symbol)) {
-            now.form = latin(mark.form);
-            now.amount = mark.amount > 0 ? mark.amount : amount;
+    if (mark) {
+        if (*mark) {
+            now.form = latin(mark->form);
+            now.amount = mark->amount > 0 ? mark->amount : amount;
             now.shown = now.form;
         } else if (QString why = refused(usual); !why.isEmpty()) {
             now.refusal = std::move(why);
@@ -623,7 +623,9 @@ void SymbolPanel::refresh() {
     }
     ChosenSymbols read;
     for (PanelSymbolState* symbol : states_) {
-        symbol->read(caret ? &*caret : nullptr, amountFor(symbol->symbol()),
+        const std::optional<CaretSymbols::Mark> mark =
+            caret ? std::optional(sharedMark(symbol->symbol(), *caret)) : std::nullopt;
+        symbol->read(mark, amountFor(symbol->symbol()),
                      [this, symbol, &caret, &read](std::string_view form) {
                          return refusalFor(symbol->symbol(), form, *caret, read);
                      });

@@ -168,8 +168,9 @@ TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
     test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
     CHECK(muted() == QStringLiteral("x--"));
 
-    // One of them has it: the rest take it before any loses it.
+    // One of them has it: it is not lit, and the rest take it before any loses it.
     score.setRollSelection({{.beat = 0}, {.beat = 1}});
+    CHECK(mute.form().isEmpty());
     test.panel.apply(QStringLiteral("palm-mute"), QStringLiteral("on"));
     CHECK(muted() == QStringLiteral("xx-"));
     score.clearRollSelection();

@@ -922,6 +922,53 @@ TEST_CASE("track view: what the wheel turned of a closed effect stays in its son
     CHECK(values(other).empty());
 }
 
+TEST_CASE("track view: a tile that stays through a change of song keeps its controls",
+          "[app][effects]") {
+    // Two songs with the same chain, whose tiles stay.
+    SongToEdit other("new");
+    EffectChainEditor there;
+    there.setDocument(&other.score);
+    REQUIRE(there.add(QStringLiteral("compressor")));
+    REQUIRE(there.add(QStringLiteral("reverb")));
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("reverb")));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 1);
+    // Each tile that is closed has an editor of its own, on its effect.
+    const auto shown = [&desk] {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const QList<QQuickItem*> cards = itemsCalled(desk.console, QStringLiteral("effectCard"));
+        return cards.size() == 2 && std::ranges::all_of(cards, [](const QQuickItem* card) {
+                   const auto* own = card->findChild<EffectChainEditor*>();
+                   return card->property("chosen").toBool() ||
+                          (own != nullptr && own->pinnedTrack() == 0 &&
+                           own->open() == card->property("index").toInt());
+               });
+    };
+    REQUIRE(settle(shown));
+    // Each song has a view of its own: this one too.
+    desk.chain.setDocument(&other.score);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(settle(shown));
+    desk.chain.setDocument(&desk.score);
+    CHECK(settle(shown));
+}
+
+TEST_CASE("console: its inspector shows the effect of the next song too", "[app][effects]") {
+    SongToEdit other("new");
+    EffectChainEditor there;
+    there.setDocument(&other.score);
+    REQUIRE(there.add(QStringLiteral("eq")));
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.console->property("desked").toBool());
+    REQUIRE(desk.console->setProperty("inspecting", true));
+    REQUIRE(settle([&] { return desk.chain.open() == 0; }));
+    desk.chain.setDocument(&other.score);
+    CHECK(settle([&] { return desk.chain.open() == 0; }));
+}
+
 TEST_CASE("track view: a whole chain offered to an empty one is the one it says",
           "[app][effects]") {
     Desk desk;

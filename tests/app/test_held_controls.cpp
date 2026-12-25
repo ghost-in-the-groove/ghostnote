@@ -335,7 +335,13 @@ TEST_CASE("held controls: another song shown drops a knob's drag and keeps what 
         chain.setDocument(score);
         REQUIRE(chain.add(QStringLiteral("compressor")));
     }
-    chain.setOpenId(chain.currentId());
+    // The view closes with its song.
+    const auto showFirst = [&] {
+        chain.setDocument(&first.score);
+        chain.setOpenId(
+            static_cast<int>(first.score.song()->effects(ChainPlace::ofTrack(0))[0].id));
+    };
+    showFirst();
     const auto valuesOf = [](const SongToEdit& song) {
         return song.score.song()->effects(ChainPlace::ofTrack(0))[0].values;
     };
@@ -369,7 +375,7 @@ TEST_CASE("held controls: another song shown drops a knob's drag and keeps what 
     CHECK(valuesOf(second) == added);
 
     // What the keys turned and has not rested stays in the song it was turned in.
-    chain.setDocument(&first.score);
+    showFirst();
     REQUIRE(settle(dialShown));
     dial->parentItem()->forceActiveFocus();
     stage.key(way > 0 ? Qt::Key_Down : Qt::Key_Up);
@@ -379,7 +385,7 @@ TEST_CASE("held controls: another song shown drops a knob's drag and keeps what 
     CHECK(valuesOf(second) == added);
 
     // The same of a parameter as a bar of the track's view.
-    chain.setDocument(&first.score);
+    showFirst();
     const std::vector<double> turned = valuesOf(first);
     Stage line;
     line.show("EffectBar",

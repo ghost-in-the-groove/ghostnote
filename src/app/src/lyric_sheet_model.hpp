@@ -226,6 +226,8 @@ private:
     };
 
     void songChanged();
+    /// Forgets what was kept of the song or part shown before.
+    void forgetSong();
     /// Reads the song anew: another song, staff or rule.
     void reload();
     /// Reads the song after an edit, the rows that stay keeping their place;

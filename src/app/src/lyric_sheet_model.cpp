@@ -78,16 +78,11 @@ void LyricSheetModel::setDocument(ScoreDocument* document) {
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, &LyricSheetModel::songChanged);
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
-            starts_.clear();
-            if (!unplaced_.isEmpty()) {
-                unplaced_.clear();
-                emit unplacedChanged();
-            }
+            forgetSong();
             reload();
         });
         connect(document_, &ScoreDocument::caretChanged, this, [this] {
-            if (sheet_ && (caret().track != track_ || caret().staff != staff_)) {
-                starts_.clear();
+            if (caret().track != track_ || caret().staff != staff_) {
                 reload();
             }
         });
@@ -96,8 +91,14 @@ void LyricSheetModel::setDocument(ScoreDocument* document) {
             findPlayed();
         });
     }
+    forgetSong();
     emit documentChanged();
     reload();
+}
+
+void LyricSheetModel::forgetSong() {
+    starts_.clear();
+    dropUnplaced();
 }
 
 void LyricSheetModel::setActive(bool active) {
@@ -815,6 +816,9 @@ void LyricSheetModel::reload() {
     const bool reads = active_ && document_ && document_->song() != nullptr;
     if (!had && !reads) {
         return;
+    }
+    if (reads && (caret().track != track_ || caret().staff != staff_)) {
+        forgetSong(); // the lines left over were pasted into the part last shown
     }
     beginResetModel();
     sheet_.reset();

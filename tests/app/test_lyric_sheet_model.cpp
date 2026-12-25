@@ -209,6 +209,32 @@ TEST_CASE("lyric sheet: pasted lyrics take a line each", "[app][lyrics]") {
     CHECK(song.sheet.unplaced().isEmpty());
 }
 
+TEST_CASE("lyric sheet: lines that did not fit are not another song's or part's", "[app][lyrics]") {
+    const QString text = QStringLiteral("Baja la luz\nno digas nada\nno cabe");
+    Sung song;
+    Sung other;
+    song.sheet.pour(text);
+    REQUIRE_FALSE(song.sheet.unplaced().isEmpty());
+    song.sheet.setDocument(&other.score);
+    CHECK(song.sheet.unplaced().isEmpty());
+
+    other.sheet.pour(text);
+    REQUIRE_FALSE(other.sheet.unplaced().isEmpty());
+    other.score.addTrack(QStringLiteral("electric-guitar"));
+    other.score.setCaretTrack(1);
+    CHECK(other.sheet.unplaced().isEmpty());
+
+    // The part changes while the sheet is closed.
+    Sung closed;
+    closed.sheet.pour(text);
+    REQUIRE_FALSE(closed.sheet.unplaced().isEmpty());
+    closed.sheet.setActive(false);
+    closed.score.addTrack(QStringLiteral("electric-guitar"));
+    closed.score.setCaretTrack(1);
+    closed.sheet.setActive(true);
+    CHECK(closed.sheet.unplaced().isEmpty());
+}
+
 TEST_CASE("lyric sheet: words that are not Spanish are not parted", "[app][lyrics]") {
     Sung song;
     song.sheet.setActive(false);

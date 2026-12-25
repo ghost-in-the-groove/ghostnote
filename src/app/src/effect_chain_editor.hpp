@@ -164,8 +164,9 @@ private:
     template <typename Make>
     bool edit(Make make);
 
-    /// Another song is open: A/B and the presets chosen are forgotten.
-    void songOpened();
+    /// Another song is to show: the open view, the pinned track, A/B and the presets chosen
+    /// are forgotten.
+    void forgetSong();
 
     QPointer<ScoreDocument> document_;
     std::vector<EffectPresetStore::Entry> chainList_;

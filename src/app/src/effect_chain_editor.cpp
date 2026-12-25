@@ -159,17 +159,17 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
     if (document_) {
         disconnect(document_, nullptr, this, nullptr);
     }
+    forgetSong(); // while the song that goes is still the document's
     document_ = document;
-    if (pinnedTrack_ != -1) {
-        pinnedTrack_ = -1;
-        emit pinnedTrackChanged();
-    }
-    forgetPresets();
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another track.
         connect(document_, &ScoreDocument::songChanged, this, &EffectChainEditor::sync);
-        connect(document_, &ScoreDocument::songReplaced, this, &EffectChainEditor::songOpened);
+        connect(document_, &ScoreDocument::songReplaced, this, [this] {
+            forgetSong();
+            emit documentChanged(); // another song, for what stays on an effect of it
+            sync();
+        });
         connect(document_, &ScoreDocument::caretChanged, this, &EffectChainEditor::sync);
         connect(document_, &ScoreDocument::historyStepping, this, &EffectEditor::historyStepping);
     }
@@ -343,12 +343,16 @@ void EffectChainEditor::move(int from, int to) {
     });
 }
 
-void EffectChainEditor::songOpened() {
+void EffectChainEditor::forgetSong() {
     endChainPresetPreview();
     chainList_.clear();
+    // Before the pin goes: that reads the chain, and a view kept from the last run, set
+    // while no song showed, is for the first that does.
+    if (place_) {
+        openAs(0);
+    }
     setPinnedTrack(-1);
     forgetPresets();
-    sync();
 }
 
 // ---- Chain presets (ADR-0413, section 7; ADR-0457) ---------------------------------

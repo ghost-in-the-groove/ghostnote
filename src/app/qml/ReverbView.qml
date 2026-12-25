@@ -59,9 +59,6 @@ Item {
         else if (root.pointed === place)
             root.pointed = -1;
     }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
-    }
 
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
@@ -160,156 +157,48 @@ Item {
         Repeater {
             model: 5
 
-            delegate: Rectangle {
+            delegate: PlotHandle {
                 id: grab
 
                 required property int index
                 readonly property bool crossing: index >= 3
-                readonly property string valueText: {
+                readonly property int place: rev.parameterOf(index)
+
+                objectName: "reverbHandle" + index
+                area: decayDisplay
+                at: {
                     // Compiled, a value a binding only reads is no dependency of it: each
                     // binding here uses the one it runs again for.
+                    if (rev.version < 0)
+                        return Qt.point(0, 0);
+                    return Qt.point(rev.xOf(index), rev.yOf(index));
+                }
+                kept: root.compact
+                halfPast: true
+                shown: rev.active
+                lit: root.litHandle === place
+                tint: root.tint
+                radius: crossing ? 3 : 8
+                letter: root.handleLetters[index]
+                valueText: {
                     if (rev.version < 0)
                         return "";
                     return rev.textOf(index);
                 }
-                readonly property real shareX: {
-                    if (rev.version < 0)
-                        return 0;
-                    return rev.xOf(index);
-                }
-                readonly property real shareY: {
-                    if (rev.version < 0)
-                        return 0;
-                    return rev.yOf(index);
-                }
-
-                readonly property int place: rev.parameterOf(index)
-                opacity: enabled ? 1 : 0
-                readonly property bool lit: root.litHandle === place
-                readonly property bool touched: area.pressed || area.containsMouse
+                bubbleText: qsTr("%1 %2").arg(root.handleNames[index]).arg(valueText)
+                cursor: crossing ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                bubbleKept: root.compact
                 onTouchedChanged: root.point(place, touched)
-
-                objectName: "reverbHandle" + index
-                visible: rev.active
-                enabled: rev.active
-                x: root.compact ? root.within(shareX * decayDisplay.width - width / 2, 0,
-                                              decayDisplay.width - width)
-                                : shareX * decayDisplay.width - width / 2
-                y: {
-                    // The full view lets half of it past an edge.
-                    const past = root.compact ? 0 : height / 2;
-                    return root.within(shareY * decayDisplay.height - height / 2, -past,
-                                       decayDisplay.height - height + past);
-                }
-                width: 16
-                height: 16
-                radius: crossing ? 3 : 8
-                z: 2
-                color: lit ? Theme.ink : area.pressed ? root.tint : Theme.surface
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-                activeFocusOnTab: rev.active
-                Accessible.role: Accessible.Slider
+                onGrabbed: rev.grab(index)
+                onMoved: (across, down, byX, byY) => rev.move(crossing ? byX / decayDisplay.width
+                                                                       : byY / decayDisplay.height)
+                onReleased: rev.release()
+                onCancelled: rev.cancel()
+                onNudged: (across, up, fine) => rev.nudge(index, across + up, fine)
                 Accessible.name: qsTr("%1, %2").arg(root.handleNames[index]).arg(valueText)
                 Accessible.description: crossing
                     ? qsTr("Drag it along the curve, or use the arrows or the wheel: right raises it")
                     : qsTr("Drag it up or down, or use the arrows or the wheel: up raises it")
-
-                Text {
-                    anchors.centerIn: parent
-                    text: root.handleLetters[grab.index]
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: grab.lit ? Theme.surface : area.pressed ? Theme.accentText : root.tint
-                    Accessible.ignored: true
-                }
-
-                // Its value beside it while it is held or pointed at.
-                Rectangle {
-                    visible: area.pressed || area.containsMouse || grab.activeFocus
-                    x: {
-                        const side = grab.x + grab.width + width + 4 > decayDisplay.width
-                                     ? -width - 4 : grab.width + 4;
-                        return root.compact
-                               ? root.within(side, -grab.x, decayDisplay.width - grab.x - width) : side;
-                    }
-                    y: {
-                        const side = grab.y < height ? grab.height : -height;
-                        return root.compact
-                               ? root.within(side, -grab.y, decayDisplay.height - grab.y - height) : side;
-                    }
-                    width: readout.implicitWidth + 10
-                    height: readout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: readout
-
-                        anchors.centerIn: parent
-                        text: qsTr("%1 %2").arg(root.handleNames[grab.index]).arg(grab.valueText)
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
-                }
-
-                MouseArea {
-                    id: area
-
-                    property real start
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: grab.crossing ? Qt.SizeHorCursor : Qt.SizeVerCursor
-                    onPressed: mouse => {
-                        grab.forceActiveFocus();
-                        rev.grab(grab.index);
-                        const at = mapToItem(decayDisplay, mouse.x, mouse.y);
-                        start = grab.crossing ? at.x : at.y;
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(decayDisplay, mouse.x, mouse.y);
-                        rev.move(grab.crossing ? (at.x - start) / decayDisplay.width
-                                               : (at.y - start) / decayDisplay.height);
-                    }
-                    onReleased: rev.release()
-                    onCanceled: rev.cancel()
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        rev.nudge(grab.index, event.angleDelta.y / 120,
-                                  (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
-                Keys.onPressed: event => {
-                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                    switch (event.key) {
-                    case Qt.Key_Left:
-                    case Qt.Key_Down:
-                        rev.nudge(grab.index, -1, fine);
-                        break;
-                    case Qt.Key_Right:
-                    case Qt.Key_Up:
-                        rev.nudge(grab.index, 1, fine);
-                        break;
-                    default:
-                        return;
-                    }
-                    event.accepted = true;
-                }
             }
         }
     }

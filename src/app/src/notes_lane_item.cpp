@@ -262,44 +262,29 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
-    lastCaretTrack_ = currentTrack();
+    followTrack();
     lastKey_ = currentKey();
-    pendingCentre_ = true;
-    scrolled_ = false;
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, [this] {
             cancelDrag(); // what it holds may be another note now
-            lastCaretTrack_ = currentTrack();
+            followTrack();
             lastKey_ = currentKey();
             invalidateRows();
         });
         connect(document_, &ScoreDocument::trackChanged, this, [this] {
-            const int trackNow = currentTrack();
+            const bool another = followTrack();
             const core::KeySignature keyNow = currentKey();
-            if (trackNow != lastCaretTrack_ || keyNow != lastKey_) {
-                if (trackNow != lastCaretTrack_) {
-                    pendingCentre_ = true;
-                    scrolled_ = false;
-                    soloString_ = pointedString_ = 0;
-                }
-                lastCaretTrack_ = trackNow;
+            if (another || keyNow != lastKey_) {
                 lastKey_ = keyNow;
                 invalidateRows();
             }
         });
         connect(document_, &ScoreDocument::caretChanged, this, [this] {
-            const int trackNow = currentTrack();
+            const bool another = followTrack();
             const core::KeySignature keyNow = currentKey();
             const core::Tuning* const tuningNow = currentTuning();
-            if (trackNow != lastCaretTrack_ || keyNow != lastKey_ ||
-                (tuningNow != nullptr) != tuning_.has_value() ||
+            if (another || keyNow != lastKey_ || (tuningNow != nullptr) != tuning_.has_value() ||
                 (tuningNow != nullptr && *tuningNow != *tuning_)) {
-                if (trackNow != lastCaretTrack_) {
-                    pendingCentre_ = true;
-                    scrolled_ = false;
-                    soloString_ = pointedString_ = 0;
-                }
-                lastCaretTrack_ = trackNow;
                 lastKey_ = keyNow;
                 invalidateRows();
             } else {
@@ -317,6 +302,25 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
     }
     invalidateRows();
     emit documentChanged();
+}
+
+bool NotesLaneView::followTrack() {
+    const std::uint64_t now =
+        document_ != nullptr
+            ? document_->trackNumbers().of(static_cast<std::size_t>(currentTrack()))
+            : 0;
+    if (now == trackNumber_) {
+        return false;
+    }
+    trackNumber_ = now;
+    pendingCentre_ = true;
+    scrolled_ = false;
+    selectedPass_.reset();
+    if (soloString_ != 0 || pointedString_ != 0) {
+        soloString_ = pointedString_ = 0;
+        emit stringsLooked();
+    }
+    return true;
 }
 
 void NotesLaneView::setFolded(bool folded) {
@@ -1946,21 +1950,18 @@ void NotesLaneView::previewMove(const NotesLanePlace& to, int strings) {
     if (const core::Tuning* const tuning = staff.tuningAt(to.measure)) {
         const std::size_t count = std::min(edit.notes.size(), drag_.preview.targets.size());
         for (std::size_t i = 0; i < count; ++i) {
-            const core::Note* const from = core::noteAt(song, drag_.preview.targets[i]);
             const int string = edit.notes[i].string;
-            if (from == nullptr || string < 1 || string > tuning->stringCount()) {
+            if (string < 1 || string > tuning->stringCount()) {
                 continue;
             }
-            const int sounds =
-                from->pitch.midiNumber() + (strings != 0 ? 0 : to.key - note->pitch.midiNumber());
             const core::FretPosition at{
                 .string = static_cast<std::int8_t>(string),
-                .fret = static_cast<std::int8_t>(sounds - staff.capo() -
+                .fret = static_cast<std::int8_t>(edit.notes[i].key - staff.capo() -
                                                  tuning->openString(string).midiNumber())};
             drag_.placed.emplace_back(drag_.preview.targets[i], at);
             if (drag_.preview.targets[i] == drag_.anchorRef) {
-                dragText_ += QStringLiteral(" \u00B7 ") +
-                             tr("string %1, fret %2").arg(at.string).arg(at.fret);
+                dragText_ = pitchLabel(edit.notes[i].key, key) + QStringLiteral(" \u00B7 ") +
+                            tr("string %1, fret %2").arg(at.string).arg(at.fret);
             }
         }
     }

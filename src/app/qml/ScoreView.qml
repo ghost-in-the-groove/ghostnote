@@ -96,10 +96,17 @@ Item {
     /// The drag under way over the score, one at a time: the item that carries
     /// it, from beginDrag() to endDrag(). Its cancel() lets go of it without
     /// changing the song, whatever the pointer does until it is pressed again:
-    /// Escape, an undo or a redo, another song and another drag all end it there.
+    /// Escape, any change of the song, another song and another drag all end it there.
     property Item activeDrag: null
     /// The song it drags, still that one while another takes its place.
     property ScoreDocument dragSong: null
+    // Let go of, or gone with its item while it was held (the grips of a measure
+    // the caret left, a page scrolled away), a drag gives up what it was trying.
+    // One that makes it does so before endDrag().
+    onActiveDragChanged: {
+        if (!activeDrag)
+            dragSong?.cancelPreview();
+    }
 
     function beginDrag(item: Item) {
         if (activeDrag !== item)
@@ -809,12 +816,17 @@ Item {
         }
     }
 
-    // Every drag over the score: Escape, an undo and a redo let go of it.
+    // Every drag over the score: Escape, an undo, a redo and any other change of
+    // the song let go of it, for it holds measures and notes by their places.
     HeldDrag {
         held: root.activeDrag !== null
         history: root.document
         onEscaped: root.activeDrag?.cancel()
         onStepping: root.activeDrag?.cancel()
+    }
+    Connections {
+        target: root.dragSong
+        function onSongChanged() { root.activeDrag?.cancel(); }
     }
 
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view brings the
@@ -2168,6 +2180,10 @@ Item {
                                         readonly property bool room: info.kind === "room"
                                         readonly property bool hot: containsMouse || pressed
                                         readonly property bool dragging: root.activeDrag === handle
+                                        // The caret gone to another measure with as
+                                        // many grips, this one is of that measure.
+                                        readonly property int measure: root.document.caretMeasure
+                                        onMeasureChanged: if (dragging) cancel()
                                         // Where the press was in the view, what the
                                         // grip held then, the measure's width for its
                                         // spacing, and the value shown last.
@@ -2175,9 +2191,11 @@ Item {
                                         property int base: 0
                                         property real span: 1
                                         property int shown: 0
+                                        // Not before the hand has gone 3 px: a
+                                        // click slips by one or two.
+                                        property bool moved: false
 
                                         function cancel() {
-                                            root.dragSong?.cancelPreview();
                                             root.endDrag(handle);
                                         }
 
@@ -2204,6 +2222,7 @@ Item {
                                             pressX = mapToItem(root, mouse.x, mouse.y).x;
                                             base = info.value ?? 0;
                                             shown = base;
+                                            moved = false;
                                             span = Math.max(1, ((info.x ?? 0) - (info.left ?? 0))
                                                             * grips.scale);
                                             root.beginDrag(handle);
@@ -2212,6 +2231,9 @@ Item {
                                             if (!pressed || !dragging)
                                                 return;
                                             const dx = mapToItem(root, mouse.x, mouse.y).x - pressX;
+                                            if (!moved && Math.abs(dx) < 3)
+                                                return;
+                                            moved = true;
                                             const value = room
                                                 ? Math.max(-8, Math.min(40, base + Math.round(
                                                                             dx / (0.25 * grips.scale))))
@@ -2228,8 +2250,8 @@ Item {
                                         onReleased: {
                                             if (!dragging)
                                                 return;
-                                            root.endDrag(handle);
                                             root.document.commitPreview();
+                                            root.endDrag(handle);
                                         }
                                         onCanceled: {
                                             if (dragging)

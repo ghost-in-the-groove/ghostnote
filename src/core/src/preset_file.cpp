@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
@@ -23,16 +24,6 @@
 namespace ghostnote::core {
 
 namespace {
-
-char lowerAscii(char c) noexcept {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-std::string lowered(std::string_view text) {
-    std::string out(text);
-    std::ranges::transform(out, out.begin(), lowerAscii);
-    return out;
-}
 
 bool isContinuation(char c) noexcept {
     return (static_cast<unsigned char>(c) & 0xC0U) == 0x80U;
@@ -84,7 +75,7 @@ std::vector<std::string> presetTags(std::string_view text) {
         const std::size_t comma = text.find(',');
         const std::string_view part = trimmed(text.substr(0, comma));
         text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
-        std::string tag = std::string(trimmed(cutAt(lowered(part), kMaxPresetTag)));
+        std::string tag = std::string(trimmed(cutAt(asciiLower(part), kMaxPresetTag)));
         if (!tag.empty() && std::ranges::find(tags, tag) == tags.end()) {
             tags.push_back(std::move(tag));
         }
@@ -255,9 +246,9 @@ bool chainPresetFits(std::span<const Effect> chain, const PresetFile& preset) no
 
 bool presetFound(std::string_view name, std::span<const std::string> tags,
                  std::string_view search) {
-    const std::string lowName = lowered(name);
+    const std::string lowName = asciiLower(name);
     std::size_t at = 0;
-    const std::string text = lowered(search);
+    const std::string text = asciiLower(search);
     while (at < text.size()) {
         const std::size_t start = text.find_first_not_of(' ', at);
         if (start == std::string::npos) {

@@ -316,6 +316,38 @@ TEST_CASE("effect presets: the side of A/B goes with the values through undo and
     CHECK(threshold() == -18.0);
 }
 
+TEST_CASE("effect presets: a new effect under a removed one's number keeps nothing of it",
+          "[app][effects][presets]") {
+    Fixture f;
+    ScoreDocument& score = f.song.score;
+    const auto openFirst = [&] {
+        f.chain.setOpenId(static_cast<int>(trackChain(score)[0].id));
+        REQUIRE(f.chain.open() == 0);
+    };
+    f.chain.switchAB();
+    f.chain.commit(static_cast<int>(Comp::kThreshold), -40.0); // B
+    const auto removed = trackChain(score)[0].id;
+    f.chain.remove(0);
+    REQUIRE(f.chain.add(QStringLiteral("compressor")));
+    REQUIRE(trackChain(score)[0].id == removed);
+    openFirst();
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+    f.chain.switchAB();
+    f.chain.switchAB();
+    CHECK(trackChain(score)[0].values[Comp::kThreshold] == -18.0);
+
+    // Undone, the removed one comes back as it was left.
+    score.undo(); // the add
+    score.undo(); // the removal
+    openFirst();
+    CHECK(f.chain.abSide() == QStringLiteral("B"));
+    // Done again, the new one has its own.
+    score.redo();
+    score.redo();
+    openFirst();
+    CHECK(f.chain.abSide() == QStringLiteral("A"));
+}
+
 TEST_CASE("effect presets: A and B stay with their song while another is shown",
           "[app][effects][presets]") {
     Fixture f;

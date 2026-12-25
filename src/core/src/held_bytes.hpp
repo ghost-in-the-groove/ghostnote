@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+namespace ghostnote::core {
+struct Rig;
+}
+
 namespace ghostnote::core::detail {
 
 template <class T>
@@ -20,6 +24,10 @@ template <class T>
 [[nodiscard]] inline std::size_t heapBytes(const std::string& text) noexcept {
     return text.capacity() > std::string().capacity() ? text.capacity() + 1 : 0;
 }
+
+// What a rig holds beside itself. The bytes of its files are shared by every copy
+// of the song and held once, by the assets.
+[[nodiscard]] std::size_t heapBytes(const Rig& rig) noexcept;
 
 // The control block of a shared optional (std::shared_ptr): two counts and two pointers.
 inline constexpr std::size_t kControlBlockBytes = (2 * sizeof(long)) + (2 * sizeof(void*));

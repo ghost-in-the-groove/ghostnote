@@ -624,12 +624,21 @@ void TechniqueRows::closeLetRing(bool cut, double end) {
         .centre = run.from, .end = run.to, .measure = run.measure, .voice = run.voice};
     const double width = textWidth("let ring", kLabelSize, TextFace::Italic);
     const double left = std::max(0.0, std::min(run.from - kLetRingBefore, end - width));
-    text(Row::LetRing, "let ring", {left, -kBaseline}, kLabelSize, place, TextAlign::Left,
-         TextFace::Italic);
-    const double from = left + width + kLetRingGap;
+    // Words that would run into the ones before are left out, which say it
+    // already: the line alone goes on from where they end.
+    const bool named = fits(letRingRight_, left, left + width);
+    const double from = named ? left + width + kLetRingGap
+                              : std::max(run.from - kLetRingBefore, letRingRight_ + kLetRingGap);
     const double to = cut ? std::max(run.to, end) : run.to;
-    reserve(Row::LetRing, left, std::max(to, left + width), kRunHeight);
-    if (to - from < kLetRingLeast) {
+    const bool lined = to - from >= kLetRingLeast;
+    if (named) {
+        text(Row::LetRing, "let ring", {left, -kBaseline}, kLabelSize, place, TextAlign::Left,
+             TextFace::Italic);
+        reserve(Row::LetRing, left, std::max(to, left + width), kRunHeight);
+    } else if (lined) {
+        reserve(Row::LetRing, from, to, kRunHeight);
+    }
+    if (!lined) {
         return;
     }
     const double turn = cut ? to : std::max(from, to - kLetRingTail);
@@ -719,7 +728,7 @@ void TechniqueRows::place(DisplayList& list, double top, double end, const Colum
         spans.clear();
     }
     named_ = whammyRun_ = false;
-    whammyRight_ = fretsRight_ = harmonicRight_ = nodeRight_ = kNowhere;
+    letRingRight_ = whammyRight_ = fretsRight_ = harmonicRight_ = nodeRight_ = kNowhere;
     whammyDepth_ = 0;
     harmonic_ = core::HarmonicKind::None;
 }

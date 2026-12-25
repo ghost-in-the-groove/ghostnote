@@ -20,6 +20,7 @@
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/song_template.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -1367,6 +1368,22 @@ TEST_CASE("Conformance: the native file keeps every feature", "[io][conformance]
     const std::vector<std::string> lost = silentLosses(kWriters().front());
     INFO("lost by the native file:\n  " << joined(lost));
     CHECK(lost.empty());
+}
+
+// The template extractor builds its song part by part, so it can lose one as a
+// writer can.
+TEST_CASE("Conformance: a template with everything in keeps every feature", "[io][conformance]") {
+    constexpr core::SongTemplateOptions kEverything{.includeSound = true, .includeMusic = true};
+    for (const Feature& feature : kFeatures()) {
+        INFO(feature.name);
+        Song song = baseSong();
+        feature.add(song);
+        const Song kept = core::extractSongTemplate(song, kEverything).song;
+        // What a template leaves out (ADR-0439): whose song it is, its recording.
+        song.info() = core::SongInfo{};
+        song.setRecording(std::nullopt);
+        CHECK(kept == song);
+    }
 }
 
 TEST_CASE("Conformance: every writer keeps each feature or names it in its warnings",

@@ -30,16 +30,18 @@ Item {
     onOnChanged: pending = true
 
     function makeNext() {
+        // The newest of what is being made goes first: begun meanwhile, all this
+        // would come before what is open and still empty.
+        if (watch.making())
+            return;
         for (const step of steps) {
             const loader = step();
             if (loader === true)
                 return;
-            if (!loader || (loader.active && loader.status !== Loader.Loading))
+            if (!loader || loader.active)
                 continue;
-            if (!loader.active) {
-                loader.asynchronous = true;
-                loader.active = true;
-            }
+            loader.asynchronous = true;
+            loader.active = true;
             return;
         }
         pending = false;

@@ -33,6 +33,10 @@ in the middle of one.
   change are drawn by the track's written offset, so they may be drawn on
   other lines than the file showed. The warning says so: "notes after a
   transposition change written in the first transposition".
+- 2026-12-25: the track's written transposition is only that of a `<transpose>`
+  before the part's first pitched or unpitched note (cue notes apart). A later
+  one is a change, even when it is the first in the file, and the track of a
+  part that opens without one stays written in concert pitch.
 
 ## Consequences
 

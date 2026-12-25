@@ -182,6 +182,7 @@ std::expected<ExportResult, ExportFailure> runExport(const core::Song& song,
                 .volume = request.recording->volume,
                 .muted = request.recording->muted,
                 .referenceA4Hz = request.recording->referenceA4Hz,
+                .followsPlayOrder = request.recording->followsPlayOrder,
             };
         }
         // The mix, or each track heard (mute and solo) and the metronome on a

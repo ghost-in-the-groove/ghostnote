@@ -8,6 +8,7 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -298,6 +299,49 @@ TEST_CASE("SE-19 MeasurePopup: groups settings separately from structure with ic
         INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
         CHECK(controls.problems().isEmpty());
     }
+
+    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(capturedWarnings().isEmpty());
+}
+
+TEST_CASE("SE-19: Escape gives up a tempo and a section name being typed", "[app][measure_popup]") {
+    PopupFixture fx;
+    ScoreDocument& doc = fx.document;
+    const QString lastBefore = doc.undoName();
+    doc.setSection(0, QStringLiteral("Intro"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    REQUIRE(doc.caretSection() == QStringLiteral("Intro"));
+    const QVariantMap tempo = doc.caretTempo();
+
+    // Types `key` over all of `field` and presses Escape, which closes the card.
+    const auto giveUp = [&](QQuickItem* field, Qt::Key key, const QString& text) {
+        REQUIRE(field != nullptr);
+        REQUIRE(QMetaObject::invokeMethod(fx.popup, "open"));
+        REQUIRE(settle([&] { return fx.popup->property("opened").toBool(); }));
+        const QString before = field->property("text").toString();
+        field->forceActiveFocus(Qt::TabFocusReason);
+        REQUIRE(settle([&] { return field->hasActiveFocus(); }));
+        REQUIRE(QMetaObject::invokeMethod(field, "selectAll"));
+        QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
+        QCoreApplication::sendEvent(fx.window, &press);
+        REQUIRE(field->property("text").toString() == text);
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QCoreApplication::sendEvent(fx.window, &escape);
+        REQUIRE(settle([&] { return !fx.popup->property("visible").toBool(); }));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        CHECK(field->property("text").toString() == before);
+    };
+    QQuickItem* stepper = fx.item(QStringLiteral("tempoStepper"));
+    REQUIRE(stepper != nullptr);
+    giveUp(stepper->property("contentItem").value<QQuickItem*>(), Qt::Key_1, QStringLiteral("1"));
+    CHECK(doc.caretTempo() == tempo);
+    giveUp(fx.item(QStringLiteral("sectionField")), Qt::Key_V, QStringLiteral("V"));
+    CHECK(doc.caretSection() == QStringLiteral("Intro"));
+
+    // Nothing but the section it began with to undo.
+    doc.undo();
+    CHECK(doc.caretSection().isEmpty());
+    CHECK(doc.undoName() == lastBefore);
 
     INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(capturedWarnings().isEmpty());

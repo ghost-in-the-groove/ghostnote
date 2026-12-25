@@ -67,6 +67,18 @@ name = 'sequence_bare_harmonics'
 run = '--json sequence {out}/cli-bare-harmonics.ghost --notes'
 stdout = '"key":83,.*"key":83,'
 
+# A natural harmonic moved to the string below rings the same key (ADR-0196):
+# G4 over the open G string, now over the G fretted on the D string.
+[[case]]
+name = 'edit_moves_a_harmonic_to_a_string'
+run = '--json edit --out {out}/cli-moved-harmonic.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 4 3:12/hm=natural r r r" "caret 0 0 0 3" "string down"'
+makes = 'cli-moved-harmonic.ghost'
+
+[[case]]
+name = 'sequence_moved_harmonic'
+run = '--json sequence {out}/cli-moved-harmonic.ghost --notes'
+stdout = '"string":4,.*"key":67,'
+
 # Bends one after the other on the same string play as written: each note is
 # picked again and bends from its own pitch, the bend and release comes back
 # down, and the pre-bend starts bent. Harmonics with vibrato sound as
@@ -122,6 +134,18 @@ stdout = '"start":4\.4,"end":4\.7,"key":45,"velocity":96},{[^}]*"start":4\.7,"en
 name = 'sequence_grace_on_measure_start'
 run = '--json sequence {corpus}/gp/guitar-techniques.gp --notes'
 stdout = '"pass":5,"measure":2,"beat":0,"grace":0,"note":0,"string":4,"stroke":"down","start":12\.6,"end":12\.975,"key":59,"velocity":80},{[^}]*"pass":5,"measure":2,"beat":0,"note":0,"string":4,"stroke":"down","start":12\.975,"end":13\.35,"key":57,'
+
+# Two beats in a row with a grace note, from the start of a measure: the first
+# one's note keeps half of what its own grace left it, and is let go.
+[[case]]
+name = 'edit_writes_neighbouring_graces'
+run = 'edit --out {out}/cli-neighbouring-graces.ghost "add-track electric-guitar" "append-measures 1" "write 0 0 8 3:5 3:7 4 r 2 r" "caret 0 0 0 3" "grace -2" "right" "grace -2"'
+makes = 'cli-neighbouring-graces.ghost'
+
+[[case]]
+name = 'sequence_neighbouring_graces'
+run = '--json sequence {out}/cli-neighbouring-graces.ghost --notes --events'
+stdout = '"start":0\.125,"end":0\.1875,"key":60,.*"start":0\.1875,"end":0\.25,"key":60,.*{"time":0\.1875,"kind":"off","track":0,"key":60,'
 
 # Each played note knows where it is written (ADR-0211): the palm-muted E on
 # the sixth string, struck in the first and the third pass of measure 1; the

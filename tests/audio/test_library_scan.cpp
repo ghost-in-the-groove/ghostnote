@@ -7,6 +7,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -53,6 +54,31 @@ TEST_CASE("Library scans bound deep trees and skip directory links") {
     CHECK(result.entries.empty());
     CHECK(result.truncated);
 }
+
+#ifndef _WIN32
+TEST_CASE("A library scan goes on past a folder it cannot read") {
+    const auto root = ghostnote::testing::temporaryPath("locked-library");
+    const ghostnote::testing::RemovedAfter cleanup(root);
+    for (const char* name : {"a", "b", "c", "d"}) {
+        fs::create_directories(root / name);
+        std::ofstream(root / name / "bank.sf2");
+    }
+    // Two, so that whatever the order one comes after the other.
+    fs::permissions(root / "b", fs::perms::none);
+    fs::permissions(root / "c", fs::perms::none);
+    std::error_code ec;
+    const fs::directory_iterator locked(root / "b", ec);
+    const auto result = scanLibraries(std::vector<fs::path>{root});
+    fs::permissions(root / "b", fs::perms::owner_all);
+    fs::permissions(root / "c", fs::perms::owner_all);
+    if (!ec) {
+        SKIP("this user reads any folder");
+    }
+    CHECK(result.entries.size() == 2);
+    CHECK(result.unavailable == 2);
+    CHECK_FALSE(result.truncated);
+}
+#endif
 
 TEST_CASE("A moved standard library lists set names without reading JSON or guessing its version") {
     const auto root = ghostnote::testing::temporaryPath("standard-library");

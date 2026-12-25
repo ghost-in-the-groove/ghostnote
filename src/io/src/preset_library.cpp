@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/io/preset_library.hpp>
+
+#include "personal_library_json.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -31,25 +34,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-char lowerAscii(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-std::string lowered(std::string_view text) {
-    std::string out(text);
-    std::ranges::transform(out, out.begin(), lowerAscii);
-    return out;
-}
-
 bool hasPresetExtension(const fs::path& path) {
-    return lowered(files::utf8(path.extension())) == core::kPresetFileExtension;
-}
-
-// A name that stays inside the folder.
-bool isPlainFileName(std::string_view file) {
-    return !file.empty() && file != "." && file != ".." &&
-           file.find_first_of("/\\") == std::string_view::npos &&
-           file.find('\0') == std::string_view::npos;
+    return core::asciiLower(files::utf8(path.extension())) == core::kPresetFileExtension;
 }
 
 // Ghostnote's presets, read from the program: "<kind>.<id>" or "chain.<id>".
@@ -146,8 +132,8 @@ std::expected<std::vector<FolderPreset>, std::string> listPresetFolder(const fs:
         listed.push_back(std::move(preset));
     }
     std::ranges::sort(listed, [](const FolderPreset& a, const FolderPreset& b) {
-        const std::string la = lowered(a.file);
-        const std::string lb = lowered(b.file);
+        const std::string la = core::asciiLower(a.file);
+        const std::string lb = core::asciiLower(b.file);
         return la != lb ? la < lb : a.file < b.file;
     });
     return listed;
@@ -158,22 +144,25 @@ std::expected<std::string, std::string> savePresetInFolder(const fs::path& folde
                                                            const std::string* replace) {
     std::string file;
     if (replace != nullptr) {
-        if (!isPlainFileName(*replace) || !hasPresetExtension(files::pathFromUtf8(*replace))) {
+        if (!detail::isPlainFileName(*replace) ||
+            !hasPresetExtension(files::pathFromUtf8(*replace))) {
             return std::unexpected(std::format("not a preset file of the folder: {}", *replace));
         }
         file = *replace;
     } else {
-        // File systems may ignore case: a name is taken when any file of the
-        // folder has it in any case.
+        // A name is taken when any file of the folder has it in any ASCII
+        // case, or when the file system finds a file by it: some ignore the
+        // case of other letters too, by rules only they know.
         std::vector<std::string> names;
         std::error_code ec;
         if (fs::is_directory(folder, ec)) {
             for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
-                names.push_back(lowered(files::utf8(it->path().filename())));
+                names.push_back(core::asciiLower(files::utf8(it->path().filename())));
             }
         }
         file = core::presetFileNameFor(preset.name, [&](std::string_view candidate) {
-            return std::ranges::find(names, lowered(candidate)) != names.end();
+            return std::ranges::find(names, core::asciiLower(candidate)) != names.end() ||
+                   fs::exists(folder / files::pathFromUtf8(candidate), ec);
         });
     }
     try {
@@ -208,7 +197,7 @@ std::vector<double> ownDefaultOf(std::span<const FolderPreset> presets, core::Ef
 
 std::expected<void, std::string> removePresetFromFolder(const fs::path& folder,
                                                         std::string_view file) {
-    if (!isPlainFileName(file) || !hasPresetExtension(files::pathFromUtf8(file))) {
+    if (!detail::isPlainFileName(file) || !hasPresetExtension(files::pathFromUtf8(file))) {
         return std::unexpected(std::format("not a preset file of the folder: {}", file));
     }
     std::error_code ec;

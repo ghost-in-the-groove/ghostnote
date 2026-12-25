@@ -20,6 +20,11 @@ Field {
     Accessible.name: qsTr("%1, type a value").arg(knob.parameter.name)
     onTextEdited: wrong = false
     onAccepted: {
+        // Unchanged, it is the value rounded: nothing to write.
+        if (text === knob.valueText) {
+            knob.closeTyping(true);
+            return;
+        }
         const v = knob.editor.parseValue(knob.place, text);
         if (isNaN(v)) {
             wrong = true;

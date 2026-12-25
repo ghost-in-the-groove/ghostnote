@@ -65,7 +65,7 @@ struct ChordOptions {
     std::size_t pageOffset = 0;
     std::size_t pageSize = 24;
     std::size_t maxNodes = 250'000;
-    std::size_t maxCandidates = 2'048;
+    std::size_t maxCandidates = core::ChordSearchBounds{}.maxRetainedCandidates;
     std::string rankPreference;
     std::string prevShape;
     std::string nextShape;
@@ -654,16 +654,6 @@ int runChordIdentify(bool json, const ChordOptions& options) {
     return kExitOk;
 }
 
-std::expected<core::Tuning, std::string> resolveTuningArg(std::string_view text) {
-    if (const auto preset = core::Tuning::preset(text)) {
-        return *preset;
-    }
-    if (const auto parsed = core::Tuning::parse(text)) {
-        return *parsed;
-    }
-    return std::unexpected(std::format("unrecognised tuning: {}", text));
-}
-
 std::expected<core::Pitch, std::string> parseKeyToken(std::string_view token) {
     int midi = 0;
     const auto* begin = token.data();
@@ -723,7 +713,7 @@ int runChordReverseShape(bool json, const ChordOptions& options) {
         }
     }
     if (!options.tuning.empty()) {
-        const auto parsedTuning = resolveTuningArg(options.tuning);
+        const auto parsedTuning = readTuning(options.tuning);
         if (!parsedTuning) {
             return usageError(parsedTuning.error());
         }

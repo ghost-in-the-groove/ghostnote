@@ -23,6 +23,7 @@
 #include "rig_strip.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QAbstractItemModel>
 #include <QCoreApplication>
 #include <QModelIndex>
 #include <QObject>
@@ -37,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -944,6 +946,119 @@ TEST_CASE("rig editor: a knob turned while a snapshot is heard in place is heard
     CHECK(audio.auditionAsked()->rig.trim == Approx(0.0));
 }
 
+TEST_CASE("rig editor: the rig picked goes with its track, not with the track in its place",
+          "[app][rig]") {
+    // Two tracks with the same rigs.
+    WithRig held;
+    RigEditor& editor = held.editor;
+    ScoreDocument& score = held.score();
+    REQUIRE(editor.loadBuiltin(QStringLiteral("metal")));
+    score.addTrack(QStringLiteral("electric-guitar"));
+    score.setCaretTrack(1);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    REQUIRE(editor.loadBuiltin(QStringLiteral("metal")));
+    const auto metal = static_cast<int>(score.song()->track(1).rigs().back().id);
+    REQUIRE(metal == static_cast<int>(score.song()->track(0).rigs().back().id));
+
+    // Picked on the second track, it stays as the first one goes.
+    editor.showRig(metal);
+    score.removeTrack(0);
+    REQUIRE(score.caretTrack() == 0);
+    CHECK(editor.rigId() == metal);
+
+    // Picked on a track that goes, the one that takes its place shows its own.
+    score.undo();
+    score.setCaretTrack(0);
+    editor.showRig(metal);
+    REQUIRE(editor.rigId() == metal);
+    score.removeTrack(0);
+    REQUIRE(score.caretTrack() == 0);
+    CHECK(editor.rigId() == static_cast<int>(rigOfTrack(score).id));
+}
+
+TEST_CASE("rig editor: the strip's cards are told when other blocks take their places",
+          "[app][rig]") {
+    WithRig held;
+    RigEditor& editor = held.editor;
+    const auto rigOf = [](std::vector<core::RigBlockId> ids, const std::vector<EffectKind>& kinds) {
+        Rig rig{.id = 1, .name = "Same shape"};
+        for (std::size_t b = 0; b < ids.size(); ++b) {
+            rig.blocks.push_back(core::RigBlock{.id = ids[b], .effect = Effect::of(kinds[b])});
+        }
+        rig.nextBlock = 9;
+        return rig;
+    };
+    int resets = 0;
+    int changes = 0;
+    const auto watch = [&](StripSection part) {
+        const auto* cards = editor.section(static_cast<int>(part));
+        QObject::connect(cards, &QAbstractItemModel::modelReset, [&resets] { ++resets; });
+        QObject::connect(cards, &QAbstractItemModel::dataChanged, [&changes] { ++changes; });
+        return cards;
+    };
+
+    SECTION("another rig of the track, of the same shape") {
+        REQUIRE(editor.chooseRig(rigOf({1, 2}, {EffectKind::Compressor, EffectKind::Delay}))
+                    .has_value());
+        const int first = editor.rigId();
+        REQUIRE(editor.loadBuiltin(QStringLiteral("metal")));
+        REQUIRE(
+            editor.chooseRig(rigOf({1, 2}, {EffectKind::Phaser, EffectKind::Reverb})).has_value());
+        REQUIRE(editor.rigId() != first);
+        const auto* cards = watch(StripSection::Pedals);
+        REQUIRE(cards->rowCount() == 2);
+        editor.showRig(first);
+        REQUIRE(editor.rigId() == first);
+        CHECK(cards->rowCount() == 2);
+        CHECK(resets == 1);
+        // An edit that leaves the blocks where they are keeps the cards.
+        editor.setBypassed(0, true);
+        CHECK(resets == 1);
+        CHECK(changes > 0);
+    }
+    SECTION("the rig shown replaced by one of the same shape") {
+        REQUIRE(editor.chooseRig(rigOf({3, 2}, {EffectKind::Compressor, EffectKind::Delay}))
+                    .has_value());
+        const auto* cards = watch(StripSection::Pedals);
+        REQUIRE(cards->rowCount() == 2);
+        REQUIRE(
+            editor.chooseRig(rigOf({1, 2}, {EffectKind::Phaser, EffectKind::Reverb})).has_value());
+        CHECK(cards->rowCount() == 2);
+        CHECK(resets == 1);
+    }
+    SECTION("an amp put in before the amp") {
+        REQUIRE(editor.chooseRig(rigOf({1}, {EffectKind::Capture})).has_value());
+        const auto* cards = watch(StripSection::Amp);
+        REQUIRE(cards->rowCount() == 1);
+        REQUIRE(
+            editor.chooseRig(rigOf({2, 1}, {EffectKind::Amp, EffectKind::Capture})).has_value());
+        CHECK(cards->rowCount() == 1);
+        CHECK(resets + changes > 0);
+    }
+}
+
+TEST_CASE("rig editor: nothing picked or opened in one song is in the next", "[app][rig]") {
+    // Two songs with the same rigs at the same places.
+    WithRig first;
+    WithRig second;
+    RigEditor& editor = first.editor;
+    REQUIRE(second.editor.loadBuiltin(QStringLiteral("metal")));
+    REQUIRE(editor.loadBuiltin(QStringLiteral("metal"))); // shown, though it plays nowhere
+    REQUIRE(editor.rigName() == QStringLiteral("Metal"));
+    editor.setCurrent(0);
+    editor.setOpenId(editor.currentId());
+    REQUIRE(editor.open() == 0);
+    editor.browse(false);
+    REQUIRE(editor.browsing());
+    // By which a track is told from another song's at the same place.
+    CHECK(first.score().trackNumbers().of(0) != second.score().trackNumbers().of(0));
+
+    editor.setDocument(&second.score());
+    CHECK(editor.rigName() == QStringLiteral("Crunch"));
+    CHECK(editor.open() == -1);
+    CHECK_FALSE(editor.browsing());
+}
+
 TEST_CASE("rig editor: what is heard in place ends with the tab, the song and the rig",
           "[app][rig]") {
     WithRig held;
@@ -1095,6 +1210,121 @@ TEST_CASE("rig editor: a held macro is let go in each exit", "[app][rig]") {
         CHECK(score.rigPreview().value.has_value());
     }
     CHECK_FALSE(score.rigPreview().value.has_value());
+}
+
+TEST_CASE("rig editor: a knob not kept yet is kept on the rig it was turned on", "[app][rig]") {
+    WithRig held;
+    RigEditor& editor = held.editor;
+    ScoreDocument& score = held.score();
+    score.addTrack(QStringLiteral("electric-guitar"));
+    score.setCaretTrack(1);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    const double before = rigOfTrack(score, 1).trim;
+    REQUIRE(before != 3.0);
+    // As a knob does with what the wheel turned and has not rested.
+    bool waits = false;
+    QObject::connect(&editor, &RigEditor::historyStepping, &editor, [&] {
+        if (std::exchange(waits, false)) {
+            editor.commitRigKnob(QStringLiteral("trim"), 0, 3.0);
+        }
+    });
+
+    score.setCaretTrack(0);
+    CHECK(editor.previewRigKnob(QStringLiteral("trim"), 0, 3.0));
+    waits = true;
+    score.setCaretTrack(1);
+    CHECK_FALSE(waits);
+    CHECK(rigOfTrack(score, 0).trim == 3.0);
+    CHECK(rigOfTrack(score, 1).trim == before);
+    CHECK(editor.trim() == before);
+    CHECK(held.held == 0);
+
+    // With its track gone there is nowhere to keep it.
+    score.undo();
+    score.setCaretTrack(0);
+    waits = true;
+    score.removeTrack(0);
+    CHECK_FALSE(waits);
+    REQUIRE(score.song()->trackCount() == 1);
+    CHECK(rigOfTrack(score, 0).trim == before);
+}
+
+TEST_CASE("rig editor: a knob not kept yet is kept in the snapshot it was turned in",
+          "[app][rig]") {
+    WithRig held;
+    RigEditor& editor = held.editor;
+    ScoreDocument& score = held.score();
+    playSnapshot(score, 1);
+    const core::Rig before = rigOfTrack(score);
+    int refused = 0;
+    QObject::connect(&score, &ScoreDocument::editFailed, &editor, [&] { ++refused; });
+    // As a knob does with what the wheel turned and has not rested.
+    bool waits = false;
+    QObject::connect(&editor, &RigEditor::historyStepping, &editor, [&] {
+        if (std::exchange(waits, false)) {
+            editor.commitRigKnob(QStringLiteral("macro"), 2, 0.8);
+        }
+    });
+    const auto turn = [&] {
+        CHECK(editor.previewRigKnob(QStringLiteral("macro"), 2, 0.8));
+        waits = true;
+    };
+    const auto macroIn = [&](std::uint8_t slot) {
+        const auto& macros = snapshotOf(score, slot).macros;
+        return std::ranges::any_of(macros, [](const core::SnapshotMacro& each) {
+            return each.macro == 2 && each.value == Approx(0.8);
+        });
+    };
+
+    // Another one picked, then the song's again.
+    turn();
+    editor.pickSnapshot(0);
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == 0);
+    CHECK(macroIn(1));
+    CHECK(snapshotOf(score, 0) == before.snapshots[0]);
+    CHECK(held.held == 0);
+    score.undo();
+    REQUIRE(rigOfTrack(score) == before);
+    REQUIRE(editor.snapshot() == 0);
+    turn();
+    editor.back();
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == 1);
+    CHECK(macroIn(0));
+    CHECK(snapshotOf(score, 1) == before.snapshots[1]);
+    CHECK(held.held == 0);
+    score.undo();
+    REQUIRE(rigOfTrack(score) == before);
+
+    // The caret goes to where the song plays another.
+    REQUIRE(
+        score.executeEdit(core::insertMeasures(*score.song(), score.song()->measureCount(), 3)));
+    REQUIRE(held.song.laidOut());
+    playSnapshot(score, 0, 2);
+    score.caretToMeasure(1);
+    REQUIRE(editor.snapshot() == 1);
+    turn();
+    score.caretToMeasure(3);
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == 0);
+    CHECK(macroIn(1));
+    CHECK(snapshotOf(score, 0) == before.snapshots[0]);
+    CHECK(held.held == 0);
+    score.undo();
+    REQUIRE(rigOfTrack(score) == before);
+
+    // With its snapshot cleared there is nowhere to keep it.
+    score.caretToMeasure(3);
+    REQUIRE(editor.snapshot() == 0);
+    turn();
+    editor.clearSnapshot(0);
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == -1);
+    CHECK(rigOfTrack(score).macros == before.macros);
+    CHECK(snapshotOf(score, 1) == before.snapshots[1]);
+    CHECK(held.held == 0);
+    CHECK(refused == 0);
 }
 
 TEST_CASE("app.rig editor: a built-in rig's words show in the window's language", "[app][rig]") {

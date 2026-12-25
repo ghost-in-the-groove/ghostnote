@@ -37,6 +37,21 @@ range can come later on top of the same anchor and caret.
 - Alt+Up/Down transposes the selected measures a semitone (with Ctrl an
   octave) on the shown track, or on every track when all are shown; without a
   selection the same keys move the caret's note (ADR-0034).
+- (Amended 2026-12-25.) A track hidden by its eye (ADR-0492) keeps its music:
+  deleting, transposing and pasting over write on the tracks in view alone.
+  What is inserted, removed or repeated is whole measures, which are every
+  track's. A copy still takes the hidden tracks among those shown, as a clip is
+  of tracks in a row, unless only one is in view.
+- (Amended 2026-12-25.) A duration or an effect of notes goes on every note of
+  the caret's track in the measures selected, as a velocity and a played timing
+  do and as with the notes themselves chosen (ADR-0302), so that a drag that
+  takes one beat more does the same. A digit or a note name is still typed at the
+  caret.
+- (Amended 2026-12-25.) What is typed at the caret, a fret, a note name, a drum
+  or a rest, lets go of the measures selected once it is taken, as it does of
+  notes chosen (ADR-0302): the duration or effect that follows is of the note
+  just typed, not of everything pasted before it. A duration, an effect, a
+  velocity, Delete and a copy leave the measures selected.
 
 **On the page** each selected measure is tinted across its system, with a short
 fade, under the caret. The status line starts with the selected range.
@@ -46,7 +61,7 @@ fade, under the caret. The status line starts with the selected range.
 - The clipboard lives in the app process; copying between windows or programs
   needs a clipboard format, which this does not define.
 - Delete takes every note out of the selected measures, with those tied on to
-  them, on the shown track or on every track when all are shown, and leaves the
+  them, on the tracks in view, and leaves the
   measures selected (`core::removeNotes()`, since a drag inside a staff selects
   whole measures, ADR-0491). Cutting measures is not there yet.
 - The smoke test selects two measures, checks they are tinted and named in the

@@ -60,7 +60,6 @@ class TempoMapModel : public QAbstractListModel {
     Q_PROPERTY(int currentBeatDenominator READ currentBeatDenominator NOTIFY currentChanged)
     Q_PROPERTY(bool currentBeatDotted READ currentBeatDotted NOTIFY currentChanged)
     Q_PROPERTY(QString currentBeatSymbol READ currentBeatSymbol NOTIFY currentChanged)
-    Q_PROPERTY(QString currentBeatLabel READ currentBeatLabel NOTIFY currentChanged)
     Q_PROPERTY(int activePointIndex READ activePointIndex NOTIFY currentChanged)
     Q_PROPERTY(int measureCount READ measureCount NOTIFY mapChanged)
     Q_PROPERTY(bool hasRepeats READ hasRepeats NOTIFY mapChanged)
@@ -114,7 +113,6 @@ public:
     [[nodiscard]] int currentBeatDenominator() const noexcept;
     [[nodiscard]] bool currentBeatDotted() const noexcept;
     [[nodiscard]] QString currentBeatSymbol() const;
-    [[nodiscard]] QString currentBeatLabel() const;
     [[nodiscard]] int activePointIndex() const noexcept { return activePointIndex_; }
     [[nodiscard]] int measureCount() const noexcept { return snapshot_.measureCount; }
     [[nodiscard]] bool hasRepeats() const noexcept { return snapshot_.hasRepeats; }
@@ -128,9 +126,6 @@ public:
 
     /// Index in `beatUnitOptions` matching `(denominator, dotted)`, or -1.
     Q_INVOKABLE [[nodiscard]] int beatUnitOptionIndex(int denominator, bool dotted) const;
-
-    /// Suggested 1-based measure number when adding a new tempo point.
-    Q_INVOKABLE [[nodiscard]] int defaultNewMeasureNumber() const;
 
     /// Validates and commits adding a written tempo point.
     Q_INVOKABLE QVariantMap addPoint(const QString& measureText, const QString& bpmText,
@@ -155,11 +150,6 @@ public:
     /// True when `row` is the final written point in the song (always holds until another point
     /// exists).
     Q_INVOKABLE [[nodiscard]] bool isFinalPoint(int row) const noexcept;
-
-    /// Transition label an added/edited point would produce against the next point.
-    Q_INVOKABLE [[nodiscard]] QString previewTransitionLabel(int row, int measureNumber, double bpm,
-                                                             int beatDenominator, bool dotted,
-                                                             bool gradual) const;
 
     /// Removes the interior tempo point at `row`, preserving the initial tempo.
     Q_INVOKABLE QVariantMap removePoint(int row);
@@ -201,21 +191,16 @@ class TempoMapGraph : public QQuickPaintedItem {
     Q_PROPERTY(QColor lineColor MEMBER lineColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor areaColor MEMBER areaColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor gridColor MEMBER gridColor_ NOTIFY appearanceChanged)
-    Q_PROPERTY(QColor cursorColor MEMBER cursorColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor textColor MEMBER textColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor activePointColor MEMBER activePointColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor surfaceColor MEMBER surfaceColor_ NOTIFY appearanceChanged)
-    Q_PROPERTY(QColor borderColor MEMBER borderColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(bool previewActive READ previewActive NOTIFY previewChanged)
-    Q_PROPERTY(int dragPointIndex READ dragPointIndex NOTIFY previewChanged)
     Q_PROPERTY(int previewMeasure READ previewMeasure NOTIFY previewChanged)
     Q_PROPERTY(double previewBpm READ previewBpm NOTIFY previewChanged)
-    Q_PROPERTY(QString previewTransition READ previewTransition NOTIFY previewChanged)
     Q_PROPERTY(QString previewLabel READ previewLabel NOTIFY previewChanged)
     Q_PROPERTY(double viewStart MEMBER viewStart_ NOTIFY appearanceChanged)
     Q_PROPERTY(double viewSpan MEMBER viewSpan_ NOTIFY appearanceChanged)
     Q_PROPERTY(bool miniature MEMBER miniature_ NOTIFY appearanceChanged)
-    Q_PROPERTY(int selectedRow READ selectedRow WRITE setSelectedRow NOTIFY selectedRowChanged)
 
 public:
     explicit TempoMapGraph(QQuickItem* parent = nullptr);
@@ -224,14 +209,9 @@ public:
     void setModel(TempoMapModel* model);
 
     [[nodiscard]] bool previewActive() const noexcept { return preview_.active; }
-    [[nodiscard]] int dragPointIndex() const noexcept { return preview_.pointIndex; }
     [[nodiscard]] int previewMeasure() const noexcept { return preview_.measure; }
     [[nodiscard]] double previewBpm() const noexcept { return preview_.bpm; }
-    [[nodiscard]] QString previewTransition() const;
     [[nodiscard]] QString previewLabel() const;
-
-    [[nodiscard]] int selectedRow() const noexcept { return selectedRow_; }
-    void setSelectedRow(int row);
 
     void paint(QPainter* painter) override;
     Q_INVOKABLE double secondsAtX(double x, bool snapToLabel = false) const;
@@ -251,10 +231,12 @@ public:
     /// Returns the pixel center of point `row` on the plot, or `QPointF(-1, -1)`.
     Q_INVOKABLE [[nodiscard]] QPointF pointPosition(int row) const;
 
-    /// Starts a lightweight visual drag preview for `row` without modifying `core::Song`.
-    Q_INVOKABLE bool beginDrag(int row);
+    /// Starts a lightweight visual drag preview for `row` without modifying `core::Song`,
+    /// taken `pressX` across the graph.
+    Q_INVOKABLE bool beginDrag(int row, double pressX);
 
     /// Updates the drag preview horizontally and vertically within valid neighbor bounds.
+    /// The point keeps its place until the pointer goes sideways to nearer a bar line.
     Q_INVOKABLE void updateDrag(double x, double y);
 
     /// Commits the current drag preview as a single undoable edit.
@@ -270,7 +252,6 @@ signals:
     void modelChanged();
     void appearanceChanged();
     void previewChanged();
-    void selectedRowChanged();
 
 private:
     struct AxisRange {
@@ -283,6 +264,10 @@ private:
         double x;
     };
     [[nodiscard]] std::vector<RulerMark> rulerMarks() const;
+    /// Where measure `measure` starts across the graph, seen or not.
+    [[nodiscard]] double xOfMeasure(int measure) const;
+    /// The measure whose start is the nearest to `x`, of those seen; -1 without a song.
+    [[nodiscard]] int nearestMeasureAtX(double x) const;
     [[nodiscard]] QRectF plotRect() const;
     [[nodiscard]] AxisRange currentAxisRange(const TempoMapSnapshot& snapshot) const noexcept;
     void handleModelReset();
@@ -290,19 +275,18 @@ private:
     QPointer<TempoMapModel> model_;
     TempoDragPreview preview_;
     TempoPointDragBounds dragBounds_;
+    double dragPressX_ = 0;
+    double dragPointX_ = 0; ///< where the point was as it was taken
     AxisRange dragRange_{};
     double viewStart_ = 0;
     double viewSpan_ = 1;
     bool miniature_ = false;
-    int selectedRow_ = -1;
     QColor lineColor_{QStringLiteral("#4C7AF0")};
     QColor areaColor_{QStringLiteral("#334C7AF0")};
     QColor gridColor_{QStringLiteral("#33888888")};
-    QColor cursorColor_{QStringLiteral("#00A392")};
     QColor textColor_{QStringLiteral("#888888")};
     QColor activePointColor_{QStringLiteral("#4C7AF0")};
     QColor surfaceColor_{QStringLiteral("#FFFFFF")};
-    QColor borderColor_{QStringLiteral("#44888888")};
 };
 
 } // namespace ghostnote::app

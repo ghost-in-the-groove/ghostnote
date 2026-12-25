@@ -506,7 +506,8 @@ Five targets with different rules:
   silenced), the song's tracks mix into it (`mixTrackAlong()` along their
   mix changes), and `end()` does the rest in order: what the buses give
   back, the master's chain, what goes past every effect (the metronome's
-  and count-in's clicks) but delayed as the master's chain delays the mix,
+  and count-in's clicks, the recording) but delayed as the master's chain
+  delays the mix, also across a seek or a loop,
   and the
   guard, `detail::master()`, the soft limiter, or `clip()` after a limiter.
   The offline render mixes its tracks in pieces
@@ -569,14 +570,15 @@ Five targets with different rules:
   `detectRecordingAttacks()`, a streaming onset detector;
 - recording sync map (`recording_sync.hpp`, ADR-0381): `RecordingSettings`,
   `RecordingSyncPoint`, `RecordingPosition`, and `RecordingSyncMap` solve a
-  piecewise-linear mapping between written-measure anchors and the song's
+  piecewise-linear mapping between the song's anchors (by written measure, or
+  following the play order through the repeats) and the song's
   played measures at its written tempo (`core::TempoMap`, repeats, jumps,
   gradual tempo changes and fermatas; ADR-0392), asked at written-tempo
   seconds with the practice speed beside, compute `stretchRate`
   (`[0.125, 4.0]`) and fine tuning `pitchSemitones` (`[415, 466]` Hz relative
   to 440 Hz) via lock-free zero-allocation `O(log N)` binary search (`at()`),
-  a played measure read whole (`measure()`) and inverse play-order lookup
-  (`secondsFor()`). `findRecordingFile()` relocates moved or
+  a played measure read whole (`measure()`), where the next piece starts
+  (`nextPiece()`) and inverse play-order lookup (`secondsFor()`). `findRecordingFile()` relocates moved or
   renamed recordings by SHA-256 content match without throwing, and
   `suggestSyncPointNear()` proposes non-binding attack snap candidates;
 - pitch-preserving recording time-stretching (`recording_stretch.hpp`, ADR-0382):
@@ -590,7 +592,8 @@ Five targets with different rules:
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
   loop wraps (posted to the stream, whose worker serves them, ADR-0409), and
-  click-free 5 ms gain/mute smoothing;
+  click-free 5 ms gain/mute smoothing, with a 5 ms fade where the song stops
+  playing (`stop()`);
 - the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
   three preallocated payloads that one writer fills and publishes and the
   audio thread pins and confirms, holding nothing when it cannot confirm one.

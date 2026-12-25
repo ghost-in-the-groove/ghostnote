@@ -741,7 +741,6 @@ LyricLine LyricSheet::read(std::span<const LyricNote> notes) const {
         return std::ranges::binary_search(line.syllables, at, {}, &LineSyllable::begin);
     };
     std::size_t added = 0;
-    const std::string plain = line.text;
     for (std::size_t p = 0; p < pieces.size();) {
         std::size_t end = p + 1;
         bool known = true;

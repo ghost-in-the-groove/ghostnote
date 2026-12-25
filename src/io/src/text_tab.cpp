@@ -104,6 +104,7 @@ std::string spaced(std::string_view text) {
 struct Letter {
     core::Step step = core::Step::E;
     int alter = 0;
+    bool operator==(const Letter&) const = default;
 };
 
 // The letter at `at`, and how many characters it takes.
@@ -364,8 +365,83 @@ std::optional<int> capoOf(std::string_view line) {
     return std::nullopt;
 }
 
+// The words of a lowercase line, without their punctuation.
+std::vector<std::string_view> wordsOf(std::string_view text) {
+    constexpr std::string_view kBetween = " \t,.;:()[]=-/\"'!";
+    std::vector<std::string_view> words;
+    for (std::size_t start = text.find_first_not_of(kBetween); start != std::string_view::npos;) {
+        const std::size_t end = std::min(text.find_first_of(kBetween, start), text.size());
+        words.push_back(text.substr(start, end - start));
+        start = text.find_first_not_of(kBetween, end);
+    }
+    return words;
+}
+
+// A note named in a lowercase word: "d", "eb", "f#".
+bool namesNote(std::string_view word) {
+    return !word.empty() && word.front() >= 'a' && word.front() <= 'g' &&
+           (word.size() == 1 || (word.size() == 2 && (word[1] == 'b' || word[1] == '#')));
+}
+
+// The note names `names` starts with, taken off it.
+std::vector<Letter> leadingLetters(std::string_view& names) {
+    std::vector<Letter> letters;
+    while (!names.empty()) {
+        if (names.front() == ' ' || names.front() == ',' || names.front() == '-') {
+            names.remove_prefix(1);
+            continue;
+        }
+        const auto letter = letterAt(names, 0);
+        if (!letter) {
+            break;
+        }
+        letters.push_back(letter->first);
+        names.remove_prefix(letter->second);
+    }
+    return letters;
+}
+
+// Whether word `i` says how far a tuning is moved: "step by step" does not.
+bool isStep(const std::vector<std::string_view>& words, std::size_t i) {
+    const auto by = [&words](std::size_t first) {
+        return first + 2 < words.size() && words[first] == "step" && words[first + 1] == "by" &&
+               words[first + 2] == "step";
+    };
+    return words[i].find("step") != std::string_view::npos && !by(i) && !(i >= 2 && by(i - 2));
+}
+
+// Whether a step in a lowercase line may be about more than the lowest string,
+// which drop D lowers by one itself. It is that string's own only when its
+// clause names the string before the step and says nothing else.
+bool stepsWholeGuitar(std::string_view text) {
+    constexpr auto kOfOneString = std::to_array<std::string_view>(
+        {"drop",    "d",   "tuning", "with", "tune", "tuned", "lower",  "lowered",
+         "dropped", "the", "low",    "e",    "6th",  "sixth", "string", "is",
+         "down",    "by",  "a",      "one",  "1",    "whole", "full"});
+    while (!text.empty()) {
+        const std::size_t end = std::min(text.find_first_of(",.;:"), text.size());
+        const std::vector<std::string_view> words = wordsOf(text.substr(0, end));
+        text.remove_prefix(std::min(end + 1, text.size()));
+        bool lowest = false;
+        bool alone = true;
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (isStep(words, i)) {
+                if (!lowest || !alone) {
+                    return true;
+                }
+                continue;
+            }
+            lowest = lowest || words[i] == "6th" || words[i] == "sixth" ||
+                     (words[i] == "e" && i > 0 && words[i - 1] == "low");
+            alone = alone && std::ranges::contains(kOfOneString, words[i]);
+        }
+    }
+    return false;
+}
+
 // A tuning written in prose, from the lowest string: "Tuning: D A D G B E",
-// "Tuning: DADGAD", "Drop D", "half step down".
+// "Tuning: DADGAD", "Drop D", "half step down". Empty: written, but not one of
+// these, so that a tuning named for another note is never read as another.
 std::optional<std::vector<Letter>> tuningOf(std::string_view line) {
     const std::string text = lowercase(line);
     const std::size_t at = text.find("tuning");
@@ -373,50 +449,106 @@ std::optional<std::vector<Letter>> tuningOf(std::string_view line) {
         return std::nullopt;
     }
     const auto lettersOf = [](std::string_view names) {
-        std::vector<Letter> letters;
-        for (std::size_t i = 0; i < names.size();) {
-            const auto letter = letterAt(names, i);
-            letters.push_back(letter->first);
-            i += letter->second;
-            while (i < names.size() && names[i] == ' ') {
-                ++i;
+        return leadingLetters(names);
+    };
+    const auto enough = [](const std::vector<Letter>& letters) {
+        return letters.size() >= kMinStrings && letters.size() <= kMaxStrings;
+    };
+    const std::vector<std::string_view> words = wordsOf(text);
+    bool stepped = false;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        stepped = stepped || isStep(words, i);
+    }
+    // Standard's letters beside a step are the shapes: the step says the pitch.
+    const auto told = [&](const std::vector<Letter>& letters) {
+        return enough(letters) && !(stepped && letters == lettersOf("E A D G B E"));
+    };
+    // Strings listed in brackets say the most: "Drop D (D A D G B E)".
+    if (const std::size_t open = line.find('('); open != std::string_view::npos) {
+        const std::size_t close = line.find(')', open);
+        if (close != std::string_view::npos) {
+            std::string_view inside = line.substr(open + 1, close - open - 1);
+            const std::vector<Letter> listed = leadingLetters(inside);
+            if (inside.empty() && told(listed)) {
+                return listed;
             }
         }
-        return letters;
-    };
-    if (text.find("drop d") != std::string::npos) {
-        return lettersOf("D A D G B E");
     }
-    if (text.find("half step") != std::string::npos ||
-        text.find("half-step") != std::string::npos || text.find("1/2 step") != std::string::npos) {
-        return lettersOf("Eb Ab Db Gb Bb Eb");
-    }
-    // The letters after "tuning" (and a colon), in the original case: "b"
+    // Then the letters after "tuning" (and a colon), in the original case: "b"
     // after a letter is a flat.
     std::string_view rest = trimmed(line.substr(at + 6));
     if (!rest.empty() && (rest.front() == ':' || rest.front() == '=' || rest.front() == '-')) {
         rest = trimmed(rest.substr(1));
     }
-    std::vector<Letter> letters;
-    for (std::size_t i = 0; i < rest.size();) {
-        if (rest[i] == ' ' || rest[i] == ',' || rest[i] == '-') {
-            ++i;
-            continue;
-        }
-        const auto letter = letterAt(rest, i);
-        if (!letter) {
-            break;
-        }
-        letters.push_back(letter->first);
-        i += letter->second;
-    }
-    if (letters.size() >= kMinStrings && letters.size() <= kMaxStrings) {
+    if (std::vector<Letter> letters = leadingLetters(rest); told(letters)) {
         return letters;
     }
-    if (text.find("standard") != std::string::npos) {
+    bool dropD = false;
+    bool dropOther = false; // "drop c", "drop db"
+    bool up = false;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        const std::string_view next = i + 1 < words.size() ? words[i + 1] : std::string_view();
+        if (words[i] == "drop" && namesNote(next)) {
+            (next == "d" ? dropD : dropOther) = true;
+        }
+        up = up || words[i] == "up";
+    }
+    const bool half = text.find("half step") != std::string::npos ||
+                      text.find("half-step") != std::string::npos ||
+                      text.find("1/2 step") != std::string::npos;
+    // A step of another size or upwards, or a drop on top of one, is not read.
+    // In brackets after "drop D", a step is about the one string it lowers.
+    const std::string_view unbracketed = std::string_view(text).substr(0, text.find('('));
+    const bool whole = !half && (dropD ? stepsWholeGuitar(unbracketed) : stepped);
+    if (dropOther || whole || (half && (up || dropD))) {
+        return std::vector<Letter>{};
+    }
+    if (dropD) {
+        return lettersOf("D A D G B E");
+    }
+    if (half) {
+        return lettersOf("Eb Ab Db Gb Bb Eb");
+    }
+    const auto standard = std::ranges::find(words, std::string_view("standard"));
+    if (standard == words.end()) {
+        return std::vector<Letter>{}; // written, but not understood
+    }
+    // A bare "a" is the article or a pitch reference ("A = 440") unless it is
+    // written as a note: in capitals, with no number after it. The note of
+    // "key: Eb" or "key of Eb" is the song's, not the tuning's; that of
+    // "tuning/key: Eb" is both.
+    const auto isNote = [&](auto word) {
+        const auto before = word - words.begin();
+        if (!namesNote(*word) ||
+            (before > 0 && word[-1] == "key" && !(before > 1 && word[-2] == "tuning")) ||
+            (before > 1 && word[-1] == "of" && word[-2] == "key")) {
+            return false;
+        }
+        const auto next = word + 1;
+        return *word != "a" || (line[static_cast<std::size_t>(word->data() - text.data())] == 'A' &&
+                                (next == words.end() || !isDigit(next->front())));
+    };
+    std::string_view note;
+    if (standard != words.begin() && isNote(standard - 1)) {
+        note = standard[-1];
+    } else if (standard + 1 != words.end() && isNote(standard + 1)) {
+        note = standard[1];
+    }
+    if (note.empty() || note == "e") {
         return lettersOf("E A D G B E");
     }
-    return std::vector<Letter>{}; // written, but not understood
+    if (note == "eb") {
+        return lettersOf("Eb Ab Db Gb Bb Eb");
+    }
+    // The lowest strings of seven and eight: a staff with fewer strings takes
+    // the standard tuning of its own number, said.
+    if (note == "b") {
+        return lettersOf("B E A D G B E");
+    }
+    if (note == "f#") {
+        return lettersOf("F# B E A D G B E");
+    }
+    return std::vector<Letter>{};
 }
 
 std::optional<double> tempoOf(std::string_view line) {

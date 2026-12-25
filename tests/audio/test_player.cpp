@@ -4,7 +4,9 @@
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/tone_generator.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tempo.hpp>
 
 #include "counting_bank.hpp"
 #include "pitch_detection.hpp"
@@ -28,7 +30,11 @@ using ghostnote::audio::peakLevel;
 using ghostnote::audio::Player;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Beat;
+using ghostnote::core::Bus;
+using ghostnote::core::ChainPlace;
 using ghostnote::core::Duration;
+using ghostnote::core::Effect;
+using ghostnote::core::EffectKind;
 using ghostnote::core::Instrument;
 using ghostnote::core::InstrumentKind;
 using ghostnote::core::Note;
@@ -36,6 +42,7 @@ using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
+using ghostnote::core::Tempo;
 using ghostnote::core::Track;
 using ghostnote::core::TrackMix;
 
@@ -302,6 +309,62 @@ TEST_CASE("Player: a seek goes on from there without striking earlier notes", "[
     CHECK(player.position() == 0.0);
     player.seek(99.0);
     CHECK_THAT(player.position(), WithinAbs(4.0, kFrame));
+}
+
+TEST_CASE("Player: a note played before its bar line is heard when its measure starts playback",
+          "[audio][player][timing]") {
+    Song s = heldNote(); // two seconds each measure
+    std::swap(s.track(0).staff(0).measure(0).voices[0].beats,
+              s.track(0).staff(0).measure(1).voices[0].beats);
+    s.track(0).staff(0).measure(1).voices[0].beats[0].notes[0].effects.timing.startOffset = -20;
+    const Sequence sequence(s);
+    REQUIRE(sequence.notes().size() == 1);
+    REQUIRE(sequence.notes()[0].start < 2.0);
+    Player player(kRate);
+    player.load(s, sequence);
+
+    SECTION("a seek there") {
+        player.seek(2.0);
+        player.play();
+        CHECK(peakLevel(play(player, 0.2)) > 0.02f);
+    }
+    SECTION("every pass of a loop there") {
+        player.setLoop(2.0, 2.5);
+        player.seek(2.0);
+        player.play();
+        const std::vector<float> passes = play(player, 1.5);
+        for (const double pass : {0.0, 0.5, 1.0}) {
+            CHECK(peakLevel(between(passes, pass + 0.1, pass + 0.4)) > 0.02f);
+        }
+    }
+    SECTION("not at the end of a loop of the measure before") {
+        player.setLoop(0.0, 2.0);
+        player.play();
+        CHECK(peakLevel(play(player, 4.5)) == 0.0f);
+    }
+    SECTION("not one within the measure") {
+        player.seek(2.5);
+        player.play();
+        CHECK(peakLevel(play(player, 0.5)) == 0.0f);
+    }
+    SECTION("a muted track holds it, and strikes it when it is heard again") {
+        Song muted = s;
+        muted.track(0).setMix(TrackMix{.mute = true});
+        player.load(muted, sequence);
+        player.seek(2.0);
+        player.play();
+        CHECK(peakLevel(play(player, 0.2)) == 0.0f);
+        player.updateMix(s);
+        CHECK(peakLevel(play(player, 0.2)) > 0.02f);
+    }
+    SECTION("an exported range has it, and the one before it has not") {
+        const auto rendered = [&](double from, double to) {
+            OfflineRenderer renderer(s, sequence, {.tail = 0.5, .range = std::pair{from, to}});
+            return peakLevel(renderer.renderRest());
+        };
+        CHECK(rendered(2.0, 3.0) > 0.02f);
+        CHECK(rendered(0.0, 2.0) == 0.0f);
+    }
 }
 
 TEST_CASE("Player: after the end, play starts again from the start", "[audio][player]") {
@@ -646,6 +709,53 @@ TEST_CASE("Player: an A-B loop plays its passage again and again", "[audio][play
         CHECK_FALSE(player.isPlaying());
         CHECK_THAT(player.position(), WithinAbs(4.0, kFrame));
     }
+}
+
+// The effects start from nothing where the loop goes back (ADR-0342), on that
+// frame and not on the edge of the block around it.
+TEST_CASE("Player: a loop plays the same whatever the blocks, through a delay, a send and a "
+          "limiter",
+          "[audio][player][practice][effects]") {
+    Song s = song(1, 60);
+    s.appendMeasures(1);
+    s.setStartTempo(Tempo(111)); // B off the edges of the blocks
+    s.track(0).staff(0).measure(0).voices[0].beats = {beat(NoteValue::Half),
+                                                      beat(NoteValue::Half, {48, 55, 60})};
+    s.track(1).staff(0).measure(0).voices[0].beats = {beat(NoteValue::Whole)};
+
+    SECTION("dry") {}
+    SECTION("a delay on the track") {
+        s.setEffects(ChainPlace::ofTrack(0), {Effect::of(EffectKind::Delay)});
+    }
+    SECTION("a delay send") {
+        s.track(0).setSends({.reverb = 0.0, .delay = 0.7});
+        s.setEffects(ChainPlace::ofBus(Bus::Delay), {Effect::of(EffectKind::Delay)});
+    }
+    SECTION("a limiter on the master") {
+        s.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Limiter)});
+    }
+
+    const Sequence sequence(s);
+    const double pass = sequence.duration() / 2.0;
+    const auto looped = [&](std::size_t block, double from, double to) {
+        Player player(kRate);
+        player.load(s, sequence);
+        player.setLoop(from, to);
+        player.seek(from);
+        player.play();
+        return playStereo(player, 3.0 * pass, block).first;
+    };
+    const std::vector<float> loop = looped(480, 0.0, pass);
+    CHECK(std::ranges::equal(looped(1024, 0.0, pass), loop));
+    CHECK(std::ranges::equal(looped(4096, 0.0, pass), loop));
+    CHECK(peakLevel(between(loop, 0.6 * pass, 0.9 * pass)) > 0.02f);
+    // Every pass starts with a rest: nothing of the one before is in it.
+    CHECK(peakLevel(between(loop, pass + (2 * kFrame), 1.49 * pass)) == 0.0f);
+    CHECK(peakLevel(between(loop, (2.0 * pass) + (2 * kFrame), 2.49 * pass)) == 0.0f);
+
+    // Several passes in one block.
+    const double from = 0.6 * pass;
+    CHECK(std::ranges::equal(looped(4096, from, from + 0.01), looped(100, from, from + 0.01)));
 }
 
 TEST_CASE("Player: one made at a device's new sample rate takes over the place in the music",

@@ -578,18 +578,25 @@ Item {
         function overNames(pointerY: real): bool {
             return pointerY < root.sectionHeight;
         }
+        // A click slips by a pixel or two, and is no drag.
+        property real pressedX: 0
+        property bool moved: false
         onPressed: mouse => {
             if (mouse.button === Qt.RightButton) {
                 root.showOptions(mouse.x, mouse.y);
                 return;
             }
+            pressedX = mouse.x;
+            moved = false;
             const seconds = root.secondsAt(mouse.x);
             const mark = overNames(mouse.y) ? root.sectionAt(seconds) : null;
             root.seekRequested(mark ? mark.seconds : seconds);
         }
         onPositionChanged: mouse => {
-            if (pressedButtons & Qt.LeftButton)
-                root.seekRequested(root.secondsAt(mouse.x));
+            if (!(pressedButtons & Qt.LeftButton) || (!moved && Math.abs(mouse.x - pressedX) < 3))
+                return;
+            moved = true;
+            root.seekRequested(root.secondsAt(mouse.x));
         }
     }
 
@@ -603,6 +610,7 @@ Item {
 
         property real pressRootX: 0
         property real pressBoundaryX: 0
+        property bool moved: false
 
         readonly property bool dragging: root.draggingHandle === which
         readonly property bool hot: handleArea.containsMouse || handleArea.pressed || activeFocus
@@ -671,12 +679,16 @@ Item {
                 handle.forceActiveFocus(Qt.MouseFocusReason);
                 handle.pressRootX = mapToItem(root, mouse.x, mouse.y).x;
                 handle.pressBoundaryX = handle.boundaryX;
+                handle.moved = false;
                 root.beginHandleDrag(handle.which);
             }
             onPositionChanged: mouse => {
                 if (!pressed || !handle.dragging)
                     return;
                 const currentRootX = mapToItem(root, mouse.x, mouse.y).x;
+                if (!handle.moved && Math.abs(currentRootX - handle.pressRootX) < 3)
+                    return;
+                handle.moved = true;
                 root.updateHandleDrag(handle.which,
                                       handle.pressBoundaryX + (currentRootX - handle.pressRootX));
             }

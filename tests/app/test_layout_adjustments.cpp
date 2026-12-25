@@ -340,3 +340,54 @@ TEST_CASE("layout adjustments: a preview shows a change without making it, then 
     CHECK(*song.score.song() == edited);
     CHECK(song.score.layoutMarks(song.score.caretPage()).isEmpty());
 }
+
+TEST_CASE("layout adjustments: a preview ends with any edit under it") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+
+    // The measure it is of goes: letting go changes nothing.
+    const int last = score.measureCount() - 1;
+    score.caretToMeasure(last);
+    score.previewSpacingAt(last, 150);
+    score.removeMeasure();
+    CHECK_FALSE(score.previewing());
+    const QString removed = score.undoName();
+    score.commitPreview();
+    REQUIRE(song.laidOut());
+    CHECK(score.undoName() == removed);
+
+    // One before it goes: another measure has its number.
+    score.caretToMeasure(0);
+    score.previewSpacingAt(1, 150);
+    score.removeMeasure();
+    score.commitPreview();
+    REQUIRE(song.laidOut());
+    CHECK(score.spacingAt(1) == MeasureLayout::kDefaultSpacing);
+
+    // An edit that lays nothing out by itself: the pages are the song's again.
+    score.previewSpacing(150);
+    REQUIRE(song.laidOut());
+    REQUIRE(score.layoutMarks(score.caretPage()).size() == 1);
+    score.setTrackMix(0, 0.5, 0.0, false, false);
+    CHECK_FALSE(score.previewing());
+    REQUIRE(song.laidOut());
+    CHECK(score.layoutMarks(score.caretPage()).isEmpty());
+}
+
+TEST_CASE("layout adjustments: room tried in a measure is not made in the one the caret goes to") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    score.typeDigit(5);
+    score.caretToMeasure(1);
+    score.typeDigit(5);
+    score.caretToMeasure(0);
+    REQUIRE(song.laidOut());
+    const ghostnote::core::Song edited = *score.song();
+    score.previewRoom(0, 8);
+    REQUIRE(score.previewing());
+    score.caretToMeasure(1);
+    CHECK_FALSE(score.previewing());
+    score.commitPreview();
+    REQUIRE(song.laidOut());
+    CHECK(*score.song() == edited);
+}

@@ -45,7 +45,11 @@ alternate endings and jumps written as played (ADR-0083):
 1. *Events.* Format 0 and 1 (2 read as 1); running status, system exclusive and
    unknown chunks; damaged headers and events fail with the byte offset, damaged
    lengths and missing end-of-track events are tolerated with a warning. Each
-   channel of each track becomes a track, in order of first use. A note-off ends
+   channel of each track becomes a track, in order of first use. (2026-12-25: a
+   channel without notes is no track when its MIDI track plays other channels,
+   sets up several or is the first of a format 1 file; its program, volume, pan
+   and sends go to the tracks that play that channel. In a file without notes
+   those channels stay tracks.) A note-off ends
    the oldest sounding note of its key; notes never released end with their
    track. Lyrics, sustain pedal, pitch bends and later program changes are
    reported.
@@ -72,8 +76,15 @@ alternate endings and jumps written as played (ADR-0083):
    and each cell takes the grid that best fits its note starts (releases are too
    loose to count), among sixteenths and triplets, with finer grids only when
    they fit much better. Starts and ends snap to their cell's grid; a note that
-   snaps to nothing lasts one grid step. Drum hits last until the next hit of
-   their voice (hands, or feet: bass drums and pedal hi-hat), within their beat.
+   snaps to nothing lasts one grid step. (2026-12-25: a staff that is not
+   quantized by its starts and ends is by its starts alone, since notation
+   programs lift notes a little early, when at least 90 % of the cells with a
+   start off the beat have a grid that holds their starts. A grid that played
+   music is not tried on, such as a quintuplet's, must also have starts on half
+   its steps or more, the beat's own counted: a fine one has a step near any
+   swung or late start. Cells left without one take the best fit, as in played
+   music.) Drum hits last until the next hit of their voice (hands, or feet: bass
+   drums and pedal hi-hat), within their beat.
 5. *Voices.* Notes that start and end together form chords. Each chord goes to
    the first of four voices that is free when it starts, higher chords first; if
    none is free, the voice that frees first is cut short (warning).

@@ -36,10 +36,6 @@ AbstractButton {
         menuPopup.open();
     }
 
-    function closeMenu() {
-        menuPopup.close();
-    }
-
     function toggleMenu() {
         if (menuPopup.visible)
             menuPopup.close();

@@ -33,14 +33,20 @@ bool touches(const StripEntry& entry, std::size_t first, std::size_t last) {
 } // namespace
 
 RigStripModel::RigStripModel(EffectEditor* editor, StripSection which, QObject* parent)
-    : QAbstractListModel(parent), editor_(editor), section_(which) {}
+    : QAbstractListModel(parent), editor_(editor), section_(which) {
+    // The entries only say places: another rig of the same shape has the same.
+    connect(editor, &QAbstractItemModel::modelReset, this, [this] { stale_ = true; });
+    // The editor tells of the rows a block put in moved on, not of its own.
+    connect(editor, &QAbstractItemModel::rowsInserted, this,
+            [this](const QModelIndex&, int first, int last) { rowsChanged(first, last); });
+}
 
 void RigStripModel::take(std::vector<StripEntry> entries, bool vacant) {
     if (vacant != vacant_) {
         vacant_ = vacant;
         emit vacantChanged();
     }
-    if (entries == entries_) {
+    if (!std::exchange(stale_, false) && entries == entries_) {
         return;
     }
     const bool counted = entries.size() != entries_.size();

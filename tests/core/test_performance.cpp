@@ -6,6 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <utility>
@@ -332,6 +334,56 @@ TEST_CASE("A grace note before the first beat of a measure plays on it", "[core]
          .velocity = 80,
          .measure = 1}};
     CHECK(soundingNotes(song) == expected);
+}
+
+TEST_CASE("Grace notes leave the beat before half of what its own grace notes left it",
+          "[core][performance]") {
+    const auto grace = [](bool onBeat, Note played) {
+        return Grace{.duration = Duration(NoteValue::Eighth),
+                     .notes = {std::move(played)},
+                     .onBeat = onBeat};
+    };
+    Song song = pianoSong(3);
+    const auto beatsOf = [&song](std::size_t m) -> std::vector<Beat>& {
+        return song.track(0).staff(0).measure(m).voices[0].beats;
+    };
+    // At the start of a measure, where a grace before the first beat plays on
+    // it, then in the middle, after one written on its beat.
+    beatsOf(0) = {beat(NoteValue::Eighth, {note(60)}), beat(NoteValue::Eighth, {note(62)}),
+                  beat(NoteValue::Eighth, {note(64)}), beat(NoteValue::Eighth, {note(65)}),
+                  beat(NoteValue::Half)};
+    beatsOf(0)[0].graces = {grace(false, note(58))};
+    beatsOf(0)[1].graces = {grace(false, note(60))};
+    beatsOf(0)[2].graces = {grace(true, note(62))};
+    beatsOf(0)[3].graces = {grace(false, note(64))};
+    // Every beat with grace notes on both sides, one of them tied on.
+    beatsOf(1).assign(8, beat(NoteValue::Eighth, {note(60)}));
+    for (Beat& each : beatsOf(1)) {
+        each.graces = {grace(false, note(59)), grace(true, note(61))};
+    }
+    beatsOf(1)[4].notes = {note(60, true), note(67)};
+    // A rest with a grace note on it.
+    beatsOf(2) = {beat(NoteValue::Half), beat(NoteValue::Half, {note(62)})};
+    beatsOf(2)[0].graces = {grace(false, note(60))};
+    beatsOf(2)[1].graces = {grace(false, note(60))};
+
+    const std::vector<SoundingNote> played = soundingNotes(song);
+    for (const SoundingNote& sounding : played) {
+        CAPTURE(sounding.measure, sounding.beat, sounding.key);
+        CHECK(sounding.length > Fraction(0));
+    }
+    const auto ownNote = [&played](std::uint32_t b) {
+        const auto found = std::ranges::find_if(played, [b](const SoundingNote& sounding) {
+            return sounding.measure == 0 && sounding.beat == b && sounding.grace == 0;
+        });
+        REQUIRE(found != played.end());
+        return *found;
+    };
+    // An eighth: its grace takes a sixteenth, the next beat's a thirty-second.
+    CHECK(ownNote(0).start == Fraction(1, 16));
+    CHECK(ownNote(0).length == Fraction(1, 32));
+    CHECK(ownNote(2).start == Fraction(5, 16));
+    CHECK(ownNote(2).length == Fraction(1, 32));
 }
 
 TEST_CASE("A sounding note stays small", "[core][performance]") {

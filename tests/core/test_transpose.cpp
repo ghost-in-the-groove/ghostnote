@@ -305,6 +305,17 @@ TEST_CASE("Transposing part of a song", "[core][transpose]") {
         Document doc = transposedBand(song, {.semitones = 2, .tracks = {1, 0}});
         CHECK(doc.song().measureHeader(0).keySignature == key("D major"));
     }
+    SECTION("a pitched track of rests moves the keys too") {
+        Document doc = transposedBand(band({}), {.semitones = 2, .first = 0, .count = 1});
+        CHECK(doc.song().measureHeader(0).keySignature == key("D major"));
+    }
+    SECTION("drums alone move nothing, the keys neither") {
+        CHECK(makeTranspose(song, {.semitones = 1, .tracks = {2}}) == nullptr);
+        Song drums;
+        drums.addTrack(preset("drum-kit"));
+        drums.appendMeasures(2);
+        CHECK(makeTranspose(drums, {.semitones = 1}) == nullptr);
+    }
     SECTION("a missing track or measure is refused") {
         CHECK_THROWS_AS(makeTranspose(song, {.semitones = 2, .tracks = {3}}), std::out_of_range);
         CHECK_THROWS_AS(makeTranspose(song, {.semitones = 2, .first = 2}), std::out_of_range);
@@ -460,9 +471,8 @@ TEST_CASE("Transposing across mid-song tuning changes uses each measure's tuning
         CHECK(pitchIn(doc.song(), 3) == "D2");
     }
 
-    SECTION("empty count leaves every measure unchanged") {
-        Document doc = transposedBand(song, {.semitones = 2, .first = 0, .count = 0});
-        CHECK(doc.song() == song);
+    SECTION("no measures are nothing to transpose") {
+        CHECK(makeTranspose(song, {.semitones = 2, .first = 0, .count = 0}) == nullptr);
     }
 }
 

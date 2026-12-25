@@ -341,6 +341,20 @@ writes songs.
 - Read pages vertically or horizontally and choose the printed orientation in Layout settings.
 - Find the written tempo map in Edit and distinguish playback speed and loop actions.
 - Review import changes, retry audio input and choose Save as after a failed save.
+- Click under the staff to write the low notes of a guitar down to drop D. A click
+  stopped short of the open sixth string.
+- The timeline and the piano roll no longer stay past the end of a shorter song, showing
+  nothing until they were scrolled.
+- A pan is written one way everywhere: 30 L.
+- Settings opened for the first time shows all its choices at their full width.
+- Escape in a field gives up what was half typed instead of writing it.
+- Pasted lyric lines that did not fit stay when you look at another track.
+- With several notes chosen, the symbols panel lights what all of them have. It lit what the
+  first one had.
+- The pictures in Settings no longer stay empty for seconds when it is opened just after a
+  song.
+- Changing only the transition or the beat unit in the tempo map keeps the tempo's decimals.
+- The command palette lists every track when two have the same name.
 
 ### Command line
 
@@ -376,6 +390,15 @@ writes songs.
 - `edit --changes` and the chat answer a change of colour, sends, effects,
   rigs or a bus, which they answered as nothing, and name what changed in
   each track.
+- `new`, `import`, `edit` and `mcp` refuse to save a song under another format's
+  extension, such as `song.musicxml` or `song.mid`. They wrote a `.ghost` file with that
+  name, which then failed to open.
+- `rigs` writes an infinite ratio and a choice named in a snapshot or a lane as `inf` and
+  the choice's name, not as null and 0; `preset-save` takes `track:0`, `delay-repeats`
+  refuses a measure the song does not have, and `chord --shape` says which tunings there
+  are.
+- The recipe of `app-commands` that duplicates the last measure works past the second
+  one.
 
 ### Chat
 
@@ -520,6 +543,36 @@ writes songs.
 - SFZ instruments, recordings, audio exports and music fonts named in any
   alphabet load and save on Windows too, and a failure names them as they
   are.
+- Fixed the strums of `.gp3` and `.gp4` files, which came in upside down.
+- MusicXML: a transposition written after the first note no longer moves the notes before
+  it; the notes of a chord written over two staves stay with their chord; let-ring ties
+  are read; seven-string, eight-string and baritone guitars no longer come in with a
+  bass clef.
+- MusicXML exports join hammer-ons, pull-offs and slides to the grace notes beside them,
+  and write the octave lines of every voice.
+- A text tablature that names another tuning, such as "D Standard" or "Drop Db", is read
+  in it or says that it was not, instead of being read as E standard in silence.
+- A MIDI file whose programs and volumes are in a track of their own plays with them, and
+  makes no empty tracks for them.
+- Exporting two drum tracks with different kits, volumes or pans to MIDI says that they
+  share one channel.
+- An SVG of a song whose title holds a control character opens in other programs.
+- A song template keeps the cabinets that come with Ghostnote, the icon and the short name
+  of each track, and saves also when its first measure loses a tempo change.
+- A new preset is never saved over one whose name differs only in the case of a letter,
+  accented ones included.
+- Strums and arpeggios of Guitar Pro 6 to 8 files last as long as in the same song from
+  Guitar Pro 5.
+- MIDI files whose notes end a little early keep their quintuplets, septuplets and 64ths.
+- MusicXML with notation and tablature keeps the string and fret of grace notes, and the
+  marks written only on the tablature.
+- In a MIDI file with a channel a string, a grace note no longer dives with its beat's
+  whammy bar.
+- A template keeps how a track is played: its playing style and its varied notes.
+- A Guitar Pro backing track runs on through the repeats, with its pins for each time a
+  measure is played and those inside a measure. The import attaches the recording the file
+  links to, not another of its name, and says when the backing track's solo is lost.
+- Exporting MIDI puts the lyrics of a measure that is too full on their beats.
 
 ### Notation
 
@@ -681,6 +734,14 @@ writes songs.
   anchors section naming at the first selected measure, previews effective
   section bounds and interior section boundaries, asks before overwriting an
   existing section name, and shares canonical spans across navigation and views.
+- Fixed a tie across a change of clef or an octave line, which was not drawn although the
+  note was held.
+- "let ring" is no longer written over itself when every other note rings.
+- Slurs go round the numbers and brackets of tuplets.
+- Under tablature, the dot of a dotted eighth stands clear of its flag, only the rests of
+  the voice whose rhythm is shown are drawn, and a fermata over a measure of rests shows.
+- A snapshot's name over the staff is right at once after an earlier rig change is
+  edited.
 
 ### Playing
 
@@ -887,6 +948,43 @@ writes songs.
   track's. Every export reports its loudness (LUFS) and true peak (dBTP);
   normalised to a loudness, its gain stops where the true peak reaches -1
   dBTP, or the ceiling asked for (`--ceiling`).
+- Playback and an exported file agree while a saturation's output or mix changes, and
+  after a seek with an auto-wah. A mix that reached or left 0 let a burst through.
+- A reverb, delay, chorus or flanger raised from 0 no longer gives back echoes of what
+  played long before.
+- Fixed the click as an equaliser's warmth, a compressor's colour or a transient shaper's
+  clip is turned on while the song plays.
+- A drum tried in the kit panel sounds as loud as in the song when the master fader is
+  down.
+- A folder that cannot be read no longer ends the search for sound libraries: the rest are
+  found.
+- Listen stops at the end of its passage when a loop is marked. It went round until it was
+  stopped by hand.
+- Play pressed while the audio device opens no longer starts another song, when you change
+  to one meanwhile.
+- Setting General sound back to the synthesizer keeps the guitar and bass instruments.
+- Two notes in a row with grace notes no longer leave the first one sounding to the end of
+  the song.
+- A drive or a style that jumps in a saturation or a drive pedal no longer bursts far above
+  both sounds, lowering a compressor's or a transient shaper's link no longer makes one
+  side jump, and a multiband turned on or off while playing does not click.
+- With the speed trainer on, holding an effect's compare button keeps it compared in the
+  next pass.
+- Removing the looped measures at the end of a song ends the loop.
+- Fixed a crash when a rig's capture block with no file, or whose file is missing, is
+  switched on or off while it sounds, by hand or in a snapshot.
+- Fixed a click at a change between two rigs that delay the sound by different times.
+- A recording exported with the song keeps the hit on the downbeat of a repeat.
+- A looped passage no longer cuts its effects before the loop's end, nor starts with an echo
+  of it.
+- An export keeps the cabinet's ring after the notes of its first second.
+- Pausing, stopping, the end of the song and the end of an exported range fade the backing
+  recording out instead of clicking.
+- A note played a little before its bar line (rushed, humanised or recorded so) is heard
+  when playback, a loop or an exported range starts at its measure. It was silent. A range
+  and a loop no longer end with the early first note of the measure after them.
+- Exporting some measures of a track with a rig, a limiter or a saturation no longer ends
+  with the first note of the next measure.
 
 ### Editing
 
@@ -1213,6 +1311,37 @@ is stopped, and "Not timed yet" for a block this computer has not timed; the
 status bar says the song's share and its dropouts while the song has a rig; a
 block or the input that clipped lights until it is clicked, and the level
 block says why it is greyed. A hidden Rig tab reads nothing.
+- A duration or an effect, with its key or from the symbols panel, goes to every note of
+  the measures selected. It changed the note at the caret alone, or nothing.
+- Delete, transpose and paste over selected measures leave alone the tracks hidden by
+  their eye. They changed them out of sight.
+- A selection made backwards stays on its measures when one is inserted, and a box over
+  beats stays on its beats as their lengths change. The next Delete took other music.
+- An edit never leaves a note tied to nothing: transposing or retuning part of a song,
+  writing over a measure, clearing a voice, pasting, and measure repeats now strike the
+  note that was held from one that changed.
+- Transposing measures of drums alone no longer changes the key of the song.
+- Repeating a selection that changes tuning or clef writes both at the start of each copy,
+  so that its frets go on playing the same notes.
+- Taking a drum group out to its own track keeps the fermatas, hairpins and pedal marks
+  written on rests.
+- Shorter and longer in the piano roll go through the same lengths as everywhere, dots and
+  triplets kept.
+- The chord explorer shows the positions of a chord however its symbol is written, such as
+  CM7 or Amin.
+- Tying a note that others are tied to keeps them all held as one note, and choosing
+  strings and frets no longer breaks a tie over a measure repeat or into another tuning.
+- A measure inserted, repeated or pasted inside an ending stays in it, and removing the last
+  measure of a longer ending keeps its repeat.
+- Removing the measure that changes the clef keeps that clef for the music after it.
+- A natural harmonic moved to another string keeps its sound.
+- Every chord made in the chord explorer has positions and can be inserted; a power chord's
+  always have its fifth. On a measure that repeats another (%) it says why it cannot
+  insert.
+- The chord explorer finds the open shapes of chords on seven and eight strings.
+- Choosing strings and frets leaves a held note off the string that a note under it needs.
+- The chord explorer offers the usual shapes of the ukulele, the mandolin and the banjo,
+  such as 2000 for Am and 0232 for G. It wanted the root lowest and left them out.
 
 ### The app
 
@@ -1668,3 +1797,37 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 - Dialogs keep the same 20 px margin on every side, the buttons' row included; the voice buttons keep each digit on one line with its dot under it, and the show-or-hide eyes of a track are drawn as a pair in the family's style.
 - Installers for Windows (MSI) and Linux (AppImage), a disk image for macOS,
   and portable archives, with MuseScore General and a guitar SFZ instrument.
+- A number field opened and left as it was changes nothing. It wrote its rounded value
+  into the song, and after an undo it lost the redo.
+- What is typed in a field is written before what is pressed beside it. The name of a
+  section or a tempo was lost by pressing an arrow or a bin.
+- Fixed a crash when the last measure was deleted while its barline was dragged, and a
+  spacing given to the wrong measure when an earlier one was deleted.
+- Changing song forgets what was picked in the one before: a rig, an open block or effect,
+  a string looked at alone, a rig file waiting to be accepted, lyrics with no place. They
+  could change the other song.
+- A rig, or a rig file waiting to be accepted, stays with its track when other tracks are
+  removed.
+- An effect added after another was removed no longer opens with the values, the preset or
+  the bypass of the removed one.
+- An undo while lyrics are marked by ear stops the song and gives back the metronome's
+  count-in as it was.
+- An effect's or a rig's knob turned with the wheel just before another track is chosen
+  changes its own track, not the other.
+- Undoing the switch of a whole effect chain remembers which effects were off on their
+  own.
+- An undo while a tempo point is dragged ends the drag. It went on with the next point.
+- Ctrl+Enter in Add track keeps the capo being typed.
+- Ctrl+Z works in a written field of a chat's card.
+- Dragging a card of a rig's board opens its block, as pressing it does.
+- A click on a marker of a recording that slips by a pixel no longer moves it.
+- In a recording's markers, the arrows and Enter go on past a repeat.
+- A click on a point of a volume, pan or effect lane that slips by a pixel no longer
+  changes it, and a point dragged up or down keeps its beat.
+- A lane folded because the panel has no room for it opens at the first click.
+- A tempo change dragged up or down in the tempo map stays in its measure. Taken left of
+  its middle it went to the measure before, and one that shared its measure with another
+  could not stay.
+- A click that slips by a pixel no longer changes the room or the spacing at a grip of the
+  score, moves a loop made by beats, or goes past the start of the section clicked.
+- In a low window the last macro of the MIDI pedal's list is in reach.

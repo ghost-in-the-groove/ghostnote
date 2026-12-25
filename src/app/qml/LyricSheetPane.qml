@@ -29,6 +29,7 @@ FocusScope {
     property bool countedIn: false
     /// When the last tap came during the count-in, in milliseconds.
     property real earlyTap: 0
+    /// Where the marking under way started, in seconds; -1 with none.
     property real markedFrom: -1
 
     signal closed()
@@ -104,9 +105,6 @@ FocusScope {
         if (!lines.marking)
             return;
         lines.finishMarking();
-        playback.countIn = countedIn;
-        if (playback.playingSong)
-            playback.stopPlayback();
         write(Math.max(0, lines.row), 1e6);
     }
 
@@ -129,6 +127,18 @@ FocusScope {
             const from = lines.secondsAt(lines.row);
             if (from >= 0)
                 root.placeRequested(from);
+        }
+        // Ended here or by an edit of the song, as an undo.
+        onMarkingChanged: {
+            if (lines.marking || root.markedFrom < 0)
+                return;
+            root.markedFrom = -1;
+            root.playback.countIn = root.countedIn;
+            if (root.playback.playingSong)
+                root.playback.stopPlayback();
+            // What is tapped goes with it.
+            if (root.activeFocus)
+                field.forceActiveFocus();
         }
         onPlayedChanged: {
             if (lines.playedRow >= 0)
@@ -443,7 +453,8 @@ FocusScope {
         footer: Item {
             width: list.width
             height: visible ? extra.height + 40 : 0
-            visible: lines.unplaced.length > 0
+            // With no line to place them on, the words in the middle say so.
+            visible: lines.count > 0 && lines.unplaced.length > 0
 
             Column {
                 id: extra

@@ -92,6 +92,10 @@ what the model cannot hold: time signatures and swing it has no value for,
 alternate endings after the eighth time, notes outside the MIDI range, and
 notes that start inside another note of their voice.
 
+2026-12-25: a note of a chord written on another staff (a chord shared by the
+hands) goes to the staff of the chord's first note, at its time, with a
+warning: the model has no chord over two staves.
+
 ### Data dropped without a warning
 
 These are not part of the music the model holds, or Ghostnote makes them

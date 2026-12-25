@@ -2,6 +2,7 @@
 // Shared plumbing for ghostnote-cli subcommands.
 #pragma once
 
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/steps/replies.hpp>
@@ -61,6 +62,11 @@ struct Context {
 /// The SMuFL metadata of the music font shipped next to ghostnote-cli.
 [[nodiscard]] std::filesystem::path defaultFontMetadata();
 
+/// The values of --sfz, each "[pitched=|guitars=|basses=]FILE", as the layers
+/// to stack; what is wrong with one otherwise.
+[[nodiscard]] std::expected<std::vector<audio::SfzLayerSpec>, std::string>
+sfzLayers(const std::vector<std::string>& values);
+
 /// Whether failures are printed as JSON on stdout (--json) rather than as text
 /// on stderr; main() sets it as soon as it reads --json.
 void printFailuresAsJson(bool json) noexcept;
@@ -77,6 +83,10 @@ int printFailure(const Failure& failure, int exitCode);
 /// edits its file in place does not ask.
 [[nodiscard]] std::optional<Failure> refusedOutput(const std::filesystem::path& out, bool force,
                                                    const std::filesystem::path& input = {});
+
+/// Why a song may not be saved as `out`: its extension names another format
+/// Ghostnote reads, so the .ghost file written there would not open again.
+[[nodiscard]] std::optional<Failure> refusedSongName(const std::filesystem::path& out);
 
 /// CLI11 takes "nan" and "inf" for numbers, and its ranges compare with < and >,
 /// which NaN passes: every option of `command` and its subcommands that takes a
@@ -99,6 +109,11 @@ CLI::Option* addSongFile(CLI::App& command, std::string& file);
 /// "warning: <file>: ..." each, which leaves --json's output alone. A failure
 /// names the file, and the extensions read when it has another.
 [[nodiscard]] std::expected<core::Song, Failure> openSong(const std::string& file);
+
+/// A chain as commands name it: master, reverb, delay, a track's number or
+/// "track:<number>"; none when the song has no such chain.
+[[nodiscard]] std::optional<core::ChainPlace> placeOf(std::string_view text,
+                                                      const core::Song& song);
 
 /// A runtime failure: kExitError.
 int fail(const Failure& failure);

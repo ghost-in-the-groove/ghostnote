@@ -166,8 +166,9 @@ def write_beat_effects(w: Writer, fx: dict) -> None:
         write_bend(w, *fx["whammy"])
     if first & 0x40:
         up, down = fx["strum"]
-        w.i8(up)
-        w.i8(down)
+        # Versions 3 and 4 write the downstroke's speed first, version 5 second.
+        for speed in (down, up) if w.version < 500 else (up, down):
+            w.i8(speed)
     if second & 0x02:
         w.i8(fx["pick"])
 

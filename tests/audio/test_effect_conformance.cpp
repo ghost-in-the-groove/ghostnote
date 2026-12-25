@@ -3,8 +3,9 @@
 // every kind through the chain playback and the render run: silence stays
 // silence and the chain sleeps, it falls asleep after its tail, its samples
 // do not depend on how the frames are cut into blocks, sleep() forgets what
-// it ran, bypassed it gives the sound as it comes, and settings that core
-// says leave the sound as it is (core::changesSound()) leave it so. A new
+// it ran, bypassed it gives the sound as it comes, settings that core says
+// leave the sound as it is (core::changesSound()) leave it so, and one that
+// moves off them neither jumps nor gives the sound from before them. A new
 // kind joins by adding itself to kinds().
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -13,9 +14,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,11 +26,13 @@
 #include <vector>
 
 using ghostnote::audio::EffectChain;
+using ghostnote::audio::EffectLane;
 using ghostnote::core::changesSound;
 using ghostnote::core::Effect;
 using ghostnote::core::EffectKind;
 using ghostnote::core::EqBand;
 using ghostnote::core::EqShape;
+using ghostnote::core::ParameterUnit;
 
 namespace {
 
@@ -118,6 +123,60 @@ std::vector<Kind> kinds() {
     };
 }
 
+// Settings of `kind` far from those of kinds(): every parameter at its most,
+// and each switch on and each choice at its last one alone. An equaliser, of
+// 24 bands alike, has tests of its own.
+std::vector<std::pair<std::string, Effect>> farSettings(const Kind& kind) {
+    std::vector<std::pair<std::string, Effect>> out;
+    if (kind.sounding.kind == EffectKind::Equalizer) {
+        return out;
+    }
+    const auto parameters = ghostnote::core::effectParameters(kind.sounding.kind);
+    Effect most = kind.sounding;
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        if (!parameters[p].allows(parameters[p].max)) {
+            continue;
+        }
+        most.values[p] = parameters[p].max;
+        if (parameters[p].unit == ParameterUnit::Switch ||
+            parameters[p].unit == ParameterUnit::Choice) {
+            Effect one = kind.sounding;
+            one.values[p] = parameters[p].max;
+            out.emplace_back(std::string(parameters[p].name), one);
+        }
+    }
+    out.emplace_back("everything", most);
+    return out;
+}
+
+// The kinds that cross into the saturation's core (ADR-0344, ADR-0412), each
+// with the settings it is turned on from, which leave the sound as it is.
+std::vector<Kind> colours() {
+    using Comp = ghostnote::core::CompressorParameter;
+    using Sat = ghostnote::core::SaturationParameter;
+    using ghostnote::core::EffectColour;
+    return {
+        {"saturation", with(EffectKind::Saturation, {{Sat::kMix, 100.0}}),
+         with(EffectKind::Saturation, {{Sat::kMix, 0.0}})},
+        {"equaliser, warm",
+         with(EffectKind::Equalizer, {{ghostnote::core::EqParameter::kWarmth, 100.0}}),
+         Effect::of(EffectKind::Equalizer)},
+        {"compressor, coloured",
+         with(EffectKind::Compressor,
+              {{Comp::kMix, 0.0}, {Comp::kColour, static_cast<double>(EffectColour::Tube)}}),
+         with(EffectKind::Compressor, {{Comp::kMix, 0.0}})},
+        {"transient shaper, clipping",
+         with(EffectKind::TransientShaper,
+              {{ghostnote::core::TransientShaperParameter::kClip, 1.0}}),
+         Effect::of(EffectKind::TransientShaper)},
+    };
+}
+
+// A utility that keeps a chain awake whatever the other effects do.
+Effect quieter() {
+    return with(EffectKind::Utility, {{ghostnote::core::UtilityParameter::kGain, -1.0}});
+}
+
 // Frames, left and right (right empty for a mono sound).
 struct Frames {
     std::vector<float> left;
@@ -148,6 +207,16 @@ Frames burst(std::size_t sounding, std::size_t silent, bool stereo) {
     return frames;
 }
 
+// `count` frames of a sine of 100 Hz from its peak, mono.
+Frames sine(std::size_t count, double amplitude) {
+    Frames frames{std::vector<float>(count), {}};
+    for (std::size_t i = 0; i < count; ++i) {
+        frames.left[i] = static_cast<float>(
+            amplitude * std::cos(2.0 * std::numbers::pi * 100.0 * static_cast<double>(i) / kRate));
+    }
+    return frames;
+}
+
 std::span<float> part(std::vector<float>& side, std::size_t at, std::size_t count) {
     return side.empty() ? std::span<float>() : std::span<float>(side).subspan(at, count);
 }
@@ -166,6 +235,14 @@ void run(EffectChain& chain, Frames& frames, std::span<const std::size_t> sizes)
 void run(EffectChain& chain, Frames& frames) {
     const std::size_t block = kBlock;
     run(chain, frames, std::span(&block, 1));
+}
+
+float peak(const Frames& frames) {
+    float most = 0.0f;
+    for (const float sample : frames.left) {
+        most = std::max(most, std::abs(sample));
+    }
+    return most;
 }
 
 bool silent(const Frames& frames) {
@@ -265,6 +342,156 @@ TEST_CASE("Effect conformance: sleep() forgets what the chain ran", "[audio][eff
             run(fresh, first);
             CHECK(again == first);
         }
+    }
+}
+
+TEST_CASE("Effect conformance: at far settings too, neither the cut nor what was run is heard",
+          "[audio][effects]") {
+    constexpr std::array<std::size_t, 6> kSizes{1, 7, 64, 333, 1000, 17};
+    for (const Kind& kind : kinds()) {
+        for (const auto& [name, effect] : farSettings(kind)) {
+            INFO(kind.name << ", " << name << " at its most");
+            const std::span<const Effect> one(&effect, 1);
+            const Frames in = burst(3000, 1000, true);
+            EffectChain fresh(one, kRate);
+            Frames once = in;
+            const std::size_t all = in.left.size();
+            run(fresh, once, std::span(&all, 1));
+            // In pieces, then the same again after sleep().
+            EffectChain used(one, kRate);
+            Frames pieces = in;
+            run(used, pieces, kSizes);
+            CHECK(once == pieces);
+            used.sleep();
+            Frames again = in;
+            run(used, again, std::span(&all, 1));
+            CHECK(once == again);
+        }
+    }
+}
+
+TEST_CASE("Effect conformance: a colour turned on while a sound passes does not jump",
+          "[audio][effects]") {
+    for (const Kind& kind : colours()) {
+        REQUIRE_FALSE(changesSound(*kind.neutral));
+        for (const bool alone : {true, false}) {
+            INFO(kind.name << (alone ? ", alone" : ", after another"));
+            std::vector<Effect> effects{*kind.neutral};
+            if (!alone) {
+                effects.insert(effects.begin(), quieter());
+            }
+            EffectChain chain(effects, kRate);
+            // Turned on at the sine's peak: a gap of a few frames there is a
+            // step of 0.25, the sine's own steps up to 0.0033.
+            Frames frames = sine(9600, 0.25);
+            chain.process(part(frames.left, 0, 4800), {});
+            effects.back() = kind.sounding;
+            REQUIRE(chain.update(effects));
+            for (std::size_t at = 4800; at < frames.left.size(); at += 480) {
+                chain.process(part(frames.left, at, 480), {});
+            }
+            float steepest = 0.0f;
+            for (std::size_t i = 4800; i < frames.left.size(); ++i) {
+                steepest = std::max(steepest, std::abs(frames.left[i] - frames.left[i - 1]));
+            }
+            CHECK(steepest < 0.02f);
+        }
+    }
+}
+
+TEST_CASE("Effect conformance: a colour turned on in silence stands at once, whatever the blocks",
+          "[audio][effects]") {
+    constexpr std::size_t kNote = 72000; // past every tail
+    for (const Kind& kind : colours()) {
+        const auto moved = static_cast<std::size_t>(
+            std::ranges::mismatch(kind.neutral->values, kind.sounding.values).in1 -
+            kind.neutral->values.begin());
+        // Turned on in the grid block [2304, 2560): by then the sound before
+        // has ended, ends right there, or ends inside it.
+        const std::vector<EffectLane> lanes{
+            {.effect = 0,
+             .parameter = moved,
+             .points = {{.time = 0.0, .value = kind.neutral->values[moved]},
+                        {.time = 2560.0 / kRate, .value = kind.sounding.values[moved]}}}};
+        Effect changing = *kind.neutral;
+        changing.changes.push_back({.parameter = moved, .value = kind.neutral->values[moved]});
+        for (const std::size_t end : {std::size_t{2200}, std::size_t{2304}, std::size_t{2310}}) {
+            INFO(kind.name << ", the sound before it " << end << " frames long");
+            Frames song = burst(end, kNote - end, false);
+            const Frames note = sine(6000, 0.5);
+            song.left.insert(song.left.end(), note.left.begin(), note.left.end());
+            const auto play = [&](std::size_t from, std::size_t block) {
+                EffectChain chain(std::vector{changing}, kRate, lanes);
+                std::vector<float> out = song.left;
+                for (std::size_t at = from; at < out.size(); at += block) {
+                    chain.process(part(out, at, std::min(block, out.size() - at)), {},
+                                  static_cast<std::int64_t>(at), false);
+                }
+                return out;
+            };
+            const std::vector<float> whole = play(0, song.left.size());
+            CHECK(play(0, 512) == whole);
+            CHECK(play(0, 64) == whole);
+            // Played from the rest, and as a chain made with it on gives it.
+            const std::vector<float> rest = play(65536, 512);
+            CHECK(std::ranges::equal(std::span(rest).subspan(kNote),
+                                     std::span(whole).subspan(kNote)));
+            EffectChain made(std::span(&kind.sounding, 1), kRate);
+            Frames alone = note;
+            run(made, alone);
+            CHECK(std::ranges::equal(alone.left, std::span(whole).subspan(kNote)));
+        }
+        // By hand, the chain run over silence or put to sleep meanwhile.
+        for (const bool slept : {false, true}) {
+            INFO(kind.name << (slept ? ", by hand, put to sleep" : ", by hand"));
+            EffectChain chain(std::span(&*kind.neutral, 1), kRate);
+            Frames before = sine(480, 0.5);
+            run(chain, before);
+            Frames silence{std::vector<float>(480, 0.0f), {}};
+            if (slept) {
+                chain.sleep();
+            } else {
+                run(chain, silence);
+            }
+            REQUIRE(chain.update(std::span(&kind.sounding, 1)));
+            EffectChain made(std::span(&kind.sounding, 1), kRate);
+            Frames after = sine(4800, 0.5);
+            Frames first = after;
+            run(chain, after);
+            run(made, first);
+            CHECK(after == first);
+        }
+    }
+}
+
+TEST_CASE("Effect conformance: turned on again, it gives nothing of the sound before it was off",
+          "[audio][effects]") {
+    for (const Kind& kind : kinds()) {
+        if (!kind.neutral) {
+            continue;
+        }
+        INFO(kind.name);
+        // A loud sine, then a quiet one that passes the effect by for a
+        // quarter of a second, the chain awake.
+        std::vector<Effect> effects{quieter(), kind.sounding};
+        EffectChain used(effects, kRate);
+        Frames loud = sine(9600, 0.5);
+        run(used, loud);
+        effects[1] = *kind.neutral;
+        REQUIRE(used.update(effects));
+        EffectChain fresh(effects, kRate);
+        Frames passing = sine(12000, 0.001);
+        Frames same = passing;
+        run(used, passing);
+        run(fresh, same);
+        effects[1] = kind.sounding;
+        REQUIRE(used.update(effects));
+        REQUIRE(fresh.update(effects));
+        Frames after = sine(24000, 0.001);
+        Frames first = after;
+        run(used, after);
+        run(fresh, first);
+        CHECK(peak(after) < 1.5f * peak(first));
     }
 }
 

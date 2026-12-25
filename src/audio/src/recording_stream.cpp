@@ -3,6 +3,8 @@
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/files/publication.hpp>
 
+#include "stereo_frame.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -37,31 +39,6 @@ static_assert(std::atomic<bool>::is_always_lock_free);
 constexpr std::array<char, 8> kPeaksMagic{'G', 'N', 'P', 'K', '0', '0', '0', '1'};
 constexpr std::uint32_t kPeaksVersion = 1;
 constexpr std::size_t kPeaksHeaderBytes = 68;
-
-void downmixStereoFrame(std::span<const float> frameSamples, float& outLeft,
-                        float& outRight) noexcept {
-    const std::size_t ch = frameSamples.size();
-    if (ch == 1) {
-        outLeft = frameSamples[0];
-        outRight = frameSamples[0];
-        return;
-    }
-    if (ch == 2) {
-        outLeft = frameSamples[0];
-        outRight = frameSamples[1];
-        return;
-    }
-    double leftSum = static_cast<double>(frameSamples[0]);
-    double rightSum = static_cast<double>(frameSamples[1]);
-    for (std::size_t c = 2; c < ch; ++c) {
-        const double extra = 0.5 * static_cast<double>(frameSamples[c]);
-        leftSum += extra;
-        rightSum += extra;
-    }
-    const double norm = 1.0 + (0.5 * static_cast<double>(ch - 2));
-    outLeft = static_cast<float>(leftSum / norm);
-    outRight = static_cast<float>(rightSum / norm);
-}
 
 std::int8_t quantizePeak(float sample) noexcept {
     const float clamped = std::clamp(sample, -1.0f, 1.0f);
@@ -415,7 +392,7 @@ void RecordingStream::workerLoop() noexcept {
         for (std::size_t i = 0; i < *got; ++i) {
             float l = 0.0f;
             float r = 0.0f;
-            downmixStereoFrame(std::span<const float>(scratch_).subspan(i * ch, ch), l, r);
+            detail::stereoFrame(std::span<const float>(scratch_).subspan(i * ch, ch), l, r);
             const std::size_t slotPos = (writePos + i) & mask_;
             slot.left[slotPos] = l;
             slot.right[slotPos] = r;

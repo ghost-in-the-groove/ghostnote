@@ -13,6 +13,7 @@
 #include "effect_view.hpp"
 #include "failure_text.hpp"
 #include "mix_lane.hpp"
+#include "song_memory.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -158,17 +159,17 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
     if (document_) {
         disconnect(document_, nullptr, this, nullptr);
     }
+    forgetSong(); // while the song that goes is still the document's
     document_ = document;
-    if (pinnedTrack_ != -1) {
-        pinnedTrack_ = -1;
-        emit pinnedTrackChanged();
-    }
-    forgetPresets();
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another track.
         connect(document_, &ScoreDocument::songChanged, this, &EffectChainEditor::sync);
-        connect(document_, &ScoreDocument::songReplaced, this, &EffectChainEditor::songOpened);
+        connect(document_, &ScoreDocument::songReplaced, this, [this] {
+            forgetSong();
+            emit documentChanged(); // another song, for what stays on an effect of it
+            sync();
+        });
         connect(document_, &ScoreDocument::caretChanged, this, &EffectChainEditor::sync);
         connect(document_, &ScoreDocument::historyStepping, this, &EffectEditor::historyStepping);
     }
@@ -260,6 +261,18 @@ void EffectChainEditor::sync() {
         }
     }
     const std::optional<core::ChainPlace> place = placeNow();
+    const std::uint64_t number =
+        place && place->track ? document_->trackNumbers().of(*place->track) : 0;
+    if (place_ && (number != placeNumber_ || (number == 0 && place != place_))) {
+        // What the wheel or the keys turned is not in the song until they rest:
+        // it is kept where it was turned before another place shows, or given
+        // up with a track that is not there any more.
+        givenUp_ = place_->track &&
+                   (!document_ || document_->trackNumbers().at(placeNumber_) != place_->track);
+        emit historyStepping();
+        givenUp_ = false;
+    }
+    placeNumber_ = number;
     std::vector<Row> rows;
     if (place) {
         const std::vector<core::Effect>& chain = document_->editedSong()->effects(*place);
@@ -277,7 +290,7 @@ void EffectChainEditor::sync() {
 
 template <typename Make>
 bool EffectChainEditor::edit(Make make) {
-    if (!document_ || !place_ || document_->editedSong() == nullptr) {
+    if (!document_ || !place_ || givenUp_ || document_->editedSong() == nullptr) {
         return false;
     }
     std::unique_ptr<core::Command> command;
@@ -308,8 +321,10 @@ bool EffectChainEditor::add(const QString& kind, int at) {
     // The player's own default for the kind, when they made one: the effect
     // starts from it, in the same step.
     const std::vector<double> start = ownStart(*made);
-    const bool added = edit([&](const core::Song& song, core::ChainPlace place) {
-        return core::addEffect(song, place, *made, before, start);
+    const bool added = addingEffects(*document_, [&] {
+        return edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::addEffect(song, place, *made, before, start);
+        });
     });
     if (added) {
         setCurrent(before ? at : count() - 1);
@@ -340,12 +355,16 @@ void EffectChainEditor::move(int from, int to) {
     });
 }
 
-void EffectChainEditor::songOpened() {
+void EffectChainEditor::forgetSong() {
     endChainPresetPreview();
     chainList_.clear();
+    // Before the pin goes: that reads the chain, and a view kept from the last run, set
+    // while no song showed, is for the first that does.
+    if (place_) {
+        openAs(0);
+    }
     setPinnedTrack(-1);
     forgetPresets();
-    sync();
 }
 
 // ---- Chain presets (ADR-0413, section 7; ADR-0457) ---------------------------------
@@ -420,8 +439,10 @@ bool EffectChainEditor::chooseChainPreset(int row) {
     if (!preset) {
         return false;
     }
-    const bool changed = edit([&](const core::Song& song, core::ChainPlace place) {
-        return core::applyChainPreset(song, place, *preset);
+    const bool changed = addingEffects(*document_, [&] {
+        return edit([&](const core::Song& song, core::ChainPlace place) {
+            return core::applyChainPreset(song, place, *preset);
+        });
     });
     // The effects heard are gone (their identifiers with them), or stand at
     // the preset's values already.
@@ -511,9 +532,7 @@ QString EffectChainEditor::presetPlace() const {
     if (!place_) {
         return {};
     }
-    return place_->track && document_
-               ? QStringLiteral("track:%1").arg(document_->trackNumbers().of(*place_->track))
-               : QString::fromUtf8(core::nameOf(place_->bus));
+    return document_ ? keptPlace(*document_, *place_) : QString{};
 }
 
 bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {
@@ -551,15 +570,7 @@ void EffectChainEditor::hearPart(core::EffectId id, std::optional<std::size_t> p
 }
 
 core::ValueReading EffectChainEditor::valueReading() const {
-    core::ValueReading reading;
-    if (const core::Song* song = document_ ? document_->editedSong() : nullptr;
-        song != nullptr && song->measureCount() > 0) {
-        const auto measure =
-            std::min(static_cast<std::size_t>(std::max(0, document_->caretMeasure())),
-                     song->measureCount() - 1);
-        reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
-    }
-    return reading;
+    return document_ ? document_->valueReading() : core::ValueReading{};
 }
 
 bool EffectChainEditor::editOpen(const OpenEdit& make) {

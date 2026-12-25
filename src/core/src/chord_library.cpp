@@ -526,7 +526,7 @@ ChordLibraryRecall recallChordItem(const ChordLibraryItem& item, const Tuning& t
         FingeringValidation harmonyVal;
         const bool sameSoundingHarmony = shapeMatchesSoundingHarmony(
             targetTuning, *item.relativeFrets, targetCapo, limits, reservedStrings,
-            *recall.targetHarmony, filters.requireBass, harmonyVal);
+            *recall.targetHarmony, rootLowest(filters, targetTuning), harmonyVal);
 
         recall.validForTarget = true;
         recall.recalledFrets = item.relativeFrets;
@@ -557,8 +557,8 @@ ChordLibraryRecall recallChordItem(const ChordLibraryItem& item, const Tuning& t
     if (shapeSameStrings) {
         FingeringValidation exactHarmonyVal;
         if (shapeMatchesSoundingHarmony(targetTuning, *item.relativeFrets, targetCapo, limits,
-                                        reservedStrings, *recall.targetHarmony, filters.requireBass,
-                                        exactHarmonyVal)) {
+                                        reservedStrings, *recall.targetHarmony,
+                                        rootLowest(filters, targetTuning), exactHarmonyVal)) {
             recall.status = ChordRecallStatus::HarmonyMatched;
             recall.validForTarget = true;
             recall.recalledFrets = item.relativeFrets;

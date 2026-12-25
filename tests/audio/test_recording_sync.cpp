@@ -47,15 +47,11 @@
 #endif
 
 using Catch::Matchers::WithinAbs;
-using ghostnote::audio::crossPlatformBasename;
-using ghostnote::audio::ExternalRecordingPath;
-using ghostnote::audio::findExternalRecordingFile;
 using ghostnote::audio::findRecordingFile;
 using ghostnote::audio::kMaxRecordingVolume;
 using ghostnote::audio::kMaxReferenceA4Hz;
 using ghostnote::audio::kMinRecordingVolume;
 using ghostnote::audio::kMinReferenceA4Hz;
-using ghostnote::audio::parseExternalRecordingPath;
 using ghostnote::audio::RecordingPosition;
 using ghostnote::audio::RecordingSettings;
 using ghostnote::audio::RecordingSyncMap;
@@ -248,6 +244,85 @@ TEST_CASE("RecordingSync: pins inside measures hold their times through a repeat
     CHECK_THAT(map.measure(1).start, WithinAbs(-0.25, kEps));
     CHECK_THAT(map.measure(1).end, WithinAbs(2.25, kEps));
     CHECK_THAT(map.measure(2).start, WithinAbs(2.25, kEps));
+}
+
+TEST_CASE("RecordingSync: a recording that follows the play order runs on through the repeats",
+          "[audio][recording_sync]") {
+    Song song = simpleSong(4); // played 0 1 0 1 2 3, two seconds each
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).repeatTimes = 2;
+    const auto followed = [&](const std::vector<RecordingSyncPoint>& points) {
+        return RecordingSyncMap(song, points, 440.0, true);
+    };
+
+    SECTION("each time a measure is played has its own pins") {
+        const RecordingSyncMap map = followed({
+            {.measure = 0, .recordingSeconds = 1.0},
+            {.measure = 0, .recordingSeconds = 5.4, .occurrence = 1},
+            {.measure = 1, .recordingSeconds = 3.2},
+            {.measure = 1, .recordingSeconds = 8.4, .position = 0.5, .occurrence = 1},
+            {.measure = 4, .recordingSeconds = 14.4},
+        });
+        REQUIRE(map.segmentCount() == 6);
+        CHECK_THAT(map.at(0.0).recordingSeconds, WithinAbs(1.0, kEps));
+        CHECK_THAT(map.at(2.0).recordingSeconds, WithinAbs(3.2, kEps));
+        CHECK_THAT(map.at(2.0).stretchRate, WithinAbs(1.1, kEps));
+        CHECK_THAT(map.at(4.0).recordingSeconds, WithinAbs(5.4, kEps));
+        CHECK_THAT(map.at(5.5).recordingSeconds, WithinAbs(6.9, kEps));
+        CHECK_THAT(map.at(7.0).recordingSeconds, WithinAbs(8.4, kEps));
+        CHECK_THAT(map.at(7.0).stretchRate, WithinAbs(1.2, kEps));
+        CHECK_THAT(map.measure(5).end, WithinAbs(14.4, kEps));
+        CHECK(map.measure(1).occurrence == 0);
+        CHECK(map.measure(2).occurrence == 1);
+        CHECK(map.measure(3).occurrence == 1);
+        CHECK(map.measure(4).occurrence == 0);
+        REQUIRE(map.secondsFor(6.9));
+        CHECK_THAT(*map.secondsFor(6.9), WithinAbs(5.5, kEps));
+    }
+
+    SECTION("the first and the last pin alone span the song as played") {
+        const RecordingSyncMap map = followed(
+            {{.measure = 0, .recordingSeconds = 0.5}, {.measure = 4, .recordingSeconds = 13.7}});
+        CHECK_THAT(map.at(4.0).recordingSeconds, WithinAbs(4.9, kEps));
+        CHECK_THAT(map.at(10.0).recordingSeconds, WithinAbs(11.5, kEps));
+        CHECK_THAT(map.at(10.0).stretchRate, WithinAbs(1.1, kEps));
+    }
+
+    SECTION("no pin, or one, plays it at its own speed from there") {
+        CHECK_THAT(followed({}).at(5.0).recordingSeconds, WithinAbs(5.0, kEps));
+        const RecordingSyncMap one = followed({{.measure = 1, .recordingSeconds = 2.5}});
+        CHECK_THAT(one.at(0.0).recordingSeconds, WithinAbs(0.5, kEps));
+        CHECK_THAT(one.at(9.0).recordingSeconds, WithinAbs(9.5, kEps));
+    }
+
+    SECTION("a pin never reached, or that goes back, does nothing") {
+        const RecordingSyncMap plain = followed(
+            {{.measure = 0, .recordingSeconds = 1.0}, {.measure = 3, .recordingSeconds = 11.0}});
+        CHECK(followed({{.measure = 0, .recordingSeconds = 1.0},
+                        {.measure = 0, .recordingSeconds = 0.5, .occurrence = 1},
+                        {.measure = 0, .recordingSeconds = 6.0, .occurrence = 2},
+                        {.measure = 3, .recordingSeconds = 11.0}}) == plain);
+    }
+
+    SECTION("pinned by written measure, a repeat goes back and the occurrence is dropped") {
+        const std::vector<RecordingSyncPoint> written{{.measure = 0, .recordingSeconds = 1.0},
+                                                      {.measure = 2, .recordingSeconds = 5.0}};
+        const RecordingSyncMap map(song, written);
+        CHECK_THAT(map.at(4.0).recordingSeconds, WithinAbs(1.0, kEps));
+        CHECK_THAT(map.at(8.0).recordingSeconds, WithinAbs(5.0, kEps));
+
+        RecordingSettings settings;
+        settings.syncPoints = {{.measure = 0, .recordingSeconds = 1.0, .occurrence = 1},
+                               {.measure = 2, .recordingSeconds = 5.0},
+                               {.measure = 9, .recordingSeconds = 20.0}};
+        settings.normalizeSyncPoints(4);
+        CHECK(settings.syncPoints == written);
+        CHECK(settings.isValid());
+        settings.syncPoints.front().occurrence = 1;
+        CHECK_FALSE(settings.isValid());
+        settings.followsPlayOrder = true;
+        CHECK(settings.isValid());
+    }
 }
 
 TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jumps",
@@ -715,95 +790,4 @@ TEST_CASE("RecordingSync: suggestSyncPointNear", "[audio][recording_sync]") {
     CHECK_FALSE(
         suggestSyncPointNear(attacks, std::numeric_limits<double>::quiet_NaN()).has_value());
     CHECK_FALSE(suggestSyncPointNear(attacks, 1.25, -0.1).has_value());
-}
-
-TEST_CASE("RecordingSync: cross-platform external path parsing and relocation",
-          "[audio][recording_sync]") {
-    SECTION("crossPlatformBasename handles POSIX, Windows, and drive-prefixed paths") {
-        CHECK(crossPlatformBasename("take.wav") == "take.wav");
-        CHECK(crossPlatformBasename("/Users/artist/Audio/take.wav") == "take.wav");
-        CHECK(crossPlatformBasename(R"(C:\Users\Artist\Audio\take.wav)") == "take.wav");
-        CHECK(crossPlatformBasename("C:take.wav") == "take.wav");
-        CHECK(crossPlatformBasename("D:") == "");
-        CHECK(crossPlatformBasename(R"(sub\folder\)") == "");
-        CHECK(crossPlatformBasename("") == "");
-    }
-
-    SECTION("parseExternalRecordingPath normalizes slashes and classifies relative/folder paths") {
-        const ExternalRecordingPath winAbs =
-            parseExternalRecordingPath(R"(C:\Users\Artist\Audio\take.wav)");
-        CHECK(winAbs.portablePath == std::filesystem::path("C:/Users/Artist/Audio/take.wav"));
-        CHECK_FALSE(winAbs.relative);
-        CHECK_FALSE(winAbs.explicitFolder);
-        CHECK(winAbs.basename == "take.wav");
-
-        const ExternalRecordingPath winDriveRel = parseExternalRecordingPath("C:take.wav");
-        CHECK_FALSE(winDriveRel.relative);
-        CHECK_FALSE(winDriveRel.explicitFolder);
-        CHECK(winDriveRel.basename == "take.wav");
-
-        const ExternalRecordingPath posixAbs =
-            parseExternalRecordingPath("/Users/artist/Audio/take.wav");
-        CHECK_FALSE(posixAbs.relative);
-        CHECK_FALSE(posixAbs.explicitFolder);
-        CHECK(posixAbs.basename == "take.wav");
-
-        const ExternalRecordingPath relSub = parseExternalRecordingPath(R"(audio\takes\take.wav)");
-        CHECK(relSub.portablePath == std::filesystem::path("audio/takes/take.wav"));
-        CHECK(relSub.relative);
-        CHECK(relSub.explicitFolder);
-        CHECK(relSub.basename == "take.wav");
-
-        const ExternalRecordingPath bareRel = parseExternalRecordingPath("take.wav");
-        CHECK(bareRel.relative);
-        CHECK_FALSE(bareRel.explicitFolder);
-        CHECK(bareRel.basename == "take.wav");
-    }
-
-    SECTION("findExternalRecordingFile relocates drive paths and honors explicitFolder") {
-        const std::filesystem::path tempRoot =
-            ghostnote::testing::temporaryPath("ghostnote_recording_sync_external");
-        const ghostnote::testing::RemovedAfter cleanup(tempRoot);
-        std::error_code ec;
-        std::filesystem::remove_all(tempRoot, ec);
-        std::filesystem::create_directories(tempRoot, ec);
-
-        const std::filesystem::path scoreDir = tempRoot / "score";
-        const std::filesystem::path subDir = scoreDir / "sub";
-        const std::filesystem::path altDir = tempRoot / "alt";
-        const std::filesystem::path takeBeside = scoreDir / "take.wav";
-        const std::filesystem::path takeInSub = subDir / "nested.wav";
-        const std::filesystem::path suggestedInAlt = altDir / "suggested.wav";
-        writeTextFile(takeBeside, "beside");
-        writeTextFile(takeInSub, "nested");
-        writeTextFile(suggestedInAlt, "suggested");
-
-        const std::array search{scoreDir, altDir};
-
-        const auto winFound = findExternalRecordingFile(R"(C:\Users\Artist\Audio\take.wav)",
-                                                        "recording.audio", scoreDir, search);
-        REQUIRE(winFound.has_value());
-        CHECK(*winFound == takeBeside);
-
-        const auto driveRelFound =
-            findExternalRecordingFile("C:take.wav", "recording.audio", scoreDir, search);
-        REQUIRE(driveRelFound.has_value());
-        CHECK(*driveRelFound == takeBeside);
-
-        const auto suggestedFound =
-            findExternalRecordingFile(R"(D:\Missing\other.wav)", "suggested.wav", scoreDir, search);
-        REQUIRE(suggestedFound.has_value());
-        CHECK(*suggestedFound == suggestedInAlt);
-
-        const auto subFound =
-            findExternalRecordingFile(R"(sub\nested.wav)", "take.wav", scoreDir, search);
-        REQUIRE(subFound.has_value());
-        CHECK(*subFound == takeInSub);
-
-        // A relative path with an explicit parent folder must not silently fall back to
-        // an unrelated file with the same basename or suggestedFilename in searchDirs.
-        CHECK_FALSE(
-            findExternalRecordingFile(R"(missing_sub\take.wav)", "suggested.wav", scoreDir, search)
-                .has_value());
-    }
 }

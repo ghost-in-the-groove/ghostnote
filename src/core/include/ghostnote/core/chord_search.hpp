@@ -44,9 +44,11 @@ static_assert(namesEnd(ChordSearchStatus::UnsupportedInstrument));
 /// Explicit work, candidate, paging and cache memory bounds for chord search.
 struct ChordSearchBounds {
     std::size_t maxVisitedNodes = 250'000;
-    std::size_t maxRetainedCandidates = 2'048;
+    // Room for every shape of a common chord on seven and eight strings: a
+    // search cut short loses those that mute the low strings, found last.
+    std::size_t maxRetainedCandidates = 16'384;
     std::size_t pageSize = 24;
-    std::size_t maxCacheBytes = 4 * 1024 * 1024; // 4 MiB
+    std::size_t maxCacheBytes = 8 * 1024 * 1024; // 8 MiB
     std::size_t maxCacheEntries = 64;
 
     friend constexpr bool operator==(const ChordSearchBounds&,
@@ -118,7 +120,8 @@ struct ChordSearchRequest {
 /// capo, neck range, filters, reserved strings, spelling and search limits.
 class ChordSearchCache {
 public:
-    explicit ChordSearchCache(std::size_t maxBytes = 4 * 1024 * 1024, std::size_t maxEntries = 64);
+    explicit ChordSearchCache(std::size_t maxBytes = ChordSearchBounds{}.maxCacheBytes,
+                              std::size_t maxEntries = ChordSearchBounds{}.maxCacheEntries);
     ~ChordSearchCache();
     ChordSearchCache(const ChordSearchCache&) = delete;
     ChordSearchCache& operator=(const ChordSearchCache&) = delete;
@@ -144,8 +147,8 @@ public:
 private:
     friend class ChordSearchCacheAccess;
 
-    std::size_t maxBytes_ = 4 * 1024 * 1024;
-    std::size_t maxEntries_ = 64;
+    std::size_t maxBytes_;
+    std::size_t maxEntries_;
     std::size_t cachedBytes_ = 0;
     std::unique_ptr<Impl> impl_;
 };

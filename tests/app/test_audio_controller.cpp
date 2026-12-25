@@ -672,6 +672,22 @@ TEST_CASE("transport: a second Play while the device opens takes the first back"
     CHECK(rig.device.opened().size() == 1);
 }
 
+TEST_CASE("transport: Play asked for while the device opens is not another song's") {
+    SongToEdit other("new");
+    Rig rig;
+    rig.device.holdOpen = true;
+    rig.audio.togglePlayback();
+    REQUIRE(rig.audio.openingDevice());
+    rig.audio.setDocument(&other.score);
+    rig.device.holdOpen = false;
+    REQUIRE(rig.deviceSettled());
+    CHECK_FALSE(rig.audio.playingSong());
+
+    // Nothing waits for its sounds either: a press starts it, and takes nothing back.
+    rig.audio.togglePlayback();
+    CHECK(rig.startsPlaying());
+}
+
 TEST_CASE("transport: a device that does not open says why and plays nothing") {
     Rig rig;
     rig.device.failWith = "no output device \"Fake / Gone\"";
@@ -1094,6 +1110,32 @@ TEST_CASE("transport: an edit keeps playback's place and the loop, and a new son
     CHECK_FALSE(audio.loopMarked());
 }
 
+TEST_CASE("transport: a loop ends when its measures go from the end of the song") {
+    Paused paused("new");
+    ScoreDocument& score = paused.song.score;
+    AudioController& audio = paused.audio;
+    const int count = score.measureCount();
+    REQUIRE(count >= 3);
+    const double measure = score.duration() / count;
+
+    // One of its two measures goes: the other one loops.
+    audio.setLoop((count - 2) * measure, count * measure);
+    REQUIRE(audio.looping());
+    score.setMeasureCount(count - 1);
+    REQUIRE(paused.song.laidOut());
+    REQUIRE(score.measureCount() == count - 1);
+    REQUIRE(audio.looping());
+    CHECK(samePlace(audio.loopFrom(), (count - 2) * measure));
+    CHECK(samePlace(audio.loopTo(), (count - 1) * measure));
+
+    score.setMeasureCount(count - 2);
+    REQUIRE(paused.song.laidOut());
+    CHECK_FALSE(audio.looping());
+    score.undo();
+    REQUIRE(paused.song.laidOut());
+    CHECK_FALSE(audio.looping());
+}
+
 TEST_CASE("transport: stopped in a measure an undo takes away, it waits at the last one") {
     Paused paused("new");
     ScoreDocument& score = paused.song.score;
@@ -1442,6 +1484,52 @@ TEST_CASE("The song is heard without its effects while the player asks for it", 
     REQUIRE(settle(loud));
     CHECK(rig.score.song() == before);
     CHECK(rig.score.undoName() == step);
+    rig.audio.compare(0, 0);
+    REQUIRE(settle(quiet));
+}
+
+TEST_CASE("transport: a pass of the speed trainer is made with the effect being compared",
+          "[app][effects]") {
+    // A utility at -48 dB, heard the other way while its button is held: making
+    // the next pass, at another speed, does not put it back, nor does playing it.
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    // Past the first moments, over which an effect's values glide.
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        rig.device.play(0.05);
+        return rig.device.play(0.15);
+    };
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+    const auto quiet = [&peak, open] {
+        return peak() < open * 0.05f;
+    };
+    const auto loud = [&peak, open] {
+        return peak() > open * 0.5f;
+    };
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    chain.setValue(0, QStringLiteral("gain"), -48.0);
+    REQUIRE(settle(quiet));
+
+    rig.audio.compare(0, static_cast<int>(rig.score.song()->track(0).effects().at(0).id));
+    REQUIRE(settle(loud));
+    rig.audio.setTrainerFrom(100);
+    rig.audio.setTrainerTo(80);
+    rig.audio.setTrainerStep(20);
+    rig.audio.setTrainerEvery(1);
+    rig.audio.setLoop(0.0, 1.0);
+    rig.audio.setTrainer(true);
+    REQUIRE(settle([&rig] { return rig.audio.nextPassWaiting(); }));
+    CHECK(loud());
+    rig.playAlong(1.1);
+    REQUIRE(settle([&rig] { return rig.score.speed() == 80; }));
+    CHECK(loud());
+
     rig.audio.compare(0, 0);
     REQUIRE(settle(quiet));
 }
@@ -2195,6 +2283,36 @@ TEST_CASE("Listen stops when the audition ends or the transport is touched",
     rig.audio.stopPlayback();
     CHECK_FALSE(rig.audio.listening());
     CHECK(rig.audio.auditioning());
+}
+
+TEST_CASE("Listen plays its passage once and stops with a loop marked before its end",
+          "[app][rig][audition]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.setLoop(0.0, 1.0);
+    rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(rig.audio.listenToAudition());
+    REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
+    double furthest = 0.0;
+    for (int steps = 0; steps < 200 && rig.audio.listening(); ++steps) {
+        rig.device.play(0.25);
+        pump(20);
+        furthest = std::max(furthest, rig.audio.position());
+    }
+    CHECK_FALSE(rig.audio.listening());
+    CHECK(furthest > 2.0);
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+
+    // The loop is as it was, and playback keeps to it again.
+    CHECK(rig.audio.looping());
+    rig.audio.endAudition();
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    for (int steps = 0; steps < 10; ++steps) {
+        rig.device.play(0.25);
+        pump(20);
+        CHECK(rig.audio.position() < 1.05);
+    }
 }
 
 TEST_CASE("AudioController::auditionMidi plays short tone when stopped without altering playing "

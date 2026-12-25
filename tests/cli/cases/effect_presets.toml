@@ -51,6 +51,13 @@ run = '--json preset-save {out}/cli-presets-song.ghost 0 --name "My chain" --out
 json_has = '{"saved":"{out}/cli-my-chain.ghostpreset","name":"My chain","effects":2}'
 makes = 'cli-my-chain.ghostpreset'
 
+# The chain named "track:0", as the curve commands and meters take it too.
+[[case]]
+name = 'preset_files_save_track_chain'
+run = '--json preset-save {out}/cli-presets-song.ghost track:0 0 --name Squash --out {out}/cli-track-squash.ghostpreset --force'
+json_has = '{"name":"Squash","kind":"compressor"}'
+makes = 'cli-track-squash.ghostpreset'
+
 [[case]]
 name = 'preset_files_save_chain_file'
 read = '{out}/cli-my-chain.ghostpreset'

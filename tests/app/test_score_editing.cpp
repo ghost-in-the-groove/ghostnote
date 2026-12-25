@@ -282,6 +282,45 @@ TEST_CASE("editing: an input duration given on a beat is given to the beat, as o
     CHECK(editing.failures.isEmpty());
 }
 
+TEST_CASE("editing: the roll steps a triplet by its note value") {
+    Editing editing;
+    editing.score.setInputValue(8);
+    editing.score.setInputTuplet(3);
+    editing.fret(3);
+    editing.move(Move::NextBeat);
+    editing.fret(5);
+    editing.move(Move::NextBeat);
+    editing.fret(7);
+    REQUIRE(editing.beats(0).size() == 3);
+    editing.score.selectRollNote(0, 0, 0, 0, 0, 0);
+    REQUIRE(editing.score.rollSelectionCount() == 1);
+    const QVariantMap preview = editing.score.selectedNotePreview();
+    CHECK(preview.value(QStringLiteral("lengthDown")).toString() == QStringLiteral("1/24"));
+    CHECK(preview.value(QStringLiteral("lengthUp")).toString() == QStringLiteral("1/6"));
+    // The next note is in the way: nothing grows, and the length drawn stays.
+    editing.score.resizeRollSelectionBy(1);
+    CHECK(editing.beats(0)[0].duration ==
+          ghostnote::core::Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet{3, 2}));
+    CHECK(editing.score.rollLastDuration() ==
+          ghostnote::core::Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet{3, 2}));
+    editing.score.resizeRollSelectionBy(-1);
+    CHECK(editing.beats(0)[0].duration ==
+          ghostnote::core::Duration(NoteValue::Sixteenth, 0, ghostnote::core::Tuplet{3, 2}));
+    CHECK(editing.failures.isEmpty());
+}
+
+TEST_CASE("editing: a grid step does not lengthen a note shorter than a 64th") {
+    Editing editing;
+    editing.score.setInputValue(64);
+    editing.score.setInputTuplet(3);
+    editing.fret(3);
+    editing.score.selectRollNote(0, 0, 0, 0, 0, 0);
+    editing.score.resizeRollSelectionBy(-1, 1, 16);
+    CHECK(editing.beats(0)[0].duration ==
+          ghostnote::core::Duration(NoteValue::SixtyFourth, 0, ghostnote::core::Tuplet{3, 2}));
+    CHECK(editing.failures.isEmpty());
+}
+
 TEST_CASE("editing: delete takes the note, then the rest; insert puts a rest before the beat") {
     Editing editing;
     editing.fret(3);
@@ -336,6 +375,33 @@ TEST_CASE("editing: a measure inserted after the caret's takes the caret, one be
     CHECK(editing.score.caret().measure == 0);
     CHECK(editing.beats(0).empty());
     CHECK(editing.beats(1).size() == 1);
+}
+
+TEST_CASE("editing: where a selection started follows its measure when one is inserted") {
+    // Measures 2 and 3 selected from either end; the caret goes to the new one.
+    struct Case {
+        bool backwards;
+        bool after;
+        int first;
+        int last;
+    };
+    for (const Case& each : {Case{true, false, 1, 3}, Case{true, true, 2, 3},
+                             Case{false, false, 1, 2}, Case{false, true, 1, 3}}) {
+        CAPTURE(each.backwards, each.after);
+        Editing editing;
+        editing.move(Move::NextMeasure, each.backwards ? 2 : 1);
+        editing.score.extendSelection(each.backwards ? -1 : 1);
+        editing.score.insertMeasure(each.after);
+        CHECK(editing.score.selectionFirst() == each.first);
+        CHECK(editing.score.selectionLast() == each.last);
+        // Undone, the caret is on the measure after it, so on its own again
+        // when it was inserted before.
+        editing.score.undo();
+        if (!each.after) {
+            CHECK(editing.score.selectionFirst() == 1);
+            CHECK(editing.score.selectionLast() == 2);
+        }
+    }
 }
 
 TEST_CASE("editing: the caret and the selection stay inside the song when measures go") {
@@ -1070,6 +1136,79 @@ TEST_CASE("editing: transposing moves the notes of the selection, or of the care
     CHECK(editing.failures ==
           QStringList{QStringLiteral("A note would leave the range or the neck.")});
     CHECK(editing.beats(0)[0].notes[0].pitch.midiNumber() == first - 1);
+}
+
+TEST_CASE("editing: selected measures of the tracks in view leave a hidden track as it was") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addTrack(QStringLiteral("acoustic-guitar"));
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    for (int track = 0; track < 3; ++track) {
+        for (int measure = 0; measure < 2; ++measure) {
+            score.caretToNote(track, 0, measure, 0, 0, 1);
+            editing.fret(3 + track + measure);
+        }
+    }
+    const std::vector<Beat> first = editing.beats(0, 0, 2);
+    const std::vector<Beat> second = editing.beats(1, 0, 2);
+    REQUIRE(first.size() == 1);
+    // Closing the eye of the caret's track takes the caret to another, whose
+    // measures are not the only ones for that.
+    score.setTrackVisible(2, false);
+    REQUIRE(score.caret().track == 1);
+    const auto key = [&editing](std::size_t track, std::size_t measure) {
+        return editing.beats(measure, 0, track).at(0).notes.at(0).pitch.midiNumber();
+    };
+    const int guitar = key(0, 0);
+    const int acoustic = key(1, 1);
+
+    score.selectAll();
+    score.transposeSelection(1);
+    CHECK(key(0, 0) == guitar + 1);
+    CHECK(key(1, 1) == acoustic + 1);
+    CHECK(editing.beats(0, 0, 2) == first);
+    CHECK(editing.beats(1, 0, 2) == second);
+    score.undo();
+
+    editing.editor.deleteAtCaret();
+    CHECK(std::ranges::all_of(editing.beats(0), &Beat::isRest));
+    CHECK(std::ranges::all_of(editing.beats(1, 0, 1), &Beat::isRest));
+    CHECK(editing.beats(0, 0, 2) == first);
+    CHECK(editing.beats(1, 0, 2) == second);
+    score.undo();
+
+    score.clearSelection();
+    score.caretToMeasure(0);
+    score.copy();
+    score.caretToMeasure(1);
+    score.paste(false);
+    CHECK(editing.beats(1) == editing.beats(0));
+    CHECK(editing.beats(1, 0, 1) == editing.beats(0, 0, 1));
+    CHECK(editing.beats(1, 0, 2) == second);
+
+    // A new measure is every track's.
+    score.paste(true);
+    CHECK(editing.beats(1, 0, 2) == first);
+    CHECK(editing.beats(2, 0, 2) == second);
+    CHECK(editing.failures.isEmpty());
+}
+
+TEST_CASE("editing: transposing measures of drums alone says why and changes nothing") {
+    Editing editing("drum-kit");
+    const auto before = editing.score.song();
+    editing.score.selectAll();
+    editing.score.transposeSelection(1);
+    CHECK(editing.failures == QStringList{ScoreDocument::drumPitchText()});
+    CHECK(editing.score.song() == before);
+    CHECK_FALSE(editing.score.canUndo());
+
+    // An octave over rests moves nothing either, and that needs no words.
+    Editing rests;
+    rests.score.selectAll();
+    rests.score.transposeSelection(12);
+    CHECK(rests.failures.isEmpty());
+    CHECK_FALSE(rests.score.canUndo());
 }
 
 // ---- Marks on the pages ----------------------------------------------------

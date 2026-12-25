@@ -26,7 +26,8 @@ that reads what the caret's note has, says why a form cannot go there, says what
 it would replace, and makes the edit. The panel asks it, and so does the menu of
 a symbol on the score (ADR-0476), which also asks it which symbols a mark is
 drawn for (`symbolsOf()`) and makes its edits as the panel does, on every note
-chosen.
+chosen. With several chosen the panel lights what all of them have, as a press
+puts a symbol on until every one has it (2026-12-25).
 
 **The command palette lists it too** (ADR-0135): a command for each form and for
 each amount of a bend or of the whammy bar, with the key of the usual form,

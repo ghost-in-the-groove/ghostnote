@@ -43,9 +43,6 @@ Item {
         else if (root.pointed === place)
             root.pointed = -1;
     }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
-    }
 
     implicitHeight: 170
     Accessible.role: Accessible.Grouping
@@ -62,116 +59,25 @@ Item {
         onEscaped: util.cancel(util.held)
     }
 
-    // A handle on one of the displays, dragged across.
-    component Grip: Rectangle {
-        opacity: enabled ? 1 : 0
-        id: grip
-
+    // A handle on one of the displays, dragged across, its value above it.
+    component Grip: PlotHandle {
         required property UtilityEditor handles
-        property color tint: Theme.accent
         required property int which
-        required property Item area
-        required property real shareX
         required property string name
-        required property string valueText
-        property real centreY: area.height / 2
         /// Whether its value must stay inside a view with no room above.
         property bool bounded: false
-        property bool lit: false
-        readonly property bool touched: pad.pressed || pad.containsMouse
 
-        enabled: handles.active
-        visible: handles.active
-        x: shareX * area.width - width / 2
-        y: centreY - height / 2
-        width: 16
-        height: 16
-        radius: 8
-        z: 2
-        color: lit ? Theme.ink : pad.pressed ? tint : Theme.surface
-        border.width: activeFocus ? 2 : 1.5
-        border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : tint
-        activeFocusOnTab: handles.active
-        Accessible.role: Accessible.Slider
+        y: area.height / 2 - height / 2
+        shown: handles.active
+        bubbleX: within((width - bubble.width) / 2, -x, area.width - x - bubble.width)
+        bubbleY: bounded && area.y + y < bubble.height + 3 ? height + 3 : -bubble.height - 3
+        onGrabbed: handles.grab(which)
+        onMoved: across => handles.move(which, across, 0)
+        onReleased: handles.release(which)
+        onCancelled: handles.cancel(which)
+        onNudged: (across, up, fine) => handles.nudge(which, across + up, fine)
         Accessible.name: qsTr("%1, %2").arg(name).arg(valueText)
         Accessible.description: qsTr("Drag it across, or use the arrows or the wheel")
-
-        // Its value above it while it is held or pointed at.
-        Rectangle {
-            visible: pad.pressed || pad.containsMouse || grip.activeFocus
-            x: Math.max(-grip.x, Math.min(grip.area.width - grip.x - width,
-                                          (grip.width - width) / 2))
-            y: grip.bounded && grip.area.y + grip.y < height + 3 ? grip.height + 3 : -height - 3
-            width: tip.implicitWidth + 10
-            height: tip.implicitHeight + 4
-            radius: Theme.radiusSmall
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.line
-            Accessible.ignored: true
-
-            Text {
-                id: tip
-
-                anchors.centerIn: parent
-                text: grip.valueText
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontCaption
-                color: Theme.ink
-            }
-        }
-
-        MouseArea {
-            id: pad
-
-            property real offset
-
-            anchors.fill: parent
-            anchors.margins: -4
-            hoverEnabled: true
-            preventStealing: true
-            cursorShape: Qt.SizeHorCursor
-            onPressed: mouse => {
-                grip.forceActiveFocus();
-                handles.grab(grip.which);
-                const at = mapToItem(grip.area, mouse.x, mouse.y);
-                offset = grip.shareX * grip.area.width - at.x;
-            }
-            onPositionChanged: mouse => {
-                if (!pressed)
-                    return;
-                const at = mapToItem(grip.area, mouse.x, mouse.y);
-                handles.move(grip.which, (at.x + offset) / grip.area.width, 0);
-            }
-            onReleased: handles.release(grip.which)
-            onCanceled: handles.cancel(grip.which)
-        }
-
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: event => {
-                handles.nudge(grip.which, event.angleDelta.y / 120,
-                           (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                event.accepted = true;
-            }
-        }
-
-        Keys.onPressed: event => {
-            const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-            switch (event.key) {
-            case Qt.Key_Left:
-            case Qt.Key_Down:
-                handles.nudge(grip.which, -1, fine);
-                break;
-            case Qt.Key_Right:
-            case Qt.Key_Up:
-                handles.nudge(grip.which, 1, fine);
-                break;
-            default:
-                return;
-            }
-            event.accepted = true;
-        }
     }
 
     // ---- The image: the width ---------------------------------------------------
@@ -230,13 +136,12 @@ Item {
             bounded: root.compact
             lit: root.litHandle === 3
             onTouchedChanged: root.point(3, touched)
-            x: root.compact ? root.within(shareX * area.width - width / 2, 0, area.width - width)
-                            : shareX * area.width - width / 2
+            kept: root.compact
             handles: util
             tint: root.tint
             which: UtilityEditor.Width
             area: image
-            shareX: util.widthX
+            at: Qt.point(util.widthX, 0.5)
             name: qsTr("Width")
             valueText: root.editor.formatValue(3, util.width)
         }
@@ -374,13 +279,12 @@ Item {
             bounded: root.compact
             lit: root.litHandle === 5
             onTouchedChanged: root.point(5, touched)
-            x: root.compact ? root.within(shareX * area.width - width / 2, 0, area.width - width)
-                            : shareX * area.width - width / 2
+            kept: root.compact
             handles: util
             tint: root.tint
             which: UtilityEditor.Lows
             area: lowsAxis
-            shareX: util.lowsX
+            at: Qt.point(util.lowsX, 0.5)
             name: qsTr("Lows in mono below")
             valueText: util.lows > 0 ? root.editor.formatValue(5, util.lows) : qsTr("off")
         }

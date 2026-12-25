@@ -346,6 +346,37 @@ TEST_CASE("Track engine: a block opens the buses its tracks send to, silenced",
     CHECK(std::ranges::all_of(left, [](float sample) { return sample == 0.0f; }));
 }
 
+TEST_CASE("Track engine: a bus left unfed takes its values as out of silence",
+          "[audio][engine][mix]") {
+    // Its chain leaves the sound as it is, so it sleeps with the sound still
+    // going through; the bus is then skipped, and has a mix raised.
+    Song song = trio();
+    song.track(0).setSends({.reverb = 0.5});
+    Effect saturation = Effect::of(EffectKind::Saturation);
+    saturation.values[ghostnote::core::SaturationParameter::kMix] = 0.0;
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {saturation});
+    const Sequence sequence(song);
+    Buses used(song, sequence, kRate, 256);
+    const std::array<SongPiece, 1> pieces{{{.at = 0, .count = 256, .frame = 0, .held = false}}};
+    const auto block = [&pieces](Buses& buses, bool fed) {
+        const Buses::Sends sent = buses.open(256, {fed, false});
+        std::ranges::fill(sent[0].left, 0.5f);
+        std::ranges::fill(sent[0].right, 0.5f);
+        std::vector<float> left(256, 0.0f);
+        std::vector<float> right(256, 0.0f);
+        buses.end(left, right, pieces, false, [](Buses::Frames /*clicks*/) {});
+        return left;
+    };
+    static_cast<void>(block(used, true));
+    static_cast<void>(block(used, false));
+    saturation.values[ghostnote::core::SaturationParameter::kMix] = 100.0;
+    song.setEffects(ChainPlace::ofBus(Bus::Reverb), {saturation});
+    REQUIRE(used.fits(song));
+    used.update(song);
+    Buses fresh(song, sequence, kRate, 256);
+    CHECK(block(used, true) == block(fresh, true));
+}
+
 TEST_CASE("Track engine: the end of the mix adds the clicks, then the soft limiter guards",
           "[audio][engine][mix]") {
     const Song song = trio();

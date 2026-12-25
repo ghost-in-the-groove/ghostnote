@@ -12,14 +12,13 @@
 namespace ghostnote::app {
 
 /// Exposes core::ChordExplorerSession to the UI and view tests.
-/// Unresolved name queries populate `status`, `statusMessage` and `suggestions`
+/// Unresolved name queries populate `status` and `suggestions`
 /// without overwriting `activeSymbol` or `originalSymbol`.
 class ChordExplorerModel : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
     Q_PROPERTY(bool resolved READ resolved NOTIFY stateChanged)
-    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY stateChanged)
     Q_PROPERTY(QString activeSymbol READ activeSymbol NOTIFY stateChanged)
     Q_PROPERTY(QString originalSymbol READ originalSymbol NOTIFY stateChanged)
     Q_PROPERTY(QString canonicalName READ canonicalName NOTIFY stateChanged)
@@ -35,9 +34,6 @@ class ChordExplorerModel : public QObject {
     Q_PROPERTY(bool hasSixth READ hasSixth NOTIFY stateChanged)
     Q_PROPERTY(QVariantList extensions READ extensions NOTIFY stateChanged)
     Q_PROPERTY(QVariantList alterations READ alterations NOTIFY stateChanged)
-    Q_PROPERTY(bool hasBass READ hasBass NOTIFY stateChanged)
-    Q_PROPERTY(int bassStep READ bassStep NOTIFY stateChanged)
-    Q_PROPERTY(int bassAlter READ bassAlter NOTIFY stateChanged)
 
 public:
     explicit ChordExplorerModel(QObject* parent = nullptr);
@@ -45,7 +41,6 @@ public:
     [[nodiscard]] QString query() const;
     [[nodiscard]] QString status() const;
     [[nodiscard]] bool resolved() const noexcept;
-    [[nodiscard]] QString statusMessage() const;
     [[nodiscard]] QString activeSymbol() const;
     [[nodiscard]] QString originalSymbol() const;
     [[nodiscard]] QString canonicalName() const;
@@ -62,13 +57,9 @@ public:
     [[nodiscard]] bool hasSixth() const noexcept;
     [[nodiscard]] QVariantList extensions() const;
     [[nodiscard]] QVariantList alterations() const;
-    [[nodiscard]] bool hasBass() const noexcept;
-    [[nodiscard]] int bassStep() const noexcept;
-    [[nodiscard]] int bassAlter() const noexcept;
 
     Q_INVOKABLE void openForSymbol(const QString& existingSymbol = {});
     Q_INVOKABLE void setQuery(const QString& query);
-    Q_INVOKABLE void applySuggestion(const QString& symbol);
     Q_INVOKABLE void setFreeTextMode(bool enabled);
     Q_INVOKABLE bool applyFreeText(const QString& symbol);
 
@@ -78,7 +69,6 @@ public:
     Q_INVOKABLE void setBuilderHasSixth(bool enabled);
     Q_INVOKABLE void toggleExtension(int degree);
     Q_INVOKABLE void toggleAlteration(int degree, int alter);
-    Q_INVOKABLE void clearAlterations();
     Q_INVOKABLE void setBuilderBass(bool enabled, int step, int alter);
     Q_INVOKABLE void cancel();
 

@@ -86,8 +86,14 @@ read and written:
 | Sticking | | | `fingering` R or L on percussion |
 
 The duration of a strum in Guitar Pro 6 to 8 is an integer property with no
-published unit. It is read as 960ths of a quarter note. That is an assumption:
-no source confirms it, and a file that proves it wrong changes one constant.
+published unit. It was first read as 960ths of a quarter note, an assumption.
+2026-12-25: it is read as 480ths of a quarter, the model's own ticks. No Guitar
+Pro document gives the unit, so this is inferred. One song kept both as a Guitar
+Pro 6 and as a Guitar Pro 5 file has 120, 240 and 480 on the strums whose stroke
+speeds are 4, 5 and 6, on all 11 of them. Those speeds are note values in
+PyGuitarPro and TuxGuitar: a 16th, an eighth and a quarter. alphaTab takes the
+property as it is and turns the speeds 4, 5 and 6 into the same 120, 240 and
+480. So one strum lasts as long whichever version of the file it comes from.
 
 **The panel** puts strums and arpeggios in one box, the low notes first on one
 side and the high ones first on the other, and draws the chord opened in time:

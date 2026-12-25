@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/song_template.hpp>
 #include <ghostnote/core/well_formed.hpp>
@@ -35,6 +36,8 @@ Song makeRichSourceSong() {
 
     Track guitar = Track::fromPreset(*findInstrumentPreset("electric-guitar"));
     guitar.setName("Lead Guitar");
+    guitar.setShortName("Ld Gtr");
+    guitar.setIcon("acoustic-guitar");
     guitar.setColour(Colour{0x22, 0x44, 0x88});
     guitar.setMix(TrackMix{.volume = 0.72, .pan = -0.35, .mute = false, .solo = true});
     guitar.setSends(TrackSends{.reverb = 0.25, .delay = 0.15});
@@ -146,6 +149,8 @@ TEST_CASE("Song template default extraction keeps setup and structure without id
     REQUIRE(tmpl.song.trackCount() == 2);
     CHECK(tmpl.song.track(0).name() == "Lead Guitar");
     CHECK(tmpl.song.track(0).colour() == Colour{0x22, 0x44, 0x88});
+    CHECK(tmpl.song.track(0).shortName() == "Ld Gtr");
+    CHECK(tmpl.song.track(0).icon() == "acoustic-guitar");
     CHECK(tmpl.song.measureCount() == 3);
     CHECK(tmpl.song.startTempo().bpm() == 132.0);
     CHECK(tmpl.song.layoutSettings().margin == 20.0);
@@ -198,7 +203,9 @@ TEST_CASE("Song template resolves dangling references across all 32 inclusion co
             CHECK(tmpl.song.trackCount() == 2);
             for (const Rig& rig : tmpl.song.track(0).rigs()) {
                 for (const RigBlock& block : rig.blocks) {
-                    CHECK(block.files.empty());
+                    for (const AssetRef& file : block.files) {
+                        CHECK((!file || builtinCabinetOf(*file)));
+                    }
                 }
             }
         }
@@ -215,6 +222,18 @@ TEST_CASE("Song template resolves dangling references across all 32 inclusion co
             CHECK(tmpl.song.startTempo() == Tempo{});
         }
     }
+}
+
+TEST_CASE("Song template without score setup drops a tempo change past its 4/4 first measure",
+          "[core][template]") {
+    Song source = makeRichSourceSong();
+    source.measureHeader(0).timeSignature = TimeSignature(7, 4);
+    source.measureHeader(0).tempoChanges = {{.offset = Fraction(1, 2), .tempo = Tempo(90.0)},
+                                            {.offset = Fraction(3, 2), .tempo = Tempo(80.0)}};
+    const SongTemplate tmpl =
+        extractSongTemplate(source, {.includeScoreSetup = false, .includeStructure = true});
+    CHECK(validateSongTemplate(tmpl) == std::nullopt);
+    CHECK(tmpl.song.measureHeader(0).tempoChanges.size() == 1);
 }
 
 TEST_CASE("Song template validation rejects wrong version, identity leaks, and rig files",

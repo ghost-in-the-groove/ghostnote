@@ -119,7 +119,6 @@ struct OfflineRenderer::RecordingState {
     RecordingPlayback playback;
     std::vector<float> left;
     std::vector<float> right;
-    std::size_t blockFrames = 0;
 };
 
 OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequence,
@@ -194,14 +193,14 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
         player.headroom = made.headroom;
         player.releaseAt = stopAt;
         player.heldAt = held_;
-        // A track played early (ADR-0410, section 8) has played that far
-        // ahead of the range's end when playback pauses there.
-        engine.stop = stopAt < 0 ? engine.events.size()
-                                 : detail::firstAt(engine.events, stopAt + engine.early);
         // Started at the range's start as a player seeking there is: on the
         // program in force, with the events from there on (ADR-0210).
         if (start_ > 0) {
             engine.seat(start_);
+        }
+        if (stopAt >= 0) {
+            engine.stop = detail::firstAt(engine.events, stopAt);
+            engine.end = stopAt;
         }
         player.engine = std::move(engine);
     }
@@ -225,7 +224,8 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                     (info.channels >= 1 && info.channels <= kMaxRecordingChannels) ? info.channels
                                                                                    : 2;
                 RecordingSyncMap syncMap(song, options_.recording->syncPoints,
-                                         options_.recording->referenceA4Hz);
+                                         options_.recording->referenceA4Hz,
+                                         options_.recording->followsPlayOrder);
                 const RecordingPlaybackConfig config{
                     .outputSampleRate = rate,
                     .sourceSampleRate = sourceRate,
@@ -375,7 +375,7 @@ void OfflineRenderer::mixBlock(std::size_t count) {
                     // clicks so score effects do not color it while lookahead
                     // delay and output limiting stay aligned (ADR-0387).
                     if (recording_ && !recordingError_) {
-                        for (std::size_t i = 0; i < recording_->blockFrames; ++i) {
+                        for (std::size_t i = 0; i < count; ++i) {
                             past.left[i] += recording_->left[i];
                             past.right[i] += recording_->right[i];
                         }
@@ -399,24 +399,18 @@ void OfflineRenderer::mixBlock(std::size_t count) {
 }
 
 void OfflineRenderer::prepareRecording(std::size_t count) {
-    if (!recording_) {
+    if (!recording_ || recordingError_) {
         return;
     }
-    recording_->blockFrames = 0;
-    if (recordingError_) {
-        return;
-    }
-    const std::size_t activeFrames = engine_ < held_
-                                         ? static_cast<std::size_t>(std::min<std::int64_t>(
-                                               static_cast<std::int64_t>(count), held_ - engine_))
-                                         : 0;
-    if (activeFrames == 0) {
-        recording_->playback.reset();
-        return;
-    }
-    if (recording_->left.size() < activeFrames) {
-        recording_->left.assign(activeFrames, 0.0f);
-        recording_->right.assign(activeFrames, 0.0f);
+    // It plays up to the range's or the song's end and fades out in the tail,
+    // or before the end of a file too short to hold the fade.
+    const std::int64_t stopAt =
+        std::min(held_, frames_ - static_cast<std::int64_t>(recording_->playback.rampFrames()));
+    const auto activeFrames = static_cast<std::size_t>(
+        std::clamp<std::int64_t>(stopAt - engine_, 0, static_cast<std::int64_t>(count)));
+    if (recording_->left.size() < count) {
+        recording_->left.assign(count, 0.0f);
+        recording_->right.assign(count, 0.0f);
     }
     for (std::size_t done = 0; done < activeFrames;) {
         const std::size_t step = std::min(activeFrames - done, kRecordingPiece);
@@ -435,9 +429,10 @@ void OfflineRenderer::prepareRecording(std::size_t count) {
         done += step;
     }
     if (activeFrames < count) {
-        recording_->playback.reset();
+        recording_->playback.stop(
+            std::span<float>(recording_->left).subspan(activeFrames, count - activeFrames),
+            std::span<float>(recording_->right).subspan(activeFrames, count - activeFrames));
     }
-    recording_->blockFrames = activeFrames;
 }
 
 std::vector<RigClips> OfflineRenderer::rigClips() const {

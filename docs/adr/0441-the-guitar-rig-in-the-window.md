@@ -173,7 +173,8 @@ It is what the tab opens with, and all a player needs for a chain in a row.
   puts that rig on the track as soon as it is prepared, with the song
   unchanged and nothing to undo. Enter chooses it, Escape gives the song's
   rig back. With the song stopped, Listen plays the caret's measure and the
-  three after it in the mix and stops; on a track with no note there, it is
+  three after it in the mix and stops, also when an A-B loop is set, which
+  waits for it (2026-12-25); on a track with no note there, it is
   dimmed and says why. A request waits 120 ms after the last move, and a
   newer one replaces one that waits, so running down the list prepares one
   rig, not thirty.

@@ -56,7 +56,7 @@ class PanelSymbolState : public QObject {
     /// Its forms: `id`, `name`, `does` and `sign` (symbol_table.hpp).
     Q_PROPERTY(QVariantList forms READ forms NOTIFY described)
 
-    /// The form the note has, "" for none.
+    /// The form the note has, or every note chosen; "" for none.
     Q_PROPERTY(QString form READ form NOTIFY changed)
     /// How far it goes there, in cents; how far it would go when it is not.
     Q_PROPERTY(int amount READ amount NOTIFY changed)
@@ -112,10 +112,10 @@ public:
     [[nodiscard]] const SymbolEntry& entry() const { return entry_; }
     /// Calls it as `player` does.
     void describe(SymbolPlayer player);
-    /// Reads it at `caret`, or nowhere for null. `amount` is how far it would
-    /// go, and `refused` why a form of it cannot go where an edit would, ""
-    /// when it can.
-    void read(const CaretSymbols* caret, int amount,
+    /// Shows `mark`, what the notes it is about have of it, or that there are
+    /// none for nullopt. `amount` is how far it would go, and `refused` why a
+    /// form of it cannot go where an edit would, "" when it can.
+    void read(const std::optional<CaretSymbols::Mark>& mark, int amount,
               const std::function<QString(std::string_view)>& refused);
 
 signals:
@@ -345,10 +345,11 @@ private:
     /// The song when the caret has a place in it, else null.
     [[nodiscard]] const core::Song* song() const;
     /// Where the panel is: the caret, or with notes chosen elsewhere the first
-    /// of them, since those are what an edit changes.
+    /// of them, since those are what an edit changes; with measures selected, the
+    /// first note of the caret's.
     [[nodiscard]] core::Caret notePlace() const;
     [[nodiscard]] std::optional<CaretSymbols> caretSymbols() const;
-    /// Where `form` of `symbol` goes: the notes chosen or their beats, the caret,
+    /// Where `form` of `symbol` goes (ScoreDocument::places()): notes or beats, the caret,
     /// or the measure of notePlace().
     [[nodiscard]] std::vector<core::Caret> places(Symbol symbol, std::string_view form) const;
     [[nodiscard]] PanelSymbolState& state(Symbol symbol) const {

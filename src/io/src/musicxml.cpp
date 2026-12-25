@@ -325,6 +325,21 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
     if (into.accent == Accent::None) {
         into.accent = from.accent;
     }
+    if (into.trill == Trill{}) {
+        into.trill = from.trill;
+    }
+    if (into.ornament == Ornament::None) {
+        into.ornament = from.ornament;
+    }
+    if (into.fingering == Finger::None) {
+        into.fingering = from.fingering;
+    }
+    if (into.pluck == Finger::None) {
+        into.pluck = from.pluck;
+    }
+    if (into.sticking == Sticking::None) {
+        into.sticking = from.sticking;
+    }
     if (!into.velocity.isCustom() && from.velocity.isCustom()) {
         into.velocity = from.velocity;
     }
@@ -511,11 +526,7 @@ Clef clefFor(const ClefInfo& clef, const std::optional<Tuning>& tuning) {
         return Clef::Percussion;
     }
     if (clef.sign == "TAB" && tuning) {
-        int lowest = core::kMidiMax;
-        for (int string = 1; string <= tuning->stringCount(); ++string) {
-            lowest = std::min(lowest, tuning->openString(string).midiNumber());
-        }
-        return lowest < 36 ? Clef::Bass8vb : Clef::Treble8vb; // below C2: a bass
+        return core::frettedClef(*tuning);
     }
     return clef.sign == "TAB" ? Clef::Treble8vb : Clef::Treble;
 }
@@ -561,8 +572,24 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
         }
         return list[static_cast<std::size_t>(number - 1)];
     };
+    // Only a transposition written before the first note is the part's own: a
+    // later one is a change, read where it stands (ADR-0278).
+    bool opening = true;
     for (pugi::xml_node measure : part.children("measure")) {
-        for (pugi::xml_node attributes : measure.children("attributes")) {
+        for (pugi::xml_node child : measure.children()) {
+            const std::string_view name = child.name();
+            if (name == "note") {
+                const bool drum = static_cast<bool>(child.child("unpitched"));
+                unpitched = unpitched || drum;
+                if ((drum || child.child("pitch")) && !child.child("cue")) {
+                    opening = false;
+                }
+                continue;
+            }
+            if (name != "attributes") {
+                continue;
+            }
+            const pugi::xml_node attributes = child;
             const int declaredStaves = attributes.child("staves").text().as_int(1);
             if (declaredStaves > 0) {
                 budget.checkStavesPerTrack(static_cast<std::size_t>(declaredStaves));
@@ -588,16 +615,9 @@ PartLayout layoutPart(pugi::xml_node part, const PartInfo& info, Warnings& warni
                 }
             }
             if (const pugi::xml_node transpose = attributes.child("transpose");
-                transpose && !transposition) {
+                transpose && opening && !transposition) {
                 transposition = readTranspose(transpose);
             }
-        }
-        if (!unpitched) {
-            // pugixml iterators predate C++20 ranges: use the classic algorithms.
-            const auto notes = measure.children("note");
-            unpitched = std::any_of(notes.begin(), notes.end(), [](pugi::xml_node note) {
-                return static_cast<bool>(note.child("unpitched"));
-            });
         }
     }
     staffCount = std::clamp(staffCount, 1, 16);
@@ -2367,9 +2387,9 @@ private:
         return syllable;
     }
 
-    /// The marks a chord note gives its beat: a fermata or a breath mark
-    /// stronger than the beat's, and tremolo picking, an arpeggio, a pick
-    /// stroke or a tap the beat has none of.
+    /// The marks a chord note, or the copy of a note on a TAB staff, gives its
+    /// beat: a fermata or a breath mark stronger than the beat's, and tremolo
+    /// picking, an arpeggio, a pick stroke or a tap the beat has none of.
     static void addBeatEffects(BeatEffects& beat, const BeatEffects& note) {
         beat.fermata = std::max(beat.fermata, note.fermata);
         beat.breath = std::max(beat.breath, note.breath);
@@ -2518,6 +2538,8 @@ private:
                 if (name == "tied") {
                     if (isType(mark, "stop")) {
                         fx.tiedFromPrevious = true;
+                    } else if (isType(mark, "let-ring")) {
+                        fx.letRing = true;
                     }
                 } else if (name == "slur") {
                     // From its start to its stop (ADR-0086); "continue" changes nothing.
@@ -2877,8 +2899,11 @@ private:
             slur.grace = true;
         }
         auto& pending = pendingGraces_;
-        if (parts.chord && !pending.empty() && pending.back().staff == event->staff &&
-            pending.back().tab == event->tab && pending.back().voice == event->voice) {
+        if (parts.chord && !pending.empty() && pending.back().tab == event->tab &&
+            pending.back().voice == event->voice) {
+            if (pending.back().staff != event->staff) {
+                warn(kChordStaffMoved, index);
+            }
             budget_.shared().checkNotesPerBeat(pending.back().grace.notes.size() + 1);
             budget_.addNotes(1);
             pending.back().grace.notes.push_back(std::move(*event->note));
@@ -3008,27 +3033,31 @@ private:
         auto& chordSizes = chordSizes_;
         slots.assign(events.size(), kNoSlot);
         chordSizes.assign(events.size(), 1);
-        std::vector<std::array<std::size_t, Measure::kMaxVoices>> starts(staffCount);
         std::vector<std::array<std::size_t, Measure::kMaxVoices>> beatCounts(staffCount);
-        for (auto& start : starts) {
-            start.fill(kNoSlot);
-        }
+        std::size_t head = kNoSlot; // the last note that is not a later one of a chord
         for (std::size_t e = 0; e < events.size(); ++e) {
-            const Event& event = events[e];
+            Event& event = events[e];
             if (event.tab) {
                 continue;
             }
-            const auto slot = voiceSlot(event.staff, event.voice, index);
-            if (!slot) {
+            if (event.chord) {
+                // A chord's notes go with its first one, though one may be written
+                // on another staff (a chord shared by the hands).
+                if (head == kNoSlot || slots[head] == kNoSlot) {
+                    continue;
+                }
+                if (event.staff != events[head].staff) {
+                    warn(kChordStaffMoved, index);
+                    event.staff = events[head].staff;
+                }
+                slots[e] = slots[head];
+                ++chordSizes[head];
                 continue;
             }
-            slots[e] = *slot;
-            std::size_t& start = starts[event.staff][*slot];
-            if (!event.chord) {
-                start = e;
+            head = e;
+            if (const auto slot = voiceSlot(event.staff, event.voice, index)) {
+                slots[e] = *slot;
                 ++beatCounts[event.staff][*slot];
-            } else if (start != kNoSlot) {
-                ++chordSizes[start];
             }
         }
         for (std::size_t staff = 0; staff < staffCount; ++staff) {
@@ -3390,16 +3419,74 @@ private:
         }
     }
 
+    static void mergeTabNote(Note& into, const Note& tab) {
+        if (!into.position) {
+            into.position = tab.position;
+        }
+        mergeEffects(into.effects, tab.effects);
+    }
+
+    /// Merges a TAB chord's grace notes into those of the beats its notes
+    /// matched, one for each voice, by order and pitch. Returns whether every
+    /// one had its match.
+    static bool mergeTabGraces(const std::vector<Beat*>& beats, const std::vector<Grace>& tab) {
+        bool matched = true;
+        std::vector<std::size_t> next(beats.size(), 0); // of each beat, past those matched
+        for (const Grace& copy : tab) {
+            const auto written = [&copy](const Note& note) {
+                return std::ranges::find(copy.notes, note.pitch.midiNumber(),
+                                         [](const Note& n) { return n.pitch.midiNumber(); });
+            };
+            std::size_t merged = 0;
+            for (std::size_t b = 0; b < beats.size(); ++b) {
+                const std::span<Grace> left = std::span(beats[b]->graces).subspan(next[b]);
+                const auto same = std::ranges::find_if(left, [&](const Grace& grace) {
+                    return std::ranges::any_of(grace.notes, [&](const Note& note) {
+                        return written(note) != copy.notes.end();
+                    });
+                });
+                if (same == left.end()) {
+                    continue;
+                }
+                for (Note& note : same->notes) {
+                    if (const auto from = written(note); from != copy.notes.end()) {
+                        mergeTabNote(note, *from);
+                        ++merged;
+                    }
+                }
+                next[b] += static_cast<std::size_t>(same - left.begin()) + 1;
+            }
+            matched = matched && merged >= copy.notes.size();
+        }
+        return matched;
+    }
+
     /// A TAB staff repeats the notes of its standard staff: its string, fret and
-    /// techniques go to the note with the same onset and pitch.
+    /// techniques go to the note with the same onset and pitch, its beat's marks
+    /// to that note's beat, and its grace notes to those of its chord's notes.
     void mergeTab(std::size_t index, const std::vector<Event>& events, std::vector<Measure>& built,
                   std::vector<Placed>& placed,
                   const std::vector<std::pair<std::size_t, std::size_t>>& splitTails) {
         const bool checkReleases = !eventReleases_.empty();
         std::size_t relCursor = 0;
+        const std::vector<Grace>* graces = nullptr; // the TAB chord's
+        std::vector<Beat*> beats;                   // those its notes matched, when it has graces
+        const auto settleGraces = [&] {
+            if (!beats.empty() && !mergeTabGraces(beats, *graces)) {
+                warn("TAB notes without a matching note dropped", index);
+            }
+            beats.clear();
+        };
         for (std::size_t e = 0; e < events.size(); ++e) {
             const Event& event = events[e];
-            if (!event.tab || !event.note) {
+            if (!event.tab) {
+                continue;
+            }
+            if (!event.chord) {
+                settleGraces();
+                graces = &event.graces;
+            }
+            if (!event.note) {
                 continue;
             }
             const int midi = event.note->pitch.midiNumber();
@@ -3412,14 +3499,15 @@ private:
                 continue;
             }
             match->merged = true;
-            Note& target =
-                built[match->staff].voices[match->voice].beats[match->beat].notes[match->note];
-            if (!target.position) {
-                target.position = event.note->position;
+            Beat& beat = built[match->staff].voices[match->voice].beats[match->beat];
+            addBeatEffects(beat.effects, event.beatEffects);
+            if (graces != nullptr && !graces->empty() && !std::ranges::contains(beats, &beat)) {
+                beats.push_back(&beat);
             }
+            Note& target = beat.notes[match->note];
             const bool allowTabRelease = checkReleases && (target.effects.tiedFromPrevious ||
                                                            !target.effects.timing.isCustom());
-            mergeEffects(target.effects, event.note->effects);
+            mergeTabNote(target, *event.note);
             if (allowTabRelease) [[unlikely]] {
                 while (relCursor < eventReleases_.size() &&
                        eventReleases_[relCursor].eventIndex < e) {
@@ -3458,6 +3546,7 @@ private:
                 }
             }
         }
+        settleGraces();
     }
 
     struct ActiveTieChain {
@@ -3670,6 +3759,8 @@ private:
 
     // Per-measure buffers, kept to reuse their storage.
     static constexpr std::size_t kNoSlot = static_cast<std::size_t>(-1);
+    static constexpr auto kChordStaffMoved =
+        "chord notes on another staff moved to their chord's staff";
     std::vector<Event> events_{};
     std::vector<DynamicMark> dynamicMarks_{};
     std::vector<SpanMark> hairpinMarks_{};

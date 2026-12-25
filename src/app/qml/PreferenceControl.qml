@@ -198,11 +198,13 @@ Item {
         id: segments
 
         Rectangle {
-            readonly property Item focusItem: segmentList.count > 0 ? segmentList.itemAt(Math.max(0, root.chosen)) : null
+            // Through the children, the Repeater among them: made ahead, it
+            // counts its choices before they are there.
+            readonly property Item focusItem: flow.children.length > 1 ? segmentList.itemAt(Math.max(0, root.chosen)) : null
             readonly property real whole: {
                 let sum = 0;
-                for (let i = 0; i < segmentList.count; ++i)
-                    sum += segmentList.itemAt(i)?.implicitWidth ?? 0;
+                for (const child of flow.children)
+                    sum += child.implicitWidth;
                 return Math.ceil(sum);
             }
 
@@ -314,7 +316,7 @@ Item {
         Grid {
             id: grid
 
-            readonly property Item focusItem: tileList.count > 0 ? tileList.itemAt(Math.max(0, root.chosen)) : null
+            readonly property Item focusItem: children.length > 1 ? tileList.itemAt(Math.max(0, root.chosen)) : null
             readonly property bool drawn: root.entry.art === "drawing"
             readonly property real gap: 0.6 * root.em
             /// How wide a tile is at least, and how many go across.
@@ -370,6 +372,7 @@ Item {
                         PreferenceArt {
                             id: art
 
+                            objectName: "preferenceArt"
                             x: 3
                             y: 3
                             width: parent.width - 6

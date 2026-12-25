@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/tempo.hpp>
+#include <ghostnote/core/tempo_edit.hpp>
 
 #include "score_common.hpp"
 #include <QCoreApplication>
@@ -294,41 +295,15 @@ TempoPointDragBounds tempoPointDragBounds(const TempoMapSnapshot& snapshot,
     const auto idx = static_cast<std::size_t>(pointIndex);
     const TempoMapPoint& cur = snapshot.points[idx];
     const TempoMapPoint& prev = snapshot.points[idx - 1];
-    const int minMeasure = std::max(1, prev.measure + 1);
     const int maxMeasure = (idx + 1 < snapshot.points.size())
                                ? (snapshot.points[idx + 1].measure - 1)
                                : (snapshot.measureCount - 1);
-    if (minMeasure > maxMeasure) {
-        return TempoPointDragBounds{.minMeasure = cur.measure, .maxMeasure = cur.measure};
-    }
-    return TempoPointDragBounds{.minMeasure = minMeasure, .maxMeasure = maxMeasure};
+    // Its own measure is always one of them, with another point in it or not.
+    return TempoPointDragBounds{
+        .minMeasure = std::min(cur.measure, std::max(1, prev.measure + 1)),
+        .maxMeasure = std::max(cur.measure, maxMeasure),
+    };
 }
-
-namespace {
-
-[[nodiscard]] core::Duration durationForBeatDenominator(int denominator, bool dotted) noexcept {
-    const int dots = dotted ? 1 : 0;
-    switch (denominator) {
-    case 1:
-        return core::Duration{core::NoteValue::Whole, dots};
-    case 2:
-        return core::Duration{core::NoteValue::Half, dots};
-    case 4:
-        return core::Duration{core::NoteValue::Quarter, dots};
-    case 8:
-        return core::Duration{core::NoteValue::Eighth, dots};
-    case 16:
-        return core::Duration{core::NoteValue::Sixteenth, dots};
-    case 32:
-        return core::Duration{core::NoteValue::ThirtySecond, dots};
-    case 64:
-        return core::Duration{core::NoteValue::SixtyFourth, dots};
-    default:
-        return core::Duration{core::NoteValue::Quarter, 0};
-    }
-}
-
-} // namespace
 
 TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
                                        const TempoDragPreview& preview) {
@@ -345,7 +320,8 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
     const core::Fraction originalOffset = pt.offset;
 
     const int maxMeasure = std::max(0, out.measureCount - 1);
-    const int clampedMeasure = (idx == 0) ? 0 : std::clamp(preview.measure, 1, maxMeasure);
+    const int clampedMeasure =
+        (idx == 0) ? 0 : std::clamp(preview.measure, std::min(1, originalMeasure), maxMeasure);
     pt.measure = clampedMeasure;
     pt.offset = (clampedMeasure == originalMeasure) ? originalOffset : core::Fraction{};
     const double baseStart = static_cast<std::size_t>(clampedMeasure) < out.measureStarts.size()
@@ -354,15 +330,12 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
     pt.position = baseStart + pt.offset.toDouble();
     pt.bpm = std::clamp(preview.bpm, core::Tempo::kMinBpm, core::Tempo::kMaxBpm);
     pt.wholesPerSecond =
-        core::Tempo(pt.bpm, durationForBeatDenominator(pt.beatDenominator, pt.dotted))
+        core::Tempo(pt.bpm, core::tempoBeatUnitFromDenominator(pt.beatDenominator, pt.dotted)
+                                .value_or(core::Duration(core::NoteValue::Quarter)))
             .wholesPerSecond();
 
-    double minBpm = out.points.front().bpm;
-    double maxBpm = out.points.front().bpm;
     for (std::size_t i = 0; i < out.points.size(); ++i) {
         TempoMapPoint& cur = out.points[i];
-        minBpm = std::min(minBpm, cur.bpm);
-        maxBpm = std::max(maxBpm, cur.bpm);
         if (i + 1 < out.points.size() && out.points[i + 1].position > cur.position) {
             cur.transition = classifyTempoTransition(cur.gradual, cur.wholesPerSecond,
                                                      out.points[i + 1].wholesPerSecond);
@@ -370,8 +343,6 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
             cur.transition = TempoTransition::Hold;
         }
     }
-    out.minBpm = minBpm;
-    out.maxBpm = maxBpm;
     return out;
 }
 

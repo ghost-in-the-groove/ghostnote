@@ -43,7 +43,10 @@ std::string escapeAttribute(std::string_view text) {
             out += "&gt;";
             break;
         default:
-            out += c;
+            // XML allows no other control character, in any form.
+            if (static_cast<unsigned char>(c) >= 0x20 || c == '\t' || c == '\n' || c == '\r') {
+                out += c;
+            }
         }
     }
     return out;

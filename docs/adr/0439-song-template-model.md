@@ -21,7 +21,8 @@ or stale automation/repeat state when parts of the song are left out.
    `ghostnote_core`.
 2. **Six-group boundary matrix.** Every field belongs to one of six groups:
    - **Ensemble** (`includeEnsemble`, default on): track order, track names,
-     instruments, staves, open tunings, capos, colours, and per-track identity.
+     instruments, staves, open tunings, capos, colours, playing styles, and
+     per-track identity.
    - **Score setup** (`includeScoreSetup`, default on): starting key and time
      signature at measure 0, initial tempo (`startTempo`), paper/margin/spacing
      settings (`layoutSettings`), measure layout breaks matching the score
@@ -50,7 +51,8 @@ or stale automation/repeat state when parts of the song are left out.
      identifiers.
    - Rig block file attachments (`RigBlock::files`) are stripped and any
      previously file-backed block is bypassed so a template never embeds or leaks
-     private media paths.
+     private media paths. Amended 2026-12-25: only a block holding a file of the
+     player's own; the cabinets Ghostnote carries (ADR-0436) stay, on.
 4. **View hints stay outside `Song`.** `TemplateViewHints` (page vs continuous
    mode, vertical vs horizontal reading direction, notation/tablature visibility)
    is stored alongside `Song` on `SongTemplate` so saved score notation and
@@ -58,7 +60,8 @@ or stale automation/repeat state when parts of the song are left out.
 5. **Independent instantiation and validation.** `instantiateSongTemplate()`
    returns an independent `Song` copy with `SongInfo{}` and no attached
    recording. `validateSongTemplate()` checks `formatVersion`, excluded document
-   identity, empty `RigBlock::files`, and `core::malformation()`.
+   identity, no file of the player's in `RigBlock::files`, and
+   `core::malformation()`.
 
 ## Consequences
 

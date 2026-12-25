@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <iterator>
 #include <optional>
@@ -23,10 +24,12 @@ using ghostnote::core::KeyMode;
 using ghostnote::core::KeySignature;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
+using ghostnote::core::Ottava;
 using ghostnote::core::Pitch;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
+using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
@@ -162,4 +165,36 @@ TEST_CASE("Clef changes: a change to the clef in force, or on a drum staff, draw
     Song drums = staffOf(3, {{1, Clef::Bass}});
     drums.track(0).staff(0).setClef(Clef::Percussion);
     CHECK(glyphs(layout(drums), Role::Clef).size() == 1);
+}
+
+TEST_CASE("Clef changes: a tie is kept across a change of clef or of octave line",
+          "[notation][layout][clef]") {
+    const auto ties = [](const Song& song) {
+        std::vector<CurveItem> found;
+        std::ranges::copy_if(layout(song).curves, std::back_inserter(found),
+                             [](const CurveItem& curve) { return curve.role == Role::Tie; });
+        return found;
+    };
+    const auto tied = [](Song song) {
+        song.track(0).staff(0).measure(1).voices[0].beats[0].notes[0].effects.tiedFromPrevious =
+            true;
+        return song;
+    };
+    Song octave = tied(staffOf(2, {}));
+    octave.track(0).staff(0).measure(1).voices[0].beats[0].effects.ottava = Ottava::Alta;
+    for (const Song& song : {tied(staffOf(2, {})), tied(staffOf(2, {{1, Clef::Bass}})), octave}) {
+        const std::vector<CurveItem> arcs = ties(song);
+        const std::vector<GlyphItem> heads = glyphs(layout(song), Role::Notehead);
+        REQUIRE(arcs.size() == 1);
+        REQUIRE(heads.size() == 2);
+        // From the one notehead to the other, however far apart they are written.
+        CHECK(std::abs(arcs[0].from.y - heads[0].origin.y) < 1.0);
+        CHECK(std::abs(arcs[0].to.y - heads[1].origin.y) < 1.0);
+    }
+    // A tie to another key on the same line continues nothing: no arc, and the
+    // note shows its sharp.
+    Song sharp = tied(staffOf(2, {}));
+    sharp.track(0).staff(0).measure(1).voices[0].beats[0].notes[0].pitch = *Pitch::parse("A#3");
+    CHECK(ties(sharp).empty());
+    CHECK(glyphs(layout(sharp), Role::Accidental).size() == 1);
 }

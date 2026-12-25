@@ -64,6 +64,9 @@ int serve(const Options& options) {
         }
         return runMcpRelay();
     }
+    if (const auto refused = refusedSongName(options.out)) {
+        return usageError(*refused);
+    }
     auto song = openSong(options.in);
     if (!song) {
         return fail(song.error());

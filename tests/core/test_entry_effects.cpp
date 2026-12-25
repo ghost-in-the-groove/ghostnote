@@ -271,6 +271,66 @@ TEST_CASE("Effects: a tie takes the previous note on the string", "[core][entry]
     }
 }
 
+TEST_CASE("Effects: tying a note keeps the notes tied on to it", "[core][entry][effects]") {
+    // Fret 3 on string 6, then fret 5 held to the end of the second measure.
+    const Duration half(NoteValue::Half);
+    Song song = guitarSong();
+    Staff& staff = song.track(0).staff(0);
+    const Note tiedFifth = [&] {
+        Note note = staff.frettedNote(6, 5);
+        note.effects.tiedFromPrevious = true;
+        return note;
+    }();
+    staff.measure(0).voices[0].beats = {
+        Beat{.duration = half, .notes = {staff.frettedNote(6, 3)}},
+        Beat{.duration = kQuarter, .notes = {staff.frettedNote(6, 5)}},
+        Beat{.duration = kQuarter, .notes = {tiedFifth}}};
+    staff.measure(1).voices[0].beats = {Beat{.duration = half, .notes = {tiedFifth}},
+                                        Beat{.duration = half, .notes = {tiedFifth}}};
+    const int g = staff.frettedNote(6, 3).pitch.midiNumber();
+
+    SECTION("in the measure and over the barline, as one step") {
+        staff.measure(1).voices[0].beats[0].notes[0].effects.harmonic =
+            harmonicAt(HarmonicKind::Natural, 5).value();
+        const Song before = song;
+        Document doc(song);
+        run(doc, toggleEffect(doc.song(), at(0, 1, 6), NoteEffect::Tie));
+        CHECK(validate(doc.song()).empty());
+        for (const Caret& held : {at(0, 1), at(0, 2), at(1, 0), at(1, 1)}) {
+            const Note& note = onString(doc.song(), held.measure, held.beat, 6);
+            CHECK(note.effects.tiedFromPrevious);
+            CHECK(note.position->fret == 3);
+            CHECK(note.pitch.midiNumber() == g);
+        }
+        // A natural harmonic is touched at the new fret.
+        CHECK(onString(doc.song(), 1, 0, 6).effects.harmonic ==
+              harmonicAt(HarmonicKind::Natural, 3).value_or(Harmonic{}));
+        doc.undo();
+        CHECK(doc.song() == before);
+    }
+    SECTION("at the fret another tuning gives them") {
+        staff.measure(1).tuning = SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+        for (Beat& beat : staff.measure(1).voices[0].beats) {
+            beat.notes[0].position->fret = 7;
+        }
+        Document doc(song);
+        run(doc, toggleEffect(doc.song(), at(0, 1, 6), NoteEffect::Tie));
+        CHECK(validate(doc.song()).empty());
+        CHECK(onString(doc.song(), 0, 2, 6).position->fret == 3);
+        CHECK(onString(doc.song(), 1, 0, 6).position->fret == 5);
+        CHECK(onString(doc.song(), 1, 1, 6).pitch.midiNumber() == g);
+    }
+    SECTION("not where the string cannot play it") {
+        staff.measure(1).tuning = SharedOptional<Tuning>(*Tuning::parse("A2 A2 D3 G3 B3 E4"));
+        for (Beat& beat : staff.measure(1).voices[0].beats) {
+            beat.notes[0].position->fret = 0;
+        }
+        const Entry refused = toggleEffect(song, at(0, 1, 6), NoteEffect::Tie);
+        CHECK(refused.command == nullptr);
+        CHECK(refused.refused == Refusal::NoString);
+    }
+}
+
 TEST_CASE("Effects: a tie uses the effective tuning and a beat at the barline",
           "[core][entry][effects][integrity]") {
     Song song = guitarSong();

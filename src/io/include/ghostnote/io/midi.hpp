@@ -39,7 +39,8 @@ struct MidiOptions {
 
 /// Reads a Standard MIDI File (format 0 or 1; format 2 is read as format 1).
 /// Notes are placed on a rhythm grid chosen per beat, the simplest one that
-/// holds them exactly or, for played (unquantized) music, the closest one; then
+/// holds them exactly (their starts alone, when they end a little early) or, for
+/// played (unquantized) music, the closest one; then
 /// written as notes, rests, ties and tuplets in up to four voices per staff.
 /// Pitches are spelled in the key in force. Each channel of each track becomes a
 /// track whose instrument comes from its program (channel 10: drums), except a

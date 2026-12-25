@@ -659,14 +659,6 @@ QVariantList EqEditor::gridGains() const {
     return out;
 }
 
-QVariantList EqEditor::gridFrequencies() {
-    QVariantList out;
-    for (const double f : eqGridFrequencies()) {
-        out.push_back(f);
-    }
-    return out;
-}
-
 // ---- The model --------------------------------------------------------------
 
 QString EqEditor::describe(std::size_t band, const core::EqBand& value) const {

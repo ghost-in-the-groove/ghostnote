@@ -1,6 +1,6 @@
 # 0385. Guitar Pro 7-8 recording track, assets, and sync points import
 
-- Status: Accepted
+- Status: Accepted; amended on 2026-12-25 (points 2 and 4)
 - Date: 2026-12-09
 
 ## Context
@@ -24,6 +24,7 @@ Importing this data directly into `core::Song` would mix archive extraction and 
    - **`<BackingTrack>`**: Reads `<Name>`, `<OriginalFilePath>`, `<AssetId>`, `<Source>`, `<Enabled>` (default `true`), `<PlaybackState>` (`Default`, `Mute`, `Solo`), `<FramePadding>` (divided by `referenceFrameRateHz`, default `44100.0`, keeping finite signed values), and `<ChannelStrip>` (or `<RSE><ChannelStrip>`) volume from `<Parameters>` index `12` (overridden by non-bypassed `DSPParam_12` at `Bar=0, Position=0`, clamped to `[0.0, 2.0]`, defaulting to `0.8` when absent or non-finite).
    - **`<Assets><Asset id="...">`**: Indexes assets by `id` using `detail::KeyIndex` (linear scan up to 8, hash-indexed above). Resolves `<BackingTrack>` by `<AssetId>`, falling back to the single `<Asset>` when `<AssetId>` is empty and `<Assets>` has one entry, or to direct `<EmbeddedFileStoredPath>` / `<EmbeddedFilePath>` under `<BackingTrack>`.
    - **`SyncPoint` automations**: Reads `<MasterTrack><Automations><Automation>` with `<Type>SyncPoint</Type>`, reading `<Bar>` (or `<BarIndex>`), optional `<Position>` in `[0.0, 1.0)`, `<Value>/<SyncPointValue>` (falling back to `<Value>` or `<Automation>`), `<BarOccurrence>`, `<ModifiedTempo>`, `<OriginalTempo>`, and recording offset from `<Seconds>`, `<MillisecondOffset>` (`ms / 1000.0`), or `<FrameOffset>` (`frames / referenceFrameRateHz`). Non-finite or negative offsets and out-of-range positions or bar indices are ignored with a warning; non-finite or negative tempo annotations reset to `0.0`. Valid sync points are sorted stably by `(measure, position, barOccurrence)` with the latest duplicate winning per `(measure, position, barOccurrence)`.
+   - **Amended 2026-12-25.** The reader gives the song's own `core::RecordingSyncAnchor`s, in the order of `core::anchoredBefore()`, in place of a `GpSyncPoint` of its own, and leaves out the tempo annotations, which nothing read. `gpSyncPoints()` fits them to a song for the import, the CLI and the app alike, and all three play them in the play order (ADR-0381, point 7), so a song saved from the file keeps the pins of each repeat and those inside a bar. A file gives at most as many as a native one may hold.
 
 3. **Bounded archive lookup and security invariants (`SEC-5`)**:
    - Archive asset paths (`EmbeddedFileStoredPath`, `EmbeddedFilePath`) are normalized and checked strictly before consulting `ZipReader`: paths containing NUL bytes, ASCII control characters, Windows drive prefixes (`C:`), leading path separators (`/` or `\`), trailing separators, or `..` segments are rejected with a warning and yield no embedded bytes.
@@ -34,6 +35,8 @@ Importing this data directly into `core::Song` would mix archive extraction and 
 4. **Keeping the attachment through a native save**:
    - Opening a Guitar Pro file with a backing track initializes the song's recording attachment and leaves the document at its initial revision. Removing the recording is then an ordinary undoable edit.
    - A native attachment for embedded audio references the original Guitar Pro archive. Playback extracts its recording into a temporary directory, which the app discards when it releases the recording. Keep the Guitar Pro file with the project when moving the project.
+   - **Amended 2026-12-25.** A linked recording is found by one rule, `files::findExternalRecordingFile()`, in the import, in `render-audio` of a `.gp` and in the app: at the link, a relative one from the score's folder, then by its name beside the score, but never when a relative link names a folder. The import attaches the file found; a link to a folder that does not hold it is reported and left out, since a song that kept it would play any file of its name beside it (ADR-0381, point 6).
+   - A backing track soloed in the file plays alone when `render-audio` renders the `.gp`. A song has no solo for its recording, so the import reports the solo as lost: the song plays the score with it.
 
 ## Consequences
 

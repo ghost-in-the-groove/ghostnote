@@ -116,6 +116,22 @@ TEST_CASE("io.song_template_io round-trips templates and preserves disk on faile
     REQUIRE(readTextFile(targetPath) == originalBytes);
 }
 
+TEST_CASE("io.song_template_io keeps Ghostnote's own cabinets in a rig", "[song_templates][io]") {
+    core::Song source = makeSampleSong();
+    core::Rig rig = core::builtinRigs()[*core::findBuiltinRig("crunch")].rig;
+    rig.id = 1;
+    source.setRigs(0, {rig});
+    core::SongTemplate tmpl = core::extractSongTemplate(
+        source, {.includeEnsemble = true, .includeSound = true}, {}, "Crunch", "");
+    tmpl.id = "personal-crunch";
+    CHECK(tmpl.missingSounds.empty());
+
+    const auto parsed = io::parseSongTemplateJson(io::serializeSongTemplateJson(tmpl));
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->warnings.empty());
+    CHECK(parsed->tmpl.song.track(0).rigs() == source.track(0).rigs());
+}
+
 TEST_CASE(
     "io.song_template_io flags unsupported versions, damaged files and missing optional sounds",
     "[song_templates][io]") {

@@ -222,15 +222,16 @@ void EditSession::shareClipboard(std::shared_ptr<Clipboard> clipboard) {
     clipboard_ = clipboard ? std::move(clipboard) : std::make_shared<Clipboard>();
 }
 
-EditSession::Measures EditSession::copy(const Song& song) {
+EditSession::Measures EditSession::copy(const Song& song, std::span<const std::size_t> inView) {
     const Measures range = selection();
     // The track shown alone, or every track from the first.
+    const bool alone = shown_ || inView.size() == 1;
     clipboard_->hold(
-        copyMeasures(song, range.first, range.count, shown_ ? caret_.track : 0, shown_ ? 1 : 0));
+        copyMeasures(song, range.first, range.count, alone ? caret_.track : 0, alone ? 1 : 0));
     return range;
 }
 
-bool EditSession::paste(Document& document, PasteMode mode) {
+bool EditSession::paste(Document& document, PasteMode mode, std::span<const std::size_t> inView) {
     // Held while it is pasted, whatever else is copied meanwhile.
     const std::shared_ptr<const MeasureClip> clip = clipboard_->clip();
     if (!clip) {
@@ -240,30 +241,38 @@ bool EditSession::paste(Document& document, PasteMode mode) {
     // One copied track goes to the caret's; several to the tracks of the same
     // places from the first.
     const std::size_t track = clip->tracks.size() == 1 ? caret_.track : 0;
-    std::unique_ptr<Command> command = makePaste(document.song(), *clip, at, track, mode);
+    std::unique_ptr<Command> command = makePaste(document.song(), *clip, at, track, mode, inView);
+    if (!command) {
+        return false;
+    }
     Caret caret = caret_;
     caret.measure = at + clip->measureCount() - 1;
     caret.beat = 0;
-    selected_ = Range{.anchor = at};
-    try {
-        return enter(document, Entry{.command = std::move(command), .caret = caret}).changed;
-    } catch (...) {
-        selected_ = std::monostate{};
-        throw;
-    }
+    selected_ = std::monostate{};
+    const bool changed =
+        enter(document, Entry{.command = std::move(command), .caret = caret}).changed;
+    selected_ = Range{.anchor = at}; // once in, so that it does not follow its own measures
+    return changed;
 }
 
-bool EditSession::transpose(Document& document, int semitones) {
+bool EditSession::transpose(Document& document, int semitones,
+                            std::span<const std::size_t> inView) {
     if (semitones == 0 || !hasCaret(document.song())) {
         return false;
     }
     const Measures range = selection();
-    Transposition what{.semitones = semitones, .first = range.first, .count = range.count};
+    Transposition what{.semitones = semitones,
+                       .first = range.first,
+                       .count = range.count,
+                       .tracks = std::vector<std::size_t>(inView.begin(), inView.end())};
     if (shown_) {
-        what.tracks.push_back(caret_.track);
+        what.tracks = {caret_.track};
     }
     std::unique_ptr<Command> command = makeTranspose(document.song(), what);
     typed_.reset();
+    if (!command) {
+        return false;
+    }
     document.execute(std::move(command));
     fit(document.song());
     return true;
@@ -283,6 +292,11 @@ EntryResult EditSession::enter(Document& document, NoteGroupEdit edit) {
     if (edit.command) {
         document.execute(std::move(edit.command));
         result.changed = true;
+    }
+    if (edit.notes.empty() && hasSelection()) {
+        fit(document.song());
+        followBeat(document.song());
+        return result;
     }
     std::vector<RollNoteRef> notes;
     notes.reserve(edit.notes.size());
@@ -304,6 +318,11 @@ EntryResult EditSession::run(Document& document, Entry entry) {
         if (entry.command && !entry.refused) {
             document.execute(std::move(entry.command));
             result.changed = true;
+            // The entry says where the caret goes; where the selection started
+            // follows its measure.
+            if (Range* const range = std::get_if<Range>(&selected_)) {
+                range->anchor = document.lastChanges().measures.followOrNext(range->anchor);
+            }
         }
     } catch (...) {
         fit(document.song());
@@ -343,6 +362,7 @@ EntryResult EditSession::typeDigit(Document& document, int digit, Clock::time_po
     const EntryResult result =
         enter(document, enterFret(document.song(), caret_, digit, input_, typing_));
     if (!result.refused) {
+        clearSelection();
         typed_ = Typed{.digit = digit,
                        .caret = caret_,
                        .revision = document.revision(),
@@ -386,6 +406,15 @@ void EditSession::fit(const Song& song) {
             chosen->anchor = chosen->focus;
         }
     }
+}
+
+std::optional<NoteValue> EditSession::steppedValue(NoteValue value, int steps) {
+    const auto it = std::ranges::find(kInputValues, value);
+    const auto to = it - kInputValues.begin() + steps;
+    if (it == kInputValues.end() || to < 0 || to >= std::ssize(kInputValues)) {
+        return std::nullopt;
+    }
+    return kInputValues.at(static_cast<std::size_t>(to));
 }
 
 void EditSession::followBeat(const Song& song) {

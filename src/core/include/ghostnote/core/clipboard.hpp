@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -60,7 +61,9 @@ struct MeasureClip {
 
 enum class PasteMode : std::uint8_t {
     Replace, ///< over the measures from `at`, appending measures past the end
-    Insert,  ///< into new measures before `at`, with the copied headers
+    /// Into new measures before `at`, with the copied headers, but for alternate
+    /// endings: music copied without repeats goes into those it lands in (ADR-0016).
+    Insert,
 };
 
 /// One undo step that pastes `clip` at measure `at` of track `track` and the
@@ -68,15 +71,19 @@ enum class PasteMode : std::uint8_t {
 /// index; staves the target track lacks are dropped. Fretted notes are placed
 /// on the target staff's strings when the tuning in force where they land or
 /// the capo differs from theirs, and lose their positions on a staff without a
-/// tuning. The tuning changes stay where they are (ADR-0201): a measure pasted
-/// over keeps its own, and the copied ones are not pasted. Throws std::out_of_range when the
+/// tuning; a note that parts there from the one it was tied to is struck
+/// (ADR-0394). The tuning changes stay where they are (ADR-0201): a measure pasted
+/// over keeps its own, and the copied ones are not pasted. Pasting over writes only
+/// on the tracks of `inView`, on every one when it is empty: null when that is none
+/// of those copied. New measures are every track's. Throws std::out_of_range when the
 /// clip is empty, `at` is past the end, or the song lacks a target track;
 /// std::invalid_argument when drums would go to a pitched track or back, or no
 /// string of the target can play a note, and std::length_error when the song
 /// has no room for the measures it would add (hasRoomForMeasures()).
 [[nodiscard]] std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip,
                                                  std::size_t at, std::size_t track = 0,
-                                                 PasteMode mode = PasteMode::Replace);
+                                                 PasteMode mode = PasteMode::Replace,
+                                                 std::span<const std::size_t> inView = {});
 
 struct NoteClip; // piano_roll.hpp
 

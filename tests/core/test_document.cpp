@@ -1274,6 +1274,53 @@ TEST_CASE("Checked track name, program and mix edits validate before comparing a
     CHECK(doc.song().track(0).mix() == quiet);
 }
 
+TEST_CASE("Removing the end of an ending keeps its repeat", "[core][document]") {
+    using ghostnote::core::removeMeasures;
+    using Order = std::vector<std::size_t>;
+    // 1 |: 2 | 3 (1.) | 4 (1.) | 5 (1.) :| 6 (2.)
+    Song song;
+    song.addTrack(guitar());
+    song.appendMeasures(6);
+    song.measureHeader(1).repeatStart = true;
+    for (const std::size_t m : {2U, 3U, 4U}) {
+        song.measureHeader(m).alternateEndings = 1;
+    }
+    song.measureHeader(4).repeatTimes = 2;
+    song.measureHeader(5).alternateEndings = 2;
+    Document doc(song);
+
+    // The last one, then the last two at once.
+    for (const std::size_t count : {std::size_t{1}, std::size_t{2}}) {
+        CAPTURE(count);
+        doc.execute(removeMeasures(doc.song(), 5 - count, count));
+        CHECK(doc.undoName() == "Remove measures");
+        CHECK(doc.song().measureHeader(4 - count).repeatTimes == 2);
+        CHECK(doc.song().playOrder() ==
+              (count == 1 ? Order{0, 1, 2, 3, 1, 4} : Order{0, 1, 2, 1, 3}));
+        doc.undo();
+        CHECK(doc.song() == song);
+    }
+
+    // With the ending after it: what is left of that one is still played.
+    Song longer = song;
+    longer.appendMeasures(1);
+    longer.measureHeader(6).alternateEndings = 2;
+    Document both(longer);
+    both.execute(removeMeasures(both.song(), 4, 2));
+    CHECK(both.song().measureHeader(3).repeatTimes == 2);
+    CHECK(both.song().playOrder() == Order{0, 1, 2, 3, 1, 4});
+    both.undo();
+    CHECK(both.song() == longer);
+
+    // One that does not close it leaves the repeat where it is, and the whole
+    // ending takes its repeat with it.
+    doc.execute(removeMeasures(doc.song(), 3, 1));
+    CHECK(doc.song().playOrder() == Order{0, 1, 2, 3, 1, 4});
+    doc.undo();
+    doc.execute(removeMeasures(doc.song(), 2, 3));
+    CHECK(doc.song().measureHeader(1).repeatTimes == 0);
+}
+
 TEST_CASE("Checked measure and track structure edits check bounds and skip zero counts",
           "[core][document]") {
     using ghostnote::core::Break;

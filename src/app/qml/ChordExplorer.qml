@@ -21,7 +21,7 @@ Sheet {
     property bool useOriginal: false
     readonly property string symbol: finder.resolved ? finder.query.trim() : ""
     readonly property bool ready: symbol.length > 0 && !delay.running && !positions.searching
-                                  && positions.preview.hasSelection === true && positions.preview.chordSymbol === symbol
+                                  && positions.preview.hasSelection === true && positions.preview.chordSymbol === finder.canonicalName
     readonly property string shape: useOriginal ? originalShape : ready && positions.preview.fretted
                                       ? (cards.currentItem?.shapeText ?? "") : ""
 

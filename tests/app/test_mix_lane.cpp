@@ -24,6 +24,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointF>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSizeF>
 #include <QString>
@@ -36,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -545,6 +548,32 @@ TEST_CASE("MixLaneView: paints, click adds, drag commits 1 undo step, Escape/key
     const QPointF dotPos = beforeDrag.points.front().pos;
     const MixChange snapshot = *suddenIt;
 
+    // A click beside its middle whose hand slips a pixel moves nothing.
+    const auto held = [&]() -> const MixChange& {
+        return *std::ranges::find(doc.song()->track(0).mixChanges(), MixParameter::Volume,
+                                  &MixChange::parameter);
+    };
+    const QPointF beside = dotPos + QPointF(-4.0, 5.0);
+    REQUIRE(sendMousePress(view, beside, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, beside + QPointF(-1.0, 0.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, beside + QPointF(-1.0, 0.0), Qt::LeftButton));
+    CHECK(held() == snapshot);
+
+    // Dragged straight up from there it keeps its beat, and its distance from
+    // the hand.
+    REQUIRE(sendMousePress(view, beside, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, beside + QPointF(1.0, -10.0), Qt::LeftButton));
+    REQUIRE(sendMouseRelease(view, beside + QPointF(1.0, -10.0), Qt::LeftButton));
+    REQUIRE(loaded.laidOut());
+    CHECK(held().measure == snapshot.measure);
+    CHECK(held().offset == snapshot.offset);
+    CHECK(held().value ==
+          Approx(mixLaneValue(MixParameter::Volume, dotPos.y() - 10.0, view.height()))
+              .margin(0.006)); // to the hundredth
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(held() == snapshot);
+
     // Escape mid-drag cancels without touching the document.
     REQUIRE(sendMousePress(view, dotPos, Qt::LeftButton));
     CHECK(view.dragging());
@@ -625,6 +654,32 @@ TEST_CASE("MixLaneView: paints, click adds, drag commits 1 undo step, Escape/key
     REQUIRE(sendKeyPress(view, Qt::Key_Delete));
     REQUIRE(loaded.laidOut());
     CHECK(doc.song()->track(0).mixChanges().size() == baseChanges + 1);
+}
+
+TEST_CASE("Mix lane: a pan is written as the tracks write it", "[app][lower]") {
+    using ghostnote::app::PanText;
+    CHECK(PanText::written(-0.3) == QStringLiteral("30 L"));
+    CHECK(PanText::written(0.3) == QStringLiteral("30 R"));
+    CHECK(PanText::written(0.004) == QStringLiteral("C"));
+
+    MixLaneView view;
+    view.setParameter(QStringLiteral("pan"));
+    CHECK(view.maxLabel() == QStringLiteral("100 L"));
+    CHECK(view.minLabel() == QStringLiteral("100 R"));
+
+    // The number typed and stepped from is the one shown, on half a percent too.
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import Ghostnote.App
+        MixValue { pan: true; value: -0.125; tint: "red" }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    const std::unique_ptr<QObject> value(component.create());
+    REQUIRE(value != nullptr);
+    CHECK(value->property("text").toString() == QStringLiteral("13 L"));
+    CHECK(value->property("number").toInt() == -13);
 }
 
 TEST_CASE("Mix lane math: effect parameter scaling, clamping, and formatting", "[app][lower]") {

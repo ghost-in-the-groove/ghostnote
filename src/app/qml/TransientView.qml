@@ -43,9 +43,6 @@ Item {
         else if (root.pointed === place)
             root.pointed = -1;
     }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
-    }
 
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
@@ -211,145 +208,41 @@ Item {
         Repeater {
             model: [{ "handle": TransientEditor.Attack }, { "handle": TransientEditor.Sustain }]
 
-            delegate: Rectangle {
+            delegate: PlotHandle {
                 id: handle
 
                 required property var modelData
                 readonly property bool isAttack: modelData.handle === TransientEditor.Attack
-                readonly property real shareX: isAttack ? shaper.attackX : shaper.sustainX
-                readonly property real shareY: isAttack ? shaper.attackY : shaper.sustainY
-                readonly property string valueText: root.editor.formatValue(
-                    isAttack ? 0 : 1, isAttack ? shaper.attack : shaper.sustain)
-
                 readonly property int place: isAttack ? 0 : 1
-                opacity: enabled ? 1 : 0
-                readonly property bool lit: root.litHandle === place
-                readonly property bool touched: grip.pressed || grip.containsMouse
-                onTouchedChanged: root.point(place, touched)
 
                 objectName: isAttack ? "transientAttack" : "transientSustain"
-                visible: shaper.active
-                enabled: shaper.active
-                x: root.compact
-                   ? root.within(shareX * response.width - width / 2, 0, response.width - width)
-                   : shareX * response.width - width / 2
-                y: root.compact
-                   ? root.within(shareY * response.height - height / 2, 0, response.height - height)
-                   : shareY * response.height - height / 2
-                width: 16
-                height: 16
-                radius: 8
-                z: 2
-                color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-                activeFocusOnTab: shaper.active
-                Accessible.role: Accessible.Slider
+                area: response
+                at: Qt.point(isAttack ? shaper.attackX : shaper.sustainX,
+                             isAttack ? shaper.attackY : shaper.sustainY)
+                kept: root.compact
+                shown: shaper.active
+                lit: root.litHandle === place
+                tint: root.tint
+                letter: isAttack ? qsTr("A", "attack handle") : qsTr("S", "sustain handle")
+                valueText: root.editor.formatValue(place, isAttack ? shaper.attack : shaper.sustain)
+                cursor: Qt.SizeVerCursor
+                // The attack's before it and the sustain's after it; compact, the
+                // other side where its own has no room.
+                bubbleX: isAttack
+                         ? (!root.compact || x - bubble.width - 4 >= 0 ? -bubble.width - 4 : width + 4)
+                         : (!root.compact || x + width + 4 + bubble.width <= response.width
+                            ? width + 4 : -bubble.width - 4)
+                bubbleY: -bubble.height / 2 + height / 2
+                bubbleKept: root.compact
+                onTouchedChanged: root.point(place, touched)
+                onGrabbed: shaper.grab(modelData.handle)
+                onMoved: (across, down) => shaper.move(modelData.handle, 0, down)
+                onReleased: shaper.release(modelData.handle)
+                onCancelled: shaper.cancel(modelData.handle)
+                onNudged: (across, up, fine) => shaper.nudge(modelData.handle, across + up, fine)
                 Accessible.name: isAttack ? qsTr("Attack, %1").arg(valueText)
                                           : qsTr("Sustain, %1").arg(valueText)
                 Accessible.description: qsTr("Drag it up or down, or use the arrows or the wheel")
-
-                Text {
-                    anchors.centerIn: parent
-                    text: handle.isAttack ? qsTr("A", "attack handle") : qsTr("S", "sustain handle")
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : root.tint
-                    Accessible.ignored: true
-                }
-
-                // Its value beside it while it is held or pointed at.
-                Rectangle {
-                    visible: grip.pressed || grip.containsMouse || handle.activeFocus
-                    x: {
-                        const before = -width - 4;
-                        const after = handle.width + 4;
-                        if (!root.compact)
-                            return handle.isAttack ? before : after;
-                        // The other side where its own has no room.
-                        const fitsBefore = handle.x + before >= 0;
-                        const fitsAfter = handle.x + after + width <= response.width;
-                        const side = handle.isAttack ? (fitsBefore ? before : after)
-                                                     : (fitsAfter ? after : before);
-                        return root.within(side, -handle.x, response.width - handle.x - width);
-                    }
-                    y: {
-                        const level = -height / 2 + handle.height / 2;
-                        return root.compact
-                               ? root.within(level, -handle.y, response.height - handle.y - height)
-                               : level;
-                    }
-                    width: readout.implicitWidth + 10
-                    height: readout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: readout
-
-                        anchors.centerIn: parent
-                        text: handle.valueText
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
-                }
-
-                MouseArea {
-                    id: grip
-
-                    property real offset
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: Qt.SizeVerCursor
-                    onPressed: mouse => {
-                        handle.forceActiveFocus();
-                        shaper.grab(handle.modelData.handle);
-                        const at = mapToItem(response, mouse.x, mouse.y);
-                        offset = handle.shareY * response.height - at.y;
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(response, mouse.x, mouse.y);
-                        shaper.move(handle.modelData.handle, 0, (at.y + offset) / response.height);
-                    }
-                    onReleased: shaper.release(handle.modelData.handle)
-                    onCanceled: shaper.cancel(handle.modelData.handle)
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        shaper.nudge(handle.modelData.handle, event.angleDelta.y / 120,
-                                     (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
-                Keys.onPressed: event => {
-                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                    switch (event.key) {
-                    case Qt.Key_Left:
-                    case Qt.Key_Down:
-                        shaper.nudge(handle.modelData.handle, -1, fine);
-                        break;
-                    case Qt.Key_Right:
-                    case Qt.Key_Up:
-                        shaper.nudge(handle.modelData.handle, 1, fine);
-                        break;
-                    default:
-                        return;
-                    }
-                    event.accepted = true;
-                }
             }
         }
     }

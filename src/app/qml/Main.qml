@@ -5547,9 +5547,7 @@ ApplicationWindow {
         objectName: "makeAhead"
         on: window.makeAhead && window.hasScore && window.visible
             && window.visibility !== Window.Minimized
-        // Of what is being made the newest goes first: begun meanwhile, all this
-        // would come before the symbols panel, open and empty.
-        busy: score.busy || audio.playingSong || (palette.made && !palette.ready)
+        busy: score.busy || audio.playingSong
         song: window.score
         room: Qt.size(window.width, window.height)
         steps: [

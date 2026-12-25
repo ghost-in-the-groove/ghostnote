@@ -69,6 +69,7 @@ struct ExportRecording {
     double volume = 0.8;
     bool muted = false;
     double referenceA4Hz = 440.0;
+    bool followsPlayOrder = false; ///< As in RecordingSettings.
 };
 
 /// The format a file is written in: one of the names the CLI gives to

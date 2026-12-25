@@ -789,6 +789,25 @@ TEST_CASE("Add track dialog: one track after another, and back", "[app][instrume
     checkNoWarnings();
 }
 
+TEST_CASE("Add track: Ctrl+Enter takes the capo being typed", "[app][instrument]") {
+    const WarningScope warnings;
+    AddTrackWindow add;
+    add.open();
+    auto* capo = add.shown("addTrackCapo")->property("contentItem").value<QQuickItem*>();
+    REQUIRE(capo != nullptr);
+    capo->forceActiveFocus(Qt::MouseFocusReason);
+    REQUIRE(settle([&] { return capo->hasActiveFocus(); }));
+    capo->setProperty("text", QStringLiteral("3"));
+    REQUIRE(add.draft->capo() == 0);
+    pressShortcut(&add.window, Qt::Key_Return, Qt::ControlModifier);
+    REQUIRE(settle([&] { return add.song.score.tracks().size() == 2; }));
+    CHECK(add.song.score.editedSong()->track(1).staff(0).capo() == 3);
+    // The next one begins without.
+    CHECK(add.draft->capo() == 0);
+    CHECK(add.shown("addTrackSearch")->hasActiveFocus());
+    checkNoWarnings();
+}
+
 TEST_CASE("Add track dialog: is heard and set up, and adds in one undo step", "[app][instrument]") {
     const WarningScope warnings;
     FakeAuditionDevice* device = nullptr;

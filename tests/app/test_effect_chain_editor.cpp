@@ -233,6 +233,11 @@ TEST_CASE("effects chain: a song with fewer tracks takes the place of the one sh
     CHECK(read == 2);
     CHECK(chain.track() == 0);
     CHECK(chain.count() == 0);
+
+    // Another song in the same document is told the same way.
+    solo.score.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(solo.laidOut());
+    CHECK(read == 3);
 }
 
 TEST_CASE("effects chain: the caret's track's, whichever track it is on", "[app][effects]") {
@@ -605,6 +610,38 @@ TEST_CASE("effects view: open by its effect's identifier, through moves, undo an
     CHECK(again.openKind() == QStringLiteral("compressor"));
     again.setView(QStringLiteral("nonsense"));
     CHECK(again.openId() == 0);
+}
+
+TEST_CASE("effects view: a view open in one song is not open in the next", "[app][effects]") {
+    // Another song whose effect has the same identifier as the first one's.
+    SongToEdit other("new");
+    EffectChainEditor there;
+    there.setDocument(&other.score);
+    REQUIRE(there.add(QStringLiteral("eq")));
+
+    ScoreDocument score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    // The view kept from the last run, set while no song shows, is for the first.
+    chain.setView(QStringLiteral("track:1"));
+    score.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    CHECK(chain.openId() == 1);
+    CHECK(chain.open() == 0);
+
+    // A new song in the same document.
+    score.newSong(QStringLiteral("electric-guitar"));
+    CHECK(chain.openId() == 0);
+    CHECK(chain.view().isEmpty());
+
+    // Another song's tab.
+    REQUIRE(chain.add(QStringLiteral("eq")));
+    chain.setCurrent(0);
+    chain.setOpenId(chain.currentId());
+    REQUIRE(chain.open() == 0);
+    chain.setDocument(&other.score);
+    CHECK(chain.openId() == 0);
+    CHECK(chain.open() == -1);
 }
 
 namespace {

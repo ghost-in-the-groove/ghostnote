@@ -315,6 +315,8 @@ protected:
         reduction_.store(0.0f, std::memory_order_relaxed);
     }
 
+    void enter() noexcept override { colour_.enter(); }
+
 private:
     // The most the colour's drive may be, its link included: the
     // saturation's.
@@ -533,6 +535,9 @@ private:
                     power[side] = power[side] < kTinyPower ? 0.0 : power[side];
                 }
             }
+        }
+        if constexpr (kStereo && kLinked) {
+            detectors[1] = detectors[0]; // both sides heard the same, for a link that drops
         }
         detectors_ = detectors;
         highPassStates_ = states;

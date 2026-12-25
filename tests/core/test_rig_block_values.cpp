@@ -330,6 +330,22 @@ TEST_CASE("rig block values: a block's kind changed in place", "[core][rig]") {
                     std::out_of_range);
 }
 
+TEST_CASE("rig block values: a kind no snapshot switches loses its switches", "[core][rig]") {
+    Document doc = documentWith({blockOf(1, EffectKind::Saturation),
+                                 blockOf(2, EffectKind::Utility, {RigCable::ofBlock(1)})});
+    doc.execute(core::storeRigSnapshot(doc.song(), 0, 1, 0, "Lead"));
+    doc.execute(core::setRigSnapshotSwitch(doc.song(), 0, 1, 0, 1, true));
+    doc.execute(core::setRigSnapshotSwitch(doc.song(), 0, 1, 0, 2, true));
+    for (const EffectKind kind : {EffectKind::Octaver, EffectKind::Whammy, EffectKind::Split}) {
+        runAsOneStep(doc, core::changeRigBlockKind(doc.song(), 0, 1, 1, kind), "Change block kind");
+        // The other block's switch stays.
+        REQUIRE(rigOf(doc).snapshots.size() == 1);
+        REQUIRE(rigOf(doc).snapshots[0].switches.size() == 1);
+        CHECK(rigOf(doc).snapshots[0].switches[0].block == 2);
+        doc.undo();
+    }
+}
+
 TEST_CASE("rig block values: a kind that would break the rig is refused", "[core][rig]") {
     // A split whose second output feeds the mix: a block with one output
     // cannot take its place.

@@ -210,9 +210,10 @@ FocusScope {
     function briefOf(kind: string, name: string): string {
         return briefs[kind] ?? name;
     }
-    /// The Track view always has an effect chosen: the one wide in its chain.
+    /// The Track view always has an effect chosen, the one wide in its chain, and so
+    /// has the console's inspector.
     function settle() {
-        if (!desked && editor.count > 0 && editor.open < 0)
+        if ((!desked || inspecting) && editor.count > 0 && editor.open < 0)
             openCurrent();
     }
     // Once what changed has settled. A timer and no callLater(): that one would

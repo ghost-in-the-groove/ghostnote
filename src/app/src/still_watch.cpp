@@ -4,6 +4,8 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QQmlEngine>
+#include <QQmlIncubationController>
 
 namespace ghostnote::app {
 
@@ -26,6 +28,13 @@ StillWatch::StillWatch(QObject* parent) : QObject(parent) {
         }
         startAgain();
     });
+}
+
+bool StillWatch::making() const {
+    const QQmlEngine* engine = qmlEngine(this);
+    const QQmlIncubationController* slices =
+        engine != nullptr ? engine->incubationController() : nullptr;
+    return slices != nullptr && slices->incubatingObjectCount() > 0;
 }
 
 bool StillWatch::eventFilter(QObject* watched, QEvent* event) {

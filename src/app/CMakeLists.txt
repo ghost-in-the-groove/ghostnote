@@ -47,14 +47,10 @@ add_library(ghostnote_app_view STATIC
   src/layout_memories.cpp
   src/lower_panel.cpp
   src/lyric_row_geometry.cpp
-  src/measure_batch_model.cpp
-  src/measure_batch_model.hpp
   src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
-  src/open_string_editor_model.cpp
-  src/open_string_editor_model.hpp
   src/output_device_session.cpp
   src/page_bands.cpp
   src/panel_layout.cpp
@@ -81,10 +77,6 @@ add_library(ghostnote_app_view STATIC
   src/score_style.cpp
   src/score_style_settings.cpp
   src/score_style_settings.hpp
-  src/section_passage_model.cpp
-  src/section_passage_model.hpp
-  src/song_extend_model.cpp
-  src/song_extend_model.hpp
   src/song_states.cpp
   src/song_template_chooser.cpp
   src/song_template_chooser.hpp
@@ -104,8 +96,6 @@ add_library(ghostnote_app_view STATIC
   src/translations.cpp
   src/translations.hpp
   src/updates.cpp
-  src/voice_gap_fill_model.cpp
-  src/voice_gap_fill_model.hpp
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).
@@ -207,6 +197,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/SidewaysWheel.qml
     qml/Field.qml
     qml/Stepper.qml
+    qml/StoredField.qml
     qml/FocusFollower.qml
     qml/FocusRing.qml
     qml/TempoStepper.qml
@@ -424,6 +415,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/CompressorView.qml
     qml/AxisMarks.qml
     qml/CrossoverHandle.qml
+    qml/PlotHandle.qml
     qml/PlotLegend.qml
     qml/SaturationView.qml
     qml/ReverbView.qml

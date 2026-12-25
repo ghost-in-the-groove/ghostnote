@@ -398,9 +398,9 @@ public:
     struct RecordingSlot;
 
 private:
-    /// Renders up to the size of `left`, stopping early at the start of a
-    /// pass that takes a song handed over with publishAtLoop(); returns the
-    /// frames rendered, at least one.
+    /// Renders up to the size of `left`, stopping early at the end of the
+    /// loop, where the next pass starts; returns the frames rendered, at least
+    /// one.
     std::size_t renderBlock(std::span<float> left, std::span<float> right, std::uint64_t transport,
                             bool& active) noexcept;
     void start(const CountIn& countIn, std::int64_t interval) noexcept;
@@ -502,6 +502,9 @@ private:
     std::atomic<RecordingSlot*> retiredRecording_{nullptr};
     std::atomic<bool> hasRecording_{false};
     RecordingSlot* currentRecording_ = nullptr; // audio thread
+    // Audio thread: the frames after the block in which the recording may
+    // still be heard once the song stops: its fade, late by the master's chain.
+    std::int64_t recordingLeft_ = 0;
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

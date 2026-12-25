@@ -446,8 +446,8 @@ void PercussionEditor::hit(int id) {
     if (!track() || !core::isMidi(id)) {
         return;
     }
-    document_->enter(core::enterDrum(*document_->editedSong(), document_->caret(),
-                                     document_->session().input(), id, true));
+    document_->enterTyped(core::enterDrum(*document_->editedSong(), document_->caret(),
+                                          document_->session().input(), id, true));
 }
 void PercussionEditor::mix(int group, int volume, int pan, bool muted, bool solo) {
     if (!track() || group < 0 || group >= static_cast<int>(core::kDrumGroups) || volume < 0 ||

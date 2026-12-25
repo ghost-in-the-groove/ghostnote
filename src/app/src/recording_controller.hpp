@@ -112,8 +112,11 @@ public:
     Q_INVOKABLE void clearRecording();
 
     Q_INVOKABLE void setFirstDownbeat(double recordingSeconds);
-    Q_INVOKABLE void setSyncPoint(int measure, double recordingSeconds);
-    Q_INVOKABLE void removeSyncPoint(int measure);
+    /// `occurrence` is which time the measure is played, from 0, in a recording
+    /// that follows the play order; otherwise every time is pinned as one.
+    Q_INVOKABLE void setSyncPoint(int measure, double recordingSeconds, int occurrence = 0);
+    /// Removes every pin of that measure, those inside it too.
+    Q_INVOKABLE void removeSyncPoint(int measure, int occurrence = 0);
     Q_INVOKABLE void previewVolume(double volume);
     Q_INVOKABLE void setVolume(double volume);
     Q_INVOKABLE void setMuted(bool muted);
@@ -141,7 +144,8 @@ private:
                            std::vector<std::filesystem::path> searchDirs,
                            std::filesystem::path embeddedAudioPath = {},
                            std::shared_ptr<QTemporaryDir> tempDir = {});
-    void setSyncPointInternal(int measure, double recordingSeconds, const QString& undoName);
+    void setSyncPointInternal(int measure, double recordingSeconds, const QString& undoName,
+                              int occurrence = 0);
     void applyInPlaceSettings(const audio::RecordingSettings& next);
     void handleDocumentReplaced();
     void syncFromDocument();

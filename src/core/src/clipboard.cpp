@@ -30,10 +30,13 @@ bool hasFrets(const Measure& measure) {
     });
 }
 
-/// Whether a voice of the copied staff starts with a note tied to one before.
+/// Whether a voice of the copied staff starts with a note tied to one before,
+/// after its measure repeats when it starts with them.
 bool startsTied(const ClipStaff& staff) {
-    return !staff.measures.empty() &&
-           std::ranges::any_of(staff.measures.front().get().voices, [](const Voice& voice) {
+    const auto first = std::ranges::find(staff.measures, MeasureRepeat::None,
+                                         [](const auto& measure) { return measure.get().repeat; });
+    return first != staff.measures.end() &&
+           std::ranges::any_of(first->get().voices, [](const Voice& voice) {
                return !voice.beats.empty() &&
                       std::ranges::any_of(voice.beats.front().notes, [](const Note& note) {
                           return note.effects.tiedFromPrevious;
@@ -80,7 +83,8 @@ MeasureClip copyMeasures(const Song& song, std::size_t first, std::size_t count,
 }
 
 std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, std::size_t at,
-                                   std::size_t track, PasteMode mode) {
+                                   std::size_t track, PasteMode mode,
+                                   std::span<const std::size_t> inView) {
     if (clip.isEmpty()) {
         throw std::out_of_range("Paste: nothing to paste");
     }
@@ -97,17 +101,37 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
         throw std::length_error("Paste: the song cannot hold that many measures");
     }
     std::vector<std::unique_ptr<Command>> commands;
+    std::vector<std::unique_ptr<Command>> placed; // after them, the notes that find strings again
+    std::vector<detail::Seam> parted;             // where those may lose the note they are tied to
     if (mode == PasteMode::Insert) {
         commands.push_back(std::make_unique<InsertMeasures>(at, count));
+        // Music copied with repeats keeps its own; other music goes into the
+        // endings it lands in.
+        const bool repeats = std::ranges::any_of(clip.headers, [](const MeasureHeader& header) {
+            return header.repeatStart || header.repeatEnd() || header.alternateEndings != 0;
+        });
         for (std::size_t i = 0; i < count; ++i) {
-            commands.push_back(std::make_unique<SetMeasureHeader>(at + i, clip.headers[i]));
+            MeasureHeader header = clip.headers[i];
+            if (!repeats) {
+                header.alternateEndings = song.endingsAt(at);
+            }
+            commands.push_back(std::make_unique<SetMeasureHeader>(at + i, std::move(header)));
         }
     } else if (at + count > song.measureCount()) {
         commands.push_back(std::make_unique<InsertMeasures>(song.measureCount(),
                                                             at + count - song.measureCount()));
     }
 
+    const auto writes = [&](std::size_t i) {
+        return mode == PasteMode::Insert || inView.empty() ||
+               std::ranges::contains(inView, track + i);
+    };
+    bool written = false;
     for (std::size_t i = 0; i < clip.tracks.size(); ++i) {
+        if (!writes(i)) {
+            continue;
+        }
+        written = true;
         const ClipTrack& part = clip.tracks[i];
         const Track& target = song.track(track + i);
         const bool drums = target.instrument().kind == InstrumentKind::Percussion;
@@ -141,6 +165,10 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                 }
                 if (m > 0 && change) {
                     landing = &*change;
+                }
+                if (m > 0 && (copied.get().tuning || change)) {
+                    // A note held over it may find another string there.
+                    parted.push_back(detail::seamAt(at + m, track + i, s));
                 }
                 // A clef change keeps the octave of the staff it lands on
                 // (ADR-0087).
@@ -177,27 +205,49 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                         }
                     }
                 } else if (place) {
+                    commands.push_back(
+                        std::make_unique<ReplaceMeasure>(track + i, s, at + m, copied));
+                    detail::addTiedBeats(parted, content, at + m, track + i, s);
                     detail::placeOnStrings(content, *landing, to.capo(), followed, at + m);
+                    placed.push_back(
+                        std::make_unique<ReplaceMeasure>(track + i, s, at + m, std::move(content)));
+                    continue;
                 }
                 commands.push_back(
                     std::make_unique<ReplaceMeasure>(track + i, s, at + m, std::move(content)));
             }
         }
     }
+    if (!written) {
+        return nullptr;
+    }
+    const std::string name(edit_names::kPaste);
+    if (!placed.empty()) {
+        // The ties are whole on the strings copied: a note that loses its own
+        // is struck as the one it was held from there.
+        auto paste = std::make_unique<CommandGroup>(name, std::move(commands));
+        Song pasted = song; // its measures are shared with `song`
+        paste->apply(pasted);
+        auto strings = detail::strikeLostTies(
+            pasted, std::make_unique<CommandGroup>(name, std::move(placed)), std::move(parted));
+        paste->revert(pasted);
+        commands.clear();
+        commands.push_back(std::move(paste));
+        commands.push_back(std::move(strings));
+    }
     // What the first notes pasted were tied to stays behind, and so does what
     // the notes after them were.
     std::vector<detail::Seam> seams;
     for (std::size_t i = 0; i < clip.tracks.size(); ++i) {
-        if (std::ranges::any_of(clip.tracks[i].staves, startsTied)) {
+        if (writes(i) && std::ranges::any_of(clip.tracks[i].staves, startsTied)) {
             seams.push_back({.after = {.measure = at}, .track = track + i});
         }
     }
     seams.push_back(
         {.after = {.measure = at + count},
          .before = detail::Seam::Place{.measure = mode == PasteMode::Insert ? at : at + count}});
-    return detail::strikeLostTies(
-        song, std::make_unique<CommandGroup>(std::string(edit_names::kPaste), std::move(commands)),
-        std::move(seams));
+    return detail::strikeLostTies(song, std::make_unique<CommandGroup>(name, std::move(commands)),
+                                  std::move(seams));
 }
 
 } // namespace ghostnote::core

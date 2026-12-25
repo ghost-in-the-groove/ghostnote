@@ -488,11 +488,18 @@ Rectangle {
         lanes: root.lanes
     }
 
+    /// Opens `lane` when it is `folded`, by hand or for want of room, and folds
+    /// it otherwise. Touching it lays the lanes out again, so whether it was
+    /// folded is asked before.
+    function turnLane(lane, folded) {
+        root.lastLane = lane;
+        rollState.fold(lane, !folded);
+    }
+
     // A lane asked for opens, whatever it was before.
     Connections {
         function onLaneOpened(lane) {
-            root.lastLane = lane;
-            rollState.fold(lane, false);
+            root.turnLane(lane, true);
         }
 
         target: root.lanes
@@ -2429,10 +2436,7 @@ Rectangle {
                             text: laneRow.name
                             folded: laneRow.slim
                             thin: root.rollHead < Theme.laneHeader
-                            onClicked: {
-                                root.lastLane = laneRow.lane;
-                                rollState.fold(laneRow.lane, !laneRow.slim);
-                            }
+                            onClicked: root.turnLane(laneRow.lane, laneRow.slim)
                             onMenuRequested: laneHeadMenu.openFor(laneRow, laneNames)
 
                             IconButton {
@@ -2843,10 +2847,11 @@ Rectangle {
                                         root.recordingLaneItem = null;
                                 }
                                 onContextMenuRequested: (x, y, hasRecording, measure, pinned,
-                                                         recordingSeconds) => {
+                                                         recordingSeconds, occurrence) => {
                                     recordingContextMenu.targetLane = recordingView;
                                     recordingContextMenu.hasRecording = hasRecording;
                                     recordingContextMenu.measure = measure;
+                                    recordingContextMenu.occurrence = occurrence;
                                     recordingContextMenu.pinned = pinned;
                                     recordingContextMenu.recordingSeconds = recordingSeconds;
                                     recordingContextMenu.popup(recordingView, x, y);
@@ -3059,10 +3064,7 @@ Rectangle {
 
         AppMenuItem {
             text: laneHeadMenu.row?.slim ? qsTr("Open") : qsTr("Fold to a line")
-            onTriggered: {
-                root.lastLane = laneHeadMenu.row.lane;
-                rollState.fold(laneHeadMenu.row.lane, !laneHeadMenu.row.slim);
-            }
+            onTriggered: root.turnLane(laneHeadMenu.row.lane, laneHeadMenu.row.slim)
         }
         AppMenuItem {
             text: qsTr("Hide")
@@ -3681,6 +3683,7 @@ Rectangle {
         property var targetLane: null
         property bool hasRecording: false
         property int measure: -1
+        property int occurrence: 0
         property bool pinned: false
         property real recordingSeconds: 0
 
@@ -3724,7 +3727,8 @@ Rectangle {
             onTriggered: {
                 if (root.recordingController) {
                     root.recordingController.setSyncPoint(
-                        recordingContextMenu.measure, recordingContextMenu.recordingSeconds);
+                        recordingContextMenu.measure, recordingContextMenu.recordingSeconds,
+                        recordingContextMenu.occurrence);
                 }
             }
         }
@@ -3736,7 +3740,8 @@ Rectangle {
             enabled: root.recordingController !== null
             onTriggered: {
                 if (root.recordingController)
-                    root.recordingController.removeSyncPoint(recordingContextMenu.measure);
+                    root.recordingController.removeSyncPoint(recordingContextMenu.measure,
+                                                             recordingContextMenu.occurrence);
             }
         }
         AppMenuSeparator {}

@@ -99,13 +99,18 @@ private:
         std::size_t staff = 0;
         Beat first;
         Beat last;
+        /// A beat that starts at each (its note counts for nothing): an edit of
+        /// lengths moves where they start.
+        core::RollNoteRef firstAt;
+        core::RollNoteRef lastAt;
         /// What selecting them left in the document.
         std::vector<core::RollNoteRef> notes;
         core::Caret caret;
         friend bool operator==(const Beats&, const Beats&) = default;
     };
     void setBeats(std::optional<Beats> beats);
-    /// Lets go of the beats once something else is selected, or nothing.
+    /// Lets go of the beats once something else is selected, or nothing, and
+    /// finds again where those kept start.
     void checkBeats();
 
     QPointer<ScoreDocument> document_;

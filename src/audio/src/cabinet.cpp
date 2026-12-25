@@ -280,6 +280,7 @@ void Cabinet::offer(std::shared_ptr<const ConvolutionResponse> response) {
     const std::size_t index = slots_.freeSlot();
     // What the slot held was never taken (the audio thread takes a slot's
     // convolution out of it), so it is freed here.
+    offeredTail_.store(made ? made->tail() : 0, std::memory_order_relaxed);
     slots_.slot(index).convolution = std::move(made);
     slots_.publish(index, ++generation_);
     published_.store(generation_, std::memory_order_release);
@@ -291,7 +292,10 @@ void Cabinet::take(std::span<const double> values, bool snap) noexcept {
 }
 
 std::int64_t Cabinet::tailFrames() const noexcept {
-    std::int64_t tail = current_ ? current_->tail() : 0;
+    std::int64_t tail = offeredTail_.load(std::memory_order_relaxed);
+    if (current_) {
+        tail = std::max(tail, current_->tail());
+    }
     if (fading_ && previous_) {
         tail = std::max(tail, previous_->tail());
     }

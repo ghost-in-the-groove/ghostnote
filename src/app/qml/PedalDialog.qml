@@ -26,7 +26,9 @@ AppDialog {
     onOpened: pedal.refreshInputs()
     onClosed: pedal.cancelLearning()
 
-    ColumnLayout {
+    // As tall as the dialog, which the window's height bounds: the list of
+    // macros gives way.
+    contentItem: ColumnLayout {
         spacing: 10
 
         PreviewCard {
@@ -201,6 +203,9 @@ AppDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: root.textWidth
             Layout.preferredHeight: Math.min(contentHeight, 250)
+            Layout.maximumHeight: Layout.preferredHeight
+            Layout.minimumHeight: Math.min(contentHeight, 90)
+            Layout.fillHeight: true
             visible: count > 0
             clip: true
             spacing: 8

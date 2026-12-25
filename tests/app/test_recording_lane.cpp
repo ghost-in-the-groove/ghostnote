@@ -394,6 +394,34 @@ TEST_CASE("Recording lane: markers across repeats and marker hit testing",
     }
 }
 
+TEST_CASE("Recording lane: following the play order, a repeat has markers of its own",
+          "[app][recording_lane]") {
+    const Song song = repeatedSong(); // Play order: m0, m1, m0, m1, m2, m3 (2.0s each)
+    const Sequence seq(song);
+    const std::array anchors{
+        RecordingSyncPoint{.measure = 0, .recordingSeconds = 1.0},
+        RecordingSyncPoint{.measure = 0, .recordingSeconds = 5.0, .occurrence = 1},
+    };
+    const TimeWindow win{.start = 0.0, .pixelsPerSecond = 100.0, .width = 1300.0};
+    const RecordingLaneDrag drag{.measure = 1, .targetRecordingSeconds = 7.5, .occurrence = 1};
+    const RecordingLaneGeometry geom = recordingLaneGeometry(
+        PlayedTime(seq, song, win), makePeaks(2000), anchors, {}, 80.0, 440.0, &drag, true);
+
+    REQUIRE(geom.markers.size() == 6);
+    CHECK(geom.markers[0].pinned);
+    CHECK(geom.markers[0].occurrence == 0);
+    CHECK_FALSE(geom.markers[1].pinned); // the drag is on the other time measure 1 is played
+    CHECK(geom.markers[1].recordingSeconds == Approx(3.0));
+    CHECK(geom.markers[2].pinned);
+    CHECK(geom.markers[2].occurrence == 1);
+    CHECK(geom.markers[2].recordingSeconds == Approx(5.0));
+    CHECK(geom.markers[3].pinned);
+    CHECK(geom.markers[3].occurrence == 1);
+    CHECK(geom.markers[3].recordingSeconds == Approx(7.5));
+    CHECK_FALSE(geom.markers[4].pinned);
+    CHECK(geom.markers[4].recordingSeconds == Approx(9.5));
+}
+
 TEST_CASE("Recording lane: attack tick projection, local-rate snapping, and non-imposed drag",
           "[app][recording_lane]") {
     const Song song = repeatedSong(); // m0, m1, m0, m1, m2, m3

@@ -45,6 +45,7 @@ constexpr double kPillPadX = 6.0;
 constexpr double kPillPadY = 2.5;
 constexpr double kPillRadius = 4.0;
 constexpr double kPillGap = 10.0;
+constexpr double kDragThresholdPx = 3.0;
 
 } // namespace
 
@@ -446,16 +447,19 @@ bool MixLaneView::hasZeroGuide(const Target& target) const noexcept {
     return target.spec.min < 0.0 && target.spec.max > 0.0;
 }
 
-QString MixLaneView::formatMixValue(core::MixParameter parameter, double value) const {
+QString PanText::written(double value) {
     const int percent = static_cast<int>(std::lround(std::abs(value) * 100.0));
-    if (parameter != core::MixParameter::Pan) {
-        return tr("%1%").arg(percent);
-    }
     if (percent == 0) {
-        return tr("C", "pan centre");
+        return tr("C", "centre");
     }
-    return value < 0.0 ? tr("%1% L", "pan left").arg(percent)
-                       : tr("%1% R", "pan right").arg(percent);
+    return value < 0.0 ? tr("%1 L").arg(percent) : tr("%1 R").arg(percent);
+}
+
+QString MixLaneView::formatMixValue(core::MixParameter parameter, double value) const {
+    if (parameter == core::MixParameter::Pan) {
+        return PanText::written(value);
+    }
+    return tr("%1%").arg(static_cast<int>(std::lround(std::abs(value) * 100.0)));
 }
 
 QString MixLaneView::formatTargetValue(const Target& target, double value) const {
@@ -817,6 +821,10 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
                  .value = point.value,
                  .gradual = point.gradual};
         dragOriginalValue_ = point.value;
+        pressPos_ = event->position();
+        grab_ = pressPos_ - point.pos;
+        pressPlace_ = {.measure = point.measure, .offset = point.offset};
+        dragMoved_ = false;
         dragTrack_ = track;
         dragEffectId_ = effectId_;
         dragTarget_ = *target;
@@ -846,6 +854,10 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
              .toOffset = place->offset,
              .value = value,
              .gradual = false};
+    pressPos_ = event->position();
+    grab_ = {};
+    pressPlace_ = *place;
+    dragMoved_ = false;
     dragTrack_ = track;
     dragEffectId_ = effectId_;
     dragTarget_ = *target;
@@ -881,19 +893,31 @@ void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    const double clampedX = std::clamp(event->position().x(), minX, std::max(minX, maxX - 1e-6));
-    const std::optional<MixLanePlace> place = mixLanePlaceAt(time, clampedX);
-    const double value = valueAtY(*target, event->position().y());
+    // A click whose hand slips is no drag. A point taken off its middle stays
+    // that far from the hand, and on its beat while the drag goes up or down.
+    const QPointF gone = event->position() - pressPos_;
+    dragMoved_ = dragMoved_ || std::hypot(gone.x(), gone.y()) >= kDragThresholdPx;
+    if (!dragMoved_) {
+        event->accept();
+        return;
+    }
+    const QPointF at = event->position() - grab_;
+    const double clampedX = std::clamp(at.x(), minX, std::max(minX, maxX - 1e-6));
+    const std::optional<MixLanePlace> place = std::abs(gone.x()) < kDragThresholdPx
+                                                  ? std::optional(pressPlace_)
+                                                  : mixLanePlaceAt(time, clampedX);
+    const double value =
+        drag_.moving && gone.y() == 0.0 ? dragOriginalValue_ : valueAtY(*target, at.y());
     const bool movedPlace =
         place && (place->measure != drag_.toMeasure || place->offset != drag_.toOffset);
-    if (movedPlace || value != drag_.value || event->position() != hoverPos_) {
+    if (movedPlace || value != drag_.value || at != hoverPos_) {
         if (place) {
             drag_.toMeasure = place->measure;
             drag_.toOffset = place->offset;
         }
         const bool valueChanged = value != drag_.value;
         drag_.value = value;
-        hoverPos_ = {clampedX, std::clamp(event->position().y(), kMixLanePad,
+        hoverPos_ = {clampedX, std::clamp(at.y(), kMixLanePad,
                                           std::max(kMixLanePad, height() - kMixLanePad))};
         selected_ =
             PointRef{.measure = drag_.toMeasure, .offset = drag_.toOffset, .pass = std::nullopt};

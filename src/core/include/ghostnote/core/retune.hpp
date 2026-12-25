@@ -42,6 +42,8 @@ struct Retuning {
 /// does (a note on a string the tuning lacks too). Keeping the frets, each
 /// note sounds its fret on its string's new open pitch above the capo, spelled
 /// in the key of its measure; notes on unchanged strings stay as they were.
+/// Either way a tie is cut where its notes end up on two strings or two
+/// pitches: the later note is struck (ADR-0394).
 ///
 /// Throws std::out_of_range for a missing track or staff, and
 /// std::invalid_argument for a staff without strings, a capo outside
@@ -80,6 +82,8 @@ struct TuningChange {
 /// Replaces a written measure. Its notes already use the tuning written in it.
 /// If the effective tuning changes, the following measures up to the next
 /// tuning mark keep their pitches and find new frets, in the same undo step.
+/// A note after it held from one that is gone is struck (ADR-0394); the ties
+/// written in the measure stay as they are.
 /// A tuning written in the first measure becomes the staff's starting tuning.
 [[nodiscard]] std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t track,
                                                              std::size_t staff, std::size_t measure,

@@ -10,6 +10,7 @@
 #include <ghostnote/steps/compact_notation.hpp>
 #include <ghostnote/steps/edit_steps.hpp>
 
+#include "../io/rich_song.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -562,25 +563,38 @@ TEST_CASE("Compact notation: per-note played timing offsets and lengths round-tr
     CHECK(ghostnote::steps::hasMark(measure.voices[0].beats[1], "plen"));
 }
 
+namespace {
+
+// Writes each staff's measures of `song` and reads them back.
+void checkReadBack(const Song& song) {
+    std::size_t measures = 0;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
+            for (std::size_t m = 0; m < song.measureCount(); ++m) {
+                const StaffMeasure at{.track = t, .staff = s, .measure = m};
+                const std::string text = measureText(song, at);
+                INFO(std::format("track {} staff {} measure {}: {}", t, s, m, text));
+                CHECK(parseMeasureText(song, at, text) == song.track(t).staff(s).measure(m));
+                ++measures;
+            }
+        }
+    }
+    CHECK(measures > 0);
+}
+
+} // namespace
+
 TEST_CASE("Compact notation: every corpus measure is read back as it was", "[cli][read]") {
+    {
+        // And every part of the model, which the corpus does not all use.
+        INFO("the rich song");
+        checkReadBack(ghostnote::testing::richSong());
+    }
     for (const auto& path : corpusFiles()) {
         INFO(path.filename().string());
         const auto opened = ghostnote::io::openFile(path);
         REQUIRE(opened.has_value());
-        const Song& song = opened->song;
-        std::size_t measures = 0;
-        for (std::size_t t = 0; t < song.trackCount(); ++t) {
-            for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
-                for (std::size_t m = 0; m < song.measureCount(); ++m) {
-                    const StaffMeasure at{.track = t, .staff = s, .measure = m};
-                    const std::string text = measureText(song, at);
-                    INFO(std::format("track {} staff {} measure {}: {}", t, s, m, text));
-                    CHECK(parseMeasureText(song, at, text) == song.track(t).staff(s).measure(m));
-                    ++measures;
-                }
-            }
-        }
-        CHECK(measures > 0);
+        checkReadBack(opened->song);
     }
 }
 

@@ -22,61 +22,31 @@ constexpr double kBoundaryEps = 1e-9;
 constexpr double kBucketFloorEps = 1e-12;
 constexpr double kSuggestedMatchEpsSeconds = 1e-6;
 
+// The anchors as they stand, or as they would with `drag` dropped where it is.
 std::vector<audio::RecordingSyncPoint>
 buildNormalizedAnchors(std::span<const audio::RecordingSyncPoint> syncPoints,
-                       const RecordingLaneDrag* drag, std::size_t measureCount) {
-    std::vector<audio::RecordingSyncPoint> anchors;
-    anchors.reserve(syncPoints.size() + (drag != nullptr ? std::size_t{1} : std::size_t{0}));
-    for (const audio::RecordingSyncPoint& point : syncPoints) {
-        if (drag != nullptr && point.measure == drag->measure) {
-            continue;
-        }
-        anchors.push_back(point);
-    }
+                       const RecordingLaneDrag* drag, std::size_t measureCount,
+                       bool followsPlayOrder) {
+    audio::RecordingSettings settings;
+    settings.followsPlayOrder = followsPlayOrder;
+    settings.syncPoints.reserve(syncPoints.size() + 1);
+    settings.syncPoints.assign(syncPoints.begin(), syncPoints.end());
     if (drag != nullptr) {
-        anchors.push_back(audio::RecordingSyncPoint{
+        settings.syncPoints.push_back(audio::RecordingSyncPoint{
             .measure = drag->measure,
             .recordingSeconds = drag->targetRecordingSeconds,
+            .occurrence = drag->occurrence,
         });
     }
-
-    std::erase_if(anchors, [measureCount](const audio::RecordingSyncPoint& point) {
-        return !std::isfinite(point.recordingSeconds) || point.recordingSeconds < 0.0 ||
-               point.measure > measureCount;
-    });
-    for (audio::RecordingSyncPoint& point : anchors) {
-        if (point.recordingSeconds == 0.0) {
-            point.recordingSeconds = 0.0;
-        }
-    }
-    std::ranges::stable_sort(anchors, {}, &audio::RecordingSyncPoint::measure);
-
-    std::size_t uniqueCount = 0;
-    for (std::size_t i = 0; i < anchors.size(); ++i) {
-        if (uniqueCount > 0 && anchors[uniqueCount - 1].measure == anchors[i].measure) {
-            anchors[uniqueCount - 1] = anchors[i];
-        } else {
-            anchors[uniqueCount++] = anchors[i];
-        }
-    }
-    anchors.resize(uniqueCount);
-
-    std::size_t monotonicCount = 0;
-    for (std::size_t i = 0; i < anchors.size(); ++i) {
-        if (monotonicCount == 0 ||
-            anchors[i].recordingSeconds > anchors[monotonicCount - 1].recordingSeconds) {
-            anchors[monotonicCount++] = anchors[i];
-        }
-    }
-    anchors.resize(monotonicCount);
-    return anchors;
+    settings.normalizeSyncPoints(measureCount);
+    return std::move(settings.syncPoints);
 }
 
-bool isMeasurePinned(std::span<const audio::RecordingSyncPoint> anchors,
-                     std::size_t measure) noexcept {
-    const auto it =
-        std::ranges::lower_bound(anchors, measure, {}, &audio::RecordingSyncPoint::measure);
-    return it != anchors.end() && it->measure == measure;
+bool isMeasurePinned(std::span<const audio::RecordingSyncPoint> anchors, std::size_t measure,
+                     std::size_t occurrence) noexcept {
+    const audio::RecordingSyncPoint first{.measure = measure, .occurrence = occurrence};
+    const auto it = std::ranges::lower_bound(anchors, first, core::anchoredBefore);
+    return it != anchors.end() && it->measure == measure && it->occurrence == occurrence;
 }
 
 double recordingDurationFromPeaks(const audio::RecordingPeaks& peaks) noexcept {
@@ -280,7 +250,8 @@ void appendMarkersAndAttacks(const PlayedTime& time, const audio::RecordingSyncM
                 .sequenceSeconds = pm.start,
                 .recordingSeconds = startRec,
                 .x = markerX < 0.0 ? 0.0 : markerX,
-                .pinned = isMeasurePinned(anchors, pm.measure),
+                .pinned = isMeasurePinned(anchors, pm.measure, inRecording.occurrence),
+                .occurrence = inRecording.occurrence,
             });
         }
 
@@ -296,7 +267,7 @@ void appendMarkersAndAttacks(const PlayedTime& time, const audio::RecordingSyncM
         }
     }
 
-    if (lastIdx == played.size() && isMeasurePinned(anchors, song.measureCount())) {
+    if (lastIdx == played.size() && isMeasurePinned(anchors, song.measureCount(), 0)) {
         const double endSeq = played.back().end;
         const double endX = time.x(endSeq);
         if (endX >= -kBoundaryEps && endX <= window.width + kBoundaryEps) {
@@ -318,7 +289,8 @@ RecordingLaneGeometry recordingLaneGeometry(const PlayedTime& time,
                                             const audio::RecordingPeaks& peaks,
                                             std::span<const audio::RecordingSyncPoint> syncPoints,
                                             std::span<const double> attackSeconds, double height,
-                                            double referenceA4Hz, const RecordingLaneDrag* drag) {
+                                            double referenceA4Hz, const RecordingLaneDrag* drag,
+                                            bool followsPlayOrder) {
     RecordingLaneGeometry geometry;
     const core::Song& song = time.song();
     const TimeWindow& window = time.window();
@@ -335,8 +307,8 @@ RecordingLaneGeometry recordingLaneGeometry(const PlayedTime& time,
     }
 
     const std::vector<audio::RecordingSyncPoint> anchors =
-        buildNormalizedAnchors(syncPoints, drag, song.measureCount());
-    const audio::RecordingSyncMap syncMap(song, anchors, referenceA4Hz);
+        buildNormalizedAnchors(syncPoints, drag, song.measureCount(), followsPlayOrder);
+    const audio::RecordingSyncMap syncMap(song, anchors, referenceA4Hz, followsPlayOrder);
     if (syncMap.segmentCount() == 0) {
         return geometry;
     }

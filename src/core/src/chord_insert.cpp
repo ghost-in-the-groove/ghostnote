@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_insert.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -19,18 +19,6 @@
 namespace ghostnote::core {
 
 namespace {
-
-std::string trimOuterAscii(std::string_view text) {
-    std::size_t begin = 0;
-    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
-        ++begin;
-    }
-    std::size_t end = text.size();
-    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
-        --end;
-    }
-    return std::string(text.substr(begin, end - begin));
-}
 
 bool isDrumStaffAt(const Staff& staff, std::size_t measure) {
     return staff.clefAt(measure) == Clef::Percussion;
@@ -83,12 +71,20 @@ ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret&
         return preview;
     }
 
-    const Voice& voice = staff.measure(caret.measure).voices[caret.voice];
+    const Measure& measure = staff.measure(caret.measure);
+    const Voice& voice = measure.voices[caret.voice];
     const Beat* beatPtr = nullptr;
     if (voice.beats.empty()) {
         if (caret.beat != 0) {
             preview.code = "no-target-beat";
             preview.message = "Target beat does not exist in empty voice.";
+            return preview;
+        }
+        // A rest to hold the symbol would silence the music the sign repeats (ADR-0102).
+        if (measure.repeat != MeasureRepeat::None && measure.isEmpty()) {
+            preview.code = "measure-repeat";
+            preview.message =
+                "This measure repeats the music before it. Write out the repeat to add a symbol.";
             return preview;
         }
         preview.targetExists = true;
@@ -111,7 +107,7 @@ ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret&
     }
 
     // Preserve user/imported spelling after outer whitespace trim.
-    const std::string trimmedName = trimOuterAscii(request.name);
+    const std::string trimmedName{trimAscii(request.name)};
     if (trimmedName.empty()) {
         preview.code = "empty-symbol";
         preview.message = "Chord symbol name cannot be empty.";

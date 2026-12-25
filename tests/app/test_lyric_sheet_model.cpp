@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The lyric sheet (ADR-0480) as the window edits it: written, broken into
 // lines, dragged and marked by ear through the document.
+#include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "audio_controller.hpp"
 #include "lyric_row_item.hpp"
 #include "lyric_sheet_model.hpp"
 #include "score_document.hpp"
@@ -19,12 +21,16 @@
 #include <QObject>
 #include <QPainter>
 #include <QPointF>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <expected>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,6 +43,23 @@ using app::LyricRowItem;
 using app::LyricSheetModel;
 using app::ScoreDocument;
 using Catch::Approx;
+
+// Ready at once, and plays nothing by itself.
+class NullDevice final : public audio::OutputDevice {
+public:
+    std::expected<void, std::string> open(const audio::OutputDeviceChoice& /*device*/) override {
+        return {};
+    }
+    std::vector<audio::OutputDeviceInfo> outputDevices() override { return {}; }
+    [[nodiscard]] std::string deviceDescription() const override { return {}; }
+    [[nodiscard]] double sampleRate() const override { return 48000.0; }
+    void setSource(audio::AudioSource* /*source*/) override {}
+    void playTone(double /*frequencyHz*/, double /*seconds*/) noexcept override {}
+    void stop() noexcept override {}
+    [[nodiscard]] bool isPlaying() const noexcept override { return false; }
+    [[nodiscard]] audio::BlockTiming blockTiming() const override { return {}; }
+    void resetBlockTiming() noexcept override {}
+};
 
 // A guitar that plays four quarters in each of `measures` measures, two of
 // them a line: a long note ends each. The first line is played `times` times.
@@ -207,6 +230,37 @@ TEST_CASE("lyric sheet: pasted lyrics take a line each", "[app][lyrics]") {
     song.sheet.clear();
     CHECK(song.sheet.empty());
     CHECK(song.sheet.unplaced().isEmpty());
+}
+
+TEST_CASE("lyric sheet: lines that did not fit wait in any part, not in another song",
+          "[app][lyrics]") {
+    const QString text = QStringLiteral("Baja la luz\nno digas nada\nno cabe");
+    Sung song;
+    Sung other;
+    song.sheet.pour(text);
+    REQUIRE_FALSE(song.sheet.unplaced().isEmpty());
+    song.sheet.setDocument(&other.score);
+    CHECK(song.sheet.unplaced().isEmpty());
+
+    // Another track looked at: they are still to be placed.
+    other.sheet.pour(text);
+    const QStringList left = other.sheet.unplaced();
+    REQUIRE_FALSE(left.isEmpty());
+    other.score.addTrack(QStringLiteral("electric-guitar"));
+    other.score.setCaretTrack(1);
+    CHECK(other.sheet.unplaced() == left);
+    other.score.setCaretTrack(0);
+    CHECK(other.sheet.unplaced() == left);
+
+    // The part changes while the sheet is closed.
+    Sung closed;
+    closed.sheet.pour(text);
+    REQUIRE(closed.sheet.unplaced() == left);
+    closed.sheet.setActive(false);
+    closed.score.addTrack(QStringLiteral("electric-guitar"));
+    closed.score.setCaretTrack(1);
+    closed.sheet.setActive(true);
+    CHECK(closed.sheet.unplaced() == left);
 }
 
 TEST_CASE("lyric sheet: words that are not Spanish are not parted", "[app][lyrics]") {
@@ -382,4 +436,99 @@ TEST_CASE("lyric rows: drawn, clicked and dragged", "[app][lyrics]") {
     send(QEvent::MouseButtonRelease, from + QPointF(by, 4.0));
     CHECK_FALSE(item.dragging());
     CHECK(dropped == std::vector<std::pair<int, int>>{{2, 4}});
+}
+
+TEST_CASE("lyric sheet: an undo while the lyrics are marked by ear ends all of it",
+          "[app][lyrics]") {
+    Sung song;
+    song.sheet.type(QStringLiteral("Baja la luz"));
+    song.settle();
+    AudioController playback([] { return std::make_unique<NullDevice>(); });
+    playback.setDocument(&song.score);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LyricSheetPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
+         {QStringLiteral("playback"), QVariant::fromValue(&playback)},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 600}}));
+    REQUIRE(pane != nullptr);
+    const auto* lines = pane->findChild<LyricSheetModel*>(QStringLiteral("lyricSheetModel"));
+    REQUIRE(lines != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(pane.get(), "open"));
+    REQUIRE_FALSE(playback.countIn());
+    const auto start = [&] {
+        REQUIRE(QMetaObject::invokeMethod(pane.get(), "startMarking"));
+        REQUIRE(lines->property("marking").toBool());
+        REQUIRE(playback.countIn());
+        QElapsedTimer clock;
+        clock.start();
+        while (!playback.playingSong() && clock.elapsed() < 30000) {
+            QCoreApplication::processEvents();
+        }
+        REQUIRE(playback.playingSong());
+    };
+
+    start();
+    song.score.undo();
+    CHECK_FALSE(lines->property("marking").toBool());
+    CHECK_FALSE(playback.countIn());
+    CHECK_FALSE(playback.playingSong());
+
+    // Later edits leave alone the count-in chosen since.
+    playback.setCountIn(true);
+    song.score.redo();
+    CHECK(playback.countIn());
+    playback.setCountIn(false);
+    song.settle();
+
+    // Ended in the sheet, the same.
+    start();
+    REQUIRE(QMetaObject::invokeMethod(pane.get(), "stopMarking"));
+    CHECK_FALSE(lines->property("marking").toBool());
+    CHECK_FALSE(playback.countIn());
+    CHECK_FALSE(playback.playingSong());
+}
+
+TEST_CASE("lyric sheet: lines that did not fit show only where there is music", "[app][lyrics]") {
+    Sung song;
+    AudioController playback([] { return std::make_unique<NullDevice>(); });
+    playback.setDocument(&song.score);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LyricSheetPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
+         {QStringLiteral("playback"), QVariant::fromValue(&playback)},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 600}}));
+    REQUIRE(pane != nullptr);
+    auto* lines = pane->findChild<LyricSheetModel*>(QStringLiteral("lyricSheetModel"));
+    REQUIRE(lines != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(pane.get(), "open"));
+    const auto shows = [&](const char* name) {
+        const auto* part = pane->findChild<QObject*>(QString::fromLatin1(name));
+        REQUIRE(part != nullptr);
+        return part->property("visible").toBool();
+    };
+    lines->pour(QStringLiteral("Baja la luz\nno digas nada\nno cabe"));
+    REQUIRE_FALSE(lines->unplaced().isEmpty());
+    CHECK(shows("lyricUnplaced"));
+    CHECK_FALSE(shows("lyricNothing"));
+
+    // A track with nothing to sing says that alone.
+    song.score.addTrack(QStringLiteral("electric-guitar"));
+    song.score.setCaretTrack(1);
+    REQUIRE(lines->count() == 0);
+    CHECK_FALSE(lines->unplaced().isEmpty());
+    CHECK_FALSE(shows("lyricUnplaced"));
+    CHECK(shows("lyricNothing"));
+    song.score.setCaretTrack(0);
+    CHECK(shows("lyricUnplaced"));
+    CHECK_FALSE(shows("lyricNothing"));
 }

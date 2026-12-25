@@ -26,6 +26,8 @@ Item {
     property string brief: name
 
     readonly property bool chosen: chain.open === index
+    /// The track whose chain this is; -1 on a bus or the master.
+    readonly property int ownTrack: chain.chain === "track" ? chain.track : -1
     readonly property bool low: laid.kind === "low"
     readonly property bool side: laid.kind === "side"
     readonly property bool slim: !chosen && laid.slim
@@ -100,8 +102,14 @@ Item {
         sourceComponent: EffectChainEditor {
             document: root.chain.document
             chain: root.chain.chain
-            pinnedTrack: root.chain.chain === "track" ? root.chain.track : -1
+            pinnedTrack: root.ownTrack
             openId: root.effectId
+            // Another song closes a view and lets go of its track; a tile that stays goes
+            // on showing its effect.
+            onDocumentChanged: {
+                pinnedTrack = Qt.binding(() => root.ownTrack);
+                openId = Qt.binding(() => root.effectId);
+            }
         }
     }
     // The chain says so before it shows another song, which takes this tile and what

@@ -1018,10 +1018,13 @@ private:
             effects.whammyBar = readBend();
         }
         if ((first & 0x40U) != 0) {
-            // How long the strum takes: upwards, then downwards, from 1, a
-            // 128th note, to 6, a quarter.
-            const int up = in_.i8();
-            const int down = in_.i8();
+            // How long the strum takes, from 1, a 128th note, to 6, a quarter:
+            // upwards then downwards in version 5, the other way round before.
+            int up = in_.i8();
+            int down = in_.i8();
+            if (version_ < 500) {
+                std::swap(up, down);
+            }
             effects.strum = up > 0     ? core::Strum::Up
                             : down > 0 ? core::Strum::Down
                                        : core::Strum::None;
@@ -1862,16 +1865,16 @@ private:
                 strings.push_back(Pitch::fromMidi(open));
             }
             // Guitars and basses are written an octave above the sound.
+            const Tuning tuning(strings);
             const bool bass = (track.program >= 32 && track.program <= 39) ||
-                              std::ranges::min(track.strings) <= 28;
-            return core::Track(
-                track.name,
-                Instrument{.name = name,
-                           .kind = kind,
-                           .midiProgram = track.program,
-                           .writtenOffset = core::kSemitonesPerOctave,
-                           .gpSounds = sounds},
-                {Staff(bass ? Clef::Bass8vb : Clef::Treble8vb, Tuning(strings), track.capo)});
+                              core::frettedClef(tuning) == Clef::Bass8vb;
+            return core::Track(track.name,
+                               Instrument{.name = name,
+                                          .kind = kind,
+                                          .midiProgram = track.program,
+                                          .writtenOffset = core::kSemitonesPerOctave,
+                                          .gpSounds = sounds},
+                               {Staff(bass ? Clef::Bass8vb : Clef::Treble8vb, tuning, track.capo)});
         }
         if (kind == InstrumentKind::Fretted) {
             kind = InstrumentKind::Pitched; // no tuning to place the notes with

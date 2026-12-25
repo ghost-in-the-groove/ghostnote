@@ -184,6 +184,16 @@ ColumnLayout {
             property real downX: 0
             property real downY: 0
             readonly property bool ruler: containsMouse && mouseY >= height - 30 && mouseX >= 30
+
+            // The point held may be gone, and its row another's.
+            Connections {
+                target: root.map
+
+                function onMapChanged() {
+                    if (pointer.mode === "point")
+                        pointer.mode = "";
+                }
+            }
             cursorShape: mode === "pan" || graph.previewActive ? Qt.ClosedHandCursor
                          : ruler ? Qt.PointingHandCursor : row >= 0 ? Qt.OpenHandCursor : Qt.CrossCursor
             onExited: {
@@ -230,7 +240,7 @@ ColumnLayout {
                     if (!graph.previewActive) {
                         if (root.playback.playingSong)
                             root.playback.togglePlayback();
-                        graph.beginDrag(row);
+                        graph.beginDrag(row, downX);
                     }
                     graph.updateDrag(mouse.x, mouse.y);
                 } else if (mode === "insert" || mode === "pan") {

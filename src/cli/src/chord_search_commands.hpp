@@ -2,6 +2,8 @@
 // Bounded chord-shape search handler for `ghostnote-cli chord --search`.
 #pragma once
 
+#include <ghostnote/core/chord_search.hpp>
+
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -28,7 +30,7 @@ struct ChordSearchCliOptions {
     std::size_t pageOffset = 0;
     std::size_t pageSize = 24;
     std::size_t maxNodes = 250'000;
-    std::size_t maxCandidates = 2'048;
+    std::size_t maxCandidates = core::ChordSearchBounds{}.maxRetainedCandidates;
     std::string rankPreference;
     std::string prevShape;
     std::string nextShape;

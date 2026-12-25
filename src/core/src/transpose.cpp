@@ -10,6 +10,7 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include "fret_placement.hpp"
+#include "lost_ties.hpp"
 
 #include <algorithm>
 #include <array>
@@ -241,7 +242,9 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
     std::vector<ReusedMeasure> reused;
 
     std::vector<std::unique_ptr<Command>> commands;
+    std::vector<detail::Seam> seams; // where a note may part from the one it is tied to
     bool everyPitched = true;
+    bool anyPitched = false;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
         if (track.instrument().kind == InstrumentKind::Percussion) {
@@ -251,6 +254,9 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             everyPitched = false;
             continue;
         }
+        anyPitched = true;
+        seams.push_back(detail::seamAt(what.first, t));
+        seams.push_back(detail::seamAt(last, t));
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             sharedPtrs.clear();
@@ -279,6 +285,9 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
                 const Measure& source = staff.sharedMeasure(m).get();
                 if (m > what.first && tuning != nullptr && source.tuning) {
                     tuning = &*source.tuning;
+                }
+                if (tuning != nullptr) {
+                    detail::addTiedBeats(seams, source, m, t, s);
                 }
                 Measure content = source;
                 const bool pitchMoved =
@@ -316,8 +325,9 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             }
         }
     }
-    // Key signatures belong to every track: they move when every pitched one does.
-    if (everyPitched) {
+    // Key signatures belong to every track: they move when every pitched one
+    // does, and drums alone move none.
+    if (everyPitched && anyPitched) {
         for (std::size_t m = what.first; m < last; ++m) {
             MeasureHeader header = song.measureHeader(m);
             const KeySignature key = transposed(header.keySignature, interval);
@@ -327,7 +337,13 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             }
         }
     }
-    return std::make_unique<CommandGroup>(std::string(edit_names::kTranspose), std::move(commands));
+    if (commands.empty()) {
+        return nullptr;
+    }
+    return detail::strikeLostTies(
+        song,
+        std::make_unique<CommandGroup>(std::string(edit_names::kTranspose), std::move(commands)),
+        std::move(seams));
 }
 
 } // namespace ghostnote::core

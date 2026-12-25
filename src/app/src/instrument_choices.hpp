@@ -49,16 +49,12 @@ public:
 
     Q_INVOKABLE [[nodiscard]] bool isFavourite(const QString& presetId) const;
     Q_INVOKABLE void addFavourite(const QString& presetId);
-    Q_INVOKABLE void removeFavourite(const QString& presetId);
     /// Toggles `presetId` in favourites and returns its new favourite state
     /// (false for unknown preset ids).
     Q_INVOKABLE bool toggleFavourite(const QString& presetId);
-    Q_INVOKABLE void clearFavourites();
 
     /// Moves `presetId` to the front of recent choices (unknown ids ignored).
     Q_INVOKABLE void recordRecent(const QString& presetId);
-    Q_INVOKABLE void removeRecent(const QString& presetId);
-    Q_INVOKABLE void clearRecent();
 
 signals:
     void rememberChanged();

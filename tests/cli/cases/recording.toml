@@ -11,7 +11,7 @@ name = 'recording_make_fixtures'
 script = 'recording_cases.py {out}'
 stdout = '^wrote recording fixtures'
 makes = ['rec-440.wav', 'rec-embedded.gp', 'rec-linked.gp', 'rec-relative/linked.gp',
-         'rec-relative/missing.gp', 'rec-inner-pin.gp', 'rec-solo.gp']
+         'rec-relative/missing.gp', 'rec-inner-pin.gp', 'rec-solo.gp', 'rec-repeat.gp']
 
 [[case]]
 name = 'recording_render_external'
@@ -117,3 +117,21 @@ makes = 'rec-solo.wav'
 name = 'recording_gp_solo_silences_score'
 script = 'recording_cases.py measure-peak {out}/rec-solo.wav 2.15 2.45'
 stdout = '^peak: 0$'
+
+# Bars 1-2 played twice at 120 BPM: a backing track runs on through the
+# repeat, and its pin on the second time bar 1 is played puts the tone there.
+[[case]]
+name = 'recording_gp_repeat_runs_on'
+run = '--json render-audio {out}/rec-repeat.gp --tail 0 --out {out}/rec-repeat.wav --format wav16 --no-dither --force'
+json_has = '{"recording":{"syncPoints":2}}'
+makes = 'rec-repeat.wav'
+
+[[case]]
+name = 'recording_gp_repeat_first_time_is_silent'
+script = 'recording_cases.py measure-peak {out}/rec-repeat.wav 0.2 3.5'
+stdout = '^peak: 0$'
+
+[[case]]
+name = 'recording_gp_repeat_second_time_sounds'
+script = 'recording_cases.py measure-peak {out}/rec-repeat.wav 4.3 4.8'
+stdout = '^peak: [1-9]'

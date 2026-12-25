@@ -83,6 +83,9 @@ and costs nothing more than before.
   the chain is asleep (silent input), after a jump in the song's frames (a
   seek, the loop going back) and while it is held at a frame (paused,
   counting in, past the end), where the values are those at that frame.
+  (Amended 2026-12-25: a block the loop goes back in reset the effects at the
+  block's start and ran the end of the pass into the next one; the player
+  now ends the block at the loop's end, runs the effects, then resets them.)
 - A processor marks the parameters that move (`moves()`). For those, what
   the control thread hands over is their value before the first change; the
   lanes give the rest. Other parameters still take what the control thread

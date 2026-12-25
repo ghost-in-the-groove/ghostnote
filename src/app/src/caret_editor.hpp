@@ -32,8 +32,9 @@ namespace ghostnote::app {
 /// document, or before a song is open, the readers answer as on an empty
 /// beat and the edits do nothing.
 ///
-/// With notes chosen (ADR-0302) the effects go to every one of them, or of
-/// their beats, as one undo step (core::effectPlaces()), and their readers
+/// With notes chosen (ADR-0302), or measures selected (ADR-0036), the effects
+/// go to every one of them, or of their beats, as one undo step
+/// (ScoreDocument::places()), and their readers
 /// answer with what all of those have, or as without the effect when they
 /// differ. What is written at one place stays at the caret: the names above
 /// the staff, the lyrics, the clef and the dynamic of its voice; so does the
@@ -224,8 +225,11 @@ private:
     [[nodiscard]] QString harmonicName(int kind) const;
     /// Makes an entry from the song being edited and enters it, reporting
     /// what it throws through editFailed(). Whether the song changed.
-    bool runEntry(const std::function<core::Entry(const core::Song&)>& make);
-    /// runEntry() for a note written, which the document says (noteEntered()).
+    bool runEntry(const std::function<core::Entry(const core::Song&)>& make,
+                  bool (ScoreDocument::*enter)(core::Entry) = &ScoreDocument::enter);
+    /// runEntry() for what is typed at the caret (ScoreDocument::enterTyped()).
+    bool typeEntry(const std::function<core::Entry(const core::Song&)>& make);
+    /// typeEntry() for a note written, which the document says (noteEntered()).
     void writeNote(const std::function<core::Entry(const core::Song&)>& make);
     QPointer<ScoreDocument> document_;
 };

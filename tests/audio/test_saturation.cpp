@@ -17,6 +17,7 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <numbers>
 #include <numeric>
@@ -25,6 +26,7 @@
 #include <vector>
 
 using ghostnote::audio::EffectChain;
+using ghostnote::audio::EffectLane;
 using ghostnote::core::Effect;
 using ghostnote::core::EffectKind;
 using ghostnote::core::SaturationStyle;
@@ -195,6 +197,219 @@ TEST_CASE("saturation: a mix moved to 0 ends on the dry frames, bit for bit",
     const double driven = steepest(1025, 2048);
     const double dry = steepest(4097, 8192);
     CHECK(steepest(2048, 2048 + 1024) <= std::max(driven, dry) * 1.05);
+}
+
+TEST_CASE("saturation: a mix that reaches 0 or leaves it keeps the output's level",
+          "[audio][saturation]") {
+    const bool toDry = GENERATE(true, false);
+    CAPTURE(toDry);
+    std::vector<Effect> effects{Effect::of(EffectKind::Saturation)};
+    effects[0].values[P::kMix] = toDry ? 50.0 : 0.0;
+    EffectChain chain(effects, kRate);
+    std::vector<float> frames = ghostnote::test::binSine(31, 1024, 6144, 0.5);
+    const auto play = [&](std::size_t from) {
+        for (std::size_t at = from; at < from + 2048; at += 512) {
+            chain.process(std::span<float>(frames).subspan(at, 512), {});
+        }
+    };
+    play(0);
+    effects[0].values[P::kOutput] = -24.0;
+    REQUIRE(chain.update(effects));
+    play(2048);
+    effects[0].values[P::kMix] = toDry ? 0.0 : 50.0;
+    REQUIRE(chain.update(effects));
+    play(4096);
+    const auto peak = [&](std::size_t from) {
+        float most = 0.0f;
+        for (std::size_t i = from; i < from + 1024; ++i) {
+            most = std::max(most, std::abs(frames[i]));
+        }
+        return most;
+    };
+    const float before = peak(3072);
+    const float after = peak(5120);
+    const float crossing = peak(4096);
+    INFO(std::format("{:.4f} before, {:.4f} crossing, {:.4f} after", before, crossing, after));
+    CHECK(crossing < 1.1f * std::max(before, after));
+}
+
+TEST_CASE("saturation: a drive or a style that jumps is no burst over both its ends",
+          "[audio][saturation]") {
+    // The drive and the makeup that undoes it, half way between two values far
+    // apart, once gave together up to 78 dB more than either end.
+    const auto burst = [](const Effect& from, const Effect& to, std::size_t bin = 61,
+                          double amplitude = 0.25) {
+        EffectChain chain(std::vector{from}, kRate);
+        std::vector<float> frames = ghostnote::test::binSine(bin, 8192, 24576, amplitude);
+        const auto play = [&](std::size_t first, std::size_t end) {
+            for (std::size_t at = first; at < end; at += 512) {
+                chain.process(std::span<float>(frames).subspan(at, 512), {});
+            }
+        };
+        const auto peak = [&](std::size_t first, std::size_t end) {
+            double most = 0.0;
+            for (std::size_t i = first; i < end; ++i) {
+                most = std::max(most, static_cast<double>(std::abs(frames[i])));
+            }
+            return most;
+        };
+        play(0, 8192);
+        REQUIRE(chain.update(std::vector{to}));
+        play(8192, frames.size());
+        return peak(8192, 16384) / std::max(peak(4096, 8192), peak(20480, 24576));
+    };
+    for (const SaturationStyle style :
+         {SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
+          SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+          SaturationStyle::Crush}) {
+        for (const double drive : {30.0, 48.0}) {
+            CAPTURE(static_cast<int>(style), drive);
+            CHECK(burst(saturation(style, drive), saturation(style, 0.0)) < 2.0);
+            CHECK(burst(saturation(style, 0.0), saturation(style, drive)) < 2.0);
+        }
+        CAPTURE(static_cast<int>(style));
+        CHECK(burst(saturation(SaturationStyle::Tube, 24.0), saturation(style, 24.0)) < 2.0);
+        CHECK(burst(saturation(style, 24.0), saturation(SaturationStyle::Tube, 24.0)) < 2.0);
+    }
+    // Into a biased curve from one that leaves no offset but its rounding: a
+    // quiet sound has none to go on from.
+    for (const SaturationStyle style :
+         {SaturationStyle::Tape, SaturationStyle::Clip, SaturationStyle::Fold}) {
+        for (const double drive : {24.0, 30.0}) {
+            CAPTURE(static_cast<int>(style), drive);
+            CHECK(burst(saturation(style, drive), saturation(SaturationStyle::Fuzz, drive), 19,
+                        0.001) < 1.5);
+        }
+    }
+    // With the dynamics on, each bend keeps its own: a crush's go the other
+    // way.
+    const auto dynamic = [](SaturationStyle style, double drive) {
+        Effect effect = saturation(style, drive);
+        effect.values[P::kDynamics] = 100.0;
+        return effect;
+    };
+    for (const SaturationStyle style :
+         {SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Fuzz}) {
+        for (const double drive : {0.0, 24.0}) {
+            CAPTURE(static_cast<int>(style), drive);
+            const Effect crush = dynamic(SaturationStyle::Crush, drive);
+            CHECK(burst(crush, dynamic(style, drive), 19, 0.9) < 1.5);
+            CHECK(burst(dynamic(style, drive), crush, 19, 0.9) < 1.5);
+        }
+    }
+}
+
+TEST_CASE("saturation: a drive moved again while it crosses ends where it was last put",
+          "[audio][saturation]") {
+    // A fuzz's bias follows its drive, so that all of the curve moves.
+    const SaturationStyle style = GENERATE(SaturationStyle::Tube, SaturationStyle::Fuzz);
+    CAPTURE(static_cast<int>(style));
+    const std::vector<float> sound = ghostnote::test::binSine(61, 8192, 24576, 0.25);
+    // From 0 dB to 48 at frame 4096 and, 100 frames on, to `last`.
+    const auto moved = [&](double last) {
+        EffectChain chain(std::vector{saturation(style, 0.0)}, kRate);
+        std::vector<float> frames = sound;
+        chain.process(std::span<float>(frames).first(4096), {});
+        REQUIRE(chain.update(std::vector{saturation(style, 48.0)}));
+        chain.process(std::span<float>(frames).subspan(4096, 100), {});
+        REQUIRE(chain.update(std::vector{saturation(style, last)}));
+        chain.process(std::span<float>(frames).subspan(4196), {});
+        return frames;
+    };
+    const std::vector<float> back = moved(12.0);
+    // The crossing under way goes on as it was, to its end 256 frames on.
+    const std::vector<float> on = moved(48.0);
+    CHECK(std::equal(back.begin(), back.begin() + 4352, on.begin()));
+    std::vector<float> still = sound;
+    run(saturation(style, 12.0), still);
+    float apart = 0.0f;
+    for (std::size_t i = 20480; i < still.size(); ++i) {
+        apart = std::max(apart, std::abs(back[i] - still[i]));
+    }
+    CHECK(apart < 1e-4f);
+}
+
+TEST_CASE("saturation: a fuzz's drive that rises along the song leaves no offset, whatever the "
+          "blocks",
+          "[audio][saturation]") {
+    // Each step of the grid crosses to another drive, whose DC blocker goes on
+    // from the offset the one before had found.
+    Effect effect = saturation(SaturationStyle::Fuzz, 0.0);
+    effect.changes.push_back({.parameter = P::kDrive, .value = 0.0});
+    const std::vector<EffectLane> lanes{
+        {.effect = 0,
+         .parameter = P::kDrive,
+         .points = {{.time = 0.1, .value = 0.0, .gradual = true}, {.time = 0.6, .value = 30.0}}}};
+    std::vector<float> whole = ghostnote::test::binSine(64, 8192, 32768, 0.25);
+    std::vector<float> cut = whole;
+    const auto play = [&](std::vector<float>& frames, std::span<const std::size_t> sizes) {
+        EffectChain chain(std::vector{effect}, kRate, lanes);
+        std::size_t next = 0;
+        for (std::size_t at = 0; at < frames.size();) {
+            const std::size_t n = std::min(sizes[next++ % sizes.size()], frames.size() - at);
+            chain.process(std::span<float>(frames).subspan(at, n), {},
+                          static_cast<std::int64_t>(at), false);
+            at += n;
+        }
+    };
+    play(whole, std::array<std::size_t, 1>{4096});
+    play(cut, std::array<std::size_t, 5>{1, 7, 64, 333, 100});
+    CHECK(whole == cut);
+    double most = 0.0;
+    for (std::size_t at = 6144; at + 128 <= whole.size(); at += 128) { // a period each
+        const double sum =
+            std::accumulate(whole.begin() + static_cast<std::ptrdiff_t>(at),
+                            whole.begin() + static_cast<std::ptrdiff_t>(at + 128), 0.0);
+        most = std::max(most, std::abs(sum / 128.0));
+    }
+    CHECK(most < 0.03);
+}
+
+TEST_CASE("saturation: values taken asleep stand as in a new chain once it wakes",
+          "[audio][saturation]") {
+    const bool toDry = GENERATE(true, false);
+    CAPTURE(toDry);
+    std::vector<Effect> effects{Effect::of(EffectKind::Saturation)};
+    effects[0].values[P::kMix] = toDry ? 50.0 : 0.0;
+    EffectChain chain(effects, kRate);
+    std::vector<float> before = ghostnote::test::binSine(31, 1024, 2048, 0.5);
+    chain.process(before, {});
+    chain.sleep();
+    effects[0].values[P::kOutput] = -24.0;
+    effects[0].values[P::kMix] = toDry ? 0.0 : 50.0;
+    REQUIRE(chain.update(effects));
+    std::vector<float> woken = ghostnote::test::binSine(31, 1024, 2048, 0.5);
+    std::vector<float> made = woken;
+    chain.process(woken, {});
+    run(effects[0], made);
+    CHECK(woken == made);
+}
+
+TEST_CASE("saturation: all dry, an output that changes during the song does not depend on the "
+          "blocks",
+          "[audio][saturation]") {
+    Effect effect = Effect::of(EffectKind::Saturation);
+    effect.values[P::kMix] = 0.0;
+    effect.changes.push_back({.parameter = P::kOutput, .value = 0.0});
+    const std::vector<EffectLane> lanes{
+        {.effect = 0,
+         .parameter = P::kOutput,
+         .points = {{.time = 0.0, .value = 0.0, .gradual = true}, {.time = 0.1, .value = -24.0}}}};
+    std::vector<float> whole = ghostnote::test::binSine(31, 1024, 8192, 0.5);
+    std::vector<float> cut = whole;
+    const auto play = [&](std::vector<float>& frames, std::span<const std::size_t> sizes) {
+        EffectChain chain(std::vector{effect}, kRate, lanes);
+        std::size_t next = 0;
+        for (std::size_t at = 0; at < frames.size();) {
+            const std::size_t n = std::min(sizes[next++ % sizes.size()], frames.size() - at);
+            chain.process(std::span<float>(frames).subspan(at, n), {},
+                          static_cast<std::int64_t>(at), false);
+            at += n;
+        }
+    };
+    play(whole, std::array<std::size_t, 1>{4096});
+    play(cut, std::array<std::size_t, 5>{1, 7, 64, 333, 100});
+    CHECK(whole == cut);
 }
 
 TEST_CASE("saturation: dry and wet blend in phase, with no comb", "[audio][saturation]") {

@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/external_recording.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
@@ -22,6 +23,7 @@
 #include <exception>
 #include <expected>
 #include <format>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -92,6 +94,10 @@ audio::RecordingSettings normalizeSettings(audio::RecordingSettings settings) {
     return settings;
 }
 
+bool pinsAlike(const audio::RecordingSettings& a, const audio::RecordingSettings& b) {
+    return a.followsPlayOrder == b.followsPlayOrder && a.syncPoints == b.syncPoints;
+}
+
 bool pathsMatch(const std::filesystem::path& a, const std::filesystem::path& b) {
     if (a.empty() || b.empty()) {
         return false;
@@ -153,27 +159,6 @@ private:
 
 bool isGpArchivePath(const QString& filePath) {
     return filePath.endsWith(QStringLiteral(".gp"), Qt::CaseInsensitive);
-}
-
-std::vector<audio::RecordingSyncPoint>
-extractGpSyncPoints(const io::GpRecordingInfo& info, std::optional<std::size_t> measureCount) {
-    audio::RecordingSettings settings;
-    for (const io::GpSyncPoint& pt : info.syncPoints) {
-        const bool inside = !measureCount || pt.measure < *measureCount ||
-                            (pt.measure == *measureCount && pt.position == 0.0);
-        if (inside && std::isfinite(pt.position) && pt.position >= 0.0 && pt.position < 1.0 &&
-            std::isfinite(pt.recordingSeconds) && pt.recordingSeconds >= 0.0) {
-            settings.syncPoints.push_back({.measure = pt.measure,
-                                           .recordingSeconds = pt.recordingSeconds,
-                                           .position = pt.position});
-        }
-    }
-    if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
-        info.framePaddingSeconds > 0.0) {
-        settings.syncPoints.push_back({.measure = 0, .recordingSeconds = info.framePaddingSeconds});
-    }
-    settings.normalizeSyncPoints();
-    return std::move(settings.syncPoints);
 }
 
 RecordingLoadResult runLoadWorker(const std::filesystem::path& savedPath,
@@ -387,7 +372,10 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
     settings.volume = clampVolume(info.volume);
     settings.muted = info.muted;
     settings.referenceA4Hz = core::kDefaultRecordingReferenceA4Hz;
-    settings.syncPoints = extractGpSyncPoints(info, measureCount);
+    settings.syncPoints =
+        io::gpSyncPoints(info, measureCount.value_or(std::numeric_limits<std::size_t>::max()));
+    settings.followsPlayOrder = true;
+    settings.normalizeSyncPoints();
 
     if (!info.embeddedAudioBytes.empty()) {
         auto tempDir = std::make_shared<QTemporaryDir>();
@@ -414,10 +402,10 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
         result.embeddedAudioPath = *written;
         result.tempDir = std::move(tempDir);
     } else if (!info.originalFilePath.empty()) {
-        const audio::ExternalRecordingPath parsed =
-            audio::parseExternalRecordingPath(info.originalFilePath);
+        const files::ExternalRecordingPath parsed =
+            files::parseExternalRecordingPath(info.originalFilePath);
         const std::filesystem::path baseDir = gpPath.parent_path();
-        const std::optional<std::filesystem::path> found = audio::findExternalRecordingFile(
+        const std::optional<std::filesystem::path> found = files::findExternalRecordingFile(
             info.originalFilePath, info.suggestedFilename, baseDir, searchDirs);
         if (found) {
             settings.path = files::utf8(*found);
@@ -542,7 +530,7 @@ void RecordingController::startLoadSettings(const audio::RecordingSettings& sett
     const std::filesystem::path savedPath = files::pathFromUtf8(nextSettings.path);
     const QString nextSavedPath = pathToQString(savedPath);
 
-    const bool syncChanged = nextSettings.syncPoints != settings_.syncPoints;
+    const bool syncChanged = !pinsAlike(nextSettings, settings_);
     const bool settingsDiffer = nextSettings != settings_ || nextSavedPath != savedPath_;
     const bool replacing = pendingUserAttach_ && document_ && hasRecording();
     pendingReplacement_.reset();
@@ -780,13 +768,15 @@ void RecordingController::setFirstDownbeat(double recordingSeconds) {
     setSyncPointInternal(0, recordingSeconds, QStringLiteral("Set first downbeat"));
 }
 
-void RecordingController::setSyncPoint(int measure, double recordingSeconds) {
-    setSyncPointInternal(measure, recordingSeconds, QStringLiteral("Move recording sync point"));
+void RecordingController::setSyncPoint(int measure, double recordingSeconds, int occurrence) {
+    setSyncPointInternal(measure, recordingSeconds, QStringLiteral("Move recording sync point"),
+                         occurrence);
 }
 
 void RecordingController::setSyncPointInternal(int measure, double recordingSeconds,
-                                               const QString& undoName) {
-    if (measure < 0 || !std::isfinite(recordingSeconds) || recordingSeconds < 0.0) {
+                                               const QString& undoName, int occurrence) {
+    if (measure < 0 || occurrence < 0 || !std::isfinite(recordingSeconds) ||
+        recordingSeconds < 0.0) {
         return;
     }
     if (document_ && document_->editedSong() &&
@@ -797,6 +787,7 @@ void RecordingController::setSyncPointInternal(int measure, double recordingSeco
     updated.syncPoints.push_back(audio::RecordingSyncPoint{
         .measure = static_cast<std::size_t>(measure),
         .recordingSeconds = recordingSeconds,
+        .occurrence = static_cast<std::size_t>(occurrence),
     });
     updated.normalizeSyncPoints();
     if (updated.syncPoints == settings_.syncPoints) {
@@ -804,7 +795,7 @@ void RecordingController::setSyncPointInternal(int measure, double recordingSeco
     }
     settings_.syncPoints = std::move(updated.syncPoints);
     if (laneView_ && hasRecording()) {
-        laneView_->setSyncPoints(settings_.syncPoints);
+        laneView_->setSyncPoints(settings_.syncPoints, settings_.followsPlayOrder);
     }
     emit syncPointsChanged();
     emit settingsChanged();
@@ -813,20 +804,20 @@ void RecordingController::setSyncPointInternal(int measure, double recordingSeco
     }
 }
 
-void RecordingController::removeSyncPoint(int measure) {
-    if (measure < 0) {
+void RecordingController::removeSyncPoint(int measure, int occurrence) {
+    if (measure < 0 || occurrence < 0) {
         return;
     }
-    const auto targetMeasure = static_cast<std::size_t>(measure);
-    const std::size_t erased = std::erase_if(
-        settings_.syncPoints, [targetMeasure](const audio::RecordingSyncPoint& point) {
-            return point.measure == targetMeasure;
+    const std::size_t erased =
+        std::erase_if(settings_.syncPoints, [&](const audio::RecordingSyncPoint& point) {
+            return point.measure == static_cast<std::size_t>(measure) &&
+                   point.occurrence == static_cast<std::size_t>(occurrence);
         });
     if (erased == 0) {
         return;
     }
     if (laneView_ && hasRecording()) {
-        laneView_->setSyncPoints(settings_.syncPoints);
+        laneView_->setSyncPoints(settings_.syncPoints, settings_.followsPlayOrder);
     }
     emit syncPointsChanged();
     emit settingsChanged();
@@ -902,9 +893,8 @@ void RecordingController::bindLaneView(QObject* laneViewObj) {
     laneView_ = view;
     if (laneView_) {
         connect(laneView_, &RecordingLaneView::syncPointDragged, this,
-                [this](int measure, double recordingSeconds, bool /*snappedToAttack*/) {
-                    setSyncPoint(measure, recordingSeconds);
-                });
+                [this](int measure, double recordingSeconds, bool /*snappedToAttack*/,
+                       int occurrence) { setSyncPoint(measure, recordingSeconds, occurrence); });
         connect(laneView_, &RecordingLaneView::syncPointPinned, this,
                 &RecordingController::setSyncPoint);
         connect(laneView_, &RecordingLaneView::syncPointRemoved, this,
@@ -914,7 +904,8 @@ void RecordingController::bindLaneView(QObject* laneViewObj) {
 
         laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
         if (hasRecording()) {
-            laneView_->setRecordingData(peaks_, settings_.syncPoints, attacks_, recordingName_);
+            laneView_->setRecordingData(peaks_, settings_.syncPoints, attacks_, recordingName_,
+                                        settings_.followsPlayOrder);
         } else {
             laneView_->clearRecording();
         }
@@ -968,7 +959,7 @@ std::vector<std::filesystem::path> RecordingController::songSearchDirs() const {
 
 void RecordingController::applyInPlaceSettings(const audio::RecordingSettings& next) {
     const audio::RecordingSettings normalized = normalizeSettings(next);
-    const bool syncChanged = normalized.syncPoints != settings_.syncPoints;
+    const bool syncChanged = !pinsAlike(normalized, settings_);
     const bool settingsDiffer = normalized.volume != settings_.volume ||
                                 normalized.muted != settings_.muted ||
                                 normalized.referenceA4Hz != settings_.referenceA4Hz || syncChanged;
@@ -977,11 +968,12 @@ void RecordingController::applyInPlaceSettings(const audio::RecordingSettings& n
     settings_.muted = normalized.muted;
     settings_.referenceA4Hz = normalized.referenceA4Hz;
     settings_.syncPoints = normalized.syncPoints;
+    settings_.followsPlayOrder = normalized.followsPlayOrder;
 
     if (laneView_) {
         laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
         if (hasRecording() && syncChanged) {
-            laneView_->setSyncPoints(settings_.syncPoints);
+            laneView_->setSyncPoints(settings_.syncPoints, settings_.followsPlayOrder);
         }
     }
     if (syncChanged) {
@@ -1090,7 +1082,7 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
     const std::string resolvedUtf8 = files::utf8(result.sourcePath);
     const bool settingsDiffer = replacement.has_value() || settings_.path != resolvedUtf8 ||
                                 settings_.sha256 != result.sha256;
-    const bool syncChanged = replacement && replacement->syncPoints != settings_.syncPoints;
+    const bool syncChanged = replacement && !pinsAlike(*replacement, settings_);
     if (replacement) {
         settings_ = std::move(*replacement);
         savedPath_ = pathToQString(result.savedPath);
@@ -1113,7 +1105,8 @@ void RecordingController::handleLoadCompleted(const RecordingLoadResult& result)
 
     if (laneView_) {
         laneView_->setReferenceA4Hz(settings_.referenceA4Hz);
-        laneView_->setRecordingData(peaks_, settings_.syncPoints, attacks_, recordingName_);
+        laneView_->setRecordingData(peaks_, settings_.syncPoints, attacks_, recordingName_,
+                                    settings_.followsPlayOrder);
     }
 
     if (!pendingUserAttach_ && document_ && result.relocated) {

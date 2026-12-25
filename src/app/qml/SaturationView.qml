@@ -79,9 +79,6 @@ Item {
         else if (root.pointed === place)
             root.pointed = -1;
     }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
-    }
 
     implicitHeight: 200 + splitsRoom
     Accessible.role: Accessible.Grouping
@@ -275,7 +272,7 @@ Item {
         Accessible.description: qsTr("Sample in across, sample out up")
 
         // The knee of the curve: where the drive takes the gain into it to 1.
-        Rectangle {
+        PlotHandle {
             id: handle
 
             // The least room from the middle the handle keeps, so that a hard
@@ -283,133 +280,30 @@ Item {
             readonly property real room: 14
             readonly property real inputX: Math.min(1, Math.max(sat.kneeSize,
                                                                 transfer.width > 0 ? room / (transfer.width / 2) : 0))
-            readonly property real shareX: sat.xOf(inputX)
-            readonly property real shareY: {
-                return sat.top > 0 && isFinite(sat.drive) ? sat.yOf(sat.outputAt(inputX)) : 0;
-            }
-            readonly property string valueText: root.editor.formatValue(sat.driveParameter, sat.drive)
-
             readonly property int place: sat.driveParameter
-            opacity: enabled ? 1 : 0
-            readonly property bool lit: root.litHandle === place
-            readonly property bool touched: grip.pressed || grip.containsMouse
-            onTouchedChanged: root.point(place, touched)
 
             objectName: "saturationDrive"
-            visible: sat.active
-            enabled: sat.active
-            x: root.compact ? root.within(shareX * transfer.width - width / 2, 0, transfer.width - width)
-                            : shareX * transfer.width - width / 2
-            y: {
-                // The full view lets half of it past an edge.
-                const past = root.compact ? 0 : height / 2;
-                return root.within(shareY * transfer.height - height / 2, -past,
-                                   transfer.height - height + past);
-            }
-            width: 16
-            height: 16
-            radius: 8
-            z: 2
-            color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
-            border.width: activeFocus ? 2 : 1.5
-            border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-            activeFocusOnTab: sat.active
-            Accessible.role: Accessible.Slider
+            area: transfer
+            at: Qt.point(sat.xOf(inputX),
+                         sat.top > 0 && isFinite(sat.drive) ? sat.yOf(sat.outputAt(inputX)) : 0)
+            kept: root.compact
+            halfPast: true
+            shown: sat.active
+            lit: root.litHandle === place
+            tint: root.tint
+            letter: qsTr("D")
+            valueText: root.editor.formatValue(sat.driveParameter, sat.drive)
+            bubbleText: qsTr("Drive %1").arg(valueText)
+            bubbleKept: root.compact
+            bubbleRoom: Qt.rect(-transfer.x, 0, root.width, root.height)
+            onTouchedChanged: root.point(place, touched)
+            onGrabbed: sat.grab()
+            onMoved: (across, down, byX) => sat.move(byX / (transfer.width / 2))
+            onReleased: sat.release()
+            onCancelled: sat.cancel()
+            onNudged: (across, up, fine) => sat.nudge(across + up, fine)
             Accessible.name: qsTr("Drive, %1").arg(valueText)
             Accessible.description: qsTr("Drag it on the curve, or use the arrows or the wheel: up and right raise it")
-
-            Text {
-                anchors.centerIn: parent
-                text: qsTr("D")
-                textFormat: Text.PlainText
-                font.pixelSize: 9
-                font.weight: Font.DemiBold
-                color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : root.tint
-                Accessible.ignored: true
-            }
-
-            // Its value beside it while it is held or pointed at.
-            Rectangle {
-                visible: grip.pressed || grip.containsMouse || handle.activeFocus
-                x: {
-                    const side = handle.x + handle.width + width + 4 > transfer.width ? -width - 4
-                                                                                       : handle.width + 4;
-                    const left = transfer.x + handle.x;
-                    return root.compact ? root.within(side, -left, root.width - left - width) : side;
-                }
-                y: {
-                    const side = handle.y < height ? handle.height : -height;
-                    return root.compact ? root.within(side, -handle.y, root.height - handle.y - height)
-                                        : side;
-                }
-                width: readout.implicitWidth + 10
-                height: readout.implicitHeight + 4
-                radius: Theme.radiusSmall
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.line
-                Accessible.ignored: true
-
-                Text {
-                    id: readout
-
-                    anchors.centerIn: parent
-                    text: qsTr("Drive %1").arg(handle.valueText)
-                    textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.ink
-                }
-            }
-
-            MouseArea {
-                id: grip
-
-                property real startX
-
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                preventStealing: true
-                cursorShape: Qt.SizeHorCursor
-                onPressed: mouse => {
-                    handle.forceActiveFocus();
-                    sat.grab();
-                    startX = mapToItem(transfer, mouse.x, mouse.y).x;
-                }
-                onPositionChanged: mouse => {
-                    if (!pressed)
-                        return;
-                    sat.move((mapToItem(transfer, mouse.x, mouse.y).x - startX) / (transfer.width / 2));
-                }
-                onReleased: sat.release()
-                onCanceled: sat.cancel()
-            }
-
-            WheelHandler {
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => {
-                    sat.nudge(event.angleDelta.y / 120,
-                              (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                    event.accepted = true;
-                }
-            }
-
-            Keys.onPressed: event => {
-                const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                switch (event.key) {
-                case Qt.Key_Left:
-                case Qt.Key_Down:
-                    sat.nudge(-1, fine);
-                    break;
-                case Qt.Key_Right:
-                case Qt.Key_Up:
-                    sat.nudge(1, fine);
-                    break;
-                default:
-                    return;
-                }
-                event.accepted = true;
-            }
         }
     }
 
@@ -597,12 +491,12 @@ Item {
                     objectName: low ? "saturationLowSplit" : "saturationHighSplit"
                     handles: splits
                     editor: root.editor
-                    display: splitsPlot
+                    area: splitsPlot
                     handle: modelData
                     place: splits.placeOf(modelData)
-                    shareX: low ? splits.lowX : splits.highX
+                    at: Qt.point(low ? splits.lowX : splits.highX, 0)
                     hertz: low ? splits.lowSplit : splits.highSplit
-                    label: low ? "1" : "2"
+                    letter: low ? "1" : "2"
                     tint: root.tint
                     heard: low || splits.bands >= 3
                     Accessible.name: low ? qsTr("Low split, %1").arg(valueText)

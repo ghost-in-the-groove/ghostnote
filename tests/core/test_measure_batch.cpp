@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/measure_batch.hpp>
+#include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -202,7 +207,75 @@ TEST_CASE("Measure batch insert, duplicate last and repeat selection handle all 
     }
 }
 
+TEST_CASE("Repeating a selection inside an ending keeps the ending", "[measure_batch]") {
+    // |: 1 | 2 (1.) | 3 (1.) :| 4 (2.)
+    Song song;
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(4);
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).alternateEndings = 1;
+    song.measureHeader(2).alternateEndings = 1;
+    song.measureHeader(2).repeatTimes = 2;
+    song.measureHeader(3).alternateEndings = 2;
+    Document doc(song);
+
+    MeasureBatchPlan inside = planRepeatSelectionMeasures(doc.song(), 1, 1, 1, 64);
+    REQUIRE(inside.preview.status == MeasureBatchStatus::Ready);
+    doc.execute(std::move(inside.command));
+    CHECK(doc.song().playOrder() == std::vector<std::size_t>{0, 1, 2, 3, 0, 4});
+    doc.undo();
+    CHECK(doc.song() == song);
+
+    // After the end repeat, the copies open the ending that follows.
+    MeasureBatchPlan after = planRepeatSelectionMeasures(doc.song(), 2, 2, 2, 64);
+    REQUIRE(after.preview.status == MeasureBatchStatus::Ready);
+    doc.execute(std::move(after.command));
+    CHECK(doc.song().playOrder() == std::vector<std::size_t>{0, 1, 2, 0, 3, 4, 5});
+}
+
 TEST_CASE("Copies refuse a song already larger than the requested limit", "[measure_batch]") {
     const auto song = makeRichMultiTrackSong();
     CHECK_FALSE(planDuplicateLastMeasure(song, 1, 3).command);
+}
+
+TEST_CASE("Repeating a selection over a tuning or clef change keeps how its start is read",
+          "[measure_batch][core]") {
+    const auto standard = Tuning::standardGuitar();
+    const auto dropD = *Tuning::preset("guitar-drop-d");
+    Song song;
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("piano")));
+    song.appendMeasures(3);
+    auto& guitar = song.track(0).staff(0);
+    guitar.measure(1).tuning = ghostnote::core::SharedOptional<Tuning>(dropD);
+    for (std::size_t m = 0; m < 3; ++m) {
+        guitar.measure(m).voices[0].beats = {
+            Beat{.duration = *Duration::parse("1"), .notes = {guitar.frettedNoteAt(m, 6, 0)}}};
+    }
+    const auto treble = song.track(1).staff(0).clef();
+    const auto bass = song.track(1).staff(1).clef();
+    REQUIRE(treble != bass);
+    song.track(1).staff(0).measure(1).clef = bass;
+    REQUIRE(ghostnote::core::validate(song).empty());
+
+    Document doc{Song(song)};
+    doc.execute(planRepeatSelectionMeasures(doc.song(), 0, 1, 2).command);
+    CHECK(ghostnote::core::validate(doc.song()).empty());
+    const auto& strings = doc.song().track(0).staff(0);
+    const auto& right = doc.song().track(1).staff(0);
+    for (const std::size_t copy : {std::size_t{2}, std::size_t{4}}) {
+        CHECK(*strings.tuningAt(copy) == standard);
+        CHECK(*strings.tuningAt(copy + 1) == dropD);
+        CHECK(right.clefAt(copy) == treble);
+        CHECK(right.clefAt(copy + 1) == bass);
+    }
+    CHECK(*strings.tuningAt(6) == dropD); // the measure after them
+    CHECK(right.clefAt(6) == bass);
+    doc.undo();
+    CHECK(doc.song() == song);
+
+    // Without a change in the selection the copies stay shared.
+    doc.execute(planRepeatSelectionMeasures(doc.song(), 1, 2, 1).command);
+    CHECK(strings.sharedMeasure(3).shares(strings.sharedMeasure(1)));
+    CHECK(ghostnote::core::validate(doc.song()).empty());
 }

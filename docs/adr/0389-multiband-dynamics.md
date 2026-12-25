@@ -120,6 +120,10 @@ alone: the release letting go from the 60 dB range to 0.01 dB
 its poles, as the utility's lows count it). A chain whose multiband compresses
 nothing and has no gain sleeps through it as through any effect that changes
 nothing; a band's detector is reset when the chain wakes from silence.
+(Amended 2026-12-25: the split turns the phase at its crossovers even with
+nothing compressed, so one that starts or stops changing the sound while the
+sound passes crosses between the frames as they came and its own over 256
+frames; out of silence or after a jump it is heard, or not, at once.)
 
 ### 6. What the meters read
 

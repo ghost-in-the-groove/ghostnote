@@ -23,6 +23,7 @@ constexpr double kLevelRise = 0.003;
 constexpr double kLevelFall = 0.120;
 constexpr int kDynamicsPoints = 16;
 constexpr double kFloorDb = -120.0;
+constexpr double kNoOffset = 1e-6; // below it, an offset is the curve's rounding
 // The correction of the shaper's roll-off: the taps -a, 1 + 2a, -a.
 constexpr float kLiftSide = 0.125f;
 constexpr float kLift = 1.0f + (2.0f * kLiftSide);
@@ -63,6 +64,17 @@ FirstOrder tilt(double tone, double rate) noexcept {
     return bilinear(t * scale, w * scale, 1.0, w, k);
 }
 
+// The offset a bias leaves on a sine of amplitude `level`: the mean of what
+// the shaper gives for it, silence giving 0.
+double offsetOf(Curve curve, double drive, double bias, double level) noexcept {
+    double sum = 0.0;
+    for (int i = 0; i < kDynamicsPoints; ++i) {
+        const double x = level * std::sin(kTwoPi * static_cast<double>(i) / kDynamicsPoints);
+        sum += static_cast<double>(curveAt(curve, static_cast<float>((drive * x) + bias)));
+    }
+    return (sum / kDynamicsPoints) - static_cast<double>(curveAt(curve, static_cast<float>(bias)));
+}
+
 // The frames, at `rate` over `base` (the base rate), a pole of `radius`
 // takes to fall 100 dB.
 double decay(double radius, double rate, double base) noexcept {
@@ -99,32 +111,31 @@ SaturationCore::SaturationCore(double sampleRate, std::size_t mostFactor)
 void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) noexcept {
     const bool followed = followsLevel();
     const bool newFactor = settings.factor != settings_.factor;
-    const bool newRest = settings.curve != settings_.curve || settings.bias != settings_.bias;
-    const auto shift = static_cast<float>(settings.bias - settings_.bias);
     settings_ = settings;
     if (newFactor) {
         oversampler_.setFactor(settings.factor);
         settings_.factor = oversampler_.factor();
         glide = 0;
     }
-    if (newRest) {
-        offset_ = Shaper::at(settings.curve, static_cast<float>(settings.bias),
-                             static_cast<float>(settings.bias));
-        for (Channel& channel : channels_) {
-            channel.shaper.shift(shift);
-            channel.shaper.setCurve(settings.curve);
-        }
-    }
     for (Channel& channel : channels_) {
         channel.shaper.setAntialiased(settings.antialiased);
     }
     design();
     const std::size_t high = glide * settings_.factor;
-    drive_.go(settings.drive, high);
-    wet_.go(settings.mix * settings.makeup, high);
+    const double top = rate_ * static_cast<double>(settings_.factor);
+    // The dynamics: the level followed afresh when they turn on, from the
+    // reference, where they leave the drive as it is set.
+    if (settings.dynamics != 0.0) {
+        if (!followed) {
+            level_ = kDynamicsLevel;
+        }
+        levelRise_ = 1.0 - std::exp(-1.0 / (kLevelRise * top));
+        levelFall_ = 1.0 - std::exp(-1.0 / (kLevelFall * top));
+    }
+    wet_.go(settings.mix * bend_.as.makeup, high);
+    bend(high);
     dry_.go(1.0 - settings.mix, high);
     output_.go(settings.output, glide);
-    const double top = rate_ * static_cast<double>(settings_.factor);
     const FirstOrder tone = tilt(settings.tone, top);
     tone_[0].go(tone.b0, high);
     tone_[1].go(tone.b1, high);
@@ -175,18 +186,99 @@ void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) 
     if (highCutOn_) {
         tail_ += crossoverTail(highCutHz_, rate_);
     }
-    // The dynamics: the level followed afresh when they turn on, from the
-    // reference, where they leave the drive as it is set.
-    if (settings.dynamics != 0.0) {
-        if (!followed) {
-            level_ = kDynamicsLevel;
-        }
-        levelRise_ = 1.0 - std::exp(-1.0 / (kLevelRise * top));
-        levelFall_ = 1.0 - std::exp(-1.0 / (kLevelFall * top));
-        baseMakeup_ = makeupAt(settings_, settings_.drive, kDynamicsPoints);
-    }
     if (newFactor) {
         reset();
+    }
+}
+
+void SaturationCore::bend(std::size_t high) noexcept {
+    if (high == 0) {
+        cross_.go(1.0, 0);
+    } else if (cross_.moving()) {
+        return;
+    }
+    const SaturationSettings& next = settings_;
+    const SaturationSettings before = bend_.as;
+    const bool same =
+        next.curve == before.curve && next.drive == before.drive && next.bias == before.bias;
+    if (!same) {
+        leaving_ = bend_;
+    }
+    bend_.as = next;
+    if (next.dynamics != 0.0) {
+        bend_.baseMakeup = makeupAt(next, next.drive, kDynamicsPoints);
+    }
+    if (same) {
+        if (next.makeup != before.makeup) {
+            wet_.go(next.mix * next.makeup, high);
+        }
+        return;
+    }
+    // Its dynamics stand at once where the level now takes them.
+    aim(bend_);
+    bend_.gainFrom = bend_.gainTo;
+    bend_.makeupFrom = bend_.makeupTo;
+    leavingOffset_ = offset_;
+    const auto bias = static_cast<float>(next.bias);
+    offset_ = Shaper::at(next.curve, bias, bias);
+    // The makeup changes at once with the curve, what comes after the shaper
+    // brought to its measure, so that only the bent sounds cross.
+    const double grid = static_cast<double>(sinceFlush_) / static_cast<double>(kGrid);
+    const double makeupScale = before.makeup / next.makeup;
+    const double scale = makeupScale * leaving_.makeup(grid) / bend_.makeupTo;
+    const auto scaleF = static_cast<float>(scale);
+    const double driveBefore = before.drive * leaving_.gain(grid);
+    const double driveNext = next.drive * bend_.gainTo;
+    // The level the offsets are told at: the level match's, unless it is
+    // followed.
+    const double level = leaving_.follows() || next.dynamics != 0.0 ? level_ : kMatchedLevel;
+    const double offsetBefore = offsetOf(before.curve, driveBefore, before.bias, level);
+    const double offsetNext = offsetOf(next.curve, driveNext, next.bias, level);
+    // How far the offset moves with the bend: no further than the drive, for a
+    // sound too quiet to have one holds a trace of its own wave there.
+    const double steepest = std::max(1.0, driveNext / driveBefore);
+    const double offsetRatio = std::abs(offsetBefore) > kNoOffset
+                                   ? std::clamp(offsetNext / offsetBefore, -steepest, steepest)
+                                   : 0.0;
+    for (Channel& channel : channels_) {
+        if (high > 0) {
+            // The new shaper as after the same sample. Its DC blocker is too
+            // slow to find the offset the sound now has while it crosses: it
+            // starts from the one it had, moved as a sine's would be, and no
+            // further than either.
+            channel.leaving = channel.shaper;
+            channel.leavingDcIn = channel.dcIn;
+            channel.leavingDcOut = channel.dcOut;
+            channel.shaper.rescale(static_cast<float>(before.bias),
+                                   static_cast<float>(driveNext / driveBefore), bias);
+            channel.shaper.setCurve(next.curve);
+            const auto had = static_cast<double>(channel.dcIn - channel.dcOut);
+            const double most = std::max(std::abs(had), std::abs(offsetNext));
+            const double has = std::clamp(had * offsetRatio, -most, most);
+            channel.dcIn = channel.shaper.rest() - offset_;
+            channel.dcOut = channel.dcIn - static_cast<float>(has);
+        } else {
+            channel.shaper.rescale(static_cast<float>(before.bias), 1.0f, bias);
+            channel.shaper.setCurve(next.curve);
+        }
+        channel.loss[0] *= scaleF;
+        channel.loss[1] *= scaleF;
+        channel.bump.s1 *= scale;
+        channel.bump.s2 *= scale;
+        channel.toneIn *= scale;
+        channel.toneOut *= scale;
+        channel.wetHigh.ic1 *= scaleF;
+        channel.wetHigh.ic2 *= scaleF;
+    }
+    wet_.now /= makeupScale;
+    wet_.step /= makeupScale;
+    wet_.to = next.mix * next.makeup;
+    if (!wet_.moving()) {
+        wet_.now = wet_.to;
+    }
+    if (high > 0) {
+        cross_ = {};
+        cross_.go(1.0, high);
     }
 }
 
@@ -253,6 +345,7 @@ void SaturationCore::design() noexcept {
 
 void SaturationCore::reset() noexcept {
     oversampler_.reset();
+    bend(0); // no sound before to cross from
     const auto rest = static_cast<float>(settings_.bias);
     for (Channel& channel : channels_) {
         channel.lowCut.clear();
@@ -275,8 +368,8 @@ void SaturationCore::reset() noexcept {
     }
     sinceFlush_ = 0;
     level_ = kDynamicsLevel;
-    gainFrom_ = gainTo_ = 1.0;
-    makeupFrom_ = makeupTo_ = 1.0;
+    bend_.gainFrom = bend_.gainTo = 1.0;
+    bend_.makeupFrom = bend_.makeupTo = 1.0;
 }
 
 double SaturationCore::latency() const noexcept {
@@ -291,16 +384,16 @@ double SaturationCore::curve(const SaturationSettings& settings, double x) noexc
                                     settings.mix, settings.output, x);
 }
 
-template <bool kExtras>
+template <bool kExtras, bool kCrossing>
 void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
-    const auto bias = static_cast<float>(settings_.bias);
+    const auto bias = static_cast<float>(bend_.as.bias);
     const float offset = offset_;
     const float dcPass = dcPass_;
     const float lossPass = lossPass_;
     const bool twoPoles = settings_.highLossPoles > 1;
     const bool tone = settings_.tone != 0.0 || tone_[0].moving();
-    const bool moving = drive_.moving() || wet_.moving() || dry_.moving();
-    auto drive = static_cast<float>(drive_.to);
+    const bool moving = wet_.moving() || dry_.moving();
+    const auto drive = static_cast<float>(bend_.as.drive);
     auto wet = static_cast<float>(wet_.to);
     auto dry = static_cast<float>(dry_.to);
     // The channel's memory in locals, so that the compiler keeps it in
@@ -314,6 +407,14 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
     float loss1 = channel.loss[1];
     double toneIn = channel.toneIn;
     double toneOut = channel.toneOut;
+    // The bend crossing out.
+    [[maybe_unused]] Shaper leaving = channel.leaving;
+    [[maybe_unused]] float leavingDcIn = channel.leavingDcIn;
+    [[maybe_unused]] float leavingDcOut = channel.leavingDcOut;
+    [[maybe_unused]] const auto leavingDrive = static_cast<float>(leaving_.as.drive);
+    [[maybe_unused]] const auto leavingBias = static_cast<float>(leaving_.as.bias);
+    [[maybe_unused]] const float leavingOffset = leavingOffset_;
+    [[maybe_unused]] const double leavingScale = leaving_.as.makeup / bend_.as.makeup;
     // The extras (ADR-0425): the cuts' coefficients, and where in the grid's
     // piece the dynamics' factors stand.
     [[maybe_unused]] const bool lowOn = lowCutOn_;
@@ -326,7 +427,6 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
     [[maybe_unused]] const double start = static_cast<double>(sinceFlush_ * settings_.factor);
     for (std::size_t i = 0; i < frames.size(); ++i) {
         if (moving) {
-            drive = static_cast<float>(drive_.at(i));
             wet = static_cast<float>(wet_.at(i));
             dry = static_cast<float>(dry_.at(i));
         }
@@ -335,6 +435,8 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
         const float late = 0.5f * (u + dryBefore);
         dryBefore = u;
         float gain = drive;
+        [[maybe_unused]] float leavingGain = leavingDrive;
+        [[maybe_unused]] auto leavingShare = static_cast<float>(leavingScale);
         float share = wet;
         if constexpr (kExtras) {
             if (cutsMoving) {
@@ -346,8 +448,13 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
             }
             if (follows) {
                 const double t = (start + static_cast<double>(i + 1)) / span;
-                gain *= static_cast<float>(gainFrom_ + ((gainTo_ - gainFrom_) * t));
-                share *= static_cast<float>(makeupFrom_ + ((makeupTo_ - makeupFrom_) * t));
+                gain *= static_cast<float>(bend_.gain(t));
+                share *= static_cast<float>(bend_.makeup(t));
+                if constexpr (kCrossing) {
+                    leavingGain *= static_cast<float>(leaving_.gain(t));
+                    leavingShare =
+                        static_cast<float>(leavingScale * leaving_.makeup(t) / bend_.makeup(t));
+                }
             }
         }
         const float shaped = channel.shaper.run((gain * u) + bias) - offset;
@@ -355,6 +462,13 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
         float y = dcPass * (dcOut + shaped - dcIn);
         dcIn = shaped;
         dcOut = y;
+        if constexpr (kCrossing) {
+            const float before = leaving.run((leavingGain * u) + leavingBias) - leavingOffset;
+            leavingDcOut = dcPass * (leavingDcOut + before - leavingDcIn);
+            leavingDcIn = before;
+            const auto t = static_cast<float>(cross_.at(i));
+            y = ((1.0f - t) * leavingShare * leavingDcOut) + (t * y);
+        }
         if (lossPass > 0.0f) {
             loss0 += lossPass * (y - loss0);
             y = loss0;
@@ -396,6 +510,11 @@ void SaturationCore::shape(Channel& channel, std::span<float> frames) noexcept {
     channel.mixed = {mixed0, mixed1};
     channel.dcIn = dcIn;
     channel.dcOut = dcOut;
+    if constexpr (kCrossing) {
+        channel.leaving = leaving;
+        channel.leavingDcIn = leavingDcIn;
+        channel.leavingDcOut = leavingDcOut;
+    }
     channel.loss = {loss0, loss1};
     channel.toneIn = toneIn;
     channel.toneOut = toneOut;
@@ -421,24 +540,25 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         }
     }
     oversampler_.process(left, right, [&](std::span<float> l, std::span<float> r) {
+        const auto shapeBoth = [&]<bool kExtras, bool kCrossing>() {
+            shape<kExtras, kCrossing>(channels_[0], l);
+            if (!r.empty()) {
+                shape<kExtras, kCrossing>(channels_[1], r);
+            }
+        };
+        const bool crossing = cross_.moving();
         if (extras()) {
-            if (settings_.dynamics != 0.0) {
+            if (followsLevel()) {
                 follow(l, r);
             }
-            shape<true>(channels_[0], l);
-            if (!r.empty()) {
-                shape<true>(channels_[1], r);
-            }
+            crossing ? shapeBoth.operator()<true, true>() : shapeBoth.operator()<true, false>();
         } else {
-            shape<false>(channels_[0], l);
-            if (!r.empty()) {
-                shape<false>(channels_[1], r);
-            }
+            crossing ? shapeBoth.operator()<false, true>() : shapeBoth.operator()<false, false>();
         }
         const std::size_t high = l.size();
-        drive_.advance(high);
         wet_.advance(high);
         dry_.advance(high);
+        cross_.advance(high);
         for (BlockRamp& glide : tone_) {
             glide.advance(high);
         }
@@ -449,9 +569,15 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         if (sinceFlush_ >= kGrid) {
             sinceFlush_ = 0;
             if (followsLevel()) {
-                aim();
+                aim(bend_);
+                if (cross_.moving()) {
+                    aim(leaving_);
+                }
             }
             flush();
+        }
+        if (crossing) {
+            bend(static_cast<std::size_t>(kGlideFrames) * settings_.factor);
         }
     });
     // Back at the rate: the emphasis undone, then the output.
@@ -504,21 +630,22 @@ void SaturationCore::follow(std::span<const float> left, std::span<const float> 
     level_ = flushDenormal(level);
 }
 
-void SaturationCore::aim() noexcept {
-    gainFrom_ = gainTo_;
-    makeupFrom_ = makeupTo_;
-    if (settings_.dynamics == 0.0) {
+void SaturationCore::aim(Bend& bend) const noexcept {
+    bend.gainFrom = bend.gainTo;
+    bend.makeupFrom = bend.makeupTo;
+    if (bend.as.dynamics == 0.0) {
         // Back to the drive set, over the next piece.
-        gainTo_ = 1.0;
-        makeupTo_ = 1.0;
+        bend.gainTo = 1.0;
+        bend.makeupTo = 1.0;
         return;
     }
     const double levelDb = level_ > 0.0 ? std::max(kFloorDb, gainToDb(level_)) : kFloorDb;
     const double referenceDb = gainToDb(kDynamicsLevel);
     const double shiftDb =
-        std::clamp(settings_.dynamics * (levelDb - referenceDb), -kMostDynamicsDb, kMostDynamicsDb);
-    gainTo_ = dbToGain(shiftDb);
-    makeupTo_ = makeupAt(settings_, settings_.drive * gainTo_, kDynamicsPoints) / baseMakeup_;
+        std::clamp(bend.as.dynamics * (levelDb - referenceDb), -kMostDynamicsDb, kMostDynamicsDb);
+    bend.gainTo = dbToGain(shiftDb);
+    bend.makeupTo =
+        makeupAt(bend.as, bend.as.drive * bend.gainTo, kDynamicsPoints) / bend.baseMakeup;
 }
 
 void SaturationCore::flush() noexcept {

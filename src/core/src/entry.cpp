@@ -13,6 +13,7 @@
 #include <ghostnote/core/voice_dynamic.hpp>
 
 #include "beat_parts.hpp"
+#include "lost_ties.hpp"
 #include "note_edits.hpp"
 
 #include <algorithm>
@@ -499,6 +500,53 @@ const Note* tieTarget(const Beat* previous, const Note& note, bool fretted,
     return allowSingleNoteFallback && notes.size() == 1 ? &notes.front() : nullptr;
 }
 
+/// Ties each note of the caret's beat it reaches to the beat before, whose
+/// pitch it takes. The notes tied on to it are one held note with it, so they
+/// take that pitch too, each at the fret its measure's tuning gives it.
+Entry tieToBeatBefore(const Song& song, const Caret& caret) {
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const TieChains chains(song, staff, caret.voice);
+    const Beat* const before = chains.beatBefore(caret.measure, caret.beat);
+    const std::vector<Note>& notes = voiceAt(song, caret).beats.at(caret.beat).notes;
+    const auto reached = [&](const Note& note) {
+        return caretReaches(staff, caret.string, note);
+    };
+    const bool sole = std::ranges::count_if(notes, reached) == 1 && !isDrumStaff(staff);
+    EditedMeasures edited(song, caret);
+    for (std::size_t n = 0; n < notes.size(); ++n) {
+        if (!reached(notes[n])) {
+            continue;
+        }
+        const Note* const from = tieTarget(before, notes[n], staff.isFretted(), sole);
+        if (from == nullptr) {
+            return refuse(caret, Refusal::NoNoteToTie);
+        }
+        const TiePlace tied{.measure = caret.measure, .beat = caret.beat, .note = n};
+        for (const TiePlace& place : chains.from(tied)) {
+            Note& note = edited.note(place);
+            const std::optional<FretPosition> was = note.position;
+            note.pitch = from->pitch;
+            note.position = from->position;
+            if (!staff.isFretted()) {
+                continue;
+            }
+            const std::optional<int> fret =
+                staff.tuningAt(place.measure)
+                    ->fretFor(from->position->string, note.pitch.midiNumber(), staff.capo());
+            if (!fret) {
+                return refuse(caret, Refusal::NoString);
+            }
+            note.position->fret = static_cast<std::int8_t>(*fret);
+            if (note.position != was && note.effects.harmonic.kind == HarmonicKind::Natural) {
+                note.effects.harmonic =
+                    harmonicAt(HarmonicKind::Natural, *fret).value_or(Harmonic{});
+            }
+        }
+        edited.note(tied).effects.tiedFromPrevious = true;
+    }
+    return std::move(edited).entry(caret, edit_names::kChangeEffect);
+}
+
 } // namespace
 
 bool hasCaret(const Song& song) noexcept {
@@ -957,7 +1005,6 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
         return missed(caret);
     }
     const Staff& staff = song.track(caret.track).staff(caret.staff);
-    const bool fretted = staff.isFretted();
     Measure content = measureAt(song, caret);
     std::vector<Note*> targets;
     for (Note& note : content.voices.at(caret.voice).beats[caret.beat].notes) {
@@ -970,40 +1017,17 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
     }
     const bool on = std::ranges::any_of(
         targets, [effect](const Note* note) { return !hasEffect(note->effects, effect); });
-    if (on && !fretted && needsStrings(effect)) {
+    if (on && !staff.isFretted() && needsStrings(effect)) {
         return refuse(caret, Refusal::NeedsStrings);
     }
-    const Beat* previous =
-        effect == NoteEffect::Tie && on
-            ? TieChains(song, staff, caret.voice).beatBefore(caret.measure, caret.beat)
-            : nullptr;
+    if (on && effect == NoteEffect::Tie) {
+        return tieToBeatBefore(song, caret);
+    }
     for (Note* note : targets) {
         NoteEffects& fx = note->effects;
         switch (effect) {
         case NoteEffect::Tie:
-            if (on) {
-                const bool allowSingleNoteFallback = targets.size() == 1 && !isDrumStaff(staff);
-                const Note* from = tieTarget(previous, *note, fretted, allowSingleNoteFallback);
-                if (from == nullptr) {
-                    return refuse(caret, Refusal::NoNoteToTie);
-                }
-                note->pitch = from->pitch;
-                note->position = from->position;
-                if (fretted) {
-                    const Tuning& tuning = *staff.tuningAt(caret.measure);
-                    const int string = from->position->string;
-                    if (string < 1 || string > tuning.stringCount()) {
-                        return refuse(caret, Refusal::NoString);
-                    }
-                    const int fret = note->pitch.midiNumber() -
-                                     tuning.openString(string).midiNumber() - staff.capo();
-                    if (fret < 0 || fret + staff.capo() > Tuning::kMaxFret) {
-                        return refuse(caret, Refusal::NoString);
-                    }
-                    note->position->fret = static_cast<std::int8_t>(fret);
-                }
-            }
-            fx.tiedFromPrevious = on;
+            fx.tiedFromPrevious = false;
             break;
         case NoteEffect::Legato:
             if (on && !stringPlayedBefore(staff, caret.voice, caret.measure, caret.beat,
@@ -1853,7 +1877,12 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
         name = measures == 1 ? edit_names::kRepeatMeasure : edit_names::kRepeatTwoMeasures;
     }
     std::vector<std::unique_ptr<Command>> commands;
+    // What was held from the music that goes. A measure written out may need
+    // other strings, on both its sides.
+    std::vector<detail::Seam> seams{detail::seamAt(m + measures, caret.track, caret.staff)};
     for (const std::size_t measure : writeOut) {
+        seams.push_back(detail::seamAt(measure, caret.track, caret.staff));
+        seams.push_back(detail::seamAt(measure + 1, caret.track, caret.staff));
         Measure content;
         try {
             content =
@@ -1872,11 +1901,10 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
         commands.push_back(std::make_unique<ReplaceMeasure>(caret.track, caret.staff, m + i,
                                                             std::move(content), name));
     }
-    if (commands.size() == 1) {
-        return Entry{.command = std::move(commands.front()), .caret = caret};
-    }
-    return Entry{.command = std::make_unique<CommandGroup>(name, std::move(commands)),
-                 .caret = caret};
+    return Entry{
+        .command = detail::strikeLostTies(
+            song, std::make_unique<CommandGroup>(name, std::move(commands)), std::move(seams)),
+        .caret = caret};
 }
 
 std::size_t measureRepeatAt(const Song& song, const Caret& at) {
@@ -2193,7 +2221,11 @@ Entry clearVoice(const Song& song, const Caret& at) {
     content.voices[caret.voice].beats.clear();
     Caret next = caret;
     next.beat = 0;
-    return replace(next, std::move(content), std::string(edit_names::kClearVoice));
+    Entry entry = replace(next, std::move(content), std::string(edit_names::kClearVoice));
+    entry.command = detail::strikeLostTies(
+        song, std::move(entry.command),
+        {detail::seamAt(caret.measure + 1, caret.track, caret.staff, caret.voice)});
+    return entry;
 }
 
 } // namespace ghostnote::core

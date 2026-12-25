@@ -10,8 +10,10 @@
 #include <ghostnote/core/measure_batch.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tie_chain.hpp>
+#include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -49,6 +51,36 @@ Song song(const char* preset, std::size_t measures) {
     result.appendMeasures(measures);
     result.addTrack(Track::fromPreset(*findInstrumentPreset(preset)));
     return result;
+}
+
+// A4 on the first string of a guitar, loud and held over `measures` measures
+// in voices 1 and 2, as one whole note in each.
+Song heldOnGuitar(std::size_t measures) {
+    Song held = song("electric-guitar", measures);
+    Staff& staff = held.track(0).staff(0);
+    const Note plain = staff.frettedNote(1, 5);
+    Note loud = plain;
+    loud.effects.dynamic = Dynamic::FF;
+    for (std::size_t m = 0; m < measures; ++m) {
+        const Beat beat{.duration = kWhole, .notes = {m == 0 ? loud : tiedOn(plain)}};
+        staff.measure(m).voices[0].beats = {beat};
+        staff.measure(m).voices[1].beats = {beat};
+    }
+    return held;
+}
+
+// The measures of `song`'s first staff whose first note is tied on, in `voice`.
+std::vector<std::size_t> tiedMeasures(const Song& song, std::size_t voice = 0) {
+    std::vector<std::size_t> found;
+    const Staff& staff = song.track(0).staff(0);
+    for (std::size_t m = 0; m < staff.measureCount(); ++m) {
+        const std::vector<Beat>& beats = staff.measure(m).voices.at(voice).beats;
+        if (!beats.empty() && !beats[0].notes.empty() &&
+            beats[0].notes[0].effects.tiedFromPrevious) {
+            found.push_back(m);
+        }
+    }
+    return found;
 }
 
 std::vector<Beat>& beatsOf(Song& song, std::size_t measure, std::size_t voice = 0) {
@@ -351,6 +383,30 @@ TEST_CASE("Tie chain: measures and chords put into a held note, or taken out of 
         CHECK(at(2).effects.tiedFromPrevious);
         CHECK(doc.song() == held);
     }
+    SECTION("before a measure repeat: what is held from the music it repeats is struck") {
+        Measure sign;
+        sign.repeat = MeasureRepeat::One;
+        run(std::make_unique<ReplaceMeasure>(0, 0, 1, sign));
+        held = doc.song();
+        run(insertMeasures(doc.song(), 1, 1)); // the sign repeats an empty measure now
+        CHECK(at(3) == loud);
+        CHECK(undone());
+        run(removeMeasures(doc.song(), 0, 1)); // and now nothing
+        CHECK(at(1) == loud);
+        CHECK(undone());
+        // Another note over the music repeated.
+        Measure other;
+        other.voices[0].beats = {Beat{.duration = kWhole, .notes = {note("E5")}}};
+        Song from = held;
+        from.track(0).staff(0).measure(0) = other;
+        run(makePaste(doc.song(), copyMeasures(from, 0, 1), 0, 0, PasteMode::Replace));
+        CHECK(at(2) == loud);
+        CHECK(undone());
+        // A copy that starts with the sign, after a measure that ends on D5.
+        doc.execute(makePaste(doc.song(), copyMeasures(doc.song(), 1, 2), 4, 0, PasteMode::Insert));
+        CHECK_FALSE(at(5).effects.tiedFromPrevious);
+        CHECK(undone());
+    }
     SECTION("a note put between: the rest of it is struck, unless it goes on from the note") {
         const Caret middle{.measure = 1, .beat = 1};
         const auto insert = [&](Step step) {
@@ -384,4 +440,311 @@ TEST_CASE("Tie chain: measures and chords put into a held note, or taken out of 
         CHECK(at(1, 2) == loud);
         CHECK(undone());
     }
+}
+
+TEST_CASE("Tie chain: transposing part of a held note strikes what it cuts",
+          "[core][tie-chain][transpose]") {
+    using Measures = std::vector<std::size_t>;
+    Song held = heldOnGuitar(4);
+    const auto after = [&held](std::size_t first, std::size_t count, int semitones = 2) {
+        Document doc{Song(held)};
+        doc.execute(
+            makeTranspose(doc.song(), {.semitones = semitones, .first = first, .count = count}));
+        Song moved = doc.song();
+        CHECK_FALSE(hasOrphanTie(moved));
+        CHECK(tiedMeasures(moved, 0) == tiedMeasures(moved, 1));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return moved;
+    };
+    const Song middle = after(1, 1);
+    CHECK(tiedMeasures(middle) == Measures{3});
+    CHECK(middle.track(0).staff(0).measure(1).voices[1].beats[0].notes[0].effects.dynamic ==
+          Dynamic::FF);
+    CHECK(tiedMeasures(after(0, 1)) == Measures{2, 3});
+    CHECK(tiedMeasures(after(2, 2)) == Measures{1, 3});
+    CHECK(tiedMeasures(after(0, 4)) == Measures{1, 2, 3});
+
+    // Over a measure repeat after the measures moved, and at their start.
+    Measure sign;
+    sign.repeat = MeasureRepeat::One;
+    held.track(0).staff(0).measure(1) = sign;
+    CHECK(tiedMeasures(after(0, 1)) == Measures{3});
+    CHECK(tiedMeasures(after(1, 3)) == Measures{3});
+
+    // A harmonic held to a fret without a node is a plain note there.
+    held = heldOnGuitar(2);
+    Note& twelfth = beatsOf(held, 0)[0].notes[0];
+    twelfth = held.track(0).staff(0).frettedNote(1, 12);
+    twelfth.effects.harmonic = {.kind = HarmonicKind::Natural, .fretTenths = 120};
+    beatsOf(held, 1)[0].notes[0] = tiedOn(held.track(0).staff(0).frettedNote(1, 12));
+    const Song moved = after(1, 1, 1);
+    const Note& struck = moved.track(0).staff(0).measure(1).voices[0].beats[0].notes[0];
+    CHECK(struck.position->fret == 13);
+    CHECK(struck.effects.harmonic == Harmonic{});
+
+    // Inside the passage, where another note has the string the first one goes to.
+    held = song("electric-guitar", 2);
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    const Note g3 = staff.frettedNote(3, 0);
+    Note loud = g3;
+    loud.effects.dynamic = Dynamic::FF;
+    const std::vector<Note> chord{tiedOn(g3), staff.frettedNote(4, 4)};
+    for (std::size_t v = 0; v < 2; ++v) {
+        beatsOf(held, 0, v) = {Beat{.duration = kHalf, .notes = {loud}},
+                               Beat{.duration = kHalf, .notes = chord}};
+        beatsOf(held, 1, v) = {Beat{.duration = kWhole, .notes = chord}};
+    }
+    REQUIRE_FALSE(hasOrphanTie(held));
+    const Song inside = after(0, 2, -2);
+    const Note& parted = inside.track(0).staff(0).measure(0).voices[0].beats[1].notes[0];
+    CHECK(parted.position == FretPosition{.string = 5, .fret = 8});
+    CHECK(parted.effects.dynamic == Dynamic::FF);
+    CHECK(tiedMeasures(inside) == Measures{1}); // it stays on that string
+    // And over a barline.
+    for (std::size_t v = 0; v < 2; ++v) {
+        beatsOf(held, 0, v) = {Beat{.duration = kWhole, .notes = {loud}}};
+    }
+    CHECK(tiedMeasures(after(0, 2, -2)).empty());
+}
+
+TEST_CASE("Tie chain: retuning part of a held note strikes what it cuts",
+          "[core][tie-chain][retune]") {
+    using Measures = std::vector<std::size_t>;
+    const Tuning lower = Tuning::preset("guitar-half-step-down").value();
+    Song held = heldOnGuitar(5);
+    const auto checked = [&held](std::unique_ptr<Command> edit) {
+        REQUIRE(edit != nullptr);
+        Document doc{Song(held)};
+        doc.execute(std::move(edit));
+        Song after = doc.song();
+        CHECK_FALSE(hasOrphanTie(after));
+        CHECK(tiedMeasures(after, 0) == tiedMeasures(after, 1));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return tiedMeasures(after);
+    };
+    // The strings change from the third measure on, the frets stay.
+    CHECK(checked(makeTuningChange(held, {.measure = 2, .tuning = lower, .keep = Retune::Frets})) ==
+          Measures{1, 3, 4});
+    CHECK(checked(makeTuningChange(held, {.measure = 2, .tuning = lower})) == Measures{1, 2, 3, 4});
+
+    // And from there up to the next change, or from the start up to it.
+    held.track(0).staff(0).measure(3).tuning = SharedOptional<Tuning>(Tuning::standardGuitar());
+    REQUIRE_FALSE(hasOrphanTie(held));
+    CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = lower, .keep = Retune::Frets})) ==
+          Measures{2, 4});
+    CHECK(checked(makeRetune(held, {.tuning = lower, .keep = Retune::Frets})) == Measures{1, 2, 4});
+
+    // Keeping the pitches cuts one that has to go to another string.
+    Song raised = song("electric-guitar", 2);
+    const Note open = raised.track(0).staff(0).frettedNote(2, 0);
+    beatsOf(raised, 0) = {Beat{.duration = kWhole, .notes = {open}}};
+    beatsOf(raised, 1) = {Beat{.duration = kWhole, .notes = {tiedOn(open)}}};
+    held = raised;
+    const Tuning higher = Tuning::parse("E2 A2 D3 G3 C4 E4").value();
+    CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = higher})).empty());
+
+    // Also inside a measure, where another note has the string the first one goes to.
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    const Note g3 = staff.frettedNote(3, 0);
+    const std::vector<Beat> parted{
+        Beat{.duration = kHalf, .notes = {g3}},
+        Beat{.duration = kHalf, .notes = {tiedOn(g3), staff.frettedNote(4, 4)}}};
+    beatsOf(held, 0) = parted;
+    beatsOf(held, 1) = parted;
+    REQUIRE_FALSE(hasOrphanTie(held));
+    const Tuning third = Tuning::parse("E2 A2 D3 A3 B3 E4").value();
+    CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = third})).empty());
+    CHECK(checked(makeRetune(held, {.tuning = third})).empty());
+}
+
+TEST_CASE("Tie chain: a measure written over a held note strikes what comes after it",
+          "[core][tie-chain][write]") {
+    using Measures = std::vector<std::size_t>;
+    Song held = heldOnGuitar(4);
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    const auto after = [&held](std::size_t measure, Measure content) {
+        Document doc{Song(held)};
+        doc.execute(replaceWrittenMeasure(doc.song(), 0, 0, measure, std::move(content)));
+        Song written = doc.song();
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return written;
+    };
+    Measure other;
+    other.voices[0].beats = {Beat{.duration = kWhole, .notes = {staff.frettedNote(1, 7)}}};
+    other.voices[1].beats = other.voices[0].beats;
+    const Song first = after(0, other);
+    CHECK_FALSE(hasOrphanTie(first));
+    CHECK(tiedMeasures(first) == Measures{2, 3});
+    CHECK(tiedMeasures(first, 1) == Measures{2, 3});
+
+    // A tie written is kept, even one with nothing to go on from.
+    Measure tied = other;
+    tied.voices[0].beats[0].notes[0].effects.tiedFromPrevious = true;
+    CHECK(tiedMeasures(after(1, tied)) == Measures{1, 3});
+
+    // The same music again cuts nothing.
+    Measure same = staff.measure(1);
+    same.voices[2].beats = {Beat{.duration = kWhole}};
+    CHECK(tiedMeasures(after(1, same)) == Measures{1, 2, 3});
+
+    // Over a measure repeat.
+    Measure sign;
+    sign.repeat = MeasureRepeat::One;
+    held.track(0).staff(0).measure(1) = sign;
+    CHECK(tiedMeasures(after(0, other)) == Measures{3});
+
+    // A tuning written before a held note parts it from the one tied to it,
+    // where another note has the string the first one goes to.
+    held = song("electric-guitar", 2);
+    const Staff& strings = std::as_const(held).track(0).staff(0);
+    const Note g3 = strings.frettedNote(3, 0);
+    beatsOf(held, 1) = {Beat{.duration = kHalf, .notes = {g3}},
+                        Beat{.duration = kHalf, .notes = {tiedOn(g3), strings.frettedNote(4, 4)}}};
+    REQUIRE_FALSE(hasOrphanTie(held));
+    Measure tuned;
+    tuned.tuning = SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 A3 B3 E4").value());
+    CHECK_FALSE(hasOrphanTie(after(0, tuned)));
+}
+
+TEST_CASE("Tie chain: clearing a voice strikes what was held from it",
+          "[core][tie-chain][voices]") {
+    using Measures = std::vector<std::size_t>;
+    // Voice 1 holds A4, voice 2 B4.
+    Song held = heldOnGuitar(4);
+    const Note b4 = held.track(0).staff(0).frettedNote(1, 7);
+    for (std::size_t m = 0; m < 4; ++m) {
+        beatsOf(held, m, 1)[0].notes[0] = m == 0 ? b4 : tiedOn(b4);
+    }
+    const Caret caret{.measure = 1};
+    const auto after = [&held](Entry entry) {
+        REQUIRE(entry.command != nullptr);
+        Document doc{Song(held)};
+        doc.execute(std::move(entry.command));
+        Song edited = doc.song();
+        CHECK_FALSE(hasOrphanTie(edited));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return edited;
+    };
+    const Song cleared = after(clearVoice(held, caret));
+    CHECK(tiedMeasures(cleared, 0) == Measures{3});
+    CHECK(tiedMeasures(cleared, 1) == Measures{1, 2, 3});
+
+    // Over a measure repeat, to the note held from the voice repeated.
+    Measure sign;
+    sign.repeat = MeasureRepeat::One;
+    held.track(0).staff(0).measure(2) = sign;
+    CHECK(tiedMeasures(after(clearVoice(held, caret)), 0).empty());
+}
+
+TEST_CASE("Tie chain: voices swapped or moved a measure at a time keep their ties",
+          "[core][tie-chain][voices]") {
+    using Measures = std::vector<std::size_t>;
+    // Voice 1 holds A4, voice 2 B4.
+    Song held = heldOnGuitar(3);
+    const Note b4 = held.track(0).staff(0).frettedNote(1, 7);
+    for (std::size_t m = 0; m < 3; ++m) {
+        beatsOf(held, m, 1)[0].notes[0] = m == 0 ? b4 : tiedOn(b4);
+    }
+    Document doc{Song(held)};
+    const auto throughTheSong = [&doc](std::size_t from, std::size_t to, bool swap) {
+        for (std::size_t m = 0; m < 3; ++m) {
+            const Caret caret{.measure = m};
+            Entry entry = swap ? swapVoices(doc.song(), caret, from, to)
+                               : moveVoice(doc.song(), caret, from, to);
+            REQUIRE(entry.command != nullptr);
+            doc.execute(std::move(entry.command));
+        }
+        CHECK_FALSE(hasOrphanTie(doc.song()));
+        CHECK(tiedMeasures(doc.song(), to) == Measures{1, 2});
+        CHECK(tiedMeasures(doc.song(), 1) == Measures{1, 2});
+    };
+    throughTheSong(0, 1, true);
+    throughTheSong(0, 1, true);
+    CHECK(doc.song() == held); // swapped back
+    throughTheSong(0, 2, false);
+    CHECK(tiedMeasures(doc.song(), 0).empty());
+}
+
+TEST_CASE("Tie chain: a measure repeat over a held note strikes what comes after it",
+          "[core][tie-chain][simile]") {
+    using Measures = std::vector<std::size_t>;
+    // B4, then A4 held over four measures.
+    Song held = heldOnGuitar(5);
+    const Note b4 = held.track(0).staff(0).frettedNote(1, 7);
+    for (std::size_t v = 0; v < 2; ++v) {
+        beatsOf(held, 0, v)[0].notes[0] = b4;
+        beatsOf(held, 1, v)[0].notes[0].effects.tiedFromPrevious = false;
+    }
+    const auto after = [&held](std::size_t measure, std::size_t measures) {
+        Entry entry = setMeasureRepeat(held, Caret{.measure = measure}, measures);
+        REQUIRE(entry.command != nullptr);
+        Document doc{Song(held)};
+        doc.execute(std::move(entry.command));
+        Song edited = doc.song();
+        CHECK_FALSE(hasOrphanTie(edited));
+        CHECK(tiedMeasures(edited, 0) == tiedMeasures(edited, 1));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return edited;
+    };
+    CHECK(tiedMeasures(after(1, 1)) == Measures{3, 4});
+    CHECK(tiedMeasures(after(2, 1)) == Measures{3, 4}); // it repeats the note held
+    CHECK(tiedMeasures(after(2, 2)) == Measures{4});
+
+    // Before another sign, and in the place of half of a two-measure repeat,
+    // whose other half is written out.
+    held = after(2, 1);
+    CHECK(tiedMeasures(after(1, 1)) == Measures{4});
+    held = after(2, 0);
+    held = after(2, 2);
+    CHECK(tiedMeasures(after(2, 1)) == Measures{4});
+}
+
+TEST_CASE("Tie chain: pasting a held note strikes it where it finds another string",
+          "[core][tie-chain][clipboard]") {
+    Song held = song("electric-guitar", 4);
+    const Note b3 = held.track(0).staff(0).frettedNote(2, 0);
+    Note loud = b3;
+    loud.effects.dynamic = Dynamic::FF;
+    beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {loud}}};
+    beatsOf(held, 1) = {Beat{.duration = kWhole, .notes = {tiedOn(b3)}}};
+    held.track(0).staff(0).measure(3).tuning =
+        SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 G3 C4 E4").value());
+    Document doc{Song(held)};
+    doc.execute(makePaste(doc.song(), copyMeasures(doc.song(), 0, 2), 2));
+    CHECK_FALSE(hasOrphanTie(doc.song()));
+    CHECK(tiedMeasures(doc.song()) == std::vector<std::size_t>{1});
+    const Note& struck = doc.song().track(0).staff(0).measure(3).voices[0].beats[0].notes[0];
+    CHECK(struck.position == FretPosition{.string = 3, .fret = 4});
+    CHECK(struck.effects.dynamic == Dynamic::FF); // as the note it was held from
+    doc.undo();
+    CHECK(doc.song() == held);
+
+    // Also inside a measure, where another note has the string the first one goes to.
+    held = song("electric-guitar", 2);
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    loud = staff.frettedNote(3, 0);
+    const Note tied = tiedOn(loud);
+    loud.effects.dynamic = Dynamic::FF;
+    beatsOf(held, 0) = {Beat{.duration = kHalf, .notes = {loud}},
+                        Beat{.duration = kHalf, .notes = {tied, staff.frettedNote(4, 4)}}};
+    held.track(0).staff(0).measure(1).tuning =
+        SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 A3 B3 E4").value());
+    Document other{Song(held)};
+    other.execute(makePaste(other.song(), copyMeasures(other.song(), 0, 1), 1));
+    CHECK_FALSE(hasOrphanTie(other.song()));
+    const Note& parted = other.song().track(0).staff(0).measure(1).voices[0].beats[1].notes[0];
+    CHECK(parted.position == FretPosition{.string = 5, .fret = 10});
+    CHECK(parted.effects.dynamic == Dynamic::FF);
+    other.undo();
+    CHECK(other.song() == held);
 }

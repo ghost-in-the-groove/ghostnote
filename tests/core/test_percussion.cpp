@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
 #include <utility>
 using namespace ghostnote::core;
 
@@ -122,4 +124,28 @@ TEST_CASE("Percussion: a separated solo cannot silence the rest of the kit", "[c
     CHECK(drumMix(doc.song().track(1).instrument(), 63).volume == 80);
     doc.undo();
     CHECK(before == doc.song());
+}
+TEST_CASE("Percussion: extraction leaves the marks of the place on rests", "[core][percussion]") {
+    auto doc = kitDocument();
+    put(doc, 63);
+    Measure measure = doc.song().track(0).staff(0).measure(0);
+    auto& beats = measure.voices[0].beats;
+    beats[0].effects.fermata = Fermata::Normal;
+    beats[0].effects.pickStroke = PickStroke::Down;
+    beats.push_back(Beat{.duration = Duration(NoteValue::Quarter)});
+    beats[1].effects.fermata = Fermata::Long;
+    beats[1].effects.pedal = Pedal::Down;
+    doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, std::move(measure)));
+    const auto before = doc.song();
+    doc.execute(extractDrums(doc.song(), 0, DrumGroup::Congas, "Congas"));
+    const auto& left = doc.song().track(0).staff(0).measure(0).voices[0].beats;
+    // The stroke went with its conga, the fermata is of the place.
+    CHECK(left.at(0) ==
+          Beat{.duration = Duration(NoteValue::Quarter), .effects = {.fermata = Fermata::Normal}});
+    CHECK(left.at(1) == before.track(0).staff(0).measure(0).voices[0].beats.at(1));
+    const auto& taken = doc.song().track(1).staff(0).measure(0).voices[0].beats;
+    CHECK(taken.at(0) == before.track(0).staff(0).measure(0).voices[0].beats.at(0));
+    CHECK(taken.at(1) == Beat{.duration = Duration(NoteValue::Quarter)});
+    doc.undo();
+    CHECK(doc.song() == before);
 }

@@ -14,6 +14,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace core = ghostnote::core;
@@ -155,6 +156,96 @@ TEST_CASE("Text tab: tunings from the letters, a tuning line and a capo", "[io][
         CHECK(result.song.startTempo().bpm() == 96.0);
         CHECK_FALSE(warned(result, "tuning"));
     }
+}
+
+TEST_CASE("Text tab: a tuning written in words is read as what it means, or not at all",
+          "[io][texttab]") {
+    constexpr std::string_view kSix = "|--0--|\n|--0--|\n|--0--|\n|--0--|\n|--0--|\n|--0--|\n";
+    constexpr std::string_view kStandard = "E2 A2 D3 G3 B3 E4";
+    constexpr std::string_view kDropD = "D2 A2 D3 G3 B3 E4";
+    constexpr std::string_view kHalfDown = "Eb2 Ab2 Db3 Gb3 Bb3 Eb4";
+    constexpr std::string_view kWholeDown = "D2 G2 C3 F3 A3 D4";
+    constexpr std::string_view kNotRead; // standard tuning, with a warning
+    const auto phrases = std::to_array<std::pair<std::string_view, std::string_view>>({
+        {"E Standard tuning", kStandard},
+        {"Standard tuning, capo 2, 96 bpm", kStandard},
+        {"Tuning: Standard", kStandard},
+        {"Played in a standard tuning", kStandard},
+        {"A guitar in a standard tuning", kStandard},
+        {"Tuning: standard (A = 440)", kStandard},
+        {"Tuning: Standard - A 440", kStandard},
+        {"Standard tuning, step-by-step lesson", kStandard},
+        {"Tuning: E A D G B E, step by step", kStandard},
+        {"Standard tuning, down a whole step by ear", kNotRead},
+        {"Standard tuning, tune down a step by the 5th fret method", kNotRead},
+        // Standard named for a note.
+        {"Tuning: Eb Standard", kHalfDown},
+        {"Tuning: Eb, standard", kHalfDown},
+        {"Eb Standard (Eb Ab Db Gb Bb Eb) tuning", kHalfDown},
+        {"Tuning: Standard D (D G C F A D)", kWholeDown},
+        {"Tuning: D Standard", kNotRead},
+        {"Tuning: A Standard", kNotRead},
+        // The note of a key is not the tuning's.
+        {"Key: Eb Standard tuning", kStandard},
+        {"Key: Eb, Standard tuning", kStandard},
+        {"Tuning/Key: Eb standard", kHalfDown},
+        {"Key: D, Standard tuning", kStandard},
+        {"Key: G Standard tuning", kStandard},
+        {"Key: Bb, Standard tuning", kStandard},
+        {"Key: Am, Standard tuning", kStandard},
+        {"Key of D standard tuning", kStandard},
+        {"Standard tuning, key: Eb", kStandard},
+        {"Key: G, Tuning: Eb Standard", kHalfDown},
+        {"Key: D standard tuning (half step down)", kHalfDown},
+        // Drop D, however its one string is told.
+        {"Tuning: Drop D", kDropD},
+        {"Tuning: Drop D (low E down one whole step)", kDropD},
+        {"Drop D tuning (low E down a whole step)", kDropD},
+        {"Drop D tuning: lower the low E a whole step", kDropD},
+        {"Drop D tuning: low E a whole step down, all others standard", kDropD},
+        {"Drop D tuning - tune the 6th string down a whole step", kDropD},
+        {"Drop D tuning, sixth string down a whole step", kDropD},
+        {"Tune the low E down a whole step for Drop D tuning", kDropD},
+        {"Tuning: drop D, low E down one step", kDropD},
+        {"Drop D tuning, step-by-step lesson", kDropD},
+        {"Tuning: Drop D (step by step)", kDropD},
+        // Drop D and then the whole guitar down is another tuning.
+        {"Tuning: Drop D, whole step down", kNotRead},
+        {"Tuning: Drop D, half step down", kNotRead},
+        {"Tuning: Drop D, 1/2 step down", kNotRead},
+        {"Drop D tuning, tune down a whole step", kNotRead},
+        {"Drop D tuning, then everything down a step", kNotRead},
+        {"Tuning: Drop D. All strings down a whole step", kNotRead},
+        {"Drop D tuning, tune every string down a step", kNotRead},
+        {"Drop D tuning, tune the low E string and all others down a step", kNotRead},
+        {"Drop D tuning: low E to D, then tune down a whole step", kNotRead},
+        {"Drop D tuning, 6th string to D, then the whole guitar down one step", kNotRead},
+        {"Drop D tuning, low E to D. Whole step down", kNotRead},
+        {"Drop D tuning, low E down a step, then down another step", kNotRead},
+        {"Tuning: Drop D, strings 6th to 1st down a step", kNotRead},
+        {"Drop D tuning, high and low E down a whole step", kNotRead},
+        {"Tuning: Drop Db", kNotRead},
+        {"Tuning: Drop C", kNotRead},
+        // Other steps.
+        {"Tuning: Standard, whole step down", kNotRead},
+        {"Tuning: half step up", kNotRead},
+        // Strings spelled out are read, whatever the words beside them say.
+        {"Tuning: D G C F A D (whole step down)", kWholeDown},
+        {"Tuning: DGCFAD, one step down", kWholeDown},
+        {"Tuning: C G C F A D (Drop C)", "C2 G2 C3 F3 A3 D4"},
+        {"Tuning: E A D G B E, half step down", kHalfDown},
+    });
+    for (const auto& [line, strings] : phrases) {
+        CAPTURE(line);
+        const ImportResult result = parse(std::string(line) + "\n\n" + std::string(kSix));
+        const bool read = strings != kNotRead;
+        CHECK(result.song.track(0).staff(0).tuning() ==
+              core::Tuning::parse(read ? strings : kStandard));
+        CHECK(warned(result, "tuning not understood") != read);
+    }
+    const ImportResult seven = parse("Tuning: B Standard\n\n" + std::string(kSix) + "|--0--|\n");
+    CHECK(seven.song.track(0).staff(0).tuning() == core::Tuning::preset("guitar-7"));
+    CHECK_FALSE(warned(seven, "tuning not understood"));
 }
 
 TEST_CASE("Text tab: techniques as text tabs write them", "[io][texttab]") {

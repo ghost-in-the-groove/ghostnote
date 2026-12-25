@@ -88,7 +88,9 @@ it borrows from:
 - A grace on the beat starts with it and delays the beat's own notes, which
   keep their end.
 - The grace notes of each side take at most half of the beat they borrow
-  from: when they would take more, all of them are shortened alike.
+  from: when they would take more, all of them are shortened alike. What a
+  beat's own grace notes took is gone before the next beat's borrow (amended
+  2026-12-25), so its notes always keep some length.
 - Grace notes borrow no time from the measure before: repeats and jumps do
   not always play it just before. A grace before the first beat of a measure
   is played on it, which is how most notation programs play every grace note.

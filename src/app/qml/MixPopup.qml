@@ -18,14 +18,6 @@ Sheet {
     readonly property bool room: mix.room === true
     readonly property color hue: Theme.trackHue(mix.track ?? 0)
 
-    /// A pan as a few letters: "L 30", "C", "R 30".
-    function panText(value: real): string {
-        const percent = Math.round(Math.abs(value) * 100);
-        if (percent === 0)
-            return qsTr("C", "pan centre");
-        return value < 0 ? qsTr("L %1", "pan left").arg(percent) : qsTr("R %1", "pan right").arg(percent);
-    }
-
     // Volume or pan: its name, a fader at its value at the beat, the value, a
     // chip for a gradual change and a cross while the beat has a change.
     component MixLine: RowLayout {
@@ -67,7 +59,7 @@ Sheet {
         Label {
             Layout.preferredWidth: 44
             horizontalAlignment: Text.AlignRight
-            text: line.centred ? root.panText(fader.value)
+            text: line.centred ? PanText.written(fader.value)
                                : qsTr("%1 %").arg(Math.round(fader.value * 100))
             font.pixelSize: Theme.fontSmall
             font.features: {

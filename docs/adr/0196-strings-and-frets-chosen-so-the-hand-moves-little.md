@@ -65,7 +65,10 @@ it. The 48 cheapest ways of a moment are weighed against the ways before.
 
 **What keeps its place**: a natural harmonic (its node is its sound), a note
 whose finger is written (ADR-0093: the player decided), a note tied to or
-from a note outside the measures, and a note no other string plays. The
+from a note outside the measures, over a measure repeat or into a change of
+tuning (the last two added 2026-12-25: the sign plays the music of a measure
+that can be far from there, and each tuning has its own frets for the note,
+but a tie holds on one string only), and a note no other string plays. The
 measure before and the measure after the passage take part as they are, so
 the passage joins them; they are never changed. A note's grace notes are
 moments of their own just before it.
@@ -99,3 +102,10 @@ where, changing nothing; the edit step `fretting [measures <m> <n>] [tracks
 - What the search chooses stays the player's to change: Ctrl+Up/Down
   (`moveToString()`, the edit step `string <up|down>`) moves the caret's
   note to the nearest free string above or below, with the notes tied to it.
+  (Amended 2026-12-25.) Keeping its pitch means the key it sounds. A natural
+  harmonic is a partial of its open string, so on another string it goes to the
+  node that rings the same key (the 5th fret of a string, the 7th of the next
+  higher one), or else becomes an artificial harmonic over the note its old
+  string gave open, as transposing does (ADR-0026); where the neck has neither
+  the string is passed over. It used to be touched as many frets further along,
+  which rang another partial, more than an octave away.

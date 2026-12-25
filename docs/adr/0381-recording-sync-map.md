@@ -1,6 +1,6 @@
 # 0381. Recording sync map, speed/tuning rate solver, and hash-based relocation
 
-- Status: Accepted; amended by [ADR-0392](0392-recording-sync-map-asked-one-way.md)
+- Status: Accepted; amended by [ADR-0392](0392-recording-sync-map-asked-one-way.md) and on 2026-12-25 (recordings that follow the play order, below)
 - Date: 2026-12-09
 
 ## Context
@@ -47,6 +47,13 @@ Connecting that stream to score playback requires:
 6. **Moved-file relocation and attack snap suggestions**:
    - `findRecordingFile(savedPath, expectedSha256, searchDirs, hashFn)` checks (1) `savedPath` directly, (2) `dir / savedPath.filename()` across `searchDirs`, and (3) a shallow scan (bounded to `1024` entries per directory) of `.wav`, `.flac`, `.mp3`, `.ogg`, and `.opus` files in `searchDirs` matching a non-zero `expectedSha256`. All filesystem operations use `std::error_code` and never throw.
    - `suggestSyncPointNear(attacks, recordingSeconds, maxDistanceSeconds)` binary-searches sorted onset timestamps in `O(log N)` for the closest attack within `maxDistanceSeconds` (default `0.15` s) as an optional, non-binding snap candidate.
+
+7. **Recordings that follow the play order (amended 2026-12-25)**:
+   - A backing track goes on through the repeats, and a Guitar Pro file pins each time a bar is played on its own, and places inside it. An anchor therefore says all of it: `core::RecordingSyncAnchor` is `(measure, occurrence, position, recordingSeconds)`, kept in the order of `core::anchoredBefore()` (measure, occurrence, position), and `audio::RecordingSyncPoint` is that same type.
+   - `followsPlayOrder` in the attachment says how they are read. Off, the default and what points 1 to 3 describe: pinned by written measure, every time a measure is played plays the same piece of the recording, and an occurrence is not allowed. On, which the Guitar Pro import sets: the anchors are put on the song's play order and the recording runs on from one to the next, at its own speed before the first and after the last (from the start with none).
+   - A pin on a time that is never played, or whose timestamp does not go on from the pin played before it, does nothing in the map but stays in the song: an edit of the repeats cannot make an attachment invalid, and undoing it gives the pin its place back. Measures that come and go move or drop a measure's pins together, whatever their occurrence and position.
+   - A `.ghost` file writes `followsPlayOrder`, `occurrence` and `position` only when they are not the default, so a file from before opens as it was: first time, start of the measure, by written measure.
+   - Pins given to the CLI (`--sync-point`) name written measures. In the recording lane a pin is set, moved and removed for the time of the measure clicked; removing one takes the pins inside that measure too.
 
 ## Consequences
 

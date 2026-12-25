@@ -27,9 +27,6 @@ class ChordLibraryModel : public QObject {
     Q_PROPERTY(QString tagFilter READ tagFilter WRITE setTagFilter NOTIFY filterChanged)
     Q_PROPERTY(bool favouritesOnly READ favouritesOnly WRITE setFavouritesOnly NOTIFY filterChanged)
     Q_PROPERTY(bool personalOnly READ personalOnly WRITE setPersonalOnly NOTIFY filterChanged)
-    Q_PROPERTY(int stringCountFilter READ stringCountFilter WRITE setStringCountFilter NOTIFY
-                   filterChanged)
-    Q_PROPERTY(QString tuningFilter READ tuningFilter WRITE setTuningFilter NOTIFY filterChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
 
 public:
@@ -58,12 +55,6 @@ public:
     [[nodiscard]] bool personalOnly() const noexcept { return personalOnly_; }
     void setPersonalOnly(bool personalOnly);
 
-    [[nodiscard]] int stringCountFilter() const noexcept { return stringCountFilter_; }
-    void setStringCountFilter(int stringCount);
-
-    [[nodiscard]] QString tuningFilter() const { return tuningFilter_; }
-    void setTuningFilter(const QString& tuning);
-
     [[nodiscard]] QString lastError() const { return lastError_; }
 
     Q_INVOKABLE [[nodiscard]] QVariantMap saveItem(const QString& name, const QString& chordSymbol,
@@ -77,15 +68,6 @@ public:
                                                         const QString& chordSymbol,
                                                         const QString& shapeText,
                                                         const QString& tuning, int capo);
-
-    Q_INVOKABLE [[nodiscard]] QVariantMap updateItem(const QString& id, const QString& name,
-                                                     const QString& chordSymbol,
-                                                     const QString& shapeText,
-                                                     const QStringList& tags, const QString& tuning,
-                                                     int capo = 0, bool favourite = false);
-
-    Q_INVOKABLE [[nodiscard]] QVariantMap duplicateItem(const QString& sourceId,
-                                                        const QString& newName = {});
 
     Q_INVOKABLE bool toggleFavourite(const QString& id);
     Q_INVOKABLE [[nodiscard]] QVariantMap removeItem(const QString& id);
@@ -125,8 +107,6 @@ private:
     QString tagFilter_;
     bool favouritesOnly_ = false;
     bool personalOnly_ = false;
-    int stringCountFilter_ = 0;
-    QString tuningFilter_;
     QString lastError_;
 };
 

@@ -29,7 +29,7 @@ name = 'rig_macros_rigs_text'
 run = 'rigs {out}/cli-rig-macros.ghost'
 stdout = [
   '    macro 0 Level 0.25: drives block 1 gain -12..6; 1 changes during the song\n',
-  '    snapshot 0 Clean: block 3 drive 4.5, macro 0 0.5, block 3 bypassed\n',
+  '    snapshot 0 Clean: block 3 drive 4.5 dB, macro 0 0.5, block 3 bypassed\n',
   '  measure 1: rig 1 Lead, snapshot 0 Clean\n',
 ]
 
@@ -77,3 +77,23 @@ json_has = '{"undo":{"count":1,"next":"Clear snapshot"}}'
 name = 'rig_macros_unassign_keeps_value'
 run = '--json edit --in {out}/cli-rig-macros.ghost "macro-unassign 0 1 0 1 gain"'
 json_has = '{"undo":{"count":1,"next":"Unassign macro"}}'
+
+# An infinite ratio and a named choice are written as `effects` writes them,
+# in a snapshot's values and in a block's lane.
+[[case]]
+name = 'rig_values_song'
+run = '--json edit --out {out}/cli-rig-macro-values.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Lead" "block-add 0 1 compressor" "block-add 0 1 delay" "snapshot-store 0 1 0 Clean" "snapshot-set 0 1 0 1 ratio inf" "snapshot-set 0 1 0 2 mode stereo" "block-change 0 1 1 ratio 0 inf"'
+makes = 'cli-rig-macro-values.ghost'
+
+[[case]]
+name = 'rig_values_rigs_json'
+run = '--json rigs {out}/cli-rig-macro-values.ghost'
+json_has = [
+  '{"values":[{"block":1,"parameter":"ratio","value":"inf"},{"block":2,"parameter":"mode","value":"stereo"}]}',
+  '{"parameter":"ratio","value":"inf","gradual":false}',
+]
+
+[[case]]
+name = 'rig_values_rigs_text'
+run = 'rigs {out}/cli-rig-macro-values.ghost'
+stdout = 'snapshot 0 Clean: block 1 ratio inf, block 2 mode stereo'

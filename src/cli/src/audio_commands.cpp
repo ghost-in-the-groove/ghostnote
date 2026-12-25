@@ -36,6 +36,7 @@
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
+#include <ghostnote/files/external_recording.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -331,24 +332,13 @@ struct ResolvedRecording {
     bool muted = false;
     bool solo = false;
     double referenceA4Hz = 440.0;
+    bool followsPlayOrder = false;
 };
 
 struct RecordingResolveFailure {
     int exitCode = kExitError;
     Failure failure{};
 };
-
-std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
-    const std::size_t sep = rawPath.find_last_of("/\\");
-    if (sep != std::string_view::npos) {
-        return rawPath.substr(sep + 1);
-    }
-    if (rawPath.size() >= 2 && std::isalpha(static_cast<unsigned char>(rawPath[0])) != 0 &&
-        rawPath[1] == ':') {
-        return rawPath.substr(2);
-    }
-    return rawPath;
-}
 
 bool isGp7Archive(const std::filesystem::path& path) {
     const std::u8string ext = path.extension().u8string();
@@ -409,26 +399,6 @@ parseSyncPointArg(std::string_view raw, std::size_t measureCount) {
     }
     return audio::RecordingSyncPoint{.measure = measure - 1,
                                      .recordingSeconds = seconds == 0.0 ? 0.0 : seconds};
-}
-
-std::vector<audio::RecordingSyncPoint> extractGpSyncPoints(const io::GpRecordingInfo& info,
-                                                           std::size_t measureCount) {
-    audio::RecordingSettings settings;
-    for (const io::GpSyncPoint& pt : info.syncPoints) {
-        const bool inside =
-            pt.measure < measureCount || (pt.measure == measureCount && pt.position == 0.0);
-        if (inside) {
-            settings.syncPoints.push_back({.measure = pt.measure,
-                                           .recordingSeconds = pt.recordingSeconds,
-                                           .position = pt.position});
-        }
-    }
-    if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
-        info.framePaddingSeconds > 0.0) {
-        settings.syncPoints.push_back({.measure = 0, .recordingSeconds = info.framePaddingSeconds});
-    }
-    settings.normalizeSyncPoints();
-    return std::move(settings.syncPoints);
 }
 
 std::expected<std::optional<ResolvedRecording>, RecordingResolveFailure>
@@ -499,11 +469,8 @@ resolveNativeRecording(const std::filesystem::path& scorePath,
     resolved.referenceA4Hz = cliOpts.a4Hz.value_or(saved.referenceA4Hz);
     resolved.syncPoints = std::move(syncPoints);
     if (resolved.syncPoints.empty()) {
-        resolved.syncPoints.reserve(saved.syncPoints.size());
-        for (const auto& point : saved.syncPoints) {
-            resolved.syncPoints.push_back(
-                {.measure = point.measure, .recordingSeconds = point.recordingSeconds});
-        }
+        resolved.syncPoints = saved.syncPoints;
+        resolved.followsPlayOrder = saved.followsPlayOrder;
     }
     return resolved;
 }
@@ -569,10 +536,12 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         resolved.muted = cliOpts.mute || (gpActive && gpInfo->muted);
         resolved.solo = gpActive && gpInfo->solo && !resolved.muted;
         resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
-        resolved.syncPoints = !cliSync.syncPoints.empty()
-                                  ? std::move(cliSync.syncPoints)
-                                  : (gpInfo ? extractGpSyncPoints(*gpInfo, song.measureCount())
-                                            : std::vector<audio::RecordingSyncPoint>{});
+        if (!cliSync.syncPoints.empty()) {
+            resolved.syncPoints = std::move(cliSync.syncPoints);
+        } else if (gpInfo) {
+            resolved.syncPoints = io::gpSyncPoints(*gpInfo, song.measureCount());
+            resolved.followsPlayOrder = true;
+        }
         return resolved;
     }
 
@@ -608,35 +577,9 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         if (songPath.has_parent_path()) {
             searchDirs.push_back(songPath.parent_path());
         }
-        const std::array<std::uint8_t, 32> noSha256{};
-        std::string portablePath = gpInfo->originalFilePath;
-        std::ranges::replace(portablePath, '\\', '/');
-        const std::filesystem::path savedPath = files::pathFromUtf8(portablePath);
-        const bool drivePath = portablePath.size() >= 2 && portablePath[1] == ':' &&
-                               std::isalpha(static_cast<unsigned char>(portablePath.front())) != 0;
-        const bool relative = !savedPath.has_root_path() && !drivePath;
-        const bool explicitFolder = relative && savedPath.has_parent_path();
-        const auto candidate = relative ? songPath.parent_path() / savedPath : savedPath;
-        std::optional<std::filesystem::path> found =
-            audio::findRecordingFile(candidate, noSha256, {});
-        if (!found && !explicitFolder) {
-            // A relocated take can still be found beside the score by its basename.
-            const std::string_view basename = crossPlatformBasename(gpInfo->originalFilePath);
-            if (!basename.empty() && basename != "." && basename != "..") {
-                const std::filesystem::path basePath = files::pathFromUtf8(basename);
-                if (basePath != savedPath) {
-                    found = audio::findRecordingFile(basePath, noSha256, searchDirs);
-                }
-            }
-        }
-        if (!found && !explicitFolder && !gpInfo->suggestedFilename.empty() &&
-            gpInfo->suggestedFilename != "recording.audio") {
-            const std::filesystem::path suggestedPath =
-                files::pathFromUtf8(gpInfo->suggestedFilename);
-            if (suggestedPath != savedPath) {
-                found = audio::findRecordingFile(suggestedPath, noSha256, searchDirs);
-            }
-        }
+        const std::optional<std::filesystem::path> found =
+            files::findExternalRecordingFile(gpInfo->originalFilePath, gpInfo->suggestedFilename,
+                                             songPath.parent_path(), searchDirs);
         if (!found) {
             std::cerr << std::format("warning: {}: recording file not found: {}\n", songFile,
                                      gpInfo->originalFilePath);
@@ -659,9 +602,10 @@ resolveRecording(const std::string& songFile, const core::Song& song,
     resolved.muted = cliOpts.mute || gpInfo->muted;
     resolved.solo = gpInfo->solo && !resolved.muted;
     resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
-    resolved.syncPoints = !cliSync.syncPoints.empty()
-                              ? std::move(cliSync.syncPoints)
-                              : extractGpSyncPoints(*gpInfo, song.measureCount());
+    // Pins given on the command line name written measures (ADR-0381).
+    resolved.followsPlayOrder = cliSync.syncPoints.empty();
+    resolved.syncPoints = resolved.followsPlayOrder ? io::gpSyncPoints(*gpInfo, song.measureCount())
+                                                    : std::move(cliSync.syncPoints);
     return resolved;
 }
 
@@ -1004,41 +948,13 @@ int runSequence(bool json, const SequenceOptions& options) {
     return kExitOk;
 }
 
-// An SFZ instrument of --sfz and the tracks it plays.
-struct SfzChoice {
-    audio::SfzTracks tracks = audio::SfzTracks::Pitched;
-    std::string file;
-};
-
-// The values of --sfz, each "[pitched=|guitars=|basses=]FILE".
-std::expected<std::vector<SfzChoice>, std::string>
-sfzChoices(const std::vector<std::string>& values) {
-    std::vector<SfzChoice> choices;
-    for (const std::string& value : values) {
-        const auto equals = value.find('=');
-        const std::string_view family(value.data(), equals == std::string::npos ? 0 : equals);
-        if (family.empty() ||
-            !std::ranges::all_of(family, [](char c) { return c >= 'a' && c <= 'z'; })) {
-            choices.push_back({.file = value});
-            continue;
-        }
-        const auto tracks = audio::sfzTracksFromName(family);
-        if (!tracks) {
-            return std::unexpected(
-                std::format("--sfz plays pitched, guitars or basses tracks, not {}", family));
-        }
-        choices.push_back({.tracks = *tracks, .file = value.substr(equals + 1)});
-    }
-    return choices;
-}
-
 // The instruments of --sfz as a JSON list of their files and tracks.
-void writeSfz(JsonWriter& json, const std::vector<SfzChoice>& choices) {
+void writeSfz(JsonWriter& json, const std::vector<audio::SfzLayerSpec>& layers) {
     json.beginArray();
-    for (const SfzChoice& choice : choices) {
+    for (const audio::SfzLayerSpec& layer : layers) {
         json.beginObject()
-            .field("file", choice.file)
-            .field("tracks", audio::sfzTracksName(choice.tracks))
+            .field("file", files::utf8(layer.path))
+            .field("tracks", audio::sfzTracksName(layer.tracks))
             .endObject();
     }
     json.endArray();
@@ -1050,7 +966,7 @@ void writeSfz(JsonWriter& json, const std::vector<SfzChoice>& choices) {
 // warnings.
 std::expected<std::shared_ptr<const audio::SoundBank>, std::string>
 soundBankFrom(audio::BankLoader& loader, const std::string& soundFont,
-              const std::vector<SfzChoice>& sfz = {}) {
+              const std::vector<audio::SfzLayerSpec>& sfz = {}) {
     std::shared_ptr<const audio::SoundBank> bank = audio::builtinBank();
     if (!soundFont.empty()) {
         auto opened = audio::SoundFont::open(soundFont);
@@ -1059,23 +975,17 @@ soundBankFrom(audio::BankLoader& loader, const std::string& soundFont,
         }
         bank = *std::move(opened);
     }
-    std::vector<audio::SfzLayerSpec> layers;
-    layers.reserve(sfz.size());
-    for (const SfzChoice& choice : sfz) {
-        layers.push_back({.path = files::pathFromUtf8(choice.file), .tracks = choice.tracks});
-    }
     std::set<const audio::SfzBank*> told;
-    return audio::openSoundBankChain(
-        std::move(bank), layers, [&](const std::filesystem::path& path) {
-            auto opened = audio::openSampleBank(path, loader);
-            if (opened && told.insert(opened->get()).second) {
-                for (const std::string& missing : (*opened)->missingSamples()) {
-                    std::cerr << std::format("warning: {}: sample not read: {}\n",
-                                             files::utf8(path), missing);
-                }
+    return audio::openSoundBankChain(std::move(bank), sfz, [&](const std::filesystem::path& path) {
+        auto opened = audio::openSampleBank(path, loader);
+        if (opened && told.insert(opened->get()).second) {
+            for (const std::string& missing : (*opened)->missingSamples()) {
+                std::cerr << std::format("warning: {}: sample not read: {}\n", files::utf8(path),
+                                         missing);
             }
-            return opened;
-        });
+        }
+        return opened;
+    });
 }
 
 // Why a track does not sound as its bank would have it, for a person: that
@@ -1237,7 +1147,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!song) {
         return fail(song.error());
     }
-    const auto sfz = sfzChoices(options.sfz);
+    const auto sfz = sfzLayers(options.sfz);
     if (!sfz) {
         return usageError(sfz.error());
     }
@@ -1324,7 +1234,8 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                                                    .syncPoints = recording->syncPoints,
                                                    .volume = recording->volume,
                                                    .muted = recording->muted,
-                                                   .referenceA4Hz = recording->referenceA4Hz};
+                                                   .referenceA4Hz = recording->referenceA4Hz,
+                                                   .followsPlayOrder = recording->followsPlayOrder};
     }
     // Every file the export would write, the stems included.
     if (!options.out.empty()) {
@@ -1653,7 +1564,7 @@ int runPlay(bool json, const PlayOptions& options) {
     if (!song) {
         return fail(song.error());
     }
-    const auto sfz = sfzChoices(options.sfz);
+    const auto sfz = sfzLayers(options.sfz);
     if (!sfz) {
         return usageError(sfz.error());
     }
@@ -1703,7 +1614,8 @@ int runPlay(bool json, const PlayOptions& options) {
     player.setCaptureSource(audio::namCaptures());
     player.load(*song, sequence);
     if (recording && recordingStream) {
-        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz,
+                                        recording->followsPlayOrder);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }
@@ -1870,7 +1782,8 @@ int runTrainer(bool json, const TrainerOptions& options) {
     audio::Player player(kRate, kBlock);
     player.load(song, *sequence);
     if (recording && recordingStream) {
-        audio::RecordingSyncMap syncMap(song, recording->syncPoints, recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(song, recording->syncPoints, recording->referenceA4Hz,
+                                        recording->followsPlayOrder);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }

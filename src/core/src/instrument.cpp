@@ -528,6 +528,17 @@ bool isBowed(const Instrument& instrument) noexcept {
            ((program >= 40 && program <= kPizzicatoProgram) || (program >= 48 && program <= 51));
 }
 
+Clef frettedClef(const Tuning& tuning) noexcept {
+    // The highest of them all, not string 1: a banjo's are not in order.
+    constexpr int kHighestBassTop = 53; // F3, a seven-string bass
+    for (int string = 1; string <= tuning.stringCount(); ++string) {
+        if (tuning.openString(string).midiNumber() > kHighestBassTop) {
+            return Clef::Treble8vb;
+        }
+    }
+    return Clef::Bass8vb;
+}
+
 namespace {
 
 // "midi-0" to "midi-127", in static storage as every preset's id is.

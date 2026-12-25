@@ -368,7 +368,7 @@ void CaretEditor::deleteBeat() {
 }
 
 void CaretEditor::insertRest() {
-    runEntry([this](const core::Song& song) {
+    typeEntry([this](const core::Song& song) {
         return core::insertRest(song, where(), inputDuration());
     });
 }
@@ -425,7 +425,7 @@ void CaretEditor::toggleDrum() {
 }
 
 void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
-    runEntry([this, string, fret, midi](const core::Song& song) -> core::Entry {
+    typeEntry([this, string, fret, midi](const core::Song& song) -> core::Entry {
         core::Caret caret = core::clampCaret(song, where());
         const core::Track& track = song.track(caret.track);
         if (track.instrument().kind == core::InstrumentKind::Percussion) {
@@ -521,8 +521,7 @@ void CaretEditor::toggleInstrumentNote(int string, int fret, int midi) {
 void CaretEditor::changeEach(const core::PlaceEdit& make) {
     if (editing()) {
         document_->change([&](const core::Song& song) {
-            return core::editPlaces(
-                song, document_->session().places(song, core::EffectScope::Note), make);
+            return core::editPlaces(song, document_->places(core::EffectScope::Note), make);
         });
     }
 }
@@ -534,7 +533,7 @@ auto CaretEditor::shared(const Read& read) const {
         return Value{};
     }
     // One place answers for all of them when it has nothing.
-    const std::span<const core::RollNoteRef> chosen = document_->rollSelection();
+    const std::span<const core::RollNoteRef> chosen = document_->notesGiven();
     const std::vector<core::Caret> first =
         core::effectPlaces(edited(), where(), chosen.first(std::min<std::size_t>(chosen.size(), 1)),
                            core::EffectScope::Note);
@@ -564,8 +563,8 @@ void CaretEditor::toggleEffect(int effect) {
         return core::hasEffectAtCaret(song, at, which);
     };
     document_->change([&](const core::Song& song) {
-        return core::togglePlaces(song, document_->session().places(song, core::EffectScope::Note),
-                                  has, toggle, toggle)
+        return core::togglePlaces(song, document_->places(core::EffectScope::Note), has, toggle,
+                                  toggle)
             .entry;
     });
 }
@@ -1072,21 +1071,26 @@ QString CaretEditor::bendName(int form, int cents) const {
     return tr("Bend (custom curve)");
 }
 
-bool CaretEditor::runEntry(const std::function<core::Entry(const core::Song&)>& make) {
+bool CaretEditor::runEntry(const std::function<core::Entry(const core::Song&)>& make,
+                           bool (ScoreDocument::*enter)(core::Entry)) {
     if (!editing()) {
         return false;
     }
     document_->endTyping();
     try {
-        return document_->enter(make(edited()));
+        return ((*document_).*enter)(make(edited()));
     } catch (const std::exception& error) {
         document_->refuse(failureText(error));
         return false;
     }
 }
 
+bool CaretEditor::typeEntry(const std::function<core::Entry(const core::Song&)>& make) {
+    return runEntry(make, &ScoreDocument::enterTyped);
+}
+
 void CaretEditor::writeNote(const std::function<core::Entry(const core::Song&)>& make) {
-    if (runEntry(make)) {
+    if (typeEntry(make)) {
         emit document_->noteEntered();
     }
 }

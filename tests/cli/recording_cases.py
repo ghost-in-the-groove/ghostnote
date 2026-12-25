@@ -29,20 +29,34 @@ def write_sine_wav(path: pathlib.Path, frequency_hz: float, seconds: float,
         wav.writeframes(bytes(samples))
 
 
+def write_silence_then_sine_wav(path: pathlib.Path, silence: float, tone: float) -> None:
+    write_sine_wav(path, 440.0, tone)
+    with wave.open(str(path), "rb") as wav:
+        params = wav.getparams()
+        frames = wav.readframes(params.nframes)
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams(params)
+        wav.writeframes(bytes(2 * int(silence * params.framerate)) + frames)
+
+
 def write_embedded_gp(
     path: pathlib.Path,
     wav_bytes: bytes,
     *,
     playback_state: str = "Default",
-    sync_points: tuple[tuple[int, float, float], ...] = ((0, 0, 0), (1, 0, 1)),
+    sync_points: tuple[tuple[int, float, float, int], ...] = ((0, 0, 0, 0), (1, 0, 1, 0)),
     score_note: bool = False,
+    repeated: bool = False,
 ) -> None:
     pins = "".join(
         f"""<Automation><Type>SyncPoint</Type><Bar>{measure}</Bar><Position>{position}</Position>
-            <Value><SyncPointValue><Seconds>{seconds}</Seconds></SyncPointValue></Value>
+            <Value><SyncPointValue><BarOccurrence>{occurrence}</BarOccurrence>
+            <Seconds>{seconds}</Seconds></SyncPointValue></Value>
             </Automation>"""
-        for measure, position, seconds in sync_points
+        for measure, position, seconds, occurrence in sync_points
     )
+    repeat_start = '<Repeat start="true" end="false" count="0"/>' if repeated else ''
+    repeat_end = '<Repeat start="false" end="true" count="2"/>' if repeated else ''
     beat_notes = '<Notes>0</Notes>' if score_note else ''
     notes = (
         '<Notes><Note id="0"><Properties><Property name="Midi"><Number>69</Number>'
@@ -86,8 +100,8 @@ def write_embedded_gp(
     </Track>
   </Tracks>
   <MasterBars>
-    <MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar>
-    <MasterBar><Time>4/4</Time><Bars>1</Bars></MasterBar>
+    <MasterBar>{repeat_start}<Time>4/4</Time><Bars>0</Bars></MasterBar>
+    <MasterBar>{repeat_end}<Time>4/4</Time><Bars>1</Bars></MasterBar>
   </MasterBars>
   <Bars>
     <Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar>
@@ -177,11 +191,16 @@ def main(out_dir: str) -> int:
     write_linked_gp(relative_score_dir / "linked.gp", "recording-takes/rec-take.wav")
     write_linked_gp(relative_score_dir / "missing.gp", "missing-takes/rec-take.wav")
     write_embedded_gp(out / "rec-inner-pin.gp", wav_path.read_bytes(),
-                      sync_points=((0, 0.5, 0.25),))
+                      sync_points=((0, 0.5, 0.25, 0),))
     short_path = out / "rec-solo-source.wav"
     write_sine_wav(short_path, 440.0, 0.5)
     write_embedded_gp(out / "rec-solo.gp", short_path.read_bytes(),
                       playback_state="Solo", score_note=True)
+    # Two bars played twice, the second time from the fifth second of the take.
+    repeat_path = out / "rec-repeat-source.wav"
+    write_silence_then_sine_wav(repeat_path, 5.0, 2.0)
+    write_embedded_gp(out / "rec-repeat.gp", repeat_path.read_bytes(), repeated=True,
+                      sync_points=((0, 0, 0, 0), (0, 0, 5, 1)))
     print("wrote recording fixtures")
     return 0
 

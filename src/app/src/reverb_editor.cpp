@@ -129,10 +129,6 @@ double ReverbEditor::yOfSeconds(double seconds) noexcept {
     return DecayAxes::yShare(seconds);
 }
 
-double ReverbEditor::tailX(double seconds) const noexcept {
-    return tailSpan_ > 0.0 ? std::clamp(seconds / tailSpan_, 0.0, 1.0) : 0.0;
-}
-
 double ReverbEditor::tailY(double decibels) noexcept {
     return TailAxes::yShare(decibels);
 }

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,18 @@ MeasureBatchPreview makeErrorPreview(MeasureBatchStatus status, std::size_t curr
     preview.isPhysicalCopy = physicalCopy;
     preview.summary = std::move(summary);
     return preview;
+}
+
+// Writes in `copy`, a copy of measure `lo` of `staff` after measure `hi`, the
+// tuning and the clef `lo` is read with where `hi` ends on others.
+void startAs(const Staff& staff, std::size_t lo, std::size_t hi, SharedValue<Measure>& copy) {
+    const Tuning* const tuning = staff.tuningAt(lo);
+    if (!copy.get().tuning && tuning != nullptr && *tuning != *staff.tuningAt(hi)) {
+        copy.edit().tuning = SharedOptional<Tuning>(*tuning);
+    }
+    if (const Clef clef = staff.clefAt(lo); !copy.get().clef && clef != staff.clefAt(hi)) {
+        copy.edit().clef = clef;
+    }
 }
 
 MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
@@ -47,16 +60,18 @@ MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
     steps.push_back(
         std::make_unique<InsertMeasures>(plan.preview.insertAt, plan.preview.addedMeasures));
 
+    const std::uint8_t endings = song.endingsAt(plan.preview.insertAt);
     for (std::size_t copyIdx = 0; copyIdx < copyCount; ++copyIdx) {
         for (std::size_t offset = 0; offset < spanLen; ++offset) {
             const std::size_t src = lo + offset;
             const std::size_t dst = plan.preview.insertAt + copyIdx * spanLen + offset;
 
             MeasureHeader hdr = song.measureHeader(src);
-            // Physical copies carry meter, key, tempoChanges and feel without written repeat marks.
+            // Physical copies carry meter, key, tempoChanges and feel without written repeat
+            // marks, in the endings of where they go.
             hdr.repeatStart = false;
             hdr.repeatTimes = 0;
-            hdr.alternateEndings = 0;
+            hdr.alternateEndings = endings;
             hdr.section.clear();
             steps.push_back(std::make_unique<SetMeasureHeader>(dst, std::move(hdr)));
 
@@ -64,8 +79,11 @@ MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
                 const Track& track = song.track(t);
                 for (std::size_t s = 0; s < track.staffCount(); ++s) {
                     // Shared with the measure it repeats, not copied.
-                    steps.push_back(std::make_unique<ReplaceMeasure>(
-                        t, s, dst, track.staff(s).sharedMeasure(src)));
+                    SharedValue<Measure> copy = track.staff(s).sharedMeasure(src);
+                    if (offset == 0) {
+                        startAs(track.staff(s), lo, hi, copy);
+                    }
+                    steps.push_back(std::make_unique<ReplaceMeasure>(t, s, dst, std::move(copy)));
                 }
             }
         }

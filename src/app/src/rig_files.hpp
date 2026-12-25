@@ -184,6 +184,7 @@ private:
         std::uint64_t request = 0;
         Aim aim = Aim::Slot;
         std::size_t track = 0;
+        std::uint64_t number = 0; // the track's (trackNumbers()), to find it again
         core::RigId rig = 0;
         core::RigBlockId block = 0;
         std::size_t slot = 0;
@@ -194,6 +195,7 @@ private:
     struct Held {
         std::shared_ptr<const core::Asset> asset;
         std::size_t track = 0;
+        std::uint64_t number = 0;
         core::RigId rig = 0;
         core::RigBlockId block = 0;
         std::size_t slot = 0;
@@ -247,6 +249,10 @@ private:
     void onRead(const FileReading& reading);
     void onDescribed(const BlockReading& reading);
     void connectDocument();
+    /// What waits for the player, or was said, of the song that was.
+    void forgetAnswers();
+    /// Where the track with `number` stands now; past the last for one removed.
+    [[nodiscard]] std::size_t trackNow(std::uint64_t number) const;
     [[nodiscard]] QVariantMap fileMap(const Open& open, std::size_t slot) const;
     [[nodiscard]] QVariantMap captureMap(const Open& open) const;
     [[nodiscard]] QString descriptionKey(const Open& open) const;

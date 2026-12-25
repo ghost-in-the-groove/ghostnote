@@ -81,6 +81,11 @@ public:
     /// stretcher STFT history, and the seek it awaits without reallocating.
     void reset() noexcept;
 
+    /// Audio thread (`noexcept`, RTSan-safe): the song does not play in these frames. What
+    /// sounded falls to nothing over rampFrames() from the first of them on, across as many
+    /// calls as that takes, and the rest is silence; everything else is as after reset().
+    void stop(std::span<float> outLeft, std::span<float> outRight) noexcept;
+
     /// Any thread (`noexcept`, lock-free): sets playback volume clamped to [0.0, 2.0].
     void setVolume(double volume) noexcept;
 
@@ -114,6 +119,7 @@ public:
     [[nodiscard]] bool muted() const noexcept;
     [[nodiscard]] double referenceA4Hz() const noexcept;
     [[nodiscard]] std::size_t inputLatencyFrames() const noexcept { return inputLatencyFrames_; }
+    [[nodiscard]] std::size_t rampFrames() const noexcept { return rampFrames_; }
     [[nodiscard]] std::size_t outputLatencyFrames() const noexcept { return outputLatencyFrames_; }
     [[nodiscard]] bool isActive() const noexcept;
 
@@ -154,6 +160,7 @@ private:
 
     [[nodiscard]] RecordingPosition querySyncMap(double sequenceSeconds, double playbackSpeed,
                                                  double recordingDurationSeconds) const noexcept;
+    [[nodiscard]] double nextMapPiece(double sequenceSeconds) const noexcept;
     void resetContinuityState() noexcept;
     void engageDeclick(bool resetGainToZero) noexcept;
     void renderSilenceWithDeclick(std::span<float> outLeft, std::span<float> outRight) noexcept;
@@ -161,6 +168,7 @@ private:
                              double startRecSeconds, double stretchRate,
                              double recordingDurationSeconds, float targetGain) noexcept;
     void resetResamplerState() noexcept;
+    void forgetPlace() noexcept;
     template <typename Source>
     void requestLiveSeek(Source& source, std::uint64_t targetFrame) noexcept;
 

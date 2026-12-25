@@ -36,6 +36,37 @@ void keepStringOrder(std::vector<Note>& notes, std::size_t index) {
 
 } // namespace
 
+std::optional<int> naturalPartial(const Harmonic& harmonic) {
+    return harmonic.kind == HarmonicKind::Natural
+               ? naturalHarmonicSemitones(static_cast<double>(harmonic.fretTenths) / 10.0)
+               : std::nullopt;
+}
+
+std::optional<Touched> sameHarmonicOn(const Tuning& tuning, int capo, int string, const Note& note,
+                                      int partial) {
+    const int fret = note.position->fret;
+    const int open = note.pitch.midiNumber() - fret; // of its string, with the capo
+    const Harmonic& harmonic = note.effects.harmonic;
+    const int above = open + partial - tuning.openString(string).midiNumber() - capo;
+    std::optional<int> node;
+    for (int f = 1; capo + f <= Tuning::kMaxFret; ++f) {
+        if (naturalHarmonicSemitones(f) == above &&
+            (!node || std::abs(f - fret) < std::abs(*node - fret))) {
+            node = f;
+        }
+    }
+    if (node) {
+        return Touched{.fret = *node,
+                       .harmonic = harmonicAt(HarmonicKind::Natural, *node).value_or(harmonic)};
+    }
+    if (const std::optional<int> stopped = tuning.fretFor(string, open, capo)) {
+        return Touched{
+            .fret = *stopped,
+            .harmonic = {.kind = HarmonicKind::Artificial, .fretTenths = harmonic.fretTenths}};
+    }
+    return std::nullopt;
+}
+
 Entry entryOf(std::vector<std::unique_ptr<Command>> commands, std::string_view name,
               const Caret& caret) {
     if (commands.empty()) {
@@ -81,35 +112,41 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
 
     // The strings-th string that way that reaches the note and is free on
     // every beat the chain holds; a re-entrant tuning may skip one that does not.
+    // The chain sounds as the note struck: a natural harmonic of it is a
+    // partial of its open string, which another string rings elsewhere.
     const int midi = note->pitch.midiNumber();
+    Note struck = *note;
+    struck.effects.harmonic = chains.noteAt(chain.front())->effects.harmonic;
+    const std::optional<int> partial = naturalPartial(struck.effects.harmonic);
+    const auto reach = [&](int s) -> std::optional<Touched> {
+        if (partial) {
+            return sameHarmonicOn(*tuning, staff.capo(), s, struck, *partial);
+        }
+        const std::optional<int> fret = tuning->fretFor(s, midi, staff.capo());
+        return fret ? std::optional(Touched{.fret = *fret, .harmonic = {}}) : std::nullopt;
+    };
     const int step = strings < 0 ? -1 : 1;
     int remaining = std::abs(strings);
     int string = 0;
-    int fret = 0;
+    Touched touched;
     for (int s = caret.string + step; s >= 1 && s <= tuning->stringCount(); s += step) {
-        const std::optional<int> f = tuning->fretFor(s, midi, staff.capo());
+        const std::optional<Touched> there = reach(s);
         const bool free = std::ranges::none_of(chain, [&](const TiePlace& at) {
             return noteOnString(staff.measure(at.measure).voices[caret.voice].beats[at.beat], s) !=
                    nullptr;
         });
-        if (f && free && --remaining == 0) {
+        if (there && free && --remaining == 0) {
             string = s;
-            fret = *f;
+            touched = *there;
             break;
         }
     }
     if (string == 0) {
         return refuse(caret, Refusal::NoString);
     }
-    const std::optional<Harmonic> shiftedHarmonic =
-        movedHarmonic(note->effects.harmonic, note->position->fret, fret);
-    if (!shiftedHarmonic) {
-        return refuse(caret, Refusal::NoNaturalHarmonic);
-    }
-    const Harmonic harmonic = *shiftedHarmonic;
 
     const FretPosition place{.string = static_cast<std::int8_t>(string),
-                             .fret = static_cast<std::int8_t>(fret)};
+                             .fret = static_cast<std::int8_t>(touched.fret)};
     std::vector<std::unique_ptr<Command>> commands;
     for (auto first = chain.begin(); first != chain.end();) {
         const std::size_t m = first->measure;
@@ -118,8 +155,21 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
             std::vector<Note>& chord = content.voices[caret.voice].beats[first->beat].notes;
             Note& moved = chord[first->note];
             moved.position = place;
-            if (moved.effects.harmonic.kind == HarmonicKind::Natural) {
-                moved.effects.harmonic.fretTenths = harmonic.fretTenths;
+            if (partial) {
+                moved.pitch = song.measureHeader(m).keySignature.spell(
+                    tuning->openString(string).midiNumber() + staff.capo() + touched.fret);
+                if (moved.effects.harmonic.kind == HarmonicKind::Natural) {
+                    moved.effects.harmonic = touched.harmonic;
+                }
+            } else {
+                // Not heard under a plain note, but it is written, and heard once
+                // the tie is cut: its node goes along with the fret.
+                const std::optional<Harmonic> own =
+                    movedHarmonic(moved.effects.harmonic, note->position->fret, touched.fret);
+                if (!own) {
+                    return refuse(caret, Refusal::NoNaturalHarmonic);
+                }
+                moved.effects.harmonic = *own;
             }
             keepStringOrder(chord, first->note);
         }

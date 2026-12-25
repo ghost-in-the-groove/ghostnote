@@ -29,7 +29,9 @@ staff *s* to staff *s*. Staves the target lacks are dropped.
   and key signatures stay, because the measures around them already rely on
   those. When the clip runs past the end, measures are appended.
 - `PasteMode::Insert` makes new measures before `at`, in every track, with the
-  copied headers. Tracks that receive nothing get empty measures.
+  copied headers. Tracks that receive nothing get empty measures. (Amended
+  2026-12-25: music copied without repeats goes into the alternate endings it
+  lands in, ADR-0016.)
 
 **Frets follow the target staff.** Notes are pasted as they were when the
 target has the same tuning and capo. On another tuning or capo, the notes find

@@ -599,6 +599,91 @@ TEST_CASE("MusicXML export: grace notes on a guitar keep their strings and slide
     CHECK(xml.find("<grace/>") != std::string::npos);
 }
 
+TEST_CASE("MusicXML export: a pull-off from a grace note starts on the grace note",
+          "[musicxml][export]") {
+    core::Song song;
+    song.appendMeasures(1);
+    const std::size_t g =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    core::Staff& staff = song.track(g).staff(0);
+    const core::Duration quarter(core::NoteValue::Quarter);
+    const core::Duration eighth(core::NoteValue::Eighth);
+    core::Note low = staff.frettedNote(5, 1);
+    low.effects.slideOut = core::SlideOut::Legato;
+    core::Note other = staff.frettedNote(3, 2);
+    other.effects.slideOut = core::SlideOut::Legato;
+    core::Note pulled = staff.frettedNote(5, 3);
+    pulled.effects.legatoFromPrevious = true;
+    core::Note slid = staff.frettedNote(5, 5);
+    slid.effects.slideOut = core::SlideOut::Legato;
+    auto& beats = staff.measure(0).voices[0].beats;
+    // A chord sliding into one whose grace note is on one of its strings, then
+    // a grace note sliding into its beat.
+    beats = {beatOf(quarter, {low, other}), beatOf(quarter, {pulled, staff.frettedNote(3, 4)}),
+             beatOf(quarter, {staff.frettedNote(5, 7)}), beatOf(quarter)};
+    beats[1].graces = {core::Grace{.duration = eighth, .notes = {staff.frettedNote(5, 5)}}};
+    beats[2].graces = {core::Grace{.duration = eighth, .notes = {slid}}};
+    requireSame(song, roundTrip(song));
+
+    const std::string xml = exportMusicXml(song).data;
+    std::vector<std::string> notes;
+    for (std::size_t from = 0, to = 0; (to = xml.find("</note>", from)) != std::string::npos;
+         from = to + 1) {
+        notes.push_back(xml.substr(from, to - from));
+    }
+    REQUIRE(notes.size() >= 7);
+    const auto has = [&notes](std::size_t n, std::string_view mark) {
+        return notes[n].find(mark) != std::string::npos;
+    };
+    constexpr std::string_view pullStart = R"(<pull-off type="start">)";
+    constexpr std::string_view pullStop = R"(<pull-off type="stop"/>)";
+    constexpr std::string_view slideStop = R"(<slide type="stop"/>)";
+    // The first chord: 0 and 1. The grace note: 2. Its beat: 3 (string 5), 4.
+    CHECK_FALSE(has(0, "hammer-on"));
+    CHECK_FALSE(has(0, "pull-off"));
+    CHECK(has(2, pullStart));
+    CHECK(has(2, slideStop));
+    CHECK(has(3, pullStop));
+    CHECK_FALSE(has(3, slideStop));
+    CHECK(has(4, slideStop));
+    // The second grace note: 5, and its beat: 6.
+    CHECK(has(6, slideStop));
+}
+
+TEST_CASE("MusicXML export: a slide past a grace note stops once", "[musicxml][export]") {
+    core::Song song;
+    song.appendMeasures(1);
+    const std::size_t g =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    core::Staff& staff = song.track(g).staff(0);
+    const core::Duration quarter(core::NoteValue::Quarter);
+    core::Note slid = staff.frettedNote(5, 5);
+    slid.effects.slideOut = core::SlideOut::Legato;
+    auto& beats = staff.measure(0).voices[0].beats;
+    // The notes that stop the slide, of: the sliding one, the grace, its beat.
+    const auto stops = [&](const core::Note& grace, const core::Note& principal) {
+        beats = {beatOf(quarter, {slid}), beatOf(quarter, {principal}), beatOf(quarter),
+                 beatOf(quarter)};
+        beats[1].graces = {
+            core::Grace{.duration = core::Duration(core::NoteValue::Eighth), .notes = {grace}}};
+        const std::string xml = exportMusicXml(song).data;
+        std::vector<bool> found;
+        for (std::size_t from = 0, to = 0;
+             found.size() < 3 && (to = xml.find("</note>", from)) != std::string::npos;
+             from = to + 1) {
+            found.push_back(xml.substr(from, to - from).find(R"(<slide type="stop"/>)") !=
+                            std::string::npos);
+        }
+        return found;
+    };
+    // A grace note on another string leaves the slide to its beat.
+    CHECK(stops(staff.frettedNote(3, 5), staff.frettedNote(5, 7)) ==
+          std::vector<bool>{false, false, true});
+    // One on the sliding string takes it from a beat on another.
+    CHECK(stops(staff.frettedNote(5, 6), staff.frettedNote(4, 7)) ==
+          std::vector<bool>{false, true, false});
+}
+
 TEST_CASE("MusicXML export: chord symbols keep their names and diagrams", "[musicxml][export]") {
     // ADR-0080: names MusicXML can spell, one it cannot ("6/9" is a suffix,
     // not a bass), one that is no pitch, a diagram alone, on a guitar and on
@@ -701,8 +786,8 @@ TEST_CASE("MusicXML export: fermatas come back with their lengths", "[musicxml][
 
 TEST_CASE("MusicXML export: octave lines come back on every voice of their staff",
           "[musicxml][export]") {
-    // ADR-0089: one octave-shift per run of the staff's first voice, which the
-    // import gives every voice; 8va over a rest and into the next measure,
+    // ADR-0089: one octave-shift per run of the staff, its voices' runs joined,
+    // which the import gives every voice; 8va over a rest and into the next measure,
     // 15ma, and 8vb on the left hand.
     core::Song song;
     song.appendMeasures(2);
@@ -749,6 +834,38 @@ TEST_CASE("MusicXML export: octave lines come back on every voice of their staff
     CHECK(count(R"(<octave-shift type="down" size="15")") == 1);
     CHECK(count(R"(<octave-shift type="up" size="8")") == 1);
     CHECK(count(R"(<octave-shift type="stop")") == 3);
+}
+
+TEST_CASE("MusicXML export: an octave line in a second voice is written", "[musicxml][export]") {
+    core::Song song;
+    song.appendMeasures(2);
+    const std::size_t p =
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("piano")));
+    core::Staff& right = song.track(p).staff(0);
+    const core::Duration quarter(core::NoteValue::Quarter);
+    const core::Duration whole(core::NoteValue::Whole);
+    const core::Note key{.pitch = core::Pitch::fromMidi(72)};
+    right.measure(0).voices[0].beats = {beatOf(whole, {key})};
+    auto& lower = right.measure(0).voices[1].beats;
+    lower = {beatOf(quarter), beatOf(quarter), beatOf(quarter, {key}), beatOf(quarter, {key})};
+    lower[2].effects.ottava = lower[3].effects.ottava = core::Ottava::Alta;
+    // The line goes on over the barline, in the first voice there.
+    right.measure(1).voices[0].beats = {beatOf(whole, {key})};
+    right.measure(1).voices[0].beats[0].effects.ottava = core::Ottava::Alta;
+
+    const ExportResult exported = exportMusicXml(song);
+    CHECK(exported.warnings.empty());
+    const std::size_t start = exported.data.find(R"(<octave-shift type="down")");
+    REQUIRE(start != std::string::npos);
+    CHECK(exported.data.find(R"(<octave-shift type="down")", start + 1) == std::string::npos);
+    const std::size_t stop = exported.data.find(R"(<octave-shift type="stop")");
+    REQUIRE(stop != std::string::npos);
+    CHECK(exported.data.find(R"(<octave-shift type="stop")", stop + 1) == std::string::npos);
+    const core::Song back = reimport(exported).song;
+    const core::Staff& read = back.track(0).staff(0);
+    CHECK(read.measure(0).voices[1].beats[2].effects.ottava == core::Ottava::Alta);
+    CHECK(read.measure(0).voices[1].beats[1].effects.ottava == core::Ottava::None);
+    CHECK(read.measure(1).voices[0].beats[0].effects.ottava == core::Ottava::Alta);
 }
 
 TEST_CASE("MusicXML export: breath marks and caesuras come back after their beats",

@@ -107,6 +107,7 @@ protected:
         return convolves() || previous_ != nullptr ||
                published_.load(std::memory_order_acquire) != seen_;
     }
+    // The offered response's too: the chain asks before the block that takes it.
     [[nodiscard]] std::int64_t tailFrames() const noexcept override;
     void process(std::span<float> left, std::span<float> right) noexcept override;
     void clear() noexcept override;
@@ -131,6 +132,8 @@ private:
     std::array<std::atomic<Convolution*>, kRetired> retired_{};
     // The generation last published, for changes().
     std::atomic<std::uint64_t> published_{0};
+    // The tail of the response last offered, for tailFrames().
+    std::atomic<std::int64_t> offeredTail_{0};
     // Writer only.
     std::shared_ptr<const ConvolutionResponse> offered_;
     std::uint64_t generation_ = 0;

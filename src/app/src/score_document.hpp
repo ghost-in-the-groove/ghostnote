@@ -14,6 +14,7 @@
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -64,6 +65,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -681,7 +683,8 @@ public:
     /// Makes what was shown last by previewRoom() or previewSpacing() one
     /// undo step; its layout reuses what the preview laid out.
     Q_INVOKABLE void commitPreview();
-    /// Lays out the song as it is again after a preview.
+    /// Lays out the song as it is again after a preview. Any edit, undo or redo
+    /// does so too, and another song.
     Q_INVOKABLE void cancelPreview();
     /// Whether a preview is shown in place of the song.
     [[nodiscard]] bool previewing() const noexcept { return preview_.has_value(); }
@@ -1132,6 +1135,8 @@ public:
 
     /// The caret's measure, 0-based, and its signatures.
     [[nodiscard]] int caretMeasure() const { return static_cast<int>(session_.caret().measure); }
+    /// What the text of an effect's value is read with: the tempo of the caret's measure.
+    [[nodiscard]] core::ValueReading valueReading() const;
     [[nodiscard]] int caretTrack() const;
     /// Four-bit mask of non-empty voices (bit v set when voice v+1 has beats) in the caret's
     /// measure.
@@ -1260,8 +1265,8 @@ public:
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
     Q_INVOKABLE void removeRollSelection();
-    /// Takes every note out of the selected measures, of the track shown alone
-    /// or of every track, as copying them does (ADR-0036).
+    /// Takes every note out of the selected measures, of the tracks in view
+    /// (ADR-0036).
     void emptySelectedMeasures();
     Q_INVOKABLE void setRollNoteVelocity(int track, int staff, int measure, int voice, int beat,
                                          int noteIndex, int velocity);
@@ -1290,7 +1295,7 @@ public:
     Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
     Q_INVOKABLE void navigateRollNote(int direction, bool extendSelection = false);
     /// Copies the selected measures, or the caret's, of the shown track (of
-    /// every track when all are shown).
+    /// every track when several are shown, the hidden ones between them too).
     Q_INVOKABLE void copy();
     [[nodiscard]] bool canPaste() const { return session_.canPaste(); }
     /// Copies the notes selected, and not their measures; `cut` takes them away
@@ -1306,11 +1311,11 @@ public:
     /// share (ADR-0160); a null one is one of its own.
     void shareClipboard(std::shared_ptr<core::Clipboard> clipboard);
     /// Pastes the copied measures at the first selected measure, or the
-    /// caret's, over the measures there or into new ones before it; the pasted
-    /// measures are selected.
+    /// caret's, over the measures there, of the tracks in view, or into new ones
+    /// before it; the pasted measures are selected.
     Q_INVOKABLE void paste(bool insert);
-    /// Transposes the selected measures, or the caret's, of the shown track (of
-    /// every track when all are shown) by `semitones`.
+    /// Transposes the selected measures, or the caret's, of the tracks in view
+    /// by `semitones`.
     Q_INVOKABLE void transposeSelection(int semitones);
 
     /// Page `index`, shared with the painting threads; null when out of range.
@@ -1373,6 +1378,15 @@ public:
     }
     /// The caret, the input duration and the selection.
     [[nodiscard]] const core::EditSession& session() const noexcept { return session_; }
+    /// The notes a duration or an effect goes to: those chosen, or with measures
+    /// selected those of the caret's track in them; none for the caret's. Held
+    /// until the next edit or selection.
+    [[nodiscard]] const std::vector<core::RollNoteRef>& notesGiven() const;
+    /// Where one that goes on `scope` goes, in a song with a caret: those notes or
+    /// their beats, or the caret (core::effectPlaces()).
+    [[nodiscard]] std::vector<core::Caret> places(core::EffectScope scope) const {
+        return core::effectPlaces(document_->song(), session_.caret(), notesGiven(), scope);
+    }
     /// The metrics used to lay out this song, including for edits that lock breaks.
     [[nodiscard]] static const notation::EngravingFont* musicFont();
     /// A revision is unique within one document, not across songs opened here.
@@ -1390,6 +1404,10 @@ public:
     /// (refusalText()). Returns whether the song changed. Only with a song
     /// open.
     bool enter(core::Entry entry);
+    /// enter() for what is typed at the caret, a note, a drum or a rest: once
+    /// taken it lets go of the measures selected, so that the duration or
+    /// effect given next is its own (ADR-0036).
+    bool enterTyped(core::Entry entry);
     /// Why no drum moves by semitones: its keys are drums, not pitches.
     [[nodiscard]] static QString drumPitchText();
     /// Reports through editFailed() an edit that cannot be made.
@@ -1585,8 +1603,9 @@ private:
     template <typename Build>
     bool editNotesWith(const core::RollNoteRef& note, Build&& build);
     void resizeRollNoteLength(const core::RollNoteRef& anchor, const core::Fraction& targetLen);
-    // The next note put on the roll is as long, when one written value is.
-    void keepRollLength(const core::Fraction& length);
+    // The next note put on the roll is as long as the focused one is now, when
+    // one written value is.
+    void keepRollLength();
     void resetRollNoteVelocities(std::span<const core::RollNoteRef> refs);
     void resetRollNoteTimings(std::span<const core::RollNoteRef> refs);
     [[nodiscard]] std::vector<core::RollNoteRef>
@@ -1613,16 +1632,22 @@ private:
     /// The duration typing uses from now on, which the caret's beat takes too;
     /// reports through editFailed() a beat that cannot take it.
     void giveInput(core::Duration duration);
-    /// The beats of the notes chosen, each once, when a duration goes to them:
-    /// none without notes chosen, or with only the caret's beat among them.
+    /// The beats of notesGiven(), each once, when a duration goes to them: none
+    /// without such notes, or with only the caret's beat among them.
     [[nodiscard]] std::vector<core::Caret> beatsGiven() const;
     /// Gives each of `beats` the duration `change` makes of its own, as one undo
-    /// step; the notes stay chosen, with the caret on the first.
+    /// step; the notes stay chosen, with the caret on the first, or the measures.
     void giveEach(std::span<const core::Caret> beats,
                   const std::function<core::Duration(const core::Duration&)>& change);
     /// The note value `steps` further on in kInputValues (shorter), given as
     /// setInputValue(); nothing past the ends.
     void stepInputValue(int steps);
+    /// Makes each of notesGiven() `steps` written values longer, or the caret's
+    /// beat when they are not several.
+    void stepLengths(int steps);
+    /// The notes of `tracks` in the measures selected, in the order of the song.
+    [[nodiscard]] std::vector<core::RollNoteRef>
+    notesInSelectedMeasures(std::span<const std::size_t> tracks) const;
     /// Puts the caret on `caret`, or the nearest place the song has.
     void placeCaretAt(const core::Caret& caret);
     /// The caret back on the track shown and inside the song being edited.
@@ -1743,7 +1768,7 @@ private:
     };
     std::optional<CaretAnchor> anchor_;
     /// What a drag of a grip shows without editing the song: room before the
-    /// column starting `start` into the caret's measure, or the measure's
+    /// column starting `start` into `measure`, the caret's, or the measure's
     /// spacing; `value` in quarter staff spaces or percent.
     struct LayoutPreview {
         bool spacing = false;
@@ -1845,7 +1870,11 @@ private:
     QString recoveredFrom_;            ///< a recovered copy, to discard once this run's is written
     std::function<void(bool)> follow_; ///< followNextEdit()
     std::uint64_t documentsMade_ = 0;  ///< documents opened or made so far: a save knows its own
-    int saving_ = 0;                   ///< saves being written
+    /// notesGiven() of the measures selected, and what they were read for.
+    mutable std::vector<core::RollNoteRef> given_;
+    mutable std::tuple<std::uint64_t, std::uint64_t, std::size_t, std::size_t, std::size_t>
+        givenOf_{};
+    int saving_ = 0; ///< saves being written
     /// The audio export rendered or waiting, shared with its worker; null
     /// when there is none.
     std::shared_ptr<audio::ExportProgress> audioExport_;

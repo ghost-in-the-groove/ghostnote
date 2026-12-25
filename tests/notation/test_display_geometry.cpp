@@ -312,3 +312,16 @@ TEST_CASE("Display geometry: SVG and PDF emit matching beam, lens and knockout c
     CHECK(svg.find(R"(<rect class="knockout" x=")") != std::string::npos);
     CHECK(pdf.find("1 g ") != std::string::npos);
 }
+
+TEST_CASE("Score SVG: a control character in a text is left out, as XML allows none",
+          "[notation][geometry]") {
+    n::DisplayList page;
+    page.width = 20.0;
+    page.bottom = 10.0;
+    page.texts.push_back(n::TextItem{.text = "A\x01"
+                                             "B\tC",
+                                     .origin = {6.0, 8.0}});
+    const std::string svg = n::toSvg(page);
+    CHECK(svg.find("AB\tC") != std::string::npos);
+    CHECK(svg.find('\x01') == std::string::npos);
+}

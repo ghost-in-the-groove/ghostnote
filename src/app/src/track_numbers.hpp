@@ -47,7 +47,8 @@ private:
     std::uint64_t first_ = 0; // the first state of the song `tracks_` is of
     std::uint64_t last_ = 0;  // and the last one so far
     std::vector<std::uint64_t> tracks_;
-    std::uint64_t newest_ = 0; // the last number given
+    // The last number given by any song's, so that no two songs share one. GUI thread only.
+    inline static std::uint64_t newest_ = 0;
     // The states on both sides of each edit that moved tracks, which undo and
     // redo return to.
     std::vector<State> states_;

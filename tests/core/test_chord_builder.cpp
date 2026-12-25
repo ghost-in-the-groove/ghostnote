@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,7 @@ using ghostnote::core::ChordQuality;
 using ghostnote::core::ChordQueryResult;
 using ghostnote::core::ChordQueryStatus;
 using ghostnote::core::ChordSeventh;
+using ghostnote::core::describeChordName;
 using ghostnote::core::nameOf;
 using ghostnote::core::normalizeChordQuery;
 using ghostnote::core::queryChordByName;
@@ -40,6 +42,32 @@ std::vector<std::string> intervalNames(const ChordAnalysis& analysis) {
     }
     return out;
 }
+
+// Each tone's interval and spelling, whatever their order.
+std::vector<std::string> spelledTones(const ChordAnalysis& analysis) {
+    std::vector<std::string> out;
+    for (const auto& tone : analysis.tones) {
+        out.push_back(tone.interval.toString() + ' ' + tone.pitch.toString());
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
+// The name of the chord in `session` reads back as the chord its controls make.
+void checkNameSaysChord(const ChordExplorerSession& session) {
+    INFO(session.activeSymbol());
+    const auto read = describeChordName(session.activeSymbol());
+    REQUIRE(read);
+    CHECK(spelledTones(*read) == spelledTones(session.analysis()));
+}
+
+constexpr std::array kQualities{
+    ChordQuality::Major,     ChordQuality::Minor,      ChordQuality::Diminished,
+    ChordQuality::Augmented, ChordQuality::Suspended2, ChordQuality::Suspended4,
+    ChordQuality::Power,
+};
+constexpr std::array kSevenths{ChordSeventh::None, ChordSeventh::Minor7, ChordSeventh::Major7,
+                               ChordSeventh::Diminished7};
 
 } // namespace
 
@@ -135,6 +163,96 @@ TEST_CASE("Chord query distinguishes empty, partial, unsupported suffix and inva
 
     const ChordQueryResult mixedAcc = queryChordByName("C#b7");
     REQUIRE(mixedAcc.status == ChordQueryStatus::InvalidRoot);
+}
+
+TEST_CASE("The name of every chord the builder makes reads back as that chord",
+          "[chord_builder][core]") {
+    const std::vector<std::vector<int>> extensions{{},      {9},     {11},     {13},
+                                                   {9, 11}, {9, 13}, {11, 13}, {9, 11, 13}};
+    const std::vector<std::vector<ChordInterval>> alterations{
+        {},
+        {ChordInterval{5, -1}, ChordInterval{9, 1}},
+        {ChordInterval{11, 1}, ChordInterval{13, -1}}};
+    ChordExplorerSession session;
+    for (const ChordQuality quality : kQualities) {
+        for (const ChordSeventh seventh : kSevenths) {
+            for (const bool sixth : {false, true}) {
+                for (const auto& extended : extensions) {
+                    for (const auto& altered : alterations) {
+                        session.setBuilderState({.root = ChordPitch{Step::B, -1},
+                                                 .quality = quality,
+                                                 .seventh = seventh,
+                                                 .hasSixth = sixth,
+                                                 .extensions = extended,
+                                                 .alterations = altered,
+                                                 .bass = ChordPitch{Step::D, 0}});
+                        checkNameSaysChord(session);
+                    }
+                }
+            }
+        }
+    }
+
+    // A name typed, then one control changed, which keeps the rest of it.
+    for (const char* typed : {"C7b9", "F#m7b5", "Cadd9", "G7sus4", "C(no3)", "C7alt", "Db6/9",
+                              "Bdim7", "C5(b9)", "Am(add9)", "C7(11)"}) {
+        for (const ChordQuality quality : kQualities) {
+            session.setQuery(typed);
+            ChordBuilderState state = session.builderState();
+            state.quality = quality;
+            session.setBuilderState(state);
+            CHECK(session.builderState().quality == quality);
+            checkNameSaysChord(session);
+        }
+        for (const ChordSeventh seventh : kSevenths) {
+            session.setQuery(typed);
+            ChordBuilderState state = session.builderState();
+            state.seventh = seventh;
+            session.setBuilderState(state);
+            CHECK(session.builderState().seventh == seventh);
+            checkNameSaysChord(session);
+        }
+        session.setQuery(typed);
+        ChordBuilderState state = session.builderState();
+        state.extensions = {9, 13};
+        session.setBuilderState(state);
+        CHECK(session.builderState().extensions == std::vector<int>{9, 13});
+        checkNameSaysChord(session);
+    }
+}
+
+TEST_CASE("Of two controls no chord name says together the one just picked stays",
+          "[chord_builder][core]") {
+    ChordExplorerSession session;
+    const auto pick = [&session](const auto& change) {
+        ChordBuilderState state = session.builderState();
+        change(state);
+        session.setBuilderState(state);
+        checkNameSaysChord(session);
+        return session.activeSymbol();
+    };
+    // The diminished seventh is a diminished chord's.
+    CHECK(pick([](auto& state) { state.seventh = ChordSeventh::Diminished7; }) == "Cdim7");
+    CHECK(session.builderState().quality == ChordQuality::Diminished);
+    CHECK(pick([](auto& state) { state.quality = ChordQuality::Major; }) == "C");
+    CHECK(session.builderState().seventh == ChordSeventh::None);
+    // A power chord is a root and a fifth.
+    CHECK(pick([](auto& state) {
+              state.seventh = ChordSeventh::Minor7;
+              state.extensions = {9};
+              state.hasSixth = true;
+          }) == "C9(add6)");
+    CHECK(pick([](auto& state) { state.quality = ChordQuality::Power; }) == "C5");
+    CHECK(session.builderState().extensions.empty());
+    CHECK(pick([](auto& state) { state.extensions = {9}; }) == "Cadd9");
+    CHECK(session.builderState().quality == ChordQuality::Major);
+    // A diminished triad under a minor seventh is the half-diminished chord.
+    CHECK(pick([](auto& state) {
+              state.quality = ChordQuality::Diminished;
+              state.seventh = ChordSeventh::Minor7;
+              state.extensions.clear();
+          }) == "Cm7b5");
+    CHECK(session.builderState().quality == ChordQuality::Diminished);
 }
 
 TEST_CASE(

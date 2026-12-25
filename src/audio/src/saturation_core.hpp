@@ -97,12 +97,16 @@ public:
         rootBefore_ = std::sqrt(1.0f + (before_ * before_));
     }
 
-    /// Moves the input before by `shift`, as when the bias moves: what it
-    /// gives for a constant input stays exact.
-    void shift(float shift) noexcept {
-        before_ += shift;
+    /// Moves the input before from about `bias` to about `to`, `gain` times as
+    /// far from it, as when the bias and the drive move: what it gives for a
+    /// constant input stays exact.
+    void rescale(float bias, float gain, float to) noexcept {
+        before_ = ((before_ - bias) * gain) + to;
         rootBefore_ = std::sqrt(1.0f + (before_ * before_));
     }
+
+    /// The curve at the input before.
+    [[nodiscard]] float rest() const noexcept { return curveAt(curve_, before_); }
 
     /// Whether it antialiases (by default) or bends each sample alone, as a
     /// plain curve does: for measuring what the antialiasing saves.
@@ -351,15 +355,17 @@ public:
     SaturationCore(double sampleRate, std::size_t mostFactor);
 
     /// Audio thread: sounds as `settings` say from now on: the gains and the
-    /// tone glide there over `glide` frames (at once for 0), the rest at
-    /// once; a new factor starts the oversampling from a reset state.
+    /// tone glide there over `glide` frames (at once for 0), and the sound as
+    /// it was bent crosses into the sound as it is to be; the rest at once; a
+    /// new factor starts the oversampling from a reset state. Set again while
+    /// it crosses, it goes on to the last curve and drive once across.
     void set(const SaturationSettings& settings, std::size_t glide) noexcept;
 
     [[nodiscard]] const SaturationSettings& settings() const noexcept { return settings_; }
 
     /// Whether every value stands where set() put it, none gliding.
     [[nodiscard]] bool settled() const noexcept {
-        return !drive_.moving() && !wet_.moving() && !dry_.moving() && !output_.moving() &&
+        return !cross_.moving() && !wet_.moving() && !dry_.moving() && !output_.moving() &&
                !tone_[0].moving();
     }
 
@@ -381,6 +387,32 @@ public:
     [[nodiscard]] static double curve(const SaturationSettings& settings, double x) noexcept;
 
 private:
+    // What bends the sound: the curve, the gain and the bias into it, and the
+    // makeup, which undoes that gain and so goes with it: each gliding on its
+    // own, their product would pass far above both ends. Its dynamics are its
+    // own too: the factors on the gain and on the makeup, moving straight from
+    // one grid point's to the next's.
+    struct Bend {
+        SaturationSettings as;   // as it was made
+        double baseMakeup = 1.0; // makeupAt() of its drive, from kDynamicsPoints
+        double gainFrom = 1.0;
+        double gainTo = 1.0;
+        double makeupFrom = 1.0;
+        double makeupTo = 1.0;
+
+        // `t` of the way, 0 to 1, from the grid point before to the next.
+        [[nodiscard]] double gain(double t) const noexcept {
+            return gainFrom + ((gainTo - gainFrom) * t);
+        }
+        [[nodiscard]] double makeup(double t) const noexcept {
+            return makeupFrom + ((makeupTo - makeupFrom) * t);
+        }
+        // Whether its dynamics are on, or still on their way off.
+        [[nodiscard]] bool follows() const noexcept {
+            return as.dynamics != 0.0 || gainFrom != 1.0 || gainTo != 1.0 || makeupFrom != 1.0 ||
+                   makeupTo != 1.0;
+        }
+    };
     // One channel's memory.
     struct Channel {
         FirstOrder lowCut;
@@ -391,6 +423,9 @@ private:
         std::array<float, 2> mixed{}; // the two mixed samples before, for the lift
         float dcIn = 0.0f;
         float dcOut = 0.0f;
+        Shaper leaving; // the shaper and DC blocker before, while they cross out
+        float leavingDcIn = 0.0f;
+        float leavingDcOut = 0.0f;
         std::array<float, 2> loss{};
         Biquad bump;
         double toneIn = 0.0;
@@ -401,23 +436,27 @@ private:
     };
 
     // The shaped and mixed piece at the top rate, one channel; with the
-    // extras (a cut, the dynamics) or without, as plain as before them.
-    template <bool kExtras>
+    // extras (a cut, the dynamics) or without, as plain as before them, and
+    // with the bend before it while it crosses or without.
+    template <bool kExtras, bool kCrossing>
     void shape(Channel& channel, std::span<float> frames) noexcept;
     // Whether the cuts or the dynamics are on, or still on their way off.
     [[nodiscard]] bool extras() const noexcept { return lowCutOn_ || highCutOn_ || followsLevel(); }
     [[nodiscard]] bool followsLevel() const noexcept {
-        return settings_.dynamics != 0.0 || gainFrom_ != 1.0 || gainTo_ != 1.0 ||
-               makeupFrom_ != 1.0 || makeupTo_ != 1.0;
+        return settings_.dynamics != 0.0 || bend_.follows() ||
+               (cross_.moving() && leaving_.follows());
     }
     // The level of the piece `left` and `right` at the top rate.
     void follow(std::span<const float> left, std::span<const float> right) noexcept;
-    // At a grid point: where the dynamics take the gain and the makeup by the
-    // next.
-    void aim() noexcept;
+    // At a grid point: where the dynamics take `bend`'s gain and makeup by
+    // the next.
+    void aim(Bend& bend) const noexcept;
     // Turns off a cut asked off once it has glided out.
     void settleCuts() noexcept;
     void design() noexcept;
+    // Bends as settings_ say, crossing there over `high` samples at the top
+    // rate (at once for 0); while it crosses already, once across.
+    void bend(std::size_t high) noexcept;
     void flush() noexcept;
 
     double rate_;
@@ -425,13 +464,16 @@ private:
     Oversampler oversampler_;
     std::array<Channel, 2> channels_{};
     // At the top rate.
-    BlockRamp drive_;
+    Bend bend_;
+    Bend leaving_;                  // the one before, while it crosses out ...
+    BlockRamp cross_;               // ... and the share of the new one, 0 to 1
     BlockRamp wet_;                 // mix times makeup
     BlockRamp dry_;                 // 1 - mix
     std::array<BlockRamp, 3> tone_; // the tilt's b0, b1, a1
     // At the base rate.
     BlockRamp output_;
     float offset_ = 0.0f; // the shaper's output for silence
+    float leavingOffset_ = 0.0f;
     float dcPass_ = 1.0f;
     float lossPass_ = 0.0f;
     bool emphasis_ = false;
@@ -447,16 +489,10 @@ private:
     double lowCutHz_ = 0.0; // the last each was set to, for their tail
     double highCutHz_ = 0.0;
     // The dynamics: the peak level followed at the top rate, how fast it
-    // rises and falls, and the factors on the gain into the shaper and on the
-    // makeup, moving straight from one grid point's to the next's.
+    // rises and falls.
     double level_ = kDynamicsLevel;
     double levelRise_ = 0.0;
     double levelFall_ = 0.0;
-    double gainFrom_ = 1.0;
-    double gainTo_ = 1.0;
-    double makeupFrom_ = 1.0;
-    double makeupTo_ = 1.0;
-    double baseMakeup_ = 1.0; // makeupAt() of the drive set, from kDynamicsPoints
 };
 
 } // namespace ghostnote::audio::detail

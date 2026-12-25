@@ -916,23 +916,27 @@ std::size_t SetRigChanges::heldBytes() const noexcept {
     return detail::heapBytes(changes_);
 }
 
+std::size_t detail::heapBytes(const Rig& rig) noexcept {
+    std::size_t bytes = heapBytes(rig.name) + heapBytes(rig.blocks) + heapBytes(rig.macros) +
+                        heapBytes(rig.snapshots);
+    for (const RigBlock& block : rig.blocks) {
+        bytes += heapBytes(block.effect.values) + heapBytes(block.from) + heapBytes(block.files) +
+                 heapBytes(block.effect.changes);
+    }
+    for (const RigMacro& macro : rig.macros) {
+        bytes += heapBytes(macro.name) + heapBytes(macro.targets) + heapBytes(macro.changes);
+    }
+    for (const RigSnapshot& snapshot : rig.snapshots) {
+        bytes += heapBytes(snapshot.name) + heapBytes(snapshot.values) +
+                 heapBytes(snapshot.macros) + heapBytes(snapshot.switches);
+    }
+    return bytes;
+}
+
 std::size_t SetRigs::heldBytes() const noexcept {
     std::size_t bytes = detail::heapBytes(rigs_);
     for (const Rig& rig : rigs_) {
-        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks) +
-                 detail::heapBytes(rig.macros) + detail::heapBytes(rig.snapshots);
-        for (const RigBlock& block : rig.blocks) {
-            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
-                     detail::heapBytes(block.files) + detail::heapBytes(block.effect.changes);
-        }
-        for (const RigMacro& macro : rig.macros) {
-            bytes += detail::heapBytes(macro.name) + detail::heapBytes(macro.targets) +
-                     detail::heapBytes(macro.changes);
-        }
-        for (const RigSnapshot& snapshot : rig.snapshots) {
-            bytes += detail::heapBytes(snapshot.name) + detail::heapBytes(snapshot.values) +
-                     detail::heapBytes(snapshot.macros) + detail::heapBytes(snapshot.switches);
-        }
+        bytes += detail::heapBytes(rig);
     }
     return bytes;
 }
@@ -1069,14 +1073,19 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
                                            std::span<const RigChange> wasChanges,
                                            std::span<const Rig> isRigs,
                                            std::span<const RigChange> isChanges) {
-    // What a change draws: its place, its rig's name and its snapshot.
-    const auto drawn = [](std::span<const Rig> rigs, const RigChange& change) {
+    // What a change draws: its place, its rig's name and its snapshot, which
+    // stands without the rig's name when that rig was in force already.
+    const auto drawn = [](std::span<const Rig> rigs, std::span<const RigChange> changes,
+                          const RigChange& change) {
         const Rig* rig = findRig(rigs, change.rig);
         const RigSnapshot* snapshot =
             rig != nullptr && change.snapshot ? rig->snapshot(*change.snapshot) : nullptr;
+        const auto place = static_cast<std::size_t>(&change - changes.data());
+        const bool alone = snapshot != nullptr &&
+                           change.rig == (place > 0 ? changes[place - 1].rig : rigs.front().id);
         return std::tuple(change.offset, rig != nullptr ? std::string_view(rig->name) : "",
                           change.snapshot,
-                          snapshot != nullptr ? std::string_view(snapshot->name) : "");
+                          snapshot != nullptr ? std::string_view(snapshot->name) : "", alone);
     };
     std::vector<std::size_t> measures;
     const auto differ = [&](std::span<const RigChange> one, std::span<const Rig> oneRigs,
@@ -1084,7 +1093,7 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
         for (const RigChange& change : one) {
             const auto same = std::ranges::find_if(other, [&](const RigChange& there) {
                 return there.measure == change.measure &&
-                       drawn(otherRigs, there) == drawn(oneRigs, change);
+                       drawn(otherRigs, other, there) == drawn(oneRigs, one, change);
             });
             if (same == other.end()) {
                 measures.push_back(change.measure);
@@ -2232,8 +2241,8 @@ std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
     held.effect = std::move(effect);
     held.follows.clear();
     held.files.clear();
-    // What names the old kind's parameters goes; a snapshot's switch does not
-    // depend on the kind and stays.
+    // What names the old kind's parameters goes; a snapshot's switch stays
+    // where the new kind has one.
     for (RigMacro& macro : target.macros) {
         std::erase_if(macro.targets,
                       [block](const MacroTarget& target_) { return target_.block == block; });
@@ -2241,6 +2250,10 @@ std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
     for (RigSnapshot& snapshot : target.snapshots) {
         std::erase_if(snapshot.values,
                       [block](const SnapshotValue& value) { return value.block == block; });
+        if (!rigBlockSwitches(kind)) {
+            std::erase_if(snapshot.switches,
+                          [block](const SnapshotSwitch& each) { return each.block == block; });
+        }
     }
     return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlockKind));
 }

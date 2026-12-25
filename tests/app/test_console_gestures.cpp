@@ -376,6 +376,76 @@ TEST_CASE("console: a value typed leaves the keyboard on its fader", "[app][effe
     CHECK(desk.window.activeFocusItem() == fader);
 }
 
+TEST_CASE("console: a number left as it was writes nothing, also after undo",
+          "[app][effects][mix]") {
+    Desk desk;
+    const auto initial = desk.mix();
+    desk.score.setTrackMix(0, 0.787, -0.205, false, false);
+    const auto set = desk.mix();
+    REQUIRE(set != initial);
+    // The number's field, opened as its button does.
+    const bool decibels = GENERATE(false, true);
+    CAPTURE(decibels);
+    QQuickItem* field = decibels ? desk.item("consoleDecibels0")
+                                 : shownItem(desk.item("consolePan0")->parentItem(),
+                                             QStringLiteral("editPanValue"));
+    REQUIRE(field != nullptr);
+    const auto open = [&] {
+        REQUIRE(QMetaObject::invokeMethod(field->parentItem(), decibels ? "click" : "edit"));
+        REQUIRE(field->isVisible());
+    };
+
+    for (const Qt::Key leaving : {Qt::Key_Return, Qt::Key_Tab}) {
+        open();
+        desk.key(leaving);
+        CHECK(desk.mix() == set);
+    }
+
+    // Undone while it is open, it says the value of now.
+    open();
+    const QString before = field->property("text").toString();
+    desk.score.undo();
+    QCoreApplication::processEvents();
+    CHECK(field->property("text").toString() != before);
+    desk.key(Qt::Key_Tab);
+    CHECK(desk.mix() == initial);
+    CHECK(desk.score.canRedo());
+}
+
+TEST_CASE("track view: a value's field left as it was, or undone, writes nothing",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    desk.chain.setCurrent(0);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 0);
+    QQuickItem* field = nullptr;
+    REQUIRE(settle([&] {
+        QQuickItem* bar = shownItem(desk.console, QStringLiteral("effectBar0"));
+        field = bar != nullptr ? shownItem(bar, QStringLiteral("effectBarField")) : nullptr;
+        return field != nullptr && bar->width() > 60;
+    }));
+    const auto threshold = [&desk] {
+        return desk.score.song()->track(0).effects().at(0).values.at(0);
+    };
+    // Written with one decimal.
+    desk.chain.commit(0, -18.04);
+    REQUIRE(threshold() == -18.04);
+
+    REQUIRE(QMetaObject::invokeMethod(field, "edit"));
+    desk.key(Qt::Key_Return, QStringLiteral("\r"));
+    CHECK_FALSE(field->isVisible());
+    CHECK(threshold() == -18.04);
+
+    desk.chain.commit(0, -40.0);
+    REQUIRE(QMetaObject::invokeMethod(field, "edit"));
+    desk.score.undo();
+    QCoreApplication::processEvents();
+    CHECK_FALSE(field->isVisible());
+    CHECK(threshold() == -18.04);
+    CHECK(desk.score.canRedo());
+}
+
 TEST_CASE("console: an insert is dragged past the one after it", "[app][effects][mix]") {
     Desk desk;
     REQUIRE(desk.chain.add(QStringLiteral("compressor")));
@@ -850,6 +920,53 @@ TEST_CASE("track view: what the wheel turned of a closed effect stays in its son
     desk.chain.setDocument(&other.score);
     CHECK(values(desk.song).at(0).values.at(0) > initial);
     CHECK(values(other).empty());
+}
+
+TEST_CASE("track view: a tile that stays through a change of song keeps its controls",
+          "[app][effects]") {
+    // Two songs with the same chain, whose tiles stay.
+    SongToEdit other("new");
+    EffectChainEditor there;
+    there.setDocument(&other.score);
+    REQUIRE(there.add(QStringLiteral("compressor")));
+    REQUIRE(there.add(QStringLiteral("reverb")));
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.chain.add(QStringLiteral("reverb")));
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 1);
+    // Each tile that is closed has an editor of its own, on its effect.
+    const auto shown = [&desk] {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const QList<QQuickItem*> cards = itemsCalled(desk.console, QStringLiteral("effectCard"));
+        return cards.size() == 2 && std::ranges::all_of(cards, [](const QQuickItem* card) {
+                   const auto* own = card->findChild<EffectChainEditor*>();
+                   return card->property("chosen").toBool() ||
+                          (own != nullptr && own->pinnedTrack() == 0 &&
+                           own->open() == card->property("index").toInt());
+               });
+    };
+    REQUIRE(settle(shown));
+    // Each song has a view of its own: this one too.
+    desk.chain.setDocument(&other.score);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(settle(shown));
+    desk.chain.setDocument(&desk.score);
+    CHECK(settle(shown));
+}
+
+TEST_CASE("console: its inspector shows the effect of the next song too", "[app][effects]") {
+    SongToEdit other("new");
+    EffectChainEditor there;
+    there.setDocument(&other.score);
+    REQUIRE(there.add(QStringLiteral("eq")));
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    REQUIRE(desk.console->property("desked").toBool());
+    REQUIRE(desk.console->setProperty("inspecting", true));
+    REQUIRE(settle([&] { return desk.chain.open() == 0; }));
+    desk.chain.setDocument(&other.score);
+    CHECK(settle([&] { return desk.chain.open() == 0; }));
 }
 
 TEST_CASE("track view: a whole chain offered to an empty one is the one it says",

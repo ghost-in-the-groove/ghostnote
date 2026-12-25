@@ -381,15 +381,43 @@ private:
         std::ranges::lower_bound(events, frame, {}, &FrameEvent::frame) - events.begin());
 }
 
+/// Whether `event` is about the strike `note`.
+[[nodiscard]] inline bool isOf(const FrameEvent& event, const NoteStrike& note) noexcept {
+    return event.kind != EventKind::Program && event.note.id == note.id &&
+           event.note.key == note.key;
+}
+
+/// Tells `synth`, which has the calls of a TrackSound, what `event` is about.
+template <typename Sound>
+void tell(Sound& synth, const FrameEvent& event) {
+    switch (event.kind) {
+    case EventKind::NoteOn:
+        synth.noteOn(event.note);
+        break;
+    case EventKind::NoteOff:
+        synth.noteOff(event.note);
+        break;
+    case EventKind::Legato:
+        synth.legato(event.note, event.cents);
+        break;
+    case EventKind::Pitch:
+        synth.glide(event.note, event.cents, static_cast<double>(event.glide));
+        break;
+    case EventKind::Program:
+        synth.changeProgram(event.note.key);
+        break;
+    }
+}
+
 /// Renders frames [from, from + out.size()) of one track, adding them to
-/// `out` and dispatching each event from `next` on at its frame. A stereo
+/// `out` and calling `dispatch(event)` at the frame of each event from `next`
+/// on, which tells the sound (tell()). A stereo
 /// sound renders its right channel into `outRight`, as long as `out`; a mono
-/// one is given none (ADR-0207). Calls `dispatched(event)` for every event
-/// dispatched. `Sound` has the calls of a TrackSound.
-template <typename Sound, typename Dispatched>
+/// one is given none (ADR-0207). `Sound` has the calls of a TrackSound.
+template <typename Sound, typename Dispatch>
 void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& next,
                std::int64_t from, std::span<float> out, std::span<float> outRight,
-               Dispatched&& dispatched) {
+               Dispatch&& dispatch) {
     const auto render = [&](std::size_t at, std::size_t count) {
         if (outRight.empty()) {
             synth.render(out.subspan(at, count));
@@ -406,24 +434,7 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
             render(done, at - done);
             done = at;
         }
-        switch (event.kind) {
-        case EventKind::NoteOn:
-            synth.noteOn(event.note);
-            break;
-        case EventKind::NoteOff:
-            synth.noteOff(event.note);
-            break;
-        case EventKind::Legato:
-            synth.legato(event.note, event.cents);
-            break;
-        case EventKind::Pitch:
-            synth.glide(event.note, event.cents, static_cast<double>(event.glide));
-            break;
-        case EventKind::Program:
-            synth.changeProgram(event.note.key);
-            break;
-        }
-        dispatched(event);
+        dispatch(event);
     }
     render(done, out.size() - done);
 }

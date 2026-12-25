@@ -2,6 +2,8 @@
 // Real-time and offline synchronized recording playback engine (Milestone 6, ADR-0384).
 #include <ghostnote/audio/recording_playback.hpp>
 
+#include "stereo_frame.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -29,6 +31,7 @@ constexpr double kReferenceA4Hz = 440.0;
 constexpr double kMinResampleRatioBeforePreStage = 0.55;
 constexpr double kMaxResampleRatioBeforePreStage = 1.80;
 constexpr std::size_t kMaxScratchFrames = 65536;
+constexpr double kPieceRoundingFrames = 1e-4; // a frame's time misses its piece by less
 constexpr std::size_t kMaxLiveInlineSkipFrames = 8192;
 
 double clampVolume(double volume) noexcept {
@@ -63,36 +66,6 @@ std::uint64_t clampSourceFrame(double frameEstimate, std::uint64_t totalFrames) 
     const double clamped = std::min(frameEstimate, maxU64);
     const auto rounded = static_cast<std::uint64_t>(std::llround(clamped));
     return totalFrames > 0 ? std::min(rounded, totalFrames) : rounded;
-}
-
-void downmixFrameToStereo(std::span<const float> frameSamples, float& outLeft,
-                          float& outRight) noexcept {
-    const std::size_t ch = frameSamples.size();
-    if (ch == 0) {
-        outLeft = 0.0f;
-        outRight = 0.0f;
-        return;
-    }
-    if (ch == 1) {
-        outLeft = frameSamples[0];
-        outRight = frameSamples[0];
-        return;
-    }
-    if (ch == 2) {
-        outLeft = frameSamples[0];
-        outRight = frameSamples[1];
-        return;
-    }
-    double leftSum = static_cast<double>(frameSamples[0]);
-    double rightSum = static_cast<double>(frameSamples[1]);
-    for (std::size_t c = 2; c < ch; ++c) {
-        const double extra = 0.5 * static_cast<double>(frameSamples[c]);
-        leftSum += extra;
-        rightSum += extra;
-    }
-    const double norm = 1.0 + (0.5 * static_cast<double>(ch - 2));
-    outLeft = static_cast<float>(leftSum / norm);
-    outRight = static_cast<float>(rightSum / norm);
 }
 
 RecordingPlaybackConfig normalizePlaybackConfig(RecordingPlaybackConfig config) noexcept {
@@ -257,8 +230,7 @@ public:
             for (std::size_t i = 0; i < *got; ++i) {
                 float l = 0.0f;
                 float r = 0.0f;
-                downmixFrameToStereo(std::span<const float>(interleaved_).subspan(i * ch, ch), l,
-                                     r);
+                detail::stereoFrame(std::span<const float>(interleaved_).subspan(i * ch, ch), l, r);
                 dstLeft[done + i] = l;
                 dstRight[done + i] = r;
             }
@@ -344,6 +316,24 @@ void RecordingPlayback::setSyncMap(RecordingSyncMap syncMap) {
 }
 
 void RecordingPlayback::reset() noexcept {
+    forgetPlace();
+    lastOutLeft_ = 0.0f;
+    lastOutRight_ = 0.0f;
+    declickLeft_ = 0.0f;
+    declickRight_ = 0.0f;
+    declickPos_ = rampFrames_;
+}
+
+void RecordingPlayback::stop(std::span<float> outLeft, std::span<float> outRight) noexcept {
+    if (wasActive_) {
+        engageDeclick(true);
+    }
+    forgetPlace();
+    renderSilenceWithDeclick(outLeft, outRight);
+}
+
+// All that reset() clears but the last output and its way down.
+void RecordingPlayback::forgetPlace() noexcept {
     stretcher_.reset();
     driver_.resetPhase();
     resetContinuityState();
@@ -364,12 +354,6 @@ void RecordingPlayback::reset() noexcept {
     rampStartGain_ = 0.0f;
     rampTargetGain_ = 0.0f;
     rampProgress_ = rampFrames_;
-
-    lastOutLeft_ = 0.0f;
-    lastOutRight_ = 0.0f;
-    declickLeft_ = 0.0f;
-    declickRight_ = 0.0f;
-    declickPos_ = rampFrames_;
 }
 
 void RecordingPlayback::setVolume(double volume) noexcept {
@@ -410,6 +394,11 @@ RecordingPosition RecordingPlayback::querySyncMap(double sequenceSeconds, double
         return RecordingPosition{};
     }
     return syncMap->at(sequenceSeconds, playbackSpeed, recordingDurationSeconds);
+}
+
+double RecordingPlayback::nextMapPiece(double sequenceSeconds) const noexcept {
+    const detail::SlotHandover<RecordingSyncMap>::ConstPin syncMap = syncMaps_.pin();
+    return syncMap ? syncMap->nextPiece(sequenceSeconds) : std::numeric_limits<double>::infinity();
 }
 
 void RecordingPlayback::resetContinuityState() noexcept {
@@ -1050,9 +1039,22 @@ RecordingPlayback::renderBlockImpl(Source& source, double sequenceSeconds, doubl
     const double songPerOutput = songSecondsPerOutputSecond(playbackSpeed) / effectiveOutputRate_;
     std::size_t done = 0;
     while (done < totalFrames) {
-        const std::size_t chunkOut = std::min(totalFrames - done, safeMaxOut);
-        const double chunkSeqSeconds =
-            sequenceSeconds + (static_cast<double>(done) * songPerOutput);
+        std::size_t chunkOut = std::min(totalFrames - done, safeMaxOut);
+        double chunkSeqSeconds = sequenceSeconds + (static_cast<double>(done) * songPerOutput);
+        // A chunk ends where the map's next piece starts, for a repeat or a jump
+        // to be heard on its frame whatever the size of the block. The first
+        // frame at the piece or after it opens it, one short of it by rounding
+        // alone included.
+        double piece = nextMapPiece(chunkSeqSeconds);
+        if ((piece - chunkSeqSeconds) / songPerOutput < kPieceRoundingFrames) {
+            chunkSeqSeconds = piece;
+            piece = nextMapPiece(piece);
+        }
+        const double framesToPiece =
+            std::ceil(((piece - chunkSeqSeconds) / songPerOutput) - kPieceRoundingFrames);
+        if (framesToPiece < static_cast<double>(chunkOut)) {
+            chunkOut = std::max<std::size_t>(1, static_cast<std::size_t>(framesToPiece));
+        }
         const PlaybackError err =
             renderChunkImpl(source, chunkSeqSeconds, playbackSpeed, outLeft.subspan(done, chunkOut),
                             outRight.subspan(done, chunkOut));

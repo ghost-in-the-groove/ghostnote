@@ -5,12 +5,15 @@
 // rest of the drag must not edit. Mouse and keys are sent to the window.
 #include <ghostnote/core/song.hpp>
 
+#include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
+#include "eq_editor.hpp"
 #include "meter_hub.hpp"
 #include "rig_editor.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
+#include "tempo_map_view.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -34,6 +37,8 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 // What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
@@ -52,6 +57,8 @@ using ghostnote::app::MeterHub;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::SymbolPanel;
+using ghostnote::app::TempoMapGraph;
+using ghostnote::app::TempoMapModel;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 
@@ -248,6 +255,81 @@ TEST_CASE("held controls: an undo drops a knob's drag and keeps what its keys tu
     CHECK(values() != added);
 }
 
+TEST_CASE("held controls: Enter on a value typed over and left unchanged writes nothing",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    const auto values = [&score] {
+        return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
+    };
+    const QVariantMap properties{{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                                 {QStringLiteral("width"), 900.0},
+                                 {QStringLiteral("height"), 520.0}};
+    Stage stage;
+    QQuickItem* field = nullptr;
+    const auto enter = [&](const char* name) {
+        REQUIRE(settle([&] {
+            field = shownItem(stage.root, QString::fromLatin1(name));
+            return field != nullptr && field->hasActiveFocus();
+        }));
+        const std::vector<double> before = values();
+        stage.key(Qt::Key_Return);
+        CHECK(values() == before);
+    };
+
+    SECTION("a knob") {
+        REQUIRE(chain.add(QStringLiteral("compressor")));
+        chain.setOpenId(chain.currentId());
+        stage.show("EffectView", properties, 900, 520);
+        QQuickItem* dial = nullptr;
+        REQUIRE(settle([&] {
+            dial = knobDialIn(stage.root, QSizeF(900, 520));
+            return dial != nullptr;
+        }));
+        QQuickItem* knob = dial->parentItem();
+        const int place = knob->property("place").toInt();
+        // Finer than the knob writes it.
+        const double way = dial->property("to").toDouble() > 0.5 ? -0.004 : 0.004;
+        const double added = values()[static_cast<std::size_t>(place)];
+        chain.commit(place, added + way);
+        REQUIRE(values()[static_cast<std::size_t>(place)] != added);
+        REQUIRE(QMetaObject::invokeMethod(knob, "openTyping"));
+        enter("knobField");
+    }
+    SECTION("a band's frequency") {
+        REQUIRE(chain.add(QStringLiteral("eq")));
+        chain.setOpenId(chain.currentId());
+        ghostnote::app::EqEditor eq;
+        eq.setEditor(&chain);
+        const int band = eq.press(0.5, 0.25);
+        eq.release(band);
+        REQUIRE(eq.typeFrequency(band, QStringLiteral("2034")));
+        stage.show("EffectView", properties, 900, 520);
+        QQuickItem* node = nullptr;
+        REQUIRE(settle([&] {
+            node = shownItem(stage.root, QStringLiteral("eqNode"));
+            return node != nullptr && node->property("band").toInt() == band;
+        }));
+        REQUIRE(node->setProperty("typing", true));
+        enter("eqFrequencyField");
+    }
+    SECTION("a crossover") {
+        REQUIRE(chain.add(QStringLiteral("multiband")));
+        chain.setOpenId(chain.currentId());
+        chain.commit(static_cast<int>(ghostnote::core::MultibandParameter::kLowCrossover), 203.4);
+        stage.show("EffectView", properties, 900, 520);
+        QQuickItem* handle = nullptr;
+        REQUIRE(settle([&] {
+            handle = shownItem(stage.root, QStringLiteral("multibandLowCrossover"));
+            return handle != nullptr && handle->isVisible();
+        }));
+        REQUIRE(handle->setProperty("typing", true));
+        enter("crossoverField");
+    }
+}
+
 TEST_CASE("held controls: another song shown drops a knob's drag and keeps what its keys turned",
           "[app][effects]") {
     // Two songs with the same effect in the same place.
@@ -258,7 +340,13 @@ TEST_CASE("held controls: another song shown drops a knob's drag and keeps what 
         chain.setDocument(score);
         REQUIRE(chain.add(QStringLiteral("compressor")));
     }
-    chain.setOpenId(chain.currentId());
+    // The view closes with its song.
+    const auto showFirst = [&] {
+        chain.setDocument(&first.score);
+        chain.setOpenId(
+            static_cast<int>(first.score.song()->effects(ChainPlace::ofTrack(0))[0].id));
+    };
+    showFirst();
     const auto valuesOf = [](const SongToEdit& song) {
         return song.score.song()->effects(ChainPlace::ofTrack(0))[0].values;
     };
@@ -292,7 +380,7 @@ TEST_CASE("held controls: another song shown drops a knob's drag and keeps what 
     CHECK(valuesOf(second) == added);
 
     // What the keys turned and has not rested stays in the song it was turned in.
-    chain.setDocument(&first.score);
+    showFirst();
     REQUIRE(settle(dialShown));
     dial->parentItem()->forceActiveFocus();
     stage.key(way > 0 ? Qt::Key_Down : Qt::Key_Up);
@@ -302,7 +390,7 @@ TEST_CASE("held controls: another song shown drops a knob's drag and keeps what 
     CHECK(valuesOf(second) == added);
 
     // The same of a parameter as a bar of the track's view.
-    chain.setDocument(&first.score);
+    showFirst();
     const std::vector<double> turned = valuesOf(first);
     Stage line;
     line.show("EffectBar",
@@ -536,6 +624,84 @@ TEST_CASE("held controls: Escape gives a handle on an effect's curve back", "[ap
     CHECK(score.undoName() == ScoreDocument::tr("Add effect"));
 }
 
+TEST_CASE("held controls: an effect's handle stays where it is pressed and follows the arrows",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    chain.setOpenId(chain.currentId());
+
+    Stage stage;
+    stage.show("EffectView",
+               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                {QStringLiteral("width"), 900.0},
+                {QStringLiteral("height"), 520.0}},
+               900, 520);
+    QQuickItem* handle = nullptr;
+    REQUIRE(settle([&] {
+        handle = shownItem(stage.root, QStringLiteral("compressorThreshold"));
+        return handle != nullptr && handle->isVisible() && handle->width() > 0;
+    }));
+    const auto shown = [handle] {
+        return handle->property("valueText").toString();
+    };
+    const QString added = shown();
+
+    // Pressed off its middle: it does not jump to the pointer.
+    const QPointF off = middleOf(handle) + QPointF(5, 0);
+    stage.mouse(QEvent::MouseButtonPress, off);
+    stage.mouse(QEvent::MouseMove, off + QPointF(0, 3));
+    CHECK(shown() == added);
+    stage.mouse(QEvent::MouseButtonRelease, off + QPointF(0, 3));
+
+    for (const auto& [there, back] :
+         {std::pair{Qt::Key_Left, Qt::Key_Right}, std::pair{Qt::Key_Down, Qt::Key_Up}}) {
+        CAPTURE(there);
+        stage.key(there);
+        CHECK(shown() != added);
+        stage.key(back);
+        CHECK(shown() == added);
+    }
+}
+
+TEST_CASE("held controls: the arrows on a multiband crossover light its knob", "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("multiband")));
+    chain.setOpenId(chain.currentId());
+
+    Stage stage;
+    stage.show("EffectView",
+               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                {QStringLiteral("width"), 900.0},
+                {QStringLiteral("height"), 520.0}},
+               900, 520);
+    QQuickItem* handle = nullptr;
+    REQUIRE(settle([&] {
+        handle = shownItem(stage.root, QStringLiteral("multibandLowCrossover"));
+        return handle != nullptr && handle->isVisible() && handle->width() > 0;
+    }));
+    // The view, which tells the knobs which parameter is being changed.
+    QQuickItem* view = handle;
+    while (view != nullptr && !view->property("touchedPlace").isValid()) {
+        view = view->parentItem();
+    }
+    REQUIRE(view != nullptr);
+    const auto touched = [view] {
+        return view->property("touchedPlace").toInt();
+    };
+    REQUIRE(touched() == -1);
+
+    handle->forceActiveFocus();
+    stage.key(Qt::Key_Right);
+    CHECK(touched() == handle->property("place").toInt());
+    CHECK(settle([&] { return touched() == -1; }));
+}
+
 TEST_CASE("held controls: Escape gives a track row's pan back", "[app][mix]") {
     SongToEdit song("new");
     ScoreDocument& score = song.score;
@@ -628,4 +794,52 @@ TEST_CASE("held controls: Escape or an undo drops a point of a bend's curve", "[
     score.redo();
     REQUIRE(song.laidOut());
     CHECK(panel.curve(bend) == dragged);
+}
+
+TEST_CASE("held controls: an undo lets go of the tempo point held, and takes no other",
+          "[app][tempo]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    TempoMapModel map;
+    map.setDocument(&score);
+    map.setActive(true);
+    REQUIRE(map.measureCount() > 3);
+    map.addPointAt(3, 180.0);
+    map.addPointAt(1, 100.0); // the step undone under the hand
+    REQUIRE(song.laidOut());
+    REQUIRE(map.count() == 3);
+
+    AudioController audio;
+    Stage stage;
+    stage.show("TempoPlot",
+               {{QStringLiteral("map"), QVariant::fromValue(&map)},
+                {QStringLiteral("playback"), QVariant::fromValue(&audio)},
+                {QStringLiteral("width"), 600.0}},
+               640, 320);
+    auto* graph =
+        qobject_cast<TempoMapGraph*>(shownItem(stage.root, QStringLiteral("tempoMapGraph")));
+    REQUIRE(graph != nullptr);
+    std::optional<QPointF> point;
+    REQUIRE(settle([&] {
+        for (int x = 0; x < graph->width() && !point; x += 4) {
+            for (int y = 0; y < graph->height() && !point; y += 4) {
+                if (graph->pointIndexAt(x, y) == 1) {
+                    point = graph->mapToScene(QPointF(x, y));
+                }
+            }
+        }
+        return point.has_value();
+    }));
+
+    stage.mouse(QEvent::MouseButtonPress, *point);
+    score.undo();
+    REQUIRE(song.laidOut());
+    REQUIRE(map.count() == 2);
+    const ghostnote::core::Song undone = *score.song();
+    stage.mouse(QEvent::MouseMove, *point + QPointF(20, 20));
+    stage.mouse(QEvent::MouseMove, *point + QPointF(40, 30));
+    stage.mouse(QEvent::MouseButtonRelease, *point + QPointF(40, 30));
+    REQUIRE(song.laidOut());
+    CHECK(*score.song() == undone);
+    CHECK(score.canRedo());
 }

@@ -9,6 +9,7 @@
 #include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/external_recording.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -1550,9 +1551,9 @@ private:
         }
         if (const auto ticks = intOf(textOf(fields.strumTicks));
             ticks && *ticks > 0 && effects.strum != core::Strum::None) {
-            // In 960ths of a quarter note, twice the model's.
-            effects.strumTiming.ticks = static_cast<std::uint16_t>(
-                std::clamp((*ticks + 1) / 2, 1, core::StrumTiming::kMaxTicks));
+            // In the model's own ticks: 480 for what the older files call a quarter (ADR-0478).
+            effects.strumTiming.ticks =
+                static_cast<std::uint16_t>(std::clamp(*ticks, 1, core::StrumTiming::kMaxTicks));
         }
         if (const std::string_view fade = textOf(fields.fade); fade == "FadeIn") {
             effects.fade = core::Fade::In;
@@ -2902,64 +2903,42 @@ std::expected<ImportResult, FormatError> importGpif(std::string_view xml,
 
 namespace {
 
-std::string linkedRecordingPath(const std::filesystem::path& score, const GpRecordingInfo& info) {
+// The recording `info` links to: the file found, or the link when none is, for
+// the person to put the file there. A relative link naming a folder that does
+// not hold it gives nothing: the song would play any file of its name beside it.
+std::string linkedRecordingPath(const std::filesystem::path& score, const GpRecordingInfo& info,
+                                Warnings& warnings) {
     if (info.originalFilePath.empty()) {
         return {};
     }
-    const auto original = files::pathFromUtf8(info.originalFilePath);
-    std::error_code error;
-    if (std::filesystem::is_regular_file(original, error)) {
-        return files::utf8(std::filesystem::absolute(original));
+    const std::array folder{score.parent_path()};
+    if (const auto found = files::findExternalRecordingFile(
+            info.originalFilePath, info.suggestedFilename, folder.front(), folder)) {
+        return files::utf8(std::filesystem::absolute(*found));
     }
-    const auto slash = info.originalFilePath.find_last_of("/\\");
-    const auto name =
-        std::string_view(info.originalFilePath).substr(slash == std::string::npos ? 0 : slash + 1);
-    for (const auto candidate : {name, std::string_view(info.suggestedFilename)}) {
-        if (candidate.empty() || candidate == "recording.audio") {
-            continue;
-        }
-        const auto beside = score.parent_path() / files::pathFromUtf8(candidate);
-        if (std::filesystem::is_regular_file(beside, error)) {
-            return files::utf8(beside);
-        }
+    if (files::parseExternalRecordingPath(info.originalFilePath).explicitFolder) {
+        warnings.addWith({}, "linked recording {} not found: left out", {info.originalFilePath});
+        return {};
     }
     return info.originalFilePath;
 }
 
 void attachRecording(core::Song& song, const std::filesystem::path& source,
-                     const GpRecordingInfo& info) {
+                     const GpRecordingInfo& info, Warnings& warnings) {
     const auto score = std::filesystem::absolute(source);
     core::RecordingAttachment recording{
-        .path = info.embeddedArchivePath.empty() ? linkedRecordingPath(score, info)
+        .path = info.embeddedArchivePath.empty() ? linkedRecordingPath(score, info, warnings)
                                                  : files::utf8(score),
         .volume = info.volume,
         .muted = info.muted,
+        .followsPlayOrder = true,
+        .syncPoints = gpSyncPoints(info, song.measureCount()),
     };
     if (recording.path.empty()) {
         return;
     }
-    for (const auto& point : info.syncPoints) {
-        if (point.position != 0.0 || point.measure > song.measureCount()) {
-            continue;
-        }
-        const core::RecordingSyncAnchor anchor{.measure = point.measure,
-                                               .recordingSeconds = point.recordingSeconds};
-        if (!recording.syncPoints.empty() && recording.syncPoints.back().measure == point.measure) {
-            recording.syncPoints.back() = anchor;
-        } else {
-            recording.syncPoints.push_back(anchor);
-        }
-    }
-    std::size_t kept = 0;
-    for (const auto point : recording.syncPoints) {
-        if (kept == 0 || point.recordingSeconds > recording.syncPoints[kept - 1].recordingSeconds) {
-            recording.syncPoints[kept++] = point;
-        }
-    }
-    recording.syncPoints.resize(kept);
-    if (recording.syncPoints.empty() && info.framePaddingSeconds > 0.0) {
-        recording.syncPoints.push_back(
-            {.measure = 0, .recordingSeconds = info.framePaddingSeconds});
+    if (info.solo && !info.muted) {
+        warnings.add({}, "backing track solo not kept in the song: the score plays with it");
     }
     song.setRecording(std::move(recording));
 }
@@ -2984,15 +2963,15 @@ std::expected<ImportResult, FormatError> importScore(std::span<char> xml, std::s
     Warnings warnings;
     ImportResult result;
     result.song = GpifReader(root, fullScoreParts(parts), warnings).read(options.threads);
-    result.warnings = warnings.losses();
     if (path && zip &&
         (root.child("BackingTrack") || root.child("MasterTrack").child("BackingTrack") ||
          root.child("Assets"))) {
         const auto recording = detail::readGpRecordingMetadata(root, *zip);
         if (recording && *recording && (*recording)->enabled) {
-            attachRecording(result.song, *path, **recording);
+            attachRecording(result.song, *path, **recording, warnings);
         }
     }
+    result.warnings = warnings.losses();
     return result;
 }
 

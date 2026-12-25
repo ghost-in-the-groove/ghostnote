@@ -31,6 +31,12 @@ int ProgramChanges::before(std::int64_t frame) const noexcept {
 
 std::optional<int> EngineTrack::seat(std::int64_t frame) noexcept {
     next = firstAt(events, frame);
+    aheadEnd = static_cast<std::size_t>(
+        std::ranges::lower_bound(ahead, next, {}, &AheadStrike::event) - ahead.begin());
+    aheadNext = aheadEnd;
+    while (aheadNext > 0 && ahead[aheadNext - 1].bar >= frame) {
+        --aheadNext;
+    }
     if (programs.empty()) {
         return std::nullopt;
     }
@@ -94,6 +100,42 @@ std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporti
     return rigs + EffectChain::latencyOf(track.effects(), sampleRate, exporting);
 }
 
+namespace {
+
+// The strikes of each track before the bar line of their note's measure, by
+// the place of their event in `events`. A note over by the bar line is not
+// one: a start there has nothing of it to play.
+std::vector<std::vector<AheadStrike>>
+strikesAhead(const Sequence& sequence, const std::vector<std::vector<FrameEvent>>& events,
+             double rate) {
+    std::vector<std::vector<AheadStrike>> ahead(events.size());
+    for (const PlayedNote& note : sequence.notes()) {
+        const double bar = sequence.measures()[note.pass].start;
+        if (note.start >= bar || note.end <= bar || !note.struck) {
+            continue;
+        }
+        const std::vector<FrameEvent>& of = events[note.track];
+        const std::int64_t frame = std::llround(note.start * rate);
+        for (std::size_t at = firstAt(of, frame); at < of.size() && of[at].frame == frame; ++at) {
+            if (of[at].kind == EventKind::NoteOn && of[at].note.key == note.strikeKey() &&
+                of[at].note.string == note.string &&
+                of[at].note.staff == static_cast<std::uint8_t>(note.staff & 127U)) {
+                ahead[note.track].push_back({.bar = std::llround(bar * rate), .event = at});
+                break;
+            }
+        }
+    }
+    for (std::vector<AheadStrike>& track : ahead) {
+        std::ranges::sort(track, {}, &AheadStrike::event);
+        // Two notes on no string share a key, and its strike.
+        const auto same = std::ranges::unique(track, {}, &AheadStrike::event);
+        track.erase(same.begin(), same.end());
+    }
+    return ahead;
+}
+
+} // namespace
+
 EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                         const EngineOptions& options, const SoundOf& soundOf,
                         const KeepEffects& keep) {
@@ -101,6 +143,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
     const std::size_t tracks = song.trackCount();
     // The metronome's events are the last list (Sequence::metronomeTrack()).
     auto events = eventsByTrack(sequence, tracks + 1, rate, options.only);
+    auto ahead = strikesAhead(sequence, events, rate);
     EngineTracks made{.headroom = headroom(sequence, tracks),
                       .endFrame = std::llround(sequence.duration() * rate)};
     made.tracks.reserve(tracks + 1);
@@ -182,6 +225,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         add({.index = t,
              .sound = std::move(sound),
              .events = std::move(events[t]),
+             .ahead = std::move(ahead[t]),
              .early = early,
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
@@ -393,7 +437,11 @@ void Buses::finish(std::span<float> left, std::span<float> right, std::span<cons
     for (const core::Bus place : kSendBuses) {
         Bus& bus = buses_[static_cast<std::size_t>(place)];
         // Sent nothing and asleep, a bus gives silence: it is skipped.
-        if (!bus.used || (!bus.fed && !bus.chain.awake())) {
+        if (!bus.used) {
+            continue;
+        }
+        if (!bus.fed && !bus.chain.awake()) {
+            bus.chain.sleep(); // told so: what went through it has ended
             continue;
         }
         const std::span<float> busLeft = std::span(bus.left).first(n);
@@ -447,7 +495,9 @@ void Buses::sleep() noexcept {
     for (Bus& bus : buses_) {
         bus.chain.sleep();
     }
-    // The clicks still on their way belong to where the song was.
+}
+
+void Buses::sleepClicks() noexcept {
     if (clickLine_ != nullptr) {
         for (std::vector<float>& side : clickLine_->sides) {
             std::ranges::fill(side, 0.0f);

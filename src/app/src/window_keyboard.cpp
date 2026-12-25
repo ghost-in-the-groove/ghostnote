@@ -7,6 +7,7 @@
 #include <QKeySequence>
 #include <QList>
 #include <QMetaObject>
+#include <QPointerEvent>
 #include <QVariant>
 #include <QWindow>
 
@@ -39,6 +40,12 @@ bool isText(const QQuickItem* item) {
     return isField(item) || (item != nullptr && item->inherits("QQuickTextInput"));
 }
 
+// The number box `field` is the number of, or null.
+QQuickItem* boxOf(const QQuickItem* field) {
+    QQuickItem* box = field->parentItem();
+    return box != nullptr && box->inherits("QQuickSpinBox") ? box : nullptr;
+}
+
 bool isPlain(const QKeyEvent& key) {
     return (key.modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
 }
@@ -60,12 +67,14 @@ void WindowKeyboard::setOverlay(QQuickItem* overlay) {
     }
     if (window_ != nullptr) {
         disconnect(window_.data(), nullptr, this, nullptr);
+        window_->removeEventFilter(this);
     }
     overlay_ = overlay;
     window_ = overlay != nullptr ? overlay->window() : nullptr;
     if (window_ != nullptr) {
         connect(overlay, &QQuickItem::childrenChanged, this, &WindowKeyboard::popupsChanged);
         connect(window_, &QQuickWindow::activeFocusItemChanged, this, &WindowKeyboard::focusMoved);
+        window_->installEventFilter(this);
     }
     popupsChanged();
     focusMoved();
@@ -166,7 +175,7 @@ void WindowKeyboard::writeField() {
         return;
     }
     const QPointer<QQuickItem> field = field_;
-    if (QQuickItem* box = field->parentItem(); box != nullptr && box->inherits("QQuickSpinBox")) {
+    if (QQuickItem* box = boxOf(field); box != nullptr) {
         QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier); // takes its number
         QCoreApplication::sendEvent(box, &enter);
     } else {
@@ -176,6 +185,12 @@ void WindowKeyboard::writeField() {
     if (field != nullptr && field == field_) {
         fieldWritten();
     }
+}
+
+bool WindowKeyboard::onField(const QPointF& at) const {
+    const QQuickItem* box = boxOf(field_);
+    const QQuickItem* item = box != nullptr ? box : field_.data();
+    return item->contains(item->mapFromScene(at));
 }
 
 void WindowKeyboard::fieldChanged() {
@@ -202,6 +217,14 @@ bool WindowKeyboard::undoIsSongs(const QKeyEvent& key) const {
 }
 
 bool WindowKeyboard::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == window_.data()) {
+        if (toWrite_ &&
+            (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin) &&
+            !onField(static_cast<QPointerEvent*>(event)->point(0).position())) {
+            writeField();
+        }
+        return false;
+    }
     const bool press = event->type() == QEvent::KeyPress;
     if (watched == field_.data() && (press || event->type() == QEvent::KeyRelease)) {
         const auto* key = static_cast<QKeyEvent*>(event);
@@ -221,6 +244,14 @@ bool WindowKeyboard::eventFilter(QObject* watched, QEvent* event) {
                 key->ignore(); // the field would take it
             }
             return passes;
+        }
+        // No shortcut took it: a card that has Undo for itself does. A field that
+        // writes nothing as it is left may have a use of its own for the key.
+        const bool writes =
+            field_->property("writesOnLeaving").toBool() || boxOf(field_) != nullptr;
+        if (writes && undoIsSongs(*key)) {
+            key->ignore(); // so that it goes on to what the field is in
+            return true;
         }
         if (!isField(field_)) {
             if (isEnter(*key)) {

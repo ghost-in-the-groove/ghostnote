@@ -19,10 +19,11 @@
 
 namespace detail = ghostnote::io::detail;
 using Catch::Approx;
+using ghostnote::core::RecordingSyncAnchor;
 using ghostnote::io::FormatError;
 using ghostnote::io::GpRecordingInfo;
 using ghostnote::io::GpRecordingOptions;
-using ghostnote::io::GpSyncPoint;
+using ghostnote::io::gpSyncPoints;
 using ghostnote::io::importGpRecording;
 using ghostnote::io::importGpRecordingFile;
 using ghostnote::io::importGpRecordingFromGpif;
@@ -225,21 +226,17 @@ TEST_CASE("GP recording: parses BackingTrack, Assets, embedded payload, and Sync
     REQUIRE(info.syncPoints.size() == 3);
     CHECK(info.syncPoints[0].measure == 0);
     CHECK(info.syncPoints[0].position == Approx(0.0));
-    CHECK(info.syncPoints[0].barOccurrence == 0);
+    CHECK(info.syncPoints[0].occurrence == 0);
     CHECK(info.syncPoints[0].recordingSeconds == Approx(1.0));
-    CHECK(info.syncPoints[0].modifiedTempo == Approx(121.5));
-    CHECK(info.syncPoints[0].originalTempo == Approx(120.0));
 
     CHECK(info.syncPoints[1].measure == 1);
     CHECK(info.syncPoints[1].position == Approx(0.5));
-    CHECK(info.syncPoints[1].barOccurrence == 1);
+    CHECK(info.syncPoints[1].occurrence == 1);
     CHECK(info.syncPoints[1].recordingSeconds == Approx(3.5));
-    CHECK(info.syncPoints[1].modifiedTempo == Approx(119.0));
-    CHECK(info.syncPoints[1].originalTempo == Approx(120.0));
 
     CHECK(info.syncPoints[2].measure == 3);
     CHECK(info.syncPoints[2].position == Approx(0.0));
-    CHECK(info.syncPoints[2].barOccurrence == 0);
+    CHECK(info.syncPoints[2].occurrence == 0);
     CHECK(info.syncPoints[2].recordingSeconds == Approx(9.25));
 
     const std::vector<std::uint8_t> expectedBytes(
@@ -491,28 +488,41 @@ TEST_CASE("GP recording: SyncPoint sorting, deduplication, and invalid/negative 
     CHECK_FALSE(info.warnings.empty());
 
     REQUIRE(info.syncPoints.size() == 3);
-    CHECK(info.syncPoints[0] == GpSyncPoint{.measure = 0,
-                                            .position = 0.0,
-                                            .barOccurrence = 0,
-                                            .recordingSeconds = 1.0,
-                                            .modifiedTempo = 0.0,
-                                            .originalTempo = 0.0});
+    CHECK(info.syncPoints[0] == RecordingSyncAnchor{.measure = 0, .recordingSeconds = 1.0});
     CHECK(info.syncPoints[1].measure == 2);
     CHECK(info.syncPoints[1].position == Approx(0.5));
-    CHECK(info.syncPoints[1].barOccurrence == 0);
+    CHECK(info.syncPoints[1].occurrence == 0);
     CHECK(info.syncPoints[1].recordingSeconds == Approx(12.5));
-    CHECK(info.syncPoints[1].modifiedTempo == Approx(0.0));
-    CHECK(info.syncPoints[1].originalTempo == Approx(0.0));
 
     CHECK(info.syncPoints[2].measure == 2);
     CHECK(info.syncPoints[2].position == Approx(0.5));
-    CHECK(info.syncPoints[2].barOccurrence == 1);
+    CHECK(info.syncPoints[2].occurrence == 1);
     CHECK(info.syncPoints[2].recordingSeconds == Approx(45.0));
 
     CHECK_FALSE(importGpRecordingFromGpif(gpif, 0.0).has_value());
     CHECK_FALSE(importGpRecordingFromGpif(gpif, -44100.0).has_value());
     CHECK_FALSE(
         importGpRecordingFromGpif(gpif, std::numeric_limits<double>::quiet_NaN()).has_value());
+}
+
+TEST_CASE("GP recording: pins for a song keep their occurrence and place, inside the song",
+          "[io][gp_recording]") {
+    GpRecordingInfo info;
+    info.framePaddingSeconds = 0.75;
+    CHECK(gpSyncPoints(info, 2) ==
+          std::vector<RecordingSyncAnchor>{{.measure = 0, .recordingSeconds = 0.75}});
+    info.framePaddingSeconds = -0.75;
+    CHECK(gpSyncPoints(info, 2).empty());
+
+    info.syncPoints = {
+        {.measure = 0, .recordingSeconds = 1.0, .position = 0.5},
+        {.measure = 0, .recordingSeconds = 5.0, .occurrence = 1},
+        {.measure = 2, .recordingSeconds = 9.0},
+        {.measure = 2, .recordingSeconds = 9.5, .position = 0.5},
+        {.measure = 3, .recordingSeconds = 12.0},
+    };
+    CHECK(gpSyncPoints(info, 2) ==
+          std::vector<RecordingSyncAnchor>(info.syncPoints.begin(), info.syncPoints.begin() + 3));
 }
 
 TEST_CASE(

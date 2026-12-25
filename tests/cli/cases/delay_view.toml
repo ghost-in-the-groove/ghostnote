@@ -63,6 +63,12 @@ exit = 1
 stderr = ['the chain of reverb has no delay 1']
 
 [[case]]
+name = 'delay_repeats_measure_past_the_end'
+run = 'delay-repeats {out}/cli-delay.ghost delay 1 --measure 999'
+exit = 2
+stderr = 'delay-repeats: no measure 999 in a song of'
+
+[[case]]
 name = 'delay_repeats_bad_measure_option'
 run = 'delay-repeats {out}/cli-delay.ghost delay 1 --points 3'
 exit = 2

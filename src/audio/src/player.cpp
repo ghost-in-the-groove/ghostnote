@@ -116,7 +116,7 @@ struct Player::Loaded {
         mutable std::vector<std::int64_t> lateBy{};
 
         // Points it at its first event at or after `frame`, on the program in
-        // force there.
+        // force there (EngineTrack::seat()).
         void seat(std::int64_t frame) noexcept {
             if (const std::optional<int> program = engine.seat(frame)) {
                 held.setProgram(*program);
@@ -384,6 +384,11 @@ struct Player::Loaded {
     // effect's tail.
     void reset() noexcept {
         silenceSounds();
+        sleepEffects();
+    }
+
+    // Forgets what the rigs and the chains were running.
+    void sleepEffects() noexcept {
         for (Track& track : tracks) {
             track.engine.sleepEffects();
         }
@@ -1535,9 +1540,10 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
     if (previewRequest_.load(std::memory_order_relaxed) >= 0) {
         const auto request = previewRequest_.exchange(-1, std::memory_order_relaxed);
         if (!playing && request >= 0) {
-            drumPreview_.strikeDrum(request % 128, 90,
-                                    static_cast<float>(std::clamp(masterVolume(), 0.0, 1.0)), 0.0f,
-                                    request >= 128);
+            drumPreview_.strikeDrum(
+                request % 128, 90,
+                static_cast<float>(core::faderGain(masterVolume(), core::kMasterUnity)), 0.0f,
+                request >= 128);
             ringingPreview_ = true;
         }
     }
@@ -1593,7 +1599,11 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     };
     // What meters read (ADR-0386): nothing more than one load when none do.
     detail::MeterTaps::Block meters = meters_->begin();
-    if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
+    if (current_ == nullptr || (!wasPlaying_ && recordingLeft_ == 0 && !ringing(*current_))) {
+        if (current_ != nullptr && active_.load(std::memory_order_relaxed)) {
+            current_->sleepEffects(); // told once that what went through them has ended
+            current_->buses->sleepClicks();
+        }
         if (currentRecording_ != nullptr) {
             currentRecording_->playback->reset();
         }
@@ -1632,37 +1642,31 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
 
     // Where each piece of the block is in the song, for the mix and the
     // effects' changes (ADR-0342): the song's frames from `frame` on, or
-    // frames held at `frame` (counting in, paused, past the end). A block of
-    // more pieces than kept mixes as a fader's move, its effects held where
-    // it ends.
+    // frames held at `frame` (counting in, paused, past the end). At most the
+    // count-in, the song and what rings past its end.
     using Piece = detail::SongPiece;
-    std::array<Piece, 8> pieces{};
+    std::array<Piece, 3> pieces{};
     std::size_t pieceCount = 0;
-    bool pieced = true;
     const auto mark = [&](std::size_t at, std::size_t count, bool held) {
-        if (pieceCount == pieces.size()) {
-            pieced = false;
-            return;
-        }
         pieces[pieceCount++] = {.at = at, .count = count, .frame = frame_, .held = held};
     };
 
-    // The recording holds still and silent while the song does not play
+    // The recording fades out and holds still while the song does not play
     // (stopped, counting in): it starts afresh where the song starts.
+    std::size_t recordedTo = 0; // the frames of the block up to where it played
     const auto holdRecording = [&](std::size_t at, std::size_t count) {
         if (currentRecording_ != nullptr) {
-            currentRecording_->playback->reset();
-            std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(at), count,
-                        0.0f);
-            std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(at), count,
-                        0.0f);
+            currentRecording_->playback->stop(
+                std::span<float>(currentRecording_->left).subspan(at, count),
+                std::span<float>(currentRecording_->right).subspan(at, count));
         }
     };
 
-    // The block in pieces: the count-in, the song up to the end of the loop,
-    // the song again from its start... A song handed over for the loop's next
-    // pass ends the block where that pass starts.
-    Loaded* nextPass = nullptr;
+    // The block in pieces: the count-in, the song, its last notes ringing out.
+    // The end of the loop ends the block: the effects run once the block's
+    // sounds are made, so the next pass can start them from nothing (ADR-0342)
+    // only after that.
+    bool wrapped = false;
     for (std::size_t done = 0; done < n;) {
         const std::size_t rest = n - done;
         if (!wasPlaying_) {
@@ -1702,8 +1706,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                 *currentRecording_->stream, seqSec1x, pieceSpeed,
                 std::span<float>(currentRecording_->left).subspan(done, count),
                 std::span<float>(currentRecording_->right).subspan(done, count));
+            recordedTo = done + count;
         }
         for (Loaded::Track& track : current_->tracks) {
+            track.engine.end = looping ? loopTo : std::numeric_limits<std::int64_t>::max();
             if (track.silent) {
                 track.skip(frame_ + static_cast<std::int64_t>(count));
                 if (track.runs) {
@@ -1720,19 +1726,11 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         frame_ += static_cast<std::int64_t>(count);
         done += count;
         if (looping && frame_ >= loopTo) {
-            loopPasses_.fetch_add(1, std::memory_order_acq_rel);
-            // Taken once the control thread has freed the last song let go of.
-            if (retired_.load(std::memory_order_acquire) == nullptr) {
-                nextPass = atLoop_.exchange(nullptr, std::memory_order_acq_rel);
-            }
-            if (nextPass != nullptr) {
-                n = done;
-                break;
-            }
-            frame_ = loopFrom;
-            current_->reset();
-            current_->seat(frame_);
-        } else if (frame_ >= current_->endFrame) {
+            wrapped = true;
+            n = done;
+            break;
+        }
+        if (frame_ >= current_->endFrame) {
             // The end: stop and let the last notes ring out.
             frame_ = current_->endFrame;
             // A restart after the end must see the final position, and an
@@ -1758,10 +1756,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                                                  .ids = std::span(named->ids).first(named->count)};
         },
         [this](std::size_t track, core::RigId rig) { return playedRigIn(current_, track, rig); });
-    const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
-    const std::span<const Piece> songPieces = pieced
-                                                  ? std::span<const Piece>(pieces).first(pieceCount)
-                                                  : std::span<const Piece>(&whole, 1);
+    const std::span<const Piece> songPieces = std::span<const Piece>(pieces).first(pieceCount);
     const std::span<float> mixLeft(current_->left.data(), n);
     const std::span<float> mixRight(current_->right.data(), n);
     std::ranges::fill(mixLeft, 0.0f);
@@ -1807,7 +1802,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             targetSends[b] =
                 track.engine.sendGainAt(b, frame_, current_->sampleRate, heard.sends[b]);
         }
-        const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
+        const bool moved = heard != track.heard || track.engine.curve.empty();
         // Into the mix (no bus) or a bus, at the track's level times its
         // send's gain before the block and now.
         const auto into = [&](std::optional<std::size_t> bus, std::span<float> toLeft,
@@ -1831,7 +1826,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                             : 1.0f;
                     return detail::scaled(current_->level(track, heard, frame), gain);
                 },
-                track.engine, std::span<const Piece>(pieces).first(pieceCount), {toLeft, toRight});
+                track.engine, songPieces, {toLeft, toRight});
         };
         into(std::nullopt, toMixLeft, toMixRight);
         for (std::size_t b = 0; b < sent.size(); ++b) {
@@ -1880,21 +1875,35 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         },
         meters.active() ? &meters : nullptr, masterGainNow_, masterGainTarget);
     masterGainNow_ = masterGainTarget;
+    if (recordedTo > 0) {
+        recordingLeft_ =
+            static_cast<std::int64_t>(recordedTo + currentRecording_->playback->rampFrames()) +
+            buses.latency();
+    }
+    recordingLeft_ = std::max<std::int64_t>(recordingLeft_ - static_cast<std::int64_t>(n), 0);
     meters.end(n);
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());
 
-    if (nextPass != nullptr) {
-        // The next pass plays the song handed over, from its loop's start.
+    if (wrapped) {
+        loopPasses_.fetch_add(1, std::memory_order_acq_rel);
+        frame_ = loopFrom;
         current_->reset();
-        retired_.store(current_, std::memory_order_release);
-        current_ = nextPass;
-        // The pass brings a loop only if the boundary's loop still applies.
-        std::uint64_t expectedLoop = loop;
-        loop_.compare_exchange_strong(expectedLoop, current_->loop, std::memory_order_release,
-                                      std::memory_order_relaxed);
-        frame_ = static_cast<std::int64_t>(current_->loop >> 32U);
-        current_->reset();
+        // Taken once the control thread has freed the last song let go of.
+        Loaded* const nextPass = retired_.load(std::memory_order_acquire) == nullptr
+                                     ? atLoop_.exchange(nullptr, std::memory_order_acq_rel)
+                                     : nullptr;
+        if (nextPass != nullptr) {
+            // The next pass plays the song handed over, from its loop's start.
+            retired_.store(current_, std::memory_order_release);
+            current_ = nextPass;
+            // The pass brings a loop only if the boundary's loop still applies.
+            std::uint64_t expectedLoop = loop;
+            loop_.compare_exchange_strong(expectedLoop, current_->loop, std::memory_order_release,
+                                          std::memory_order_relaxed);
+            frame_ = static_cast<std::int64_t>(current_->loop >> 32U);
+            current_->reset();
+        }
         current_->seat(frame_);
     }
     return n;

@@ -39,7 +39,6 @@ MouseArea {
     }
 
     function cancel() {
-        view.dragSong?.cancelPreview();
         view.endDrag(bar);
     }
 
@@ -127,11 +126,11 @@ MouseArea {
     }
     onReleased: {
         if (dragging) {
-            view.endDrag(bar);
             if (direction)
                 gestures.changeBreak(measure + 1, direction > 0 ? ScoreDocument.System : ScoreDocument.Keep);
             else
                 view.document.commitPreview();
+            view.endDrag(bar);
         }
         moving = false;
         if (!containsMouse)

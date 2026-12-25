@@ -119,7 +119,11 @@ Item {
             }
             Connections {
                 target: root.editor
-                function onHistoryStepping() { slider.rest(); }
+                function onHistoryStepping() {
+                    slider.rest();
+                    // Its text is of the value before the step.
+                    number.leave(number.activeFocus);
+                }
             }
             PlainLabel {
                 id: amount
@@ -178,6 +182,11 @@ Item {
                 Accessible.name: qsTr("%1, type a value").arg(root.parameter.name)
                 onTextEdited: wrong = false
                 onAccepted: {
+                    // Unchanged, it is the value rounded: nothing to write.
+                    if (text === slider.display) {
+                        leave(true);
+                        return;
+                    }
                     const v = root.editor.parseValue(root.place, text);
                     if (isNaN(v)) {
                         wrong = true;
@@ -191,6 +200,10 @@ Item {
                         leave(false);
                 }
                 Keys.onEscapePressed: leave(true)
+                // Enter, once taken, stays here: the bar around it would open the field again.
+                Keys.priority: Keys.AfterItem
+                Keys.onReturnPressed: event => event.accepted = true
+                Keys.onEnterPressed: event => event.accepted = true
             }
         }
     }

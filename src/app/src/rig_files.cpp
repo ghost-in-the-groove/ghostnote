@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -155,6 +156,7 @@ void RigFiles::connectDocument() {
     }
     ++epoch_;
     document_ = now;
+    forgetAnswers();
     if (document_) {
         connect(document_, &ScoreDocument::songChanged, this, &RigFiles::refresh);
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
@@ -165,12 +167,15 @@ void RigFiles::connectDocument() {
                 }
                 setAsk(std::nullopt);
             }
-            offered_.reset();
-            different_.reset();
-            emit offerChanged();
+            forgetAnswers();
             refresh();
         });
     }
+}
+
+void RigFiles::forgetAnswers() {
+    dismissOffer();
+    dismissNotice();
 }
 
 void RigFiles::setAudio(AudioController* audio) {
@@ -572,6 +577,7 @@ RigFiles::Held RigFiles::heldOf(std::shared_ptr<const core::Asset> asset, const 
     Held held;
     held.asset = std::move(asset);
     held.track = what.track;
+    held.number = what.number;
     held.rig = what.rig;
     held.block = what.block;
     held.slot = what.slot;
@@ -587,6 +593,7 @@ bool RigFiles::ask(Ask what, const QUrl& url, std::optional<core::AssetKind> kin
         return false;
     }
     what.epoch = epoch_;
+    what.number = document_->trackNumbers().of(what.track);
     what.request = worker().load(url.toLocalFile(), kind);
     setAsk(what);
     return true;
@@ -662,6 +669,12 @@ bool RigFiles::chooseNew(int part, const QUrl& url) {
                url, cabinet ? core::AssetKind::ImpulseResponse : core::AssetKind::Capture);
 }
 
+std::size_t RigFiles::trackNow(std::uint64_t number) const {
+    const std::optional<std::size_t> at =
+        document_ ? document_->trackNumbers().at(number) : std::nullopt;
+    return at.value_or(std::numeric_limits<std::size_t>::max());
+}
+
 bool RigFiles::run(std::unique_ptr<core::Command> command) {
     return command && document_ && document_->executeEdit(std::move(command));
 }
@@ -689,10 +702,12 @@ std::optional<core::RigBlockId> RigFiles::blockBefore(const core::Rig& rig,
 
 bool RigFiles::addBlockWith(const Held& held) {
     const core::Song* now = song();
-    if (now == nullptr || held.track >= now->trackCount()) {
+    if (now == nullptr) {
         return false;
     }
-    const core::Rig* rig = core::findRig(now->track(held.track).rigs(), held.rig);
+    const core::Rig* rig = held.track < now->trackCount()
+                               ? core::findRig(now->track(held.track).rigs(), held.rig)
+                               : nullptr;
     if (rig == nullptr) {
         setNotice(tr("The rig is gone, so %1 was not used.").arg(qs(held.asset->about().name)));
         return false;
@@ -710,7 +725,8 @@ void RigFiles::onRead(const FileReading& reading) {
     if (!ask_ || reading.request != ask_->request) {
         return; // a newer file was asked for: this one is not wanted
     }
-    const Ask what = *ask_;
+    Ask what = *ask_;
+    what.track = trackNow(what.number);
     setAsk(std::nullopt);
     lastLoadMicros_ = reading.micros;
     if (!reading.asset) {
@@ -815,7 +831,8 @@ void RigFiles::acceptOffer() {
     if (!offered_) {
         return;
     }
-    const Held held = std::move(*offered_);
+    Held held = std::move(*offered_);
+    held.track = trackNow(held.number);
     offered_.reset();
     emit offerChanged();
     addBlockWith(held);
@@ -825,14 +842,17 @@ void RigFiles::useDifferent() {
     if (!different_) {
         return;
     }
-    const Held held = std::move(*different_);
+    Held held = std::move(*different_);
+    held.track = trackNow(held.number);
     different_.reset();
     emit offerChanged();
     const core::Song* now = song();
-    if (now == nullptr || held.track >= now->trackCount()) {
+    if (now == nullptr) {
         return;
     }
-    const core::Rig* rig = core::findRig(now->track(held.track).rigs(), held.rig);
+    const core::Rig* rig = held.track < now->trackCount()
+                               ? core::findRig(now->track(held.track).rigs(), held.rig)
+                               : nullptr;
     const core::RigBlock* block = rig != nullptr ? rig->find(held.block) : nullptr;
     if (block == nullptr || held.slot >= block->files.size()) {
         setNotice(tr("The block was gone, so %1 was not used.").arg(qs(held.asset->about().name)));

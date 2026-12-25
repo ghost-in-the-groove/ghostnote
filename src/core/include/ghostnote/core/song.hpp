@@ -24,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -506,14 +507,26 @@ inline constexpr double kMinRecordingReferenceA4Hz = 415.0;
 inline constexpr double kMaxRecordingReferenceA4Hz = 466.0;
 inline constexpr double kDefaultRecordingReferenceA4Hz = 440.0;
 
-/// Anchors written measure boundary `measure` (`0 <= measure <= song.measureCount()`)
-/// to a timestamp in seconds inside an external audio recording.
+/// Anchors a place in the score to a timestamp in seconds inside an external
+/// audio recording: `position` of the way into measure `measure`, or the song's
+/// end at `measure == song.measureCount()`. In a recording that follows the
+/// play order it is the measure the time it is played after `occurrence` others.
 struct RecordingSyncAnchor {
     std::size_t measure = 0;
     double recordingSeconds = 0.0;
+    double position = 0.0; ///< Fraction of the measure, in [0, 1).
+    std::size_t occurrence = 0;
 
     friend bool operator==(const RecordingSyncAnchor&, const RecordingSyncAnchor&) = default;
 };
+
+/// The order anchors are kept in: by measure, then the time it is played, then
+/// the place inside it.
+[[nodiscard]] inline bool anchoredBefore(const RecordingSyncAnchor& a,
+                                         const RecordingSyncAnchor& b) noexcept {
+    return std::tie(a.measure, a.occurrence, a.position) <
+           std::tie(b.measure, b.occurrence, b.position);
+}
 
 /// External audio recording attached to a song: path, optional SHA-256 content
 /// hash for relocation, playback mix/tuning settings, and measure-to-recording
@@ -523,6 +536,10 @@ struct RecordingAttachment {
     std::array<std::uint8_t, 32> sha256{};
     double volume = 0.8;
     bool muted = false;
+    /// The recording runs on through repeats and jumps, as a backing track
+    /// does; otherwise it goes back with the score to what was recorded of a
+    /// written measure (ADR-0381).
+    bool followsPlayOrder = false;
     double referenceA4Hz = kDefaultRecordingReferenceA4Hz;
     std::vector<RecordingSyncAnchor> syncPoints{};
 
@@ -532,7 +549,10 @@ struct RecordingAttachment {
 /// Checks `recording` against a song of `measureCount` measures. Throws
 /// std::invalid_argument when the path is empty, volume or referenceA4Hz is
 /// outside range or non-finite, or syncPoints are past `measureCount`,
-/// negative/non-finite, or not strictly increasing in measure and seconds.
+/// negative/non-finite, or not in the order of anchoredBefore(). Pinned by
+/// written measure, their seconds must increase too and none names an
+/// occurrence; following the play order, what they say is left to who plays
+/// them, for an edit of the repeats never to make them invalid.
 void checkRecordingAttachment(const RecordingAttachment& recording, std::size_t measureCount);
 
 struct SongInfo {
@@ -622,8 +642,8 @@ class Song;
 /// An opaque reversible slice removed by Song::takeMeasures() and put back by
 /// Song::restoreMeasures() (ADR-0005, ADR-0306). Holds removed measures as
 /// shared handles along with headers, layout adjustments, mix changes, the
-/// effects' changes (ADR-0342), named loops, and any ADR-0201 tuning
-/// carryover.
+/// effects' changes (ADR-0342), named loops, and the tuning
+/// and the clef carried over the gap (ADR-0201, ADR-0087).
 class RemovedMeasures {
 public:
     [[nodiscard]] std::size_t count() const noexcept { return headers_.size(); }
@@ -656,7 +676,8 @@ private:
     std::vector<NamedLoop> loops_;
     // The attached external recording as it was.
     std::optional<RecordingAttachment> recording_;
-    // The measures after the gap that a tuning change moved onto (ADR-0201).
+    // The measures after the gap that a tuning or a clef change moved onto
+    // (ADR-0201, ADR-0087).
     std::vector<Carried> carried_;
 };
 
@@ -728,15 +749,21 @@ public:
 
     /// Inserts `count` empty measures before measure `at` (at == measureCount()
     /// appends) in every staff. Their headers continue the measure before them
-    /// (or the first measure when inserting at 0). Throws std::out_of_range when
-    /// at > measureCount().
+    /// (or the first measure when inserting at 0), in the alternate endings of
+    /// endingsAt(at). Throws std::out_of_range when at > measureCount().
     void insertMeasures(std::size_t at, std::size_t count = 1);
     void appendMeasures(std::size_t count) { insertMeasures(measureCount(), count); }
+    /// The alternateEndings of a measure put in before measure `at`, so that
+    /// the run of endings there is still one (ADR-0016): those of the measures
+    /// on both sides of it, or, after an end repeat, those of the ending that
+    /// follows. 0 anywhere else, and at measureCount().
+    [[nodiscard]] std::uint8_t endingsAt(std::size_t at) const noexcept;
 
     /// Removes measures [at, at + count) from every staff. A staff's strings
-    /// stay tuned as they were after the gap: the last tuning change removed
-    /// moves to the measure after it (ADR-0201). Throws std::out_of_range when
-    /// the range is not inside the song.
+    /// stay tuned, and its clef stays, as they were after the gap: the last
+    /// tuning and clef change removed move to the measure after it (ADR-0201,
+    /// ADR-0087). Throws std::out_of_range when the range is not inside the
+    /// song.
     void removeMeasures(std::size_t at, std::size_t count = 1);
 
     /// Removes measures [at, at + count) from every staff and returns them in
@@ -890,6 +917,12 @@ private:
 
     void removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures* taken);
     void checkPosition(std::size_t measure, const Fraction& offset) const;
+
+    // Calls `visit(changes)` for each list of effect changes of `song`: the
+    // tracks' chains', the buses', then the rigs' lanes, in this order, so
+    // that what is taken from a song and put back is matched list for list.
+    template <class Self, class Visit>
+    static void forEachEffectLane(Self& song, Visit&& visit);
 
     [[nodiscard]] MeasureLayouts& layoutsOf(LayoutScope scope);
 

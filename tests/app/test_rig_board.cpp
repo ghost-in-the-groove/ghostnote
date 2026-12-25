@@ -33,6 +33,7 @@
 #include <QVariant>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -858,6 +859,31 @@ TEST_CASE("rig board: a card dragged to a free cell keeps it, the sound unchange
            core::placeRigBlock(*direct.score().song(), 0, direct.rig().id, idAt(direct.board, node),
                                cell),
            "Place block", before);
+}
+
+TEST_CASE("rig board: a card taken is open before the drag is, but in the free view",
+          "[app][rig]") {
+    Shown shown;
+    const bool freeView = GENERATE(false, true);
+    shown.editor.setFreeView(freeView);
+    shown.editor.setOpenId(shown.idOf(1));
+    app::RigBoardDrag drag;
+    drag.setBoard(&shown.board);
+    // What gives a drag up: another block opened under it.
+    int stepped = 0;
+    QObject::connect(&shown.editor, &RigEditor::historyStepping, [&] {
+        CHECK_FALSE(drag.active());
+        ++stepped;
+    });
+    const app::BoardPoint start = centreOf(shown.board, 3);
+    REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+    CHECK(shown.editor.openId() == shown.idOf(freeView ? 1 : 3));
+    CHECK(stepped == (freeView ? 0 : 1));
+    // As the view does a turn later.
+    if (!freeView) {
+        shown.editor.setOpenId(shown.editor.currentId());
+    }
+    CHECK(stepped == (freeView ? 0 : 1));
 }
 
 TEST_CASE("rig board: a cell that is taken is refused, and a drop there does nothing",

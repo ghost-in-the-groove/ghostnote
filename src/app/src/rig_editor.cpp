@@ -158,23 +158,17 @@ void RigEditor::setDocument(ScoreDocument* document) {
     }
     emit historyStepping(); // what is held is of the song that shows
     letAllGo();
-    pick_.reset();
     if (document_) {
         disconnect(document_, nullptr, this, nullptr);
     }
+    forgetSong(); // while the song that goes is still the document's
     document_ = document;
-    forgetPresets();
-    looks_.clear();
-    ++songs_;
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another measure or track. Another song has none of what was picked.
         connect(document_, &ScoreDocument::songChanged, this, &RigEditor::sync);
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
-            pick_.reset();
-            forgetPresets();
-            looks_.clear();
-            ++songs_;
+            forgetSong();
             sync();
         });
         connect(document_, &ScoreDocument::caretChanged, this, &RigEditor::sync);
@@ -182,6 +176,17 @@ void RigEditor::setDocument(ScoreDocument* document) {
     }
     emit documentChanged();
     sync();
+}
+
+void RigEditor::forgetSong() {
+    setBrowsing(false);
+    forgetPresets();
+    pick_.reset();
+    pinned_.reset();
+    if (shown_) {
+        openAs(0);
+    }
+    looks_.clear();
 }
 
 int RigEditor::track() const noexcept {
@@ -212,7 +217,7 @@ std::uint64_t RigEditor::trackNumber(int track) const {
 }
 
 QString RigEditor::lookKey() const {
-    return QStringLiteral("%1/%2/%3").arg(songs_).arg(trackNumber(track())).arg(rigId());
+    return QStringLiteral("%1/%2").arg(trackNumber(track())).arg(rigId());
 }
 
 void RigEditor::keepLook(const QString& key, const QString& name, const QVariantMap& look) {
@@ -325,14 +330,17 @@ std::optional<RigEditor::Shown> RigEditor::shownNow(bool& onTrack) {
         pinned_.reset();
         return std::nullopt;
     }
+    const auto at = static_cast<std::size_t>(caret);
+    const std::uint64_t number = trackNumber(caret);
     if (pinned_) {
-        if (pinned_->track == static_cast<std::size_t>(caret) && pinnedOver_ == inForce->id &&
+        if (pinned_->number == number && pinnedOver_ == inForce->id &&
             core::findRig(track.rigs(), pinned_->rig) != nullptr) {
+            pinned_->track = at;
             return pinned_;
         }
         pinned_.reset();
     }
-    return Shown{.track = static_cast<std::size_t>(caret), .rig = inForce->id};
+    return Shown{.track = at, .number = number, .rig = inForce->id};
 }
 
 const core::Rig* RigEditor::rigNow() const {
@@ -376,19 +384,35 @@ QVariantList RigEditor::rigsOf(const core::Song& song, std::size_t which,
 void RigEditor::sync() {
     bool onTrack = false;
     const std::optional<Shown> shown = shownNow(onTrack);
-    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    // The rig, what the song plays at the caret and the snapshot to show.
+    const core::Song* song = nullptr;
     const core::Rig* rig = nullptr;
-    if (shown && song != nullptr) {
-        rig = core::findRig(song->track(shown->track).rigs(), shown->rig);
-    }
-    // What the song plays at the caret, the snapshot shown and what is heard
-    // instead; then the rig as the cards and knobs show it.
     Force force;
-    if (shown && song != nullptr) {
-        force = forceAt(song->track(shown->track),
-                        static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
+    std::optional<std::uint8_t> slot;
+    const auto look = [&] {
+        song = document_ ? document_->editedSong() : nullptr;
+        if (shown && song != nullptr) {
+            rig = core::findRig(song->track(shown->track).rigs(), shown->rig);
+            force = forceAt(song->track(shown->track),
+                            static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
+        }
+        slot = snapshotNow(shown, rig, force);
+    };
+    look();
+    if (shown_ && (!shown || shown->number != shown_->number || shown->rig != shown_->rig ||
+                   slot != snapshot_)) {
+        // As in a chain (EffectChainEditor::sync()): what is not in the song yet
+        // is of the rig and the snapshot that show, or given up with them.
+        const core::Rig* held = rigNow();
+        givenUp_ = !document_ || document_->trackNumbers().at(shown_->number) != shown_->track ||
+                   held == nullptr || (snapshot_ && held->snapshot(*snapshot_) == nullptr);
+        emit historyStepping();
+        givenUp_ = false;
+        look(); // the song may have taken what waited
     }
-    syncSnapshots(shown, rig, force);
+    // The snapshot shown and what is heard instead; then the rig as the cards
+    // and knobs show it.
+    syncSnapshots(rig, force, slot);
     if (rig != nullptr && (snapshot_ || !rig->macros.empty())) {
         view_ = viewOf(*rig, snapshot_);
     } else {
@@ -483,8 +507,8 @@ QString snapshotLabel(const core::Rig& rig, std::optional<std::uint8_t> slot) {
 
 } // namespace
 
-void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig* rig,
-                              const Force& force) {
+std::optional<std::uint8_t> RigEditor::snapshotNow(const std::optional<Shown>& shown,
+                                                   const core::Rig* rig, const Force& force) {
     // The snapshot the song plays for the rig shown: the change in force names
     // it, and the rig is that change's.
     std::optional<std::uint8_t> forced;
@@ -492,6 +516,7 @@ void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig
         rig->snapshot(*force.snapshot) != nullptr) {
         forced = force.snapshot;
     }
+    forced_ = forced;
     // What the player picked still stands while the caret is in the same
     // change of the same rig of the same track, and the snapshot is still there.
     if (pick_) {
@@ -504,7 +529,11 @@ void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig
             pick_.reset();
         }
     }
-    std::optional<std::uint8_t> slot = pick_ ? pick_->slot : forced;
+    return pick_ ? pick_->slot : forced;
+}
+
+void RigEditor::syncSnapshots(const core::Rig* rig, const Force& force,
+                              std::optional<std::uint8_t> slot) {
     QString instead;
     if (pick_ && force.rig != nullptr) {
         instead = tr("Heard instead of %1").arg(snapshotLabel(*force.rig, force.snapshot));
@@ -517,11 +546,10 @@ void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig
                 {QStringLiteral("slot"), static_cast<int>(each.slot)},
                 {QStringLiteral("name"), shownRigText(each.name)},
                 {QStringLiteral("shown"), slot == each.slot},
-                {QStringLiteral("playing"), forced == each.slot},
+                {QStringLiteral("playing"), forced_ == each.slot},
             });
         }
     }
-    forced_ = forced;
     if (slot != snapshot_ || instead != instead_ || list != snapshots_) {
         snapshot_ = slot;
         instead_ = std::move(instead);
@@ -1138,7 +1166,7 @@ QVariantList RigEditor::kindsOf(int part) {
 template <typename Make>
 bool RigEditor::edit(Make make) {
     const core::Song* song = document_ ? document_->editedSong() : nullptr;
-    if (song == nullptr || !shown_) {
+    if (song == nullptr || !shown_ || givenUp_) {
         return false;
     }
     std::unique_ptr<core::Command> command;
@@ -1589,7 +1617,7 @@ void RigEditor::showRig(int rig) {
     if (wanted == nullptr || playing == nullptr) {
         return;
     }
-    pinned_ = Shown{.track = track, .rig = wanted->id};
+    pinned_ = Shown{.track = track, .number = trackNumber(track_), .rig = wanted->id};
     pinnedOver_ = playing->id;
     sync();
 }
@@ -1621,7 +1649,8 @@ bool RigEditor::addRig(core::Rig rig) {
         const core::Track& held = edited->track(track);
         const core::Rig* playing =
             inForceAt(held, static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
-        pinned_ = Shown{.track = track, .rig = held.rigs().back().id};
+        pinned_ =
+            Shown{.track = track, .number = trackNumber(track_), .rig = held.rigs().back().id};
         pinnedOver_ = playing != nullptr ? playing->id : 0;
         sync();
     }
@@ -2064,15 +2093,7 @@ void RigEditor::letAllGo() {
 }
 
 core::ValueReading RigEditor::valueReading() const {
-    core::ValueReading reading;
-    if (const core::Song* song = document_ ? document_->editedSong() : nullptr;
-        song != nullptr && song->measureCount() > 0) {
-        const auto measure =
-            std::min(static_cast<std::size_t>(std::max(0, document_->caretMeasure())),
-                     song->measureCount() - 1);
-        reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
-    }
-    return reading;
+    return document_ ? document_->valueReading() : core::ValueReading{};
 }
 
 bool RigEditor::editBand(const BandEdit& wanted) {

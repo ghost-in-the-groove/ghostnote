@@ -109,6 +109,11 @@ Rectangle {
         editText = "";
     }
 
+    // The field with the keyboard has given up what was typed in it.
+    Keys.onEscapePressed: event => {
+        applyEdit = null;
+        event.accepted = false;
+    }
     onDocumentChanged: finish()
     onVisibleChanged: {
         if (!visible)
@@ -210,13 +215,12 @@ Rectangle {
         FieldLabel {
             text: credit.name
         }
-        Field {
+        StoredField {
             Layout.preferredHeight: Theme.tool
             Layout.fillWidth: true
-            text: credit.credits[credit.line] ?? ""
+            stored: credit.credits[credit.line] ?? ""
             Accessible.name: credit.name
             onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(credit.line, value))
-            writesOnLeaving: true
             onEditingFinished: root.finish()
         }
     }
@@ -476,13 +480,12 @@ Rectangle {
                         FieldLabel {
                             text: qsTr("Title")
                         }
-                        Field {
+                        StoredField {
                             Layout.preferredHeight: Theme.tool
                             Layout.fillWidth: true
-                            text: root.document.songTitle
+                            stored: root.document.songTitle
                             Accessible.name: qsTr("Title")
                             onTextEdited: root.remember(text, (doc, track, value) => doc.setSongTitle(value))
-                            writesOnLeaving: true
                             onEditingFinished: root.finish()
                         }
                     }
@@ -494,14 +497,13 @@ Rectangle {
                         FieldLabel {
                             text: qsTr("Artist")
                         }
-                        Field {
+                        StoredField {
                             objectName: "songArtist"
                             Layout.preferredHeight: Theme.tool
                             Layout.fillWidth: true
-                            text: root.document.artist
+                            stored: root.document.artist
                             Accessible.name: qsTr("Artist")
                             onTextEdited: root.remember(text, (doc, track, value) => doc.setArtist(value))
-                            writesOnLeaving: true
                             onEditingFinished: root.finish()
                         }
                     }
@@ -585,6 +587,11 @@ Rectangle {
                         selectedTextColor: Theme.ink
                         placeholderTextColor: Theme.inkSoft
                         Accessible.name: qsTr("Notes")
+                        // As a StoredField does.
+                        Keys.onEscapePressed: event => {
+                            text = Qt.binding(() => fields.songCredits[8] ?? "");
+                            event.accepted = false;
+                        }
                         onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(8, value))
                         onEditingFinished: root.finish()
 
@@ -788,7 +795,7 @@ Rectangle {
                             Layout.fillWidth: true
                             spacing: 2
 
-                            Field {
+                            StoredField {
                                 Layout.preferredHeight: Theme.tool
                                 id: nameField
 
@@ -797,9 +804,8 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Track name")
                                 onTextEdited: root.remember(text, (doc, track, value) => doc.setTrackName(track, value))
-                                writesOnLeaving: true
                                 onEditingFinished: root.finish()
-                                text: trackPanel.name
+                                stored: trackPanel.name
                             }
                             RowLayout {
                                 Layout.fillWidth: true
@@ -808,18 +814,17 @@ Rectangle {
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
                                 }
-                                Field {
+                                StoredField {
                                     objectName: "trackShortNameField"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 42
                                     Layout.preferredHeight: Theme.toolSmall
                                     Accessible.name: qsTr("Short name")
                                     focusTint: trackPanel.hue
-                                    text: trackPanel.info.shortName ?? ""
+                                    stored: trackPanel.info.shortName ?? ""
                                     placeholderText: MixerStyle.abbreviate(trackPanel.name)
-                                    writesOnLeaving: true
                                     onEditingFinished: {
-                                        if (text !== (trackPanel.info.shortName ?? ""))
+                                        if (text !== stored)
                                             root.document.setTrackName(trackPanel.index, text, true);
                                     }
                                 }

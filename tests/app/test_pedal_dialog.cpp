@@ -171,6 +171,22 @@ TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and
         return learn != nullptr;
     }));
     CHECK(visualChild(list, QStringLiteral("pedalLearnMacro-3")) != nullptr);
+
+    // In a low window the list gives way, and stays over the buttons with its
+    // last line in reach.
+    window->setHeight(560);
+    auto* footer = dialog->property("footer").value<QQuickItem*>();
+    REQUIRE(footer != nullptr);
+    const auto bottomOf = [](const QQuickItem* item) {
+        return item->mapToScene(QPointF(0, item->height())).y();
+    };
+    CHECK(settle([&] {
+        return bottomOf(footer) <= 560.0 &&
+               bottomOf(list) <= footer->mapToScene(QPointF(0, 0)).y() && list->height() >= 80.0;
+    }));
+    CHECK(bottomOf(list) <= footer->mapToScene(QPointF(0, 0)).y());
+    window->setHeight(760);
+    CHECK(settle([&] { return list->height() == 250.0; }));
     // Learning needs an input to listen to, as the actions do.
     CHECK_FALSE(learn->property("enabled").toBool());
 

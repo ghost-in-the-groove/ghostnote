@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -47,6 +48,10 @@ public:
     static constexpr std::array kInputValues{
         NoteValue::Whole,     NoteValue::Half,         NoteValue::Quarter,    NoteValue::Eighth,
         NoteValue::Sixteenth, NoteValue::ThirtySecond, NoteValue::SixtyFourth};
+
+    /// The value `steps` further on in kInputValues (shorter), or none past the
+    /// ends or from a value that is not one of them.
+    [[nodiscard]] static std::optional<NoteValue> steppedValue(NoteValue value, int steps);
 
     /// A tuplet the input duration takes (ADR-0050): `actual` notes in the
     /// time of `normal` ones.
@@ -188,24 +193,29 @@ public:
 
     [[nodiscard]] bool canPaste() const noexcept { return !clipboard_->isEmpty(); }
 
-    /// Copies selection() from the track shown alone, or from every track,
-    /// and returns the measures copied.
-    Measures copy(const Song& song);
+    // With several tracks shown, `inView` names those that are when some are
+    // hidden (ADR-0492): what is written over is theirs alone. None: every one.
+
+    /// Copies selection() from the track shown alone, or the only one in view,
+    /// or else from every track, hidden ones too, as a clip is of tracks in a
+    /// row; and returns the measures copied.
+    Measures copy(const Song& song, std::span<const std::size_t> inView = {});
 
     /// Pastes what was copied, in this song or another one, at the first
     /// measure of selection(): over the measures from it, or into new ones
     /// before it (makePaste()). One copied track goes to the caret's, several
-    /// to the tracks of the same places from the first. What
+    /// to the tracks of the same places from the first. Returns whether the
+    /// song changed: not when none of those is in view to be pasted over. What
     /// was pasted is selected, the caret on its last measure. Throws
     /// std::logic_error when nothing was copied and what makePaste() throws
     /// for measures that do not fit; nothing changes then.
-    bool paste(Document& document, PasteMode mode);
+    bool paste(Document& document, PasteMode mode, std::span<const std::size_t> inView = {});
 
     /// Moves the notes of selection() by `semitones`, on the track shown
-    /// alone or on every track (makeTranspose()). Returns whether the song
+    /// alone or on every track in view (makeTranspose()). Returns whether the song
     /// changed; what makeTranspose() throws goes on to the caller, and
     /// nothing changes then.
-    bool transpose(Document& document, int semitones);
+    bool transpose(Document& document, int semitones, std::span<const std::size_t> inView = {});
 
     // ---- Edits --------------------------------------------------------------
 
@@ -218,15 +228,17 @@ public:
 
     /// Enters an edit of a group of notes: its command is executed and the
     /// notes are selected where they are after it, the caret on the first one
-    /// given. A refused edit leaves the selection as it was.
+    /// given; one that gives none leaves the measures selected as they are. A
+    /// refused edit leaves the selection as it was.
     [[nodiscard]] EntryResult enter(Document& document, NoteGroupEdit edit);
 
     /// Types a digit at `now`: a fret on the caret's string (enterFret()).
     /// A second digit within twoDigitWindow() of a first one that was not 0,
     /// with nothing done in between, makes the two-digit fret instead, as one
     /// undo step; when that fret is off the neck the first digit stays and
-    /// the second starts a fret of its own. Returns whether the song changed,
-    /// or why the fret of one digit was refused (a staff without strings).
+    /// the second starts a fret of its own. Nothing stays selected once it is
+    /// in. Returns whether the song changed, or why the fret of one digit was
+    /// refused (a staff without strings).
     [[nodiscard]] EntryResult typeDigit(Document& document, int digit, Clock::time_point now);
 
     /// The time a second digit has to come in to make a two-digit fret with

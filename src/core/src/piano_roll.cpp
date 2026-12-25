@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/piano_roll.hpp>
@@ -2065,6 +2066,8 @@ struct GroupNote {
     WrittenPlace place{};
     int string = 1;            // as Caret::string counts
     std::optional<int> onto{}; // the string it goes to, and no other
+    // Where that string rings the natural harmonic struck, and of what kind.
+    std::optional<detail::Touched> touched{};
 };
 
 // The string to give `note`, on `position` until now, and whether it takes no
@@ -2153,7 +2156,8 @@ std::vector<PlacedNote> placedNotes(const NoteGroup& group, At&& at) {
     std::vector<PlacedNote> placed;
     placed.reserve(group.given.size());
     for (const std::size_t i : group.given) {
-        placed.push_back({.ref = at(group.notes[i]), .string = group.notes[i].string});
+        const GroupNote& note = group.notes[i];
+        placed.push_back({.ref = at(note), .string = note.string, .key = note.key});
     }
     return placed;
 }
@@ -2260,8 +2264,12 @@ NoteGroupEdit placeGroup(const Song& song, const Song& from, NoteGroup group, bo
             effects.tiedFromPrevious = false;
             detail::endAs(effects, ends[at - first].note);
             const auto [preferred, locked] = stringFor(note, was.position, was.effects);
-            const std::optional<int> fret =
+            std::optional<int> fret =
                 was.position ? std::optional<int>(was.position->fret) : std::nullopt;
+            if (note.touched) {
+                effects.harmonic = note.touched->harmonic;
+                fret = note.touched->fret;
+            }
             DurationHint duration;
             if (note.chain.size() == 1) {
                 duration = {.has = true, .value = beat.duration};
@@ -2384,9 +2392,11 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
                         note.key - staff.capo() -
                         staff.tuningAt(item.measure)->openString(note.string).midiNumber();
                     if (rekeyed.effects.harmonic.kind == HarmonicKind::Natural) {
-                        const std::optional<Harmonic> moved = detail::movedHarmonic(
-                            rekeyed.effects.harmonic,
-                            rekeyed.position ? rekeyed.position->fret : now, now);
+                        const detail::Touched from = note.touched.value_or(
+                            detail::Touched{.fret = rekeyed.position ? rekeyed.position->fret : now,
+                                            .harmonic = rekeyed.effects.harmonic});
+                        const std::optional<Harmonic> moved =
+                            detail::movedHarmonic(from.harmonic, from.fret, now);
                         if (!moved) {
                             return {.refused = Refusal::NoNaturalHarmonic};
                         }
@@ -2439,6 +2449,19 @@ NoteGroupEdit shiftGroup(const Song& song, std::span<const RollNoteRef> refs, co
             note.onto = note.string + strings;
             if (*note.onto < 1 || *note.onto > tuning->stringCount()) {
                 return {.refused = Refusal::NoString};
+            }
+            // At the same pitch a natural harmonic keeps the key it sounds
+            // (ADR-0196), written with the fret of its new node.
+            const Note& struck = *noteAt(song, note.head);
+            if (const std::optional<int> partial = detail::naturalPartial(struck.effects.harmonic);
+                partial && semitones == 0) {
+                note.touched =
+                    detail::sameHarmonicOn(*tuning, staff.capo(), *note.onto, struck, *partial);
+                if (!note.touched) {
+                    return {.refused = Refusal::OffTheNeck};
+                }
+                note.key =
+                    tuning->openString(*note.onto).midiNumber() + staff.capo() + note.touched->fret;
             }
         }
     }
@@ -2692,9 +2715,21 @@ NoteGroupEdit removeNotes(const Song& song, std::span<const RollNoteRef> notes) 
     return {.command = staves.buildCommand(edit_names::kDeleteNote)};
 }
 
+Fraction steppedLength(const Fraction& length, int steps) {
+    if (const std::vector<Duration> parts = splitIntoDurations(length); parts.size() == 1) {
+        const Duration& one = parts.front();
+        if (const auto value = EditSession::steppedValue(one.value(), -steps)) {
+            return Duration(*value, one.dots(), one.tuplet()).length();
+        }
+    }
+    return std::max(std::min(kShortestLength, length), length + Fraction(steps, 8));
+}
+
 NoteGroupEdit resizeNotes(const Song& song, std::span<const RollNoteRef> notes,
                           const Fraction& by) {
-    return resizeNotesEach(song, notes, [&by](const Fraction& length) { return length + by; });
+    return resizeNotesEach(song, notes, [&by](const Fraction& length) {
+        return std::max(std::min(kShortestLength, length), length + by);
+    });
 }
 
 NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> notes,
@@ -2726,8 +2761,7 @@ NoteGroupEdit resizeNotesEach(const Song& song, std::span<const RollNoteRef> not
             }
         }
         sortNotes(together);
-        const Fraction shortest = std::min(kShortestLength, note.length);
-        Entry step = resizeTo(now, together, std::max(shortest, length(note.length)));
+        Entry step = resizeTo(now, together, length(note.length));
         if (step.refused) {
             return {.refused = step.refused};
         }
@@ -2772,6 +2806,9 @@ NoteGroupEdit shiftNotesToString(const Song& song, std::span<const RollNoteRef> 
         } else if (step.command) {
             step.command->apply(working);
             note.string = step.caret.string;
+            // A natural harmonic is written with the fret of its new node.
+            note.key = detail::noteOnString(voiceOf(working, at).beats[at.beat], note.string)
+                           ->pitch.midiNumber();
             changed = true;
         }
     }

@@ -235,6 +235,16 @@ TEST_CASE("SongString keeps section names inside their time spans", "[app][songs
     REQUIRE(h.spy->seeks.size() == 1);
     CHECK(h.spy->seeks.front() == 0.0);
 
+    // A click that slips by a pixel is the same click; a drag goes on from it.
+    h.spy->clear();
+    sendMouse(h.window, QEvent::MouseButtonPress, name);
+    sendMouse(h.window, QEvent::MouseMove, name + QPointF(1, 0));
+    CHECK(h.spy->seeks == std::vector<double>{0.0});
+    sendMouse(h.window, QEvent::MouseMove, name + QPointF(40, 0));
+    sendMouse(h.window, QEvent::MouseButtonRelease, name + QPointF(40, 0));
+    REQUIRE(h.spy->seeks.size() == 2);
+    CHECK(h.spy->seeks.back() > 0.0);
+
     h.songString->setWidth(120);
     QCoreApplication::processEvents();
     CHECK_FALSE(label->isVisible());
@@ -312,6 +322,26 @@ TEST_CASE("SongString loop handles: drag snaps to inclusive whole measures (4-7 
     CHECK(h.loopBand()->x() == Catch::Approx(h.xAt(8.0)));
     CHECK(h.loopBand()->width() == Catch::Approx(h.xAt(12.0) - h.xAt(8.0)));
 
+    CHECK(h.warnings.isEmpty());
+}
+
+TEST_CASE("SongString loop handles: a press that slips leaves a loop made by beats as it is",
+          "[app][songstring]") {
+    Harness h;
+    // From the third beat of the third measure to the third beat of the sixth.
+    h.songString->setProperty("loopFrom", 5.0);
+    h.songString->setProperty("loopTo", 11.0);
+    QCoreApplication::processEvents();
+    for (auto* handle : {h.startHandle(), h.endHandle()}) {
+        const QPointF at = handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2));
+        for (const QPointF slip : {QPointF(1, 0), QPointF(-1, 0), QPointF(0, 2)}) {
+            sendMouse(h.window, QEvent::MouseButtonPress, at);
+            sendMouse(h.window, QEvent::MouseMove, at + slip);
+            sendMouse(h.window, QEvent::MouseButtonRelease, at + slip);
+        }
+    }
+    CHECK(h.spy->previews.empty());
+    CHECK(h.spy->adjusted.empty());
     CHECK(h.warnings.isEmpty());
 }
 

@@ -452,9 +452,11 @@ protected:
     [[nodiscard]] core::ValueReading valueReading() const override;
 
 private:
-    /// The rig shown: its track and its identifier.
+    /// The rig shown: where its track stands, the track's number (which goes
+    /// with it as tracks are added and removed) and its identifier.
     struct Shown {
         std::size_t track = 0;
+        std::uint64_t number = 0;
         core::RigId rig = 0;
 
         friend bool operator==(const Shown&, const Shown&) = default;
@@ -477,11 +479,18 @@ private:
     /// The rig as the card and knobs show it: the song's, or its view.
     [[nodiscard]] const core::Rig* viewNow() const;
 
+    /// Another song is shown: nothing picked, pinned or opened in the one
+    /// before is left.
+    void forgetSong();
     /// Reads the song again and tells the views what changed, row by row.
     void sync();
+    /// The snapshot of `rig` to show: the one picked while the pick stands, else
+    /// the one `force` names. A pick that no longer stands is dropped.
+    [[nodiscard]] std::optional<std::uint8_t> snapshotNow(const std::optional<Shown>& shown,
+                                                          const core::Rig* rig, const Force& force);
     /// The snapshots, the macros, the marks and the audition, from what sync()
     /// found.
-    void syncSnapshots(const std::optional<Shown>& shown, const core::Rig* rig, const Force& force);
+    void syncSnapshots(const core::Rig* rig, const Force& force, std::optional<std::uint8_t> slot);
     void syncMacros(const core::Rig* rig);
     void syncMarks();
     void syncAudition(const core::Rig* rig);
@@ -555,6 +564,7 @@ private:
     bool ready_ = false;
     int track_ = -1;
     std::optional<Shown> shown_;
+    bool givenUp_ = false; // what waits is of a rig or snapshot that went: edit() takes nothing
     // The rig the player chose from the track's: it stays while the caret
     // stays on the same track and the same rig's stretch.
     std::optional<Shown> pinned_;
@@ -596,11 +606,8 @@ private:
     int touchedWhich_ = -1;
     bool touched_ = false;
 
-    // The views' own, by lookKey() and name, and how many songs were opened.
+    // The views' own, by lookKey() and name.
     QHash<QString, QVariantMap> looks_;
-    // The blocks left on their B setting, each by its rig's lookKey() and itself.
-    std::uint32_t songs_ = 0;
-
     bool board_ = false;
     bool freeView_ = false;
     bool direct_ = false;

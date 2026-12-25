@@ -133,6 +133,14 @@ bool RigBoardDrag::begin(qreal x, qreal y) {
     if (wanted == What::None) {
         return false;
     }
+    if (wanted == What::Card) {
+        model_->select(static_cast<int>(card));
+        // Open before the drag is: opened a turn later, as what follows the
+        // current block does, it would give the drag up.
+        if (RigEditor* editor = model_->editor(); !editor->freeView()) {
+            editor->setOpenId(static_cast<int>(board.nodes[card].id));
+        }
+    }
     what_ = wanted;
     node_ = wanted == What::Card ? static_cast<int>(card) : -1;
     pointer_ = QPointF(x, y);
@@ -140,7 +148,6 @@ bool RigBoardDrag::begin(qreal x, qreal y) {
         const BoardRect rect = cardRect(board, metrics, card);
         cardPos_ = QPointF(static_cast<qreal>(rect.x), static_cast<qreal>(rect.y));
         grab_ = pointer_ - cardPos_;
-        model_->select(node_);
     }
     revision_ = model_->revision();
     target_ = {};

@@ -132,7 +132,7 @@ Rectangle {
                 id: badge
                 x: 24
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.circuit ? "Circuits" : "Captures"
+                text: root.circuit ? qsTr("Circuits") : qsTr("Captures")
                 color: root.circuit ? RigIcons.amber : RigIcons.mint
                 font.pixelSize: 12
                 font.bold: true

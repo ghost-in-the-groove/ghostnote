@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Guitar Pro 7-8 recording track, embedded assets, and sync points import (ADR-0385).
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
@@ -29,7 +31,6 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -42,7 +43,7 @@ constexpr double kDefaultVolume = 0.8;
 constexpr double kMaxVolume = 2.0;
 constexpr std::size_t kChannelStripVolumeIndex = 12;
 constexpr std::size_t kMaxAssets = 4096;
-constexpr std::size_t kMaxSyncPoints = 250'000;
+constexpr std::size_t kMaxSyncPoints = core::kMaxFileMeasures + 1; // as many as a native file
 constexpr std::size_t kMaxSafeFilenameBytes = 200;
 
 struct AssetRecord {
@@ -343,20 +344,9 @@ pugi::xml_node syncField(pugi::xml_node syncValue, pugi::xml_node value, pugi::x
     return automation.child(name);
 }
 
-std::optional<double> parseNonNegativeTempo(pugi::xml_node node) {
-    if (!node || trimmedView(textOf(node)).empty()) {
-        return 0.0;
-    }
-    const std::optional<double> parsed = doubleOf(textOf(node));
-    if (!parsed || *parsed < 0.0) {
-        return 0.0;
-    }
-    return *parsed;
-}
-
-std::vector<GpSyncPoint> parseSyncPoints(pugi::xml_node root, double referenceFrameRateHz,
-                                         detail::Warnings& warnings) {
-    std::vector<GpSyncPoint> points;
+std::vector<core::RecordingSyncAnchor>
+parseSyncPoints(pugi::xml_node root, double referenceFrameRateHz, detail::Warnings& warnings) {
+    std::vector<core::RecordingSyncAnchor> points;
     std::size_t rawCount = 0;
 
     for (const pugi::xml_node automation :
@@ -406,7 +396,7 @@ std::vector<GpSyncPoint> parseSyncPoints(pugi::xml_node root, double referenceFr
         }
 
         // Optional <BarOccurrence>.
-        int barOccurrence = 0;
+        std::size_t barOccurrence = 0;
         if (const pugi::xml_node occNode = syncField(syncValue, value, automation, "BarOccurrence");
             occNode && !trimmedView(textOf(occNode)).empty()) {
             const std::optional<int> parsedOcc = intOf(textOf(occNode));
@@ -414,7 +404,7 @@ std::vector<GpSyncPoint> parseSyncPoints(pugi::xml_node root, double referenceFr
                 warnings.add({}, "invalid or negative sync point dropped");
                 continue;
             }
-            barOccurrence = *parsedOcc;
+            barOccurrence = static_cast<std::size_t>(*parsedOcc);
         }
 
         // Recording offset from <Seconds>, <MillisecondOffset>, or <FrameOffset>.
@@ -447,33 +437,19 @@ std::vector<GpSyncPoint> parseSyncPoints(pugi::xml_node root, double referenceFr
             continue;
         }
 
-        const double modifiedTempo =
-            parseNonNegativeTempo(syncField(syncValue, value, automation, "ModifiedTempo"))
-                .value_or(0.0);
-        const double originalTempo =
-            parseNonNegativeTempo(syncField(syncValue, value, automation, "OriginalTempo"))
-                .value_or(0.0);
-
-        points.push_back(GpSyncPoint{
+        points.push_back(core::RecordingSyncAnchor{
             .measure = static_cast<std::size_t>(rawBar),
-            .position = position,
-            .barOccurrence = barOccurrence,
             .recordingSeconds = *recordingSeconds,
-            .modifiedTempo = modifiedTempo,
-            .originalTempo = originalTempo,
+            .position = position,
+            .occurrence = barOccurrence,
         });
     }
 
-    std::ranges::stable_sort(points, [](const GpSyncPoint& a, const GpSyncPoint& b) {
-        return std::tie(a.measure, a.position, a.barOccurrence) <
-               std::tie(b.measure, b.position, b.barOccurrence);
-    });
+    std::ranges::stable_sort(points, core::anchoredBefore);
 
     std::size_t uniqueCount = 0;
     for (std::size_t i = 0; i < points.size(); ++i) {
-        if (uniqueCount > 0 && points[uniqueCount - 1].measure == points[i].measure &&
-            points[uniqueCount - 1].position == points[i].position &&
-            points[uniqueCount - 1].barOccurrence == points[i].barOccurrence) {
+        if (uniqueCount > 0 && !core::anchoredBefore(points[uniqueCount - 1], points[i])) {
             points[uniqueCount - 1] = points[i]; // latest duplicate wins
         } else {
             points[uniqueCount++] = points[i];
@@ -837,6 +813,19 @@ importGpRecordingFromGpif(std::string_view xml, double referenceFrameRateHz) {
     } catch (...) {
         return std::unexpected(detail::caughtFormatError(kFormat));
     }
+}
+
+std::vector<core::RecordingSyncAnchor> gpSyncPoints(const GpRecordingInfo& info,
+                                                    std::size_t measureCount) {
+    std::vector<core::RecordingSyncAnchor> points = info.syncPoints;
+    std::erase_if(points, [&](const core::RecordingSyncAnchor& point) {
+        return point.measure > measureCount ||
+               (point.measure == measureCount && point.position > 0.0);
+    });
+    if (points.empty() && info.framePaddingSeconds > 0.0) {
+        points.push_back({.recordingSeconds = info.framePaddingSeconds});
+    }
+    return points;
 }
 
 std::string sanitizeRecordingFilename(std::string_view rawPathOrName) {

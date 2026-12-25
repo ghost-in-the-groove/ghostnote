@@ -85,7 +85,8 @@ Rectangle {
                 name: look.name
                 bypassed: root.editor.openBypassed
                 portraits: root.portraits
-                scale: Math.max(0, Math.min((stage.width - 28) / width, (stage.height - 12) / height))
+                // Without a size yet while it is made: a scale with no end is no number at 0.
+                scale: width > 0 && height > 0 ? Math.max(0, Math.min((stage.width - 28) / width, (stage.height - 12) / height)) : 1
             }
         }
         Row {

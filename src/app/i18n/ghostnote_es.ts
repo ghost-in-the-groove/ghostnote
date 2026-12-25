@@ -9058,21 +9058,6 @@
 <context>
     <name>MixPopup</name>
     <message>
-        <source>C</source>
-        <comment>pan centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>L %1</source>
-        <comment>pan left</comment>
-        <translation>I %1</translation>
-    </message>
-    <message>
-        <source>R %1</source>
-        <comment>pan right</comment>
-        <translation>D %1</translation>
-    </message>
-    <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
     </message>
@@ -9136,19 +9121,6 @@
     <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>C</source>
-        <comment>centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>%1 L</source>
-        <translation>%1 I</translation>
-    </message>
-    <message>
-        <source>%1 R</source>
-        <translation>%1 D</translation>
     </message>
     <message>
         <source>Pan</source>
@@ -9262,19 +9234,6 @@
     <message>
         <source>Pan</source>
         <translation>Panorama</translation>
-    </message>
-    <message>
-        <source>C</source>
-        <comment>centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>%1 L</source>
-        <translation>%1 I</translation>
-    </message>
-    <message>
-        <source>%1 R</source>
-        <translation>%1 D</translation>
     </message>
     <message>
         <source>Design</source>
@@ -14237,6 +14196,14 @@
 <context>
     <name>RigInspectorBar</name>
     <message>
+        <source>Circuits</source>
+        <translation>Circuitos</translation>
+    </message>
+    <message>
+        <source>Captures</source>
+        <translation>Capturas</translation>
+    </message>
+    <message>
         <source>Bypass %1</source>
         <translation>Desactivar %1</translation>
     </message>
@@ -18932,11 +18899,6 @@
         <source>The unreadable chord library was kept as %1.</source>
         <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
     </message>
-    <message>
-        <source>Copy</source>
-        <comment>as in: a copy of a chord</comment>
-        <translation>Copia</translation>
-    </message>
 </context>
 <context>
     <name>ghostnote::app::DocumentSet</name>
@@ -21760,6 +21722,10 @@
         <translation>grabación adjunta descartada</translation>
     </message>
     <message>
+        <source>backing track solo not kept in the song: the score plays with it</source>
+        <translation>el solo de la pista de acompañamiento no se guarda en la canción: la partitura suena con ella</translation>
+    </message>
+    <message>
         <source>bars missing from the score left empty</source>
         <translation>compases que faltaban en la partitura, dejados en blanco</translation>
     </message>
@@ -21806,6 +21772,10 @@
     <message>
         <source>capo without a tuning dropped</source>
         <translation>cejilla sin afinación descartada</translation>
+    </message>
+    <message>
+        <source>chord notes on another staff moved to their chord&apos;s staff</source>
+        <translation>notas de acorde escritas en otro pentagrama movidas al pentagrama de su acorde</translation>
     </message>
     <message>
         <source>chord symbols between beats dropped</source>
@@ -21898,6 +21868,10 @@
     <message>
         <source>drum strokes written as the key they sound</source>
         <translation>golpes de batería escritos como la tecla que suenan</translation>
+    </message>
+    <message>
+        <source>drum tracks with different kits or mixes share MIDI channel 10</source>
+        <translation>las pistas de batería con kits o mezclas distintos comparten el canal MIDI 10</translation>
     </message>
     <message>
         <source>durations rounded to the MusicXML grid</source>
@@ -22062,6 +22036,10 @@
     <message>
         <source>library keyswitches not written: none brings plain notes back</source>
         <translation>keyswitches de la librería sin escribir: ninguno devuelve a las notas normales</translation>
+    </message>
+    <message>
+        <source>linked recording {} not found: left out</source>
+        <translation>grabación enlazada {} no encontrada: se deja fuera</translation>
     </message>
     <message>
         <source>lyric extenders dropped</source>
@@ -23734,21 +23712,6 @@
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
-    <message>
-        <source>C</source>
-        <comment>pan centre</comment>
-        <translation>C</translation>
-    </message>
-    <message>
-        <source>%1% L</source>
-        <comment>pan left</comment>
-        <translation>%1% I</translation>
-    </message>
-    <message>
-        <source>%1% R</source>
-        <comment>pan right</comment>
-        <translation>%1% D</translation>
-    </message>
 </context>
 <context>
     <name>ghostnote::app::NoteHandles</name>
@@ -24020,6 +23983,22 @@
     <message>
         <source>full</source>
         <translation>1</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::PanText</name>
+    <message>
+        <source>C</source>
+        <comment>centre</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>%1 L</source>
+        <translation>%1 I</translation>
+    </message>
+    <message>
+        <source>%1 R</source>
+        <translation>%1 D</translation>
     </message>
 </context>
 <context>
@@ -26470,6 +26449,10 @@
     <message>
         <source>Those measures do not fit this track.</source>
         <translation>Esos compases no encajan en esta pista.</translation>
+    </message>
+    <message>
+        <source>The tracks those measures go to are not in view.</source>
+        <translation>Las pistas a las que van esos compases no están a la vista.</translation>
     </message>
     <message>
         <source>Percussion has no pitch to change. Choose another piece of the kit.</source>

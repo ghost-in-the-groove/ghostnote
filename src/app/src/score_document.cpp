@@ -618,6 +618,9 @@ ScoreDocument::ScoreDocument(QObject* parent)
         if (tryingOut() && session_.caret() != triedAt_) {
             endTryOut();
         }
+        if (preview_ && !preview_->spacing && session_.caret().measure != preview_->measure) {
+            cancelPreview();
+        }
     });
     connect(this, &ScoreDocument::songChanged, this, &ScoreDocument::customVelocityChanged);
     connect(this, &ScoreDocument::editPlaceChanged, this, &ScoreDocument::customVelocityChanged);
@@ -2741,6 +2744,7 @@ void ScoreDocument::previewRoom(int column, int quarters) {
     }
     const LayoutPreview wanted{
         .spacing = false,
+        .measure = session_.caret().measure,
         .start = *start,
         .value = std::clamp(quarters, int{core::Beat::kMinRoom}, int{core::Beat::kMaxRoom})};
     if (preview_ && !preview_->spacing && preview_->start == wanted.start &&
@@ -2792,13 +2796,10 @@ void ScoreDocument::tryOut(std::unique_ptr<core::Command> command) {
         triedOver_ = pages_;
     }
     triedAt_ = session_.caret();
-    // It may go to the notes chosen, not the caret alone.
-    std::size_t first = triedAt_.measure;
-    std::size_t last = first;
-    for (const core::RollNoteRef& note : session_.notes()) {
-        first = std::min(first, note.measure);
-        last = std::max(last, note.measure);
-    }
+    // It may go to the notes or the measures selected, not the caret alone.
+    const core::EditSession::Measures given = session_.selection();
+    const std::size_t first = std::min(triedAt_.measure, given.first);
+    const std::size_t last = std::max(triedAt_.measure, given.last());
     auto copy = std::make_shared<core::Song>(*states_.song());
     command->apply(*copy);
     requestPreview(std::move(copy), triedOver_, first, last);
@@ -3487,13 +3488,8 @@ std::optional<audio::RecordingSettings> ScoreDocument::songRecording() const {
     settings.volume = rec.volume;
     settings.muted = rec.muted;
     settings.referenceA4Hz = rec.referenceA4Hz;
-    settings.syncPoints.reserve(rec.syncPoints.size());
-    for (const core::RecordingSyncAnchor& point : rec.syncPoints) {
-        settings.syncPoints.push_back(audio::RecordingSyncPoint{
-            .measure = point.measure,
-            .recordingSeconds = point.recordingSeconds,
-        });
-    }
+    settings.syncPoints = rec.syncPoints;
+    settings.followsPlayOrder = rec.followsPlayOrder;
     return settings;
 }
 
@@ -3509,23 +3505,15 @@ void ScoreDocument::setSongRecording(std::optional<audio::RecordingSettings> rec
                                              core::kMaxRecordingVolume)
                                 : 0.8;
         recording->referenceA4Hz = recording->clampedReferenceA4Hz();
-        recording->normalizeSyncPoints();
-        const std::size_t measureCount = document_->song().measureCount();
+        recording->normalizeSyncPoints(document_->song().measureCount());
         core::RecordingAttachment next;
         next.path = std::move(recording->path);
         next.sha256 = recording->sha256;
         next.volume = recording->volume;
         next.muted = recording->muted;
         next.referenceA4Hz = recording->referenceA4Hz;
-        next.syncPoints.reserve(recording->syncPoints.size());
-        for (const audio::RecordingSyncPoint& point : recording->syncPoints) {
-            if (point.measure <= measureCount) {
-                next.syncPoints.push_back(core::RecordingSyncAnchor{
-                    .measure = point.measure,
-                    .recordingSeconds = point.recordingSeconds,
-                });
-            }
-        }
+        next.syncPoints = std::move(recording->syncPoints);
+        next.followsPlayOrder = recording->followsPlayOrder;
         attachment = std::move(next);
     }
     if (auto change = core::changeRecording(document_->song(), std::move(attachment),
@@ -3568,6 +3556,15 @@ int ScoreDocument::caretTrack() const {
     return states_.song() && core::hasCaret(*states_.song())
                ? static_cast<int>(session_.caret().track)
                : -1;
+}
+
+core::ValueReading ScoreDocument::valueReading() const {
+    core::ValueReading reading;
+    if (const core::Song* song = editedSong(); song != nullptr && song->measureCount() > 0) {
+        const std::size_t measure = std::min(session_.caret().measure, song->measureCount() - 1);
+        reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
+    }
+    return reading;
 }
 
 int ScoreDocument::caretOccupiedVoices() const {
@@ -4337,6 +4334,9 @@ void ScoreDocument::edited() {
         retuned_.reset();
         emit retunedChanged();
     }
+    // What a drag shows names a measure as the song was before.
+    const bool previewed = previewing();
+    preview_.reset();
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
     // then it plays on as before, with the new mix. An edit of no sound or
@@ -4370,7 +4370,7 @@ void ScoreDocument::edited() {
     // Only what the edit can have changed is made again (ADR-0111): the
     // sequence is built beside the layout, on another worker, so the pages
     // show as soon as they are laid out instead of waiting for it.
-    if (changes.notation || tryingOut()) {
+    if (changes.notation || tryingOut() || previewed) {
         requestLayout(true);
     }
     if (changes.sound) {
@@ -5327,26 +5327,6 @@ void ScoreDocument::updateBusy() {
 
 namespace {
 
-std::optional<std::size_t> inputIndex(core::NoteValue value) {
-    const auto it = std::ranges::find(core::EditSession::kInputValues, value);
-    if (it == core::EditSession::kInputValues.end()) {
-        return std::nullopt;
-    }
-    return static_cast<std::size_t>(it - core::EditSession::kInputValues.begin());
-}
-
-// The value `steps` further on among those typed (shorter), or none past the
-// ends or from one typing does not offer.
-std::optional<core::NoteValue> steppedValue(core::NoteValue value, int steps) {
-    const auto index = inputIndex(value);
-    const auto count = static_cast<int>(core::EditSession::kInputValues.size());
-    const int to = index ? static_cast<int>(*index) + steps : -1;
-    if (to < 0 || to >= count) {
-        return std::nullopt;
-    }
-    return core::EditSession::kInputValues.at(static_cast<std::size_t>(to));
-}
-
 core::Duration durationAt(const core::Song& song, const core::Caret& at) {
     return song.track(at.track)
         .staff(at.staff)
@@ -5588,8 +5568,8 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
             emit editFailed(tr("This piece has no such stroke. Press 0 to see the kit."));
             return;
         }
-        if (enter(core::enterDrum(document_->song(), session_.caret(), session_.input(), id,
-                                  false))) {
+        if (enterTyped(core::enterDrum(document_->song(), session_.caret(), session_.input(), id,
+                                       false))) {
             emit noteEntered();
         }
         return;
@@ -5598,13 +5578,13 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
         emit editFailed(tr("Frets are typed on a track with strings."));
         return;
     }
-    const bool hadRoll = hasRollSelection();
+    const bool hadSelection = hasRollSelection() || hasSelection();
     const core::EntryResult typed = session_.typeDigit(*document_, digit, at);
     if (typed.refused) {
         emit editFailed(refusalText(*typed.refused));
     }
     showEdit(typed.changed);
-    if (hadRoll) {
+    if (hadSelection) {
         selectionMoved();
     }
     if (typed.changed) {
@@ -5670,35 +5650,49 @@ void ScoreDocument::setInputTuplet(int actual) {
 }
 
 void ScoreDocument::longerDuration() {
-    if (rollSelectionCount() > 1) {
-        resizeRollSelectionBy(1);
-        return;
-    }
-    stepInputValue(-1);
+    stepLengths(1);
 }
 
 void ScoreDocument::shorterDuration() {
+    stepLengths(-1);
+}
+
+void ScoreDocument::stepLengths(int steps) {
     if (rollSelectionCount() > 1) {
-        resizeRollSelectionBy(-1);
+        resizeRollSelectionBy(steps);
         return;
     }
-    stepInputValue(1);
+    if (notesGiven().size() < 2) {
+        stepInputValue(-steps);
+        return;
+    }
+    core::NoteGroupEdit edit;
+    try {
+        edit = core::resizeNotesEach(
+            document_->song(), notesGiven(),
+            [steps](const core::Fraction& length) { return core::steppedLength(length, steps); });
+    } catch (const std::exception& error) {
+        emit editFailed(failureText(error));
+        return;
+    }
+    edit.notes.clear(); // the measures stay selected
+    takeNotes(std::move(edit));
 }
 
 void ScoreDocument::stepInputValue(int steps) {
     const std::vector<core::Caret> beats = beatsGiven();
     const core::Duration from =
         beats.empty() ? session_.input() : durationAt(document_->song(), beats.front());
-    if (const auto to = steppedValue(from.value(), steps)) {
+    if (const auto to = core::EditSession::steppedValue(from.value(), steps)) {
         setInputValue(denominatorOf(*to));
     }
 }
 
 std::vector<core::Caret> ScoreDocument::beatsGiven() const {
-    if (!document_ || !hasRollSelection()) {
+    if (notesGiven().empty()) {
         return {};
     }
-    std::vector<core::Caret> beats = session_.places(document_->song(), core::EffectScope::Beat);
+    std::vector<core::Caret> beats = places(core::EffectScope::Beat);
     if (beats.size() == 1) {
         core::Caret caret = session_.caret();
         caret.string = beats.front().string;
@@ -5724,7 +5718,7 @@ void ScoreDocument::giveEach(std::span<const core::Caret> beats,
         emit editFailed(failureText(error));
         return;
     }
-    edit.notes.reserve(rollSelection().size());
+    edit.notes.reserve(rollSelection().size()); // none with measures selected, which stay so
     for (const core::RollNoteRef& ref : rollSelection()) {
         edit.notes.push_back({.ref = ref, .string = core::caretOn(song, ref).string});
     }
@@ -5749,6 +5743,15 @@ bool ScoreDocument::enter(core::Entry entry) {
         selectionMoved();
     }
     return entered.changed;
+}
+
+bool ScoreDocument::enterTyped(core::Entry entry) {
+    const bool taken = !entry.refused;
+    const bool changed = enter(std::move(entry));
+    if (taken) {
+        clearSelection();
+    }
+    return changed;
 }
 
 QString ScoreDocument::retuneFailure(const QString& track, bool keepFrets,
@@ -5888,6 +5891,9 @@ void ScoreDocument::clampCaret() {
             target = next != visible.end() ? *next : visible.back();
         }
         session_.showTrack(song, target);
+        if (target) {
+            session_.showTrack(song, std::nullopt); // it was only to move the caret
+        }
     } else {
         session_.showTrack(song, std::optional<std::size_t>(static_cast<std::size_t>(track_)));
     }
@@ -6415,13 +6421,17 @@ void ScoreDocument::resizeRollNoteLength(const core::RollNoteRef& anchor,
             return core::resizeNotes(in, notes, by);
         });
     if (done) {
-        keepRollLength(targetLen);
+        keepRollLength();
     }
 }
 
-void ScoreDocument::keepRollLength(const core::Fraction& length) {
-    if (const auto parts = core::splitIntoDurations(length); parts.size() == 1) {
-        rollLastDuration_ = parts.front();
+void ScoreDocument::keepRollLength() {
+    // Read back: the note may not have got the length asked for.
+    if (const std::optional<core::RollNoteRef> focused = session_.focusedNote()) {
+        const core::Fraction length = rollNoteChainLength(document_->song(), *focused);
+        if (const auto parts = core::splitIntoDurations(length); parts.size() == 1) {
+            rollLastDuration_ = parts.front();
+        }
     }
 }
 
@@ -6442,17 +6452,12 @@ void ScoreDocument::removeRollSelection() {
     }
 }
 
-void ScoreDocument::emptySelectedMeasures() {
-    if (!document_ || !hasSelection()) {
-        return;
-    }
+std::vector<core::RollNoteRef>
+ScoreDocument::notesInSelectedMeasures(std::span<const std::size_t> tracks) const {
     const core::Song& song = document_->song();
     const core::EditSession::Measures range = session_.selection();
     std::vector<core::RollNoteRef> notes;
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        if (track_ != kAllTracks && t != session_.caret().track) {
-            continue;
-        }
+    for (const std::size_t t : tracks) {
         for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
             const core::Staff& staff = song.track(t).staff(s);
             for (std::size_t m = range.first; m < std::min(range.last() + 1, staff.measureCount());
@@ -6468,6 +6473,30 @@ void ScoreDocument::emptySelectedMeasures() {
             }
         }
     }
+    return notes;
+}
+
+const std::vector<core::RollNoteRef>& ScoreDocument::notesGiven() const {
+    if (!document_ || !hasSelection() || !hasCaret(document_->song())) {
+        return rollSelection();
+    }
+    const core::EditSession::Measures range = session_.selection();
+    const std::array track{session_.caret().track};
+    const auto of =
+        std::tuple(documentsMade_, document_->revision(), track.front(), range.first, range.count);
+    if (givenOf_ != of) {
+        given_ = notesInSelectedMeasures(track);
+        givenOf_ = of;
+    }
+    return given_;
+}
+
+void ScoreDocument::emptySelectedMeasures() {
+    if (!document_ || !hasSelection()) {
+        return;
+    }
+    const core::Song& song = document_->song();
+    const std::vector<core::RollNoteRef> notes = notesInSelectedMeasures(visibleTrackIndices(song));
     if (notes.empty()) {
         return;
     }
@@ -6546,25 +6575,9 @@ std::vector<core::RollNoteRef> ScoreDocument::resolveRollTargets(bool* fromCaret
         return rollSelection();
     }
     if (hasSelection()) {
-        const std::size_t t = session_.caret().track;
-        std::vector<core::RollNoteRef> refs;
-        inSelectedMeasures([&refs, t](std::size_t s, std::size_t m, const core::Measure& measure) {
-            for (std::size_t v = 0; v < core::Measure::kMaxVoices; ++v) {
-                const std::vector<core::Beat>& beats = measure.voices[v].beats;
-                for (std::size_t b = 0; b < beats.size(); ++b) {
-                    for (std::size_t n = 0; n < beats[b].notes.size(); ++n) {
-                        if (!beats[b].notes[n].effects.tiedFromPrevious) {
-                            refs.push_back({.track = t,
-                                            .staff = s,
-                                            .measure = m,
-                                            .voice = v,
-                                            .beat = b,
-                                            .note = n});
-                        }
-                    }
-                }
-            }
-            return false;
+        std::vector<core::RollNoteRef> refs = notesGiven();
+        std::erase_if(refs, [&song](const core::RollNoteRef& ref) {
+            return core::noteAt(song, ref)->effects.tiedFromPrevious;
         });
         return refs;
     }
@@ -6980,38 +6993,18 @@ void ScoreDocument::moveRollSelectionTime(int steps, int stepNum, int stepDen) {
 
 namespace {
 core::Fraction steppedLength(core::Fraction origLen, int steps, int stepNum, int stepDen) {
-    core::Fraction targetLen = origLen;
-    if (stepNum > 0 && stepDen > 0) {
-        const core::Fraction step(stepNum, stepDen);
-        const core::Fraction delta = core::Fraction(steps) * step;
-        if (origLen + delta > core::Fraction{}) {
-            targetLen = origLen + delta;
-        } else {
-            for (int s = 0; s < -steps; ++s) {
-                targetLen = std::max(core::Fraction(1, 64), targetLen / core::Fraction(2));
-            }
-        }
-    } else {
-        const auto single = core::splitIntoDurations(origLen);
-        bool stepped = false;
-        if (single.size() == 1 && single.front().dots() == 0 && single.front().tuplet().isNone()) {
-            const auto& vals = core::EditSession::kInputValues;
-            const auto it = std::ranges::find(vals, single.front().value());
-            if (it != vals.end()) {
-                const int idx = static_cast<int>(it - vals.begin());
-                const int nextIdx = idx - steps;
-                if (nextIdx >= 0 && nextIdx < static_cast<int>(vals.size())) {
-                    targetLen = core::Duration(vals[static_cast<std::size_t>(nextIdx)]).length();
-                    stepped = true;
-                }
-            }
-        }
-        if (!stepped) {
-            const core::Fraction unit(1, 8);
-            targetLen = std::max(core::Fraction(1, 64), origLen + core::Fraction(steps) * unit);
+    if (stepNum <= 0 || stepDen <= 0) {
+        return core::steppedLength(origLen, steps);
+    }
+    core::Fraction targetLen = origLen + core::Fraction(steps) * core::Fraction(stepNum, stepDen);
+    if (!(targetLen > core::Fraction{})) {
+        targetLen = origLen;
+        for (int s = 0; s < -steps; ++s) {
+            targetLen = targetLen / core::Fraction(2);
         }
     }
-    return targetLen;
+    // Down to a 64th; a note already shorter stays as it is.
+    return std::max(std::min(core::Fraction(1, 64), origLen), targetLen);
 }
 } // namespace
 
@@ -7059,8 +7052,8 @@ QVariantMap ScoreDocument::selectedNotePreview() const {
             {QStringLiteral("pitchUp"), moved(1)},
             {QStringLiteral("pitchDown"), moved(-1)},
             {QStringLiteral("length"), showLength(length)},
-            {QStringLiteral("lengthUp"), showLength(steppedLength(length, 1, 0, 0))},
-            {QStringLiteral("lengthDown"), showLength(steppedLength(length, -1, 0, 0))},
+            {QStringLiteral("lengthUp"), showLength(core::steppedLength(length, 1))},
+            {QStringLiteral("lengthDown"), showLength(core::steppedLength(length, -1))},
             {QStringLiteral("velocity"), velocity},
             {QStringLiteral("velocityUp"), offsetVelocity(velocity, 10)},
             {QStringLiteral("velocityDown"), offsetVelocity(velocity, -10)},
@@ -7078,9 +7071,7 @@ void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
     if (!anchor) {
         return;
     }
-    const core::Song& song = document_->song();
-    const core::Fraction origLen = rollNoteChainLength(song, *anchor);
-    if (!(origLen > core::Fraction{})) {
+    if (core::noteAt(document_->song(), *anchor) == nullptr) {
         return;
     }
     // Each note chosen steps from its own length, so that a short one beside a
@@ -7088,13 +7079,12 @@ void ScoreDocument::resizeRollSelectionBy(int steps, int stepNum, int stepDen) {
     const auto stepped = [&](const core::Fraction& length) {
         return steppedLength(length, steps, stepNum, stepDen);
     };
-    const core::Fraction target = stepped(origLen);
     const bool done = editNotesWith(
         *anchor, [&stepped](const core::Song& in, std::span<const core::RollNoteRef> notes) {
             return core::resizeNotesEach(in, notes, stepped);
         });
     if (done) {
-        keepRollLength(target);
+        keepRollLength();
     }
 }
 
@@ -7151,7 +7141,8 @@ void ScoreDocument::copy() {
     if (!document_ || !hasCaret(document_->song())) {
         return;
     }
-    const core::EditSession::Measures copied = session_.copy(document_->song());
+    const core::Song& song = document_->song();
+    const core::EditSession::Measures copied = session_.copy(song, visibleTrackIndices(song));
     emit clipboardChanged();
     emit notice(copied.count == 1
                     ? tr("Copied measure %1.").arg(copied.first + 1)
@@ -7241,8 +7232,16 @@ void ScoreDocument::paste(bool insert) {
     const bool hadRoll = hasRollSelection();
     bool changed = false;
     try {
+        // Beside a track shown alone the others are not hidden: several tracks
+        // copied go to those they came from (ADR-0036).
         changed =
-            session_.paste(*document_, insert ? core::PasteMode::Insert : core::PasteMode::Replace);
+            session_.paste(*document_, insert ? core::PasteMode::Insert : core::PasteMode::Replace,
+                           track_ == kAllTracks ? visibleTrackIndices(document_->song())
+                                                : std::vector<std::size_t>{});
+        if (!changed) {
+            refuse(tr("The tracks those measures go to are not in view."));
+            return;
+        }
     } catch (const std::out_of_range&) {
         emit editFailed(tr("The song has fewer tracks than were copied."));
         return;
@@ -7292,7 +7291,9 @@ void ScoreDocument::transposeSelection(int semitones) {
             std::vector<core::PlacedNote> still;
             for (const core::RollNoteRef& note : notes) {
                 if (drum(note)) {
-                    still.push_back({.ref = note, .string = core::caretOn(in, note).string});
+                    still.push_back({.ref = note,
+                                     .string = core::caretOn(in, note).string,
+                                     .key = core::noteAt(in, note)->pitch.midiNumber()});
                 } else {
                     pitched.push_back(note);
                 }
@@ -7306,8 +7307,16 @@ void ScoreDocument::transposeSelection(int semitones) {
         });
         return;
     }
+    const core::Song& song = document_->song();
+    const std::vector<std::size_t> tracks = visibleTrackIndices(song);
+    if (std::ranges::all_of(tracks, [&song](std::size_t t) {
+            return song.track(t).instrument().kind == core::InstrumentKind::Percussion;
+        })) {
+        refuse(drumPitchText());
+        return;
+    }
     try {
-        if (session_.transpose(*document_, semitones)) {
+        if (session_.transpose(*document_, semitones, tracks)) {
             edited();
         }
     } catch (const std::exception&) {

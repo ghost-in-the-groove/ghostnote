@@ -14,6 +14,8 @@
 
 namespace ghostnote::core {
 
+class Tuning;
+
 /// Three-way constraint policy for optional chord-shape characteristics.
 enum class TriStatePolicy : std::uint8_t {
     Allow,
@@ -86,6 +88,13 @@ struct ActiveFilterSummary {
 /// capo`) and clamps `maxSoundingStrings` to `stringCount`.
 [[nodiscard]] ChordShapeFilters clipFiltersToNeck(const ChordShapeFilters& filters, int stringCount,
                                                   int capo = 0, int maxPhysicalFret = 24);
+
+/// Whether `filters` ask a chord that names no bass for its root as the lowest
+/// note on `tuning`. Never on one with a high string below a low one or
+/// nothing under G3 (ukulele, mandolin, banjo): it has no bass to give, and
+/// its usual shapes have any chord note lowest. A slash chord's bass is asked
+/// for on every tuning.
+[[nodiscard]] bool rootLowest(const ChordShapeFilters& filters, const Tuning& tuning);
 
 /// Validates filter ranges and cross-filter contradictions prior to searching.
 [[nodiscard]] std::vector<FilterValidationIssue>

@@ -581,6 +581,23 @@ TEST_CASE("Tablature layout: palm mute and let ring run over their notes", "[not
     CHECK(list.measures.size() == 2);
 }
 
+TEST_CASE("Tablature layout: let ring on every other note is not written over itself",
+          "[notation][tab]") {
+    std::vector<Beat> beats;
+    for (int i = 0; i < 8; ++i) {
+        const bool bass = i % 2 == 0;
+        Note note = fretted(bass ? 6 : 4, bass ? 3 : 0);
+        note.effects.letRing = bass;
+        beats.push_back(beatOf({note}, NoteValue::Eighth));
+    }
+    const DisplayList list = tab(guitar({beats, beats}));
+    CHECK(ghostnote::notation::overlaps(std::span(&list, 1), bravura()).empty());
+    // Eight runs, and words only where they have room.
+    const std::size_t words = texts(list, Role::LetRing).size();
+    CHECK(words > 1);
+    CHECK(words < 8);
+}
+
 TEST_CASE("Tablature layout: a palm mute the next line goes on with reaches the line's end",
           "[notation][tab]") {
     // Palm-muted quarters through the first measure and into the second.
@@ -1008,6 +1025,35 @@ TEST_CASE("Tablature layout: rhythm under the tablature without notation", "[not
         CHECK(dots[0].origin.y > high(stems[1]));
         CHECK(dots[0].origin.y < low(stems[1]));
         CHECK(byRole(list.glyphs, Role::Rest).size() == 2);
+    }
+    SECTION("the dot of a flagged note is right of its flag") {
+        const DisplayList list = tab(guitar(
+            {{Beat{.duration = Duration(NoteValue::Eighth, 1), .notes = {fretted(3, 2)}},
+              rest(NoteValue::Sixteenth),
+              Beat{.duration = Duration(NoteValue::Sixteenth, 1), .notes = {fretted(3, 4)}},
+              rest(NoteValue::ThirtySecond), rest(NoteValue::Eighth), rest(NoteValue::Half)}}));
+        const auto flags = byRole(list.glyphs, Role::Flag);
+        const auto dots = byRole(list.glyphs, Role::Dot);
+        REQUIRE(flags.size() == 2);
+        REQUIRE(dots.size() == 2);
+        for (std::size_t i = 0; i < flags.size(); ++i) {
+            CHECK(dots[i].origin.x + bravura().metrics(dots[i].glyph).box.southWest.x >
+                  flags[i].origin.x + bravura().metrics(flags[i].glyph).box.northEast.x);
+        }
+    }
+    SECTION("the rests of another voice are not drawn") {
+        Song song = guitar({{play(2, 5, NoteValue::Half), play(2, 7, NoteValue::Half)}});
+        auto& lower = song.track(0).staff(0).measure(0).voices[1].beats;
+        lower = {play(6, 0, NoteValue::Half), play(6, 0), rest()};
+        CHECK(byRole(tab(song).glyphs, Role::Rest).empty());
+        // With the rhythm in the lower voice, its own rest and no other.
+        auto& upper = song.track(0).staff(0).measure(0).voices[0].beats;
+        upper = {rest(NoteValue::Half), rest(NoteValue::Half)};
+        lower = {play(6, 0, NoteValue::Half), rest(), play(6, 0)};
+        const DisplayList list = tab(song);
+        const auto rests = byRole(list.glyphs, Role::Rest);
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].glyph == Glyph::RestQuarter);
     }
     SECTION("sixteenths: a second beam, a beamlet after a dotted eighth") {
         const Song song =

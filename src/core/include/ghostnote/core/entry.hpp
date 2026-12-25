@@ -152,13 +152,16 @@ enum class PitchMode : std::uint8_t {
 /// `side` is CaretMove::StringUp for the higher strings, StringDown for the
 /// lower. It goes to the nearest string that way that reaches the note on the
 /// neck and holds no other note on its beat, nor on the beats of the notes tied
-/// to it, before and after it across barlines, which move with it; a natural
-/// harmonic is touched as many frets further along. The caret follows it.
-/// Named "Change string". Refused on a staff without a tuning (NeedsStrings),
-/// on a rest, the free slot or a string without a note (NothingAtCaret), when
-/// no string that way can take it (NoString) and for a natural harmonic whose
-/// new fret has no node (NoNaturalHarmonic). Throws std::invalid_argument for
-/// another `side`.
+/// to it, before and after it across barlines, which move with it. A natural
+/// harmonic keeps the key it sounds: it goes to the node of the other string
+/// that rings it (fret 5 of a string is fret 7 of the next higher one), or else
+/// becomes an artificial one over the note its old string gave open. The caret
+/// follows it. Named "Change string". Refused on a staff without a tuning
+/// (NeedsStrings), on a rest, the free slot or a string without a note
+/// (NothingAtCaret), when no string that way can take it (NoString) and when a
+/// note tied on to a plain one is marked as a natural harmonic that the new fret
+/// has no node for (NoNaturalHarmonic). Throws std::invalid_argument for another
+/// `side`.
 [[nodiscard]] Entry moveToString(const Song& song, const Caret& caret, CaretMove side);
 
 /// The caret's beat gets `duration`; nothing changes on the free slot.
@@ -233,9 +236,12 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// as one undo step ("Change effect"); any slide off the note counts as a
 /// slide, any bend as a bend. A tie takes the pitch (and fret) of the note it
 /// continues, in the beat just before: on a fretted staff its note on the same
-/// string, elsewhere its note of the same pitch or its only note. Refused on a
-/// rest, the free slot or a string without a note (NothingAtCaret), for a tie
-/// with nothing to continue (NoNoteToTie), for a hammer-on or pull-off with no
+/// string, elsewhere its note of the same pitch or its only note; the notes tied
+/// on to it take that pitch too, up to a measure repeat, over which the edits of
+/// single notes do not look (ADR-0394). Refused on a rest, the free slot or
+/// a string without a note (NothingAtCaret), for a tie with nothing to continue
+/// (NoNoteToTie) or to a pitch the string does not reach under the tuning there
+/// (NoString), for a hammer-on or pull-off with no
 /// earlier note of the voice on its string (NoNoteBefore), for a technique of
 /// strings (needsStrings()) going on a staff without them (NeedsStrings) and for a
 /// natural harmonic at a fret without a node (NoNaturalHarmonic).
@@ -469,7 +475,8 @@ template <typename Value>
 /// makes the caret's measure and the next repeat the two before ("Repeat two
 /// measures"); the measures with the sign lose their own music. 0 takes the
 /// sign away, from both measures of a two-measure repeat, and writes out the
-/// music it played ("Write out measure repeat"). A two-measure repeat that
+/// music it played ("Write out measure repeat"). A note held from music that
+/// goes is struck (ADR-0394). A two-measure repeat that
 /// loses one of its measures to a new sign is written out. Nothing changes when
 /// the sign is there already, without enough measures before (or after, for
 /// two), when a measure repeated has another length, or for 0 without a sign.
@@ -542,6 +549,8 @@ struct EffectRun {
 /// Swaps voices `voiceA` and `voiceB` (0-based, 0 to Measure::kMaxVoices - 1) in
 /// the caret's measure, keeping the caret on its voice. No-op when both voices
 /// are equal or equal indexes are given. Throws std::out_of_range on invalid voice.
+/// Ties over its barlines stay written, as moveVoice() leaves them too, so that
+/// they join again when the measures around it are swapped as well (ADR-0394).
 [[nodiscard]] Entry swapVoices(const Song& song, const Caret& at, std::size_t voiceA,
                                std::size_t voiceB);
 
@@ -555,7 +564,8 @@ struct EffectRun {
                               std::size_t toVoice);
 
 /// Clears every beat from the caret's voice in its measure, moving the caret to
-/// beat 0. No-op when that voice is already empty.
+/// beat 0. The notes after it held from that voice are struck (ADR-0394).
+/// No-op when that voice is already empty.
 [[nodiscard]] Entry clearVoice(const Song& song, const Caret& at);
 
 } // namespace ghostnote::core

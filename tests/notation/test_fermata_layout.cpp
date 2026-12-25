@@ -188,4 +188,14 @@ TEST_CASE("Fermatas: over the standard notation, or over tablature shown alone",
         std::ranges::find(tab.texts, Role::FretNumber, &ghostnote::notation::TextItem::role);
     REQUIRE(frets != tab.texts.end());
     CHECK_THAT(centre(tabMarks[0]), WithinAbs(frets->origin.x, 0.3));
+
+    // And over a measure of rests, one over the one rest tablature shows.
+    song.track(0).staff(0).measure(0).voices[0].beats = {held("", Fermata::Normal, NoteValue::Half),
+                                                         held("", Fermata::Long, NoteValue::Half)};
+    CHECK(glyphs(layoutSystem(song, both, bravura()), Role::Fermata).size() == 2);
+    const DisplayList rests = layoutSystem(song, std::span(&alone, 1), bravura());
+    const auto restMarks = glyphs(rests, Role::Fermata);
+    REQUIRE(restMarks.size() == 1);
+    CHECK(restMarks[0].glyph == Glyph::FermataLongAbove);
+    CHECK(bottom(restMarks[0]) < rests.staves.front().y);
 }

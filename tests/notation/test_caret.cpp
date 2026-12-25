@@ -503,6 +503,51 @@ TEST_CASE("A click reads the staff in the clef in force", "[notation][caret]") {
     CHECK_FALSE(notePlaceAt(kit, drums, centreOf(*hit), Caret{}, bravura()).has_value());
 }
 
+TEST_CASE("A click reaches the open sixth string and drop D under the staff", "[notation][caret]") {
+    const Song song = guitar({{play(1, 0, NoteValue::Whole)}});
+    const DisplayList list = ghostnote::notation::layoutStaff(song, 0, 0, bravura());
+    REQUIRE(list.staves.size() == 1);
+    const auto& staff = list.staves[0];
+    const auto box = caretBox(list, song, Caret{}, bravura());
+    REQUIRE(box.has_value());
+    const auto under = [&](double spaces) {
+        const double y = staff.y + staff.height * (1 + spaces / 4);
+        return notePlaceAt(list, song, {centreOf(*box).x, y}, Caret{}, bravura());
+    };
+    // Written E3 and D3.
+    const auto openString = under(3.5);
+    REQUIRE(openString.has_value());
+    CHECK(openString->written == 23);
+    const auto dropD = under(4.0);
+    REQUIRE(dropD.has_value());
+    CHECK(dropD->written == 22);
+    CHECK_FALSE(under(4.75).has_value());
+}
+
+TEST_CASE("A click between two systems picks the nearer one", "[notation][caret]") {
+    std::vector<std::vector<Beat>> measures(8, {play(1, 0, NoteValue::Whole)});
+    const Song song = guitar(measures);
+    const StaffSelection selection{.view = StaffView::Standard};
+    PageLayoutOptions options;
+    options.measuresPerSystem = 4;
+    const auto pages = layoutPages(song, std::span(&selection, 1), bravura(), options);
+    REQUIRE(pages.size() == 1);
+    REQUIRE(pages[0].measures.size() == 8);
+    const auto& upper = pages[0].measures[0];
+    const auto& lower = pages[0].measures[4];
+    const double x =
+        (std::max(upper.x, lower.x) + std::min(upper.x + upper.width, lower.x + lower.width)) / 2;
+    const double top = upper.y + upper.height;
+    const double gap = lower.y - top;
+    const auto measureAt = [&](double y) {
+        const auto clicked = caretAt(pages[0], song, {x, y}, Caret{}, bravura());
+        REQUIRE(clicked.has_value());
+        return clicked->measure;
+    };
+    CHECK(measureAt(top + 0.45 * gap) == 0);
+    CHECK(measureAt(top + 0.55 * gap) == 4);
+}
+
 TEST_CASE("A click on a page finds the system under it", "[notation][caret]") {
     std::vector<std::vector<Beat>> measures(12, {play(1, 0, NoteValue::Whole)});
     const Song song = guitar(measures);

@@ -149,6 +149,29 @@ TEST_CASE("Pasting into new measures brings their headers", "[core][clipboard]")
     CHECK(doc.song() == song);
 }
 
+TEST_CASE("Pasting new measures inside an ending keeps it one", "[core][clipboard]") {
+    // |: 1 | 2 (1.) | 3 (1.) :| 4 (2.)
+    Song song = band();
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).alternateEndings = 1;
+    song.measureHeader(2).alternateEndings = 1;
+    song.measureHeader(2).repeatTimes = 2;
+    song.measureHeader(3).alternateEndings = 2;
+    const MeasureClip plain = copyMeasures(band(), 0, 1, 0, 1);
+    Document doc{Song(song)};
+    doc.execute(makePaste(doc.song(), plain, 2, 0, PasteMode::Insert));
+    CHECK(doc.song().playOrder() == std::vector<std::size_t>{0, 1, 2, 3, 0, 4});
+    doc.undo();
+    CHECK(doc.song() == song);
+
+    // Measures copied with repeats of their own keep those.
+    const MeasureClip repeated = copyMeasures(song, 0, 3, 0, 1);
+    doc.execute(makePaste(doc.song(), repeated, 2, 0, PasteMode::Insert));
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(doc.song().measureHeader(2 + i) == song.measureHeader(i));
+    }
+}
+
 TEST_CASE("Pasted frets follow the target staff", "[core][clipboard]") {
     const Song song = band();
     const MeasureClip clip = copyMeasures(song, 0, 2, 0, 1);

@@ -238,7 +238,7 @@ std::vector<NoteSymbols::Group> NoteSymbols::offered() const {
     // What there is to offer is the caret's note's; a choice is on when every
     // note chosen has it, and dimmed when none of them can.
     const CaretSymbols here(written, caret(), scope);
-    const std::vector<Caret> places = document_->session().places(written, core::EffectScope::Note);
+    const std::vector<Caret> places = document_->places(core::EffectScope::Note);
     std::vector<CaretSymbols> chosen;
     chosen.reserve(places.size());
     for (const Caret& at : places) {
@@ -374,8 +374,7 @@ void NoteSymbols::remove() {
     }
     // Off every note chosen, as one undo step.
     document_->change([this, kind = *now](const Song& written) {
-        return core::editPlaces(written,
-                                document_->session().places(written, core::EffectScope::Note),
+        return core::editPlaces(written, document_->places(core::EffectScope::Note),
                                 [kind](const Song& working, const Caret& at) {
                                     return notation::removeSymbol(working, at, kind);
                                 });

@@ -231,6 +231,9 @@ int runEdit(bool json, const EditOptions& options) {
     if (const auto failure = pageFailure(PageOptions{.maxBytes = options.maxBytes}, 0, "issues")) {
         return usageError(*failure);
     }
+    if (const auto refused = refusedSongName(options.out)) {
+        return usageError(*refused);
+    }
     Document doc;
     if (!options.in.empty()) {
         auto loaded = io::openNative(options.in);

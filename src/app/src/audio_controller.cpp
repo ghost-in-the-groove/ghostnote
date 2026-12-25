@@ -327,7 +327,8 @@ ghostnote::audio::RecordingSyncMap AudioController::buildRecordingSyncMap() cons
         return {};
     }
     const auto& settings = recordingController_->settings();
-    return ghostnote::audio::RecordingSyncMap(*song, settings.syncPoints, settings.referenceA4Hz);
+    return ghostnote::audio::RecordingSyncMap(*song, settings.syncPoints, settings.referenceA4Hz,
+                                              settings.followsPlayOrder);
 }
 
 void AudioController::attachRecordingToPlayer(ghostnote::audio::Player* target) {
@@ -351,6 +352,7 @@ void AudioController::applyRecordingExportChoice(ghostnote::audio::ExportRequest
         .volume = settings.volume,
         .muted = settings.muted,
         .referenceA4Hz = settings.referenceA4Hz,
+        .followsPlayOrder = settings.followsPlayOrder,
     };
 }
 
@@ -1006,6 +1008,7 @@ void AudioController::loadSong() {
         }
     }
     loaded_.reset();
+    playWhenOpen_ = false; // Play was asked for the song before
     playWhenLoaded_ = false;
     const double speed = positionSpeed();
     placed_ = document_ ? document_->sequence() : nullptr;
@@ -1603,6 +1606,7 @@ bool AudioController::listenToAudition() {
     const double before = position_;
     seek(passage->from);
     listen_ = Listen{.from = passage->from, .to = passage->to, .before = before, .started = false};
+    applyLoop();
     emit listeningChanged();
     togglePlayback();
     if (!playWhenOpen_ && !playWhenLoaded_ && !(player_ && player_->isPlaying())) {
@@ -1619,6 +1623,7 @@ void AudioController::endListening(bool restore) {
     }
     const Listen listen = *listen_;
     listen_.reset();
+    applyLoop();
     emit listeningChanged();
     if (!listen.started) {
         playWhenOpen_ = false;
@@ -1727,12 +1732,16 @@ void AudioController::makeTrainerSession() {
         *player_, trainer_,
         [this](ghostnote::audio::TrainerSession::Request request) {
             // The pass is of the document's song, which followPass() hands back
-            // to it; what is heard of it is made ready as the rest.
-            if (dry_) {
-                request.prepare = [prepare = std::move(request.prepare)](
+            // to it; what is heard of it is made ready as the rest: on the
+            // worker, so with what is asked for now.
+            if (dry_ || compared_) {
+                request.prepare = [prepare = std::move(request.prepare),
+                                   heard = dry_ ? std::nullopt : compared_](
                                       const ghostnote::core::Song& song,
                                       const ghostnote::audio::Sequence& sequence) {
-                    return prepare(ghostnote::core::songWithoutEffects(song), sequence);
+                    return prepare(heard ? ghostnote::core::songWithEffectFlipped(song, *heard)
+                                         : ghostnote::core::songWithoutEffects(song),
+                                   sequence);
                 };
             }
             nextPassLane_.request(
@@ -1818,6 +1827,13 @@ void AudioController::carryLoop(const ghostnote::audio::Sequence& from,
     const double a = ghostnote::audio::carriedPosition(from, loopFrom_, to);
     const double b =
         loop_ == Loop::Looping ? ghostnote::audio::carriedPosition(from, loopTo_, to) : 0.0;
+    // Its measures went from the end of the song: nothing of it is left to play,
+    // or only the last notes ringing on.
+    if (loop_ == Loop::Looping &&
+        (b - a < 1e-3 || (!to.measures().empty() && a >= to.measures().back().end - 1e-3))) {
+        clearLoop();
+        return;
+    }
     if (a != loopFrom_ || b != loopTo_) {
         loopFrom_ = a;
         loopTo_ = b;
@@ -1829,7 +1845,8 @@ void AudioController::applyLoop() {
     if (!player_) {
         return;
     }
-    if (loop_ == Loop::Looping) {
+    // A Listen plays its passage once, whatever loops.
+    if (loop_ == Loop::Looping && !listen_) {
         player_->setLoop(loopFrom_, loopTo_);
     } else {
         player_->setLoop(0.0, 0.0);

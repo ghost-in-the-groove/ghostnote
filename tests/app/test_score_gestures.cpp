@@ -11,10 +11,13 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::SongToEdit;
@@ -86,12 +89,13 @@ struct Quarters : SongToEdit {
         gestures.setDocument(&score);
     }
     // The middle of a note on the notation or on the tablature.
-    [[nodiscard]] QPointF note(std::size_t measure, std::size_t beat, bool tablature) const {
+    [[nodiscard]] QPointF note(std::size_t measure, std::size_t beat, bool tablature,
+                               std::size_t voice = 0) const {
         std::optional<QPointF> found;
         for (const auto& each :
              ghostnote::notation::scoreNotes(*score.page(0), *score.editedSong())) {
             // The tablature is the lower of the two.
-            if (each.ref.measure == measure && each.ref.beat == beat &&
+            if (each.ref.measure == measure && each.ref.voice == voice && each.ref.beat == beat &&
                 (!found || (each.centre.y > found->y()) == tablature)) {
                 found = QPointF(each.centre.x, each.centre.y);
             }
@@ -201,6 +205,54 @@ TEST_CASE("Score gestures: beats selected are let go with their notes") {
     CHECK(song.beats() == QStringList{"1.3"});
 }
 
+TEST_CASE("Score gestures: the area over beats selected keeps to them as their lengths change") {
+    Quarters song;
+    auto& gestures = song.gestures;
+    const auto keepsToThem = [&] {
+        REQUIRE(song.laidOut());
+        REQUIRE(gestures.hasBeats());
+        const QVariantList areas = gestures.selectedAreas(0);
+        REQUIRE(areas.size() == 1);
+        const QRectF area = areas.front().toMap().value(QStringLiteral("area")).toRectF();
+        CHECK(area.left() > song.note(0, 0, true).x());
+        CHECK(area.left() < song.note(0, 1, true).x());
+        CHECK(area.right() > song.note(0, 2, true).x());
+        CHECK(area.right() < song.note(0, 3, true).x());
+    };
+    gestures.selectBeats(0, song.note(0, 1, true) - QPointF(1.0, 0.0), 0,
+                         song.note(0, 2, true) + QPointF(1.0, 0.0));
+    keepsToThem();
+    song.score.setInputValue(8);
+    CHECK(song.beats() == QStringList{"0.1", "0.2"});
+    keepsToThem();
+    song.score.toggleDot();
+    keepsToThem();
+}
+
+TEST_CASE("Score gestures: the area over beats of two voices ends after the last of either") {
+    Quarters song;
+    auto& gestures = song.gestures;
+    song.score.addRollNoteAt(0, 0, 0, 1, 0, 1, 45, 2);
+    song.score.addRollNoteAt(0, 0, 0, 1, 1, 2, 45, 2);
+    song.score.clearSelection();
+    REQUIRE(song.laidOut());
+    gestures.selectBeats(0, song.note(0, 1, true) - QPointF(1.0, 0.0), 0,
+                         song.note(0, 2, true) + QPointF(1.0, 0.0));
+    REQUIRE(song.beats() == QStringList{"0.1", "0.2", "0.1"});
+    // The first voice's third beat comes forward; the half before the second's
+    // note is not selected, so that one stays.
+    song.score.setInputValue(8);
+    REQUIRE(song.laidOut());
+    REQUIRE(gestures.hasBeats());
+    REQUIRE(song.note(0, 2, true).x() < song.note(0, 1, true, 1).x());
+    const QVariantList areas = gestures.selectedAreas(0);
+    REQUIRE(areas.size() == 1);
+    const QRectF area = areas.front().toMap().value(QStringLiteral("area")).toRectF();
+    CHECK(area.left() > song.note(0, 0, true).x());
+    CHECK(area.left() < song.note(0, 1, true).x());
+    CHECK(area.right() > song.note(0, 1, true, 1).x());
+}
+
 TEST_CASE("Score gestures: Delete empties the measures a drag took whole") {
     Quarters song;
     auto& score = song.score;
@@ -287,6 +339,121 @@ TEST_CASE(
     REQUIRE(song.laidOut());
     CHECK_FALSE(
         score.song()->track(0).staff(0).measure(0).voices.front().beats.front().notes.empty());
+}
+
+TEST_CASE("Score gestures: a duration or an effect goes on a measure taken whole as on its beats") {
+    Quarters song;
+    auto& score = song.score;
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    score.addRollNoteAt(1, 0, 0, 0, 0, 1, 40);
+    REQUIRE(song.laidOut());
+    using ghostnote::core::Beat;
+    using ghostnote::core::NoteValue;
+    const auto each = [&score](std::size_t track, std::size_t measure, const auto& has) {
+        const auto& beats = score.song()->track(track).staff(0).measure(measure).voices[0].beats;
+        return !beats.empty() && std::ranges::all_of(beats, has);
+    };
+    const auto lasts = [](NoteValue value) {
+        return [value](const Beat& beat) {
+            return beat.isRest() || beat.duration.value() == value;
+        };
+    };
+    const auto muted = [](const Beat& beat) {
+        return !beat.isRest() && beat.notes[0].effects.palmMute;
+    };
+    // The bass has a note under the first one: the second says how high to drag.
+    song.gestures.selectBeats(0,
+                              QPointF(song.note(0, 0, true).x() - 1.0, song.note(0, 1, true).y()),
+                              0, song.note(0, 3, true) + QPointF(1.0, 0.0));
+    REQUIRE(score.hasSelection());
+    REQUIRE(score.caretTrack() == 0);
+
+    score.setInputValue(8);
+    CHECK(each(0, 0, lasts(NoteValue::Eighth)));
+    CHECK(each(0, 1, lasts(NoteValue::Quarter)));
+    CHECK(each(1, 0, lasts(NoteValue::Quarter))); // the track dragged over alone
+    CHECK(score.inputValue() == 8);
+    CHECK(score.selectionFirst() == 0); // still selected
+    CHECK(score.selectionLast() == 0);
+    score.toggleDot();
+    CHECK(each(0, 0, [](const Beat& beat) { return beat.duration.dots() == 1; }));
+    score.undo();
+    score.undo(); // one step each
+    CHECK(each(0, 0, lasts(NoteValue::Quarter)));
+
+    score.shorterDuration();
+    CHECK(each(0, 0, lasts(NoteValue::Eighth)));
+    CHECK(score.hasSelection());
+    score.undo();
+
+    song.editor.toggleEffect(song.editor.effectForKey(QStringLiteral("P")));
+    CHECK(each(0, 0, muted));
+    CHECK_FALSE(each(0, 1, muted));
+    song.editor.toggleEffect(song.editor.effectForKey(QStringLiteral("P")));
+    CHECK_FALSE(
+        std::ranges::any_of(score.song()->track(0).staff(0).measure(0).voices[0].beats, muted));
+
+    // A digit is typed at the caret alone.
+    const auto before = score.song()->track(0).staff(0).measure(0).voices[0].beats;
+    score.typeDigit(9);
+    const auto& after = score.song()->track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(after.size() == before.size());
+    CHECK(after[0] != before[0]);
+    CHECK(std::equal(after.begin() + 1, after.end(), before.begin() + 1));
+}
+
+TEST_CASE("Score gestures: a digit typed over pasted measures takes the next length alone") {
+    Quarters song;
+    auto& score = song.score;
+    using ghostnote::core::NoteValue;
+    const auto lengths = [&score](std::size_t measure) {
+        std::vector<NoteValue> values;
+        for (const auto& beat : score.song()->track(0).staff(0).measure(measure).voices[0].beats) {
+            values.push_back(beat.duration.value());
+        }
+        return values;
+    };
+    const std::vector<NoteValue> quarters(4, NoteValue::Quarter);
+    score.caretToMeasure(0);
+    score.copy();
+    score.caretToMeasure(2);
+    score.paste(false);
+    REQUIRE(score.hasSelection());
+    REQUIRE(lengths(2) == quarters);
+    int announced = 0;
+    QObject::connect(&score, &ScoreDocument::selectionChanged, [&] { ++announced; });
+    score.typeDigit(9);
+    CHECK_FALSE(score.hasSelection());
+    CHECK(announced > 0);
+    score.shorterDuration();
+    std::vector<NoteValue> firstShort = quarters;
+    firstShort.front() = NoteValue::Eighth;
+    CHECK(lengths(2) == firstShort);
+    CHECK(lengths(0) == quarters);
+
+    // All selected, then a fret, a note name, a rest or a fret clicked.
+    const std::vector<std::function<void()>> typed{
+        [&] { score.typeDigit(7); }, [&] { song.editor.typeNoteName(0, false); },
+        [&] { song.editor.insertRest(); }, [&] { song.editor.toggleInstrumentNote(6, 3, 43); }};
+    for (std::size_t i = 0; i < typed.size(); ++i) {
+        CAPTURE(i);
+        score.selectAll();
+        announced = 0;
+        typed[i]();
+        CHECK_FALSE(score.hasSelection());
+        CHECK(announced > 0);
+        score.setInputValue(8);
+        CHECK(lengths(1) == quarters);
+    }
+
+    // What is not typed keeps them.
+    score.selectAll();
+    score.copy();
+    song.editor.toggleEffect(song.editor.effectForKey(QStringLiteral("P")));
+    CHECK(score.hasSelection());
+    song.editor.deleteAtCaret();
+    CHECK(score.hasSelection());
 }
 
 TEST_CASE("Score gestures: a barline is taken where it is drawn, a repeat's too") {

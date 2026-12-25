@@ -81,4 +81,10 @@ TEST_CASE("Chord explorer loads from the menu and inserts the original shape", "
     REQUIRE(score->modified());
     score->undo();
     CHECK_FALSE(score->modified());
+    // A symbol spelt another way has its positions too, and goes in as typed.
+    REQUIRE(QMetaObject::invokeMethod(popup, "start", Q_ARG(QString, QStringLiteral("CM7"))));
+    REQUIRE(waitFor([&] { return popup->property("ready").toBool(); }));
+    CHECK(popup->property("symbol").toString() == QStringLiteral("CM7"));
+    REQUIRE(QMetaObject::invokeMethod(insert, "clicked"));
+    CHECK(score->modified());
 }

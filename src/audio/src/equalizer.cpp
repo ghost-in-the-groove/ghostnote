@@ -379,6 +379,8 @@ protected:
         warmth_.reset();
     }
 
+    void enter() noexcept override { warmth_.enter(); }
+
 private:
     // Frames between two flushes of the sections' state.
     static constexpr std::size_t kFlushFrames = 64;

@@ -4,6 +4,7 @@
 #include "audio_controller.hpp"
 #include "chat_host.hpp"
 #include "document_set.hpp"
+#include "effect_chain_editor.hpp"
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -73,6 +74,39 @@ TEST_CASE("chat: a batch takes the player's place and reaches the score only onc
     CHECK(*score.song() == *before);
     score.redo();
     CHECK(score.measureCount() == 11);
+}
+
+TEST_CASE("chat: an effect added under a removed one's number keeps nothing of it") {
+    app::DocumentSet documents;
+    openSong(documents, QStringLiteral("electric-guitar"));
+    auto& score = *documents.current();
+    app::EffectChainEditor chain;
+    chain.setDocument(&score);
+    const auto last = [&score] {
+        return score.song()->track(0).effects().back().id;
+    };
+    const auto openLast = [&] {
+        chain.setOpenId(static_cast<int>(last()));
+        REQUIRE(chain.open() >= 0);
+    };
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    const auto removed = last();
+    openLast();
+    chain.switchAB();
+    chain.remove(chain.open());
+
+    app::ChatHost host(documents, nullptr, permitEdits);
+    host.beginTurn("Compress");
+    REQUIRE_FALSE(chat::callTool(host, "edit", R"({"steps":["effect-add 0 compressor"]})").error);
+    host.finishTurn();
+    REQUIRE(last() == removed);
+    openLast();
+    CHECK(chain.abSide() == QStringLiteral("A"));
+
+    REQUIRE(host.undoTurn());
+    score.undo(); // the removal
+    openLast();
+    CHECK(chain.abSide() == QStringLiteral("B"));
 }
 
 TEST_CASE("chat: a failed turn can only reverse its own newest step") {

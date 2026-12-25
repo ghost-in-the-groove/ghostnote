@@ -124,23 +124,25 @@ public:
 
 protected:
     void take(std::span<const double> values, bool snap) noexcept override {
-        const std::size_t glide = first_ || snap ? 0 : kGlide;
+        const bool atOnce = first_ || snap;
+        // A core not heard stands there at once: it does not run, so it would
+        // glide only once heard again, from values long gone.
+        const std::size_t glide = atOnce || (direct_ && fade_ == 0) ? 0 : kGlide;
         if (kind() != core::EffectKind::Saturation) {
             const SaturationSettings settings = drivePedalSettings(kind(), values, exporting_);
             core_.set(settings, glide);
-            wantDirect_ = settings.mix == 0.0;
-            gainTo_ = static_cast<float>(settings.output);
             return;
         }
         const SaturationSettings settings = saturationSettings(values, exporting_);
         core_.set(settings, glide);
         wantDirect_ = settings.mix == 0.0 && !core::saturationSilences(values);
-        gainTo_ = static_cast<float>(settings.output);
+        gain_.retune(settings.output, atOnce);
         takeBands(values, glide);
     }
 
     [[nodiscard]] bool changes() const noexcept override {
-        return !direct_ || wantDirect_ != direct_ || fade_ > 0 || gain_ != 1.0f || gainTo_ != 1.0f;
+        return !direct_ || wantDirect_ != direct_ || fade_ > 0 || gain_.now != 1.0f ||
+               gain_.to != 1.0f;
     }
 
     [[nodiscard]] std::int64_t tailFrames() const noexcept override {
@@ -171,7 +173,10 @@ protected:
         if (wantDirect_ != direct_ && fade_ == 0 && (!wantDirect_ || settled())) {
             direct_ = wantDirect_;
             fade_ = kFade;
-            if (!direct_) {
+            if (direct_) {
+                // Where the core's output settled.
+                gain_.retune(static_cast<double>(gain_.to), true);
+            } else {
                 resetCores();
             }
         }
@@ -188,7 +193,7 @@ protected:
                 for (std::size_t i = 0; i < m; ++i) {
                     const float t = static_cast<float>(done + i + 1) / static_cast<float>(kFade);
                     const float coreShare = direct_ ? 1.0f - t : t;
-                    frames[i] = (frames[i] * coreShare) + (dry[i] * gain_ * (1.0f - coreShare));
+                    frames[i] = (frames[i] * coreShare) + (dry[i] * gain_.now * (1.0f - coreShare));
                 }
             };
             blend(left, dryLeft_);
@@ -211,8 +216,14 @@ protected:
     void clear() noexcept override {
         resetCores();
         fade_ = 0;
+        if (!direct_) {
+            gain_.retune(static_cast<double>(gain_.to), true); // not run while the core was heard
+        }
         direct_ = wantDirect_;
     }
+
+    // Off the dry frames if it is to be: process() crosses in.
+    void enter() noexcept override { direct_ = true; }
 
 private:
     static constexpr std::size_t kPiece = 128; // frames split into bands at a time
@@ -222,7 +233,6 @@ private:
         first_ = true;
         takeFirst();
         direct_ = wantDirect_;
-        gain_ = gainTo_;
         first_ = false;
     }
 
@@ -343,26 +353,10 @@ private:
         }
     }
 
-    // The output gain alone, gliding over the block when it moved.
+    // The output gain alone, gliding a frame at a time when it moved.
     void directGain(std::span<float> left, std::span<float> right) noexcept {
-        const float from = gain_;
-        const float to = gainTo_;
-        gain_ = to;
-        if (from == to) {
-            if (to != 1.0f) {
-                for (float& s : left) {
-                    s *= to;
-                }
-                for (float& s : right) {
-                    s *= to;
-                }
-            }
-            return;
-        }
-        const std::size_t n = left.size();
-        for (std::size_t i = 0; i < n; ++i) {
-            const float g =
-                from + ((to - from) * static_cast<float>(i + 1) / static_cast<float>(n));
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            const float g = gain_.next();
             left[i] *= g;
             if (!right.empty()) {
                 right[i] *= g;
@@ -379,8 +373,7 @@ private:
     bool wantDirect_ = false; // all dry, as last taken
     bool direct_ = false;     // the frames left as they came, gained
     std::size_t fade_ = 0;    // frames of a crossing still to come
-    float gain_ = 1.0f;       // the output gain on dry frames, as it stands
-    float gainTo_ = 1.0f;     // and where it goes
+    Glide gain_{};            // the output gain on dry frames
     std::array<float, kFade> dryLeft_{};
     std::array<float, kFade> dryRight_{};
     // The bands (ADR-0425).

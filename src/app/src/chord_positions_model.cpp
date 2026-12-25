@@ -195,11 +195,6 @@ quint64 ChordPositionsModel::cacheBytes() const noexcept {
     return cache_ ? static_cast<quint64>(cache_->cachedBytes()) : 0;
 }
 
-int ChordPositionsModel::cacheEntries() const noexcept {
-    std::scoped_lock lock(*cacheMutex_);
-    return cache_ ? static_cast<int>(cache_->entryCount()) : 0;
-}
-
 int ChordPositionsModel::rowCount(const QModelIndex& parent) const {
     if (parent.isValid()) {
         return 0;
@@ -465,14 +460,6 @@ void ChordPositionsModel::stopAudition() {
         onAuditionStop_();
     }
     emit auditionChanged();
-}
-
-void ChordPositionsModel::clearCache() {
-    std::scoped_lock lock(*cacheMutex_);
-    if (cache_) {
-        cache_->clear();
-    }
-    emit resultsChanged();
 }
 
 void ChordPositionsModel::setAuditionCallbacks(AuditionStartCallback onStart,

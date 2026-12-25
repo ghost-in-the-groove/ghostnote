@@ -2,6 +2,8 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
 
+#include "beat_parts.hpp"
+
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
@@ -131,6 +133,7 @@ std::unique_ptr<Command> extractDrums(const Song& song, std::size_t track, DrumG
         return drumSound(drumId(n)).group == group;
     };
     const auto keep = [&](Beat& beat, bool moved) {
+        const bool struck = !beat.isRest();
         const auto remove = [&](const Note& n) {
             return chosen(n) != moved;
         };
@@ -143,7 +146,11 @@ std::unique_ptr<Command> extractDrums(const Song& song, std::size_t track, DrumG
             if (!beat.graces.empty()) {
                 throw std::invalid_argument("Cannot separate grace notes from their main beat");
             }
-            beat.effects = {};
+            if (moved) {
+                beat.effects = {};
+            } else if (struck) {
+                detail::makeRest(beat); // a rest keeps the marks of its place
+            }
         }
         if (moved) {
             beat.chord.reset();

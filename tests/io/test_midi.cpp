@@ -816,6 +816,33 @@ TEST_CASE("MIDI export gives drums channel 10 and skips it for other tracks", "[
     CHECK(imported->song.track(10).instrument().kind == InstrumentKind::Percussion);
 }
 
+TEST_CASE("MIDI export warns that drum tracks with different mixes share channel 10",
+          "[io][midi]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(presetTrack("drum-kit"));
+    song.addTrack(presetTrack("drum-kit"));
+    const auto warned = [&song] {
+        const auto warnings = ghostnote::core::toStrings(exportMidi(song).warnings);
+        return std::ranges::any_of(warnings, [](const std::string& warning) {
+            return warning.contains("drum tracks with different kits or mixes");
+        });
+    };
+    CHECK_FALSE(warned());
+    song.track(0).setMix(TrackMix{.volume = 0.2});
+    CHECK(warned());
+    song.track(1).setMix(TrackMix{.volume = 0.2});
+    CHECK_FALSE(warned());
+    const ghostnote::core::MixChange pan{.parameter = ghostnote::core::MixParameter::Pan,
+                                         .value = 0.5};
+    song.setMixChanges(1, {pan});
+    CHECK(warned());
+    // The same changes lose nothing, and MIDI writes no delay send here.
+    song.setMixChanges(
+        0, {pan, {.parameter = ghostnote::core::MixParameter::DelaySend, .value = 0.5}});
+    CHECK_FALSE(warned());
+}
+
 TEST_CASE("MIDI files are written atomically", "[io][midi]") {
     const auto folder = ghostnote::testing::temporaryPath("ghostnote-midi-test");
     const ghostnote::testing::RemovedAfter removed(folder);
@@ -1006,6 +1033,78 @@ TEST_CASE("MIDI import quantizes played music to the written rhythm", "[io][midi
     CHECK(imported->warnings.empty());
 }
 
+TEST_CASE("MIDI import reads the exact rhythm of notes that end early", "[io][midi]") {
+    // Notation programs lift each note a little before the next one starts: a
+    // quintuplet, a septuplet, sixteen 64ths and a quarter, on the grid.
+    std::vector<Event> events{program(0, 0, 73)};
+    int key = 60;
+    std::int64_t beat = 0;
+    for (const int parts : {5, 7, 16, 1}) {
+        for (int i = 0; i < parts; ++i) {
+            const std::int64_t start = beat + (i * 480 / parts);
+            events.push_back(on(start, 0, key));
+            events.push_back(off(start + (480 / parts * 19 / 20) - 1, 0, key));
+            key = key == 71 ? 60 : key + 1;
+        }
+        beat += 480;
+    }
+    const auto imported = importMidi(bytesOf(smf(0, 480, {events})));
+    REQUIRE(imported.has_value());
+    std::vector<Duration> expected(5, Duration(NoteValue::Sixteenth, 0, Tuplet(5, 4)));
+    expected.insert(expected.end(), 7, Duration(NoteValue::Sixteenth, 0, Tuplet(7, 4)));
+    expected.insert(expected.end(), 16, Duration(NoteValue::SixtyFourth));
+    expected.push_back(Duration(NoteValue::Quarter));
+    CHECK(durationsOf(imported->song.track(0).staff(0).measure(0).voices[0]) == expected);
+    CHECK(imported->warnings.empty());
+}
+
+TEST_CASE("MIDI import reads played eighths as eighths in a file of few ticks a quarter",
+          "[io][midi]") {
+    // At 96 ticks a quarter a triplet of 64ths is four ticks a note: every start
+    // here is within a tick of that grid, which says nothing.
+    const std::vector<std::pair<int, int>> times{{0, 42},    {45, 90},   {99, 138},  {147, 186},
+                                                 {191, 230}, {237, 278}, {285, 326}, {333, 378}};
+    std::vector<Event> events{program(0, 0, 73)};
+    int key = 72;
+    for (const auto& [start, end] : times) {
+        events.push_back(on(start, 0, key));
+        events.push_back(off(end, 0, key));
+        ++key;
+    }
+    const auto imported = importMidi(bytesOf(smf(0, 96, {events})));
+    REQUIRE(imported.has_value());
+    CHECK(durationsOf(imported->song.track(0).staff(0).measure(0).voices[0]) ==
+          std::vector<Duration>(8, Duration(NoteValue::Eighth)));
+}
+
+TEST_CASE("MIDI import keeps swung and late notes off the grids of tuplets", "[io][midi]") {
+    // At 480 ticks a quarter a fine grid has a step within a tick of any of these.
+    const auto written = [](const std::vector<std::pair<int, int>>& times) {
+        std::vector<Event> events{program(0, 0, 73)};
+        int key = 60;
+        for (const auto& [start, end] : times) {
+            events.push_back(on(start, 0, key));
+            events.push_back(off(end, 0, key));
+            ++key;
+        }
+        const auto imported = importMidi(bytesOf(smf(0, 480, {events})));
+        REQUIRE(imported.has_value());
+        return durationsOf(imported->song.track(0).staff(0).measure(0).voices[0]);
+    };
+    std::vector<std::pair<int, int>> eighths;    // swung at 57 %
+    std::vector<std::pair<int, int>> sixteenths; // swung at 62 %
+    for (int beat = 0; beat < 1920; beat += 480) {
+        eighths.insert(eighths.end(), {{beat, beat + 231}, {beat + 274, beat + 451}});
+        for (const int start : {0, 149, 240, 389}) {
+            sixteenths.emplace_back(beat + start, beat + start + 84);
+        }
+    }
+    CHECK(written(eighths) == std::vector<Duration>(8, Duration(NoteValue::Eighth)));
+    CHECK(written(sixteenths) ==
+          std::vector<Duration>(24, Duration(NoteValue::Sixteenth, 0, Tuplet(3, 2))));
+    CHECK(written({{15, 1893}}) == std::vector<Duration>{Duration(NoteValue::Whole)});
+}
+
 // The dynamic, accent and ghost flag of each note of a voice, in order.
 std::vector<std::tuple<Dynamic, Accent, bool>> loudnessOf(const ghostnote::core::Voice& voice) {
     std::vector<std::tuple<Dynamic, Accent, bool>> result;
@@ -1175,6 +1274,88 @@ TEST_CASE("MIDI import splits a format 0 file by channel and names tracks by pro
     CHECK(durationsOf(song.track(2).staff(0).measure(0).voices[1]) ==
           std::vector<Duration>{Duration(NoteValue::Quarter), Duration(NoteValue::Quarter),
                                 Duration(NoteValue::Half)});
+}
+
+TEST_CASE("MIDI import gives a setup track's programs and volumes to the notes, and makes no "
+          "empty tracks",
+          "[io][midi]") {
+    const auto volume = [](std::int64_t tick, int channel, int value) {
+        return Event{tick, bytes({0xB0 | channel, 7, value})};
+    };
+    const std::vector<Event> setup{metaText(0, 0x03, "Song"), program(0, 0, 29), program(0, 1, 33),
+                                   program(0, 2, 40),         volume(0, 0, 100), volume(0, 1, 60),
+                                   program(960, 0, 30)};
+    const std::vector<Event> lead{on(0, 0, 64), off(480, 0, 64), on(1440, 0, 64), off(1920, 0, 64)};
+    const std::vector<Event> bass{on(0, 1, 40), off(1920, 1, 40)};
+    const auto imported = importMidi(bytesOf(smf(1, 480, {setup, lead, bass})));
+    REQUIRE(imported.has_value());
+    const Song& song = imported->song;
+    CHECK(song.info().title == "Song");
+    REQUIRE(song.trackCount() == 2);
+    CHECK(song.track(0).instrument().midiProgram == 29);
+    CHECK(song.track(1).instrument().midiProgram == 33);
+    CHECK(song.track(0).mix().volume > 0.78);
+    CHECK(song.track(0).mix().volume < 0.79);
+    CHECK(song.track(1).mix().volume > 0.47);
+    CHECK(song.track(1).mix().volume < 0.48);
+    // The program set after the lead's first note is a change of its sound.
+    CHECK_FALSE(song.track(0).mixChanges().empty());
+
+    // A reset of all sixteen channels beside the notes of one.
+    std::vector<Event> reset;
+    for (int channel = 0; channel < 16; ++channel) {
+        reset.push_back(program(0, channel, 0));
+    }
+    reset.push_back(on(0, 0, 60));
+    reset.push_back(off(1920, 0, 60));
+    const auto one = importMidi(bytesOf(smf(0, 480, {reset})));
+    REQUIRE(one.has_value());
+    CHECK(one->song.trackCount() == 1);
+
+    // A wind quintet set up apart from its notes is no guitar's five strings.
+    const std::array<int, 5> winds{73, 68, 71, 60, 70};
+    const std::array<int, 5> keys{76, 72, 67, 60, 52};
+    std::vector<Event> quintet;
+    std::vector<Event> chord;
+    for (int c = 0; c < 5; ++c) {
+        quintet.push_back(program(0, c, winds.at(static_cast<std::size_t>(c))));
+        chord.push_back(on(0, c, keys.at(static_cast<std::size_t>(c))));
+    }
+    for (int c = 0; c < 5; ++c) {
+        chord.push_back(off(1920, c, keys.at(static_cast<std::size_t>(c))));
+    }
+    const auto five = importMidi(bytesOf(smf(1, 480, {quintet, chord})));
+    REQUIRE(five.has_value());
+    REQUIRE(five->song.trackCount() == 5);
+    CHECK(five->song.track(4).instrument().midiProgram == 70);
+
+    // A reset, then the real setup: the last by tick holds. A volume alone,
+    // on a channel no program is set on, holds too.
+    const std::vector<Event> zeros{program(0, 0, 0), program(0, 1, 0), volume(0, 2, 60)};
+    const std::vector<Event> real{program(10, 0, 29), program(10, 1, 33)};
+    const std::vector<Event> guitar{on(480, 0, 64), off(960, 0, 64)};
+    const std::vector<Event> flute{program(0, 2, 73), on(480, 2, 72), off(960, 2, 72)};
+    const auto twice = importMidi(bytesOf(smf(1, 480, {zeros, real, guitar, flute})));
+    REQUIRE(twice.has_value());
+    REQUIRE(twice->song.trackCount() == 2);
+    CHECK(twice->song.track(0).instrument().midiProgram == 29);
+    CHECK(twice->song.track(1).mix().volume > 0.47);
+    CHECK(twice->song.track(1).mix().volume < 0.48);
+
+    // Without any note, the instruments set up are the song.
+    const std::vector<Event> silent{program(0, 0, 29), program(0, 1, 33)};
+    for (const int format : {0, 1}) {
+        const auto kept = importMidi(bytesOf(smf(format, 480, {silent})));
+        REQUIRE(kept.has_value());
+        CHECK(kept->song.trackCount() == 2);
+    }
+
+    // Ghostnote's own empty tracks, a drum one beside another on channel 10 too.
+    Song written = pianoSong(1);
+    for (const char* id : {"electric-guitar", "drum-kit", "drum-kit"}) {
+        written.addTrack(presetTrack(id));
+    }
+    CHECK(reimport(written).song.trackCount() == 4);
 }
 
 // ---- A channel a string (ADR-0257) -------------------------------------------
@@ -1350,6 +1531,17 @@ TEST_CASE("MIDI import reads the tuning and capo a text event names", "[io][midi
     CHECK(staff.capo() == 2);
     CHECK(placesOf(staff.measure(0).voices[0]) ==
           std::vector<std::tuple<int, int, int>>{{69, 1, 5}, {40, 6, 0}, {57, 3, 0}});
+}
+
+TEST_CASE("MIDI import picks a bass for named strings that reach no higher than F3", "[io][midi]") {
+    // No program to go by, and a top string above C3.
+    std::vector<Event> events{metaText(0, 0x01, "tuning: E1 A1 D2 E3")};
+    strike(events, 0, 0, 480, 52); // string 1, open
+    const auto imported = importMidi(bytesOf(smf(1, 480, {{}, inOrder(std::move(events))})));
+    REQUIRE(imported.has_value());
+    REQUIRE(imported->song.trackCount() == 1);
+    CHECK(imported->song.track(0).instrument().midiProgram == 33);
+    CHECK(imported->song.track(0).staff(0).clef() == ghostnote::core::Clef::Bass8vb);
 }
 
 TEST_CASE("MIDI import cuts a string's note where its next one starts", "[io][midi]") {
@@ -1670,6 +1862,32 @@ TEST_CASE("MIDI export writes bends, slides and vibrato as their string's pitch 
     for (int c = 3; c < 6; ++c) {
         CHECK(bendsOn(c).empty());
     }
+}
+
+TEST_CASE("MIDI export a channel a string leaves a grace note out of its beat's whammy bar",
+          "[io][midi]") {
+    Song song;
+    song.appendMeasures(1);
+    Staff& guitar = song.track(song.addTrack(presetTrack("electric-guitar"))).staff(0);
+    Beat dived{.duration = Duration(NoteValue::Quarter), .notes = {guitar.frettedNote(3, 7)}};
+    dived.graces = {ghostnote::core::Grace{.duration = Duration(NoteValue::Eighth),
+                                           .notes = {guitar.frettedNote(3, 5)}}};
+    dived.effects.whammyBar =
+        ghostnote::core::BendCurve({{.position = 0, .cents = 0}, {.position = 100, .cents = -300}});
+    guitar.measure(0).voices[0].beats = {rest(Duration(NoteValue::Quarter)), dived,
+                                         rest(Duration(NoteValue::Half))};
+
+    const std::vector<Message> messages = messagesOf(exportMidi(song, kStringChannels).data);
+    const auto struck = [&messages](int key) {
+        const auto note = std::ranges::find_if(
+            messages, [key](const Message& m) { return m.isNoteOn() && m.a == key; });
+        REQUIRE(note != messages.end());
+        return note->tick;
+    };
+    const auto bend = std::ranges::find_if(messages, [](const Message& m) { return m.is(0xE0); });
+    REQUIRE(bend != messages.end());
+    CHECK(struck(60) < struck(62));
+    CHECK(bend->tick > struck(62)); // only the main note dives
 }
 
 TEST_CASE("MIDI export writes strings on one channel when MIDI's channels run out, and says so",
@@ -2158,6 +2376,29 @@ TEST_CASE("MIDI export sings each pass of a repeat with its verse", "[io][midi][
     CHECK(lyricsOf(played.measure(0).voices[0]) == std::vector<std::string>{"one", ""});
     CHECK(lyricsOf(played.measure(1).voices[0]) == std::vector<std::string>{"two", ""});
     CHECK(lyricsOf(played.measure(2).voices[0]) == std::vector<std::string>{"end-", "ing"});
+}
+
+TEST_CASE("MIDI export: lyrics of an overfull measure keep their beats", "[io][midi][lyrics]") {
+    // Its last beats run into the next measure, whose syllables come first.
+    Song song = pianoSong(2);
+    auto& staff = song.track(0).staff(0);
+    const auto sing = [&](std::size_t measure, std::initializer_list<const char*> words) {
+        auto& beats = staff.measure(measure).voices[0].beats;
+        beats.clear();
+        for (const char* word : words) {
+            Beat& beat = beats.emplace_back(noteBeat(Duration(NoteValue::Quarter), 60));
+            beat.lyrics = ghostnote::core::SharedOptional(std::vector<Syllable>{{.text = word}});
+        }
+    };
+    sing(0, {"a", "b", "c", "d", "e", "f"});
+    sing(1, {"g", "h", "i", "j"});
+    const std::string data = exportMidi(song).data;
+    const auto at = [&](char word) {
+        return data.find(bytes({0xFF, 0x05, 2}) + std::string{word, ' '});
+    };
+    REQUIRE(at('g') != std::string::npos);
+    CHECK(at('d') < at('g'));
+    CHECK(at('g') < at('f'));
 }
 
 TEST_CASE("MIDI import reads words parted by spaces instead of hyphens", "[io][midi][lyrics]") {

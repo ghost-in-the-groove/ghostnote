@@ -3,10 +3,12 @@
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 namespace core = ghostnote::core;
 namespace audio = ghostnote::audio;
 TEST_CASE("Percussion: drum group pan and mute affect the rendered channels",
@@ -36,6 +38,21 @@ TEST_CASE("Percussion: preview a stroke on a stopped player without advancing tr
     CHECK_FALSE(player.isPlaying());
     CHECK(std::ranges::any_of(left, [](float x) { return x != 0.0f; }));
     CHECK(left == right);
+}
+TEST_CASE("Percussion: a stroke previewed on a stopped player follows the master fader's law",
+          "[audio][percussion]") {
+    const auto peak = [](double volume) {
+        audio::Player player(44100);
+        player.setMasterVolume(volume);
+        player.previewDrum(38, false);
+        std::array<float, 4096> left{}, right{};
+        player.render(left, right);
+        return std::ranges::max(left, {}, [](float x) { return std::abs(x); });
+    };
+    const double full = std::abs(static_cast<double>(peak(1.0)));
+    REQUIRE(full > 0.0);
+    // Half way up, a quarter of the level, as the song's (core::faderGain()).
+    CHECK(std::abs(static_cast<double>(peak(0.5))) / full == Catch::Approx(0.25).epsilon(0.001));
 }
 TEST_CASE("Percussion: a closed or pedal hi-hat stops the open one on the built-in bank",
           "[audio][percussion]") {

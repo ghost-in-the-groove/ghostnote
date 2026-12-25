@@ -32,6 +32,12 @@ Item {
     /// Its number shows only under the hand.
     readonly property bool bare: !flat && strip.tiny
 
+    // An undo while its number is typed changes what the field is over.
+    onDbChanged: {
+        if (input.visible)
+            input.give();
+    }
+
     function commit(v: real) {
         if (bus)
             hand.commit("gain", hand.decibels(channel, v));
@@ -260,7 +266,7 @@ Item {
         hint: slider.Accessible.name + " (dB)"
         onClicked: {
             input.ringed = number.visualFocus;
-            input.text = isFinite(root.db) ? root.db.toFixed(2) : "-96";
+            input.give();
             input.visible = true;
             input.selectWhole();
         }
@@ -269,6 +275,13 @@ Item {
 
             /// Whether its button showed that it had the keyboard.
             property bool ringed: false
+            /// What the field was given: leaving it as it was writes nothing.
+            property string given
+
+            function give() {
+                text = given = isFinite(root.db) ? root.db.toFixed(2) : "-96";
+                selectAll();
+            }
 
             objectName: "consoleDecibels" + root.channel
             anchors.fill: parent
@@ -291,7 +304,7 @@ Item {
                     return;
                 const d = Number(text.replace(",", "."));
                 close();
-                if (!text.trim().length || !isFinite(d))
+                if (text === given || !text.trim().length || !isFinite(d))
                     return;
                 if (root.bus)
                     root.hand.commit("gain", d);

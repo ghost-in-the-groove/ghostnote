@@ -236,7 +236,7 @@ Item {
         Repeater {
             model: eq
 
-            delegate: Rectangle {
+            delegate: PlotHandle {
                 id: node
 
                 required property int index
@@ -252,16 +252,11 @@ Item {
                 required property bool shaped
 
                 readonly property bool chosen: eq.selected === band
-                readonly property bool held: grip.pressed
                 /// Its frequency being typed.
                 property bool typing: false
                 /// Its frequency's place among the effect's parameters: after the
                 /// output, six values a band.
                 readonly property int place: 2 + band * 6
-                /// Any of its band's values lights it.
-                readonly property bool lit: root.litHandle >= 1
-                                            && Math.floor((root.litHandle - 1) / 6) === band
-                readonly property bool touched: grip.pressed || grip.containsMouse
                 onTouchedChanged: root.point(place, touched)
                 Component.onDestruction: root.point(place, false)
 
@@ -273,76 +268,52 @@ Item {
                 }
 
                 objectName: "eqNode"
-                x: root.compact ? root.within(nodeX * plot.width - width / 2, 0, plot.width - width)
-                                : nodeX * plot.width - width / 2
-                y: root.compact ? root.within(nodeY * plot.height - height / 2, 0, plot.height - height)
-                                : nodeY * plot.height - height / 2
-                width: 16
-                height: 16
-                radius: 8
+                area: plot
+                at: Qt.point(nodeX, nodeY)
+                kept: root.compact
+                // Any of its band's values lights it.
+                lit: root.litHandle >= 1 && Math.floor((root.litHandle - 1) / 6) === band
+                filled: chosen
+                tint: root.tint
+                letter: String(band + 1)
                 z: chosen ? 2 : 1
-                color: lit ? Theme.ink : chosen ? root.tint : Theme.surface
                 opacity: !enabled ? 0 : bypassed ? 0.5 : 1
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Slider
+                cursor: Qt.SizeAllCursor
+                buttons: Qt.LeftButton | Qt.RightButton
+                // Its values beside it while it is chosen.
+                bubbleShown: chosen && (touched || activeFocus)
+                bubbleText: {
+                    let words = eq.frequencyText(frequency) + " Hz  " + eq.noteText(frequency);
+                    if (shaped)
+                        words += "  " + (gain > 0 ? "+" : "") + gain.toLocaleString(Qt.locale(), "f", 1) + " dB";
+                    if (shape !== "low-shelf" && shape !== "high-shelf")
+                        words += "  Q " + q.toLocaleString(Qt.locale(), "f", 2);
+                    return words;
+                }
+                bubbleKept: root.compact
                 Accessible.name: node.text
                 Accessible.description: qsTr("Arrows move it, plus and minus set its width, Enter types its frequency, Delete removes it")
                 onActiveFocusChanged: {
                     if (activeFocus)
                         eq.selected = node.band;
                 }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: node.band + 1
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: node.lit ? Theme.surface : node.chosen ? Theme.accentText : root.tint
-                    Accessible.ignored: true
+                onGrabbed: (button, modifiers) => {
+                    const solo = button === Qt.RightButton || (modifiers & Qt.AltModifier);
+                    eq.grab(node.band, solo);
                 }
-
-                // Its values beside it while it is chosen.
-                Rectangle {
-                    visible: node.chosen && (node.held || grip.containsMouse || node.activeFocus)
-                    x: {
-                        const side = node.x + node.width + width + 4 > plot.width ? -width - 4
-                                                                                   : node.width + 4;
-                        return root.compact ? root.within(side, -node.x, plot.width - node.x - width)
-                                            : side;
-                    }
-                    y: {
-                        const side = node.y < height ? node.height : -height;
-                        return root.compact ? root.within(side, -node.y, plot.height - node.y - height)
-                                            : side;
-                    }
-                    width: readout.implicitWidth + 10
-                    height: readout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: readout
-
-                        anchors.centerIn: parent
-                        text: {
-                            let words = eq.frequencyText(node.frequency) + " Hz  "
-                                        + eq.noteText(node.frequency);
-                            if (node.shaped)
-                                words += "  " + (node.gain > 0 ? "+" : "") + node.gain.toLocaleString(Qt.locale(), "f", 1) + " dB";
-                            if (node.shape !== "low-shelf" && node.shape !== "high-shelf")
-                                words += "  Q " + node.q.toLocaleString(Qt.locale(), "f", 2);
-                            return words;
-                        }
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
+                onMoved: (across, down) => eq.move(node.band, across, down)
+                onReleased: eq.release(node.band)
+                onCancelled: eq.cancel(node.band)
+                onDoubleClicked: button => {
+                    if (button === Qt.LeftButton)
+                        node.remove();
+                }
+                // The wheel sets its width; the arrows move it.
+                onNudged: (across, up, fine, wheel) => {
+                    if (wheel)
+                        eq.turn(node.band, up, fine);
+                    else
+                        eq.nudge(node.band, across, up, fine);
                 }
 
                 // Its frequency typed: "250", "2k", "A4"; Enter puts it in
@@ -368,7 +339,9 @@ Item {
                             forceActiveFocus();
                         }
                         onAccepted: {
-                            if (eq.typeFrequency(node.band, text)) {
+                            // Unchanged, it is the frequency rounded: nothing to write.
+                            if (text === eq.frequencyText(node.frequency)
+                                    || eq.typeFrequency(node.band, text)) {
                                 node.typing = false;
                                 node.forceActiveFocus();
                             }
@@ -384,69 +357,14 @@ Item {
                     }
                 }
 
-                MouseArea {
-                    id: grip
-
-                    property point offset
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.SizeAllCursor
-                    onPressed: mouse => {
-                        node.forceActiveFocus();
-                        const solo = mouse.button === Qt.RightButton
-                                     || (mouse.modifiers & Qt.AltModifier);
-                        eq.grab(node.band, solo);
-                        const at = mapToItem(plot, mouse.x, mouse.y);
-                        offset = Qt.point(node.nodeX * plot.width - at.x,
-                                          node.nodeY * plot.height - at.y);
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed || pressedButtons & Qt.RightButton)
-                            return;
-                        const at = mapToItem(plot, mouse.x, mouse.y);
-                        eq.move(node.band, (at.x + offset.x) / plot.width,
-                                (at.y + offset.y) / plot.height);
-                    }
-                    onReleased: eq.release(node.band)
-                    onCanceled: eq.cancel(node.band)
-                    onDoubleClicked: mouse => {
-                        if (mouse.button === Qt.LeftButton)
-                            node.remove();
-                    }
-                }
                 HeldDrag {
                     held: node.held
                     onEscaped: eq.cancel(node.band)
                 }
 
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        eq.turn(node.band, event.angleDelta.y / 120,
-                                (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
                 Keys.onPressed: event => {
                     const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
                     switch (event.key) {
-                    case Qt.Key_Left:
-                        eq.nudge(node.band, -1, 0, fine);
-                        break;
-                    case Qt.Key_Right:
-                        eq.nudge(node.band, 1, 0, fine);
-                        break;
-                    case Qt.Key_Up:
-                        eq.nudge(node.band, 0, 1, fine);
-                        break;
-                    case Qt.Key_Down:
-                        eq.nudge(node.band, 0, -1, fine);
-                        break;
                     case Qt.Key_Plus:
                     case Qt.Key_Equal:
                         eq.turn(node.band, 1, fine);

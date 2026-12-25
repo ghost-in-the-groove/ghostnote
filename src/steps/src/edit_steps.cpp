@@ -4519,6 +4519,10 @@ StepAccess stepAccess(std::string_view text) {
             access.path = step.rawRest(i);
         }
     }
+    if (step.verb() == "insert-measures" || step.verb() == "append-measures") {
+        const std::size_t count = step.verb() == "insert-measures" ? 2 : 1;
+        access.measuresAdded = step.has(count) ? step.index(count) : 1;
+    }
     if (step.verb() == "copy") {
         for (std::size_t j = 3; step.has(j); ++j) {
             if (step.word(j) == "from") {

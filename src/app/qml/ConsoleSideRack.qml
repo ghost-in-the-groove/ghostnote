@@ -22,6 +22,8 @@ Column {
     EffectChainEditor {
         id: local
         document: root.strip.desk.editor.document
+        // Another song closes a view; a rack that stays goes on showing its effect.
+        onDocumentChanged: root.bindEffect()
     }
     // Said before another song shows, which may take this rack with a turn not kept yet.
     Connections {

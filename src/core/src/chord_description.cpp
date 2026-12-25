@@ -556,24 +556,46 @@ std::string ChordDescription::canonicalName() const {
     std::ranges::sort(exts);
     exts.erase(std::unique(exts.begin(), exts.end()), exts.end());
 
-    std::vector<ChordInterval> alts = alterations;
-    std::ranges::sort(alts, [](const ChordInterval& a, const ChordInterval& b) {
+    const auto byInterval = [](const ChordInterval& a, const ChordInterval& b) {
         return std::tie(a.degree, a.alter) < std::tie(b.degree, b.alter);
-    });
+    };
+    std::vector<ChordInterval> alts = alterations;
+    const auto altered = [&alts](int degree) {
+        return std::ranges::find(alts, degree, &ChordInterval::degree) != alts.end();
+    };
+    // A diminished triad under a minor seventh is written as the half-diminished chord it is.
+    const bool halfDiminished =
+        quality == ChordQuality::Diminished && seventh == ChordSeventh::Minor7;
+    if (halfDiminished && !altered(5)) {
+        alts.push_back({5, -1});
+    }
+    std::ranges::sort(alts, byInterval);
     alts.erase(std::unique(alts.begin(), alts.end()), alts.end());
 
-    const auto appendIncompleteExts = [&](std::span<const int> values) {
-        if (values.empty()) {
-            return;
-        }
-        suffix += '(';
-        for (std::size_t i = 0; i < values.size(); ++i) {
-            if (i > 0) {
-                suffix += ',';
+    // With no seventh to extend, a 9th, 11th or 13th is an added tone, but for the 9th of a 6/9;
+    // an altered one is written as its alteration.
+    std::vector<ChordInterval> adds = addedTones;
+    if (seventh == ChordSeventh::None &&
+        !(hasSixth && quality != ChordQuality::Diminished && exts == std::vector<int>{9})) {
+        for (const int degree : exts) {
+            if (!altered(degree)) {
+                adds.push_back({degree, 0});
             }
-            suffix += std::to_string(values[i]);
         }
-        suffix += ')';
+        exts.clear();
+    }
+
+    const auto appendIncompleteExts = [&]() {
+        std::string list;
+        for (const int degree : exts) {
+            if (!altered(degree)) {
+                list += list.empty() ? "(" : ",";
+                list += std::to_string(degree);
+            }
+        }
+        if (!list.empty()) {
+            suffix += list + ')';
+        }
     };
 
     const auto appendSeventhAndExts = [&](std::string_view prefix, std::string_view majOpen,
@@ -582,22 +604,9 @@ std::string ChordDescription::canonicalName() const {
         if (seventh == ChordSeventh::None) {
             suffix += prefix;
             if (hasSixth) {
-                if (exts == std::vector<int>{9}) {
-                    suffix += "6/9";
-                } else {
-                    suffix += '6';
-                    appendIncompleteExts(exts);
-                }
+                suffix += exts.empty() ? "6" : "6/9";
             }
             suffix += susTag;
-            if (!hasSixth) {
-                if (quality == ChordQuality::Major && exts == std::vector<int>{9} &&
-                    addedTones.empty()) {
-                    suffix += "add9";
-                } else {
-                    appendIncompleteExts(exts);
-                }
-            }
             return;
         }
 
@@ -622,7 +631,7 @@ std::string ChordDescription::canonicalName() const {
                 suffix += prefix;
                 suffix += '7';
                 suffix += susTag;
-                appendIncompleteExts(exts);
+                appendIncompleteExts();
             }
         } else if (seventh == ChordSeventh::Major7) {
             suffix += prefix;
@@ -640,7 +649,7 @@ std::string ChordDescription::canonicalName() const {
             suffix += susTag;
             if (!exts.empty() && exts != std::vector<int>{9} && exts != std::vector<int>{9, 11} &&
                 exts != std::vector<int>{9, 11, 13}) {
-                appendIncompleteExts(exts);
+                appendIncompleteExts();
             }
         } else { // Diminished7
             suffix += prefix;
@@ -648,7 +657,7 @@ std::string ChordDescription::canonicalName() const {
             suffix += "dim7";
             suffix += majClose;
             suffix += susTag;
-            appendIncompleteExts(exts);
+            appendIncompleteExts();
         }
 
         if (hasSixth) {
@@ -662,10 +671,12 @@ std::string ChordDescription::canonicalName() const {
         suffix = "5";
         break;
     case ChordQuality::Diminished:
+        if (halfDiminished) {
+            appendSeventhAndExts("m", "", "", "", false, altHandled);
+            break;
+        }
         if (seventh == ChordSeventh::Diminished7) {
             suffix = "dim7";
-        } else if (seventh == ChordSeventh::Minor7) {
-            suffix = "dim(b7)";
         } else if (seventh == ChordSeventh::Major7) {
             suffix = "dim(maj7)";
         } else {
@@ -674,7 +685,7 @@ std::string ChordDescription::canonicalName() const {
         if (hasSixth) {
             suffix += "(add6)";
         }
-        appendIncompleteExts(exts);
+        appendIncompleteExts();
         break;
     case ChordQuality::Augmented:
         appendSeventhAndExts("aug", "(", ")", "", false, altHandled);
@@ -708,10 +719,7 @@ std::string ChordDescription::canonicalName() const {
         }
     }
 
-    std::vector<ChordInterval> adds = addedTones;
-    std::ranges::sort(adds, [](const ChordInterval& a, const ChordInterval& b) {
-        return std::tie(a.degree, a.alter) < std::tie(b.degree, b.alter);
-    });
+    std::ranges::sort(adds, byInterval);
     adds.erase(std::unique(adds.begin(), adds.end()), adds.end());
     if (adds.size() == 1 && suffix.empty()) {
         suffix += "add";

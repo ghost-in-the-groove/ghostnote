@@ -58,7 +58,10 @@ store.
    id, never in the song: the first switch keeps the values as both settings,
    each switch after that is one "Change effect", "Copy A to B" makes them
    equal. Another song, or another document, forgets it; undo does not move
-   it.
+   it. (Amended 2026-12-25: an effect removed leaves what is
+   kept under its identifier, so that undo brings it back with the effect; an
+   effect added under that identifier sets it aside, with the add's undo
+   step.)
 8. **`EffectPresetStore`** (the app) is plain C++ over io's library, shared
    by every editor, the rig's included (item 9).
 9. **A rig's blocks have them too** (ADR-0441, slice 23). The rig's editor

@@ -66,6 +66,13 @@ private:
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
               std::span<const SongPiece> pieces) noexcept;
 
+/// A strike before the bar line of its note's measure, held past it: a start
+/// at that measure strikes it there (EngineTrack::seat()).
+struct AheadStrike {
+    std::int64_t bar = 0;  ///< the frame its measure starts at
+    std::size_t event = 0; ///< its place in the track's events
+};
+
 /// One track as playback and the offline render play it.
 struct EngineTrack {
     /// Its place in the song, which its mix and its stem have, also after
@@ -74,7 +81,15 @@ struct EngineTrack {
     bool metronome = false;
     std::shared_ptr<TrackSound> sound;
     std::vector<FrameEvent> events{};
-    std::size_t next = 0; ///< the next event to dispatch
+    std::vector<AheadStrike> ahead{}; ///< in the order of its events
+    std::size_t next = 0;             ///< the next event to dispatch
+    /// Those of `ahead` still to strike where it was seated, up to `aheadEnd`;
+    /// then the first at or after `next`.
+    std::size_t aheadNext = 0;
+    std::size_t aheadEnd = 0;
+    /// The song's frame where a loop or a range ends: a strike before it of a
+    /// measure that starts there or later is not made.
+    std::int64_t end = std::numeric_limits<std::int64_t>::max();
     /// The first event not played: at or after the end of a range, which
     /// lets every note go there (play()).
     std::size_t stop = std::numeric_limits<std::size_t>::max();
@@ -95,9 +110,11 @@ struct EngineTrack {
     std::vector<float> right{};
 
     /// Points it at its first event at or after `frame`, its sound on the
-    /// program in force there, as a seek does. Returns that program, or
-    /// nothing when its program never changes. A track that plays `early`
-    /// strikes the events of its first `early` frames at once (play()).
+    /// program in force there, as a seek does, and at the notes struck before
+    /// it whose measure starts there or later, which are struck at once.
+    /// Returns that program, or nothing when its program never changes. A
+    /// track that plays `early` strikes the events of its first `early` frames
+    /// at once (play()).
     std::optional<int> seat(std::int64_t frame) noexcept;
 
     /// Its level at the song's `frame`, at `rate`, with its fader at `mix`
@@ -134,20 +151,29 @@ struct EngineTrack {
         const std::int64_t from = songFrom + early;
         const std::int64_t releaseAt = songReleaseAt < 0 ? -1 : songReleaseAt + early;
         sound->position(from);
-        const std::int64_t end = from + static_cast<std::int64_t>(count);
-        if (releaseAt < from || releaseAt >= end) {
+        const auto strike = [&](const FrameEvent& event) {
+            tell(*sound, event);
+            dispatched(event);
+        };
+        strikeAhead(strike);
+        const auto dispatch = [&](const FrameEvent& event) {
+            if (!nextIsPastEnd()) {
+                strike(event);
+            }
+        };
+        if (releaseAt < from || releaseAt >= from + static_cast<std::int64_t>(count)) {
             playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),
-                      dispatched);
+                      dispatch);
             return;
         }
         const auto before = static_cast<std::size_t>(releaseAt - from);
         if (before > 0) {
             playTrack(*sound, playable, next, from, slice(buffer, at, before),
-                      soundRight(at, before), dispatched);
+                      soundRight(at, before), dispatch);
         }
         sound->releaseAll();
         playTrack(*sound, playable, next, releaseAt, slice(buffer, at + before, count - before),
-                  soundRight(at + before, count - before), dispatched);
+                  soundRight(at + before, count - before), dispatch);
     }
 
     /// Goes past its events before the song's frame `songEnd` (`early`
@@ -157,10 +183,37 @@ struct EngineTrack {
     void skip(std::int64_t songEnd, Followed&& followed) {
         const std::span<const FrameEvent> playable =
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
-        const std::int64_t end = songEnd + early;
-        for (; next < playable.size() && playable[next].frame < end; ++next) {
-            followed(playable[next]);
+        const std::int64_t before = songEnd + early;
+        strikeAhead(followed);
+        for (; next < playable.size() && playable[next].frame < before; ++next) {
+            if (!nextIsPastEnd()) {
+                followed(playable[next]);
+            }
         }
+    }
+
+    /// Calls `with(event)` for the events, before where it was seated, of each
+    /// note to strike there: its attack and what bends it from the start.
+    template <typename With>
+    void strikeAhead(With&& with) {
+        for (; aheadNext < aheadEnd; ++aheadNext) {
+            const std::size_t attack = ahead[aheadNext].event;
+            const NoteStrike note = events[attack].note;
+            for (std::size_t at = attack; at < next; ++at) {
+                if (isOf(events[at], note)) {
+                    with(events[at]);
+                }
+            }
+        }
+    }
+
+    /// Whether event `next` is a strike of a measure at or after `end`.
+    [[nodiscard]] bool nextIsPastEnd() noexcept {
+        while (aheadNext < ahead.size() && ahead[aheadNext].event < next) {
+            ++aheadNext;
+        }
+        return aheadNext < ahead.size() && ahead[aheadNext].event == next &&
+               ahead[aheadNext].bar >= end;
     }
 
     /// Runs its sound for `count` frames from `at` with no event: what still
@@ -402,8 +455,14 @@ public:
     /// Whether a chain of theirs still sounds.
     [[nodiscard]] bool ringing() const noexcept;
 
-    /// Forgets what their chains were running, as after a seek.
+    /// Forgets what their chains were running, as after a seek. What goes
+    /// past the master's chain comes out as late as it does: a recording joins
+    /// the frames before a jump to those after it itself (ADR-0384).
     void sleep() noexcept;
+
+    /// Forgets what was on its way past the master's chain, once nothing
+    /// sounds.
+    void sleepClicks() noexcept;
 
     /// Control thread, before they run: their chains are to be exported
     /// (EffectChain::forExport()).

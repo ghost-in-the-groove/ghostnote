@@ -64,6 +64,25 @@ tie over a measure rest.
    export and the notes lane; a chain that has it on another note, the head
    included, sounds the same. Only a note with others tied on is walked.)
 
+6. **An edit that cuts a tie strikes the note after the cut** (added
+   2026-12-25). An edit of whole measures or voices knows where it leaves a
+   beat after another one: measures put in, taken out, pasted, repeated,
+   written over or given a measure repeat, part of a song transposed or
+   retuned, a voice cleared. Where it finds strings again for the notes it
+   moves, that is every beat with a tied note, since another note may have the
+   string the first one went to. It names those places to `strikeLostTies()`
+   (`src/core/src/lost_ties.hpp`), and the notes left tied to nothing there are
+   struck in the same undo step, as loud as the note they were held from (one
+   pasted without that note, as it is written). A place in a measure repeat
+   stands for the note after the signs, which is held from the music they
+   repeat. A tie that continued nothing before the edit stays as it was, and so
+   do the ties the edit itself writes. Swapping or moving a voice cuts none:
+   the music is still there under another number, and voices are swapped
+   through a passage one measure at a time, so the ties over its barlines stay
+   written, struck by playback (point 3) until the measure beside it is swapped
+   too. An edit of single notes hands on the attack along the written chain
+   (point 4) and does not look past a measure repeat.
+
 The edit that adds a tie keeps its own choice of what to tie to (the note on
 the string, or a single note of the beat before, whose pitch it takes); it
 reaches back by `beatBefore()`.

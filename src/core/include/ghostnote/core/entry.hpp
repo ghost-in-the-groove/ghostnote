@@ -469,7 +469,8 @@ template <typename Value>
 /// makes the caret's measure and the next repeat the two before ("Repeat two
 /// measures"); the measures with the sign lose their own music. 0 takes the
 /// sign away, from both measures of a two-measure repeat, and writes out the
-/// music it played ("Write out measure repeat"). A two-measure repeat that
+/// music it played ("Write out measure repeat"). A note held from music that
+/// goes is struck (ADR-0394). A two-measure repeat that
 /// loses one of its measures to a new sign is written out. Nothing changes when
 /// the sign is there already, without enough measures before (or after, for
 /// two), when a measure repeated has another length, or for 0 without a sign.

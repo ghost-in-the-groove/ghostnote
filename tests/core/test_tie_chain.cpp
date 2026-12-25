@@ -672,3 +672,39 @@ TEST_CASE("Tie chain: voices swapped or moved a measure at a time keep their tie
     throughTheSong(0, 2, false);
     CHECK(tiedMeasures(doc.song(), 0).empty());
 }
+
+TEST_CASE("Tie chain: a measure repeat over a held note strikes what comes after it",
+          "[core][tie-chain][simile]") {
+    using Measures = std::vector<std::size_t>;
+    // B4, then A4 held over four measures.
+    Song held = heldOnGuitar(5);
+    const Note b4 = held.track(0).staff(0).frettedNote(1, 7);
+    for (std::size_t v = 0; v < 2; ++v) {
+        beatsOf(held, 0, v)[0].notes[0] = b4;
+        beatsOf(held, 1, v)[0].notes[0].effects.tiedFromPrevious = false;
+    }
+    const auto after = [&held](std::size_t measure, std::size_t measures) {
+        Entry entry = setMeasureRepeat(held, Caret{.measure = measure}, measures);
+        REQUIRE(entry.command != nullptr);
+        Document doc{Song(held)};
+        doc.execute(std::move(entry.command));
+        Song edited = doc.song();
+        CHECK_FALSE(hasOrphanTie(edited));
+        CHECK(tiedMeasures(edited, 0) == tiedMeasures(edited, 1));
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return edited;
+    };
+    CHECK(tiedMeasures(after(1, 1)) == Measures{3, 4});
+    CHECK(tiedMeasures(after(2, 1)) == Measures{3, 4}); // it repeats the note held
+    CHECK(tiedMeasures(after(2, 2)) == Measures{4});
+
+    // Before another sign, and in the place of half of a two-measure repeat,
+    // whose other half is written out.
+    held = after(2, 1);
+    CHECK(tiedMeasures(after(1, 1)) == Measures{4});
+    held = after(2, 0);
+    held = after(2, 2);
+    CHECK(tiedMeasures(after(2, 1)) == Measures{4});
+}

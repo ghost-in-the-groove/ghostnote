@@ -1854,7 +1854,12 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
         name = measures == 1 ? edit_names::kRepeatMeasure : edit_names::kRepeatTwoMeasures;
     }
     std::vector<std::unique_ptr<Command>> commands;
+    // What was held from the music that goes. A measure written out may need
+    // other strings, on both its sides.
+    std::vector<detail::Seam> seams{detail::seamAt(m + measures, caret.track, caret.staff)};
     for (const std::size_t measure : writeOut) {
+        seams.push_back(detail::seamAt(measure, caret.track, caret.staff));
+        seams.push_back(detail::seamAt(measure + 1, caret.track, caret.staff));
         Measure content;
         try {
             content =
@@ -1873,11 +1878,10 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
         commands.push_back(std::make_unique<ReplaceMeasure>(caret.track, caret.staff, m + i,
                                                             std::move(content), name));
     }
-    if (commands.size() == 1) {
-        return Entry{.command = std::move(commands.front()), .caret = caret};
-    }
-    return Entry{.command = std::make_unique<CommandGroup>(name, std::move(commands)),
-                 .caret = caret};
+    return Entry{
+        .command = detail::strikeLostTies(
+            song, std::make_unique<CommandGroup>(name, std::move(commands)), std::move(seams)),
+        .caret = caret};
 }
 
 std::size_t measureRepeatAt(const Song& song, const Caret& at) {

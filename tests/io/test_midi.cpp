@@ -1033,6 +1033,78 @@ TEST_CASE("MIDI import quantizes played music to the written rhythm", "[io][midi
     CHECK(imported->warnings.empty());
 }
 
+TEST_CASE("MIDI import reads the exact rhythm of notes that end early", "[io][midi]") {
+    // Notation programs lift each note a little before the next one starts: a
+    // quintuplet, a septuplet, sixteen 64ths and a quarter, on the grid.
+    std::vector<Event> events{program(0, 0, 73)};
+    int key = 60;
+    std::int64_t beat = 0;
+    for (const int parts : {5, 7, 16, 1}) {
+        for (int i = 0; i < parts; ++i) {
+            const std::int64_t start = beat + (i * 480 / parts);
+            events.push_back(on(start, 0, key));
+            events.push_back(off(start + (480 / parts * 19 / 20) - 1, 0, key));
+            key = key == 71 ? 60 : key + 1;
+        }
+        beat += 480;
+    }
+    const auto imported = importMidi(bytesOf(smf(0, 480, {events})));
+    REQUIRE(imported.has_value());
+    std::vector<Duration> expected(5, Duration(NoteValue::Sixteenth, 0, Tuplet(5, 4)));
+    expected.insert(expected.end(), 7, Duration(NoteValue::Sixteenth, 0, Tuplet(7, 4)));
+    expected.insert(expected.end(), 16, Duration(NoteValue::SixtyFourth));
+    expected.push_back(Duration(NoteValue::Quarter));
+    CHECK(durationsOf(imported->song.track(0).staff(0).measure(0).voices[0]) == expected);
+    CHECK(imported->warnings.empty());
+}
+
+TEST_CASE("MIDI import reads played eighths as eighths in a file of few ticks a quarter",
+          "[io][midi]") {
+    // At 96 ticks a quarter a triplet of 64ths is four ticks a note: every start
+    // here is within a tick of that grid, which says nothing.
+    const std::vector<std::pair<int, int>> times{{0, 42},    {45, 90},   {99, 138},  {147, 186},
+                                                 {191, 230}, {237, 278}, {285, 326}, {333, 378}};
+    std::vector<Event> events{program(0, 0, 73)};
+    int key = 72;
+    for (const auto& [start, end] : times) {
+        events.push_back(on(start, 0, key));
+        events.push_back(off(end, 0, key));
+        ++key;
+    }
+    const auto imported = importMidi(bytesOf(smf(0, 96, {events})));
+    REQUIRE(imported.has_value());
+    CHECK(durationsOf(imported->song.track(0).staff(0).measure(0).voices[0]) ==
+          std::vector<Duration>(8, Duration(NoteValue::Eighth)));
+}
+
+TEST_CASE("MIDI import keeps swung and late notes off the grids of tuplets", "[io][midi]") {
+    // At 480 ticks a quarter a fine grid has a step within a tick of any of these.
+    const auto written = [](const std::vector<std::pair<int, int>>& times) {
+        std::vector<Event> events{program(0, 0, 73)};
+        int key = 60;
+        for (const auto& [start, end] : times) {
+            events.push_back(on(start, 0, key));
+            events.push_back(off(end, 0, key));
+            ++key;
+        }
+        const auto imported = importMidi(bytesOf(smf(0, 480, {events})));
+        REQUIRE(imported.has_value());
+        return durationsOf(imported->song.track(0).staff(0).measure(0).voices[0]);
+    };
+    std::vector<std::pair<int, int>> eighths;    // swung at 57 %
+    std::vector<std::pair<int, int>> sixteenths; // swung at 62 %
+    for (int beat = 0; beat < 1920; beat += 480) {
+        eighths.insert(eighths.end(), {{beat, beat + 231}, {beat + 274, beat + 451}});
+        for (const int start : {0, 149, 240, 389}) {
+            sixteenths.emplace_back(beat + start, beat + start + 84);
+        }
+    }
+    CHECK(written(eighths) == std::vector<Duration>(8, Duration(NoteValue::Eighth)));
+    CHECK(written(sixteenths) ==
+          std::vector<Duration>(24, Duration(NoteValue::Sixteenth, 0, Tuplet(3, 2))));
+    CHECK(written({{15, 1893}}) == std::vector<Duration>{Duration(NoteValue::Whole)});
+}
+
 // The dynamic, accent and ghost flag of each note of a voice, in order.
 std::vector<std::tuple<Dynamic, Accent, bool>> loudnessOf(const ghostnote::core::Voice& voice) {
     std::vector<std::tuple<Dynamic, Accent, bool>> result;

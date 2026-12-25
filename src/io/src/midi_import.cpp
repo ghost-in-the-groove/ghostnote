@@ -1424,27 +1424,14 @@ public:
         points_[cell].push_back(Point{.tick = static_cast<double>(tick), .weight = weight});
     }
 
-    // Picks every cell's grid (see the header comment of importMidi).
+    // Picks every cell's grid (see the header comment of importMidi): one that
+    // holds its starts and ends or, in a file whose notes end a little early,
+    // its starts alone; else the one that fits played music best.
     void choose() {
-        std::size_t withPoints = 0;
-        std::size_t exact = 0;
-        std::vector<std::optional<int>> exactGrid(points_.size());
-        for (std::size_t c = 0; c < points_.size(); ++c) {
-            if (points_[c].empty()) {
-                continue;
+        if (!chooseExact(false) && !chooseExact(true)) {
+            for (std::size_t c = 0; c < points_.size(); ++c) {
+                subdivisions_[c] = points_[c].empty() ? 1 : bestFor(c);
             }
-            ++withPoints;
-            exactGrid[c] = exactFor(c);
-            if (exactGrid[c]) {
-                ++exact;
-            }
-        }
-        const bool quantized = withPoints == 0 || exact * 10 >= withPoints * 9;
-        for (std::size_t c = 0; c < points_.size(); ++c) {
-            if (points_[c].empty()) {
-                continue;
-            }
-            subdivisions_[c] = quantized && exactGrid[c] ? *exactGrid[c] : bestFor(c);
         }
     }
 
@@ -1486,6 +1473,36 @@ public:
     [[nodiscard]] int subdivisionsOf(std::size_t cell) const { return subdivisions_[cell]; }
 
 private:
+    // Gives every cell its exact grid when at least 90 % of the cells with
+    // points have one, and the others the best one. Of the starts alone when
+    // `startsOnly`: a cell with only ends then has no say.
+    bool chooseExact(bool startsOnly) {
+        std::size_t withPoints = 0;
+        std::size_t exact = 0;
+        std::vector<std::optional<int>> grids(points_.size());
+        for (std::size_t c = 0; c < points_.size(); ++c) {
+            if (std::ranges::all_of(points_[c], [startsOnly](const Point& point) {
+                    return startsOnly && point.weight <= 0.0;
+                })) {
+                continue;
+            }
+            ++withPoints;
+            grids[c] = exactFor(c, startsOnly);
+            if (grids[c]) {
+                ++exact;
+            }
+        }
+        if (exact * 10 < withPoints * 9) {
+            return false;
+        }
+        for (std::size_t c = 0; c < points_.size(); ++c) {
+            if (!points_[c].empty()) {
+                subdivisions_[c] = grids[c] ? *grids[c] : bestFor(c);
+            }
+        }
+        return true;
+    }
+
     [[nodiscard]] const MeasureInfo& measureOf(std::size_t cell) const {
         const auto after = std::ranges::upper_bound(measures_, cell, {}, &MeasureInfo::firstCell);
         return *std::prev(after);
@@ -1526,8 +1543,10 @@ private:
         return spelling && spelling->written >= Fraction(1, 128) && unitTicks >= 2.0;
     }
 
-    // Largest distance from a point to the grid, and the weighted sum.
-    [[nodiscard]] std::pair<double, double> error(std::size_t cell, int subdivisions) const {
+    // Largest distance from a point to the grid, of the starts alone when
+    // `startsOnly`, and the weighted sum.
+    [[nodiscard]] std::pair<double, double> error(std::size_t cell, int subdivisions,
+                                                  bool startsOnly = false) const {
         const MeasureInfo& measure = measureOf(cell);
         const double cellStart =
             (measure.start +
@@ -1540,13 +1559,36 @@ private:
         for (const Point& point : points_[cell]) {
             const double steps = (point.tick - cellStart) / unitTicks;
             const double distance = std::abs(steps - std::round(steps)) * unitTicks;
-            largest = std::max(largest, distance);
+            if (!startsOnly || point.weight > 0.0) {
+                largest = std::max(largest, distance);
+            }
             sum += distance * point.weight;
         }
         return {largest, sum};
     }
 
-    [[nodiscard]] std::optional<int> exactFor(std::size_t cell) const {
+    [[nodiscard]] static std::span<const Candidate> playedGrids(const MeasureInfo& measure) {
+        return isCompound(measure.time) ? std::span<const Candidate>(kCompoundPlayed)
+                                        : std::span<const Candidate>(kSimplePlayed);
+    }
+
+    // Whether the starts of a cell say that it was written on a grid played
+    // music is not tried on: a swung or late start is near a step of a fine
+    // grid by chance, but only a run of notes fills half its steps, the beat's
+    // own counted.
+    [[nodiscard]] bool fills(std::size_t cell, int subdivisions) const {
+        const double unitTicks = measureOf(cell).cell().toDouble() * ticksPerWhole_ / subdivisions;
+        std::bitset<64> steps(1);
+        for (const Point& point : points_[cell]) {
+            if (point.weight > 0.0) {
+                const auto step = std::llround(locate(point.tick).second / unitTicks);
+                steps.set(static_cast<std::size_t>(step % subdivisions));
+            }
+        }
+        return steps.count() * 2 >= static_cast<std::size_t>(subdivisions);
+    }
+
+    [[nodiscard]] std::optional<int> exactFor(std::size_t cell, bool startsOnly) const {
         const MeasureInfo& measure = measureOf(cell);
         const auto exactList = [&]() -> std::span<const Candidate> {
             return isCompound(measure.time) ? std::span<const Candidate>(kCompoundExact)
@@ -1554,7 +1596,11 @@ private:
         }();
         for (const Candidate& candidate : exactList) {
             if (usable(measure, candidate.subdivisions) &&
-                error(cell, candidate.subdivisions).first <= 1.0) {
+                error(cell, candidate.subdivisions, startsOnly).first <= 1.0 &&
+                (!startsOnly ||
+                 std::ranges::contains(playedGrids(measure), candidate.subdivisions,
+                                       &Candidate::subdivisions) ||
+                 fills(cell, candidate.subdivisions))) {
                 return candidate.subdivisions;
             }
         }
@@ -1563,12 +1609,10 @@ private:
 
     [[nodiscard]] int bestFor(std::size_t cell) const {
         const MeasureInfo& measure = measureOf(cell);
-        const auto played = isCompound(measure.time) ? std::span<const Candidate>(kCompoundPlayed)
-                                                     : std::span<const Candidate>(kSimplePlayed);
         int best = 1;
         double bestScore = 0;
         bool first = true;
-        for (const Candidate& candidate : played) {
+        for (const Candidate& candidate : playedGrids(measure)) {
             if (!usable(measure, candidate.subdivisions)) {
                 continue;
             }

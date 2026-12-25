@@ -76,8 +76,15 @@ alternate endings and jumps written as played (ADR-0083):
    and each cell takes the grid that best fits its note starts (releases are too
    loose to count), among sixteenths and triplets, with finer grids only when
    they fit much better. Starts and ends snap to their cell's grid; a note that
-   snaps to nothing lasts one grid step. Drum hits last until the next hit of
-   their voice (hands, or feet: bass drums and pedal hi-hat), within their beat.
+   snaps to nothing lasts one grid step. (2026-12-25: a staff that is not
+   quantized by its starts and ends is by its starts alone, since notation
+   programs lift notes a little early, when at least 90 % of the cells with a
+   start off the beat have a grid that holds their starts. A grid that played
+   music is not tried on, such as a quintuplet's, must also have starts on half
+   its steps or more, the beat's own counted: a fine one has a step near any
+   swung or late start. Cells left without one take the best fit, as in played
+   music.) Drum hits last until the next hit of their voice (hands, or feet: bass
+   drums and pedal hi-hat), within their beat.
 5. *Voices.* Notes that start and end together form chords. Each chord goes to
    the first of four voices that is free when it starts, higher chords first; if
    none is free, the voice that frees first is cut short (warning).

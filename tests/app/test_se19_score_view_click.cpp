@@ -717,6 +717,27 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         CHECK(doc.spacingAt(1) > 100);
         CHECK(doc.spacingAt(2) == 100);
     }
+    SECTION("A press on a grip that slips changes nothing") {
+        fx.scoreView->setProperty("layoutMarks", true);
+        doc.setSpacingAt(0, 119); // as a barline sets it, and a grip does not
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        QCoreApplication::processEvents();
+        const auto song = *doc.song();
+        const auto grips = findItems(paper, QStringLiteral("layoutGrip"));
+        REQUIRE_FALSE(grips.empty());
+        for (const auto* grip : grips) {
+            const auto p = grip->mapToScene(QPointF(12, 12));
+            for (const QPointF slip : {QPointF(2, 0), QPointF(-2, 0), QPointF(0, 2)}) {
+                send(QEvent::MouseMove, p, Qt::NoButton);
+                send(QEvent::MouseButtonPress, p, Qt::LeftButton);
+                send(QEvent::MouseMove, p + slip, Qt::LeftButton);
+                CHECK_FALSE(doc.previewing());
+                send(QEvent::MouseButtonRelease, p + slip, Qt::NoButton);
+            }
+        }
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        CHECK(*doc.song() == song);
+    }
     SECTION("A grip's drag ends when the caret goes to another measure with as many grips") {
         fx.scoreView->setProperty("layoutMarks", true);
         QCoreApplication::processEvents();

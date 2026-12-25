@@ -1084,7 +1084,7 @@ void Startup::queueLayoutMenu() {
               QStringLiteral("the drag made \"%1\", room %2")
                   .arg(score_->undoName())
                   .arg(score_->caretRoom()));
-        check(work.asked - state->gripWork.asked == 9 && work.run - state->gripWork.run <= 8,
+        check(work.asked - state->gripWork.asked <= 9 && work.run - state->gripWork.run <= 8,
               QStringLiteral("a drag of eight steps asked %1 layouts and ran %2")
                   .arg(work.asked - state->gripWork.asked)
                   .arg(work.run - state->gripWork.run));

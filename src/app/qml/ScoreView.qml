@@ -2191,6 +2191,9 @@ Item {
                                         property int base: 0
                                         property real span: 1
                                         property int shown: 0
+                                        // Not before the hand has gone 3 px: a
+                                        // click slips by one or two.
+                                        property bool moved: false
 
                                         function cancel() {
                                             root.endDrag(handle);
@@ -2219,6 +2222,7 @@ Item {
                                             pressX = mapToItem(root, mouse.x, mouse.y).x;
                                             base = info.value ?? 0;
                                             shown = base;
+                                            moved = false;
                                             span = Math.max(1, ((info.x ?? 0) - (info.left ?? 0))
                                                             * grips.scale);
                                             root.beginDrag(handle);
@@ -2227,6 +2231,9 @@ Item {
                                             if (!pressed || !dragging)
                                                 return;
                                             const dx = mapToItem(root, mouse.x, mouse.y).x - pressX;
+                                            if (!moved && Math.abs(dx) < 3)
+                                                return;
+                                            moved = true;
                                             const value = room
                                                 ? Math.max(-8, Math.min(40, base + Math.round(
                                                                             dx / (0.25 * grips.scale))))

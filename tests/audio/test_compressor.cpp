@@ -372,6 +372,30 @@ TEST_CASE("Compressor: stereo link gives both sides the louder side's reduction"
     CHECK(std::abs(halfRight + 7.5) < 0.001);
 }
 
+TEST_CASE("Compressor: a link that drops keeps the reduction on both sides",
+          "[audio][effects][compressor]") {
+    std::vector<Effect> effects{
+        compressor({{P::kThreshold, -40.0}, {P::kRatio, 20.0}, {P::kAttack, 50.0}})};
+    EffectChain chain(effects, kRate);
+    std::vector<float> left = steady(-10.0, 48000);
+    std::vector<float> right = left;
+    run(chain, left, right);
+    const double settled = std::abs(static_cast<double>(left.back()));
+    // The right side goes on from what was taken off while linked.
+    effects[0].values[P::kLink] = 50.0;
+    REQUIRE(chain.update(effects));
+    left = steady(-10.0, 4800);
+    right = left;
+    run(chain, left, right);
+    for (const std::vector<float>* side : {&left, &right}) {
+        double most = 0.0;
+        for (const float x : *side) {
+            most = std::max(most, std::abs(static_cast<double>(x)));
+        }
+        CHECK(std::abs(toDb(most / settled)) < 0.01);
+    }
+}
+
 TEST_CASE("Compressor: the side-chain high-pass keeps the lows from driving it",
           "[audio][effects][compressor]") {
     const auto reductionOf = [](double frequency, double highPass) {

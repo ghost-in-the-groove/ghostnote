@@ -536,6 +536,9 @@ private:
                 }
             }
         }
+        if constexpr (kStereo && kLinked) {
+            detectors[1] = detectors[0]; // both sides heard the same, for a link that drops
+        }
         detectors_ = detectors;
         highPassStates_ = states;
         power_ = power;

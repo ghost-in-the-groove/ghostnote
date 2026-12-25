@@ -280,6 +280,9 @@ private:
                 }
             }
         }
+        if constexpr (kStereo && kLinked) {
+            followers[1] = followers[0]; // both sides heard the same, for a link that drops
+        }
         attack_ = attack;
         sustain_ = sustain;
         output_ = output;

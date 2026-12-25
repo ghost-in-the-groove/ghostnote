@@ -391,6 +391,26 @@ TEST_CASE("Transient shaper: a value that rises from nothing does not take a ste
     CHECK(most < 0.2501f);
 }
 
+TEST_CASE("Transient shaper: a link that drops leaves a steady sound alone on both sides",
+          "[audio][effects][transient-shaper]") {
+    std::vector<Effect> effects{shaper({{P::kAttack, 24.0}})};
+    EffectChain chain(effects, kRate);
+    const auto most = [&chain](std::size_t from) {
+        Frames out = sine(static_cast<std::size_t>(kRate), 330.0, 0.25f);
+        run(chain, out);
+        float peak = 0.0f;
+        for (std::size_t i = from; i < out.left.size(); ++i) {
+            peak = std::max({peak, std::abs(out.left[i]), std::abs(out.right[i])});
+        }
+        return peak;
+    };
+    CHECK(most(24000) < 0.2501f); // past its start, which is raised
+    // The right side goes on from the sound it heard while linked.
+    effects[0].values[P::kLink] = 50.0;
+    REQUIRE(chain.update(effects));
+    CHECK(most(0) < 0.2501f);
+}
+
 TEST_CASE("Transient shaper: values that move during the song make no click",
           "[audio][effects][transient-shaper]") {
     // The output gain stepping from 0 to -12 dB at 1 s and gliding back at

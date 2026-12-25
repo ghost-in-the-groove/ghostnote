@@ -1535,9 +1535,10 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
     if (previewRequest_.load(std::memory_order_relaxed) >= 0) {
         const auto request = previewRequest_.exchange(-1, std::memory_order_relaxed);
         if (!playing && request >= 0) {
-            drumPreview_.strikeDrum(request % 128, 90,
-                                    static_cast<float>(std::clamp(masterVolume(), 0.0, 1.0)), 0.0f,
-                                    request >= 128);
+            drumPreview_.strikeDrum(
+                request % 128, 90,
+                static_cast<float>(core::faderGain(masterVolume(), core::kMasterUnity)), 0.0f,
+                request >= 128);
             ringingPreview_ = true;
         }
     }

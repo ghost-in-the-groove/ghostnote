@@ -2937,6 +2937,9 @@ void attachRecording(core::Song& song, const std::filesystem::path& source,
     if (recording.path.empty()) {
         return;
     }
+    if (info.solo && !info.muted) {
+        warnings.add({}, "backing track solo not kept in the song: the score plays with it");
+    }
     song.setRecording(std::move(recording));
 }
 

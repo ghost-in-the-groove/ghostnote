@@ -47,6 +47,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "articulations other than staccato, tenuto, accents and breaths dropped",
     "artificial harmonics written twelve frets above the note",
     "attached recording dropped",
+    "backing track solo not kept in the song: the score plays with it",
     "bars missing from the score left empty",
     "bass techniques (tap, slap, pop) dropped",
     "bend curves written as the nearest bend, release or pre-bend",

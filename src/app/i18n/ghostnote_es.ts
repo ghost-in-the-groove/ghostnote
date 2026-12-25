@@ -21714,6 +21714,10 @@
         <translation>grabación adjunta descartada</translation>
     </message>
     <message>
+        <source>backing track solo not kept in the song: the score plays with it</source>
+        <translation>el solo de la pista de acompañamiento no se guarda en la canción: la partitura suena con ella</translation>
+    </message>
+    <message>
         <source>bars missing from the score left empty</source>
         <translation>compases que faltaban en la partitura, dejados en blanco</translation>
     </message>

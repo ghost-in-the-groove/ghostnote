@@ -36,6 +36,7 @@ Importing this data directly into `core::Song` would mix archive extraction and 
    - Opening a Guitar Pro file with a backing track initializes the song's recording attachment and leaves the document at its initial revision. Removing the recording is then an ordinary undoable edit.
    - A native attachment for embedded audio references the original Guitar Pro archive. Playback extracts its recording into a temporary directory, which the app discards when it releases the recording. Keep the Guitar Pro file with the project when moving the project.
    - **Amended 2026-12-25.** A linked recording is found by one rule, `files::findExternalRecordingFile()`, in the import, in `render-audio` of a `.gp` and in the app: at the link, a relative one from the score's folder, then by its name beside the score, but never when a relative link names a folder. The import attaches the file found; a link to a folder that does not hold it is reported and left out, since a song that kept it would play any file of its name beside it (ADR-0381, point 6).
+   - A backing track soloed in the file plays alone when `render-audio` renders the `.gp`. A song has no solo for its recording, so the import reports the solo as lost: the song plays the score with it.
 
 ## Consequences
 

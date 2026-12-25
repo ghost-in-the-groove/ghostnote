@@ -97,3 +97,15 @@ stdout = '^peak: 0$'
 name = 'recording_native_repeat_second_time_sounds'
 script = 'recording_cases.py measure-peak {out}/rec-saved-repeat.wav 4.3 4.8'
 stdout = '^peak: [1-9]'
+
+# A song has no solo for its recording: the import says so.
+[[case]]
+name = 'recording_import_says_the_solo_is_dropped'
+run = '--json import {out}/rec-solo.gp --out {out}/rec-saved-solo.ghost --force'
+stdout = '"warnings":\["backing track solo not kept in the song: the score plays with it"\]'
+makes = 'rec-saved-solo.ghost'
+
+[[case]]
+name = 'recording_import_without_a_solo_says_nothing'
+run = '--json import {out}/rec-embedded.gp'
+stdout = '"warnings":\[\]'

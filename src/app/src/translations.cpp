@@ -402,6 +402,8 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "artificial harmonics written twelve frets above the note"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "attached recording dropped"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses",
+                      "backing track solo not kept in the song: the score plays with it"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "bars missing from the score left empty"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "bass techniques (tap, slap, pop) dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",

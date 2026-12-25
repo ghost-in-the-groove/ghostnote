@@ -93,7 +93,8 @@ note that sings it. A note is as wide as it lasts or as its word needs.
 - *Mark by ear* plays the song from the line, counted in, and a key or a click
   on each syllable puts it on the note that sounds. The nearest note to the tap
   is taken, 30 ms before it, since a finger follows what it hears. The whole
-  take is one undo step.
+  take is one undo step. An undo or another edit of the song during the take
+  gives it up: playback stops and the count-in is as it was (2026-12-25).
 - `LyricSheetModel` keeps the rows, their text and the take, and runs the edits
   of `core::LyricSheet` through the document. `layOutLyricRow()` places the
   notes and the words, without Qt.

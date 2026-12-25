@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "effect_shape.hpp"
 
+#include <ghostnote/core/compressor_curve.hpp>
+#include <ghostnote/core/eq_response.hpp>
+#include <ghostnote/core/saturation_curve.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -133,16 +137,18 @@ std::string_view driveName(EffectKind kind) noexcept {
 
 void drive(EffectShape& shape, const Values& v, const Canvas& c) {
     constexpr int kSamples = 260;
-    static constexpr double kCycles = 3.0;
     constexpr double kAmplitude = 0.75;
+    // A narrow one is a single wave: three and the curve would be a smear.
+    const bool narrow = c.width < 160.0;
+    const double cycles = narrow ? 1.5 : 3.0;
     const Shaper f = shaperOf(v);
     const double zero = f(0.0);
-    const double square = std::min(c.height, c.width * 0.36);
+    const double square = narrow ? 0.0 : std::min(c.height, c.width * 0.36);
     const double wide = c.width - square;
     const double mid = c.height / 2.0;
     const double reach = std::max(mid - 7.0, 0.0);
-    const auto sine = [](double u) {
-        return std::sin(u * 2.0 * std::numbers::pi * kCycles);
+    const auto sine = [cycles](double u) {
+        return std::sin(u * 2.0 * std::numbers::pi * cycles);
     };
 
     double top = 0.001;
@@ -161,19 +167,21 @@ void drive(EffectShape& shape, const Values& v, const Canvas& c) {
     }
 
     c.line(shape.grid, 0.0, mid, wide, mid);
-    c.line(shape.grid, wide, 0.0, wide, c.height);
-    const double span = std::max(square - 16.0, 0.0);
-    const auto across = [&](double input) {
-        return wide + 8.0 + ((input + 1.0) / 2.0 * span);
-    };
-    c.line(shape.grid, across(-1.0), c.height - 6.0, across(1.0), 6.0);
-    constexpr int kCurve = 90;
-    const double most = std::max(0.3, std::abs(f(1.0) - zero));
-    shape.curve.reserve(kCurve + 1);
-    for (int i = 0; i <= kCurve; ++i) {
-        const double input = (static_cast<double>(i) / kCurve * 2.0) - 1.0;
-        const double out = std::clamp((f(input) - zero) / most, -1.05, 1.05);
-        shape.curve.push_back(c.at(across(input), mid - (out * (mid - 8.0))));
+    if (!narrow) {
+        c.line(shape.grid, wide, 0.0, wide, c.height);
+        const double span = std::max(square - 16.0, 0.0);
+        const auto across = [&](double input) {
+            return wide + 8.0 + ((input + 1.0) / 2.0 * span);
+        };
+        c.line(shape.grid, across(-1.0), c.height - 6.0, across(1.0), 6.0);
+        constexpr int kCurve = 90;
+        const double most = std::max(0.3, std::abs(f(1.0) - zero));
+        shape.curve.reserve(kCurve + 1);
+        for (int i = 0; i <= kCurve; ++i) {
+            const double input = (static_cast<double>(i) / kCurve * 2.0) - 1.0;
+            const double out = std::clamp((f(input) - zero) / most, -1.05, 1.05);
+            shape.curve.push_back(c.at(across(input), mid - (out * (mid - 8.0))));
+        }
     }
 
     const std::string_view name = driveName(v.kind);
@@ -454,6 +462,136 @@ EffectShape effectShape(EffectKind kind, std::span<const double> values, double 
         gate(shape, v, c);
         break;
     case Family::None:
+        break;
+    }
+    return shape;
+}
+
+EffectShape effectSketch(EffectKind kind, std::span<const double> values, double width,
+                         double height) {
+    if (effectHasShape(kind)) {
+        EffectShape shape = effectShape(kind, values, width, height);
+        shape.handle.reset();
+        return shape;
+    }
+    EffectShape shape;
+    if (!(width > 0.0) || !(height > 0.0) || values.size() < core::effectParameters(kind).size()) {
+        return shape;
+    }
+    constexpr int kPoints = 48;
+    const Values v{.kind = kind, .values = values};
+    const Canvas c{.width = width, .height = height};
+    // `line` at each share of the width, as a share of the height from the bottom.
+    const auto trace = [&](std::vector<ShapePoint>& out, auto&& line) {
+        for (int i = 0; i <= kPoints; ++i) {
+            const double at = static_cast<double>(i) / kPoints;
+            out.push_back(c.at(at * width, (1.0 - line(at)) * height));
+        }
+    };
+    constexpr double kFloor = -48.0; // dB, the lowest level of a picture
+    const auto level = [](double decibels) {
+        return std::pow(10.0, decibels / 20.0);
+    };
+    switch (kind) {
+    case EffectKind::Equalizer: {
+        std::vector<double> frequencies;
+        for (int i = 0; i <= kPoints; ++i) {
+            frequencies.push_back(20.0 * std::pow(1000.0, static_cast<double>(i) / kPoints));
+        }
+        core::EqCurve curve{48000.0, frequencies};
+        curve.take(values);
+        constexpr double kRange = 15.0;
+        trace(shape.wave, [&](double at) {
+            const auto i = static_cast<std::size_t>(std::lround(at * kPoints));
+            return 0.5 + (static_cast<double>(curve.bands()[i]) / kRange / 2.0);
+        });
+        shape.floor = 0.5F;
+        break;
+    }
+    case EffectKind::Compressor:
+    case EffectKind::Limiter: {
+        const auto out = [&](double in) {
+            return kind == EffectKind::Limiter ? std::min(in + v("gain"), v("ceiling"))
+                                               : core::compressorOutput(values, in);
+        };
+        const auto share = [](double decibels) {
+            return 0.9 * (1.0 - (decibels / kFloor));
+        };
+        trace(shape.faint, [&](double at) { return share(kFloor * (1.0 - at)); });
+        trace(shape.wave, [&](double at) { return share(out(kFloor * (1.0 - at))); });
+        shape.floor = 1.0F;
+        break;
+    }
+    case EffectKind::Saturation: {
+        const core::SaturationShape bent = core::saturationShape(values);
+        const auto swing = [](double at) {
+            return 0.8 * std::sin(at * 3.0 * std::numbers::pi);
+        };
+        const double top = std::max(std::abs(bent.at(0.8)), 0.001);
+        trace(shape.faint, [&](double at) { return 0.5 + (0.5 * swing(at)); });
+        trace(shape.wave, [&](double at) { return 0.5 + (0.4 * bent.at(swing(at)) / top); });
+        shape.floor = 0.5F;
+        break;
+    }
+    case EffectKind::Delay: {
+        // The sound, then its echoes, each a step lower.
+        double high = 0.9;
+        for (int echo = 0; echo < 6; ++echo) {
+            const double x = (0.08 + (echo * 0.16)) * width;
+            shape.bars.push_back(c.bar(x, (1.0 - high) * height, x + (0.05 * width), height));
+            high *= echo == 0 ? 0.8 : std::max(v("feedback") / 100.0, 0.05);
+        }
+        break;
+    }
+    case EffectKind::Reverb: {
+        // A second of its tail, 60 dB down at its decay.
+        const double decay = std::max(v("decay"), 0.1);
+        trace(shape.wave, [&](double at) { return 0.9 * std::exp(-6.9 * at / decay); });
+        shape.floor = 1.0F;
+        break;
+    }
+    case EffectKind::TransientShaper: {
+        // A struck sound: its start and its tail, before and after.
+        const double start = level(v("attack") / 2.0);
+        const double tail = level(v("sustain") / 2.0);
+        const auto struck = [](double at, double hit, double rest) {
+            const double rise = std::min(at / 0.08, 1.0);
+            return rise *
+                   ((0.35 * hit * std::exp(-at * 14.0)) + (0.3 * rest * std::exp(-at * 2.2)));
+        };
+        trace(shape.faint, [&](double at) { return struck(at, 1.0, 1.0); });
+        trace(shape.wave, [&](double at) { return struck(at, start, tail); });
+        shape.floor = 1.0F;
+        break;
+    }
+    case EffectKind::Multiband: {
+        // Each band as wide as its part of the range, as high as it is left.
+        const int bands = v("bands") < 0.5 ? 2 : 3;
+        const auto across = [&](std::string_view name) {
+            return std::log(v(name) / 20.0) / std::log(1000.0) * width;
+        };
+        const double low = across("low-crossover");
+        const double high = bands == 2 ? width : across("high-crossover");
+        const auto band = [&](double left, double right, std::string_view threshold) {
+            const double top = 0.9 * (1.0 + (v(threshold) / 60.0));
+            shape.bars.push_back(
+                c.bar(left + 1.0, (1.0 - std::max(top, 0.1)) * height, right - 1.0, height));
+        };
+        band(0.0, low, "low-threshold");
+        band(low, high, "mid-threshold");
+        if (bands == 3) {
+            band(high, width, "high-threshold");
+        }
+        break;
+    }
+    case EffectKind::Utility: {
+        // The sides as far apart as its width leaves them.
+        const double open = 0.42 * std::min(v("width") / 100.0, 1.15) * width;
+        shape.wave = {c.at((width / 2.0) - open, height * 0.2), c.at(width / 2.0, height * 0.88),
+                      c.at((width / 2.0) + open, height * 0.2)};
+        break;
+    }
+    default:
         break;
     }
     return shape;

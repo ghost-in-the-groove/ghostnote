@@ -2,7 +2,9 @@
 // How an effect's full view groups its parameters (ADR-0413).
 #include "effect_view.hpp"
 
+#include "mix_lane.hpp"
 #include <QCoreApplication>
+#include <QStringList>
 
 #include <algorithm>
 #include <array>
@@ -365,6 +367,10 @@ constexpr std::array kPresetFileNames = {
     QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Tight bass"),
     QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Lead in a space"),
     QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Master finish"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Acoustic up front"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Bass with bite"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Drums with punch"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Clear voice"),
 };
 
 // The tags of those files, and the one that makes a preset the player's
@@ -399,6 +405,7 @@ constexpr std::array kPresetTags = {
     QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "tape"),
     QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "tight"),
     QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "tube"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "voice"),
     QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "warm"),
     QT_TRANSLATE_NOOP("ghostnote::app::PresetTag", "wide"),
 };
@@ -423,6 +430,42 @@ QString formatPresetFileName(std::string_view name) {
         return QCoreApplication::translate("ghostnote::app::EffectPreset", text.c_str());
     }
     return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
+}
+
+QString formatPresetChainWords(const core::PresetFile& preset) {
+    struct Words {
+        std::string_view name;
+        const char* text;
+    };
+    static constexpr std::array kWords{
+        Words{"Clean guitar polish",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset",
+                                "Presence, even picking and a little warmth")},
+        Words{"Tight bass",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Firm lows and an even level")},
+        Words{"Lead in a space",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Compression, an echo and a room")},
+        Words{"Master finish",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Glue in bands and a ceiling")},
+        Words{"Acoustic up front",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "A clean body and a small room")},
+        Words{"Bass with bite",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Compression and a little tube")},
+        Words{"Drums with punch",
+              QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset",
+                                "More hit, and each part of the range in its place")},
+        Words{"Clear voice", QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset",
+                                               "Without rumble, even and with air")},
+    };
+    const auto known = std::ranges::find(kWords, std::string_view(preset.name), &Words::name);
+    if (known != kWords.end()) {
+        return QCoreApplication::translate("ghostnote::app::EffectPreset", known->text);
+    }
+    QStringList effects;
+    for (const core::Effect& effect : preset.effects) {
+        effects.push_back(formatEffectName(effect.kind));
+    }
+    return effects.join(QStringLiteral(", "));
 }
 
 bool knownPresetFileName(std::string_view name) noexcept {

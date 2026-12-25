@@ -131,8 +131,10 @@ FocusScope {
     function nameOf(n: int): string {
         return n >= 0 ? names[n] ?? trackName : n === -1 ? qsTr("Reverb") : n === -2 ? qsTr("Delay") : qsTr("Master");
     }
+    /// The delay's return, told from the reverb's: the accent, bluer.
+    readonly property color delayHue: Qt.hsla((Theme.accentInk.hslHue + 0.92) % 1, Theme.accentInk.hslSaturation, Theme.accentInk.hslLightness, 1)
     function hue(n: int): color {
-        return n === -3 ? Theme.ink : n < 0 ? Theme.accentInk : colours[n] ?? Theme.trackHue(n);
+        return n === -3 ? Theme.ink : n === -2 ? delayHue : n < 0 ? Theme.accentInk : colours[n] ?? Theme.trackHue(n);
     }
     function select(n: int, link = false) {
         if (hidden.includes(n))

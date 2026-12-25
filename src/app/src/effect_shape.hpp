@@ -70,6 +70,12 @@ inline constexpr double kShapeWholeSeconds = 2.0;
                                       double width, double height,
                                       double secondsPerWhole = kShapeWholeSeconds);
 
+/// What an effect of `kind` with `values` does, small and without a handle, for
+/// a picture of it where it is offered: the drawing above for a kind that has
+/// one, else the line its own view draws. Empty for a kind with neither.
+[[nodiscard]] EffectShape effectSketch(core::EffectKind kind, std::span<const double> values,
+                                       double width, double height);
+
 /// The values a drag of the handle by (dx, dy) pixels from where it was pressed
 /// gives, from the values it was pressed with: those that differ, each within
 /// its parameter's range. `fine` moves a tenth as far.

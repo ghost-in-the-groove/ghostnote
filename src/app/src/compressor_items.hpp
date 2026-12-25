@@ -118,6 +118,11 @@ class CompressorHistoryItem : public MeterItem {
     Q_PROPERTY(QColor outputLine READ outputLine WRITE setOutputLine NOTIFY paletteChanged)
     Q_PROPERTY(QColor reduction READ reduction WRITE setReduction NOTIFY paletteChanged)
     Q_PROPERTY(QColor mark READ mark WRITE setMark NOTIFY paletteChanged)
+    /// Whose work on four notes shows until something plays: a compressor's or a
+    /// limiter's editor.
+    Q_PROPERTY(ghostnote::app::HandleEditorBase* example READ example WRITE setExample NOTIFY
+                   exampleChanged)
+    Q_PROPERTY(bool exampleShown READ exampleShown NOTIFY exampleShownChanged)
     /// The reduction now, in dB, as it falls; 0 for none (a few times a second).
     Q_PROPERTY(double reductionNow READ reductionNow NOTIFY numbersChanged)
 
@@ -145,10 +150,17 @@ public:
     [[nodiscard]] QColor mark() const { return mark_; }
     void setMark(const QColor& colour);
     [[nodiscard]] double reductionNow() const noexcept { return reductionNow_; }
+    [[nodiscard]] HandleEditorBase* example() const noexcept { return example_; }
+    void setExample(HandleEditorBase* editor);
+    [[nodiscard]] bool exampleShown() const noexcept {
+        return example_ != nullptr && history_.size() == 0;
+    }
     /// What it holds, for the tests.
     [[nodiscard]] const LevelHistory& history() const noexcept { return history_; }
 
 signals:
+    void exampleChanged();
+    void exampleShownChanged();
     void effectIdChanged();
     void pointsChanged();
     void thresholdChanged();
@@ -161,6 +173,9 @@ protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
 
 private:
+    void forget();
+    void exampleAgain();
+
     int effectId_ = 0;
     QString beforeText_;
     QString afterText_;
@@ -176,6 +191,10 @@ private:
     QColor mark_{Qt::white};
     LevelHistory history_;
     double reductionNow_ = 0.0;
+    QPointer<HandleEditorBase> example_;
+    QMetaObject::Connection exampleConnection_;
+    LevelHistory exampleHistory_;
+    bool exampleDirty_ = false;
 };
 
 } // namespace ghostnote::app

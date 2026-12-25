@@ -533,7 +533,11 @@ QString translateChoice(std::string_view key) {
                : QCoreApplication::translate("ghostnote::app::MixLane", found->text);
 }
 
-QString translateParamField(std::string_view key) {
+QString translateParamField(core::EffectKind kind, std::string_view key) {
+    if (kind == core::EffectKind::Delay && key == "feedback") {
+        // What it is heard as; the feedback of a flanger or a phaser is not.
+        return QCoreApplication::translate("ghostnote::app::MixLane", "Repeats");
+    }
     const auto found = std::ranges::find(kEffectParamNames, key, &Translation::key);
     return found == kEffectParamNames.end()
                ? titleCaseFallback(key)
@@ -836,14 +840,14 @@ QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex) {
                 : QStringLiteral("%1 %2")
                       .arg(titleCaseFallback(repeated.prefix))
                       .arg(static_cast<int>(band + 1));
-        return QStringLiteral("%1 %2").arg(groupPrefix, translateParamField(field));
+        return QStringLiteral("%1 %2").arg(groupPrefix, translateParamField(kind, field));
     }
-    return translateParamField(field);
+    return translateParamField(kind, field);
 }
 
 QString formatEffectFieldName(core::EffectKind kind, std::size_t paramIndex) {
     return paramIndex < core::effectParameters(kind).size()
-               ? translateParamField(paramField(kind, paramIndex))
+               ? translateParamField(kind, paramField(kind, paramIndex))
                : QString();
 }
 

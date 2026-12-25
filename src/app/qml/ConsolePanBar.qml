@@ -48,12 +48,12 @@ ConsoleSlider {
     }
     MixValue {
         id: amount
-        anchors.right: parent.right
+        x: root.label.length > 0 ? parent.width - width : (parent.width - width) / 2
         width: Math.min(Theme.scaled(44), root.width)
         height: root.height
         padding: 0
-        rightPadding: root.label.length > 0 ? 8 : 5
-        horizontalAlignment: Text.AlignRight
+        rightPadding: root.label.length > 0 ? 8 : 0
+        horizontalAlignment: root.label.length > 0 ? Text.AlignRight : Text.AlignHCenter
         pan: true
         tint: root.tint
         ink: root.value === 0 ? Theme.inkSoft : Theme.ink

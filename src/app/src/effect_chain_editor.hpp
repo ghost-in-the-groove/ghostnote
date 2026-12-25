@@ -104,6 +104,13 @@ public:
     /// an effect's, each with `fits` too: it holds effects of the chain's
     /// kinds in its order, so that it is heard before it is chosen.
     Q_INVOKABLE QVariantList chainPresetList(const QString& search = {});
+    /// What an empty chain offers to start from: the `family` of what plays
+    /// ("guitar", "bass", "drums", "voice", "master", "bus" or "other"), the
+    /// usable `chains` made for it as chainPresetList() gives them, the
+    /// player's first, each with its `effects`, and the `kinds` most used on
+    /// it, as kinds() gives them, each with a `sample`: what an EffectShape
+    /// draws.
+    Q_INVOKABLE QVariantMap startingPoints();
     /// Moving through the list: when chain preset `row` fits the chain,
     /// playback hears each effect at its values at once, without an undo
     /// step. Returns false, handing nothing over, when it does not fit: it is

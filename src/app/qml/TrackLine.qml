@@ -68,6 +68,7 @@ ConsoleChannel {
             visible: root.track && root.width > Theme.scaled(560)
             anchors.verticalCenter: parent.verticalCenter
             strip: root
+            plain: true
             width: Theme.scaled(50)
             height: Theme.scaled(22)
         }

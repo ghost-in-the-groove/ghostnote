@@ -1,0 +1,19 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Drums with punch",
+  "tags": [
+    "drums",
+    "punch"
+  ],
+  "chain": [
+    {
+      "kind": "transient-shaper",
+      "attack": 6
+    },
+    {
+      "kind": "multiband",
+      "depth": 30
+    }
+  ]
+}

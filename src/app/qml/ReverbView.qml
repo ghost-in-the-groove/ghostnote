@@ -146,7 +146,7 @@ Item {
         height: Math.max(0, root.plotHeight)
         width: Math.max(0, root.compact ? root.width : root.width * 0.5 - root.levelRoom - 8)
         editor: rev
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         curve: root.lineColour
         crossover: Qt.alpha(Theme.inkSoft, 0.6)
         thickness: 1.75
@@ -281,7 +281,7 @@ Item {
         width: Math.max(0, root.width - x - 14)
         height: Math.max(0, root.plotHeight)
         editor: rev
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         line: root.lineColour
         gap: Qt.alpha(Theme.ink, 0.07)
         Accessible.role: Accessible.Chart

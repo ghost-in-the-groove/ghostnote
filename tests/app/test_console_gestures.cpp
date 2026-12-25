@@ -750,18 +750,20 @@ TEST_CASE("track view: a narrow panel keeps a channel's output, with effects or 
     CHECK(shows("consoleInput0"));
 }
 
-TEST_CASE("track view: a tall panel shows the track's meters and the master's under its output",
+TEST_CASE("track view: a tall panel shows the master's loudness under its output",
           "[app][effects]") {
     Desk desk;
     REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    // A track's level is in its own bar: nothing else is said of it.
+    REQUIRE(settle([&] { return shownItem(desk.console, QStringLiteral("trackOutput")); }));
+    CHECK(shownItem(desk.console, QStringLiteral("effectMeters")) == nullptr);
+    desk.chain.setChain(QStringLiteral("master"));
     QQuickItem* meters = nullptr;
     REQUIRE(settle([&] {
         meters = shownItem(desk.console, QStringLiteral("effectMeters"));
         return meters != nullptr && meters->isVisible();
     }));
-    CHECK(itemsCalled(meters, QStringLiteral("levelMeter")).size() == 2);
-    // Its own and the mixer's.
-    CHECK(desk.hub.askers(ghostnote::audio::MeterPoint::ofTrack(0)) >= 2);
+    CHECK(itemsCalled(meters, QStringLiteral("levelMeter")).size() == 1);
 
     // The numbers of the decibel scale stand beside their own ticks, one above
     // the other without touching: an id named like an Item's own property once
@@ -974,11 +976,11 @@ TEST_CASE("track view: a whole chain offered to an empty one is the one it says"
     Desk desk;
     REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
     REQUIRE(settle([&] { return shownItem(desk.console, QStringLiteral("effectsEmpty")); }));
-    const QVariantList all = desk.chain.chainPresetList();
-    REQUIRE(all.size() > 1);
-    const QString title = all.at(1).toMap().value(QStringLiteral("title")).toString();
     auto* offered = shownItem(desk.console, QStringLiteral("effectsEmptyChain1"));
     REQUIRE(offered != nullptr);
+    const QString title = offered->property("title").toString();
+    REQUIRE_FALSE(title.isEmpty());
+    CHECK_FALSE(offered->property("says").toString().isEmpty());
     // A search in the list of them meanwhile numbers them again.
     CHECK(desk.chain.chainPresetList(QStringLiteral("no such chain")).isEmpty());
     REQUIRE(QMetaObject::invokeMethod(offered, "click"));
@@ -994,6 +996,24 @@ TEST_CASE("track view: a whole chain offered to an empty one is the one it says"
     REQUIRE(other.count() == desk.chain.count());
     CHECK(second.score.song()->track(0).effects().at(0).kind ==
           desk.score.song()->track(0).effects().at(0).kind);
+}
+
+TEST_CASE("track view: an empty return offers the effects most used on one, a click each",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    desk.chain.setChain(QStringLiteral("delay"));
+    while (desk.chain.count() > 0) {
+        desk.chain.remove(0);
+    }
+    QQuickItem* offered = nullptr;
+    REQUIRE(settle([&] {
+        offered = shownItem(desk.console, QStringLiteral("effectsEmptyKind0"));
+        return offered != nullptr;
+    }));
+    CHECK(shownItem(desk.console, QStringLiteral("effectsEmptyChain0")) == nullptr);
+    REQUIRE(QMetaObject::invokeMethod(offered, "click"));
+    CHECK(desk.chain.count() == 1);
 }
 
 TEST_CASE("track view: an effect is found by what it does and goes where it was asked for",

@@ -22,6 +22,7 @@ using ghostnote::app::dragShape;
 using ghostnote::app::effectHasShape;
 using ghostnote::app::EffectShape;
 using ghostnote::app::effectShape;
+using ghostnote::app::effectSketch;
 using ghostnote::app::nudgeShape;
 using ghostnote::app::ShapePoint;
 using ghostnote::core::Effect;
@@ -119,6 +120,35 @@ TEST_CASE("Effect shape: every drawn kind stays inside its display", "[app][effe
     }
 }
 
+TEST_CASE("Effect shape: the picture of an offered effect stays inside its display",
+          "[app][effects][shape]") {
+    // Those with a view of their own and no shape: at each end of each value.
+    for (const EffectKind kind :
+         {EffectKind::Equalizer, EffectKind::Compressor, EffectKind::Limiter,
+          EffectKind::Saturation, EffectKind::Delay, EffectKind::Reverb,
+          EffectKind::TransientShaper, EffectKind::Multiband, EffectKind::Utility}) {
+        CAPTURE(static_cast<int>(kind));
+        const std::vector<double> initial = Effect::of(kind).values;
+        CHECK_FALSE(effectSketch(kind, initial, 58.0, 40.0).empty());
+        const auto parameters = effectParameters(kind);
+        for (std::size_t p = 0; p < parameters.size(); ++p) {
+            for (const double value : {parameters[p].min, parameters[p].max}) {
+                CAPTURE(p, value);
+                std::vector<double> values = initial;
+                values[p] = value;
+                check(effectSketch(kind, values, 58.0, 40.0));
+            }
+        }
+    }
+    // A pedal's is its drawing, with nothing to hold.
+    const EffectShape drive =
+        effectSketch(EffectKind::Overdrive, Effect::of(EffectKind::Overdrive).values, 58.0, 40.0);
+    CHECK_FALSE(drive.empty());
+    CHECK_FALSE(drive.handle.has_value());
+    CHECK(effectSketch(EffectKind::Cabinet, Effect::of(EffectKind::Cabinet).values, 58.0, 40.0)
+              .empty());
+}
+
 TEST_CASE("Effect shape: a kind without a drawing is empty", "[app][effects][shape]") {
     for (const EffectKind kind :
          {EffectKind::Cabinet, EffectKind::Capture, EffectKind::Utility, EffectKind::Equalizer}) {
@@ -132,6 +162,9 @@ TEST_CASE("Effect shape: a kind without a drawing is empty", "[app][effects][sha
 
 TEST_CASE("Effect shape: more drive clips more", "[app][effects][shape]") {
     const auto kind = EffectKind::Overdrive;
+    // Its curve beside it where there is room, one wave alone where there is not.
+    CHECK_FALSE(effectShape(kind, with(kind, "drive", 12.0), kWidth, kHeight).curve.empty());
+    CHECK(effectShape(kind, with(kind, "drive", 12.0), 66.0, 110.0).curve.empty());
     const double little = flatness(effectShape(kind, with(kind, "drive", 0.0), kWidth, kHeight));
     const double much = flatness(effectShape(kind, with(kind, "drive", 48.0), kWidth, kHeight));
     CHECK(much > little);

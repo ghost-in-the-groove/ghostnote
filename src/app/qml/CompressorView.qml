@@ -137,10 +137,11 @@ Item {
         after: root.pointAt("after")
         effectId: root.editor.openId
         active: root.meters !== null && comp.active && (!root.compact || root.wide)
+        example: comp
         threshold: comp.threshold
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         input: Qt.alpha(Theme.inkSoft, 0.16)
-        output: Qt.alpha(root.tint, 0.26)
+        output: Qt.alpha(root.tint, root.compact ? 0.08 : 0.26)
         outputLine: root.editor.openBypassed ? Theme.faint : root.tint
         reduction: Qt.alpha(Theme.warning, 0.5)
         mark: Qt.alpha(Theme.inkSoft, 0.7)
@@ -160,6 +161,10 @@ Item {
         font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontCaption
         color: root.compact ? Theme.solo : Theme.inkSoft
         Accessible.ignored: true
+    }
+
+    ExampleMark {
+        history: history
     }
 
     // The legend under the history.
@@ -249,7 +254,7 @@ Item {
         hub: root.meters
         point: root.pointAt("before")
         active: root.meters !== null && comp.active
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         curve: root.editor.openBypassed ? Theme.faint : root.tint
         dot: Theme.ink
         thickness: 1.75

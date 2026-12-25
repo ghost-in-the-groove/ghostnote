@@ -232,7 +232,6 @@ Rectangle {
             height: parent.height
             width: parent.width - bypass.width - drawer.width
             small: true
-            rounding: 0
             textSize: Theme.fontSmall
             text: root.sideOpen ? root.code + "  " + root.name : root.code
             solid: root.track
@@ -261,7 +260,6 @@ Rectangle {
             width: 22
             height: parent.height
             small: true
-            rounding: 0
             text: "FX"
             hint: root.allOff ? qsTr("Turn on every effect of %1").arg(root.name)
                               : qsTr("Turn off every effect of %1").arg(root.name)
@@ -279,8 +277,7 @@ Rectangle {
             objectName: "consoleDrawer" + root.channel
             anchors.right: parent.right
             small: true
-            rounding: 0
-            iconSize: 14
+            iconSize: 15
             width: visible ? 19 : 0
             visible: root.track && !root.tiny && root.desk.effectsShown
             opacity: root.lit || root.sideOpen || activeFocus ? 1 : 0
@@ -361,8 +358,8 @@ Rectangle {
                 height: root.plan.icons ? width : root.sideOpen ? Theme.scaled(28) : root.chain.plus
                 small: true
                 rounding: 3
-                iconSize: 14
-                iconInk: hovered ? Theme.ink : root.lit ? Theme.inkSoft : Theme.faint
+                iconSize: 16
+                iconInk: hovered ? Theme.ink : root.lit ? Theme.inkSoft : Theme.gauge
                 textSize: Theme.fontSmall
                 text: root.sideOpen ? qsTr("Add an effect") : ""
                 path: Icons.plus

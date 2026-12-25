@@ -164,7 +164,7 @@ Item {
         width: Math.max(0, root.width - x - (root.compact ? 0 : 14))
         height: Math.max(0, root.plotHeight)
         editor: del
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         bar: Qt.alpha(root.barColour, 0.9)
         rightBar: Qt.alpha(root.barColour, 0.45)
         tick: Theme.ink

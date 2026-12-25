@@ -3,6 +3,7 @@
 
 #include "decibel_scale.hpp"
 #include "geometry_node.hpp"
+#include "limiter_editor.hpp"
 #include "meter_bars.hpp"
 #include <QQuickWindow>
 #include <QSGGeometry>
@@ -44,6 +45,27 @@ double peakOf(const MeterLevels* levels) {
     }
     const double peak = levels->reading.peak;
     return std::isnan(peak) ? -std::numeric_limits<double>::infinity() : peak;
+}
+
+// What the effect of `editor` does to the example's notes; empty while none is open.
+LevelHistory exampleOf(const HandleEditorBase& editor) {
+    const std::span<const double> values = editor.shown();
+    if (values.empty()) {
+        return {};
+    }
+    if (qobject_cast<const LimiterEditor*>(&editor) != nullptr) {
+        using P = core::LimiterParameter;
+        // A tenth of a millisecond: a limiter has seen the note coming.
+        return exampleHistory({.threshold = values[P::kCeiling] - values[P::kGain],
+                               .slope = 0.0,
+                               .knee = 0.0,
+                               .range = 120.0},
+                              0.1, values[P::kRelease], values[P::kGain], 1.0);
+    }
+    using P = core::CompressorParameter;
+    return exampleHistory(core::compressorGainCurve(values), values[P::kAttack],
+                          values[P::kRelease], core::compressorMakeup(values),
+                          values[P::kMix] / 100.0);
 }
 
 // A level on the history, in dB, kept finite.
@@ -197,11 +219,44 @@ QSGNode* CompressorTransferItem::updatePaintNode(QSGNode* old, UpdatePaintNodeDa
 
 CompressorHistoryItem::CompressorHistoryItem(QQuickItem* parent) : MeterItem(parent) {}
 
+void CompressorHistoryItem::forget() {
+    const bool had = history_.size() > 0;
+    history_.clear();
+    update();
+    if (had) {
+        emit exampleShownChanged();
+    }
+}
+
+void CompressorHistoryItem::exampleAgain() {
+    exampleDirty_ = true;
+    if (exampleShown()) {
+        update();
+    }
+}
+
+void CompressorHistoryItem::setExample(HandleEditorBase* editor) {
+    if (editor == example_) {
+        return;
+    }
+    disconnect(exampleConnection_);
+    example_ = editor;
+    if (auto* const compressor = qobject_cast<CompressorEditor*>(editor)) {
+        exampleConnection_ = connect(compressor, &CompressorEditor::curveChanged, this,
+                                     &CompressorHistoryItem::exampleAgain);
+    } else if (auto* const limiter = qobject_cast<LimiterEditor*>(editor)) {
+        exampleConnection_ = connect(limiter, &LimiterEditor::curveChanged, this,
+                                     &CompressorHistoryItem::exampleAgain);
+    }
+    exampleAgain();
+    emit exampleChanged();
+    emit exampleShownChanged();
+}
+
 void CompressorHistoryItem::setEffectId(int id) {
     if (id != effectId_) {
         effectId_ = id;
-        history_.clear();
-        update();
+        forget();
         emit effectIdChanged();
     }
 }
@@ -210,7 +265,7 @@ void CompressorHistoryItem::setBefore(const QString& point) {
     if (point != beforeText_) {
         beforeText_ = point;
         before_ = meterPointOf(point);
-        history_.clear();
+        forget();
         emit pointsChanged();
     }
 }
@@ -219,7 +274,7 @@ void CompressorHistoryItem::setAfter(const QString& point) {
     if (point != afterText_) {
         afterText_ = point;
         after_ = meterPointOf(point);
-        history_.clear();
+        forget();
         emit pointsChanged();
     }
 }
@@ -281,6 +336,9 @@ void CompressorHistoryItem::take(const MeterLevels* levels, bool numbers) {
     history_.push({.input = finiteDb(peakOf(in)),
                    .output = finiteDb(peakOf(out)),
                    .reduction = std::isfinite(reduction) ? std::max(reduction, 0.0f) : 0.0f});
+    if (history_.size() == 1) {
+        emit exampleShownChanged();
+    }
     if (numbers) {
         reductionNow_ = static_cast<double>(history_.at(history_.size() - 1).reduction);
         emit numbersChanged();
@@ -325,6 +383,12 @@ QSGNode* CompressorHistoryItem::updatePaintNode(QSGNode* old, UpdatePaintNodeDat
         fillGeometryNode(child(root, 5), vertices, mark_);
     }
     const bool shows = w > 0.0 && h > 0.0;
+    const bool example = exampleShown();
+    if (example && exampleDirty_) {
+        exampleDirty_ = false;
+        exampleHistory_ = exampleOf(*example_);
+    }
+    const LevelHistory& history = example ? exampleHistory_ : history_;
     const auto paint = [&](int at, const QColor& colour, auto&& build) {
         vertices.clear();
         if (shows) {
@@ -332,12 +396,12 @@ QSGNode* CompressorHistoryItem::updatePaintNode(QSGNode* old, UpdatePaintNodeDat
         }
         fillGeometryNode(child(root, at), vertices, colour);
     };
-    paint(1, input_, [&] { appendHistoryArea(vertices, history_, LevelSeries::Input, w, h); });
-    paint(2, output_, [&] { appendHistoryArea(vertices, history_, LevelSeries::Output, w, h); });
+    paint(1, input_, [&] { appendHistoryArea(vertices, history, LevelSeries::Input, w, h); });
+    paint(2, output_, [&] { appendHistoryArea(vertices, history, LevelSeries::Output, w, h); });
     paint(3, reduction_,
-          [&] { appendHistoryArea(vertices, history_, LevelSeries::Reduction, w, h); });
+          [&] { appendHistoryArea(vertices, history, LevelSeries::Reduction, w, h); });
     paint(4, outputLine_,
-          [&] { appendHistoryLine(vertices, history_, LevelSeries::Output, w, h, 1.5); });
+          [&] { appendHistoryLine(vertices, history, LevelSeries::Output, w, h, 1.5); });
     return root;
 }
 

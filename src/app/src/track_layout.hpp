@@ -27,17 +27,19 @@ struct TrackLayout {
     Kind kind = Kind::Medium;
 
     // ---- The mixer ------------------------------------------------------------
-    int mixer = 0; ///< its width, 0 for none
-    int row = 0;   ///< a channel's height
-    int cell = 0;  ///< a channel's width
-    int rows = 0;  ///< tracks one over another; the buses follow the same
+    int mixer = 0;   ///< its width, 0 for none
+    int row = 0;     ///< a channel's height
+    int cell = 0;    ///< a channel's width
+    int busCell = 0; ///< a bus's, narrower beside the tracks: it has no mute
+    int rows = 0;    ///< tracks one over another; the buses follow the same
     int trackColumns = 1;
     int busColumns = 1;
-    bool one = false;      ///< everything in one column, the buses under the tracks
-    bool scrolls = false;  ///< the tracks do not all fit
-    bool stacked = false;  ///< the name over the fader
-    bool tiny = false;     ///< without the number of decibels
-    bool twoLines = false; ///< its chain, pan and sends on a second line
+    bool one = false;     ///< everything in one column, the buses under the tracks
+    bool scrolls = false; ///< the tracks do not all fit
+    bool stacked = false; ///< the name over the fader
+    bool tiny = false;    ///< without the number of decibels
+    bool lean = false;    ///< its name and its fader alone, on one line
+    bool chained = false; ///< its effects' pictures under its name
 
     // ---- The chain --------------------------------------------------------------
     int inputs = 0; ///< what comes into a return, 0 for none

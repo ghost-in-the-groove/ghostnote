@@ -82,7 +82,7 @@ Rectangle {
                     height: 12
                     anchors.verticalCenter: parent?.verticalCenter
                     path: Icons.chevronDown
-                    color: Theme.faint
+                    color: Theme.gauge
                 }
             }
             Keys.onMenuPressed: root.desk.editIcon(root.desk.channel, owner)
@@ -182,14 +182,14 @@ Rectangle {
     Loader {
         x: 12
         width: root.inner
-        y: top.y + top.height
+        y: top.y + top.height + 4
         height: root.height - y
         active: root.editor.open < 0
         sourceComponent: EffectsEmpty {
             objectName: "inspectorEmpty"
             desk: root.desk
-            columns: root.wide ? 2 : 1
-            most: root.full ? 3 : root.wide ? 4 : 1
+            stacked: true
+            most: Math.max(1, Math.min(3, Math.floor((height - Theme.scaled(114)) / Theme.scaled(86))))
         }
     }
 

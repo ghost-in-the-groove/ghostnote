@@ -104,7 +104,7 @@ Item {
         point: root.beforePoint
         editor: shaper
         active: root.meters !== null && shaper.active && !root.compact
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         peak: Qt.alpha(Theme.inkSoft, 0.16)
         fast: root.editor.openBypassed ? Theme.faint : root.tint
         slow: Qt.alpha(Theme.inkSoft, 0.8)
@@ -197,7 +197,7 @@ Item {
         point: root.beforePoint
         editor: shaper
         active: root.meters !== null && shaper.active
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         curve: root.editor.openBypassed ? Theme.faint : root.tint
         dot: Theme.ink
         thickness: 1.75

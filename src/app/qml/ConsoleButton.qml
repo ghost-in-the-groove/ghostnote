@@ -7,6 +7,8 @@ AbstractButton {
     id: root
     property string path
     property bool solid: false
+    /// The icon after the word: the arrow of what opens a list.
+    property bool trailing: false
     property string hint: text
     property color tint: Theme.accentInk
     property bool struck: false
@@ -62,12 +64,15 @@ AbstractButton {
         Row {
             anchors.centerIn: parent
             spacing: 4
+            layoutDirection: root.trailing ? Qt.RightToLeft : Qt.LeftToRight
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.path.length > 0
                 width: root.iconSize
                 height: width
                 path: root.path
+                // As small as this, the usual line reads grey.
+                lineWidth: root.iconSize < 16 ? 2.2 : 1.8
                 solid: root.solid
                 color: root.checked ? root.tint : root.iconInk
             }

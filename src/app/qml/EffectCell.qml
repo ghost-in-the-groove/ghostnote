@@ -31,6 +31,11 @@ Item {
     /// What it is drawn in: faint while the effect is off.
     readonly property color hue: editor.openBypassed ? Theme.faint : tint
     readonly property int nameHeight: Theme.scaled(small ? 13 : 15)
+    /// What every choice ends in ("12 dB/oct", "24 dB/oct"): told once, by the name.
+    readonly property string unit: {
+        const of = (choices[0] ?? "").match(/^\d+ (.+)$/)?.[1] ?? "";
+        return of && choices.every(each => each.endsWith(" " + of)) ? of : "";
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -45,7 +50,7 @@ Item {
         width: parent.width
         height: root.nameHeight
         padding: 0
-        text: root.parameter.name ?? ""
+        text: (root.parameter.name ?? "") + (root.unit ? " (" + root.unit + ")" : "")
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -159,7 +164,7 @@ Item {
                             leftPadding: 2
                             rightPadding: 2
                             rounding: 5
-                            text: modelData
+                            text: root.unit ? modelData.slice(0, -root.unit.length - 1) : modelData
                             // Cut, it says itself in a tip; else the name is all there is.
                             hint: ""
                             Accessible.name: modelData

@@ -169,7 +169,7 @@ Item {
             objectName: "eqDisplay"
             anchors.fill: parent
             editor: eq
-            grid: Theme.line
+            grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
             curve: root.editor.openBypassed ? Theme.faint : root.tint
             area: Qt.alpha(root.tint, 0.1)
             band: Qt.alpha(root.tint, 0.2)

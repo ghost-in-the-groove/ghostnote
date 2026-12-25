@@ -1231,6 +1231,37 @@ TEST_CASE("Lower panel: a hand folds it to its tabs and brings it back", "[app][
     CHECK(alone.item("lowerPanelMenuButton")->isVisible());
 }
 
+TEST_CASE("Lower panel: a lane folded for want of room opens at the first click", "[app][lower]") {
+    PanelAlone alone;
+    alone.panel->setProperty("activeTab", QStringLiteral("piano-roll"));
+    // Asked for one after the other: neither is folded by hand.
+    for (const auto& lane : {QStringLiteral("volume"), QStringLiteral("pan")}) {
+        alone.lanes.show(lane, false);
+        alone.lanes.show(lane, true);
+    }
+    QCoreApplication::processEvents();
+    auto* const volume = alone.item("lowerFoldLane_volume");
+    // As tall as gives room to one, which pan, touched last, has.
+    const auto* const pan = alone.item("lowerFoldLane_pan");
+    for (int height = 200; pan->property("folded").toBool() && height < 800; height += 10) {
+        alone.panel->setHeight(height);
+        QCoreApplication::processEvents();
+    }
+    REQUIRE_FALSE(pan->property("folded").toBool());
+    REQUIRE(volume->property("folded").toBool());
+    CHECK_FALSE(alone.lanes.rollOptions().contains(QStringLiteral("volume")));
+
+    REQUIRE(QMetaObject::invokeMethod(volume, "clicked"));
+    QCoreApplication::processEvents();
+    CHECK_FALSE(volume->property("folded").toBool());
+    CHECK_FALSE(alone.lanes.rollOptions().contains(QStringLiteral("volume")));
+    // The next one folds it by hand.
+    REQUIRE(QMetaObject::invokeMethod(volume, "clicked"));
+    QCoreApplication::processEvents();
+    CHECK(volume->property("folded").toBool());
+    CHECK(alone.lanes.rollOptions().contains(QStringLiteral("volume")));
+}
+
 TEST_CASE("Lower panel: a row of drawn choices is one control, which the arrows go through",
           "[app][lower]") {
     QQmlEngine engine;

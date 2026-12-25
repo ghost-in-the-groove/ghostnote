@@ -200,6 +200,10 @@ Item {
                         leave(false);
                 }
                 Keys.onEscapePressed: leave(true)
+                // Enter, once taken, stays here: the bar around it would open the field again.
+                Keys.priority: Keys.AfterItem
+                Keys.onReturnPressed: event => event.accepted = true
+                Keys.onEnterPressed: event => event.accepted = true
             }
         }
     }

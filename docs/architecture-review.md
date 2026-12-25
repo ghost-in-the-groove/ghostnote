@@ -2211,3 +2211,50 @@ path. The lower panel is another contributor's lane: take it to them.
   - `RecordingReader` (two adapters), `RecordingStream`, `RecordingStretcher`
     and the recording lane's geometry;
   - quantize and humanize in core, and `TimeAxis`.
+
+## Pass of 2026-12-25
+
+A review of the whole project beside a hunt for faults, both repeated until
+they gave nothing worth a change. Counted at commit 28002cf. Nearly every
+candidate that paid was a rule written in several places of which one had
+gone wrong; the ones that only moved code were left.
+
+**Done**
+
+| Candidate | What was in several places | Where it is now |
+|---|---|---|
+| One step longer or shorter | The caret and the piano roll had a rule each; a triplet eighth went to a 64th | `core::steppedLength()` |
+| The clef of a fretted staff | Three readers with three limits; a seven-string guitar read as a bass | `core::frettedClef()` |
+| A value by its parameter | Three writers beside the right one; an infinite ratio was written as `null` | `writeValue()` of the CLI's effect commands |
+| From `FILE AT ID` to an effect | Each curve command opened its own | One opening in the CLI's effect commands |
+| The lists of effect changes of a song | Six walks | One walk in core |
+| A held note struck when its tie is cut | Every edit that writes over a measure; seven had forgotten it | The seams of `lost_ties.hpp`, in core |
+| A follower forgets the song in one function | `setDocument()` and `songReplaced` forgot different things | `forgetSong()` in each follower, called from both |
+| A pin of a recording | Three types with hand-written conversions, which lost the pass and the place inside the measure | `core::RecordingSyncAnchor` |
+| A track's number | Two songs open could share one, which three places worked around | One count for every open song |
+| A plot's handle | One a view | `PlotHandle.qml`, shared by the effect views |
+| How a pan is written | Three ways for one value | One, for the desk, the lanes and the panels |
+| What waits while the interface is being made | An exception for the symbols panel alone; the pictures of Settings stayed empty | `StillWatch::making()` |
+| What a rig holds, a note's name, a recording's frame as two sides, the tempo a value is read at | Two or three equal copies of each | One of each |
+
+The song template joined the writers' conformance suite, which found at once
+an icon, a short name, a cabinet and a playing style it lost. The compact
+notation reads the rich song back, and the recipes `app-commands` prints are
+run, not only shaped. About 1,900 lines nobody called are gone, most of them
+five models of the window whose work the song's document does.
+
+**Weighed and left**
+
+- Guitar Pro 6 to 8 lyrics placed by `core::placeVerse()`: 100 lines fewer,
+  but three times slower over a long song with sixteen verses.
+- A base class or a helper for what follows a document: sixteen classes would
+  use it, and it would hide two lines. The convention above is enough.
+- One interface for what an edit of the same song makes stale (a preview, a
+  selection, an effect's number given again): each has its own rule.
+- `core/chord_write` and the personal tunings are reached only by their tests:
+  features ticked in the roadmap that the window has no way to. Joining them to
+  it or letting them go is a decision about the product.
+- Notes held under others in one voice, with ties of another length, moved,
+  copied or pasted together: `placeGroup()` writes them one by one, so they
+  are in each other's way and the edit is refused. Nothing is lost; cutting
+  each at the others' starts and ends before it is written is the way in.

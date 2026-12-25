@@ -391,6 +391,9 @@ Rules that keep the parts one family:
   only for the keyboard.
 - A popup says nothing about the keyboard as it closes: the window gives it
   back (`WindowKeyboard`, ADR-0482).
+- A field whose text goes into the song as it is left says so
+  (`writesOnLeaving: true`): the window then has it write before anything else is
+  pressed, as a click leaves the keyboard in it.
 - Every control has an accessible name (its words, or `Accessible.name` in
   `qsTr()`), a role (Qt's own controls have one; anything else clickable
   declares `Accessible.role`) and is reached by the Tab key; Space or Enter

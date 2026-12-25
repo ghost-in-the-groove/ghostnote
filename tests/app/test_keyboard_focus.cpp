@@ -6,6 +6,7 @@
 #include "panel_layout.hpp"
 #include "score_document.hpp"
 #include "tab_order.hpp"
+#include "tempo_map_view.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEvent>
@@ -48,6 +49,7 @@ using ghostnote::app::DocumentSet;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TabOrder;
+using ghostnote::app::TempoMapModel;
 
 template <typename Done>
 bool settle(Done done, int timeoutMs = 15000) {
@@ -1094,6 +1096,172 @@ TEST_CASE("Keyboard: what is typed in a field goes into the song with a command 
     CHECK(app.window->isVisible());
     CHECK(app.score->artist() == QStringLiteral("abc"));
     CHECK(settle([&] { return shown(app.named(QStringLiteral("unsavedDialog"))); }));
+}
+
+TEST_CASE("Keyboard: what is typed in a field is written before what is pressed beside it",
+          "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            id: window
+            property string name: "Intro"
+            property string log
+            width: 400
+            height: 300
+            visible: true
+            Column {
+                Field {
+                    objectName: "writes"
+                    text: window.name
+                    writesOnLeaving: true
+                    onEditingFinished: window.log += "wrote " + text + ";"
+                    Keys.onEscapePressed: text = Qt.binding(() => window.name)
+                }
+                Field {
+                    objectName: "asks"
+                    onEditingFinished: window.log += "asked;"
+                }
+                TextButton {
+                    objectName: "next"
+                    text: "Next"
+                    onClicked: {
+                        window.log += "pressed;";
+                        window.name = window.name === "Verse" ? "Coda" : "Verse";
+                    }
+                }
+            }
+            WindowKeyboard { overlay: window.Overlay.overlay }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    const auto named = [window](const char* name) {
+        auto* item = window->findChild<QQuickItem*>(QLatin1StringView(name));
+        REQUIRE(item != nullptr);
+        return item;
+    };
+    // What happened since it was last asked.
+    const auto log = [window] {
+        const QString all = window->property("log").toString();
+        window->setProperty("log", QString());
+        return all;
+    };
+    auto* field = named("writes");
+    const auto* next = named("next");
+    field->forceActiveFocus(Qt::TabFocusReason);
+    type(window, Qt::Key_End);
+    type(window, Qt::Key_1, Qt::NoModifier, QStringLiteral("1"));
+    const QString typed = field->property("text").toString();
+    REQUIRE(typed.endsWith(QLatin1Char('1')));
+
+    // A press in it only moves its cursor.
+    press(window, field);
+    CHECK(log().isEmpty());
+    press(window, next);
+    CHECK(log() == QStringLiteral("wrote %1;pressed;").arg(typed));
+    CHECK(field->property("text").toString() == QStringLiteral("Verse"));
+    CHECK(field->hasActiveFocus());
+    // Once in the field again, so that two presses are no double click.
+    press(window, field);
+    press(window, next);
+    CHECK(log() == QStringLiteral("pressed;"));
+
+    // Given up with Escape, there is nothing to write.
+    type(window, Qt::Key_2, Qt::NoModifier, QStringLiteral("2"));
+    REQUIRE(field->property("text").toString() != QStringLiteral("Coda"));
+    type(window, Qt::Key_Escape);
+    press(window, field);
+    press(window, next);
+    CHECK(log() == QStringLiteral("pressed;"));
+
+    // Nor has one that does not write as it is left.
+    press(window, named("asks"));
+    log();
+    type(window, Qt::Key_3, Qt::NoModifier, QStringLiteral("3"));
+    press(window, next);
+    CHECK(log() == QStringLiteral("pressed;"));
+}
+
+TEST_CASE("Keyboard: a tempo typed far down the list is written and the row pressed is that row",
+          "[app][keyboard]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    document.setMeasureCount(12);
+    for (int measure = 1; measure < 12; ++measure) {
+        document.setTempoFrom(measure, 100.0 + measure);
+    }
+    REQUIRE(settle([&] { return !document.busy(); }));
+    TempoMapModel map;
+    map.setDocument(&document);
+    map.setActive(true);
+    REQUIRE(map.rowCount() == 12);
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            id: window
+            required property TempoMapModel map
+            width: 600
+            height: 400
+            visible: true
+            TempoPointList { width: 560; map: window.map; expanded: true }
+            WindowKeyboard { overlay: window.Overlay.overlay }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("map"), QVariant::fromValue(&map)}}));
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    auto* table = window->findChild<QQuickItem*>(QStringLiteral("tempoMapTable"));
+    REQUIRE(table != nullptr);
+    REQUIRE(settle([&] { return table->property("count").toInt() == 12 && table->height() > 0; }));
+    REQUIRE(QMetaObject::invokeMethod(table, "positionViewAtEnd"));
+    letPopupsFinish();
+    const auto* rows = table->property("contentItem").value<QQuickItem*>();
+    REQUIRE(rows != nullptr);
+    const auto rowOf = [rows](int index) -> QQuickItem* {
+        for (QQuickItem* row : rows->childItems()) {
+            const QVariant at = row->property("index");
+            if (at.isValid() && at.toInt() == index && row->isVisible()) {
+                return row;
+            }
+        }
+        return nullptr;
+    };
+    QQuickItem* edited = rowOf(8);
+    REQUIRE(edited != nullptr);
+    REQUIRE(rowOf(10) != nullptr);
+    const auto* bin = shownIn(rowOf(10), QStringLiteral("tempoMapRemoveRow"));
+    REQUIRE(bin != nullptr);
+
+    REQUIRE(QMetaObject::invokeMethod(edited, "editBpm"));
+    type(window, Qt::Key_7, Qt::NoModifier, QStringLiteral("7"));
+    type(window, Qt::Key_7, Qt::NoModifier, QStringLiteral("7"));
+    press(window, bin);
+    REQUIRE(settle([&] { return map.rowCount() == 11 && !document.busy(); }));
+    const auto valueOf = [&map](int row, int role) {
+        return map.data(map.index(row, 0), role);
+    };
+    CHECK(valueOf(8, TempoMapModel::WrittenBpmTextRole).toString() == QStringLiteral("77"));
+    CHECK(valueOf(9, TempoMapModel::MeasureIndexRole).toInt() == 9);
+    CHECK(valueOf(10, TempoMapModel::MeasureIndexRole).toInt() == 11);
 }
 
 TEST_CASE("Keyboard: a number typed in place gives it back with the ring it had",

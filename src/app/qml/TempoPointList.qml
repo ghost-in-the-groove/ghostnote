@@ -137,14 +137,14 @@ ColumnLayout {
                     text: row.writtenBpmText
                     Accessible.name: qsTr("Written BPM")
                     Keys.onEscapePressed: {
-                        text = row.writtenBpmText;
+                        text = Qt.binding(() => row.writtenBpmText);
                         table.forceActiveFocus();
                     }
                     writesOnLeaving: true
                     onEditingFinished: {
                         if (row.index >= 0 && text !== row.writtenBpmText) {
                             const value = text;
-                            text = row.writtenBpmText;
+                            text = Qt.binding(() => row.writtenBpmText);
                             row.change(value, row.beatDenominator, row.beatDotted, row.gradual);
                         }
                     }

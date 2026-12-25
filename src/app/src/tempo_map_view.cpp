@@ -113,6 +113,11 @@ void TempoMapModel::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
+    // None of its points is one of the other song's.
+    beginResetModel();
+    snapshot_ = {};
+    activePointIndex_ = -1;
+    endResetModel();
     if (document_) {
         connect(document_, &ScoreDocument::songChanged, this, &TempoMapModel::markDirtyOrRefresh);
         connect(document_, &ScoreDocument::songReplaced, this, &TempoMapModel::markDirtyOrRefresh);
@@ -301,21 +306,32 @@ void TempoMapModel::markDirtyOrRefresh() {
 
 void TempoMapModel::refresh() {
     dirty_ = false;
-    beginResetModel();
     const core::Song* songPtr = nullptr;
     std::shared_ptr<const core::Song> held;
     if (document_) {
         held = document_->song();
         songPtr = held ? held.get() : document_->editedSong();
     }
-    if (songPtr != nullptr) {
-        snapshot_ = buildTempoMapSnapshot(*songPtr);
-    } else {
-        snapshot_ = TempoMapSnapshot{};
+    TempoMapSnapshot now =
+        songPtr != nullptr ? buildTempoMapSnapshot(*songPtr) : TempoMapSnapshot{};
+    // With the same points the rows stay: a tempo is written as another row is
+    // pressed, and a list made again would be somewhere else by then.
+    const bool same = !now.points.empty() &&
+                      std::ranges::equal(now.points, snapshot_.points,
+                                         [](const TempoMapPoint& a, const TempoMapPoint& b) {
+                                             return a.measure == b.measure && a.offset == b.offset;
+                                         });
+    if (!same) {
+        beginResetModel();
     }
+    snapshot_ = std::move(now);
     activePointIndex_ = activeTempoPointIndex(snapshot_, currentMeasure_);
     ++revision_;
-    endResetModel();
+    if (same) {
+        emit dataChanged(index(0), index(static_cast<int>(snapshot_.points.size()) - 1));
+    } else {
+        endResetModel();
+    }
     emit mapChanged();
     emit currentChanged();
 }

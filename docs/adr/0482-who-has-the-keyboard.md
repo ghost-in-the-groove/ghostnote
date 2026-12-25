@@ -63,6 +63,15 @@ closing, and every command run by its key, which leaves the keyboard where it is
 Typed and not written, a name was left out of the file saved, and lost without a
 question as the window closed.
 
+**A press anywhere but in the field** has it write first too, before what is
+pressed gets it (added 2026-12-25). A click on most controls leaves the keyboard
+where it is, so the field was not left: the measure card's arrows showed the next
+measure's section over the name being typed, and a tempo typed in the list of
+points went with the row. A field that does not write as it is left is not
+written: its dialog may still be cancelled. What a write changes must not move
+what is being pressed, so the list of tempo points keeps its rows while the points
+are the same.
+
 Two things stay as they were. A `Picker` borrows the keyboard for its list and
 gives it back before it acts on the choice, as the choice may open a dialog; the
 list is no popup with the keyboard, its combo box reads the keys. The chat's list

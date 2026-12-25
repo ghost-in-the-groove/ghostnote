@@ -5,6 +5,7 @@
 
 #include <QEvent>
 #include <QObject>
+#include <QPointF>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -42,7 +43,10 @@ namespace ghostnote::app {
 /// song's otherwise: with nothing typed, or since it was written, by an Enter
 /// (which in a field of several lines is only one line more), by writeField() or
 /// by leaving the field, when it says that it writes then (a `writesOnLeaving`
-/// of its own that is true). Redo goes where the last Undo went.
+/// of its own that is true). Redo goes where the last Undo went. Such a field
+/// also writes as the pointer presses anything but itself, before that is
+/// pressed: most controls leave the keyboard where it is, and one that changes
+/// what the field shows would lose what was typed.
 class WindowKeyboard : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -72,7 +76,7 @@ public:
     Q_INVOKABLE void writeField();
 
     /// The keys of the button or field that has the keyboard, the only item
-    /// watched.
+    /// watched, and the presses on the window.
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 signals:
@@ -106,6 +110,9 @@ private:
     [[nodiscard]] bool fieldAcceptable() const;
     /// Takes what the field says as written, if it can be.
     void fieldWritten();
+    /// Whether `at`, in the window, is on the field, or on the box it is the
+    /// number of.
+    [[nodiscard]] bool onField(const QPointF& at) const;
     /// Whether something typed in the field is not written.
     [[nodiscard]] bool fieldUnwritten() const;
     /// Whether `key` undoes or redoes, and the field has nothing typed that is

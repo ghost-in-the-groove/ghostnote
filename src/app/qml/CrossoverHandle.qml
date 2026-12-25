@@ -63,7 +63,8 @@ PlotHandle {
                 forceActiveFocus();
             }
             onAccepted: {
-                if (root.handles.typeValue(root.handle, text)) {
+                // Unchanged, it is the frequency rounded: nothing to write.
+                if (text === root.valueText || root.handles.typeValue(root.handle, text)) {
                     root.typing = false;
                     root.forceActiveFocus();
                 }

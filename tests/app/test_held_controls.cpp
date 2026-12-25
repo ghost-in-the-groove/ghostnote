@@ -6,6 +6,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "effect_chain_editor.hpp"
+#include "eq_editor.hpp"
 #include "meter_hub.hpp"
 #include "rig_editor.hpp"
 #include "score_document.hpp"
@@ -247,6 +248,81 @@ TEST_CASE("held controls: an undo drops a knob's drag and keeps what its keys tu
     REQUIRE(score.canRedo());
     score.redo();
     CHECK(values() != added);
+}
+
+TEST_CASE("held controls: Enter on a value typed over and left unchanged writes nothing",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    const auto values = [&score] {
+        return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
+    };
+    const QVariantMap properties{{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                                 {QStringLiteral("width"), 900.0},
+                                 {QStringLiteral("height"), 520.0}};
+    Stage stage;
+    QQuickItem* field = nullptr;
+    const auto enter = [&](const char* name) {
+        REQUIRE(settle([&] {
+            field = shownItem(stage.root, QString::fromLatin1(name));
+            return field != nullptr && field->hasActiveFocus();
+        }));
+        const std::vector<double> before = values();
+        stage.key(Qt::Key_Return);
+        CHECK(values() == before);
+    };
+
+    SECTION("a knob") {
+        REQUIRE(chain.add(QStringLiteral("compressor")));
+        chain.setOpenId(chain.currentId());
+        stage.show("EffectView", properties, 900, 520);
+        QQuickItem* dial = nullptr;
+        REQUIRE(settle([&] {
+            dial = knobDialIn(stage.root, QSizeF(900, 520));
+            return dial != nullptr;
+        }));
+        QQuickItem* knob = dial->parentItem();
+        const int place = knob->property("place").toInt();
+        // Finer than the knob writes it.
+        const double way = dial->property("to").toDouble() > 0.5 ? -0.004 : 0.004;
+        const double added = values()[static_cast<std::size_t>(place)];
+        chain.commit(place, added + way);
+        REQUIRE(values()[static_cast<std::size_t>(place)] != added);
+        REQUIRE(QMetaObject::invokeMethod(knob, "openTyping"));
+        enter("knobField");
+    }
+    SECTION("a band's frequency") {
+        REQUIRE(chain.add(QStringLiteral("eq")));
+        chain.setOpenId(chain.currentId());
+        ghostnote::app::EqEditor eq;
+        eq.setEditor(&chain);
+        const int band = eq.press(0.5, 0.25);
+        eq.release(band);
+        REQUIRE(eq.typeFrequency(band, QStringLiteral("2034")));
+        stage.show("EffectView", properties, 900, 520);
+        QQuickItem* node = nullptr;
+        REQUIRE(settle([&] {
+            node = shownItem(stage.root, QStringLiteral("eqNode"));
+            return node != nullptr && node->property("band").toInt() == band;
+        }));
+        REQUIRE(node->setProperty("typing", true));
+        enter("eqFrequencyField");
+    }
+    SECTION("a crossover") {
+        REQUIRE(chain.add(QStringLiteral("multiband")));
+        chain.setOpenId(chain.currentId());
+        chain.commit(static_cast<int>(ghostnote::core::MultibandParameter::kLowCrossover), 203.4);
+        stage.show("EffectView", properties, 900, 520);
+        QQuickItem* handle = nullptr;
+        REQUIRE(settle([&] {
+            handle = shownItem(stage.root, QStringLiteral("multibandLowCrossover"));
+            return handle != nullptr && handle->isVisible();
+        }));
+        REQUIRE(handle->setProperty("typing", true));
+        enter("crossoverField");
+    }
 }
 
 TEST_CASE("held controls: another song shown drops a knob's drag and keeps what its keys turned",

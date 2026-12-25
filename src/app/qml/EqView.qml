@@ -339,7 +339,9 @@ Item {
                             forceActiveFocus();
                         }
                         onAccepted: {
-                            if (eq.typeFrequency(node.band, text)) {
+                            // Unchanged, it is the frequency rounded: nothing to write.
+                            if (text === eq.frequencyText(node.frequency)
+                                    || eq.typeFrequency(node.band, text)) {
                                 node.typing = false;
                                 node.forceActiveFocus();
                             }

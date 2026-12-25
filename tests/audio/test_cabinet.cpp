@@ -331,6 +331,25 @@ TEST_CASE("Cabinet in a rig: its files' response convolved", "[audio][cabinet][r
     CHECK(largestDifference(frames, wanted) < 1e-4);
 }
 
+TEST_CASE("Cabinet in a rig: its tail rings out in the first block too", "[audio][cabinet][rig]") {
+    // An export's first block, a second long, takes the response and holds
+    // the whole of a short sound and what rings after it.
+    const std::vector files{fileOf(response(4800, 0, 9600.0, 35), kRate)};
+    std::vector<float> whole = noise(48000, 18);
+    std::fill(whole.begin() + 2000, whole.end(), 0.0f);
+    std::vector<float> pieces = whole;
+    const auto h = cabinetSamples(files, 50.0, kRate);
+    REQUIRE(h.has_value());
+    const std::vector<float> wanted = convolved(std::span(whole).first(8000), *h);
+
+    audio::Rig exported(cabinetRig(files), kRate, false);
+    runRig(exported, whole, whole.size());
+    audio::Rig played(cabinetRig(files), kRate, false);
+    runRig(played, pieces, 480);
+    CHECK(largestDifference(std::span(whole).first(8000), wanted) < 1e-4);
+    CHECK(largestDifference(whole, pieces) < 1e-6);
+}
+
 TEST_CASE("Cabinet in a rig: two sides summed into it, the track kept stereo",
           "[audio][cabinet][rig]") {
     CHECK(audio::kindWidth(core::EffectKind::Cabinet) == audio::KindWidth::Mono);

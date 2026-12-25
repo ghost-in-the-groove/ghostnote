@@ -477,6 +477,23 @@ TEST_CASE("Main window: the last song is the one shown as it is asked to close",
     CHECK(state->property("lastMeasure").toInt() == 1);
 }
 
+// A window asked for another size says so at once and is laid out for it a
+// moment later, so what changes the header in between lays it out again.
+TEST_CASE("Main window: the header fits its tools when it changes as the window narrows",
+          "[app][start]") {
+    const App app;
+    const auto* tools = qobject_cast<QQuickItem*>(app.named("toolRow"));
+    REQUIRE(tools != nullptr);
+    const QQuickItem* header = tools->parentItem();
+    REQUIRE(settle([header] { return header->width() == 1400; }));
+    const double tall = tools->height();
+
+    app.window->resize(760, 480);
+    app.named("songString")->setProperty("compact", false);
+    REQUIRE(settle([tools, tall] { return tools->height() < tall; }));
+    CHECK(header->height() == tools->y() + tools->height());
+}
+
 TEST_CASE("Still watch: still after a moment without input, and never while busy",
           "[app][make-ahead]") {
     StillWatch watch;

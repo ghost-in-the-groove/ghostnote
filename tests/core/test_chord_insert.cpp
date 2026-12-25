@@ -10,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -119,6 +120,28 @@ TEST_CASE("Chord insert supports symbol-only and symbol-with-diagram on empty an
     REQUIRE(doc.canUndo());
     doc.undo();
     CHECK(doc.song().track(0).staff(0).measure(1).voices[0].beats.empty());
+}
+
+TEST_CASE("Chord insert leaves a measure repeat alone", "[core][chord][insert]") {
+    Song song = makeGuitarSongWithBeats();
+    Measure& repeated = song.track(0).staff(0).measure(1);
+    repeated.repeat = MeasureRepeat::One;
+    const Caret caret{.measure = 1};
+    const ChordSymbolInsertResult refused = insertChordSymbol(song, caret, {.name = "Am"});
+    CHECK_FALSE(refused.preview.valid);
+    CHECK(refused.preview.code == "measure-repeat");
+    CHECK_FALSE(refused.preview.message.empty());
+    CHECK(refused.entry.command == nullptr);
+
+    // With music of its own the sign repeats nothing, and either voice takes a symbol.
+    repeated.voices[0].beats.push_back(Beat{});
+    for (const std::size_t voice : {std::size_t{0}, std::size_t{1}}) {
+        CAPTURE(voice);
+        const ChordSymbolInsertResult taken =
+            insertChordSymbol(song, Caret{.measure = 1, .voice = voice}, {.name = "Am"});
+        CHECK(taken.preview.valid);
+        CHECK(taken.entry.command != nullptr);
+    }
 }
 
 TEST_CASE("Chord insert makes replacement deliberate and follows ADR-0080 staff rules",

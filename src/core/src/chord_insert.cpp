@@ -71,12 +71,20 @@ ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret&
         return preview;
     }
 
-    const Voice& voice = staff.measure(caret.measure).voices[caret.voice];
+    const Measure& measure = staff.measure(caret.measure);
+    const Voice& voice = measure.voices[caret.voice];
     const Beat* beatPtr = nullptr;
     if (voice.beats.empty()) {
         if (caret.beat != 0) {
             preview.code = "no-target-beat";
             preview.message = "Target beat does not exist in empty voice.";
+            return preview;
+        }
+        // A rest to hold the symbol would silence the music the sign repeats (ADR-0102).
+        if (measure.repeat != MeasureRepeat::None && measure.isEmpty()) {
+            preview.code = "measure-repeat";
+            preview.message =
+                "This measure repeats the music before it. Write out the repeat to add a symbol.";
             return preview;
         }
         preview.targetExists = true;

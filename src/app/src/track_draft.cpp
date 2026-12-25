@@ -43,15 +43,6 @@ std::vector<core::Tuning> necks(std::string_view neck) {
     return found;
 }
 
-QString idOf(const core::Tuning& tuning) {
-    for (const std::string_view id : core::Tuning::presetNames()) {
-        if (core::Tuning::preset(id) == tuning) {
-            return qstring(id);
-        }
-    }
-    return {};
-}
-
 bool hasFlats(const core::Tuning& tuning) {
     for (int string = 1; string <= tuning.stringCount(); ++string) {
         if (tuning.openString(string).alter() < 0) {
@@ -284,7 +275,7 @@ QString TrackDraft::tuningName() const {
     if (!tuning_) {
         return {};
     }
-    const QString id = idOf(*tuning_);
+    const QString id = tuningId(*tuning_);
     return id.isEmpty() ? tr("Custom") : app::tuningName(id.toStdString());
 }
 

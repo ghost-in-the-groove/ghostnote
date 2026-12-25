@@ -994,7 +994,7 @@ QVariantMap NotesLaneView::chosenNotes() const {
         const bool taken = std::ranges::any_of(beat.notes, [&](const core::Note& other) {
             return &other != note && other.position && other.position->string == place.string;
         });
-        const bool onNeck = staff.capo() + place.fret <= kDefaultFretCount;
+        const bool onNeck = staff.capo() + place.fret <= kLastFret;
         if (!taken && onNeck && place.string != note->position->string) {
             places.push_back(place);
         }

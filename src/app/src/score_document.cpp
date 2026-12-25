@@ -2182,16 +2182,6 @@ QVariantList ScoreDocument::tuningPresets() {
 
 namespace {
 
-// The id of the preset that is `tuning`, else empty (ADR-0046).
-QString presetOf(const core::Tuning& tuning) {
-    for (const std::string_view id : core::Tuning::presetNames()) {
-        if (core::Tuning::preset(id) == tuning) {
-            return qstring(id);
-        }
-    }
-    return {};
-}
-
 // A preset id or open strings from the lowest.
 std::optional<core::Tuning> readTuning(const QString& text) {
     const std::string simplified = text.simplified().toStdString();
@@ -2230,7 +2220,7 @@ QVariantMap ScoreDocument::readingOptions() const {
         const auto given = std::ranges::find_if(
             asked.tunings, [strings](const auto& t) { return t.stringCount() == strings; });
         if (given != asked.tunings.end()) {
-            tuning = presetOf(*given);
+            tuning = tuningId(*given);
             if (tuning.isEmpty()) {
                 tuning = qstring(given->toString());
             }
@@ -2346,7 +2336,7 @@ QVariantMap ScoreDocument::trackTuning(int track) const {
             {QStringLiteral("family"),
              tuningFamily(states_.song()->track(static_cast<std::size_t>(track)))},
             {QStringLiteral("notes"), qstring(staff.tuning()->toString())},
-            {QStringLiteral("preset"), presetOf(*staff.tuning())},
+            {QStringLiteral("preset"), tuningId(*staff.tuning())},
             {QStringLiteral("capo"), staff.capo()}};
 }
 
@@ -2371,7 +2361,7 @@ QVariantMap ScoreDocument::tuningAt(int track, int staff, int measure) const {
             {QStringLiteral("family"),
              tuningFamily(states_.song()->track(static_cast<std::size_t>(track)))},
             {QStringLiteral("notes"), qstring(tuning->toString())},
-            {QStringLiteral("preset"), presetOf(*tuning)},
+            {QStringLiteral("preset"), tuningId(*tuning)},
             {QStringLiteral("strings"), tuning->stringCount()},
             {QStringLiteral("own"), m > 0 && static_cast<bool>(on.measure(m).tuning)},
             {QStringLiteral("first"), m == 0}};

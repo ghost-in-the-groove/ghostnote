@@ -85,11 +85,14 @@ private:
     void refreshCaret();
     void lightHits();
     void updatePattern(const core::Track* current);
-    // Cache one voice of the current bar. Moving the playhead inside the
-    // visible page only changes currentStep, never the delegates.
+    // Cache one voice of the measures shown. Moving the playhead inside them
+    // only changes currentStep, never the delegates.
     bool patternDirty_ = true;
     core::Caret patternAt_{};
-    std::size_t written_ = 0;
+    std::size_t patternFrom_ = 0; ///< the measures shown, up to patternTo_
+    std::size_t patternTo_ = 0;
+    std::size_t patternPage_ = 0;  ///< the first beat shown of a single one
+    std::size_t patternStart_ = 0; ///< steps before those of the current one
     std::vector<double> starts_;
     QVariantList pattern_;
     int currentStep_ = -1;

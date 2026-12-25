@@ -18,6 +18,7 @@
 #include <QChar>
 #include <QLatin1Char>
 #include <QLatin1StringView>
+#include <QLocale>
 #include <QStringList>
 #include <QStringView>
 
@@ -30,6 +31,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -43,7 +45,15 @@ constexpr double kLookbackMeasureMultiplier = 8.0;
 constexpr std::array<int, 7> kNaturalSemitones{0, 2, 4, 5, 7, 9, 11};
 constexpr std::array<int, 7> kMajorScaleIntervals{0, 2, 4, 5, 7, 9, 11};
 constexpr std::array<int, 7> kMinorScaleIntervals{0, 2, 3, 5, 7, 8, 10};
-constexpr std::array<int, 10> kInlayFrets{3, 5, 7, 9, 12, 15, 17, 19, 21, 24};
+/// How far back a chord symbol is looked for, on each frame of playback.
+/// shortcut: one held for longer is not found, an index of them would.
+constexpr std::size_t kChordLookback = 32;
+/// The measures whose notes choose the range shown and make a voice's line.
+constexpr std::size_t kPassageMeasures = 4;
+constexpr std::array<int, 5> kKeyCounts{25, 49, 61, 76, 88};
+constexpr std::array<std::string_view, 15> kBodyNames{
+    "none",      "guitar",     "bass",  "folk",      "fretless", "piano",   "other", "marimba",
+    "xylophone", "vibraphone", "flute", "saxophone", "clarinet", "trumpet", "voice"};
 
 [[nodiscard]] constexpr int positiveModulo(int value, int modulus) noexcept {
     return ((value % modulus) + modulus) % modulus;
@@ -66,14 +76,36 @@ constexpr std::array<int, 10> kInlayFrets{3, 5, 7, 9, 12, 15, 17, 19, 21, 24};
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
-[[nodiscard]] std::optional<bool> parseBoolToken(QStringView value) noexcept {
-    if (value == u"1" || value.compare(u"true", Qt::CaseInsensitive) == 0) {
-        return true;
+/// A bowed instrument's open strings, the highest first: its staff has none.
+[[nodiscard]] std::vector<int> bowedStrings(int program) {
+    switch (program) {
+    case 40:
+        return {76, 69, 62, 55};
+    case 41:
+        return {69, 62, 55, 48};
+    case 42:
+        return {57, 50, 43, 36};
+    default:
+        return {43, 38, 33, 28};
     }
-    if (value == u"0" || value.compare(u"false", Qt::CaseInsensitive) == 0) {
-        return false;
+}
+
+/// Puts notes without a string on a neck: from the highest, each on the highest
+/// string left that reaches it, as near the nut as it goes.
+void placeOnStrings(std::vector<InstrumentNote>& notes, const std::vector<int>& strings) {
+    std::ranges::sort(notes, std::ranges::greater{}, &InstrumentNote::midi);
+    std::size_t next = 0;
+    for (InstrumentNote& note : notes) {
+        while (next < strings.size() && strings[next] > note.midi) {
+            ++next;
+        }
+        if (next == strings.size()) {
+            return;
+        }
+        note.string = static_cast<int>(next) + 1;
+        note.fret = note.midi - strings[next];
+        ++next;
     }
-    return std::nullopt;
 }
 
 [[nodiscard]] bool isPercussionTrack(const core::Song& song, std::size_t trackIdx) noexcept {
@@ -108,22 +140,24 @@ constexpr std::array<int, 10> kInlayFrets{3, 5, 7, 9, 12, 15, 17, 19, 21, 24};
     return staff.tuning() ? &*staff.tuning() : nullptr;
 }
 
-[[nodiscard]] std::array<QString, 12> buildPitchClassLabels(const core::KeySignature& key,
-                                                            InstrumentLabelMode mode) {
-    std::array<QString, 12> labels{};
-    if (mode == InstrumentLabelMode::None) {
-        return labels;
-    }
-    for (int pc = 0; pc < core::kSemitonesPerOctave; ++pc) {
-        labels[static_cast<std::size_t>(pc)] = instrumentPitchClassLabel(60 + pc, key, mode);
+[[nodiscard]] const std::array<QString, 12>& pitchClassLabels(const core::KeySignature& key,
+                                                              InstrumentLabelMode mode) {
+    // Asked for on every frame of playback, for a key and a mode that hardly change.
+    thread_local std::optional<std::pair<core::KeySignature, InstrumentLabelMode>> made;
+    thread_local std::array<QString, 12> labels{};
+    if (made != std::pair{key, mode}) {
+        for (int pc = 0; pc < core::kSemitonesPerOctave; ++pc) {
+            labels[static_cast<std::size_t>(pc)] = instrumentPitchClassLabel(60 + pc, key, mode);
+        }
+        made = std::pair{key, mode};
     }
     return labels;
 }
 
 [[nodiscard]] QString labelForMidi(int midi, const std::array<QString, 12>& labels,
                                    InstrumentLabelMode mode) {
-    if (mode == InstrumentLabelMode::None) {
-        return {};
+    if (mode == InstrumentLabelMode::Midi) {
+        return QString::number(midi);
     }
     return labels[static_cast<std::size_t>(positiveModulo(midi, core::kSemitonesPerOctave))];
 }
@@ -267,8 +301,13 @@ findLatestChordInTrack(const core::Song& song, const core::Track& track, std::si
         double bestShare = -1.0;
 
         for (std::size_t v = 0; v < core::Measure::kMaxVoices; ++v) {
+            const std::vector<core::Beat>& beats = mObj.voices[v].beats;
+            if (std::ranges::none_of(
+                    beats, [](const core::Beat& beat) { return static_cast<bool>(beat.chord); })) {
+                continue; // most measures of a song: nothing to time
+            }
             core::Fraction cursor{};
-            for (const core::Beat& beat : mObj.voices[v].beats) {
+            for (const core::Beat& beat : beats) {
                 const core::Fraction dur = beat.duration.length();
                 if (beat.chord) {
                     if (!limitActive) {
@@ -297,7 +336,8 @@ findLatestChordInTrack(const core::Song& song, const core::Track& track, std::si
         return bestName;
     };
 
-    for (std::size_t m = cappedMeasure + 1; m-- > 0;) {
+    const std::size_t oldest = cappedMeasure - std::min(cappedMeasure, kChordLookback);
+    for (std::size_t m = cappedMeasure + 1; m-- > oldest;) {
         const bool isCurrent = (m == cappedMeasure);
         if (primaryStaff < track.staffCount()) {
             const std::string_view found =
@@ -325,84 +365,264 @@ findLatestChordInTrack(const core::Song& song, const core::Track& track, std::si
 
 } // namespace
 
-QString InstrumentViewOptions::encode() const {
-    QStringList tokens;
-    if (showNextNotes) {
-        tokens.append(QStringLiteral("next=1"));
-    }
-    if (showOtherTracks) {
-        tokens.append(QStringLiteral("others=1"));
-    }
-    switch (labelMode) {
-    case InstrumentLabelMode::None:
-        break;
-    case InstrumentLabelMode::NoteNames:
-        tokens.append(QStringLiteral("labels=notes"));
-        break;
-    case InstrumentLabelMode::ScaleDegrees:
-        tokens.append(QStringLiteral("labels=degrees"));
-        break;
-    }
-    switch (overlayMode) {
-    case InstrumentOverlayMode::None:
-        break;
-    case InstrumentOverlayMode::Scale:
-        tokens.append(QStringLiteral("overlay=scale"));
-        break;
-    case InstrumentOverlayMode::Chord:
-        tokens.append(QStringLiteral("overlay=chord"));
-        break;
-    }
-    if (leftHanded) {
-        tokens.append(QStringLiteral("left=1"));
-    }
-    return tokens.join(QLatin1Char(';'));
+QString instrumentBodyName(InstrumentBody body) {
+    return qstringFromView(kBodyNames[static_cast<std::size_t>(body)]);
 }
 
-InstrumentViewOptions InstrumentViewOptions::decode(const QString& text) {
-    InstrumentViewOptions options;
-    const auto parts = QStringView(text).split(QLatin1Char(';'), Qt::SkipEmptyParts);
-    for (const QStringView raw : parts) {
-        const QStringView token = raw.trimmed();
-        const qsizetype eq = token.indexOf(QLatin1Char('='));
-        if (eq <= 0) {
-            continue;
-        }
-        const QStringView key = token.left(eq).trimmed();
-        const QStringView val = token.mid(eq + 1).trimmed();
-        if (key == u"next") {
-            if (const auto b = parseBoolToken(val)) {
-                options.showNextNotes = *b;
-            }
-        } else if (key == u"others") {
-            if (const auto b = parseBoolToken(val)) {
-                options.showOtherTracks = *b;
-            }
-        } else if (key == u"left") {
-            if (const auto b = parseBoolToken(val)) {
-                options.leftHanded = *b;
-            }
-        } else if (key == u"labels") {
-            if (val.compare(u"none", Qt::CaseInsensitive) == 0) {
-                options.labelMode = InstrumentLabelMode::None;
-            } else if (val.compare(u"notes", Qt::CaseInsensitive) == 0 ||
-                       val.compare(u"note-names", Qt::CaseInsensitive) == 0) {
-                options.labelMode = InstrumentLabelMode::NoteNames;
-            } else if (val.compare(u"degrees", Qt::CaseInsensitive) == 0 ||
-                       val.compare(u"scale-degrees", Qt::CaseInsensitive) == 0) {
-                options.labelMode = InstrumentLabelMode::ScaleDegrees;
-            }
-        } else if (key == u"overlay") {
-            if (val.compare(u"none", Qt::CaseInsensitive) == 0) {
-                options.overlayMode = InstrumentOverlayMode::None;
-            } else if (val.compare(u"scale", Qt::CaseInsensitive) == 0) {
-                options.overlayMode = InstrumentOverlayMode::Scale;
-            } else if (val.compare(u"chord", Qt::CaseInsensitive) == 0) {
-                options.overlayMode = InstrumentOverlayMode::Chord;
-            }
+InstrumentBody instrumentBody(const core::Instrument& instrument, const core::Tuning* tuning) {
+    const int program = instrument.midiProgram;
+    const auto among = [program](int first, int last) {
+        return program >= first && program <= last;
+    };
+    if (program == 35 && tuning != nullptr) {
+        return InstrumentBody::Fretless;
+    }
+    if (among(40, 43)) {
+        return InstrumentBody::Fretless;
+    }
+    if (tuning != nullptr) {
+        return among(32, 39)                ? InstrumentBody::Bass
+               : tuning->stringCount() >= 6 ? InstrumentBody::Guitar
+                                            : InstrumentBody::Folk;
+    }
+    switch (program) {
+    case 9:
+    case 11:
+        return InstrumentBody::Vibraphone;
+    case 12:
+        return InstrumentBody::Marimba;
+    case 13:
+        return InstrumentBody::Xylophone;
+    case 52:
+    case 53:
+    case 54:
+        return InstrumentBody::Voice;
+    case 56:
+    case 59:
+        return InstrumentBody::Trumpet;
+    case 64:
+    case 65:
+    case 66:
+    case 67:
+        return InstrumentBody::Saxophone;
+    case 71:
+        return InstrumentBody::Clarinet;
+    case 72:
+    case 73:
+        return InstrumentBody::Flute;
+    default:
+        // Pianos, organs, accordions and synthesizers have keys.
+        return among(0, 7) || among(16, 21) || program == 23 || among(80, 103)
+                   ? InstrumentBody::Piano
+                   : InstrumentBody::Other;
+    }
+}
+
+namespace {
+
+[[nodiscard]] InstrumentViewKind kindOf(InstrumentBody body, bool keyboard) {
+    switch (body) {
+    case InstrumentBody::None:
+        return InstrumentViewKind::None;
+    case InstrumentBody::Piano:
+    case InstrumentBody::Other:
+        return InstrumentViewKind::Keyboard;
+    case InstrumentBody::Guitar:
+    case InstrumentBody::Bass:
+    case InstrumentBody::Folk:
+    case InstrumentBody::Fretless:
+        return keyboard ? InstrumentViewKind::Keyboard : InstrumentViewKind::Fretboard;
+    case InstrumentBody::Marimba:
+    case InstrumentBody::Xylophone:
+    case InstrumentBody::Vibraphone:
+        return keyboard ? InstrumentViewKind::Keyboard : InstrumentViewKind::Bars;
+    case InstrumentBody::Voice:
+        return keyboard ? InstrumentViewKind::Keyboard : InstrumentViewKind::Voice;
+    case InstrumentBody::Flute:
+    case InstrumentBody::Saxophone:
+    case InstrumentBody::Clarinet:
+    case InstrumentBody::Trumpet:
+        return keyboard ? InstrumentViewKind::Keyboard : InstrumentViewKind::Wind;
+    }
+    return InstrumentViewKind::None;
+}
+
+/// Calls `take(key, value)` with each "key=value" of `text`.
+template <typename Take>
+void eachOption(QStringView text, Take take) {
+    for (const QStringView raw : text.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const qsizetype eq = raw.indexOf(QLatin1Char('='));
+        const QStringView key = raw.first(std::max<qsizetype>(0, eq)).trimmed();
+        const QStringView value = raw.sliced(eq + 1).trimmed();
+        const auto plain = [](QStringView word) {
+            return !word.isEmpty() && std::ranges::all_of(word, [](QChar letter) {
+                return letter.isLetterOrNumber() || letter == u'.' || letter == u'-';
+            });
+        };
+        if (plain(key) && plain(value)) {
+            take(key, value);
         }
     }
+}
+
+[[nodiscard]] bool ofEachBody(QStringView key) {
+    constexpr std::array<QStringView, 6> kOwn{u"view",  u"style", u"material",
+                                              u"frets", u"keys",  u"named"};
+    return std::ranges::find(kOwn, key) != kOwn.end();
+}
+
+} // namespace
+
+InstrumentViewOptions InstrumentViewOptions::decode(const QString& text, InstrumentBody body) {
+    constexpr std::array<QStringView, 5> kLabels{u"none", u"letters", u"degrees", u"solfege",
+                                                 u"midi"};
+    constexpr std::array<QStringView, 3> kOverlays{u"none", u"scale", u"chord"};
+    constexpr std::array<QStringView, 3> kNamed{u"all", u"c", u"played"};
+    InstrumentViewOptions options;
+    options.labelMode = instrumentNames(InstrumentLabelMode::None);
+    if (body == InstrumentBody::Fretless) {
+        options.frets = kDefaultPositions;
+    }
+    const auto choose = [](const auto& names, QStringView value, auto& chosen) {
+        if (const auto found = std::ranges::find(names, value); found != names.end()) {
+            chosen = static_cast<std::remove_reference_t<decltype(chosen)>>(found - names.begin());
+        }
+    };
+    const auto turn = [](QStringView value, bool& on) {
+        if (value == u"1" || value == u"0") {
+            on = value == u"1";
+        }
+    };
+    const auto count = [](QStringView value, int most, int& chosen) {
+        bool read = false;
+        if (const int number = value.toInt(&read); read && number >= 0 && number <= most) {
+            chosen = number;
+        }
+    };
+    const QString own = instrumentBodyName(body) + u'.';
+    std::optional<InstrumentNamed> named;
+    std::optional<int> keys;
+    eachOption(text, [&](QStringView key, QStringView value) {
+        if (key == u"next") {
+            turn(value, options.showNextNotes);
+        } else if (key == u"others") {
+            turn(value, options.showOtherTracks);
+        } else if (key == u"hand") {
+            turn(value, options.showHand);
+        } else if (key == u"sound") {
+            turn(value, options.keySound);
+        } else if (key == u"pedals") {
+            turn(value, options.pedals);
+        } else if (key == u"left") {
+            turn(value, options.leftHanded);
+        } else if (key == u"labels") {
+            choose(kLabels, value, options.labelMode);
+        } else if (key == u"overlay") {
+            choose(kOverlays, value, options.overlayMode);
+        } else if (!key.startsWith(own)) {
+            return;
+        } else if (const QStringView mine = key.sliced(own.size()); mine == u"view") {
+            options.keyboard = value == u"keyboard";
+        } else if (mine == u"style") {
+            count(value, 3, options.style);
+        } else if (mine == u"material") {
+            count(value, 3, options.material);
+        } else if (mine == u"frets") {
+            count(value, kLastFret, options.frets);
+        } else if (mine == u"keys") {
+            int chosen = -1;
+            count(value, 88, chosen);
+            if (chosen == 0 || std::ranges::find(kKeyCounts, chosen) != kKeyCounts.end()) {
+                keys = chosen;
+            }
+        } else if (mine == u"named") {
+            InstrumentNamed chosen{};
+            choose(kNamed, value, chosen);
+            named = chosen;
+        }
+    });
+    if (kindOf(body, options.keyboard) == InstrumentViewKind::Keyboard) {
+        // Classic, modern, realistic and study.
+        constexpr std::array<int, 4> kKeys{49, 61, 88, 25};
+        constexpr std::array<InstrumentNamed, 4> kNames{
+            InstrumentNamed::OnlyC, InstrumentNamed::Played, InstrumentNamed::OnlyC,
+            InstrumentNamed::All};
+        const auto style = static_cast<std::size_t>(std::max(0, options.style));
+        options.keys = kKeys[style];
+        options.named = kNames[style];
+    }
+    options.keys = keys.value_or(options.keys);
+    options.named = named.value_or(options.named);
     return options;
+}
+
+QString plainInstrumentOptions(const QString& text) {
+    QStringList kept;
+    eachOption(text, [&](QStringView key, QStringView value) {
+        kept.append(key.toString() + u'=' + value.toString());
+    });
+    return kept.join(u';');
+}
+
+QString withInstrumentOption(const QString& text, InstrumentBody body, const QString& key,
+                             const QString& value) {
+    const QString own = instrumentBodyName(body) + u'.';
+    const QString name = ofEachBody(key) ? own + key : key;
+    // A style and a view start with what is theirs.
+    const auto goesWith = [&](QStringView other) {
+        return other.startsWith(own) && ((key == u"view" && other.sliced(own.size()) != u"frets") ||
+                                         (key == u"style" && other.sliced(own.size()) != u"frets" &&
+                                          other.sliced(own.size()) != u"view"));
+    };
+    QStringList kept;
+    eachOption(text, [&](QStringView other, QStringView was) {
+        if (other != name && !goesWith(other)) {
+            kept.append(other.toString() + u'=' + was.toString());
+        }
+    });
+    if (!value.isEmpty()) {
+        kept.append(name + u'=' + value);
+    }
+    return kept.join(u';');
+}
+
+std::array<bool, 6> instrumentFingering(InstrumentBody body, int written) noexcept {
+    std::array<bool, 6> down{};
+    if (body == InstrumentBody::Trumpet) {
+        // From F sharp 3 to C6; a bit for each valve, the first one the lowest.
+        constexpr int kLowest = 54;
+        constexpr std::array<std::uint8_t, 31> kValves{7, 5, 6, 3, 1, 2, 0, 7, 5, 6, 3,
+                                                       1, 2, 0, 6, 3, 1, 2, 0, 3, 1, 2,
+                                                       0, 1, 2, 0, 6, 3, 1, 2, 0};
+        const int last = kLowest + static_cast<int>(kValves.size()) - 1;
+        while (written < kLowest) {
+            written += core::kSemitonesPerOctave;
+        }
+        while (written > last) {
+            written -= core::kSemitonesPerOctave;
+        }
+        const std::uint8_t valves = kValves[static_cast<std::size_t>(written - kLowest)];
+        for (std::size_t i = 0; i < 3; ++i) {
+            down[i] = ((valves >> i) & 1U) != 0U;
+        }
+        return down;
+    }
+    // From C: a flute and a saxophone have the same in every octave.
+    constexpr std::array<int, 12> kShut{1, 0, 6, 6, 5, 4, 4, 3, 3, 2, 1, 1};
+    int shut = 0;
+    if (body != InstrumentBody::Clarinet) {
+        shut = kShut[static_cast<std::size_t>(positiveModulo(written, core::kSemitonesPerOctave))];
+    } else {
+        // Its second register is a twelfth over the first, which goes from E3 to
+        // the open notes over E4.
+        const int first = written >= 71 ? written - 19 : written;
+        shut = first < 56 ? 6
+               : first > 64
+                   ? 0
+                   : kShut[static_cast<std::size_t>((first + 7) % core::kSemitonesPerOctave)];
+    }
+    std::ranges::fill_n(down.begin(), shut, true);
+    return down;
 }
 
 QString instrumentPitchClassLabel(int midi, const core::KeySignature& key,
@@ -411,8 +631,17 @@ QString instrumentPitchClassLabel(int midi, const core::KeySignature& key,
         return {};
     }
     const int pc = positiveModulo(midi, core::kSemitonesPerOctave);
+    if (mode == InstrumentLabelMode::Midi) {
+        return QString::number(midi);
+    }
     if (mode == InstrumentLabelMode::NoteNames) {
         return pitchName(key.spell(60 + pc));
+    }
+    if (mode == InstrumentLabelMode::Solfege) {
+        constexpr std::array<QStringView, 7> kSyllables{u"Do",  u"Re", u"Mi", u"Fa",
+                                                        u"Sol", u"La", u"Si"};
+        const core::Pitch pitch = key.spell(60 + pc);
+        return kSyllables[static_cast<std::size_t>(pitch.step())] + pitchName(pitch).sliced(1);
     }
     const int tonicPc =
         positiveModulo(kNaturalSemitones[static_cast<std::size_t>(key.tonic())] + key.tonicAlter(),
@@ -448,6 +677,25 @@ QString instrumentPitchClassLabel(int midi, const core::KeySignature& key,
     default:
         return {};
     }
+}
+
+InstrumentLabelMode instrumentNames(InstrumentLabelMode mode) {
+    if (mode == InstrumentLabelMode::NoteNames || mode == InstrumentLabelMode::Solfege) {
+        return mode;
+    }
+    return QLocale().language() == QLocale::Spanish ? InstrumentLabelMode::Solfege
+                                                    : InstrumentLabelMode::NoteNames;
+}
+
+QString instrumentNoteLabel(int midi, const InstrumentSnapshot& snapshot, InstrumentLabelMode mode,
+                            bool octave) {
+    const QString label = labelForMidi(midi, snapshot.pitchClassLabels, mode);
+    const bool named =
+        mode == InstrumentLabelMode::NoteNames || mode == InstrumentLabelMode::Solfege;
+    if (!octave || !named) {
+        return label;
+    }
+    return label + QString::number(snapshot.key.spell(midi).octave());
 }
 
 QString instrumentFingerLabel(core::Finger finger, InstrumentViewKind kind) {
@@ -506,6 +754,41 @@ std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) {
 
 namespace {
 
+/// What the measures around `measure` hold: how low, how high and how far up the
+/// neck they go, and the line of `voice` when `snap` is of one.
+void readPassage(InstrumentSnapshot& snap, const core::Song& song, const core::Staff& staff,
+                 std::size_t voice, int& highestFret) {
+    const std::size_t from = snap.measure / kPassageMeasures * kPassageMeasures;
+    const std::size_t to =
+        std::min({from + kPassageMeasures, song.measureCount(), staff.measureCount()});
+    snap.passageMeasures = static_cast<int>(to > from ? to - from : 0);
+    for (std::size_t m = from; m < to; ++m) {
+        const core::Measure& measure = staff.measure(core::repeatSource(song, staff, m));
+        const core::Fraction length = song.measureHeader(m).timeSignature.measureLength();
+        for (std::size_t v = 0; v < core::Measure::kMaxVoices; ++v) {
+            core::Fraction start{};
+            for (const core::Beat& beat : measure.voices[v].beats) {
+                int top = -1;
+                for (const core::Note& note : beat.notes) {
+                    const int midi = note.pitch.midiNumber();
+                    top = std::max(top, midi);
+                    snap.lowest = std::min(snap.lowest, midi);
+                    snap.highest = std::max(snap.highest, midi);
+                    if (note.position) {
+                        highestFret = std::max(highestFret, static_cast<int>(note.position->fret));
+                    }
+                }
+                if (snap.kind == InstrumentViewKind::Voice && v == voice && top >= 0) {
+                    snap.passage.push_back(
+                        {.at = static_cast<double>(m - from) + (start / length).toDouble(),
+                         .midi = top});
+                }
+                start += beat.duration.length();
+            }
+        }
+    }
+}
+
 // The hand's place on the neck: the frets of the notes shown, and those of the
 // measure within its reach of them, at least four of them.
 [[nodiscard]] std::optional<std::pair<int, int>> handPlace(const InstrumentSnapshot& snap,
@@ -515,7 +798,7 @@ namespace {
         for (const core::Beat& beat : voice.beats) {
             for (const core::Note& note : beat.notes) {
                 if (note.position && note.position->fret > 0) {
-                    frets.insert(snap.capo + note.position->fret);
+                    frets.insert(note.position->fret);
                 }
             }
         }
@@ -528,7 +811,7 @@ namespace {
     };
     for (const InstrumentNote& note : snap.active.empty() ? snap.upcoming : snap.active) {
         if (note.fret > 0) {
-            take(snap.capo + note.fret);
+            take(note.fret);
         }
     }
     if (low == 0) {
@@ -567,8 +850,11 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
         return snap;
     }
 
-    snap.kind =
-        primaryStaff.isFretted() ? InstrumentViewKind::Fretboard : InstrumentViewKind::Keyboard;
+    const core::Instrument& instrument = trackObj.instrument();
+    snap.body = instrumentBody(instrument, tuningForMeasure(primaryStaff, caret.measure));
+    snap.kind = kindOf(snap.body, options.keyboard);
+    snap.writtenOffset = instrument.writtenOffset;
+    snap.program = instrument.midiProgram;
 
     std::size_t activeMeasure =
         song.measureCount() > 0 ? std::min(caret.measure, song.measureCount() - 1) : 0;
@@ -590,7 +876,7 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
     if (song.measureCount() > 0) {
         snap.key = song.measureHeader(activeMeasure).keySignature;
     }
-    snap.overlayPitchClassLabels = buildPitchClassLabels(snap.key, options.labelMode);
+    snap.pitchClassLabels = pitchClassLabels(snap.key, options.labelMode);
 
     if (snap.kind == InstrumentViewKind::Fretboard) {
         snap.capo = primaryStaff.capo();
@@ -599,6 +885,8 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
             for (int s = 1; s <= tuning->stringCount(); ++s) {
                 snap.openStringMidis.push_back(tuning->openString(s).midiNumber());
             }
+        } else {
+            snap.openStringMidis = bowedStrings(instrument.midiProgram);
         }
     }
 
@@ -615,9 +903,8 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                 const core::Beat& beatObj = voiceObj.beats[caret.beat];
                 snap.active.reserve(beatObj.notes.size());
                 for (const core::Note& note : beatObj.notes) {
-                    snap.active.push_back(makeWrittenInstrumentNote(caret.track, note, primaryStaff,
-                                                                    snap.overlayPitchClassLabels,
-                                                                    options.labelMode));
+                    snap.active.push_back(makeWrittenInstrumentNote(
+                        caret.track, note, primaryStaff, snap.pitchClassLabels, options.labelMode));
                 }
             }
 
@@ -626,9 +913,9 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                 auto appendBeatNotes = [&](const core::Beat& beatObj) {
                     snap.upcoming.reserve(beatObj.notes.size());
                     for (const core::Note& note : beatObj.notes) {
-                        snap.upcoming.push_back(makeWrittenInstrumentNote(
-                            caret.track, note, primaryStaff, snap.overlayPitchClassLabels,
-                            options.labelMode));
+                        snap.upcoming.push_back(
+                            makeWrittenInstrumentNote(caret.track, note, primaryStaff,
+                                                      snap.pitchClassLabels, options.labelMode));
                     }
                 };
                 bool foundNext = false;
@@ -685,7 +972,7 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                             if ((atOnset || sustainedAcross) && !beatObj.notes.empty()) {
                                 for (const core::Note& note : beatObj.notes) {
                                     snap.otherTracks.push_back(makeWrittenInstrumentNote(
-                                        t, note, otherStaff, snap.overlayPitchClassLabels,
+                                        t, note, otherStaff, snap.pitchClassLabels,
                                         options.labelMode));
                                 }
                             }
@@ -727,13 +1014,11 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                     continue;
                 }
                 if (played.track == caret.track) {
-                    snap.active.push_back(makePlayedInstrumentNote(song, played, activeMeasure,
-                                                                   snap.overlayPitchClassLabels,
-                                                                   options.labelMode));
+                    snap.active.push_back(makePlayedInstrumentNote(
+                        song, played, activeMeasure, snap.pitchClassLabels, options.labelMode));
                 } else if (options.showOtherTracks) {
-                    snap.otherTracks.push_back(
-                        makePlayedInstrumentNote(song, played, activeMeasure,
-                                                 snap.overlayPitchClassLabels, options.labelMode));
+                    snap.otherTracks.push_back(makePlayedInstrumentNote(
+                        song, played, activeMeasure, snap.pitchClassLabels, options.labelMode));
                 }
             }
 
@@ -750,316 +1035,395 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                         nextStart = it->start;
                     }
                     snap.upcoming.push_back(makePlayedInstrumentNote(
-                        song, *it, activeMeasure, snap.overlayPitchClassLabels, options.labelMode));
+                        song, *it, activeMeasure, snap.pitchClassLabels, options.labelMode));
                 }
             }
         }
     }
 
+    int highestFret = 0;
+    readPassage(snap, song, primaryStaff, caret.voice, highestFret);
+    if (!snap.passage.empty()) {
+        const double at =
+            static_cast<double>(activeMeasure % kPassageMeasures) +
+            (playedShare ? *playedShare
+                         : (stoppedOffset.value_or(core::Fraction{}) /
+                            song.measureHeader(activeMeasure).timeSignature.measureLength())
+                               .toDouble());
+        const auto after =
+            std::ranges::upper_bound(snap.passage, at + kOnsetEpsilonSeconds, {}, &PassageNote::at);
+        snap.passageAt =
+            snap.active.empty() ? -1 : static_cast<int>(after - snap.passage.begin()) - 1;
+    }
+
     if (snap.kind == InstrumentViewKind::Fretboard) {
-        int maxPhysical = std::max(kDefaultFretCount, snap.capo);
-        for (const InstrumentNote& note : snap.active) {
-            if (note.fret >= 0) {
-                maxPhysical = std::max(maxPhysical, snap.capo + note.fret);
+        if (!primaryStaff.isFretted()) {
+            placeOnStrings(snap.active, snap.openStringMidis);
+            placeOnStrings(snap.upcoming, snap.openStringMidis);
+            highestFret = std::max(0, snap.highest - snap.openStringMidis.front());
+        }
+        for (const std::vector<InstrumentNote>* notes : {&snap.active, &snap.upcoming}) {
+            for (const InstrumentNote& note : *notes) {
+                highestFret = std::max(highestFret, note.fret);
             }
         }
-        for (const InstrumentNote& note : snap.upcoming) {
-            if (note.fret >= 0) {
-                maxPhysical = std::max(maxPhysical, snap.capo + note.fret);
-            }
-        }
-        snap.fretCount = std::clamp(maxPhysical, kDefaultFretCount, core::Tuning::kMaxFret);
-        if (activeMeasure < primaryStaff.measureCount()) {
+        const int wanted = options.frets > 0 ? options.frets : std::max(12, highestFret + 1);
+        snap.fretCount = std::clamp(std::max(wanted, highestFret), 1, core::Tuning::kMaxFret);
+        if (options.showHand && activeMeasure < primaryStaff.measureCount()) {
             snap.hand = handPlace(
                 snap, primaryStaff.measure(core::repeatSource(song, primaryStaff, activeMeasure)));
         }
     }
 
+    // Chords are written once, over whichever track: the caret's own come first.
+    std::string_view chord =
+        findLatestChordInTrack(song, trackObj, staffIdx, activeMeasure, stoppedOffset, playedShare);
+    for (std::size_t other = 0; other < song.trackCount() && chord.empty(); ++other) {
+        if (other != caret.track) {
+            chord = findLatestChordInTrack(song, song.track(other), 0, activeMeasure, stoppedOffset,
+                                           playedShare);
+        }
+    }
+    snap.chordName = qstringFromView(chord);
     switch (options.overlayMode) {
     case InstrumentOverlayMode::None:
         break;
     case InstrumentOverlayMode::Scale:
         snap.highlightedPitchClasses = instrumentScalePitchClasses(snap.key);
         break;
-    case InstrumentOverlayMode::Chord: {
-        const std::string_view chord = findLatestChordInTrack(
-            song, trackObj, staffIdx, activeMeasure, stoppedOffset, playedShare);
-        if (!chord.empty()) {
-            snap.chordName = qstringFromView(chord);
-            snap.highlightedPitchClasses = instrumentChordPitchClasses(chord);
-        }
+    case InstrumentOverlayMode::Chord:
+        snap.highlightedPitchClasses = instrumentChordPitchClasses(chord);
         break;
-    }
     }
 
     return snap;
 }
 
-FretboardGeometry fretboardGeometry(std::span<const int> openStringMidis, int capo, int fretCount,
-                                    double width, double height, bool leftHanded) {
-    FretboardGeometry geom;
-    geom.width = width;
-    geom.height = height;
-    geom.stringCount = static_cast<int>(openStringMidis.size());
-    geom.fretCount = std::clamp(fretCount, 1, core::Tuning::kMaxFret);
-    geom.capo = std::clamp(capo, 0, geom.fretCount);
-    geom.leftHanded = leftHanded;
-    geom.openStringMidis.assign(openStringMidis.begin(), openStringMidis.end());
-
-    if (openStringMidis.empty() || !(width > 0.0) || !(height > 0.0)) {
-        return geom;
+InstrumentBody instrumentBodyAt(const core::Song& song, const CaretPlace& caret) {
+    if (caret.track >= song.trackCount() || isPercussionTrack(song, caret.track) ||
+        song.track(caret.track).staffCount() == 0) {
+        return InstrumentBody::None;
     }
-
-    const double padX = std::min(8.0, width * 0.02);
-    const double usableWidth = std::max(1.0, width - 2.0 * padX);
-    const double openWidth =
-        std::min(usableWidth * 0.2, std::clamp(usableWidth * 0.055, 16.0, 34.0));
-    const double nutWidth = std::min(openWidth * 0.5, std::clamp(usableWidth * 0.008, 3.0, 6.0));
-    const double openLeft = padX;
-    const double neckStart = openLeft + openWidth;
-    const double neckEnd = padX + usableWidth;
-    const double neckSpan = std::max(1.0, neckEnd - neckStart);
-
-    const double padY = height >= 24.0 ? std::clamp(height * 0.14, 6.0, 24.0) : height * 0.1;
-    const int nStrings = geom.stringCount;
-    const double spread =
-        std::min(std::max(0.0, height - 2.0 * padY), kMostStringGap * std::max(0, nStrings - 1));
-    const double topY = nStrings > 1 ? 0.5 * (height - spread) : padY;
-    const double bottomY = nStrings > 1 ? topY + spread : std::max(topY, height - padY);
-    geom.stringY.reserve(static_cast<std::size_t>(nStrings));
-    if (nStrings == 1) {
-        geom.stringY.push_back(0.5 * (topY + bottomY));
-    } else {
-        const double stepY = (bottomY - topY) / static_cast<double>(nStrings - 1);
-        for (int s = 0; s < nStrings; ++s) {
-            geom.stringY.push_back(topY + static_cast<double>(s) * stepY);
-        }
-    }
-
-    const double halfGapY =
-        nStrings > 1 ? 0.5 * std::abs(geom.stringY[1] - geom.stringY[0]) : 0.5 * height;
-    const double boardTop = std::max(0.0, geom.stringY.front() - std::min(padY, halfGapY));
-    const double boardBottom = std::min(height, geom.stringY.back() + std::min(padY, halfGapY));
-    const double boardHeight = std::max(1.0, boardBottom - boardTop);
-
-    auto mapX = [&](double rightHandedX) noexcept {
-        return leftHanded ? (width - rightHandedX) : rightHandedX;
-    };
-    auto makeRectX = [&](double x0, double x1, double y, double h) noexcept {
-        const double mx0 = mapX(x0);
-        const double mx1 = mapX(x1);
-        return QRectF(std::min(mx0, mx1), y, std::abs(mx1 - mx0), h);
-    };
-
-    geom.boardRect = makeRectX(neckStart, neckEnd, boardTop, boardHeight);
-    geom.nutRect = makeRectX(neckStart - nutWidth, neckStart, boardTop, boardHeight);
-
-    const double dMax = 1.0 - std::exp2(-static_cast<double>(geom.fretCount) / 12.0);
-    geom.fretX.reserve(static_cast<std::size_t>(geom.fretCount + 1));
-    for (int f = 0; f <= geom.fretCount; ++f) {
-        const double norm = (1.0 - std::exp2(-static_cast<double>(f) / 12.0)) / dMax;
-        geom.fretX.push_back(mapX(neckStart + neckSpan * norm));
-    }
-
-    geom.fretSlots.reserve(static_cast<std::size_t>(geom.fretCount + 1));
-    {
-        const double mx0 = mapX(openLeft);
-        const double mx1 = mapX(neckStart);
-        geom.fretSlots.push_back(
-            {.fret = 0, .left = std::min(mx0, mx1), .right = std::max(mx0, mx1)});
-    }
-    for (int f = 1; f <= geom.fretCount; ++f) {
-        const double x0 = geom.fretX[static_cast<std::size_t>(f - 1)];
-        const double x1 = geom.fretX[static_cast<std::size_t>(f)];
-        geom.fretSlots.push_back({.fret = f, .left = std::min(x0, x1), .right = std::max(x0, x1)});
-    }
-
-    if (geom.capo > 0 && static_cast<std::size_t>(geom.capo) < geom.fretSlots.size()) {
-        const FretSlot& slot = geom.fretSlots[static_cast<std::size_t>(geom.capo)];
-        const double slotWidth = slot.right - slot.left;
-        const double capoWidth =
-            std::min(slotWidth * 0.65, std::clamp(slotWidth * 0.34, 4.0, 10.0));
-        const double capoX = slot.center() - 0.5 * capoWidth;
-        geom.capoRect = QRectF(capoX, boardTop, capoWidth, boardHeight);
-    }
-
-    for (const int fret : kInlayFrets) {
-        if (fret <= geom.fretCount) {
-            geom.inlays.push_back({.fret = fret,
-                                   .doubleDot = (fret == 12 || fret == 24),
-                                   .x = geom.fretSlots[static_cast<std::size_t>(fret)].center()});
-        }
-    }
-
-    return geom;
+    const core::Track& track = song.track(caret.track);
+    const core::Staff& staff = track.staff(resolvePrimaryStaff(track, caret.staff));
+    return staff.clef() == core::Clef::Percussion
+               ? InstrumentBody::None
+               : instrumentBody(track.instrument(), tuningForMeasure(staff, caret.measure));
 }
 
 FretboardGeometry fretboardGeometry(const InstrumentSnapshot& snapshot, double width, double height,
-                                    bool leftHanded) {
-    return fretboardGeometry(snapshot.openStringMidis, snapshot.capo, snapshot.fretCount, width,
-                             height, leftHanded);
+                                    bool leftHanded, bool evenly, bool numbersBelow) {
+    // The nut, what is left of it for the names of the strings, and the margins.
+    constexpr double kNut = 83.0;
+    constexpr double kBeside = 103.0;
+    constexpr double kOpenWidth = 40.0;
+    FretboardGeometry geom;
+    const int strings = static_cast<int>(snapshot.openStringMidis.size());
+    if (strings == 0 || !(width > 0.0) || !(height > 0.0)) {
+        return geom;
+    }
+    const int frets = std::clamp(snapshot.fretCount, 1, core::Tuning::kMaxFret);
+    const double count = frets;
+    const auto share = [&](double fret) {
+        return evenly ? fret / count
+                      : (1.0 - std::exp2(-fret / 12.0)) / (1.0 - std::exp2(-count / 12.0));
+    };
+    const double gaps = std::max(1, strings - 1);
+    const double least =
+        std::round(kBeside + std::max(count * 34.0, 23.0 / (1.0 - share(count - 1.0))));
+    geom.width = std::max(least, std::min(width, kBeside + count * 86.0));
+    geom.height =
+        std::clamp(height - 2.0, 66.0 + gaps * kLeastStringGap, 78.0 + gaps * kMostStringGap);
+    geom.fretCount = frets;
+    geom.leftHanded = leftHanded;
+    const double length = geom.width - kBeside;
+    const double boardTop = numbersBelow ? 11.0 : 26.0;
+    const double boardHeight = geom.height - 40.0;
+    const auto place = [&](double x) {
+        return leftHanded ? geom.width - x : x;
+    };
+    geom.boardRect =
+        QRectF(leftHanded ? geom.width - kNut - length : kNut, boardTop, length, boardHeight);
+
+    geom.stringGap = (boardHeight - 26.0) / gaps;
+    geom.openMidis.reserve(static_cast<std::size_t>(strings));
+    geom.stringY.reserve(static_cast<std::size_t>(strings));
+    for (int s = 0; s < strings; ++s) {
+        geom.openMidis.push_back(snapshot.openStringMidis[static_cast<std::size_t>(s)] +
+                                 snapshot.capo);
+        geom.stringY.push_back(boardTop +
+                               (strings == 1 ? 0.5 * boardHeight : 13.0 + s * geom.stringGap));
+    }
+
+    geom.fretX.reserve(static_cast<std::size_t>(frets) + 1);
+    geom.fretSlots.reserve(static_cast<std::size_t>(frets) + 1);
+    for (int fret = 0; fret <= frets; ++fret) {
+        const double right = fret == 0 ? kNut - 5.0 : kNut + length * share(fret);
+        const double left = fret == 0 ? right - kOpenWidth : kNut + length * share(fret - 1.0);
+        geom.fretX.push_back(place(fret == 0 ? kNut : right));
+        geom.fretSlots.push_back({.fret = fret,
+                                  .left = std::min(place(left), place(right)),
+                                  .right = std::max(place(left), place(right))});
+    }
+    return geom;
 }
 
 std::optional<FretboardHit> hitFretboard(const FretboardGeometry& geometry, double x,
                                          double y) noexcept {
-    if (!std::isfinite(x) || !std::isfinite(y) || geometry.stringCount <= 0 ||
-        geometry.openStringMidis.size() != static_cast<std::size_t>(geometry.stringCount) ||
-        geometry.stringY.size() != static_cast<std::size_t>(geometry.stringCount) ||
-        geometry.fretSlots.empty()) {
+    if (geometry.stringY.empty() ||
+        !(std::abs(y - 0.5 * (geometry.stringY.front() + geometry.stringY.back())) <=
+          0.5 * (geometry.stringY.back() - geometry.stringY.front() + geometry.stringGap))) {
         return std::nullopt;
     }
-
-    const double halfGap = geometry.stringCount > 1
-                               ? 0.5 * std::abs(geometry.stringY[1] - geometry.stringY[0])
-                               : 0.5 * geometry.height;
-    if (y < geometry.stringY.front() - halfGap || y > geometry.stringY.back() + halfGap) {
+    const auto slot = std::ranges::find_if(geometry.fretSlots,
+                                           [x](const FretSlot& each) { return each.contains(x); });
+    if (slot == geometry.fretSlots.end()) {
         return std::nullopt;
     }
-
-    std::size_t bestString = 0;
-    double bestDist = std::abs(y - geometry.stringY[0]);
-    for (std::size_t s = 1; s < geometry.stringY.size(); ++s) {
-        const double dist = std::abs(y - geometry.stringY[s]);
-        if (dist < bestDist) {
-            bestDist = dist;
-            bestString = s;
-        }
-    }
-
-    std::optional<int> physicalFret;
-    for (const FretSlot& slot : geometry.fretSlots) {
-        if (slot.contains(x)) {
-            physicalFret = slot.fret;
-            break;
-        }
-    }
-    if (!physicalFret) {
-        return std::nullopt;
-    }
-
-    int relativeFret = 0;
-    if (geometry.capo == 0) {
-        relativeFret = *physicalFret;
-    } else if (*physicalFret == 0 || *physicalFret == geometry.capo) {
-        relativeFret = 0;
-    } else if (*physicalFret < geometry.capo) {
-        return std::nullopt;
-    } else {
-        relativeFret = *physicalFret - geometry.capo;
-    }
-
-    if (relativeFret < 0 || geometry.capo + relativeFret > core::Tuning::kMaxFret) {
-        return std::nullopt;
-    }
-
-    const int midi = geometry.openStringMidis[bestString] + geometry.capo + relativeFret;
+    const auto string = static_cast<std::size_t>(
+        std::clamp(std::lround((y - geometry.stringY.front()) / std::max(1.0, geometry.stringGap)),
+                   0L, static_cast<long>(geometry.stringY.size()) - 1L));
+    const int midi = geometry.openMidis[string] + slot->fret;
     if (!core::isMidi(midi)) {
         return std::nullopt;
     }
-
-    return FretboardHit{
-        .string = static_cast<int>(bestString + 1), .fret = relativeFret, .midi = midi};
+    return FretboardHit{.string = static_cast<int>(string) + 1, .fret = slot->fret, .midi = midi};
 }
 
-std::pair<int, int> keyboardMidiRange(const InstrumentSnapshot& snapshot) noexcept {
-    int minMidi = kKeyboardDefaultMinMidi;
-    int maxMidi = kKeyboardDefaultMaxMidi;
-
-    auto cover = [&](std::span<const InstrumentNote> notes) noexcept {
-        for (const InstrumentNote& note : notes) {
-            if (!core::isMidi(note.midi)) {
-                continue;
-            }
-            const int clamped = std::clamp(note.midi, kPianoMinMidi, kPianoMaxMidi);
-            if (clamped < minMidi) {
-                const int octaveFloor =
-                    (clamped / core::kSemitonesPerOctave) * core::kSemitonesPerOctave;
-                minMidi = std::max(kPianoMinMidi, octaveFloor);
-            }
-            if (clamped > maxMidi) {
-                const int octaveCeil =
-                    ((clamped + core::kSemitonesPerOctave - 1) / core::kSemitonesPerOctave) *
-                    core::kSemitonesPerOctave;
-                maxMidi = std::min(kPianoMaxMidi, octaveCeil);
-            }
-        }
+std::pair<int, int> instrumentKeyRange(int chosen, int lowest, int highest) noexcept {
+    const bool any = lowest <= highest;
+    const int span = any ? highest - lowest + 1 : 0;
+    int count = chosen;
+    double centre = 60.0;
+    const auto holding = [](int notes) {
+        const auto found =
+            std::ranges::find_if(kKeyCounts, [notes](int keys) { return keys >= notes; });
+        return found == kKeyCounts.end() ? kKeyCounts.back() : *found;
     };
-
-    cover(snapshot.active);
-    cover(snapshot.upcoming);
-    cover(snapshot.otherTracks);
-    return {minMidi, maxMidi};
+    if (chosen == 0) {
+        const int low = std::min(60, any ? lowest : 60);
+        const int high = std::max(60, any ? highest : 60);
+        count = holding(high - low + 5);
+        centre = 0.5 * (low + high);
+    } else if (span > count || (span == count && isBlackKey(lowest))) {
+        count = holding(span + 1);
+    }
+    if (count == kKeyCounts.back() &&
+        (!any || (lowest >= kPianoMinMidi && highest <= kPianoMaxMidi))) {
+        return {kPianoMinMidi, count};
+    }
+    const auto from = [&] {
+        return count == 76 ? 28
+                           : std::clamp(static_cast<int>(std::lround(centre - 0.5 * (count - 1))),
+                                        12, 128 - count);
+    };
+    int first = from();
+    if (any && (lowest < first || highest >= first + count)) {
+        centre = std::clamp(std::lround((lowest + highest) / 24.0) * 12L, 36L, 84L);
+        first = from();
+        while (lowest < first) {
+            first -= core::kSemitonesPerOctave;
+        }
+        while (highest >= first + count) {
+            first += core::kSemitonesPerOctave;
+        }
+    }
+    // White at both ends, without leaving the highest note out.
+    const int step = any && highest == first + count - 1 ? 1 : -1;
+    while (isBlackKey(first) || isBlackKey(first + count - 1)) {
+        first += step;
+    }
+    return {std::clamp(first, 0, 128 - count), count};
 }
 
-KeyboardGeometry keyboardGeometry(double width, double height, int minMidi, int maxMidi) {
-    KeyboardGeometry geom;
-    geom.width = width;
-    geom.height = height;
-    const int lo = std::clamp(minMidi, kPianoMinMidi, kPianoMaxMidi);
-    const int hi = std::clamp(std::max(lo, maxMidi), kPianoMinMidi, kPianoMaxMidi);
-    geom.minMidi = lo;
-    geom.maxMidi = hi;
+namespace {
 
+/// The strip of notes under a wind or a voice, or beside it: 25 of them from
+/// `first`, in one row or in two.
+void addStrip(KeyboardGeometry& geom, int first, double left, double width, double cell, double gap,
+              double rowHeight, double keyHeight) {
+    const int across = geom.rows == 1 ? 25 : 13;
+    geom.unit = cell;
+    geom.count = 25;
+    for (int row = 0; row < geom.rows; ++row) {
+        const int cells = across - row;
+        for (int i = 0; i < cells; ++i) {
+            const int midi = first + row * across + i;
+            geom.keys.push_back(
+                {.midi = midi,
+                 .sharp = isBlackKey(midi),
+                 .rect = QRectF(left + 0.5 * (width - cells * cell) + i * cell + 0.5 * gap,
+                                geom.line + row * rowHeight, cell - gap, keyHeight)});
+        }
+    }
+}
+
+/// The first of a strip's 25 notes: around the passage, with the one that sounds
+/// always among them.
+[[nodiscard]] int stripStart(const InstrumentSnapshot& snapshot, bool byOctaves) {
+    const bool any = snapshot.lowest <= snapshot.highest;
+    const int low = any ? snapshot.lowest : 60;
+    const int high = any ? snapshot.highest : byOctaves ? 72 : 60;
+    const int sounding = snapshot.active.empty() ? (low + high) / 2 : snapshot.active.front().midi;
+    const int around =
+        byOctaves
+            ? std::max(high - 24,
+                       std::min(static_cast<int>(std::lround((low + high) / 24.0)) * 12 - 12, low))
+            : static_cast<int>(std::lround(0.5 * (low + high))) - 12;
+    return std::clamp(around, std::max(0, sounding - 24), std::max(0, std::min(103, sounding)));
+}
+
+void layBars(KeyboardGeometry& geom, InstrumentBody body, int first, int naturals, double width,
+             double height) {
+    const bool xylophone = body == InstrumentBody::Xylophone;
+    const bool vibraphone = body == InstrumentBody::Vibraphone;
+    const double edge = vibraphone ? 37.0 : 23.0;
+    const double ratio = xylophone ? 4.7 : 5.25;
+    const double fit = (width - 2.0 * edge - 20.0) / naturals;
+    const double most = std::min(xylophone ? 49.0 : 55.0, (height - 10.0) / ratio);
+    const double step = std::floor(std::max(
+        28.0, std::min(fit >= 29.0 ? fit : std::max(32.0, std::min(width / 13.0, 41.0)), most)));
+    geom.unit = step;
+    geom.width = naturals * step + 2.0 * edge;
+    geom.height = std::min(height - 4.0, std::round(step * ratio) + 4.0);
+    const double h = geom.height;
+    const double middle = std::round(h * (xylophone ? 0.45 : vibraphone ? 0.368 : 0.385));
+    geom.line = middle;
+    const double bar = step - (xylophone ? 6.0 : 3.0);
+    int natural = -1;
+    std::vector<InstrumentKey> sharps;
+    for (int i = 0; i < geom.count; ++i) {
+        const int midi = first + i;
+        const double t = static_cast<double>(i) / std::max(1, geom.count - 1);
+        const bool sharp = isBlackKey(midi);
+        natural += sharp ? 0 : 1;
+        const double x = edge + (sharp ? natural + 1.0 : natural + 0.5) * step;
+        const double wide = sharp ? std::round(bar * (xylophone ? 0.9 : 0.935)) : bar;
+        const double top = sharp ? std::max(8.0, std::round(8.0 + t * h *
+                                                                      (xylophone    ? 0.089
+                                                                       : vibraphone ? 0.046
+                                                                                    : 0.097)))
+                                 : middle + 6.0;
+        const double end = sharp ? middle - 5.0
+                                 : std::round(h * (xylophone    ? 0.90 - 0.12 * t
+                                                   : vibraphone ? 0.78 - 0.075 * t
+                                                                : 0.82 - 0.147 * t));
+        (sharp ? sharps : geom.keys)
+            .push_back({.midi = midi,
+                        .sharp = sharp,
+                        .rect = QRectF(x - 0.5 * wide, top, wide, end - top)});
+    }
+    geom.keys.insert(geom.keys.end(), sharps.begin(), sharps.end());
+}
+
+void layPiano(KeyboardGeometry& geom, int first, int naturals, double width, double height) {
+    constexpr double kAspect = 4.85;
+    const double space = std::min(56.0, (height - 24.0) / kAspect);
+    const double fit = (width - 40.0) / naturals;
+    const double white = std::max(
+        24.0,
+        std::floor(fit >= 24.0 ? std::min(fit, space)
+                               : std::min(space, std::clamp((width - 16.0) / 15.0, 26.0, 40.0))));
+    const double black = std::round(white * 0.64);
+    geom.unit = white;
+    geom.width = naturals * white + 22.0;
+    geom.height = std::round(white * kAspect) + 20.0;
+    int natural = -1;
+    std::vector<InstrumentKey> sharps;
+    for (int i = 0; i < geom.count; ++i) {
+        const int midi = first + i;
+        const bool sharp = isBlackKey(midi);
+        natural += sharp ? 0 : 1;
+        const double x = 11.0 + (sharp ? (natural + 1.0) * white - 0.5 * black : natural * white);
+        (sharp ? sharps : geom.keys)
+            .push_back({.midi = midi,
+                        .sharp = sharp,
+                        .rect = QRectF(x, 11.0, sharp ? black : white - 1.0,
+                                       std::round((geom.height - 24.0) * (sharp ? 0.62 : 1.0)))});
+    }
+    geom.keys.insert(geom.keys.end(), sharps.begin(), sharps.end());
+}
+
+} // namespace
+
+KeyboardGeometry keyboardGeometry(const InstrumentSnapshot& snapshot, int keys, double width,
+                                  double height) {
+    KeyboardGeometry geom;
     if (!(width > 0.0) || !(height > 0.0)) {
         return geom;
     }
-
-    int whiteCount = 0;
-    for (int m = lo; m <= hi; ++m) {
-        if (!isBlackKey(m)) {
-            ++whiteCount;
-        }
-    }
-    if (whiteCount == 0) {
+    if (snapshot.kind == InstrumentViewKind::Wind) {
+        const bool horn =
+            snapshot.body == InstrumentBody::Saxophone || snapshot.body == InstrumentBody::Trumpet;
+        geom.width = std::max(300.0, std::min(width, horn ? 1350.0 : 1450.0));
+        geom.height = std::min(horn ? 421.0 : 324.0, height);
+        const bool split = horn && geom.width >= 830.0 && height >= 145.0;
+        geom.rows = split || geom.width < 740.0 ? 2 : 1;
+        const double row =
+            std::clamp(std::round(geom.height / (geom.rows == 1 ? 5.3 : 6.25)), 30.0, 49.0);
+        const double column = split ? std::clamp(geom.width * 0.494, 388.0, 633.0) : geom.width;
+        geom.split = split ? geom.width - column - 14.0 : 0.0;
+        geom.line = geom.height - row * geom.rows - 4.0;
+        const double cards =
+            std::min(column - (split ? 25.0 : 10.0), geom.rows == 1 ? 1280.0 : 680.0);
+        const double cell = cards / (geom.rows == 1 ? 25.0 : 13.0);
+        addStrip(geom, stripStart(snapshot, true), geom.split + (split ? 8.0 : 0.0), column, cell,
+                 cell < 31.0 ? 2.0 : 4.0, row, row - 5.0);
         return geom;
     }
-
-    const double whiteWidth = width / static_cast<double>(whiteCount);
-    const double blackWidth = whiteWidth * 0.6;
-    const double blackHeight = height * 0.62;
-
-    geom.whiteKeys.reserve(static_cast<std::size_t>(whiteCount));
-    geom.blackKeys.reserve(static_cast<std::size_t>(std::max(0, hi - lo + 1 - whiteCount)));
-
-    int whiteIndex = 0;
-    for (int m = lo; m <= hi; ++m) {
-        if (!isBlackKey(m)) {
-            geom.whiteKeys.push_back({.midi = m,
-                                      .black = false,
-                                      .rect = QRectF(static_cast<double>(whiteIndex) * whiteWidth,
-                                                     0.0, whiteWidth, height)});
-            ++whiteIndex;
-        } else {
-            const double rawX = static_cast<double>(whiteIndex) * whiteWidth - 0.5 * blackWidth;
-            const double clampedX = std::clamp(rawX, 0.0, std::max(0.0, width - blackWidth));
-            geom.blackKeys.push_back(
-                {.midi = m, .black = true, .rect = QRectF(clampedX, 0.0, blackWidth, blackHeight)});
-        }
+    if (snapshot.kind == InstrumentViewKind::Voice) {
+        geom.width = std::max(300.0, std::min(width, 1120.0));
+        geom.height = std::min(342.0, height);
+        geom.rows = geom.width < 725.0 ? 2 : 1;
+        const double row =
+            std::clamp(std::round(geom.height / (geom.rows == 2 ? 6.2 : 5.2)), 29.0, 51.0);
+        geom.line = geom.height - geom.rows * row - 7.0;
+        addStrip(geom, stripStart(snapshot, false), 0.0, geom.width,
+                 std::min(46.0, (geom.width - 12.0) / (geom.rows == 1 ? 25.0 : 13.0)), 2.0, row,
+                 row - 4.0);
+        return geom;
+    }
+    const auto [first, count] = instrumentKeyRange(keys, snapshot.lowest, snapshot.highest);
+    geom.count = count;
+    geom.keys.reserve(static_cast<std::size_t>(count));
+    int naturals = 0;
+    for (int midi = first; midi < first + count; ++midi) {
+        naturals += isBlackKey(midi) ? 0 : 1;
+    }
+    if (snapshot.kind == InstrumentViewKind::Bars) {
+        layBars(geom, snapshot.body, first, naturals, width, height);
+    } else {
+        layPiano(geom, first, naturals, width, height);
     }
     return geom;
 }
 
-KeyboardGeometry keyboardGeometry(const InstrumentSnapshot& snapshot, double width, double height) {
-    const auto [minMidi, maxMidi] = keyboardMidiRange(snapshot);
-    return keyboardGeometry(width, height, minMidi, maxMidi);
-}
-
 std::optional<int> hitKeyboard(const KeyboardGeometry& geometry, double x, double y) noexcept {
-    if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0 || x > geometry.width || y < 0.0 ||
-        y > geometry.height) {
-        return std::nullopt;
-    }
-    for (const KeyboardKey& key : geometry.blackKeys) {
-        if (rectContainsInclusive(key.rect, x, y)) {
-            return key.midi;
-        }
-    }
-    for (const KeyboardKey& key : geometry.whiteKeys) {
-        if (rectContainsInclusive(key.rect, x, y)) {
-            return key.midi;
+    for (auto key = geometry.keys.rbegin(); key != geometry.keys.rend(); ++key) {
+        if (rectContainsInclusive(key->rect, x, y) && core::isMidi(key->midi)) {
+            return key->midi;
         }
     }
     return std::nullopt;
+}
+
+double instrumentLeastHeight(const InstrumentSnapshot& snapshot) noexcept {
+    switch (snapshot.kind) {
+    case InstrumentViewKind::Fretboard:
+        return 68.0 + kLeastStringGap *
+                          std::max<double>(
+                              1.0, static_cast<double>(snapshot.openStringMidis.size()) - 1.0);
+    case InstrumentViewKind::Keyboard:
+        return 142.0;
+    case InstrumentViewKind::Bars:
+        return 158.0;
+    case InstrumentViewKind::Wind:
+    case InstrumentViewKind::Voice:
+        return 146.0;
+    case InstrumentViewKind::None:
+        break;
+    }
+    return 1.0;
 }
 
 } // namespace ghostnote::app

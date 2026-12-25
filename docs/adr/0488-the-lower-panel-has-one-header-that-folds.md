@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
+- Changed by ADR-0497 (the colours of the neck, the hand's place)
 - Changes ADR-0265 (the lower panel) and ADR-0421 (panels that move)
 
 ## Context

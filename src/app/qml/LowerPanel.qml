@@ -79,6 +79,8 @@ Rectangle {
     signal tuningRequested(int track)
     signal addTrackRequested
     signal noteAuditionRequested(int midi)
+    /// A note pressed on the instrument is to sound as its track does.
+    signal instrumentNoteRequested(int midi, int string, int fret, bool rings, bool soft)
 
     /// The passage that repeats, in seconds of the sequence that plays, and
     /// whether it does.
@@ -227,8 +229,12 @@ Rectangle {
 
     function tabName(tab: string): string {
         return tab !== "instrument" ? PanelNames.title(tab)
-             : instrumentEditor.caretOnDrums ? qsTr("Percussion")
-             : instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard");
+             : instrumentKind === "percussion" ? qsTr("Percussion")
+             : instrumentKind === "fretboard" ? qsTr("Fretboard")
+             : instrumentKind === "bars" ? qsTr("Bars")
+             : instrumentKind === "voice" ? qsTr("Range")
+             : instrumentKind === "trumpet" ? qsTr("Valves")
+             : instrumentKind === "keyboard" ? qsTr("Keyboard") : qsTr("Fingering");
     }
     /// What a tab is for, as its tip says it.
     function tabAbout(tab: string): string {
@@ -294,52 +300,18 @@ Rectangle {
     /// The lane opened or touched last: the last to fold for want of room.
     property string lastLane
 
-    readonly property var instrumentOpts: {
-        const raw = root.lanes ? root.lanes.instrumentOptions : "";
-        const opts = {
-            next: false,
-            others: false,
-            left: false,
-            labels: "none",
-            overlay: "none"
-        };
-        for (const part of raw.split(";")) {
-            const eq = part.indexOf("=");
-            if (eq <= 0)
-                continue;
-            const k = part.slice(0, eq).trim();
-            const v = part.slice(eq + 1).trim();
-            if (k === "next")
-                opts.next = (v === "1" || v === "true");
-            else if (k === "others")
-                opts.others = (v === "1" || v === "true");
-            else if (k === "left")
-                opts.left = (v === "1" || v === "true");
-            else if (k === "labels" && (v === "notes" || v === "degrees" || v === "none"))
-                opts.labels = v;
-            else if (k === "overlay" && (v === "scale" || v === "chord" || v === "none"))
-                opts.overlay = v;
-        }
-        return opts;
+    /// The icon of the instrument's tab, which says what is under it.
+    readonly property string instrumentKind: {
+        if (instrumentEditor.caretOnDrums)
+            return "percussion";
+        const body = instrumentEditor.caretInstrument;
+        if (["", "piano", "other"].includes(body)
+                || (root.lanes?.instrumentOptions ?? "").split(";").includes(body + ".view=keyboard"))
+            return "keyboard";
+        return ["guitar", "bass", "folk", "fretless"].includes(body) ? "fretboard"
+             : ["marimba", "xylophone", "vibraphone"].includes(body) ? "bars" : body;
     }
-
-    function setInstrumentOpt(patch) {
-        if (!root.lanes)
-            return;
-        const next = Object.assign({}, instrumentOpts, patch);
-        const tokens = [];
-        if (next.next)
-            tokens.push("next=1");
-        if (next.others)
-            tokens.push("others=1");
-        if (next.labels !== "none")
-            tokens.push("labels=" + next.labels);
-        if (next.overlay !== "none")
-            tokens.push("overlay=" + next.overlay);
-        if (next.left)
-            tokens.push("left=1");
-        root.lanes.instrumentOptions = tokens.join(";");
-    }
+    readonly property InstrumentPane instrumentPane: instrumentPaneLoader.item as InstrumentPane
 
     function currentSongFolder(): string {
         if (!root.document || !root.document.source)
@@ -390,7 +362,7 @@ Rectangle {
             humanizePopup.close();
             recordingPopover.close();
             recordingContextMenu.close();
-            instrumentShowMenu.close();
+            instrumentPane?.closeMenu();
             trackMenu.close();
             tracksMenu.close();
             rollShowMenu.close();
@@ -460,7 +432,7 @@ Rectangle {
             recordingContextMenu.close();
         }
         if (activeTab !== "instrument")
-            instrumentShowMenu.close();
+            instrumentPane?.closeMenu();
         if (activeTab !== "tracks") {
             masterMenu.close();
             masterPopup.close();
@@ -916,9 +888,7 @@ Rectangle {
                     objectName: ({ "tracks": "lowerTabTracks", "piano-roll": "lowerTabPianoRoll",
                                    "instrument": "lowerTabInstrument", "rig": "lowerTabRig",
                                    "effects": "lowerTabEffects" })[modelData] ?? ""
-                    kind: modelData !== "instrument" ? modelData
-                          : instrumentEditor.caretOnDrums ? "percussion"
-                          : instrumentEditor.caretFretted ? "fretboard" : "keyboard"
+                    kind: modelData !== "instrument" ? modelData : root.instrumentKind
                     text: root.tabName(modelData)
                     look: root.tabLook
                     names: head.names
@@ -1176,31 +1146,14 @@ Rectangle {
                 id: instrumentTools
 
                 visible: head.group === instrumentTools
-                PlainLabel {
-                    readonly property bool shown: text.length > 0
-                    readonly property real bare: Math.max(Theme.scaled(44), Math.min(Theme.scaled(112), Math.ceil(implicitWidth)))
-                    readonly property real wordRoom: 0
-
-                    objectName: "lowerChordName"
-                    visible: shown
-                    width: bare
-                    height: Theme.toolSmall
-                    text: instrumentPaneLoader.item?.chordName ?? ""
-                    elide: Text.ElideRight
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Font.DemiBold
-                    color: Theme.accentInk
-                }
-                HeadChoice {
-                    readonly property var modes: ["none", "notes", "degrees"]
-
-                    objectName: "lowerInstrumentLabels"
-                    labels: [qsTr("No names"), qsTr("Notes"), qsTr("Degrees")]
-                    hints: [qsTr("The notes without a name"), qsTr("The name of each note"),
-                            qsTr("The degree of each note in the key")]
-                    currentIndex: Math.max(0, modes.indexOf(root.instrumentOpts.labels))
-                    onActivated: index => root.setInstrumentOpt({ labels: modes[index] })
+                HeadTool {
+                    objectName: "lowerInstrumentEdit"
+                    path: Icons.strokeEdit
+                    text: qsTr("Edit")
+                    tip: qsTr("Write the notes pressed at the caret, or take them away")
+                    enabled: !root.playing
+                    checked: enabled && (root.instrumentPane?.editing ?? false)
+                    onClicked: root.instrumentPane.editing = !root.instrumentPane.editing
                 }
                 HeadTool {
                     id: instrumentShowButton
@@ -1208,11 +1161,10 @@ Rectangle {
                     objectName: "lowerInstrumentShowButton"
                     path: Icons.eye
                     text: qsTr("View")
-                    tip: instrumentEditor.caretFretted ? qsTr("What the fretboard shows") : qsTr("What the keyboard shows")
+                    tip: qsTr("What the instrument looks like and what it shows")
                     opens: true
-                    checked: instrumentShowMenu.opened
-                    onClicked: instrumentShowMenu.opened ? instrumentShowMenu.close()
-                                                         : instrumentShowMenu.popup(instrumentShowButton, 0, height + 4)
+                    checked: root.instrumentPane?.menuOpen ?? false
+                    onClicked: root.instrumentPane?.toggleMenu(instrumentShowButton)
                 }
             }
 
@@ -1561,65 +1513,6 @@ Rectangle {
     }
 
     AppMenu {
-        id: instrumentShowMenu
-        previewTitle: root.effectsTrackName
-        previewIcon: Icons.tuning
-
-        objectName: "lowerInstrumentShowMenu"
-
-        AppMenuItem {
-            objectName: "lowerInstrumentShowNext"
-            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-            previewIcon: chosen ? Icons.eyeOff : Icons.eye
-            text: qsTr("Next notes")
-            chosen: root.instrumentOpts.next
-            onTriggered: root.setInstrumentOpt({ next: !root.instrumentOpts.next })
-        }
-        AppMenuItem {
-            objectName: "lowerInstrumentShowOthers"
-            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-            previewIcon: chosen ? Icons.eyeOff : Icons.eye
-            text: qsTr("Other tracks")
-            chosen: root.instrumentOpts.others
-            onTriggered: root.setInstrumentOpt({ others: !root.instrumentOpts.others })
-        }
-        AppMenuItem {
-            objectName: "lowerInstrumentShowLeftHanded"
-            previewTitle: chosen ? qsTr("Off") : text
-            previewDetail: root.effectsTrackName
-            text: qsTr("Left-handed neck")
-            enabled: instrumentEditor.caretFretted
-            chosen: root.instrumentOpts.left
-            onTriggered: root.setInstrumentOpt({ left: !root.instrumentOpts.left })
-        }
-        AppMenuSeparator {}
-        AppMenu {
-            id: instrumentOverlayMenu
-            previewChoices: true
-            previewDetail: root.effectsTrackName
-            previewIcon: Icons.tuning
-
-            title: qsTr("Overlay")
-
-            AppMenuItem {
-                text: qsTr("Off")
-                chosen: root.instrumentOpts.overlay === "none"
-                onTriggered: root.setInstrumentOpt({ overlay: "none" })
-            }
-            AppMenuItem {
-                text: qsTr("Key scale")
-                chosen: root.instrumentOpts.overlay === "scale"
-                onTriggered: root.setInstrumentOpt({ overlay: "scale" })
-            }
-            AppMenuItem {
-                text: qsTr("Chord tones")
-                chosen: root.instrumentOpts.overlay === "chord"
-                onTriggered: root.setInstrumentOpt({ overlay: "chord" })
-            }
-        }
-    }
-
-    AppMenu {
         id: lanesMenu
         objectName: "lowerLanesMenu"
         title: qsTr("Lanes")
@@ -1954,7 +1847,7 @@ Rectangle {
         }
     }
 
-    // The interactive fretboard / keyboard view, shown under the Fretboard/Keyboard tab.
+    // The instrument of the caret's track (ADR-0497).
     Loader {
         id: instrumentPaneLoader
 
@@ -1964,29 +1857,15 @@ Rectangle {
         height: root.paneHeight
         active: root.activeTab === "instrument"
         visible: active && root.paned && !instrumentEditor.caretOnDrums
-        sourceComponent: InstrumentView {
-            objectName: "instrumentView"
+        sourceComponent: InstrumentPane {
             document: root.document
             editor: instrumentEditor
             axis: timeAxis
+            lanes: root.lanes
+            title: root.tabName("instrument")
+            kind: root.instrumentKind
             playing: root.playing
-            optionsState: root.lanes ? root.lanes.instrumentOptions : ""
-            trackHues: Theme.trackHues
-            stringHues: Theme.stringHues
-            surface: Theme.surface
-            bar: Theme.bar
-            lineColour: Theme.line
-            ink: Theme.ink
-            inkSoft: Theme.inkSoft
-            accent: Theme.accent
-            accentInk: Theme.accentInk
-            accentWash: Theme.accentWash
-            font.pixelSize: Theme.fontCaption
-            activeFocusOnTab: true
-            Accessible.role: Accessible.Pane
-            Accessible.name: instrumentEditor.caretFretted
-                             ? qsTr("Fretboard") : qsTr("Keyboard")
-            onNoteAuditionRequested: midi => root.noteAuditionRequested(midi)
+            onAudition: (midi, string, fret, rings, soft) => root.instrumentNoteRequested(midi, string, fret, rings, soft)
         }
     }
 

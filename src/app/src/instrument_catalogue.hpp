@@ -38,6 +38,9 @@ namespace ghostnote::app {
 /// "Drop D", not "Guitar, drop D".
 [[nodiscard]] QString tuningName(std::string_view id);
 
+/// The id of the preset that is `tuning`, else empty (ADR-0046).
+[[nodiscard]] QString tuningId(const core::Tuning& tuning);
+
 /// The names of the open strings from the lowest, without octaves: "E A D G B E".
 [[nodiscard]] QString openStrings(const core::Tuning& tuning);
 

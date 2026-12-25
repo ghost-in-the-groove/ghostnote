@@ -46,6 +46,30 @@ QtObject {
             line: "M4.6 4.6H19.4Q21 4.6 21 6.2V17.8Q21 19.4 19.4 19.4H4.6Q3 19.4 3 17.8V6.2Q3 4.6 4.6 4.6ZM9 13V19.4M15 13V19.4",
             lit: "M7.2 4.6H10.8V12.6H7.2ZM13.2 4.6H16.8V12.6H13.2Z"
         },
+        "bars": {
+            line: "M7 5.2H10M14 5.2H17M3 7H7V20H3ZM17 7H21V15H17Z",
+            lit: "M10 7H14V17.4H10Z"
+        },
+        "flute": {
+            line: "M3 18L18 3L21 6L6 21ZM5.6 15.4L8.6 18.4M15.4 5.6L18.4 8.6",
+            lit: "M8.8 13.6L10.4 12L12 13.6L10.4 15.2ZM12 10.4L13.6 8.8L15.2 10.4L13.6 12Z"
+        },
+        "saxophone": {
+            line: "M2.6 5.4Q6 1.6 8.4 5L13 15.6Q14.4 18.6 16 15.8L18 11M4.6 5.2L10.4 18.6Q14.4 25 18.6 17.4L20.8 12M16 8.4L22 11.2",
+            lit: "M7.6 10.6L10.6 9.4L11.6 11.8L8.6 13Z"
+        },
+        "clarinet": {
+            line: "M4 18L8 12L17 3L21 7L12 16L6 20ZM3 21L6 18M10 10.4L13.6 14",
+            lit: "M12.6 9L14.2 7.4L16.6 9.8L15 11.4Z"
+        },
+        "trumpet": {
+            line: "M2 11H12Q17 11 21 6V18Q17 13 12 13H4M4 13Q2 18 7 18H13Q17 18 16 14M2 9.6V12.4",
+            lit: "M5.4 6.4H7V11H5.4ZM9.2 6.4H10.8V11H9.2ZM13 6.4H14.6V10.6H13Z"
+        },
+        "voice": {
+            line: "M5 10V11A7 7 0 0 0 19 11V10M12 18V22M8 22H16",
+            lit: "M8.4 5A3.6 3.6 0 0 1 15.6 5V11A3.6 3.6 0 0 1 8.4 11Z"
+        },
         "percussion": {
             line: "M3.6 10.4V16.2C3.6 21 20.4 21 20.4 16.2V10.4M13.6 8.4L20.6 2.8M10.4 8.4L5.4 3.2",
             lit: "M3.6 10.4A8.4 3.1 0 1 1 20.4 10.4A8.4 3.1 0 1 1 3.6 10.4Z"
@@ -254,6 +278,7 @@ QtObject {
     /// A double-headed arrow across: the panel as wide as the window.
     /// The panel takes the whole height, and gives it back.
     readonly property string expandHeight: "M13.6 4.6H19.4V10.4M10.4 19.4H4.6V13.6M19.4 4.6L13.8 10.2M4.6 19.4L10.2 13.8"
+    readonly property string restore: "M4 4V10H10M5 9A8 8 0 1 1 5 16"
     readonly property string restoreHeight: "M13.6 5V10.4H19M10.4 19V13.6H5M13.6 10.4L19.4 4.6M10.4 13.6L4.6 19.4"
     /// The window, and the parts of it a panel fills.
     readonly property string window: "M5.2 3.4H18.8Q21 3.4 21 5.6V18.4Q21 20.6 18.8 20.6H5.2Q3 20.6 3 18.4V5.6Q3 3.4 5.2 3.4Z"

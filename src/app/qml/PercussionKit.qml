@@ -17,6 +17,31 @@ Item {
     // the one that was struck, or the main cymbal on score playback.
     property int struck: -1
     onPresetChanged: struck = -1
+    /// What is seen of the rim of the kick, in the art: the drums in front of
+    /// it cover the rest.
+    readonly property string kickRim: {
+        const kick = targets.find(row => row[0] === 36);
+        const front = targets.filter(row => row[7] > 0);
+        const covered = (x, y) => front.some(([, cx, cy, rx, ry, , , deep]) => {
+            const across = (x - cx) / rx;
+            if (Math.abs(across) >= 1)
+                return false;
+            const bow = ry * Math.sqrt(1 - across * across);
+            return y > cy - bow && y < cy + deep + bow;
+        });
+        let path = "";
+        let on = false;
+        for (let step = 0; step <= 180; ++step) {
+            const turn = step * Math.PI / 90;
+            const x = kick[1] + kick[3] * Math.cos(turn);
+            const y = kick[2] + kick[4] * Math.sin(turn);
+            const seen = !covered(x, y);
+            if (seen)
+                path += (on ? "L" : "M") + (x - kick[1] + kick[3]).toFixed(1) + " " + (y - kick[2] + kick[4]).toFixed(1);
+            on = seen;
+        }
+        return path;
+    }
     clip: true
 
     // In the coordinate system of each render: stroke, centre, radii, tilt,
@@ -112,13 +137,16 @@ Item {
                     : root.preset === 2 ? width * 0.095 : modelData[7] * root.ratio)
                 tilt: modelData[5]
                 pedal: modelData[7] < 0
-                beaters: code === 36 && !pedal && root.preset !== 2
+                rimSeen: code === 36 && !pedal && root.preset !== 2 ? root.kickRim : ""
+                artScale: root.ratio
                 text: code === 44 ? root.pane.editor.label(44) : root.pane.pieceTitle(code)
                 labels: root.pane.labels && root.ratio > 0.32 && (!pedal || code !== 36)
                 leftHanded: root.pane.mirrored
-                selected: primary && root.pane.targetOf(root.pane.variation) === code
-                lit: primary && root.pane.litPieces.includes(code)
-                upcoming: primary && root.pane.nextPieces.includes(code)
+                // The kick is its head: its pedal is only pressed.
+                readonly property bool shows: primary && !(pedal && code === 36)
+                selected: shows && root.pane.targetOf(root.pane.variation) === code
+                lit: shows && root.pane.litPieces.includes(code)
+                upcoming: shows && root.pane.nextPieces.includes(code)
                 onStrike: stroke => {
                     root.struck = index;
                     const useSelected = stroke === code && selected && !pedal;

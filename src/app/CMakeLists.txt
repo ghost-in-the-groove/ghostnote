@@ -298,6 +298,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RollTour.qml
     qml/SongMap.qml
     qml/PercussionPane.qml
+    qml/PlayLegend.qml
+    qml/InstrumentPane.qml
+    qml/InstrumentShow.qml
     qml/PercussionControls.qml
     qml/PercussionStage.qml
     qml/PercussionInspector.qml
@@ -718,6 +721,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/lyric_row_item.cpp
     src/lyric_sheet_model.hpp
     src/lyric_sheet_model.cpp
+    src/instrument_art.hpp
+    src/instrument_art.cpp
     src/instrument_view_item.hpp
     src/instrument_view_item.cpp
     src/lane_item.hpp
@@ -787,13 +792,28 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   ghostnote::audio_juce
   ghostnote::audio_fluid
   ghostnote::audio_nam
-  ghostnote::audio_sndfile)
+  ghostnote::audio_sndfile
+  PRIVATE Qt6::Svg)
 
 file(GLOB_RECURSE instrument_icons CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/instruments/*.svg")
 qt_add_resources(ghostnote_app_qml "instrument_icons"
   PREFIX "/instruments"
   BASE "${CMAKE_CURRENT_SOURCE_DIR}/icons/instruments"
   FILES ${instrument_icons})
+
+qt_add_resources(ghostnote_app_qml "instrument_art"
+  PREFIX "/instruments-art"
+  BASE "${CMAKE_CURRENT_SOURCE_DIR}/art/instruments"
+  OPTIONS --no-compress
+  FILES
+    art/instruments/rosewood.jpg
+    art/instruments/maple.jpg
+    art/instruments/ebony.jpg
+    art/instruments/walnut.jpg
+    art/instruments/flute.svg
+    art/instruments/clarinet.svg
+    art/instruments/saxophone.svg
+    art/instruments/trumpet.svg)
 
 qt_add_resources(ghostnote_app_qml "percussion_art"
   PREFIX "/percussion"

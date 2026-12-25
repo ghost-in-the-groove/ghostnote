@@ -251,7 +251,10 @@ notation::DisplayList layOut(const core::Song& song, notation::TrackView view,
 
 } // namespace
 
-core::Song trackSampleSong(const core::Track& track) {
+namespace {
+
+// A measure of 4/4 with nothing in it but `track`'s instrument, set as it is.
+core::Song measureFor(const core::Track& track) {
     std::vector<core::Staff> staves;
     staves.reserve(track.staffCount());
     for (std::size_t i = 0; i < track.staffCount(); ++i) {
@@ -264,6 +267,13 @@ core::Song trackSampleSong(const core::Track& track) {
     song.addTrack(core::Track("", track.instrument(), std::move(staves)));
     song.track(0).setPlayingStyle(track.playingStyle());
     song.track(0).setVariedTakes(track.variedTakes());
+    return song;
+}
+
+} // namespace
+
+core::Song trackSampleSong(const core::Track& track) {
+    core::Song song = measureFor(track);
     const core::Staff& first = song.track(0).staff(0);
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
         addGroove(song);
@@ -280,6 +290,25 @@ Phrase trackPhrase(const core::Track& track) {
     return {.song = std::make_shared<const core::Song>(trackSampleSong(track)),
             .from = 0.0,
             .to = 4 * 60.0 / kTempo};
+}
+
+Phrase notePhrase(const core::Track& track, int midi, int string, int fret, bool rings) {
+    core::Song song = measureFor(track);
+    std::size_t on = 0;
+    while (string > 0 && on + 1 < song.track(0).staffCount() &&
+           !song.track(0).staff(on).isFretted()) {
+        ++on;
+    }
+    core::Staff& staff = song.track(0).staff(on);
+    const bool fretted =
+        staff.isFretted() && string > 0 && fret >= 0 && string <= staff.tuning()->stringCount();
+    staff.measure(0).voices[0].beats = {
+        beatOf(rings ? NoteValue::Whole : NoteValue::Quarter,
+               {fretted ? staff.frettedNote(string, fret, core::SpellingPreference::Sharps)
+                        : Note{.pitch = core::Pitch::fromMidi(core::clampMidi(midi))}})};
+    return {.song = std::make_shared<const core::Song>(std::move(song)),
+            .from = 0.0,
+            .to = (rings ? 4 : 1) * 60.0 / kTempo};
 }
 
 notation::DisplayList trackSample(const core::Track& track, notation::TrackView view,

@@ -167,3 +167,30 @@ TEST_CASE("track sample: every instrument has a full measure to be seen and hear
     check(core::instrumentPresets());
     check(core::soundPresets());
 }
+
+TEST_CASE("track sample: one note pressed is played as its track plays it, from the capo",
+          "[app][instrument]") {
+    core::Track guitar("Guitar",
+                       core::Instrument{.name = "Guitar",
+                                        .kind = core::InstrumentKind::Fretted,
+                                        .midiProgram = 27},
+                       {core::Staff(core::Clef::Treble8vb, core::Tuning::standardGuitar(), 2)});
+    const auto noteOf = [](const ghostnote::app::Phrase& phrase) {
+        const auto& beats = phrase.song->track(0).staff(0).measure(0).voices[0].beats;
+        REQUIRE(beats.size() == 1);
+        REQUIRE(beats[0].notes.size() == 1);
+        return beats[0].notes[0];
+    };
+    const ghostnote::app::Phrase fretted = ghostnote::app::notePhrase(guitar, 64, 2, 3, false);
+    CHECK(fretted.song->track(0).instrument().midiProgram == 27);
+    CHECK(noteOf(fretted).pitch.midiNumber() == 64); // B3, the capo's two and three more
+    CHECK(noteOf(fretted).position == core::FretPosition{.string = 2, .fret = 3});
+
+    const core::Track piano("Piano", core::Instrument{.name = "Piano"},
+                            {core::Staff(core::Clef::Treble)});
+    const ghostnote::app::Phrase key = ghostnote::app::notePhrase(piano, 60, 0, -1, false);
+    CHECK(noteOf(key).pitch.midiNumber() == 60);
+    CHECK_FALSE(noteOf(key).position.has_value());
+    // The pedal lets it ring.
+    CHECK(ghostnote::app::notePhrase(piano, 60, 0, -1, true).to > key.to);
+}

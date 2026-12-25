@@ -5180,6 +5180,7 @@ ApplicationWindow {
                 }
                 onNoteAuditionRequested: midi => caretEditor.caretOnDrums ? audio.auditionDrum(midi)
                                                                           : audio.auditionMidi(midi)
+                onInstrumentNoteRequested: (midi, string, fret, rings, soft) => audio.auditionNote(midi, string, fret, rings, soft)
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong

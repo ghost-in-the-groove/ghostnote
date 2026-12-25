@@ -13,6 +13,7 @@
 #include <ghostnote/core/voice_dynamic.hpp>
 
 #include "failure_text.hpp"
+#include "instrument_view.hpp"
 #include "score_common.hpp"
 #include <QChar>
 #include <QCoreApplication>
@@ -295,6 +296,16 @@ QString CaretEditor::caretStatus() const {
 
 bool CaretEditor::caretFretted() const {
     return editedSong() != nullptr && onStrings(edited(), where());
+}
+
+QString CaretEditor::caretInstrument() const {
+    const auto song = editedSong();
+    if (song == nullptr) {
+        return {};
+    }
+    const core::Caret& caret = where();
+    return instrumentBodyName(instrumentBodyAt(
+        *song, {.track = caret.track, .staff = caret.staff, .measure = caret.measure}));
 }
 
 std::optional<int> CaretEditor::fretAtCaret() const {

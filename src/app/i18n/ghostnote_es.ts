@@ -5858,6 +5858,231 @@
     </message>
 </context>
 <context>
+    <name>InstrumentPane</name>
+    <message>
+        <source>Editing</source>
+        <translation>Editando</translation>
+    </message>
+    <message>
+        <source>Sustain</source>
+        <translation>Sustain</translation>
+    </message>
+    <message>
+        <source>Sostenuto</source>
+        <translation>Sostenuto</translation>
+    </message>
+    <message>
+        <source>Una corda</source>
+        <translation>Una corda</translation>
+    </message>
+</context>
+<context>
+    <name>InstrumentShow</name>
+    <message>
+        <source>Restore the view</source>
+        <translation>Restablecer la vista</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Vista</translation>
+    </message>
+    <message>
+        <source>Fretboard</source>
+        <translation>Diapasón</translation>
+    </message>
+    <message>
+        <source>Bars</source>
+        <translation>Láminas</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Registro</translation>
+    </message>
+    <message>
+        <source>Valves</source>
+        <translation>Pistones</translation>
+    </message>
+    <message>
+        <source>Fingering</source>
+        <translation>Digitación</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Teclado</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Estilo</translation>
+    </message>
+    <message>
+        <source>Modern</source>
+        <translation>Moderno</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>Realista</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Clásico</translation>
+    </message>
+    <message>
+        <source>Studio</source>
+        <translation>Estudio</translation>
+    </message>
+    <message>
+        <source>Wood</source>
+        <translation>Madera</translation>
+    </message>
+    <message>
+        <source>Metal</source>
+        <translation>Metal</translation>
+    </message>
+    <message>
+        <source>Rainbow</source>
+        <translation>Arcoíris</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Material</translation>
+    </message>
+    <message>
+        <source>Rosewood</source>
+        <translation>Palosanto</translation>
+    </message>
+    <message>
+        <source>Maple</source>
+        <translation>Arce</translation>
+    </message>
+    <message>
+        <source>Ebony</source>
+        <translation>Ébano</translation>
+    </message>
+    <message>
+        <source>Walnut</source>
+        <translation>Nogal</translation>
+    </message>
+    <message>
+        <source>Plain colour</source>
+        <translation>Color sólido</translation>
+    </message>
+    <message>
+        <source>Positions</source>
+        <translation>Posiciones</translation>
+    </message>
+    <message>
+        <source>Frets</source>
+        <translation>Trastes</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Left-handed neck</source>
+        <translation>Modo zurdo</translation>
+    </message>
+    <message>
+        <source>Keys</source>
+        <translation>Teclas</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todas</translation>
+    </message>
+    <message>
+        <source>C only</source>
+        <translation>Solo Do</translation>
+    </message>
+    <message>
+        <source>Those that sound</source>
+        <translation>Activas</translation>
+    </message>
+    <message>
+        <source>Pedals</source>
+        <translation>Pedales</translation>
+    </message>
+    <message>
+        <source>Marks</source>
+        <translation>Indicaciones</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notas</translation>
+    </message>
+    <message>
+        <source>Do, Re, Mi</source>
+        <translation>Do, Re, Mi</translation>
+    </message>
+    <message>
+        <source>Degrees</source>
+        <translation>Grados</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Ocultas</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Resaltar</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Nada</translation>
+    </message>
+    <message>
+        <source>Chord</source>
+        <translation>Acorde</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Escala</translation>
+    </message>
+    <message>
+        <source>Other tracks</source>
+        <translation>Otras pistas</translation>
+    </message>
+    <message>
+        <source>Position of the hand</source>
+        <translation>Posición de la mano</translation>
+    </message>
+    <message>
+        <source>Next step</source>
+        <translation>Siguiente paso</translation>
+    </message>
+    <message>
+        <source>Sound when pressed</source>
+        <translation>Sonido al pulsar</translation>
+    </message>
+</context>
+<context>
+    <name>InstrumentView</name>
+    <message>
+        <source>Capo %1</source>
+        <translation>Cejilla %1</translation>
+    </message>
+    <message>
+        <source>Valves</source>
+        <translation>Pistones</translation>
+    </message>
+    <message>
+        <source>Guide fingering</source>
+        <translation>Digitación orientativa</translation>
+    </message>
+</context>
+<context>
     <name>JobLane</name>
     <message>
         <source>The worker job failed.</source>
@@ -6317,38 +6542,6 @@
         <translation>Humanizar notas</translation>
     </message>
     <message>
-        <source>No names</source>
-        <translation>Sin nombres</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Notas</translation>
-    </message>
-    <message>
-        <source>Degrees</source>
-        <translation>Grados</translation>
-    </message>
-    <message>
-        <source>The notes without a name</source>
-        <translation>Las notas sin nombre</translation>
-    </message>
-    <message>
-        <source>The name of each note</source>
-        <translation>El nombre de cada nota</translation>
-    </message>
-    <message>
-        <source>The degree of each note in the key</source>
-        <translation>El grado de cada nota en la tonalidad</translation>
-    </message>
-    <message>
-        <source>What the fretboard shows</source>
-        <translation>Qué muestra el diapasón</translation>
-    </message>
-    <message>
-        <source>What the keyboard shows</source>
-        <translation>Qué muestra el teclado</translation>
-    </message>
-    <message>
         <source>Back to the height it had</source>
         <translation>Volver a la altura que tenía</translation>
     </message>
@@ -6423,24 +6616,28 @@
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>Next notes</source>
-        <translation>Notas siguientes</translation>
-    </message>
-    <message>
-        <source>Other tracks</source>
-        <translation>Otras pistas</translation>
-    </message>
-    <message>
-        <source>Left-handed neck</source>
-        <translation>Mástil para zurdos</translation>
-    </message>
-    <message>
         <source>Off</source>
         <translation>Desactivado</translation>
     </message>
     <message>
         <source>Example</source>
         <translation>Ejemplo</translation>
+    </message>
+    <message>
+        <source>Bars</source>
+        <translation>Láminas</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Registro</translation>
+    </message>
+    <message>
+        <source>Valves</source>
+        <translation>Pistones</translation>
+    </message>
+    <message>
+        <source>Fingering</source>
+        <translation>Digitación</translation>
     </message>
     <message>
         <source>Original</source>
@@ -6469,6 +6666,18 @@
     <message>
         <source>What the piano roll shows, and the height of its rows</source>
         <translation>Lo que muestra el piano roll y el alto de sus filas</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Editar</translation>
+    </message>
+    <message>
+        <source>Write the notes pressed at the caret, or take them away</source>
+        <translation>Escribir en el cursor las notas que se pulsan, o quitarlas</translation>
+    </message>
+    <message>
+        <source>What the instrument looks like and what it shows</source>
+        <translation>Cómo se ve el instrumento y qué muestra</translation>
     </message>
     <message>
         <source>Height of the rows</source>
@@ -6521,18 +6730,6 @@
     <message>
         <source>Show %1</source>
         <translation>Mostrar %1</translation>
-    </message>
-    <message>
-        <source>Overlay</source>
-        <translation>Superposición</translation>
-    </message>
-    <message>
-        <source>Key scale</source>
-        <translation>Escala de la tonalidad</translation>
-    </message>
-    <message>
-        <source>Chord tones</source>
-        <translation>Notas del acorde</translation>
     </message>
     <message>
         <source>Lanes</source>
@@ -10238,13 +10435,12 @@
             <numerusform>%n piezas</numerusform>
         </translation>
     </message>
-    <message>
-        <source>Current</source>
-        <translation>Actual</translation>
-    </message>
-    <message>
-        <source>Next</source>
-        <translation>Siguiente</translation>
+    <message numerus="yes">
+        <source>%n pads</source>
+        <translation>
+            <numerusform>%n pad</numerusform>
+            <numerusform>%n pads</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -10256,6 +10452,17 @@
     <message>
         <source>Go to</source>
         <translation>Ir a</translation>
+    </message>
+</context>
+<context>
+    <name>PlayLegend</name>
+    <message>
+        <source>Current</source>
+        <translation>Actual</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
     </message>
 </context>
 <context>
@@ -21364,16 +21571,49 @@
 <context>
     <name>ghostnote::app::InstrumentView</name>
     <message>
+        <source>Rest</source>
+        <translation>Silencio</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n strings</source>
+        <translation>
+            <numerusform>%n cuerda</numerusform>
+            <numerusform>%n cuerdas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n keys</source>
+        <translation>
+            <numerusform>%n tecla</numerusform>
+            <numerusform>%n teclas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n bars</source>
+        <translation>
+            <numerusform>%n lámina</numerusform>
+            <numerusform>%n láminas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Guide fingering</source>
+        <translation>Digitación orientativa</translation>
+    </message>
+    <message>
+        <source>Vocal range</source>
+        <translation>Registro vocal</translation>
+    </message>
+    <message>
+        <source>String %1  ·  Fret %2</source>
+        <translation>Cuerda %1  ·  Traste %2</translation>
+    </message>
+    <message>
         <source>Open a score to view instrument</source>
         <translation>Abre una partitura para ver el instrumento</translation>
     </message>
     <message>
         <source>Not available for percussion tracks</source>
         <translation>No disponible para pistas de percusión</translation>
-    </message>
-    <message>
-        <source>Capo %1</source>
-        <translation>Cejilla %1</translation>
     </message>
 </context>
 <context>

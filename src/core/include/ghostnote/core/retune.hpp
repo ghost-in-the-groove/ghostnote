@@ -82,6 +82,8 @@ struct TuningChange {
 /// Replaces a written measure. Its notes already use the tuning written in it.
 /// If the effective tuning changes, the following measures up to the next
 /// tuning mark keep their pitches and find new frets, in the same undo step.
+/// A note after it held from one that is gone is struck (ADR-0394); the ties
+/// written in the measure stay as they are.
 /// A tuning written in the first measure becomes the staff's starting tuning.
 [[nodiscard]] std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t track,
                                                              std::size_t staff, std::size_t measure,

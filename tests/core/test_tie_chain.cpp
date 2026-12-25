@@ -560,3 +560,54 @@ TEST_CASE("Tie chain: retuning part of a held note strikes what it cuts",
     CHECK(checked(makeTuningChange(held, {.measure = 1, .tuning = third})).empty());
     CHECK(checked(makeRetune(held, {.tuning = third})).empty());
 }
+
+TEST_CASE("Tie chain: a measure written over a held note strikes what comes after it",
+          "[core][tie-chain][write]") {
+    using Measures = std::vector<std::size_t>;
+    Song held = heldOnGuitar(4);
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    const auto after = [&held](std::size_t measure, Measure content) {
+        Document doc{Song(held)};
+        doc.execute(replaceWrittenMeasure(doc.song(), 0, 0, measure, std::move(content)));
+        Song written = doc.song();
+        doc.undo();
+        CHECK(doc.undoCount() == 0);
+        CHECK(doc.song() == held);
+        return written;
+    };
+    Measure other;
+    other.voices[0].beats = {Beat{.duration = kWhole, .notes = {staff.frettedNote(1, 7)}}};
+    other.voices[1].beats = other.voices[0].beats;
+    const Song first = after(0, other);
+    CHECK_FALSE(hasOrphanTie(first));
+    CHECK(tiedMeasures(first) == Measures{2, 3});
+    CHECK(tiedMeasures(first, 1) == Measures{2, 3});
+
+    // A tie written is kept, even one with nothing to go on from.
+    Measure tied = other;
+    tied.voices[0].beats[0].notes[0].effects.tiedFromPrevious = true;
+    CHECK(tiedMeasures(after(1, tied)) == Measures{1, 3});
+
+    // The same music again cuts nothing.
+    Measure same = staff.measure(1);
+    same.voices[2].beats = {Beat{.duration = kWhole}};
+    CHECK(tiedMeasures(after(1, same)) == Measures{1, 2, 3});
+
+    // Over a measure repeat.
+    Measure sign;
+    sign.repeat = MeasureRepeat::One;
+    held.track(0).staff(0).measure(1) = sign;
+    CHECK(tiedMeasures(after(0, other)) == Measures{3});
+
+    // A tuning written before a held note parts it from the one tied to it,
+    // where another note has the string the first one goes to.
+    held = song("electric-guitar", 2);
+    const Staff& strings = std::as_const(held).track(0).staff(0);
+    const Note g3 = strings.frettedNote(3, 0);
+    beatsOf(held, 1) = {Beat{.duration = kHalf, .notes = {g3}},
+                        Beat{.duration = kHalf, .notes = {tiedOn(g3), strings.frettedNote(4, 4)}}};
+    REQUIRE_FALSE(hasOrphanTie(held));
+    Measure tuned;
+    tuned.tuning = SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 A3 B3 E4").value());
+    CHECK_FALSE(hasOrphanTie(after(0, tuned)));
+}

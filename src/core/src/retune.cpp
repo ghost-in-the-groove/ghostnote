@@ -253,9 +253,14 @@ std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t tra
     if (!initial && content == prior) {
         return nullptr;
     }
+    // The ties written are what is asked for; those of the measure after may be cut.
+    std::vector<detail::Seam> seams{detail::seamAt(m + 1, track, s)};
     if (!initial && (content.tuning == prior.tuning || !staff.tuning())) {
-        return std::make_unique<ReplaceMeasure>(track, s, m, std::move(content),
-                                                std::string(edit_names::kWriteMeasure));
+        return detail::strikeLostTies(
+            song,
+            std::make_unique<ReplaceMeasure>(track, s, m, std::move(content),
+                                             std::string(edit_names::kWriteMeasure)),
+            std::move(seams));
     }
 
     const Tuning& oldTuning = *staff.tuningAt(m);
@@ -271,7 +276,8 @@ std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t tra
                                                         std::string(edit_names::kWriteMeasure)));
     if (oldTuning != tuning) {
         detail::FollowedByVoice followed{};
-        for (std::size_t next = m + 1; next < staff.measureCount(); ++next) {
+        std::size_t next = m + 1;
+        for (; next < staff.measureCount(); ++next) {
             const Measure& old = staff.measure(next);
             if (old.tuning) {
                 break;
@@ -280,15 +286,19 @@ std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t tra
                 continue;
             }
             Measure moved = old;
+            detail::addTiedBeats(seams, old, next, track, s);
             detail::placeOnStrings(moved, tuning, staff.capo(), followed, next);
             if (moved != old) {
                 commands.push_back(
                     std::make_unique<ReplaceMeasure>(track, s, next, std::move(moved)));
             }
         }
+        seams.push_back(detail::seamAt(next, track, s));
     }
-    return std::make_unique<CommandGroup>(std::string(edit_names::kWriteMeasure),
-                                          std::move(commands));
+    return detail::strikeLostTies(
+        song,
+        std::make_unique<CommandGroup>(std::string(edit_names::kWriteMeasure), std::move(commands)),
+        std::move(seams));
 }
 
 } // namespace ghostnote::core

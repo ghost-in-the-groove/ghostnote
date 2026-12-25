@@ -2232,8 +2232,8 @@ std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
     held.effect = std::move(effect);
     held.follows.clear();
     held.files.clear();
-    // What names the old kind's parameters goes; a snapshot's switch does not
-    // depend on the kind and stays.
+    // What names the old kind's parameters goes; a snapshot's switch stays
+    // where the new kind has one.
     for (RigMacro& macro : target.macros) {
         std::erase_if(macro.targets,
                       [block](const MacroTarget& target_) { return target_.block == block; });
@@ -2241,6 +2241,10 @@ std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
     for (RigSnapshot& snapshot : target.snapshots) {
         std::erase_if(snapshot.values,
                       [block](const SnapshotValue& value) { return value.block == block; });
+        if (!rigBlockSwitches(kind)) {
+            std::erase_if(snapshot.switches,
+                          [block](const SnapshotSwitch& each) { return each.block == block; });
+        }
     }
     return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlockKind));
 }

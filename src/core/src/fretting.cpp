@@ -138,6 +138,7 @@ public:
           staffIndex_(staff), first_(first), last_(last) {}
 
     void run(FrettingResult& result, std::vector<std::unique_ptr<Command>>& commands) {
+        keepTiesOverChanges();
         gather();
         if (items_.empty()) {
             return;
@@ -156,6 +157,34 @@ public:
     }
 
 private:
+    // The notes a tie joins over a barline where gather() cannot hold them as
+    // one, both of which keep their places: into or after a measure repeat,
+    // which sounds the music of another measure (ADR-0394), as they can be
+    // measures apart and one of them outside those processed; and into a
+    // change of tuning, where the fret can be another but not the string.
+    void keepTiesOverChanges() {
+        const std::vector<std::size_t> sources = repeatSources(song_, staff_);
+        for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+            const TieChains chains(song_, staff_, v, TieReading::Sounding);
+            for (std::size_t m = 1; m < sources.size(); ++m) {
+                const std::vector<Beat>& beats = staff_.measure(sources[m]).voices[v].beats;
+                const bool together =
+                    sources[m] == m && sources[m - 1] == m - 1 && !staff_.measure(m).tuning;
+                if (together || beats.empty()) {
+                    continue;
+                }
+                for (std::size_t n = 0; n < beats.front().notes.size(); ++n) {
+                    if (const auto from = chains.previous({.measure = m, .beat = 0, .note = n})) {
+                        kept_[v].push_back({.measure = sources[m], .beat = 0, .note = n});
+                        kept_[v].push_back(
+                            {.measure = sources[m - 1], .beat = from->beat, .note = from->note});
+                    }
+                }
+            }
+            std::ranges::sort(kept_[v]);
+        }
+    }
+
     // The notes of the measures processed (the range and one on either side,
     // which keep their places) as items, in the order of the measures, voices
     // and beats.
@@ -177,7 +206,8 @@ private:
             }
             const Measure& content = staff_.measure(m);
             // The tuning in force in the measure (ADR-0201). A note tied over
-            // a change starts anew: its fret plays another pitch there.
+            // a change is an item of its own, as its fret plays another pitch
+            // there; keepTiesOverChanges() holds both on their string.
             if (m == lo) {
                 tuning_ = staff_.tuningAt(m);
             } else if (content.tuning) {
@@ -240,6 +270,7 @@ private:
         }
     }
 
+    // `inside`: whether the note is in the range, not in a measure beside it.
     // `tied`: the notes of the beat before that a tie on `note` may continue;
     // null for a grace note, which no tie joins.
     void add(const Note& note, NoteRef ref, Key start, Key end, bool inside,
@@ -248,6 +279,11 @@ private:
         if (!note.position) {
             return;
         }
+        inside =
+            inside && (ref.grace >= 0 ||
+                       !std::ranges::binary_search(
+                           kept_[ref.voice],
+                           TiePlace{.measure = ref.measure, .beat = ref.beat, .note = ref.note}));
         const int midi = note.pitch.midiNumber();
         const int string = note.position->string;
         const bool slides =
@@ -758,6 +794,7 @@ private:
     Fraction rangeStart_{};
     Fraction rangeEnd_{};
 
+    std::array<std::vector<TiePlace>, Measure::kMaxVoices> kept_; // sorted
     std::vector<Item> items_;
     std::vector<NoteRef> refs_;
     std::vector<Moment> moments_;

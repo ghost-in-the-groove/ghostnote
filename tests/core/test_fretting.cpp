@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/fretting.hpp>
+#include <ghostnote/core/validation.hpp>
 
 #include "hand_model.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -25,13 +26,16 @@ using ghostnote::core::FrettingResult;
 using ghostnote::core::Grace;
 using ghostnote::core::HandMoves;
 using ghostnote::core::HarmonicKind;
+using ghostnote::core::MeasureRepeat;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
+using ghostnote::core::SharedOptional;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 using ghostnote::core::Tuplet;
+using ghostnote::core::validate;
 
 namespace {
 
@@ -214,6 +218,55 @@ TEST_CASE("Fretting keeps tied notes on one string", "[core][fretting]") {
     SECTION("one tied from a note outside the measures keeps its place") {
         const FrettingResult result = chooseFrets(song, {.first = 1, .count = 1});
         CHECK_FALSE(result.command);
+    }
+}
+
+TEST_CASE("Fretting keeps a tie held over measure repeats or a change of tuning",
+          "[core][fretting]") {
+    // G3 on the A string beside notes low on the neck, held into the last measure.
+    const std::vector<std::vector<FretPosition>> low{{at(2, 1)}, {at(1, 0)}, {at(1, 3)}};
+    Song song;
+    std::vector<Fretting> ranges;
+    SECTION("over one, from a note struck") {
+        song = guitar(3);
+        for (const auto& notes : low) {
+            play(song, 0, notes);
+        }
+        play(song, 0, {at(5, 10)});
+        staffOf(song).measure(1).repeat = MeasureRepeat::One;
+        ranges = {Fretting{.first = 0, .count = 1}, Fretting{.first = 2, .count = 1}, Fretting{}};
+    }
+    SECTION("over two, the note struck far from the measures") {
+        song = guitar(4);
+        play(song, 0, {at(5, 10)}, NoteValue::Whole);
+        staffOf(song).measure(1).repeat = MeasureRepeat::One;
+        staffOf(song).measure(2).repeat = MeasureRepeat::One;
+        ranges = {Fretting{.first = 3, .count = 1}, Fretting{}};
+    }
+    SECTION("into another tuning") {
+        song = guitar(2);
+        for (const auto& notes : low) {
+            play(song, 0, notes);
+        }
+        play(song, 0, {at(5, 10)});
+        staffOf(song).measure(1).tuning = SharedOptional<Tuning>(*Tuning::preset("guitar-drop-d"));
+        ranges = {Fretting{.first = 0, .count = 1}, Fretting{.first = 1, .count = 1}, Fretting{}};
+    }
+    const std::size_t last = song.measureCount() - 1;
+    play(song, last, {at(5, 10)}).notes[0].effects.tiedFromPrevious = true;
+    for (const auto& notes : low) {
+        play(song, last, notes);
+    }
+    REQUIRE(validate(song).empty());
+    for (const Fretting& range : ranges) {
+        INFO("measures " << range.first << " on, " << range.count);
+        Document doc{Song(song)};
+        if (FrettingResult result = chooseFrets(doc.song(), range); result.command) {
+            doc.execute(std::move(result.command));
+        }
+        CHECK(validate(doc.song()).empty());
+        CHECK(positions(doc.song(), 0).back() == at(5, 10));
+        CHECK(positions(doc.song(), last).front() == at(5, 10));
     }
 }
 

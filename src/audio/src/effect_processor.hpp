@@ -160,6 +160,10 @@ public:
     /// Audio thread: runs it over `left` and `right` (empty for mono) in place.
     void run(std::span<float> left, std::span<float> right) noexcept;
 
+    /// Audio thread: its chain ran frames past it, as it is not active(): the
+    /// sound it holds is from before them.
+    void pass() noexcept { passed_ = true; }
+
     /// Audio thread: forgets the sound it holds (a filter's memory, a
     /// reverb's tail), as after silence. Its values stay where they stand
     /// and glide on, and a bypass that flipped crossfades. With `passing`,
@@ -235,6 +239,10 @@ protected:
     virtual void process(std::span<float> left, std::span<float> right) noexcept = 0;
     /// Audio thread: forgets the sound it holds, not its values.
     virtual void clear() noexcept = 0;
+    /// Audio thread, before process(): it is heard again after frames that
+    /// passed it by (pass()). A kind that would still give the sound from
+    /// before them (a delay line, a tail) forgets it here.
+    virtual void resume() noexcept {}
     /// Audio thread, after clear(): the sound passed it by up to the frame it
     /// runs next. A kind that crosses from the frames as they came to its own,
     /// late ones starts from the former; without this it stands where its
@@ -281,6 +289,7 @@ private:
     bool off_;                 // bypassed, as last taken
     bool bypassMoves_ = false; // its bypass comes from moveBypass()
     bool resting_ = true;      // its chain is asleep (rest())
+    bool passed_ = false;      // frames passed it by since it last ran (pass())
     bool fading_ = false;      // its bypass flipped: the next runs crossfade ...
     std::size_t faded_ = 0;    // ... the frames of the fade run so far
     std::array<float, kCrossfadeFrames> dryLeft_{};

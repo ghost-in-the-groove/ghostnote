@@ -356,6 +356,8 @@ protected:
         ran_ += static_cast<std::int64_t>(left.size());
     }
 
+    void resume() noexcept override { clear(); }
+
     void clear() noexcept override {
         std::ranges::fill(memory_, 0.0f);
         at_ = 0;

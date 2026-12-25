@@ -118,6 +118,8 @@ protected:
         }
     }
 
+    void resume() noexcept override { clear(); }
+
     void clear() noexcept override {
         sides_ = {};
         follow_ = 0.0;

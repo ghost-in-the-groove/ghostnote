@@ -150,10 +150,15 @@ std::int64_t EffectProcessor::tail() const noexcept {
 
 void EffectProcessor::run(std::span<float> left, std::span<float> right) noexcept {
     if (fading_) {
+        passed_ = false; // back from a bypass, cleared as it flipped
         crossfade(left, right);
         return;
     }
     if (!off_ && changes()) {
+        if (passed_) {
+            passed_ = false;
+            resume();
+        }
         process(left, right);
     }
 }
@@ -171,6 +176,7 @@ double EffectProcessor::base(std::size_t parameter) const noexcept {
 }
 
 void EffectProcessor::reset(bool passing) noexcept {
+    passed_ = false;
     clear(); // a bypass that flipped still crossfades
     if (passing && !off_ && !fading_) {
         enter();
@@ -1221,6 +1227,8 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
                     if (over_ != nullptr || deepest_ != nullptr) {
                         noteRun(e, left.subspan(at, count), runRight);
                     }
+                } else {
+                    effects_[e]->pass();
                 }
                 if (taps_ != nullptr) {
                     copyToTaps(e, true, left, right, at, count);

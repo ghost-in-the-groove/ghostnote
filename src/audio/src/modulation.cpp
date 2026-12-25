@@ -112,6 +112,8 @@ protected:
         age_ += static_cast<std::int64_t>(left.size());
     }
 
+    void resume() noexcept override { clear(); }
+
     void clear() noexcept override {
         lines_[0].clear();
         lines_[1].clear();
@@ -202,6 +204,8 @@ protected:
             }
         }
     }
+
+    void resume() noexcept override { clear(); }
 
     void clear() noexcept override {
         state_ = {};

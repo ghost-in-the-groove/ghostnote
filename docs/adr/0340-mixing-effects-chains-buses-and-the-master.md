@@ -134,7 +134,9 @@ track sound (drive inside) -> track chain -> fader and pan -> mix ----------+
 
 - A bypassed effect, and one whose settings leave the sound as it is (a
   utility at 0 dB, 100 % wide, not mono, not inverted; later an EQ band at
-  0 dB), is skipped.
+  0 dB), is skipped. (Amended 2026-12-25: heard again after it was skipped, an
+  effect that holds sound, a delay line or a tail, starts from a reset state,
+  as after a bypass, whatever else keeps its chain awake.)
 - **A chain asleep once its input and its tail are silent.** Each effect
   gives its tail in frames, worked out from its decay to -100 dB (none for the
   utility); a chain's tail is the sum. A chain runs a block from its first

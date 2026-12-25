@@ -383,6 +383,8 @@ protected:
         }
     }
 
+    void resume() noexcept override { clear(); }
+
     void clear() noexcept override { clearState(); }
 
 private:

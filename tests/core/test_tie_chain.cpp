@@ -708,3 +708,43 @@ TEST_CASE("Tie chain: a measure repeat over a held note strikes what comes after
     held = after(2, 2);
     CHECK(tiedMeasures(after(2, 1)) == Measures{4});
 }
+
+TEST_CASE("Tie chain: pasting a held note strikes it where it finds another string",
+          "[core][tie-chain][clipboard]") {
+    Song held = song("electric-guitar", 4);
+    const Note b3 = held.track(0).staff(0).frettedNote(2, 0);
+    Note loud = b3;
+    loud.effects.dynamic = Dynamic::FF;
+    beatsOf(held, 0) = {Beat{.duration = kWhole, .notes = {loud}}};
+    beatsOf(held, 1) = {Beat{.duration = kWhole, .notes = {tiedOn(b3)}}};
+    held.track(0).staff(0).measure(3).tuning =
+        SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 G3 C4 E4").value());
+    Document doc{Song(held)};
+    doc.execute(makePaste(doc.song(), copyMeasures(doc.song(), 0, 2), 2));
+    CHECK_FALSE(hasOrphanTie(doc.song()));
+    CHECK(tiedMeasures(doc.song()) == std::vector<std::size_t>{1});
+    const Note& struck = doc.song().track(0).staff(0).measure(3).voices[0].beats[0].notes[0];
+    CHECK(struck.position == FretPosition{.string = 3, .fret = 4});
+    CHECK(struck.effects.dynamic == Dynamic::FF); // as the note it was held from
+    doc.undo();
+    CHECK(doc.song() == held);
+
+    // Also inside a measure, where another note has the string the first one goes to.
+    held = song("electric-guitar", 2);
+    const Staff& staff = std::as_const(held).track(0).staff(0);
+    loud = staff.frettedNote(3, 0);
+    const Note tied = tiedOn(loud);
+    loud.effects.dynamic = Dynamic::FF;
+    beatsOf(held, 0) = {Beat{.duration = kHalf, .notes = {loud}},
+                        Beat{.duration = kHalf, .notes = {tied, staff.frettedNote(4, 4)}}};
+    held.track(0).staff(0).measure(1).tuning =
+        SharedOptional<Tuning>(Tuning::parse("E2 A2 D3 A3 B3 E4").value());
+    Document other{Song(held)};
+    other.execute(makePaste(other.song(), copyMeasures(other.song(), 0, 1), 1));
+    CHECK_FALSE(hasOrphanTie(other.song()));
+    const Note& parted = other.song().track(0).staff(0).measure(1).voices[0].beats[1].notes[0];
+    CHECK(parted.position == FretPosition{.string = 5, .fret = 10});
+    CHECK(parted.effects.dynamic == Dynamic::FF);
+    other.undo();
+    CHECK(other.song() == held);
+}

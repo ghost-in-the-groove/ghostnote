@@ -69,7 +69,8 @@ enum class PasteMode : std::uint8_t {
 /// index; staves the target track lacks are dropped. Fretted notes are placed
 /// on the target staff's strings when the tuning in force where they land or
 /// the capo differs from theirs, and lose their positions on a staff without a
-/// tuning. The tuning changes stay where they are (ADR-0201): a measure pasted
+/// tuning; a note that parts there from the one it was tied to is struck
+/// (ADR-0394). The tuning changes stay where they are (ADR-0201): a measure pasted
 /// over keeps its own, and the copied ones are not pasted. Pasting over writes only
 /// on the tracks of `inView`, on every one when it is empty: null when that is none
 /// of those copied. New measures are every track's. Throws std::out_of_range when the

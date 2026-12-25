@@ -197,7 +197,8 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
         }
         overruns = overruns || position > starts[m];
         position = starts[m];
-        // Of the beat before in the measure, 0 for none: grace notes borrow no
+        // What the notes of the beat before in the measure have left after
+        // their own grace notes on it, 0 for no beat: grace notes borrow no
         // time from the measure before, which repeats and jumps do not always
         // play before this one.
         Fraction previousLength;
@@ -262,7 +263,7 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
             }
             std::swap(open, next);
             position += length;
-            previousLength = length;
+            previousLength = own;
         }
     }
     if (overruns) {

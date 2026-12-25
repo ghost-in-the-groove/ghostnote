@@ -70,7 +70,7 @@ struct SongTemplate {
 
 /// Extracts a standalone SongTemplate from `source` according to `options`,
 /// excluding document identity, resolving dangling automation/repeats/loops when
-/// structure or music are omitted, and stripping block file attachments.
+/// structure or music are omitted, and stripping the player's own block files.
 [[nodiscard]] SongTemplate extractSongTemplate(const Song& source,
                                                const SongTemplateOptions& options = {},
                                                const TemplateViewHints& viewHints = {},
@@ -80,8 +80,8 @@ struct SongTemplate {
 /// cleared (empty credits and no attached recording).
 [[nodiscard]] Song instantiateSongTemplate(const SongTemplate& tmpl);
 
-/// Validates schema version, excluded document identity, absence of attached
-/// block files or recordings, and `core::malformation(tmpl.song)`.
+/// Validates schema version, excluded document identity, absence of the player's
+/// own block files or recordings, and `core::malformation(tmpl.song)`.
 [[nodiscard]] std::optional<std::string> validateSongTemplate(const SongTemplate& tmpl);
 
 } // namespace ghostnote::core

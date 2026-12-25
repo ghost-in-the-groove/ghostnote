@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/song_template.hpp>
 #include <ghostnote/core/well_formed.hpp>
 
@@ -63,15 +64,20 @@ void appendMissingSound(std::vector<std::string>& missingSounds, std::string_vie
     }
 }
 
+// A file of the player's own, not one of the cabinets Ghostnote carries.
+bool isPlayersFile(const AssetRef& file) {
+    return file && !builtinCabinetOf(*file);
+}
+
 std::vector<Rig> sanitizeRigs(const std::vector<Rig>& rigs, const Song& target,
                               bool includeStructure, std::string_view trackName,
                               std::vector<std::string>& missingSounds) {
     std::vector<Rig> clean = rigs;
     for (Rig& rig : clean) {
         for (RigBlock& block : rig.blocks) {
-            if (!block.files.empty()) {
+            if (std::ranges::any_of(block.files, isPlayersFile)) {
                 for (const AssetRef& file : block.files) {
-                    if (file) {
+                    if (isPlayersFile(file)) {
                         appendMissingSound(missingSounds, trackName, rig.name, block, *file);
                     }
                 }
@@ -283,7 +289,7 @@ std::optional<std::string> validateSongTemplate(const SongTemplate& tmpl) {
     for (std::size_t t = 0; t < tmpl.song.trackCount(); ++t) {
         for (const Rig& rig : tmpl.song.track(t).rigs()) {
             for (const RigBlock& block : rig.blocks) {
-                if (!block.files.empty()) {
+                if (std::ranges::any_of(block.files, isPlayersFile)) {
                     return std::string("song template rig blocks must not carry file assets");
                 }
             }

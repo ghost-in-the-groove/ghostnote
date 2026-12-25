@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/song_template.hpp>
 #include <ghostnote/core/well_formed.hpp>
@@ -198,7 +199,9 @@ TEST_CASE("Song template resolves dangling references across all 32 inclusion co
             CHECK(tmpl.song.trackCount() == 2);
             for (const Rig& rig : tmpl.song.track(0).rigs()) {
                 for (const RigBlock& block : rig.blocks) {
-                    CHECK(block.files.empty());
+                    for (const AssetRef& file : block.files) {
+                        CHECK((!file || builtinCabinetOf(*file)));
+                    }
                 }
             }
         }

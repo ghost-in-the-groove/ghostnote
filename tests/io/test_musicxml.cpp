@@ -1194,6 +1194,32 @@ TEST_CASE("MusicXML: a transposition first written after notes leaves them as th
     CHECK_FALSE(hasWarning(opening, "transposition change", "measure"));
 }
 
+TEST_CASE("MusicXML: a chord over two staves keeps all its notes at their time", "[musicxml]") {
+    const auto note = [](char step, int octave, int duration, std::string_view type, int staff,
+                         std::string_view lead = "") {
+        return std::format(R"(<note>{}<pitch><step>{}</step><octave>{}</octave></pitch>)"
+                           R"(<duration>{}</duration><voice>1</voice><type>{}</type>)"
+                           R"(<staff>{}</staff></note>)",
+                           lead, step, octave, duration, type, staff);
+    };
+    const std::string_view chord = "<chord/>";
+    const std::string graces = R"(<note><grace/><pitch><step>D</step><octave>5</octave></pitch>)"
+                               R"(<voice>1</voice><staff>1</staff></note>)"
+                               R"(<note><grace/><chord/><pitch><step>D</step><octave>3</octave>)"
+                               R"(</pitch><voice>1</voice><staff>2</staff></note>)";
+    // Staff 2 already has an earlier beat when the B2 crosses to it.
+    const ImportResult result = parse(
+        onePart("<attributes><staves>2</staves></attributes>" + note('G', 2, 4, "quarter", 2) +
+                graces + note('A', 5, 4, "quarter", 1) + note('B', 2, 4, "quarter", 2, chord) +
+                note('E', 5, 8, "half", 1) + note('C', 3, 8, "half", 2, chord)));
+    const core::Voice& upper = voiceOf(result.song, 0, 0, 0);
+    CHECK(summary(upper) == "4=r 4=A5+B2 2=E5+C3");
+    CHECK(summary(voiceOf(result.song, 0, 1, 0)) == "4=G2 4=r 2=r");
+    REQUIRE(upper.beats.at(1).graces.size() == 1);
+    CHECK(upper.beats.at(1).graces[0].notes.size() == 2);
+    CHECK(hasWarning(result, "another staff", "measure 1"));
+}
+
 TEST_CASE("MusicXML: every corpus file imports to a valid song that the native format keeps",
           "[musicxml]") {
     int files = 0;

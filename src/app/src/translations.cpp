@@ -416,6 +416,8 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "capo off the neck dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "capo outside the neck dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "capo without a tuning dropped"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses",
+                      "chord notes on another staff moved to their chord's staff"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "chord symbols between beats dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "chord symbols written as functions dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",

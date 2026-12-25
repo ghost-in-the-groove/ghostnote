@@ -59,6 +59,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "capo off the neck dropped",
     "capo outside the neck dropped",
     "capo without a tuning dropped",
+    "chord notes on another staff moved to their chord's staff",
     "chord symbols between beats dropped",
     "chord symbols written as functions dropped",
     "chords missing from the diagram collection dropped",

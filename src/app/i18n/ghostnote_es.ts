@@ -21762,6 +21762,10 @@
         <translation>cejilla sin afinación descartada</translation>
     </message>
     <message>
+        <source>chord notes on another staff moved to their chord&apos;s staff</source>
+        <translation>notas de acorde escritas en otro pentagrama movidas al pentagrama de su acorde</translation>
+    </message>
+    <message>
         <source>chord symbols between beats dropped</source>
         <translation>cifrados entre tiempos descartados</translation>
     </message>

@@ -2886,8 +2886,11 @@ private:
             slur.grace = true;
         }
         auto& pending = pendingGraces_;
-        if (parts.chord && !pending.empty() && pending.back().staff == event->staff &&
-            pending.back().tab == event->tab && pending.back().voice == event->voice) {
+        if (parts.chord && !pending.empty() && pending.back().tab == event->tab &&
+            pending.back().voice == event->voice) {
+            if (pending.back().staff != event->staff) {
+                warn(kChordStaffMoved, index);
+            }
             budget_.shared().checkNotesPerBeat(pending.back().grace.notes.size() + 1);
             budget_.addNotes(1);
             pending.back().grace.notes.push_back(std::move(*event->note));
@@ -3017,27 +3020,31 @@ private:
         auto& chordSizes = chordSizes_;
         slots.assign(events.size(), kNoSlot);
         chordSizes.assign(events.size(), 1);
-        std::vector<std::array<std::size_t, Measure::kMaxVoices>> starts(staffCount);
         std::vector<std::array<std::size_t, Measure::kMaxVoices>> beatCounts(staffCount);
-        for (auto& start : starts) {
-            start.fill(kNoSlot);
-        }
+        std::size_t head = kNoSlot; // the last note that is not a later one of a chord
         for (std::size_t e = 0; e < events.size(); ++e) {
-            const Event& event = events[e];
+            Event& event = events[e];
             if (event.tab) {
                 continue;
             }
-            const auto slot = voiceSlot(event.staff, event.voice, index);
-            if (!slot) {
+            if (event.chord) {
+                // A chord's notes go with its first one, though one may be written
+                // on another staff (a chord shared by the hands).
+                if (head == kNoSlot || slots[head] == kNoSlot) {
+                    continue;
+                }
+                if (event.staff != events[head].staff) {
+                    warn(kChordStaffMoved, index);
+                    event.staff = events[head].staff;
+                }
+                slots[e] = slots[head];
+                ++chordSizes[head];
                 continue;
             }
-            slots[e] = *slot;
-            std::size_t& start = starts[event.staff][*slot];
-            if (!event.chord) {
-                start = e;
+            head = e;
+            if (const auto slot = voiceSlot(event.staff, event.voice, index)) {
+                slots[e] = *slot;
                 ++beatCounts[event.staff][*slot];
-            } else if (start != kNoSlot) {
-                ++chordSizes[start];
             }
         }
         for (std::size_t staff = 0; staff < staffCount; ++staff) {
@@ -3679,6 +3686,8 @@ private:
 
     // Per-measure buffers, kept to reuse their storage.
     static constexpr std::size_t kNoSlot = static_cast<std::size_t>(-1);
+    static constexpr auto kChordStaffMoved =
+        "chord notes on another staff moved to their chord's staff";
     std::vector<Event> events_{};
     std::vector<DynamicMark> dynamicMarks_{};
     std::vector<SpanMark> hairpinMarks_{};

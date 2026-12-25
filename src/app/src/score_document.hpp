@@ -14,6 +14,7 @@
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -1134,6 +1135,8 @@ public:
 
     /// The caret's measure, 0-based, and its signatures.
     [[nodiscard]] int caretMeasure() const { return static_cast<int>(session_.caret().measure); }
+    /// What the text of an effect's value is read with: the tempo of the caret's measure.
+    [[nodiscard]] core::ValueReading valueReading() const;
     [[nodiscard]] int caretTrack() const;
     /// Four-bit mask of non-empty voices (bit v set when voice v+1 has beats) in the caret's
     /// measure.

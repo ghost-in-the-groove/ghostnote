@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/tempo.hpp>
+#include <ghostnote/core/tempo_edit.hpp>
 
 #include "score_common.hpp"
 #include <QCoreApplication>
@@ -304,32 +305,6 @@ TempoPointDragBounds tempoPointDragBounds(const TempoMapSnapshot& snapshot,
     return TempoPointDragBounds{.minMeasure = minMeasure, .maxMeasure = maxMeasure};
 }
 
-namespace {
-
-[[nodiscard]] core::Duration durationForBeatDenominator(int denominator, bool dotted) noexcept {
-    const int dots = dotted ? 1 : 0;
-    switch (denominator) {
-    case 1:
-        return core::Duration{core::NoteValue::Whole, dots};
-    case 2:
-        return core::Duration{core::NoteValue::Half, dots};
-    case 4:
-        return core::Duration{core::NoteValue::Quarter, dots};
-    case 8:
-        return core::Duration{core::NoteValue::Eighth, dots};
-    case 16:
-        return core::Duration{core::NoteValue::Sixteenth, dots};
-    case 32:
-        return core::Duration{core::NoteValue::ThirtySecond, dots};
-    case 64:
-        return core::Duration{core::NoteValue::SixtyFourth, dots};
-    default:
-        return core::Duration{core::NoteValue::Quarter, 0};
-    }
-}
-
-} // namespace
-
 TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
                                        const TempoDragPreview& preview) {
     if (!preview.active || preview.pointIndex < 0 ||
@@ -354,15 +329,12 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
     pt.position = baseStart + pt.offset.toDouble();
     pt.bpm = std::clamp(preview.bpm, core::Tempo::kMinBpm, core::Tempo::kMaxBpm);
     pt.wholesPerSecond =
-        core::Tempo(pt.bpm, durationForBeatDenominator(pt.beatDenominator, pt.dotted))
+        core::Tempo(pt.bpm, core::tempoBeatUnitFromDenominator(pt.beatDenominator, pt.dotted)
+                                .value_or(core::Duration(core::NoteValue::Quarter)))
             .wholesPerSecond();
 
-    double minBpm = out.points.front().bpm;
-    double maxBpm = out.points.front().bpm;
     for (std::size_t i = 0; i < out.points.size(); ++i) {
         TempoMapPoint& cur = out.points[i];
-        minBpm = std::min(minBpm, cur.bpm);
-        maxBpm = std::max(maxBpm, cur.bpm);
         if (i + 1 < out.points.size() && out.points[i + 1].position > cur.position) {
             cur.transition = classifyTempoTransition(cur.gradual, cur.wholesPerSecond,
                                                      out.points[i + 1].wholesPerSecond);
@@ -370,8 +342,6 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
             cur.transition = TempoTransition::Hold;
         }
     }
-    out.minBpm = minBpm;
-    out.maxBpm = maxBpm;
     return out;
 }
 

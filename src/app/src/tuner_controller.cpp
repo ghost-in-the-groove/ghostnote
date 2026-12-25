@@ -34,19 +34,6 @@ namespace {
 
 using ghostnote::core::Tuning;
 
-// A pitch's letter and accidentals with music signs: "C♯", "E♭".
-QString spelled(const ghostnote::core::Pitch& pitch) {
-    constexpr std::string_view kLetters = "CDEFGAB";
-    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
-    for (int i = 0; i < pitch.alter(); ++i) {
-        text += QChar(0x266F);
-    }
-    for (int i = 0; i > pitch.alter(); --i) {
-        text += QChar(0x266D);
-    }
-    return text;
-}
-
 int presetCount() {
     return static_cast<int>(Tuning::presetNames().size());
 }
@@ -530,7 +517,7 @@ void TunerController::applyOptions() {
     if (tuning) {
         for (int string = tuning->stringCount(); string >= 1; --string) {
             const auto open = tuning->openString(string);
-            names << spelled(open) + QString::number(open.octave());
+            names << ghostnote::app::pitchText(open);
         }
     }
     stringNames_ = names;
@@ -545,7 +532,7 @@ void TunerController::showReading() {
     hasReading_ = reading.has_value();
     stable_ = hasReading_ && tuner_->stable();
     if (reading) {
-        noteName_ = spelled(reading->note);
+        noteName_ = ghostnote::app::pitchName(reading->note);
         octave_ = reading->note.octave();
         cents_ = reading->cents;
         frequency_ = reading->frequency;

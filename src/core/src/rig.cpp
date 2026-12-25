@@ -916,23 +916,27 @@ std::size_t SetRigChanges::heldBytes() const noexcept {
     return detail::heapBytes(changes_);
 }
 
+std::size_t detail::heapBytes(const Rig& rig) noexcept {
+    std::size_t bytes = heapBytes(rig.name) + heapBytes(rig.blocks) + heapBytes(rig.macros) +
+                        heapBytes(rig.snapshots);
+    for (const RigBlock& block : rig.blocks) {
+        bytes += heapBytes(block.effect.values) + heapBytes(block.from) + heapBytes(block.files) +
+                 heapBytes(block.effect.changes);
+    }
+    for (const RigMacro& macro : rig.macros) {
+        bytes += heapBytes(macro.name) + heapBytes(macro.targets) + heapBytes(macro.changes);
+    }
+    for (const RigSnapshot& snapshot : rig.snapshots) {
+        bytes += heapBytes(snapshot.name) + heapBytes(snapshot.values) +
+                 heapBytes(snapshot.macros) + heapBytes(snapshot.switches);
+    }
+    return bytes;
+}
+
 std::size_t SetRigs::heldBytes() const noexcept {
     std::size_t bytes = detail::heapBytes(rigs_);
     for (const Rig& rig : rigs_) {
-        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks) +
-                 detail::heapBytes(rig.macros) + detail::heapBytes(rig.snapshots);
-        for (const RigBlock& block : rig.blocks) {
-            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
-                     detail::heapBytes(block.files) + detail::heapBytes(block.effect.changes);
-        }
-        for (const RigMacro& macro : rig.macros) {
-            bytes += detail::heapBytes(macro.name) + detail::heapBytes(macro.targets) +
-                     detail::heapBytes(macro.changes);
-        }
-        for (const RigSnapshot& snapshot : rig.snapshots) {
-            bytes += detail::heapBytes(snapshot.name) + detail::heapBytes(snapshot.values) +
-                     detail::heapBytes(snapshot.macros) + detail::heapBytes(snapshot.switches);
-        }
+        bytes += detail::heapBytes(rig);
     }
     return bytes;
 }

@@ -284,22 +284,7 @@ std::size_t approximateBytes(const Track& track) noexcept {
     }
     bytes += detail::heapBytes(track.rigs()) + detail::heapBytes(track.rigChanges());
     for (const Rig& rig : track.rigs()) {
-        bytes += detail::heapBytes(rig.name) + detail::heapBytes(rig.blocks) +
-                 detail::heapBytes(rig.macros) + detail::heapBytes(rig.snapshots);
-        for (const RigBlock& block : rig.blocks) {
-            // Its files' bytes are shared by every copy of the song and held
-            // once, by the assets.
-            bytes += detail::heapBytes(block.effect.values) + detail::heapBytes(block.from) +
-                     detail::heapBytes(block.files) + detail::heapBytes(block.effect.changes);
-        }
-        for (const RigMacro& macro : rig.macros) {
-            bytes += detail::heapBytes(macro.name) + detail::heapBytes(macro.targets) +
-                     detail::heapBytes(macro.changes);
-        }
-        for (const RigSnapshot& snapshot : rig.snapshots) {
-            bytes += detail::heapBytes(snapshot.name) + detail::heapBytes(snapshot.values) +
-                     detail::heapBytes(snapshot.macros) + detail::heapBytes(snapshot.switches);
-        }
+        bytes += detail::heapBytes(rig);
     }
     return bytes + detail::heapBytes(track.mixChanges()) + detail::heapBytes(track.effects()) +
            detail::sharedBytes(track.measureLayouts());

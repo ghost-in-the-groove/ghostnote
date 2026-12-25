@@ -570,15 +570,7 @@ void EffectChainEditor::hearPart(core::EffectId id, std::optional<std::size_t> p
 }
 
 core::ValueReading EffectChainEditor::valueReading() const {
-    core::ValueReading reading;
-    if (const core::Song* song = document_ ? document_->editedSong() : nullptr;
-        song != nullptr && song->measureCount() > 0) {
-        const auto measure =
-            std::min(static_cast<std::size_t>(std::max(0, document_->caretMeasure())),
-                     song->measureCount() - 1);
-        reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
-    }
-    return reading;
+    return document_ ? document_->valueReading() : core::ValueReading{};
 }
 
 bool EffectChainEditor::editOpen(const OpenEdit& make) {

@@ -14,6 +14,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "score_common.hpp"
 #include <QChar>
 #include <QLatin1Char>
 #include <QLatin1StringView>
@@ -63,18 +64,6 @@ constexpr std::array<int, 10> kInlayFrets{3, 5, 7, 9, 12, 15, 17, 19, 21, 24};
 
 [[nodiscard]] QString qstringFromView(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
-
-[[nodiscard]] QString pitchClassName(const core::Pitch& pitch) {
-    constexpr std::string_view kLetters = "CDEFGAB";
-    QString text(QChar::fromLatin1(kLetters[static_cast<std::size_t>(pitch.step())]));
-    for (int i = 0; i < pitch.alter(); ++i) {
-        text += QChar(0x266F);
-    }
-    for (int i = 0; i > pitch.alter(); --i) {
-        text += QChar(0x266D);
-    }
-    return text;
 }
 
 [[nodiscard]] std::optional<bool> parseBoolToken(QStringView value) noexcept {
@@ -423,7 +412,7 @@ QString instrumentPitchClassLabel(int midi, const core::KeySignature& key,
     }
     const int pc = positiveModulo(midi, core::kSemitonesPerOctave);
     if (mode == InstrumentLabelMode::NoteNames) {
-        return pitchClassName(key.spell(60 + pc));
+        return pitchName(key.spell(60 + pc));
     }
     const int tonicPc =
         positiveModulo(kNaturalSemitones[static_cast<std::size_t>(key.tonic())] + key.tonicAlter(),

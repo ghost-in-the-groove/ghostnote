@@ -3558,6 +3558,15 @@ int ScoreDocument::caretTrack() const {
                : -1;
 }
 
+core::ValueReading ScoreDocument::valueReading() const {
+    core::ValueReading reading;
+    if (const core::Song* song = editedSong(); song != nullptr && song->measureCount() > 0) {
+        const std::size_t measure = std::min(session_.caret().measure, song->measureCount() - 1);
+        reading.secondsPerWhole = song->tempoAt(measure).secondsFor(core::Fraction(1));
+    }
+    return reading;
+}
+
 int ScoreDocument::caretOccupiedVoices() const {
     if (!document_ || !core::hasCaret(document_->song())) {
         return 0;

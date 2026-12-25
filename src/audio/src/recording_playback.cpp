@@ -2,6 +2,8 @@
 // Real-time and offline synchronized recording playback engine (Milestone 6, ADR-0384).
 #include <ghostnote/audio/recording_playback.hpp>
 
+#include "stereo_frame.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -64,36 +66,6 @@ std::uint64_t clampSourceFrame(double frameEstimate, std::uint64_t totalFrames) 
     const double clamped = std::min(frameEstimate, maxU64);
     const auto rounded = static_cast<std::uint64_t>(std::llround(clamped));
     return totalFrames > 0 ? std::min(rounded, totalFrames) : rounded;
-}
-
-void downmixFrameToStereo(std::span<const float> frameSamples, float& outLeft,
-                          float& outRight) noexcept {
-    const std::size_t ch = frameSamples.size();
-    if (ch == 0) {
-        outLeft = 0.0f;
-        outRight = 0.0f;
-        return;
-    }
-    if (ch == 1) {
-        outLeft = frameSamples[0];
-        outRight = frameSamples[0];
-        return;
-    }
-    if (ch == 2) {
-        outLeft = frameSamples[0];
-        outRight = frameSamples[1];
-        return;
-    }
-    double leftSum = static_cast<double>(frameSamples[0]);
-    double rightSum = static_cast<double>(frameSamples[1]);
-    for (std::size_t c = 2; c < ch; ++c) {
-        const double extra = 0.5 * static_cast<double>(frameSamples[c]);
-        leftSum += extra;
-        rightSum += extra;
-    }
-    const double norm = 1.0 + (0.5 * static_cast<double>(ch - 2));
-    outLeft = static_cast<float>(leftSum / norm);
-    outRight = static_cast<float>(rightSum / norm);
 }
 
 RecordingPlaybackConfig normalizePlaybackConfig(RecordingPlaybackConfig config) noexcept {
@@ -258,8 +230,7 @@ public:
             for (std::size_t i = 0; i < *got; ++i) {
                 float l = 0.0f;
                 float r = 0.0f;
-                downmixFrameToStereo(std::span<const float>(interleaved_).subspan(i * ch, ch), l,
-                                     r);
+                detail::stereoFrame(std::span<const float>(interleaved_).subspan(i * ch, ch), l, r);
                 dstLeft[done + i] = l;
                 dstRight[done + i] = r;
             }

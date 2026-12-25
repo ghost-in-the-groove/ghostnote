@@ -7,3 +7,5 @@ set_tests_properties("app.sound files: an SFZ instrument plays the basses and th
   PROPERTIES FIXTURES_REQUIRED cli_sfz)
 set_tests_properties("app.sound files: an instrument both parts choose again is still in memory once"
   PROPERTIES FIXTURES_REQUIRED cli_sfz)
+set_tests_properties("app.Settings: the built-in General sound leaves the guitar and bass sounds"
+  PROPERTIES FIXTURES_REQUIRED "cli_soundfont;cli_sfz")

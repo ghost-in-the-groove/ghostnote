@@ -591,6 +591,35 @@ TEST_CASE("Settings: an option put back is kept for the next run and the others 
     checkQuiet();
 }
 
+TEST_CASE("Settings: the built-in General sound leaves the guitar and bass sounds",
+          "[app][preferences]") {
+    const WarningScope warnings;
+    SongToEdit song("new");
+    WindowState state;
+    Updates updates;
+    AudioController audio;
+    audio.setDocument(&song.score);
+    audio.setSoundFont(QString::fromUtf8(GHOSTNOTE_TEST_SOUNDFONT));
+    audio.setSfz(QStringLiteral("guitars"), QString::fromUtf8(GHOSTNOTE_TEST_SFZ));
+    audio.setSfz(QStringLiteral("basses"), QString::fromUtf8(GHOSTNOTE_TEST_SFZ));
+    REQUIRE(settle([&] { return !audio.loadingSoundFont(); }));
+    REQUIRE_FALSE(audio.soundFont().isEmpty());
+
+    QQmlEngine engine;
+    const auto root = settingsAlone(engine, state, updates, audio, song.score);
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    auto* dialog = window->findChild<QObject*>(QStringLiteral("preferencesDialog"));
+    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+    auto* values = dialog->property("values").value<QObject*>();
+    REQUIRE(values != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(values, "write", Q_ARG(QString, QStringLiteral("soundFont")),
+                                      Q_ARG(QVariant, QStringLiteral("builtin"))));
+    CHECK(audio.soundFont().isEmpty());
+    CHECK_FALSE(audio.guitarSfz().isEmpty());
+    CHECK_FALSE(audio.bassSfz().isEmpty());
+    checkQuiet();
+}
+
 TEST_CASE("Settings: an output unplugged is told, another is chosen and tried",
           "[app][preferences]") {
     const WarningScope warnings;

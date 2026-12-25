@@ -321,7 +321,7 @@ QtObject {
         },
         "soundFont": Object.assign(bank("soundFont", "includedSoundFont", () => playback.soundFont,
                                         file => playback.setSoundFont(file), "builtin",
-                                        () => playback.useBuiltinSound()), {
+                                        () => playback.clearSoundFont()), {
             standard: playback.includedSoundFont.length > 0 ? "included" : "builtin"
         }),
         "guitarSfz": bank("guitarSfz", "includedGuitarSfz", () => playback.guitarSfz,

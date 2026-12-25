@@ -356,6 +356,8 @@ public:
     Q_INVOKABLE void clearSfz(const QString& tracks);
     /// Plays every track through the built-in synthesizer again.
     Q_INVOKABLE void useBuiltinSound();
+    /// The General sound alone is the built-in synthesizer again.
+    Q_INVOKABLE void clearSoundFont() { setSoundBank(nullptr); }
     /// The tracks play through `bank` from now on, as through a SoundFont
     /// opened from no file: for a bank made in code, as the tests' are.
     void setSoundBank(std::shared_ptr<const ghostnote::audio::SoundBank> bank);

@@ -674,6 +674,23 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         CHECK(doc.selectionFirst() == 1);
         CHECK(doc.selectionLast() == 2);
     }
+    SECTION("An edit lets go of a barline being dragged") {
+        const auto p = location(1, true);
+        send(QEvent::MouseMove, p, Qt::NoButton);
+        send(QEvent::MouseButtonPress, p, Qt::LeftButton);
+        send(QEvent::MouseMove, p + QPointF(40, 0), Qt::LeftButton);
+        REQUIRE(fx.scoreView->property("activeDrag").value<QQuickItem*>() != nullptr);
+        REQUIRE(doc.previewing());
+        doc.removeMeasure(); // the first: the ones after it take other numbers
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+        send(QEvent::MouseMove, p + QPointF(60, 0), Qt::LeftButton);
+        CHECK_FALSE(doc.previewing());
+        send(QEvent::MouseButtonRelease, p + QPointF(60, 0), Qt::NoButton);
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        for (int measure = 0; measure < doc.measureCount(); ++measure) {
+            CHECK(doc.spacingAt(measure) == 100);
+        }
+    }
     SECTION("Move a measure to the next system") {
         const auto p = location(0, true);
         send(QEvent::MouseMove, p, Qt::NoButton);

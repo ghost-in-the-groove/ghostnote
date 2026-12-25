@@ -4337,6 +4337,9 @@ void ScoreDocument::edited() {
         retuned_.reset();
         emit retunedChanged();
     }
+    // What a drag shows names a measure as the song was before.
+    const bool previewed = previewing();
+    preview_.reset();
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
     // then it plays on as before, with the new mix. An edit of no sound or
@@ -4370,7 +4373,7 @@ void ScoreDocument::edited() {
     // Only what the edit can have changed is made again (ADR-0111): the
     // sequence is built beside the layout, on another worker, so the pages
     // show as soon as they are laid out instead of waiting for it.
-    if (changes.notation || tryingOut()) {
+    if (changes.notation || tryingOut() || previewed) {
         requestLayout(true);
     }
     if (changes.sound) {

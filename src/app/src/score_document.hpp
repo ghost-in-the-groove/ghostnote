@@ -681,7 +681,8 @@ public:
     /// Makes what was shown last by previewRoom() or previewSpacing() one
     /// undo step; its layout reuses what the preview laid out.
     Q_INVOKABLE void commitPreview();
-    /// Lays out the song as it is again after a preview.
+    /// Lays out the song as it is again after a preview. Any edit, undo or redo
+    /// does so too, and another song.
     Q_INVOKABLE void cancelPreview();
     /// Whether a preview is shown in place of the song.
     [[nodiscard]] bool previewing() const noexcept { return preview_.has_value(); }

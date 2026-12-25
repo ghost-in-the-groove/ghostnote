@@ -96,7 +96,7 @@ Item {
     /// The drag under way over the score, one at a time: the item that carries
     /// it, from beginDrag() to endDrag(). Its cancel() lets go of it without
     /// changing the song, whatever the pointer does until it is pressed again:
-    /// Escape, an undo or a redo, another song and another drag all end it there.
+    /// Escape, any change of the song, another song and another drag all end it there.
     property Item activeDrag: null
     /// The song it drags, still that one while another takes its place.
     property ScoreDocument dragSong: null
@@ -809,12 +809,18 @@ Item {
         }
     }
 
-    // Every drag over the score: Escape, an undo and a redo let go of it.
+    // Every drag over the score: Escape, an undo, a redo and any other change of
+    // the song let go of it, for it holds measures and notes by their places. A
+    // drag that ends by editing has let go before.
     HeldDrag {
         held: root.activeDrag !== null
         history: root.document
         onEscaped: root.activeDrag?.cancel()
         onStepping: root.activeDrag?.cancel()
+    }
+    Connections {
+        target: root.dragSong
+        function onSongChanged() { root.activeDrag?.cancel(); }
     }
 
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view brings the

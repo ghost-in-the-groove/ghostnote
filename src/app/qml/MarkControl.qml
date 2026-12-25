@@ -18,7 +18,8 @@ Column {
     readonly property var look: Theme.marks[entry.mark]
     readonly property var colours: ScoreMarks.swatches(Theme.pageDark, Themes.page)
     readonly property bool own: String(look.id).startsWith("#")
-    readonly property Item focusItem: tones.itemAt(Math.max(0, colours.findIndex(tone => tone.id === look.id)))
+    readonly property Item focusItem: swatches.children.length > 1
+                                      ? tones.itemAt(Math.max(0, colours.findIndex(tone => tone.id === look.id))) : null
 
     /// A colour is under the pointer without being chosen; undefined as it
     /// stops being.
@@ -34,6 +35,8 @@ Column {
     spacing: 0.5 * em
 
     Row {
+        id: swatches
+
         spacing: 4
         Accessible.role: Accessible.Grouping
         Accessible.name: qsTr("Colour: %1").arg(root.entry.title)

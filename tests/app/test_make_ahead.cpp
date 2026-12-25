@@ -341,6 +341,41 @@ TEST_CASE("Make ahead: a menu has its rows in the order it has when made at once
     CHECK(made(true) == atOnce);
 }
 
+TEST_CASE("Make ahead: Settings made ahead has its choices as wide as made at once",
+          "[app][make-ahead]") {
+    const App app;
+    const std::vector<const char*> choices = {"prefControl-startWith", "prefControl-rowDensity"};
+    const auto widths = [&] {
+        QObject* dialog = app.heldBy("preferencesDialogLoader");
+        REQUIRE(dialog != nullptr);
+        REQUIRE(QMetaObject::invokeMethod(dialog, "open"));
+        REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+        std::vector<double> found;
+        for (const char* name : choices) {
+            std::vector<QQuickItem*> controls;
+            collect(app.window->contentItem(), QString::fromLatin1(name), controls);
+            INFO(name);
+            REQUIRE(controls.size() == 1);
+            found.push_back(controls.front()->implicitWidth());
+        }
+        return found;
+    };
+    app.makeAhead();
+    REQUIRE(settle([&] { return !app.pending(); }, 60000));
+    const std::vector<double> ahead = widths();
+
+    QObject* loader = app.named("preferencesDialogLoader");
+    const QPointer<QObject> first = app.heldBy("preferencesDialogLoader");
+    app.window->setProperty("makeAhead", false);
+    loader->setProperty("active", false);
+    REQUIRE(settle([&] { return first.isNull(); }));
+    loader->setProperty("asynchronous", false);
+    loader->setProperty("active", true);
+    const std::vector<double> atOnce = widths();
+    CHECK(atOnce.front() > 100.0);
+    CHECK(ahead == atOnce);
+}
+
 TEST_CASE("Make ahead: it waits for a key and goes on after it", "[app][make-ahead]") {
     const App app(4);
     app.makeAhead();

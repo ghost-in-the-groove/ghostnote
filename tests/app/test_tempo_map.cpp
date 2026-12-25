@@ -42,6 +42,7 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::TempoDragPreview;
 using ghostnote::app::TempoMapGraph;
 using ghostnote::app::TempoMapModel;
+using ghostnote::app::TempoMapPoint;
 using ghostnote::app::TempoMapSnapshot;
 using ghostnote::app::tempoPointDragBounds;
 using ghostnote::app::TempoTransition;
@@ -947,6 +948,79 @@ TEST_CASE("Tempo map: 80 -> 120 -> 90 BPM compares graph, table, step vs ramp, r
     CHECK(roleValue(model, 3, TempoMapModel::TransitionRole).toString() == QStringLiteral("hold"));
 }
 
+TEST_CASE("Tempo map: a point dragged up or down keeps its place in the song", "[app]") {
+    using namespace ghostnote::core;
+
+    // Two changes in the second measure, and one in the first beside the start.
+    Song song;
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(6);
+    const auto change = [&](std::size_t measure, Fraction offset, double bpm) {
+        song.measureHeader(measure).tempoChanges.push_back(
+            TempoChange{.offset = offset,
+                        .tempo = Tempo(bpm, Duration(NoteValue::Quarter, 0)),
+                        .gradual = false});
+    };
+    change(0, Fraction{}, 100.0);
+    change(0, Fraction(1, 2), 110.0);
+    change(2, Fraction{}, 90.0);
+    change(2, Fraction(1, 2), 140.0);
+    change(5, Fraction{}, 120.0);
+    QTemporaryDir temp;
+    REQUIRE(temp.isValid());
+    const std::filesystem::path file =
+        std::filesystem::path(temp.path().toStdWString()) / L"two-in-a-measure.ghost";
+    ghostnote::io::saveNative(song, file);
+    ScoreDocument document;
+    document.open(QUrl::fromLocalFile(QString::fromStdWString(file.wstring())));
+    REQUIRE(settle(
+        [&] { return document.status() == ScoreDocument::Status::Ready && !document.busy(); }));
+
+    TempoMapModel model;
+    model.setDocument(&document);
+    model.setActive(true);
+    REQUIRE(model.rowCount() == 5);
+    TempoMapGraph graph;
+    graph.setModel(&model);
+    graph.setWidth(460.0);
+    graph.setHeight(136.0);
+
+    // Taken left of its middle, on it and right of it, by a hand that goes
+    // two pixels aside.
+    for (int row = 1; row < 5; ++row) {
+        for (const double taken : {-6.0, 0.0, 6.0}) {
+            for (const double aside : {-2.0, 2.0}) {
+                INFO("row " << row << ", taken at " << taken << ", " << aside << " aside");
+                const TempoMapPoint before = model.snapshot().points[static_cast<std::size_t>(row)];
+                const QPointF at = graph.pointPosition(row);
+                REQUIRE(graph.beginDrag(row, at.x() + taken));
+                graph.updateDrag(at.x() + taken + aside, at.y() - 9.0);
+                CHECK(graph.previewMeasure() == before.measure);
+                CHECK(graph.pointPosition(row).x() == Catch::Approx(at.x()));
+                REQUIRE(graph.commitDrag().value(QStringLiteral("ok")).toBool());
+                const TempoMapPoint& after = model.snapshot().points[static_cast<std::size_t>(row)];
+                CHECK(after.measure == before.measure);
+                CHECK(after.offset == before.offset);
+                CHECK(after.bpm != before.bpm);
+                document.undo();
+            }
+        }
+    }
+
+    // The second of the third measure goes to the fourth, and no farther than
+    // the change after it lets it.
+    const QPointF at = graph.pointPosition(3);
+    const double measureWidth = (graph.pointPosition(4).x() - graph.pointPosition(2).x()) / 3.0;
+    REQUIRE(graph.beginDrag(3, at.x()));
+    graph.updateDrag(at.x() + measureWidth * 0.4, at.y());
+    CHECK(graph.previewMeasure() == 3);
+    graph.updateDrag(at.x() + measureWidth * 3.0, at.y());
+    CHECK(graph.previewMeasure() == 4);
+    graph.updateDrag(at.x(), at.y());
+    CHECK(graph.previewMeasure() == 2);
+    graph.cancelDrag();
+}
+
 TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one undo step, and "
           "a single click adds a point at the nearest measure",
           "[app]") {
@@ -989,7 +1063,7 @@ TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one u
     CHECK(graph.pointIndexAt(p1.x(), p1.y()) == 1);
 
     // Drag horizontally and vertically through 10 pointer samples with zero song rebuilds.
-    REQUIRE(graph.beginDrag(1));
+    REQUIRE(graph.beginDrag(1, p1.x()));
     CHECK(graph.previewActive());
     for (int step = 1; step <= 10; ++step) {
         graph.updateDrag(p1.x() + step * 8.0, p1.y() - step * 3.0);
@@ -1009,7 +1083,7 @@ TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one u
     CHECK(roleValue(model, 1, TempoMapModel::WrittenBpmRole).toDouble() == Catch::Approx(100.0));
 
     // Commit a drag to measure ~5 (index 4) and higher BPM -> exactly ONE undo step!
-    REQUIRE(graph.beginDrag(1));
+    REQUIRE(graph.beginDrag(1, p1.x()));
     graph.updateDrag(260.0, 22.0);
     const int expectedMeasure = graph.previewMeasure();
     const double expectedBpm = graph.previewBpm();

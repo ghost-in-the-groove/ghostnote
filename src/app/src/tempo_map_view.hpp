@@ -231,10 +231,12 @@ public:
     /// Returns the pixel center of point `row` on the plot, or `QPointF(-1, -1)`.
     Q_INVOKABLE [[nodiscard]] QPointF pointPosition(int row) const;
 
-    /// Starts a lightweight visual drag preview for `row` without modifying `core::Song`.
-    Q_INVOKABLE bool beginDrag(int row);
+    /// Starts a lightweight visual drag preview for `row` without modifying `core::Song`,
+    /// taken `pressX` across the graph.
+    Q_INVOKABLE bool beginDrag(int row, double pressX);
 
     /// Updates the drag preview horizontally and vertically within valid neighbor bounds.
+    /// The point keeps its place until the pointer goes sideways to nearer a bar line.
     Q_INVOKABLE void updateDrag(double x, double y);
 
     /// Commits the current drag preview as a single undoable edit.
@@ -262,6 +264,10 @@ private:
         double x;
     };
     [[nodiscard]] std::vector<RulerMark> rulerMarks() const;
+    /// Where measure `measure` starts across the graph, seen or not.
+    [[nodiscard]] double xOfMeasure(int measure) const;
+    /// The measure whose start is the nearest to `x`, of those seen; -1 without a song.
+    [[nodiscard]] int nearestMeasureAtX(double x) const;
     [[nodiscard]] QRectF plotRect() const;
     [[nodiscard]] AxisRange currentAxisRange(const TempoMapSnapshot& snapshot) const noexcept;
     void handleModelReset();
@@ -269,6 +275,8 @@ private:
     QPointer<TempoMapModel> model_;
     TempoDragPreview preview_;
     TempoPointDragBounds dragBounds_;
+    double dragPressX_ = 0;
+    double dragPointX_ = 0; ///< where the point was as it was taken
     AxisRange dragRange_{};
     double viewStart_ = 0;
     double viewSpan_ = 1;

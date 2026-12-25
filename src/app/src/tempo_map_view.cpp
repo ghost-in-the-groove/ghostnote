@@ -782,6 +782,26 @@ int TempoMapGraph::measureAtX(double x) const {
     return std::clamp(idx, 0, snapshot.measureCount - 1);
 }
 
+double TempoMapGraph::xOfMeasure(int measure) const {
+    const TempoMapSnapshot& snap = model_->snapshot();
+    const QRectF plot = plotRect();
+    return plot.left() +
+           (snap.measureStarts[static_cast<std::size_t>(measure)] / snap.totalLength - viewStart_) /
+               viewSpan_ * plot.width();
+}
+
+int TempoMapGraph::nearestMeasureAtX(double x) const {
+    const int measure = measureAtX(x);
+    if (measure < 0 || measure + 1 >= model_->snapshot().measureCount) {
+        return measure;
+    }
+    const double here = xOfMeasure(measure);
+    const double next = xOfMeasure(measure + 1);
+    const QRectF plot = plotRect();
+    return next < plot.right() && (here < plot.left() || x > (here + next) / 2) ? measure + 1
+                                                                                : measure;
+}
+
 double TempoMapGraph::bpmAtY(double y) const {
     if (!model_) {
         return 120.0;
@@ -860,7 +880,7 @@ int TempoMapGraph::pointIndexAt(double x, double y, double radius) const {
     return bestIndex;
 }
 
-bool TempoMapGraph::beginDrag(int row) {
+bool TempoMapGraph::beginDrag(int row, double pressX) {
     if (!model_) {
         return false;
     }
@@ -872,6 +892,8 @@ bool TempoMapGraph::beginDrag(int row) {
     const AxisRangeData computed = computeBpmRange(snapshot);
     dragRange_ = AxisRange{.minBpm = computed.minBpm, .maxBpm = computed.maxBpm};
     dragBounds_ = tempoPointDragBounds(snapshot, row);
+    dragPressX_ = pressX;
+    dragPointX_ = pointPosition(row).x();
     const TempoMapPoint& pt = snapshot.points[static_cast<std::size_t>(row)];
     preview_ = TempoDragPreview{
         .active = true,
@@ -894,14 +916,21 @@ void TempoMapGraph::updateDrag(double x, double y) {
         static_cast<std::size_t>(preview_.pointIndex) >= snapshot.points.size()) {
         return;
     }
-    const int rawMeasure = measureAtX(x);
-    if (rawMeasure < 0) {
+    const TempoMapPoint& orig = snapshot.points[static_cast<std::size_t>(preview_.pointIndex)];
+    // Where the point would be, held where it was taken.
+    const double pointX = dragPointX_ + x - dragPressX_;
+    int measure = nearestMeasureAtX(pointX);
+    if (measure < 0) {
         return;
     }
-    const int clampedMeasure =
-        std::clamp(rawMeasure, dragBounds_.minMeasure, dragBounds_.maxMeasure);
+    // A hand that goes up or down never goes quite straight.
+    constexpr double kSidewaysPx = 4.0;
+    if (std::abs(x - dragPressX_) < kSidewaysPx ||
+        std::abs(pointX - dragPointX_) <= std::abs(pointX - xOfMeasure(measure))) {
+        measure = orig.measure;
+    }
+    const int clampedMeasure = std::clamp(measure, dragBounds_.minMeasure, dragBounds_.maxMeasure);
     const double nextBpm = bpmAtY(y);
-    const TempoMapPoint& orig = snapshot.points[static_cast<std::size_t>(preview_.pointIndex)];
     const core::Fraction nextOffset =
         (clampedMeasure == orig.measure) ? orig.offset : core::Fraction{};
 
@@ -1048,21 +1077,12 @@ QVariantMap TempoMapGraph::measureGuide(int measure) const {
 }
 
 QVariantMap TempoMapGraph::guideAt(double x, double y) const {
-    int m = measureAtX(x);
+    const int m = nearestMeasureAtX(x);
     if (m < 0) {
         return {};
     }
     const auto& snap = model_->snapshot();
     const auto plot = plotRect();
-    const auto xOf = [&](int i) {
-        return plot.left() +
-               (snap.measureStarts[static_cast<std::size_t>(i)] / snap.totalLength - viewStart_) /
-                   viewSpan_ * plot.width();
-    };
-    if (m + 1 < snap.measureCount && xOf(m + 1) < plot.right() &&
-        (xOf(m) < plot.left() || x > (xOf(m) + xOf(m + 1)) / 2)) {
-        ++m;
-    }
     const auto i = activeTempoPointIndex(snap, m);
     if (i < 0) {
         return {};
@@ -1080,7 +1100,7 @@ QVariantMap TempoMapGraph::guideAt(double x, double y) const {
     const bool snapped = nearCurve && core::Tempo::inRange(proposed);
     const bool occupied = p.measure == m && p.offset == core::Fraction{};
     const double bpm = (snapped || occupied) ? proposed : bpmAtY(y);
-    return {{"measure", m},  {"bpm", bpm},         {"gradual", p.gradual}, {"x", xOf(m)},
+    return {{"measure", m},  {"bpm", bpm},         {"gradual", p.gradual}, {"x", xOfMeasure(m)},
             {"y", yOf(bpm)}, {"snapped", snapped}, {"occupied", occupied}};
 }
 

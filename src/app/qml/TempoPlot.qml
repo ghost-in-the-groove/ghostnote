@@ -240,7 +240,7 @@ ColumnLayout {
                     if (!graph.previewActive) {
                         if (root.playback.playingSong)
                             root.playback.togglePlayback();
-                        graph.beginDrag(row);
+                        graph.beginDrag(row, downX);
                     }
                     graph.updateDrag(mouse.x, mouse.y);
                 } else if (mode === "insert" || mode === "pan") {

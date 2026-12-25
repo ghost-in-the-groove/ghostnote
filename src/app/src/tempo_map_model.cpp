@@ -295,14 +295,14 @@ TempoPointDragBounds tempoPointDragBounds(const TempoMapSnapshot& snapshot,
     const auto idx = static_cast<std::size_t>(pointIndex);
     const TempoMapPoint& cur = snapshot.points[idx];
     const TempoMapPoint& prev = snapshot.points[idx - 1];
-    const int minMeasure = std::max(1, prev.measure + 1);
     const int maxMeasure = (idx + 1 < snapshot.points.size())
                                ? (snapshot.points[idx + 1].measure - 1)
                                : (snapshot.measureCount - 1);
-    if (minMeasure > maxMeasure) {
-        return TempoPointDragBounds{.minMeasure = cur.measure, .maxMeasure = cur.measure};
-    }
-    return TempoPointDragBounds{.minMeasure = minMeasure, .maxMeasure = maxMeasure};
+    // Its own measure is always one of them, with another point in it or not.
+    return TempoPointDragBounds{
+        .minMeasure = std::min(cur.measure, std::max(1, prev.measure + 1)),
+        .maxMeasure = std::max(cur.measure, maxMeasure),
+    };
 }
 
 TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
@@ -320,7 +320,8 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
     const core::Fraction originalOffset = pt.offset;
 
     const int maxMeasure = std::max(0, out.measureCount - 1);
-    const int clampedMeasure = (idx == 0) ? 0 : std::clamp(preview.measure, 1, maxMeasure);
+    const int clampedMeasure =
+        (idx == 0) ? 0 : std::clamp(preview.measure, std::min(1, originalMeasure), maxMeasure);
     pt.measure = clampedMeasure;
     pt.offset = (clampedMeasure == originalMeasure) ? originalOffset : core::Fraction{};
     const double baseStart = static_cast<std::size_t>(clampedMeasure) < out.measureStarts.size()

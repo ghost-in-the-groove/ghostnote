@@ -448,6 +448,8 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "drum notes without a MIDI key placed by their staff position"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "drum strokes written as the key they sound"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses",
+                      "drum tracks with different kits or mixes share MIDI channel 10"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "durations rounded to the MusicXML grid"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "dynamics other than ppp to fff and accents dropped"),

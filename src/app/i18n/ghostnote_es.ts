@@ -21858,6 +21858,10 @@
         <translation>golpes de batería escritos como la tecla que suenan</translation>
     </message>
     <message>
+        <source>drum tracks with different kits or mixes share MIDI channel 10</source>
+        <translation>las pistas de batería con kits o mezclas distintos comparten el canal MIDI 10</translation>
+    </message>
+    <message>
         <source>durations rounded to the MusicXML grid</source>
         <translation>duraciones redondeadas a la rejilla de MusicXML</translation>
     </message>

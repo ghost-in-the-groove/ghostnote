@@ -84,6 +84,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "drum notes without a MIDI key dropped",
     "drum notes without a MIDI key placed by their staff position",
     "drum strokes written as the key they sound",
+    "drum tracks with different kits or mixes share MIDI channel 10",
     "durations rounded to the MusicXML grid",
     "dynamics other than ppp to fff and accents dropped",
     "effect {} dropped",

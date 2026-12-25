@@ -1224,6 +1224,39 @@ void addMixChanges(MidiTrack& track, int channelNumber, const Song& song, std::s
     }
 }
 
+// Channel 10 has one kit, volume, pan and reverb send, the last set of each:
+// whether the drum tracks, which all play on it (ADR-0009), want others.
+bool drumTracksClash(const Song& song) {
+    const auto setup = [](const Track& track) {
+        return std::array{core::clampMidi(track.instrument().midiProgram),
+                          controllerOf(core::MixParameter::Volume, track.mix().volume),
+                          controllerOf(core::MixParameter::Pan, track.mix().pan),
+                          reverbSendOf(track)};
+    };
+    const Track* first = nullptr;
+    std::size_t drums = 0;
+    bool differ = false;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const Track& track = song.track(t);
+        if (track.instrument().kind != core::InstrumentKind::Percussion) {
+            continue;
+        }
+        ++drums;
+        if (first == nullptr) {
+            first = &track;
+        }
+        using enum core::MixParameter;
+        differ =
+            differ || setup(track) != setup(*first) ||
+            std::ranges::any_of(std::array{Volume, Pan, Program, ReverbSend},
+                                [&track, first](core::MixParameter parameter) {
+                                    return !std::ranges::equal(core::changesOf(track, parameter),
+                                                               core::changesOf(*first, parameter));
+                                });
+    }
+    return drums > 1 && differ;
+}
+
 // Track t's sound changes as program changes, every time their measure is
 // played (ADR-0208), in order of time.
 void addProgramChanges(MidiTrack& track, int channelNumber, const Song& song, std::size_t t,
@@ -2178,6 +2211,9 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
     }
     if (pitchedTracks > kPitchedChannels.size()) {
         warnings.add("", "more than 15 pitched tracks share MIDI channels");
+    }
+    if (drumTracksClash(song)) {
+        warnings.add("", "drum tracks with different kits or mixes share MIDI channel 10");
     }
     for (const core::Bus bus : {core::Bus::Reverb, core::Bus::Delay, core::Bus::Master}) {
         // MIDI holds how much goes to the reverb, not what the reverb is: the

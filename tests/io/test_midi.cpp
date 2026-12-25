@@ -816,6 +816,33 @@ TEST_CASE("MIDI export gives drums channel 10 and skips it for other tracks", "[
     CHECK(imported->song.track(10).instrument().kind == InstrumentKind::Percussion);
 }
 
+TEST_CASE("MIDI export warns that drum tracks with different mixes share channel 10",
+          "[io][midi]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(presetTrack("drum-kit"));
+    song.addTrack(presetTrack("drum-kit"));
+    const auto warned = [&song] {
+        const auto warnings = ghostnote::core::toStrings(exportMidi(song).warnings);
+        return std::ranges::any_of(warnings, [](const std::string& warning) {
+            return warning.contains("drum tracks with different kits or mixes");
+        });
+    };
+    CHECK_FALSE(warned());
+    song.track(0).setMix(TrackMix{.volume = 0.2});
+    CHECK(warned());
+    song.track(1).setMix(TrackMix{.volume = 0.2});
+    CHECK_FALSE(warned());
+    const ghostnote::core::MixChange pan{.parameter = ghostnote::core::MixParameter::Pan,
+                                         .value = 0.5};
+    song.setMixChanges(1, {pan});
+    CHECK(warned());
+    // The same changes lose nothing, and MIDI writes no delay send here.
+    song.setMixChanges(
+        0, {pan, {.parameter = ghostnote::core::MixParameter::DelaySend, .value = 0.5}});
+    CHECK_FALSE(warned());
+}
+
 TEST_CASE("MIDI files are written atomically", "[io][midi]") {
     const auto folder = ghostnote::testing::temporaryPath("ghostnote-midi-test");
     const ghostnote::testing::RemovedAfter removed(folder);

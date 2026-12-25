@@ -147,6 +147,10 @@ SongTemplate extractSongTemplate(const Song& source, const SongTemplateOptions& 
             if (m == 0 && !options.includeScoreSetup) {
                 out.measureHeader(0).timeSignature = TimeSignature{};
                 out.measureHeader(0).keySignature = KeySignature{};
+                // A tempo change past the end of the 4/4 measure goes with it.
+                std::erase_if(out.measureHeader(0).tempoChanges, [](const TempoChange& change) {
+                    return change.offset >= TimeSignature{}.measureLength();
+                });
             }
         }
         if (!source.loops().empty()) {

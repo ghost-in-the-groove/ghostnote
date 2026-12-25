@@ -220,6 +220,18 @@ TEST_CASE("Song template resolves dangling references across all 32 inclusion co
     }
 }
 
+TEST_CASE("Song template without score setup drops a tempo change past its 4/4 first measure",
+          "[core][template]") {
+    Song source = makeRichSourceSong();
+    source.measureHeader(0).timeSignature = TimeSignature(7, 4);
+    source.measureHeader(0).tempoChanges = {{.offset = Fraction(1, 2), .tempo = Tempo(90.0)},
+                                            {.offset = Fraction(3, 2), .tempo = Tempo(80.0)}};
+    const SongTemplate tmpl =
+        extractSongTemplate(source, {.includeScoreSetup = false, .includeStructure = true});
+    CHECK(validateSongTemplate(tmpl) == std::nullopt);
+    CHECK(tmpl.song.measureHeader(0).tempoChanges.size() == 1);
+}
+
 TEST_CASE("Song template validation rejects wrong version, identity leaks, and rig files",
           "[core][template]") {
     const Song source = makeRichSourceSong();

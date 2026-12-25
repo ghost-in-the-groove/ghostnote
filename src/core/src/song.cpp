@@ -608,6 +608,15 @@ const Track& Song::track(std::size_t index) const {
     return checkedAt(tracks_, index, "Song: no such track");
 }
 
+std::uint8_t Song::endingsAt(std::size_t at) const noexcept {
+    if (at == 0 || at >= headers_.size() || headers_[at].repeatStart) {
+        return 0;
+    }
+    const MeasureHeader& before = headers_[at - 1];
+    const std::uint8_t after = headers_[at].alternateEndings;
+    return before.repeatEnd() || before.alternateEndings == after ? after : std::uint8_t{0};
+}
+
 void Song::insertMeasures(std::size_t at, std::size_t count) {
     const std::size_t oldSize = headers_.size();
     if (at > oldSize) {
@@ -621,9 +630,10 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
     }
     const std::size_t size = oldSize + count;
     const auto offset = static_cast<std::ptrdiff_t>(at);
-    const MeasureHeader header = headers_.empty() ? MeasureHeader{}
-                                 : at > 0         ? headers_[at - 1].continuation()
-                                                  : headers_.front().continuation();
+    MeasureHeader header = headers_.empty() ? MeasureHeader{}
+                           : at > 0         ? headers_[at - 1].continuation()
+                                            : headers_.front().continuation();
+    header.alternateEndings = endingsAt(at);
     const SharedValue<Measure> empty;
     // Prepare layouts and new header values before changing any measure count.
     MeasureLayouts songLayout = withInserted(layouts_, at, count);

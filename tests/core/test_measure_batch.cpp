@@ -5,6 +5,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
+#include <utility>
+#include <vector>
+
 namespace {
 
 using ghostnote::core::Beat;
@@ -201,6 +205,32 @@ TEST_CASE("Measure batch insert, duplicate last and repeat selection handle all 
         doc.undo();
         REQUIRE(doc.song().measureCount() == 4);
     }
+}
+
+TEST_CASE("Repeating a selection inside an ending keeps the ending", "[measure_batch]") {
+    // |: 1 | 2 (1.) | 3 (1.) :| 4 (2.)
+    Song song;
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(4);
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).alternateEndings = 1;
+    song.measureHeader(2).alternateEndings = 1;
+    song.measureHeader(2).repeatTimes = 2;
+    song.measureHeader(3).alternateEndings = 2;
+    Document doc(song);
+
+    MeasureBatchPlan inside = planRepeatSelectionMeasures(doc.song(), 1, 1, 1, 64);
+    REQUIRE(inside.preview.status == MeasureBatchStatus::Ready);
+    doc.execute(std::move(inside.command));
+    CHECK(doc.song().playOrder() == std::vector<std::size_t>{0, 1, 2, 3, 0, 4});
+    doc.undo();
+    CHECK(doc.song() == song);
+
+    // After the end repeat, the copies open the ending that follows.
+    MeasureBatchPlan after = planRepeatSelectionMeasures(doc.song(), 2, 2, 2, 64);
+    REQUIRE(after.preview.status == MeasureBatchStatus::Ready);
+    doc.execute(std::move(after.command));
+    CHECK(doc.song().playOrder() == std::vector<std::size_t>{0, 1, 2, 0, 3, 4, 5});
 }
 
 TEST_CASE("Copies refuse a song already larger than the requested limit", "[measure_batch]") {

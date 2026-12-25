@@ -261,6 +261,44 @@ TEST_CASE("Each time through plays only its alternate endings", "[core][timeline
     CHECK(song.playOrder() == Order{0, 1, 2, 0, 1, 2, 0, 1, 3, 4});
 }
 
+TEST_CASE("A measure inserted inside an ending belongs to it", "[core][timeline][repeats]") {
+    // 1 |: 2 | 3 (1.) | 4 (1.) :| 5 (2.) | 6
+    Song song;
+    song.appendMeasures(6);
+    song.measureHeader(1).repeatStart = true;
+    song.measureHeader(2).alternateEndings = ending(1);
+    song.measureHeader(3).alternateEndings = ending(1);
+    song.measureHeader(3).repeatTimes = 2;
+    song.measureHeader(4).alternateEndings = ending(2);
+    REQUIRE(song.playOrder() == std::vector<std::size_t>{0, 1, 2, 3, 1, 4, 5});
+
+    // Where a measure goes, the endings it takes, and what is played then.
+    struct Case {
+        std::size_t at;
+        std::uint8_t endings;
+        std::vector<std::size_t> order;
+    };
+    const std::vector<Case> cases{
+        {.at = 0, .endings = 0, .order = {0, 1, 2, 3, 4, 2, 5, 6}},
+        {.at = 1, .endings = 0, .order = {0, 1, 2, 3, 4, 2, 5, 6}},
+        {.at = 2, .endings = 0, .order = {0, 1, 2, 3, 4, 1, 2, 5, 6}},
+        {.at = 3, .endings = ending(1), .order = {0, 1, 2, 3, 4, 1, 5, 6}},
+        {.at = 4, .endings = ending(2), .order = {0, 1, 2, 3, 1, 4, 5, 6}},
+        {.at = 5, .endings = 0, .order = {0, 1, 2, 3, 1, 4, 5, 6}},
+        {.at = 6, .endings = 0, .order = {0, 1, 2, 3, 1, 4, 5, 6}},
+    };
+    for (const Case& each : cases) {
+        CAPTURE(each.at);
+        Song longer = song;
+        longer.insertMeasures(each.at);
+        CHECK(longer.measureHeader(each.at).alternateEndings == each.endings);
+        CHECK(longer.playOrder() == each.order);
+    }
+    // A repeat that opens there starts a section: what goes before it is not in it.
+    song.measureHeader(4).repeatStart = true;
+    CHECK(song.endingsAt(4) == 0);
+}
+
 TEST_CASE("After the alternate endings a new section starts", "[core][timeline][repeats]") {
     // |: 0 |1. 1 :| 2 | 3 :|  - the second repeat goes back to measure 2
     Song song = measures(4);

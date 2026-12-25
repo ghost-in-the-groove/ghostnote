@@ -105,8 +105,17 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
     std::vector<detail::Seam> parted;             // where those may lose the note they are tied to
     if (mode == PasteMode::Insert) {
         commands.push_back(std::make_unique<InsertMeasures>(at, count));
+        // Music copied with repeats keeps its own; other music goes into the
+        // endings it lands in.
+        const bool repeats = std::ranges::any_of(clip.headers, [](const MeasureHeader& header) {
+            return header.repeatStart || header.repeatEnd() || header.alternateEndings != 0;
+        });
         for (std::size_t i = 0; i < count; ++i) {
-            commands.push_back(std::make_unique<SetMeasureHeader>(at + i, clip.headers[i]));
+            MeasureHeader header = clip.headers[i];
+            if (!repeats) {
+                header.alternateEndings = song.endingsAt(at);
+            }
+            commands.push_back(std::make_unique<SetMeasureHeader>(at + i, std::move(header)));
         }
     } else if (at + count > song.measureCount()) {
         commands.push_back(std::make_unique<InsertMeasures>(song.measureCount(),

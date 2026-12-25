@@ -61,7 +61,9 @@ struct MeasureClip {
 
 enum class PasteMode : std::uint8_t {
     Replace, ///< over the measures from `at`, appending measures past the end
-    Insert,  ///< into new measures before `at`, with the copied headers
+    /// Into new measures before `at`, with the copied headers, but for alternate
+    /// endings: music copied without repeats goes into those it lands in (ADR-0016).
+    Insert,
 };
 
 /// One undo step that pastes `clip` at measure `at` of track `track` and the

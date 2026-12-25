@@ -729,10 +729,15 @@ public:
 
     /// Inserts `count` empty measures before measure `at` (at == measureCount()
     /// appends) in every staff. Their headers continue the measure before them
-    /// (or the first measure when inserting at 0). Throws std::out_of_range when
-    /// at > measureCount().
+    /// (or the first measure when inserting at 0), in the alternate endings of
+    /// endingsAt(at). Throws std::out_of_range when at > measureCount().
     void insertMeasures(std::size_t at, std::size_t count = 1);
     void appendMeasures(std::size_t count) { insertMeasures(measureCount(), count); }
+    /// The alternateEndings of a measure put in before measure `at`, so that
+    /// the run of endings there is still one (ADR-0016): those of the measures
+    /// on both sides of it, or, after an end repeat, those of the ending that
+    /// follows. 0 anywhere else, and at measureCount().
+    [[nodiscard]] std::uint8_t endingsAt(std::size_t at) const noexcept;
 
     /// Removes measures [at, at + count) from every staff. A staff's strings
     /// stay tuned, and its clef stays, as they were after the gap: the last

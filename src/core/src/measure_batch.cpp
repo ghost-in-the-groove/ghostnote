@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,16 +60,18 @@ MeasureBatchPlan buildRepeatPlan(const Song& song, std::size_t firstMeasure,
     steps.push_back(
         std::make_unique<InsertMeasures>(plan.preview.insertAt, plan.preview.addedMeasures));
 
+    const std::uint8_t endings = song.endingsAt(plan.preview.insertAt);
     for (std::size_t copyIdx = 0; copyIdx < copyCount; ++copyIdx) {
         for (std::size_t offset = 0; offset < spanLen; ++offset) {
             const std::size_t src = lo + offset;
             const std::size_t dst = plan.preview.insertAt + copyIdx * spanLen + offset;
 
             MeasureHeader hdr = song.measureHeader(src);
-            // Physical copies carry meter, key, tempoChanges and feel without written repeat marks.
+            // Physical copies carry meter, key, tempoChanges and feel without written repeat
+            // marks, in the endings of where they go.
             hdr.repeatStart = false;
             hdr.repeatTimes = 0;
-            hdr.alternateEndings = 0;
+            hdr.alternateEndings = endings;
             hdr.section.clear();
             steps.push_back(std::make_unique<SetMeasureHeader>(dst, std::move(hdr)));
 

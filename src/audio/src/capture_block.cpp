@@ -46,6 +46,9 @@ std::int64_t CaptureBlock::latencyFrames() const noexcept {
 
 void CaptureBlock::process(std::span<float> left, std::span<float> right) noexcept {
     static_cast<void>(right); // a capture runs in mono (kindWidth())
+    if (!capture_) {
+        return; // run by the fade of its bypass even so
+    }
     const std::size_t most = capture_->maxFrames();
     for (std::size_t at = 0; at < left.size(); at += most) {
         const std::span<float> piece = left.subspan(at, std::min(most, left.size() - at));

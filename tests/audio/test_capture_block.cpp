@@ -223,6 +223,16 @@ TEST_CASE("Capture block: a block with no file, or a file that is not a capture,
         run(*rig, sound, 256);
         CHECK(sound == dry);
     }
+    // Its bypass, turned while the sound goes through, changes nothing.
+    core::Rig off = captureRig({});
+    off.blocks[0].effect.bypassed = true;
+    std::vector<float> sound(600, 0.3f);
+    run(none, std::span(sound).first(200), 100);
+    REQUIRE(none.update(off));
+    run(none, std::span(sound).subspan(200, 200), 100);
+    REQUIRE(none.update(captureRig({})));
+    run(none, std::span(sound).last(200), 100);
+    CHECK(std::ranges::all_of(sound, [](float x) { return std::abs(x - 0.3f) < 1e-6f; }));
 }
 
 TEST_CASE("Capture block: its capture plays in mono between its input and its level",

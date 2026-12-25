@@ -134,7 +134,8 @@ Item {
                 height: slider.height
                 padding: 0
                 tells: false
-                text: slider.display
+                // As a page writes it; the field takes it as it is typed.
+                text: slider.display.replace("-", "\u2212").replace(/(\d)%/, "$1 %")
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: root.wordless ? Text.AlignHCenter : Text.AlignRight
                 font.pixelSize: Theme.fontSmall

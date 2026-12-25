@@ -136,6 +136,29 @@ TEST_CASE(
           ghostnote::app::stripVertices(2));
 }
 
+TEST_CASE("Compressor geometry: the example takes off what the curve says, no more than it asks",
+          "[app][effects][compressor]") {
+    const ghostnote::core::GainCurve four{
+        .threshold = -24.0, .slope = 0.25, .knee = 0.0, .range = 60.0};
+    const LevelHistory at = ghostnote::app::exampleHistory(four, 0.0, 50.0, 3.0, 1.0);
+    REQUIRE(at.size() == LevelHistory::kSamples);
+    float most = 0.0f;
+    float loudest = -120.0f;
+    for (std::size_t i = 0; i < at.size(); ++i) {
+        const auto& now = at.at(i);
+        most = std::max(most, now.reduction);
+        loudest = std::max(loudest, now.input);
+        CHECK(now.output == Approx(now.input - now.reduction + 3.0f).margin(1e-3));
+    }
+    CHECK(loudest > -6.0f);
+    CHECK(static_cast<double>(most) <= four.reduction(static_cast<double>(loudest)) + 1e-3);
+    CHECK(most > 12.0f);
+    // Dry, the notes come out as they went in.
+    const LevelHistory dry = ghostnote::app::exampleHistory(four, 10.0, 50.0, 3.0, 0.0);
+    CHECK(dry.at(60).output == Approx(dry.at(60).input).margin(1e-3));
+    CHECK(dry.at(60).input > -60.0f);
+}
+
 TEST_CASE(
     "Compressor geometry: a reading off the scale is held at its edge, a silent one at the bottom",
     "[app][effects][compressor]") {

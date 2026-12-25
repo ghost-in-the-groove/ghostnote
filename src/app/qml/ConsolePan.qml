@@ -91,7 +91,6 @@ Item {
                 height: field.height
                 color: Qt.alpha(Theme.panInk, 0.27)
             }
-            Rectangle { x: field.mid; width: 1; y: 1; height: field.height; color: Theme.gauge }
         }
         handle: Rectangle {
             x: slider.position * (slider.width - width)
@@ -115,7 +114,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             text: qsTr("L")
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.gauge
         }
         MixValue {
             id: amount
@@ -138,7 +137,7 @@ Item {
             horizontalAlignment: Text.AlignRight
             text: qsTr("R")
             font.pixelSize: Theme.fontCaption
-            color: Theme.faint
+            color: Theme.gauge
         }
     }
 }

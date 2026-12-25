@@ -1,0 +1,33 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Clear voice",
+  "tags": [
+    "voice",
+    "clean"
+  ],
+  "chain": [
+    {
+      "kind": "eq",
+      "band0-shape": "low-cut",
+      "band0-frequency": 120,
+      "band1-shape": "bell",
+      "band1-frequency": 3200,
+      "band1-gain": 2.5,
+      "band1-q": 0.9
+    },
+    {
+      "kind": "compressor",
+      "threshold": -22,
+      "ratio": 3,
+      "attack": 8,
+      "release": 120
+    },
+    {
+      "kind": "reverb",
+      "type": "plate",
+      "decay": 1.4,
+      "mix": 14
+    }
+  ]
+}

@@ -119,10 +119,10 @@ Item {
             path: root.icon || root.listed ? Icons.effect(root.effect.kind) : ""
             text: root.icon ? "" : root.beside || root.listed ? root.effect.name : root.shortName
             struck: !root.on
-            ink: root.on ? Theme.ink : Theme.faint
+            ink: root.on ? Theme.ink : Theme.gauge
             iconInk: !root.on ? Theme.faint : root.icon ? root.strip.hue : Theme.inkSoft
             tint: root.strip.hue
-            inkOn: root.on ? root.strip.bright : Theme.faint
+            inkOn: root.on ? root.strip.bright : Theme.gauge
             wash: "transparent"
             checked: root.chosen
             hint: qsTr("%1 · Drag to move, Ctrl+drag to copy").arg(root.effect.name)
@@ -206,7 +206,7 @@ Item {
             opacity: root.strip.lit || root.beside || root.expanded || activeFocus ? 1 : 0
             small: true
             path: root.expanded ? Icons.chevronUp : Icons.chevronDown
-            iconSize: 13
+            iconSize: 15
             width: visible ? Theme.scaled(17) : 0
             height: parent.height
             hint: root.beside ? qsTr("Its settings") : qsTr("Quick controls")

@@ -57,7 +57,7 @@ Item {
         objectName: "effectShape"
         anchors.fill: parent
         editor: root.editor
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         faint: Qt.alpha(Theme.inkSoft, 0.4)
         wave: root.lineColour
         fill: Qt.alpha(root.lineColour, 0.18)

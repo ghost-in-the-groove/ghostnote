@@ -40,10 +40,11 @@ double layOutMixer(TrackLayout& to, const TrackRoom& room, double width, double 
     if (!shown || room.tracks <= 0) {
         return 0.0;
     }
-    constexpr double kTitle = 20.0;
+    // The word over the buses, and the line that keeps the master apart.
+    constexpr double kTitle = 24.0;
     const int count = room.tracks + room.buses;
     const double tall = height - 8.0;
-    double row = side ? 30.0 : std::clamp(std::floor((tall - kTitle) / count), 26.0, 50.0);
+    double row = side ? 30.0 : std::clamp(std::floor((tall - kTitle) / count), 25.0, 58.0);
     to.rows = room.tracks;
     to.one = side || (row * count) + kTitle <= tall + 3.0;
     to.scrolls = side && room.tracks > 7;
@@ -53,7 +54,7 @@ double layOutMixer(TrackLayout& to, const TrackRoom& room, double width, double 
         to.scrolls = true;
         row = 27.0;
     } else if (!to.one) {
-        row = low ? std::max(28.0, std::floor(tall / 3.0)) : 29.0;
+        row = low ? std::max(27.0, std::floor(tall / 3.0)) : 29.0;
         to.rows = std::max(1, static_cast<int>(tall / row));
         to.trackColumns = ((room.tracks - 1) / to.rows) + 1;
         to.busColumns = ((std::max(1, room.buses) - 1) / to.rows) + 1;
@@ -66,16 +67,23 @@ double layOutMixer(TrackLayout& to, const TrackRoom& room, double width, double 
     const double gutter = to.scrolls ? 10.0 : 0.0;
     const double cell =
         side     ? width - 16.0 - gutter
-        : to.one ? std::clamp(width * 0.25, 168.0, 340.0)
+        : to.one ? std::clamp(width * 0.262, 168.0, 340.0)
                  : std::clamp((((width * (columns > 2 ? 0.4 : 0.42)) - 6.0) / columns) - 4.0, 104.0,
                               190.0);
     to.tiny = cell < 146.0;
-    to.stacked = cell < 236.0;
-    to.twoLines = !to.stacked && row >= 43.0;
+    // Narrow and with little height for each, on one line without its number.
+    to.lean = to.one && !side && cell < 236.0 && row < 34.0;
+    to.stacked = cell < 236.0 && !to.lean;
+    to.chained = !to.stacked && !to.lean && row >= 33.0;
     to.row = px(row, scale);
+    // It has no mute nor solo to make room for.
+    const double bus = to.one ? cell : std::max(92.0, cell - 22.0);
     to.cell = px(cell, scale);
+    to.busCell = px(bus, scale);
     // The buses beside the tracks have their word standing at their left.
-    const double taken = to.one ? cell + 8.0 : (cell * columns) + (4.0 * columns) + 26.0;
+    const double taken =
+        to.one ? cell + 8.0
+               : (cell * to.trackColumns) + (bus * to.busColumns) + (4.0 * columns) + 26.0;
     to.mixer = px(taken + gutter, scale);
     return taken + gutter;
 }

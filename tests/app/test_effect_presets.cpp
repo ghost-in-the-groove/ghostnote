@@ -16,6 +16,7 @@
 #include "effect_chain_editor.hpp"
 #include "effect_preset_store.hpp"
 #include "effect_view.hpp"
+#include "mix_lane.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
@@ -85,6 +86,21 @@ TEST_CASE("effect presets: every preset file of Ghostnote's has its name in the 
     for (const ghostnote::io::BuiltinPreset& builtin : ghostnote::io::builtinPresets()) {
         CAPTURE(builtin.preset.name);
         CHECK(ghostnote::app::knownPresetFileName(builtin.preset.name));
+    }
+}
+
+TEST_CASE("effect presets: a chain says what it does, or else what it is made of",
+          "[app][effects][presets]") {
+    for (const ghostnote::io::BuiltinPreset& builtin : ghostnote::io::builtinPresets()) {
+        if (builtin.preset.kind()) {
+            continue;
+        }
+        CAPTURE(builtin.preset.name);
+        ghostnote::core::PresetFile mine = builtin.preset;
+        mine.name = "Mine";
+        const QString made = ghostnote::app::formatPresetChainWords(mine);
+        CHECK(made.startsWith(ghostnote::app::formatEffectName(mine.effects.front().kind)));
+        CHECK(ghostnote::app::formatPresetChainWords(builtin.preset) != made);
     }
 }
 
@@ -435,6 +451,53 @@ TEST_CASE("effect presets: a chain preset heard when it fits, chosen as one step
     f.chain.remove(0);
     CHECK_FALSE(f.chain.saveChainPresetAs(QStringLiteral("Nothing"), {}));
     CHECK_FALSE(failure.isEmpty());
+}
+
+TEST_CASE("effect presets: an empty chain is offered what was made for its instrument",
+          "[app][effects][presets]") {
+    Fixture f;
+    const auto offered = [&](const char* chain) {
+        f.chain.setChain(QString::fromLatin1(chain));
+        return f.chain.startingPoints();
+    };
+    const auto titles = [](const QVariantMap& start) {
+        QStringList named;
+        for (const QVariant& each : start.value(QStringLiteral("chains")).toList()) {
+            named.push_back(each.toMap().value(QStringLiteral("title")).toString());
+        }
+        return named;
+    };
+    const auto first = [](const QVariantMap& start) {
+        const QVariantList kinds = start.value(QStringLiteral("kinds")).toList();
+        return kinds.isEmpty() ? QString()
+                               : kinds.front().toMap().value(QStringLiteral("kind")).toString();
+    };
+    const QVariantMap guitar = offered("track");
+    CHECK(guitar.value(QStringLiteral("family")) == QStringLiteral("guitar"));
+    CHECK(titles(guitar).contains(QStringLiteral("Clean guitar polish")));
+    CHECK_FALSE(titles(guitar).contains(QStringLiteral("Tight bass")));
+    CHECK_FALSE(titles(guitar).contains(QStringLiteral("Master finish")));
+    CHECK(guitar.value(QStringLiteral("kinds")).toList().size() == 6);
+    CHECK(guitar.value(QStringLiteral("chains"))
+              .toList()
+              .front()
+              .toMap()[QStringLiteral("effects")]
+              .toList()
+              .size() > 1);
+
+    CHECK(titles(offered("master")) == QStringList{QStringLiteral("Master finish")});
+    // Nothing is made for a return: the effects most used on one instead.
+    const QVariantMap reverb = offered("reverb");
+    CHECK(titles(reverb).isEmpty());
+    CHECK(first(reverb) == QStringLiteral("reverb"));
+
+    // The player's come first, but one made for a bass is not for a guitar.
+    f.chain.setChain(QStringLiteral("track"));
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("Mio"), {}));
+    REQUIRE(f.chain.saveChainPresetAs(QStringLiteral("Bajo mio"), QStringLiteral("bass")));
+    const QStringList mine = titles(f.chain.startingPoints());
+    CHECK(mine.front() == QStringLiteral("Mio"));
+    CHECK_FALSE(mine.contains(QStringLiteral("Bajo mio")));
 }
 
 TEST_CASE("effect presets: a chain preset leaves a return's fader where it is",

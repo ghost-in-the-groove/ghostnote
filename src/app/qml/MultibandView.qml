@@ -190,7 +190,7 @@ Item {
             effectId: root.editor.openId
             active: root.meters !== null && mb.active
             editor: mb
-            grid: Theme.line
+            grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
             region: Qt.alpha(root.tint, 0.05)
             picked: Qt.alpha(root.tint, 0.14)
             gainLine: root.ink

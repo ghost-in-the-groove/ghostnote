@@ -597,6 +597,9 @@ TEST_CASE("Meter hub: a compressor's history and curve read the points inside it
     CHECK(rig.hub.askers(MeterPoint::ofTrack(0)) == 1);
     CHECK(rig.hub.spectrumAskers(before) == 0);
     CHECK(history.history().size() == 0);
+    // Until something plays, what it does to the example.
+    history.setExample(&editor);
+    CHECK(history.exampleShown());
 
     // Played, the history gathers a reading a tick and the dot finds a level.
     REQUIRE(rig.plays());
@@ -604,6 +607,7 @@ TEST_CASE("Meter hub: a compressor's history and curve read the points inside it
         rig.tick();
     }
     CHECK(history.history().size() > 0);
+    CHECK_FALSE(history.exampleShown());
     bool in = false;
     for (std::size_t i = 0; i < history.history().size(); ++i) {
         in = in || history.history().at(i).input > -100.0f;

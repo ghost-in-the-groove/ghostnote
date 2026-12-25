@@ -95,6 +95,13 @@ private:
     std::size_t size_ = 0;
 };
 
+/// What a dynamics effect does to four notes played one after another, as a full
+/// history: what its display shows until something plays. `curve` takes off a
+/// level what it says, `attackMs` and `releaseMs` long in coming and in going,
+/// before `makeup` dB; `mix` of it, 0 to 1, over the notes as they came.
+[[nodiscard]] LevelHistory exampleHistory(const core::GainCurve& curve, double attackMs,
+                                          double releaseMs, double makeup, double mix) noexcept;
+
 /// Which of a sample's numbers a history shape follows.
 enum class LevelSeries : unsigned char { Input, Output, Reduction };
 

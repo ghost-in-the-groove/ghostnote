@@ -14,6 +14,7 @@
 #include "failure_text.hpp"
 #include "mix_lane.hpp"
 #include "song_memory.hpp"
+#include "track_icons.hpp"
 #include <QStringList>
 #include <QVariantMap>
 
@@ -209,6 +210,57 @@ int EffectChainEditor::track() const noexcept {
     return place_ && place_->track ? static_cast<int>(*place_->track) : -1;
 }
 
+namespace {
+
+/// What plays through a chain, by the tag of the presets made for it, and the
+/// effects most used on it, the first one first.
+struct Family {
+    std::string_view name;
+    std::array<core::EffectKind, 6> kinds;
+};
+using K = core::EffectKind;
+constexpr std::array kFamilies{
+    Family{"guitar", {K::Compressor, K::Overdrive, K::Delay, K::Reverb, K::Equalizer, K::Chorus}},
+    Family{"bass",
+           {K::Equalizer, K::Compressor, K::Saturation, K::Overdrive, K::Chorus, K::Limiter}},
+    Family{
+        "drums",
+        {K::TransientShaper, K::Equalizer, K::Compressor, K::Multiband, K::Saturation, K::Reverb}},
+    Family{"voice", {K::Equalizer, K::Compressor, K::Saturation, K::Delay, K::Reverb, K::Chorus}},
+    Family{"master",
+           {K::Equalizer, K::Compressor, K::Multiband, K::Limiter, K::Saturation, K::Utility}},
+    Family{"bus", {K::Reverb, K::Delay, K::Equalizer, K::Compressor, K::Chorus, K::Limiter}},
+    Family{"other", {K::Equalizer, K::Compressor, K::Reverb, K::Delay, K::Chorus, K::Saturation}},
+};
+
+/// `effect` as an EffectShape draws it (`sample`).
+QVariantMap sampleOf(const core::Effect& effect) {
+    return {{QStringLiteral("kind"), QString::fromUtf8(core::nameOf(effect.kind))},
+            {QStringLiteral("values"), QVariantList(effect.values.begin(), effect.values.end())}};
+}
+
+/// `chain`'s, with the track it is of, none for a bus's.
+const Family& familyOf(const QString& chain, const core::Track* track) {
+    std::string_view name = chain == QLatin1String("master") ? "master" : "bus";
+    if (track != nullptr) {
+        // The instrument as its picture tells it (ADR-0474).
+        const QString kind = automaticIcon(*track);
+        const auto one = [&](std::initializer_list<const char*> of) {
+            return std::ranges::any_of(of, [&](const char* each) { return kind == each; });
+        };
+        name = kind.endsWith(QLatin1String("guitar")) ||
+                       one({"ukulele", "mandolin", "banjo", "lute", "shamisen"})
+                   ? "guitar"
+               : kind.endsWith(QLatin1String("bass"))                     ? "bass"
+               : one({"drums", "cymbal", "tom", "drum-machine", "taiko"}) ? "drums"
+               : one({"voice", "choir"})                                  ? "voice"
+                                                                          : "other";
+    }
+    return *std::ranges::find(kFamilies, name, &Family::name);
+}
+
+} // namespace
+
 QVariantList EffectChainEditor::kinds() {
     QVariantList kinds;
     kinds.reserve(static_cast<qsizetype>(kOffered.size()));
@@ -385,6 +437,8 @@ QVariantList EffectChainEditor::chainPresetList(const QString& search) {
             {QStringLiteral("row"), static_cast<int>(r)},
             {QStringLiteral("title"), entry.title},
             {QStringLiteral("tags"), entry.tags.join(QStringLiteral(", "))},
+            {QStringLiteral("says"),
+             entry.preset ? formatPresetChainWords(*entry.preset) : QString()},
             {QStringLiteral("mine"), entry.source == EffectPresetStore::Source::Player},
             {QStringLiteral("usable"), entry.usable()},
             {QStringLiteral("problem"), entry.problem},
@@ -392,6 +446,55 @@ QVariantList EffectChainEditor::chainPresetList(const QString& search) {
         });
     }
     return rows;
+}
+
+QVariantMap EffectChainEditor::startingPoints() {
+    // Asked for while the chain is changing, so the place is read again.
+    const std::optional<core::ChainPlace> place = placeNow();
+    if (!place) {
+        return {};
+    }
+    const QVariantList rows = chainPresetList();
+    const Family& family =
+        familyOf(chain_, place->track ? &document_->editedSong()->track(*place->track) : nullptr);
+    QVariantList mine;
+    QVariantList others;
+    for (std::size_t r = 0; r < chainList_.size(); ++r) {
+        const EffectPresetStore::Entry& entry = chainList_[r];
+        if (!entry.usable() || !entry.preset) {
+            continue;
+        }
+        // One made for another instrument is in the list of them all.
+        const std::vector<std::string>& tags = entry.preset->tags;
+        const bool told = std::ranges::any_of(
+            kFamilies, [&](const Family& each) { return std::ranges::contains(tags, each.name); });
+        const bool own = entry.source == EffectPresetStore::Source::Player;
+        if (told ? std::ranges::contains(tags, family.name) : own) {
+            QVariantMap row = rows[static_cast<qsizetype>(r)].toMap();
+            QVariantList held;
+            for (const core::Effect& effect : entry.preset->effects) {
+                held.push_back(sampleOf(effect));
+            }
+            row.insert(QStringLiteral("effects"), held);
+            (own ? mine : others).push_back(row);
+        }
+    }
+    QVariantList used;
+    const QVariantList all = kinds();
+    for (const core::EffectKind kind : family.kinds) {
+        const QString name = QString::fromUtf8(core::nameOf(kind));
+        const auto found = std::ranges::find_if(all, [&](const QVariant& each) {
+            return each.toMap().value(QStringLiteral("kind")) == name;
+        });
+        if (found != all.end()) {
+            QVariantMap one = found->toMap();
+            one.insert(QStringLiteral("sample"), sampleOf(core::Effect::of(kind)));
+            used.push_back(one);
+        }
+    }
+    return {{QStringLiteral("family"), QString::fromUtf8(family.name)},
+            {QStringLiteral("chains"), mine + others},
+            {QStringLiteral("kinds"), used}};
 }
 
 bool EffectChainEditor::previewChainPreset(int row) {

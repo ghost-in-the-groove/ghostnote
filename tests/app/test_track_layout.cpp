@@ -68,16 +68,34 @@ TEST_CASE("track layout: every channel is in the mixer or it scrolls", "[app][ef
             REQUIRE(laid.mixer > 0);
             if (laid.one) {
                 const int rows = laid.scrolls ? 3 : tracks + 3;
-                CHECK((rows * laid.row) + 20 <= height);
+                CHECK((rows * laid.row) + 24 <= height);
             } else {
                 CHECK(laid.rows * laid.row <= height);
                 CHECK((laid.scrolls || laid.rows * laid.trackColumns >= tracks));
                 CHECK(laid.rows * laid.busColumns >= 3);
+                CHECK(laid.busCell < laid.cell);
             }
         }
     }
     CHECK(layOutTrack(room(700, 260)).mixer == 0);
-    CHECK(layOutTrack(room(1232, 430)).twoLines);
+    CHECK(layOutTrack(room(1232, 430)).chained);
+}
+
+TEST_CASE("track layout: the lowest panel holds three channels in a column", "[app][effects]") {
+    // 130 px with its header: with two, six tracks would scroll.
+    TrackRoom low = room(1232, 91);
+    low.tracks = 6;
+    CHECK(layOutTrack(low).rows == 3);
+    CHECK_FALSE(layOutTrack(low).scrolls);
+}
+
+TEST_CASE("track layout: a narrow list keeps each name on a line of its own height",
+          "[app][effects]") {
+    // Two lines need 34 pixels: with less there is one, without its number.
+    CHECK(layOutTrack(room(880, 260)).lean);
+    CHECK_FALSE(layOutTrack(room(880, 260)).stacked);
+    CHECK(layOutTrack(room(880, 430)).stacked);
+    CHECK_FALSE(layOutTrack(room(1232, 260)).lean);
 }
 
 TEST_CASE("track layout: a return shows what comes into it at any size", "[app][effects]") {

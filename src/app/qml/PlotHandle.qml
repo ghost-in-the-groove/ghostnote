@@ -86,6 +86,8 @@ Rectangle {
     Accessible.role: Accessible.Slider
 
     Text {
+        // In a face a plain ring: which it is, its place and its value say.
+        visible: !root.kept || root.pill || !isNaN(Number(root.letter))
         anchors.centerIn: parent
         text: root.letter
         textFormat: Text.PlainText

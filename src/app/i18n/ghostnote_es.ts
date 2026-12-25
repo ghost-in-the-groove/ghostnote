@@ -2931,16 +2931,68 @@
 <context>
     <name>EffectsEmpty</name>
     <message>
-        <source>%1 plays as it is, without effects.</source>
-        <translation>%1 suena tal cual, sin efectos.</translation>
+        <source>Chains made for guitar</source>
+        <translation>Cadenas hechas para guitarra</translation>
     </message>
     <message>
-        <source>Add effect</source>
-        <translation>Añadir efecto</translation>
+        <source>Often used on guitar</source>
+        <translation>Habituales en guitarra</translation>
     </message>
     <message>
-        <source>Or start from a whole chain</source>
-        <translation>O empieza con una cadena entera</translation>
+        <source>Chains made for bass</source>
+        <translation>Cadenas hechas para bajo</translation>
+    </message>
+    <message>
+        <source>Often used on bass</source>
+        <translation>Habituales en bajo</translation>
+    </message>
+    <message>
+        <source>Chains made for drums</source>
+        <translation>Cadenas hechas para batería</translation>
+    </message>
+    <message>
+        <source>Often used on drums</source>
+        <translation>Habituales en batería</translation>
+    </message>
+    <message>
+        <source>Chains made for voice</source>
+        <translation>Cadenas hechas para voz</translation>
+    </message>
+    <message>
+        <source>Often used on voice</source>
+        <translation>Habituales en voz</translation>
+    </message>
+    <message>
+        <source>Chains made for the master</source>
+        <translation>Cadenas hechas para el máster</translation>
+    </message>
+    <message>
+        <source>Often used on the master</source>
+        <translation>Habituales en el máster</translation>
+    </message>
+    <message>
+        <source>Your chains</source>
+        <translation>Tus cadenas</translation>
+    </message>
+    <message>
+        <source>Often used on a bus</source>
+        <translation>Habituales en un bus</translation>
+    </message>
+    <message>
+        <source>Often used</source>
+        <translation>Habituales</translation>
+    </message>
+    <message>
+        <source>Add an effect</source>
+        <translation>Añadir un efecto</translation>
+    </message>
+    <message>
+        <source>All the chains</source>
+        <translation>Todas las cadenas</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Añadir %1</translation>
     </message>
 </context>
 <context>
@@ -5629,6 +5681,13 @@
     <message>
         <source>Auto gain %1 dB</source>
         <translation>Ganancia automática %1 dB</translation>
+    </message>
+</context>
+<context>
+    <name>ExampleMark</name>
+    <message>
+        <source>example</source>
+        <translation>ejemplo</translation>
     </message>
 </context>
 <context>
@@ -19656,6 +19715,54 @@
         <source>Master finish</source>
         <translation>Acabado de máster</translation>
     </message>
+    <message>
+        <source>Acoustic up front</source>
+        <translation>Acústica al frente</translation>
+    </message>
+    <message>
+        <source>Bass with bite</source>
+        <translation>Bajo con mordida</translation>
+    </message>
+    <message>
+        <source>Drums with punch</source>
+        <translation>Batería con pegada</translation>
+    </message>
+    <message>
+        <source>Clear voice</source>
+        <translation>Voz clara</translation>
+    </message>
+    <message>
+        <source>Presence, even picking and a little warmth</source>
+        <translation>Presencia, púa pareja y un poco de calidez</translation>
+    </message>
+    <message>
+        <source>Firm lows and an even level</source>
+        <translation>Graves firmes y volumen parejo</translation>
+    </message>
+    <message>
+        <source>Compression, an echo and a room</source>
+        <translation>Compresión, eco y una sala</translation>
+    </message>
+    <message>
+        <source>Glue in bands and a ceiling</source>
+        <translation>Pegamento por bandas y un techo</translation>
+    </message>
+    <message>
+        <source>A clean body and a small room</source>
+        <translation>Cuerpo limpio y una sala pequeña</translation>
+    </message>
+    <message>
+        <source>Compression and a little tube</source>
+        <translation>Compresión y un poco de válvula</translation>
+    </message>
+    <message>
+        <source>More hit, and each part of the range in its place</source>
+        <translation>Más golpe y cada zona en su sitio</translation>
+    </message>
+    <message>
+        <source>Without rumble, even and with air</source>
+        <translation>Sin retumbe, pareja y con aire</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::EffectView</name>
@@ -23123,7 +23230,7 @@
     </message>
     <message>
         <source>Rate note</source>
-        <translation>Valor de la velocidad</translation>
+        <translation>Figura</translation>
     </message>
     <message>
         <source>Depth</source>
@@ -23143,15 +23250,15 @@
     </message>
     <message>
         <source>Makeup</source>
-        <translation>Compensación</translation>
+        <translation>Compensar</translation>
     </message>
     <message>
         <source>Auto makeup</source>
-        <translation>Compensación automática</translation>
+        <translation>Compensar auto</translation>
     </message>
     <message>
         <source>Auto gain</source>
-        <translation>Ganancia automática</translation>
+        <translation>Ganancia auto</translation>
     </message>
     <message>
         <source>Link</source>
@@ -23163,7 +23270,7 @@
     </message>
     <message>
         <source>Auto release</source>
-        <translation>Relajación automática</translation>
+        <translation>Relajación auto</translation>
     </message>
     <message>
         <source>Character</source>
@@ -23203,7 +23310,7 @@
     </message>
     <message>
         <source>Low drive</source>
-        <translation>Saturación grave</translation>
+        <translation>Empuje grave</translation>
     </message>
     <message>
         <source>Low style</source>
@@ -23211,7 +23318,7 @@
     </message>
     <message>
         <source>High drive</source>
-        <translation>Saturación aguda</translation>
+        <translation>Empuje agudo</translation>
     </message>
     <message>
         <source>High style</source>
@@ -23259,7 +23366,7 @@
     </message>
     <message>
         <source>Mono below</source>
-        <translation>Mono por debajo</translation>
+        <translation>Graves mono</translation>
     </message>
     <message>
         <source>Warmth</source>
@@ -23271,7 +23378,7 @@
     </message>
     <message>
         <source>Colour drive</source>
-        <translation>Saturación del color</translation>
+        <translation>Empuje del color</translation>
     </message>
     <message>
         <source>Colour place</source>
@@ -23287,7 +23394,7 @@
     </message>
     <message>
         <source>Drive</source>
-        <translation>Saturación</translation>
+        <translation>Empuje</translation>
     </message>
     <message>
         <source>Style</source>
@@ -23323,7 +23430,7 @@
     </message>
     <message>
         <source>Pre-delay note</source>
-        <translation>Valor del prerretardo</translation>
+        <translation>Figura del prerretardo</translation>
     </message>
     <message>
         <source>Brightness</source>
@@ -23359,7 +23466,7 @@
     </message>
     <message>
         <source>Time note</source>
-        <translation>Valor del tiempo</translation>
+        <translation>Figura</translation>
     </message>
     <message>
         <source>Wow</source>
@@ -23511,11 +23618,11 @@
     </message>
     <message>
         <source>Low cut</source>
-        <translation>Corte de graves</translation>
+        <translation>Corta graves</translation>
     </message>
     <message>
         <source>High cut</source>
-        <translation>Corte de agudos</translation>
+        <translation>Corta agudos</translation>
     </message>
     <message>
         <source>Notch</source>
@@ -23696,6 +23803,10 @@
     <message>
         <source>Ping-pong</source>
         <translation>Ping-pong</translation>
+    </message>
+    <message>
+        <source>Repeats</source>
+        <translation>Repeticiones</translation>
     </message>
     <message>
         <source>On</source>
@@ -24592,6 +24703,10 @@
     <message>
         <source>tube</source>
         <translation>válvula</translation>
+    </message>
+    <message>
+        <source>voice</source>
+        <translation>voz</translation>
     </message>
     <message>
         <source>warm</source>

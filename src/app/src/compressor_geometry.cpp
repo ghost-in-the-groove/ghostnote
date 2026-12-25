@@ -195,6 +195,50 @@ const LevelSample& LevelHistory::at(std::size_t i) const noexcept {
     return samples_[(head_ + kSamples - size_ + i) % kSamples];
 }
 
+LevelHistory exampleHistory(const core::GainCurve& curve, double attackMs, double releaseMs,
+                            double makeup, double mix) noexcept {
+    struct Note {
+        double at;    // s
+        double level; // dB
+    };
+    constexpr std::array<Note, 4> kNotes{
+        {{0.03, -6.0}, {0.45, -20.0}, {0.75, -12.0}, {1.05, -4.0}}};
+    constexpr double kStep = 1.5 / static_cast<double>(LevelHistory::kSamples); // s
+    constexpr double kDecay = 62.0;                                             // dB a second
+    constexpr double kRise = 0.008; // s, from kRiseDb under its level
+    constexpr double kRiseDb = 30.0;
+    const auto share = [](double ms) {
+        return 1.0 - std::exp(-kStep / std::max(0.0004, ms / 1000.0));
+    };
+    const auto gain = [](double decibels) {
+        return std::pow(10.0, decibels / 20.0);
+    };
+    const double coming = share(attackMs);
+    const double going = share(releaseMs);
+    LevelHistory history;
+    double off = 0.0;
+    for (std::size_t i = 0; i < LevelHistory::kSamples; ++i) {
+        const double now = static_cast<double>(i) * kStep;
+        double in = -120.0;
+        for (const Note& note : kNotes) {
+            if (const double since = now - note.at; since >= 0.0) {
+                in = std::max(in, note.level - (kDecay * since) -
+                                      (kRiseDb * std::max(0.0, 1.0 - (since / kRise))));
+            }
+        }
+        const double wanted = curve.reduction(in);
+        off += (wanted - off) * (wanted > off ? coming : going);
+        double out = in - off + makeup;
+        if (mix < 1.0) {
+            out = 20.0 * std::log10((mix * gain(out)) + ((1.0 - mix) * gain(in)));
+        }
+        history.push({.input = static_cast<float>(in),
+                      .output = static_cast<float>(out),
+                      .reduction = static_cast<float>(off)});
+    }
+    return history;
+}
+
 std::size_t appendHistoryArea(std::vector<ArcVertex>& out, const LevelHistory& history,
                               LevelSeries series, double width, double height) {
     const std::size_t n = history.size();

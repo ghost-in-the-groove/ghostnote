@@ -16,10 +16,16 @@ double ratioScale(const EffectParameter& spec) noexcept {
                                                                     : 3.0;
 }
 
+// What a time that starts at nothing is past on its scale, in ms: a tenth, a
+// few and a few tens of them each take a share of the travel.
+double logOffset(const EffectParameter& spec) noexcept {
+    return spec.unit == ParameterUnit::Milliseconds && spec.min == 0.0 ? 0.5 : 0.0;
+}
+
 bool usesLogScale(const EffectParameter& spec) noexcept {
     return (spec.unit == ParameterUnit::Hertz || spec.unit == ParameterUnit::Quality ||
             spec.unit == ParameterUnit::Milliseconds || spec.unit == ParameterUnit::Seconds) &&
-           spec.min > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
+           spec.min + logOffset(spec) > 0.0 && std::isfinite(spec.max) && spec.max > spec.min;
 }
 
 } // namespace
@@ -59,7 +65,9 @@ double parameterShare(const EffectParameter& spec, double value) noexcept {
     } else if (spec.max > spec.min) {
         const double clamped = std::clamp(clean, spec.min, spec.max);
         if (usesLogScale(spec)) {
-            share = std::log(clamped / spec.min) / std::log(spec.max / spec.min);
+            const double past = logOffset(spec);
+            share = std::log((clamped + past) / (spec.min + past)) /
+                    std::log((spec.max + past) / (spec.min + past));
         } else {
             share = (clamped - spec.min) / (spec.max - spec.min);
         }
@@ -80,7 +88,10 @@ double parameterValueAt(const EffectParameter& spec, double share) noexcept {
     }
     double value = spec.min;
     if (usesLogScale(spec)) {
-        value = spec.min * std::exp(upShare * std::log(spec.max / spec.min));
+        const double past = logOffset(spec);
+        value = ((spec.min + past) *
+                 std::exp(upShare * std::log((spec.max + past) / (spec.min + past)))) -
+                past;
     } else {
         value = spec.min + upShare * (spec.max - spec.min);
     }

@@ -13,10 +13,11 @@ Item {
     Rectangle {
         anchors.centerIn: parent
         visible: !target.containsDrag && !add.shown
-        width: root.side ? 14 : 2
-        height: root.side ? 2 : Math.min(28, parent.height * 0.3)
-        radius: 1
-        color: Theme.line
+        width: root.side ? parent.width : 3
+        height: root.side ? 3 : parent.height
+        radius: 1.5
+        color: Theme.desk
+        opacity: 0.75
     }
     Rectangle {
         anchors.centerIn: parent

@@ -117,7 +117,8 @@ struct MixLaneGeometry {
 
 /// Where `value` of `spec` stands along its travel, from 0 (its least) to 1
 /// (its most), as a lane and a knob show it: logarithmically for Hertz,
-/// Quality, Milliseconds and Seconds when `min > 0`, asymptotically for a
+/// Quality, Milliseconds and Seconds when `min > 0` (Milliseconds from 0 too),
+/// asymptotically for a
 /// Ratio whose `max` is infinite, linearly otherwise (ADR-0375, ADR-0413).
 [[nodiscard]] double effectShare(const core::EffectParameter& spec, double value) noexcept;
 

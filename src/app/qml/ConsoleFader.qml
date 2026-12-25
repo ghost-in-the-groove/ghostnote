@@ -20,8 +20,9 @@ Item {
                                   ? audio?.masterVolume ?? unity : strip.mix.volume ?? unity
     readonly property real db: hand.decibels(channel, slider.value)
     property bool lying: false
-    /// Lying, the whole bar: its level in it, a line for the hand, the number
-    /// after it. For a row of the mixer, not for a column.
+    /// Lying, a thin rail of the channel's colour with its level in it, a cap
+    /// for the hand and the number after it. For a row of the mixer, not for a
+    /// column.
     property bool flat: false
     property int numberWidth: Theme.scaled(38)
     /// How much higher than the bar its number stands, for a bar under a name.
@@ -53,7 +54,7 @@ Item {
         y: root.horizontal && !root.bare && !root.flat ? parent.height - height - 8 : 0
         width: parent.width - (root.flat ? root.numberWidth : root.horizontal ? 0 : 22)
         height: root.flat ? parent.height : root.horizontal ? (root.bare ? parent.height - 5 : Theme.scaled(14)) : parent.height - 22
-        readonly property bool scaleShown: !root.horizontal && height >= 122 && width >= 50
+        readonly property bool scaleShown: !root.horizontal && height >= 92 && width >= 50
         readonly property real rail: scaleShown ? Math.round(width * 0.23) : width / 2
         orientation: root.horizontal ? Qt.Horizontal : Qt.Vertical
         from: 0
@@ -94,10 +95,19 @@ Item {
         background: Item {
             Rectangle {
                 visible: root.flat
-                x: Math.round(root.unity * (slider.width - 3)) + 1
+                anchors.verticalCenter: parent.verticalCenter
+                width: slider.visualPosition * (slider.width - 6) + 3
+                height: 4
+                radius: 2
+                color: Qt.alpha(root.strip.hue, slider.hovered || slider.pressed ? 0.65 : 0.45)
+            }
+            Rectangle {
+                visible: root.flat
+                x: Math.round(root.unity * (slider.width - 6)) + 3
+                y: Math.round(parent.height / 2) + 5
                 width: 1
-                height: parent.height
-                color: Theme.line
+                height: Math.min(3, parent.height - y)
+                color: Theme.gauge
             }
             Rectangle {
                 visible: !root.flat
@@ -117,7 +127,7 @@ Item {
                     y: 1 + index * (parent.height - 3) / 8
                     width: index % 2 ? 4 : 9
                     height: 1
-                    color: Theme.faint
+                    color: Theme.gauge
                 }
             }
             Repeater {
@@ -135,7 +145,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: Math.min(Theme.fontCaption, 10)
-                    color: modelData === 0 ? Theme.ink : root.strip.lit ? Theme.inkSoft : Theme.faint
+                    color: modelData === 0 ? Theme.ink : root.strip.lit ? Theme.inkSoft : Theme.gauge
                     Rectangle {
                         width: Math.min(7, Math.max(0, parent.width - parent.implicitWidth - 3))
                         height: 1
@@ -146,17 +156,26 @@ Item {
             }
         }
         handle: Rectangle {
-            width: root.flat ? 3 : root.horizontal ? 7 : 20
-            height: root.flat ? slider.height : root.horizontal ? Math.min(13, slider.height) : Math.min(24, slider.height / 2)
+            width: root.flat ? 6 : root.horizontal ? 7 : 20
+            height: root.flat ? Math.min(14, slider.height) : root.horizontal ? Math.min(13, slider.height) : Math.min(24, slider.height / 2)
             x: root.horizontal ? slider.visualPosition * (slider.width - width) : slider.rail - width / 2
             y: (root.horizontal ? 0.5 : slider.visualPosition) * (slider.height - height)
-            radius: root.flat ? 1 : 3
+            radius: root.flat ? 2 : 3
             border.width: root.flat && !slider.visualFocus ? 0 : 1
             border.color: slider.visualFocus || slider.pressed ? root.strip.hue : Theme.faint
             gradient: Gradient {
                 GradientStop { position: 0; color: Theme.ink }
                 GradientStop { position: 0.5; color: root.flat ? Theme.ink : Theme.faint }
-                GradientStop { position: 1; color: root.flat ? Theme.ink : Theme.inkSoft }
+                GradientStop { position: 1; color: Theme.inkSoft }
+            }
+            // What keeps the cap apart from the level under it.
+            Rectangle {
+                visible: root.flat
+                z: -1
+                anchors.fill: parent
+                anchors.margins: -1
+                radius: 3
+                color: Qt.alpha(Theme.desk, 0.7)
             }
             Rectangle {
                 visible: !root.flat
@@ -182,8 +201,8 @@ Item {
         anchors.centerIn: bars
         width: root.horizontal ? bars.width : bars.height + 2
         height: root.horizontal ? bars.height : bars.width
-        color: Theme.desk
-        radius: root.flat ? 4 : 2
+        color: root.flat ? Qt.alpha(Theme.ink, 0.1) : Theme.desk
+        radius: 2
         z: root.flat ? -2 : 0
     }
     TrackPeak {
@@ -191,17 +210,16 @@ Item {
         rotation: root.horizontal ? 0 : -90
         anchors.centerIn: parent
         z: root.flat ? -1 : 0
-        opacity: root.flat ? 0.55 : 1
         anchors.horizontalCenterOffset: root.flat ? (slider.width - root.width) / 2 : root.horizontal ? 0 : root.width / 2 - 11
         anchors.verticalCenterOffset: root.flat ? 0 : root.horizontal ? (root.height - height) / 2 : -8
         width: root.flat ? slider.width : root.horizontal ? root.width : Math.max(0, slider.height - 6)
-        height: root.flat ? slider.height : root.horizontal ? (root.bare ? 4 : 6) : 13
-        stereo: true
+        height: root.flat ? 4 : root.horizontal ? (root.bare ? 4 : 6) : 13
+        stereo: !root.flat
         hub: root.desk.meters
         point: root.strip.point
         active: root.strip.live && root.visible
-        track: Theme.desk
-        colour: Theme.success
+        track: root.flat ? "transparent" : Theme.desk
+        colour: root.flat ? root.strip.hue : Theme.success
         warning: Theme.solo
         hot: Theme.danger
         marker: Theme.ink
@@ -219,7 +237,7 @@ Item {
         anchors.leftMargin: -2
         anchors.verticalCenter: bars.verticalCenter
         width: 3
-        height: bars.height
+        height: root.flat ? 10 : bars.height
         color: Theme.danger
         border.color: activeFocus ? Theme.accentInk : color
         activeFocusOnTab: true

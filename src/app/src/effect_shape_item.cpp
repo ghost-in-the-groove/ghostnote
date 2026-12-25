@@ -108,6 +108,23 @@ void EffectShapeItem::setEditor(EffectEditor* editor) {
     sync();
 }
 
+void EffectShapeItem::setSample(const QVariantMap& sample) {
+    if (sample == sample_) {
+        return;
+    }
+    sample_ = sample;
+    const std::optional<core::EffectKind> kind = core::parseName<core::EffectKind>(
+        sample.value(QStringLiteral("kind")).toString().toStdString());
+    values_.clear();
+    for (const QVariant& value : sample.value(QStringLiteral("values")).toList()) {
+        values_.push_back(value.toDouble());
+    }
+    kind_ = kind.value_or(core::EffectKind::Utility);
+    draws_ = kind.has_value();
+    emit sampleChanged();
+    rebuild();
+}
+
 void EffectShapeItem::setColour(QColor& member, const QColor& colour) {
     if (member != colour) {
         member = colour;
@@ -178,9 +195,9 @@ void EffectShapeItem::sync() {
 }
 
 void EffectShapeItem::rebuild() {
-    shape_ = draws_ && editor_
-                 ? effectShape(kind_, values_, width(), height(), editor_->secondsPerWhole())
-                 : EffectShape{};
+    shape_ = !draws_   ? EffectShape{}
+             : editor_ ? effectShape(kind_, values_, width(), height(), editor_->secondsPerWhole())
+                       : effectSketch(kind_, values_, width(), height());
     redraw();
     emit shapeChanged();
 }

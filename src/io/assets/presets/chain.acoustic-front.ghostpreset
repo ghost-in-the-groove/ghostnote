@@ -1,0 +1,36 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Acoustic up front",
+  "tags": [
+    "guitar",
+    "clean",
+    "room"
+  ],
+  "chain": [
+    {
+      "kind": "eq",
+      "band0-shape": "low-cut",
+      "band0-frequency": 90,
+      "band1-shape": "bell",
+      "band1-frequency": 220,
+      "band1-gain": -3,
+      "band2-shape": "high-shelf",
+      "band2-frequency": 8000,
+      "band2-gain": 3
+    },
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5,
+      "attack": 15,
+      "release": 160
+    },
+    {
+      "kind": "reverb",
+      "type": "room",
+      "decay": 0.9,
+      "mix": 16
+    }
+  ]
+}

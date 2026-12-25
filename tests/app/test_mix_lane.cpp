@@ -745,6 +745,15 @@ TEST_CASE("Mix lane math: effect parameter scaling, clamping, and formatting", "
     const double relMid = std::sqrt(release.min * release.max);
     CHECK(effectLaneY(release, relMid, h) == Approx(h * 0.5).margin(0.5));
     CHECK(formatEffectValue(release, 150.0) == QStringLiteral("150 ms"));
+    // A time from nothing up to 300 ms: 12 ms stand about half-way, not at the
+    // bottom, and nothing is still its least.
+    const EffectParameter& attack = compParams[CompressorParameter::kAttack];
+    REQUIRE(attack.min == 0.0);
+    CHECK(effectLaneY(attack, 0.0, h) == Approx(h - kMixLanePad));
+    CHECK(effectLaneY(attack, attack.max, h) == Approx(kMixLanePad));
+    CHECK(effectLaneY(attack, 12.0, h) == Approx(h * 0.5).margin(1.0));
+    CHECK(effectLaneValue(attack, effectLaneY(attack, 12.0, h), h) == Approx(12.0));
+    CHECK(effectLaneValue(attack, h - kMixLanePad, h) == 0.0);
 
     const EffectParameter& ratio = compParams[CompressorParameter::kRatio];
     const double inf = std::numeric_limits<double>::infinity();

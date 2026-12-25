@@ -58,15 +58,20 @@ GestureSlider {
                 x: Math.min(rail.zero, rail.end)
                 width: Math.abs(rail.end - rail.zero)
                 height: parent.height
-                radius: rail.radius
-                color: root.filled ? Qt.alpha(root.tint, root.hovered || root.pressed ? 0.5 : 0.4) : root.tint
+                // Round only where it meets the rail's own ends.
+                topLeftRadius: x < 1 ? rail.radius : 0
+                bottomLeftRadius: topLeftRadius
+                topRightRadius: x + width > rail.width - 1 ? rail.radius : 0
+                bottomRightRadius: topRightRadius
+                color: root.filled ? Qt.alpha(root.tint, root.hovered || root.pressed ? 0.46 : 0.34) : root.tint
             }
             Rectangle {
                 visible: root.origin > 0 && root.origin < 1 && !(root.filled && root.label.length === 0 && root.value === root.origin)
                 x: Math.floor(rail.zero)
                 width: 1
                 height: parent.height
-                color: Theme.inkSoft
+                color: Theme.gauge
+                opacity: root.hovered || root.pressed || root.visualFocus ? 1 : 0.4
             }
         }
     }

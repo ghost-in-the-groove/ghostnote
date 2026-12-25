@@ -44,8 +44,8 @@ ConsoleButton {
             LayoutMirroring.enabled: !root.roomy
             Row {
                 id: bars
-                readonly property int room: root.roomy ? Math.min(Theme.scaled(88), root.width - 16)
-                                                       : root.width - (word.visible ? word.width : sign.width) - 16
+                readonly property int room: root.roomy ? Math.min(Theme.scaled(88), root.width - 4)
+                                                       : Math.min(Theme.scaled(120), root.width - (word.visible ? word.width + 18 : 6))
                 readonly property int gap: root.sends.length > 10 ? 1 : 2
                 height: Theme.scaled(root.roomy ? 24 : root.strip.tiny ? 13 : 18)
                 spacing: gap
@@ -61,8 +61,9 @@ ConsoleButton {
                         Rectangle {
                             anchors.bottom: parent.bottom
                             width: parent.width
-                            height: parent.sent > 0 ? Math.max(2, parent.height * parent.sent) : 0
-                            radius: parent.radius
+                            // A line of its colour even with nothing sent: whose it is.
+                            height: Math.max(2, parent.height * parent.sent)
+                            radius: Math.min(parent.radius, height / 2)
                             color: root.desk.hue(parent.index)
                         }
                     }
@@ -70,9 +71,9 @@ ConsoleButton {
             }
             Row {
                 id: word
+                visible: root.roomy || !root.strip.plan.narrow
                 spacing: 4
                 Icon {
-                    id: sign
                     anchors.verticalCenter: parent.verticalCenter
                     width: 15
                     height: 15
@@ -80,7 +81,6 @@ ConsoleButton {
                     color: Theme.inkSoft
                 }
                 PlainLabel {
-                    visible: root.roomy || !root.strip.plan.narrow
                     tells: false
                     text: qsTr("Inputs")
                     font.pixelSize: Theme.fontSmall

@@ -372,6 +372,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackView.qml
     qml/EffectPane.qml
     qml/EffectFace.qml
+    qml/ExampleMark.qml
     qml/EffectCell.qml
     qml/EffectControls.qml
     qml/EffectTabs.qml

@@ -126,8 +126,9 @@ Item {
         after: root.pointAt("after")
         effectId: root.editor.openId
         active: root.meters !== null && lim.active
+        example: lim
         threshold: lim.ceiling
-        grid: Theme.line
+        grid: Qt.alpha(Theme.line, root.enabled ? 1 : 0.35)
         input: Qt.alpha(Theme.inkSoft, 0.16)
         output: Qt.alpha(root.tint, 0.26)
         outputLine: root.editor.openBypassed ? Theme.faint : root.tint
@@ -136,6 +137,10 @@ Item {
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Level out and gain reduction")
         Accessible.description: qsTr("The last eight seconds, with the ceiling as a line")
+    }
+
+    ExampleMark {
+        history: history
     }
 
     // Compact: the reduction now, while there is some.

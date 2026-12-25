@@ -13,6 +13,8 @@ constexpr int kLeastColumn = 82;
 constexpr int kMostColumn = 132;
 /// Under this height a column has one row of each thing.
 constexpr int kLow = 256;
+/// From this height the faders stand, and a longer chain scrolls.
+constexpr double kStands = 390.0;
 /// Under these the inspector has no room, nor its drawing over its controls.
 constexpr int kInspectorHeight = 226;
 constexpr int kInspectorTall = 364;
@@ -130,13 +132,13 @@ ConsoleLayout layOutConsole(const ConsoleRoom& room) {
         return sorted[static_cast<std::size_t>(std::ceil(count * 0.8)) - 1];
     };
 
-    const int standing = px(181, scale);
+    const int standing = px(176, scale);
     const int lying = px(74, scale);
     const int roomySends = px(54, scale);
     out.tall = !out.low && (!room.effects || !room.mix
                                 ? height >= 294.0
                                 : stacked - roomySends - standing >= all(scaled(kTight, scale)) ||
-                                      height >= 404.0);
+                                      height >= kStands);
     ConsoleRows bare = scaled(kRows.front(), scale);
     bare.curve = 0;
     out.roomy = out.tall || (!out.low && room.sends && room.effects &&

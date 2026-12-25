@@ -70,6 +70,14 @@ writes songs.
   master are always in sight, with many tracks too.
 - In the Effects panel's Track view, the chosen effect has its drawing and its controls
   open in the chain itself. "N more" shows all of them over the panel.
+  Beside it, each track has its instrument, its name and a fader of its colour with its
+  level in it; the output is the channel's column of the console.
+- A track without effects offers chains made for its instrument, or the effects most used
+  on it, a click each. Four chains more come with Ghostnote: for an acoustic guitar, a
+  bass, drums and a voice.
+- The console's faders stand, with their scale, in a panel of middle height too.
+- A compressor and a limiter draw what they do to an example until something plays, and
+  an attack's knob spends its travel on the short times.
 - The inspector shows an effect's main controls first and the rest in pages, and opening
   it no longer changes the width of the channels. A double click on a channel opens it.
 - Every effect has a drawing, drives, modulations, wah, gate and volume included, with a

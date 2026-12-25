@@ -41,6 +41,14 @@ Item {
     property bool byHand: false
     signal menuRequested(Item from)
 
+    /// The value that tells most of the chosen effect: a ratio, a ceiling, a style,
+    /// a decay or a time.
+    readonly property string fact: {
+        const values = chosen ? chain.openValues : [];
+        const place = ({"compressor": 1, "limiter": 1, "saturation": 1, "reverb": 2, "delay": values[1] > 0 ? 1 : 0})[kind];
+        return values[place] === undefined ? "" : chain.formatValue(place, values[place]);
+    }
+
     function choose() {
         chain.current = index;
         chain.openId = effectId;
@@ -123,17 +131,19 @@ Item {
         id: shell
         anchors.fill: parent
         radius: 9
-        color: root.chosen ? Qt.tint(Theme.surface, Qt.alpha(Theme.accent, 0.12))
+        color: root.chosen ? root.tint
              : over.hovered ? Qt.tint(Theme.surface, Theme.hover) : Theme.surface
         opacity: grip.dragging ? 0.35 : 1
         border.width: root.activeFocus && !root.byHand ? 2 : 0
         border.color: Theme.accentInk
+        // The chosen one, under an edge of its channel's colour that follows
+        // its corners.
         Rectangle {
             visible: root.chosen
-            x: 8
-            width: parent.width - 16
-            height: 2
-            color: root.tint
+            anchors.fill: parent
+            anchors.topMargin: 2
+            radius: 9
+            color: Qt.tint(Theme.surface, Qt.alpha(Theme.accent, 0.07))
         }
     }
     HoverHandler { id: over }
@@ -235,7 +245,7 @@ Item {
         height: Theme.scaled(14)
         padding: 0
         text: !root.chosen ? "" : root.kind === "eq" ? qsTr("%n band(s)", "", face.item?.bands?.count ?? 0)
-              : root.chain.openPreset
+              : root.chain.openPreset || root.fact
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: Theme.fontCaption
@@ -273,6 +283,7 @@ Item {
             height: Theme.scaled(28)
             path: root.low ? Icons.expandWidth : ""
             text: root.low ? "" : qsTr("%1 more").arg(count)
+            ink: hovered ? Theme.ink : Theme.inkSoft
             hint: qsTr("All the settings of %1").arg(root.name)
             onClicked: root.desk.openSheet()
         }
@@ -282,8 +293,10 @@ Item {
             visible: !root.low && root.width >= Theme.scaled(300)
             height: Theme.scaled(28)
             path: Icons.chevronDown
-            iconSize: 12
+            iconSize: 14
+            trailing: true
             text: qsTr("Presets")
+            ink: hovered ? Theme.ink : Theme.inkSoft
             hint: qsTr("Presets of %1").arg(root.name)
             background: Rectangle {
                 radius: Theme.radiusSmall
@@ -339,7 +352,6 @@ Item {
             height: Math.max(0, root.low ? root.height - y - 6
                                 : root.side ? Theme.scaled(136)
                                 : bars.y - (tabs.active ? tabs.height + 6 : 0) - 6 - y)
-            opacity: root.on ? 1 : 0.6
             sourceComponent: EffectFace {
                 editor: root.editor
                 meters: root.chosen ? root.meters : null

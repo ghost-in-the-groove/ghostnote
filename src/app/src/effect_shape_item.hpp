@@ -15,6 +15,7 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QTimer>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include <optional>
@@ -28,6 +29,9 @@ class EffectShapeItem : public QQuickItem {
     QML_NAMED_ELEMENT(EffectShape)
     Q_PROPERTY(
         ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
+    /// Instead of an editor's: an effect as it is offered, its `kind` by name and
+    /// its `values` (EffectChainEditor::startingPoints()), drawn without a handle.
+    Q_PROPERTY(QVariantMap sample READ sample WRITE setSample NOTIFY sampleChanged)
     Q_PROPERTY(QColor grid READ grid WRITE setGrid NOTIFY paletteChanged)
     Q_PROPERTY(QColor faint READ faint WRITE setFaint NOTIFY paletteChanged)
     Q_PROPERTY(QColor wave READ wave WRITE setWave NOTIFY paletteChanged)
@@ -58,6 +62,8 @@ public:
 
     [[nodiscard]] EffectEditor* editor() const noexcept { return editor_; }
     void setEditor(EffectEditor* editor);
+    [[nodiscard]] const QVariantMap& sample() const noexcept { return sample_; }
+    void setSample(const QVariantMap& sample);
     [[nodiscard]] QColor grid() const { return grid_; }
     void setGrid(const QColor& colour) { setColour(grid_, colour); }
     [[nodiscard]] QColor faint() const { return faint_; }
@@ -94,6 +100,7 @@ public:
 
 signals:
     void editorChanged();
+    void sampleChanged();
     void paletteChanged();
     void shapeChanged();
     void heldChanged();
@@ -122,6 +129,7 @@ private:
     void onHistoryStepping();
 
     QPointer<EffectEditor> editor_;
+    QVariantMap sample_;
     std::vector<QMetaObject::Connection> connections_;
     core::EffectKind kind_ = core::EffectKind::Utility;
     bool draws_ = false;

@@ -14,8 +14,8 @@ namespace ghostnote::core {
 
 /// Where `value` of `spec` stands along its travel, from 0 (its least) to 1
 /// (its most): logarithmically for Hertz, Quality, Milliseconds and Seconds
-/// when `min > 0`, asymptotically for a Ratio whose `max` is infinite,
-/// linearly otherwise.
+/// when `min > 0` (Milliseconds from 0 too, past half of one),
+/// asymptotically for a Ratio whose `max` is infinite, linearly otherwise.
 [[nodiscard]] double parameterShare(const EffectParameter& spec, double value) noexcept;
 
 /// The value of `spec` at `share` of its travel (0 to 1, clamped), clamped

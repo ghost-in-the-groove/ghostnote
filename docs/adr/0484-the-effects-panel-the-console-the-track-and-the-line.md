@@ -46,6 +46,17 @@ the value in them, in the order they are turned most. The number of those that d
 not fit opens the full view over the panel, in a sheet. The other tiles keep their
 drawing and their main control, and with no room for that become spines.
 
+**The channels beside the chain are a list to find one and set its volume.** A row
+has the instrument, the name, the fader with its level in it, the mute and the
+solo. What only the chosen channel needs, its sends and its pan, is in the output,
+which is that channel's column of the console. Two lines part the tracks from the
+buses and the buses from the master, which is no bus.
+
+**An empty chain offers what was made for its instrument.** The place of the first
+effect, and beside it the chains whose tag is the channel's family (guitar, bass,
+drums, voice, master), the player's first. With none, the six effects most used on
+that family, a click each. `EffectChainEditor::startingPoints()` decides both.
+
 **Every effect has a drawing.** Those without a graph of their own (drives,
 modulations, wah, gate, volume) get one from `effect_shape`: what a drive does to
 a wave, how a modulation swings. A handle on it turns the two values it draws.
@@ -83,5 +94,5 @@ keys are in the README of the app.
   bottom. The lanes keep 120 px.
 - A new kind of effect needs a row in the table of what is offered and one in
   `effect_pages`; the tests fail without them.
-- The meters under the output show from 364 px. Lower, each channel's level is
-  behind its fader in the mixer, and in the console.
+- Loudness and true peak show under the master's output, from 364 px. A track's
+  level is in its own bar, in the mixer and in the output, and in the console.

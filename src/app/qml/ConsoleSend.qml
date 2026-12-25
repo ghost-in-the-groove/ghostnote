@@ -14,7 +14,7 @@ ConsoleSlider {
     /// Its number alone, without the per cent sign.
     property bool numeral: strip.plan.narrow
     readonly property string title: modelData === "reverb" ? qsTr("Reverb") : qsTr("Delay")
-    readonly property color text: value > 0 || hovered || pressed ? Theme.ink : Theme.faint
+    readonly property color text: value > 0 || hovered || pressed ? Theme.ink : Theme.gauge
 
     objectName: "consoleSend" + strip.channel + "_" + modelData
     tint: strip.hue
@@ -45,7 +45,8 @@ ConsoleSlider {
     MixValue {
         id: amount
         anchors.right: parent.right
-        width: Math.max(Theme.scaled(26), root.width * (root.brief ? 0.62 : 0.4))
+        // Its digits' alone: what is left is its name's.
+        width: root.numeral && !root.brief && !editing ? Theme.scaled(2 + 7 * text.length) + rightPadding : Math.max(Theme.scaled(26), root.width * (root.brief ? 0.62 : 0.4))
         height: root.textHeight
         padding: 0
         rightPadding: root.filled ? 8 : 3

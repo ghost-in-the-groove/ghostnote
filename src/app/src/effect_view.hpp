@@ -5,6 +5,7 @@
 #pragma once
 
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/preset_file.hpp>
 
 #include <QString>
 
@@ -47,6 +48,9 @@ struct EffectSection {
 /// The name of a preset file that comes with Ghostnote (ADR-0457) as the
 /// window writes it: the file's own name, translated; any other as it is.
 [[nodiscard]] QString formatPresetFileName(std::string_view name);
+/// What a chain's preset does, in a few words: written for those that come
+/// with Ghostnote, the names of its effects for any other.
+[[nodiscard]] QString formatPresetChainWords(const core::PresetFile& preset);
 /// Whether `name` is one of those the window translates.
 [[nodiscard]] bool knownPresetFileName(std::string_view name) noexcept;
 /// A preset's tag as the window writes it: one of Ghostnote's presets'

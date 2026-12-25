@@ -81,6 +81,13 @@ Item {
         active: root.laid.kind === "line"
         sourceComponent: TrackLine { desk: root.desk }
     }
+    // Darker under the mixer: the chain stands out of it, with its channel's row.
+    Rectangle {
+        visible: board.visible && mixer.active
+        width: root.side ? parent.width : mixer.width + 10
+        height: root.side ? mixer.height : parent.height
+        color: Qt.tint(Theme.bar, Qt.alpha(Theme.desk, 0.6))
+    }
     Loader {
         id: mixer
         width: root.side ? parent.width : root.laid.mixer
@@ -100,6 +107,7 @@ Item {
         y: root.side ? mixer.height : 0
         width: root.width - x
         height: root.height - y
+        topLeftRadius: mixer.active && !root.side ? 9 : 0
         color: Theme.bar
         readonly property int margin: root.low ? 6 : 8
 
@@ -330,9 +338,10 @@ Item {
             }
         }
         Loader {
-            x: strip.x + 12
-            width: strip.width - 24
-            height: parent.height
+            x: strip.x
+            y: board.margin
+            width: strip.width - 8
+            height: parent.height - 2 * y
             active: !root.side && root.editor.count === 0
             sourceComponent: noEffects
         }
@@ -341,8 +350,9 @@ Item {
             EffectsEmpty {
                 objectName: "effectsEmpty"
                 desk: root.desk
-                columns: root.side ? 1 : root.low ? 3 : Math.max(1, Math.min(3, Math.floor(width / Theme.scaled(220))))
-                most: root.side || root.low ? 3 : 6
+                low: root.low
+                stacked: root.side
+                most: root.side ? 3 : 0
             }
         }
         Rectangle {

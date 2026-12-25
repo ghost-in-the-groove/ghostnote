@@ -7274,6 +7274,13 @@ void ScoreDocument::transposeSelection(int semitones) {
         });
         return;
     }
+    const core::Song& song = document_->song();
+    if (std::ranges::all_of(visibleTrackIndices(song), [&song](std::size_t t) {
+            return song.track(t).instrument().kind == core::InstrumentKind::Percussion;
+        })) {
+        refuse(drumPitchText());
+        return;
+    }
     try {
         if (session_.transpose(*document_, semitones)) {
             edited();

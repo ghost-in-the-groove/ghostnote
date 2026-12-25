@@ -45,7 +45,9 @@ the same node rings the new pitch. When there is none, it becomes an
 artificial harmonic over a fretted note. When no string can play a note, the
 whole transposition is refused.
 
-**Percussion never moves.** Its keys are drums, not pitches.
+**Percussion never moves.** Its keys are drums, not pitches. (Amended
+2026-12-25: nor do the key signatures when no pitched track is among those
+transposed, and a transposition that moves nothing is no undo step.)
 
 `makeTranspose(song, Transposition)` builds all of this as one undo step named
 "Transpose": a `ReplaceMeasure` for each changed measure and a

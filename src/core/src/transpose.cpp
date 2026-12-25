@@ -242,6 +242,7 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
 
     std::vector<std::unique_ptr<Command>> commands;
     bool everyPitched = true;
+    bool anyPitched = false;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
         if (track.instrument().kind == InstrumentKind::Percussion) {
@@ -251,6 +252,7 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             everyPitched = false;
             continue;
         }
+        anyPitched = true;
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
             sharedPtrs.clear();
@@ -316,8 +318,9 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             }
         }
     }
-    // Key signatures belong to every track: they move when every pitched one does.
-    if (everyPitched) {
+    // Key signatures belong to every track: they move when every pitched one
+    // does, and drums alone move none.
+    if (everyPitched && anyPitched) {
         for (std::size_t m = what.first; m < last; ++m) {
             MeasureHeader header = song.measureHeader(m);
             const KeySignature key = transposed(header.keySignature, interval);
@@ -326,6 +329,9 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
                 commands.push_back(std::make_unique<SetMeasureHeader>(m, std::move(header)));
             }
         }
+    }
+    if (commands.empty()) {
+        return nullptr;
     }
     return std::make_unique<CommandGroup>(std::string(edit_names::kTranspose), std::move(commands));
 }

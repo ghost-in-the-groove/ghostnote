@@ -1111,6 +1111,23 @@ TEST_CASE("editing: transposing moves the notes of the selection, or of the care
     CHECK(editing.beats(0)[0].notes[0].pitch.midiNumber() == first - 1);
 }
 
+TEST_CASE("editing: transposing measures of drums alone says why and changes nothing") {
+    Editing editing("drum-kit");
+    const auto before = editing.score.song();
+    editing.score.selectAll();
+    editing.score.transposeSelection(1);
+    CHECK(editing.failures == QStringList{ScoreDocument::drumPitchText()});
+    CHECK(editing.score.song() == before);
+    CHECK_FALSE(editing.score.canUndo());
+
+    // An octave over rests moves nothing either, and that needs no words.
+    Editing rests;
+    rests.score.selectAll();
+    rests.score.transposeSelection(12);
+    CHECK(rests.failures.isEmpty());
+    CHECK_FALSE(rests.score.canUndo());
+}
+
 // ---- Marks on the pages ----------------------------------------------------
 
 TEST_CASE("editing: measure spans are a rectangle a system, over the measures asked for") {

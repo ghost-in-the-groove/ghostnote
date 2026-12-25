@@ -264,6 +264,9 @@ bool EditSession::transpose(Document& document, int semitones) {
     }
     std::unique_ptr<Command> command = makeTranspose(document.song(), what);
     typed_.reset();
+    if (!command) {
+        return false;
+    }
     document.execute(std::move(command));
     fit(document.song());
     return true;

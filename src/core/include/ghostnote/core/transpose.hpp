@@ -77,9 +77,9 @@ struct Transposition {
 
 /// One undo step that transposes as `what` says (ADR-0026). The interval comes
 /// from the key at the first measure (Interval::fromSemitones). Key
-/// signatures move only when every pitched track moves. Chord symbols move
-/// with their beats' notes (transposedChordName, transposedDiagram). A
-/// fretted note keeps
+/// signatures move only when every pitched track moves, and there is one; null
+/// when nothing moves, as with drums alone. Chord symbols move with their
+/// beats' notes (transposedChordName, transposedDiagram). A fretted note keeps
 /// its string when its new fret is on the neck; otherwise it moves to the
 /// nearest free string that can play it. Throws std::out_of_range for a
 /// missing track or measure, and std::invalid_argument when a note would leave

@@ -1042,8 +1042,8 @@ json_has = '{"notes":[{"pitch":"D#4","string":2,"fret":4}]}'
 
 [[case]]
 name = 'edit_transpose_measures_and_tracks'
-run = '--json edit "add-track electric-guitar" "add-track flute" "append-measures 3" "transpose +2 measures 1 1 tracks 0"'
-stdout = '"key":"C major"},{"time":"4/4","key":"C major"},{"time":"4/4","key":"C major"}\].*"undo":{"count":4,"next":"Transpose"}'
+run = '--json edit "add-track electric-guitar" "add-track flute" "append-measures 3" "note 0 1 6 3 1" "transpose +2 measures 1 1 tracks 0"'
+stdout = '"key":"C major"},{"time":"4/4","key":"C major"},{"time":"4/4","key":"C major"}\].*"undo":{"count":5,"next":"Transpose"}'
 
 [[case]]
 name = 'edit_rejects_unplayable_transpose'

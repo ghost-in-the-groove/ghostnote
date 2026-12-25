@@ -10,6 +10,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <iterator>
@@ -396,4 +397,89 @@ TEST_CASE("Slurs: a grace note sliding legato into its note is slurred to it",
     const auto found = slurs(list);
     REQUIRE(found.size() == 1);
     CHECK(found[0].from.x > centre(heads(list)[0]) + 0.5);
+}
+
+TEST_CASE("Slurs: over the tuplets of the upper voice, clear of their numbers and brackets",
+          "[notation][layout][slur]") {
+    // `count` notes of three in the time of two, slurred from the first to the last.
+    const auto triplets = [](std::size_t count, std::size_t slurred, NoteValue value) {
+        std::vector<Beat> beats;
+        for (std::size_t i = 0; i < count; ++i) {
+            beats.push_back(beat("C5", i + 1 < slurred, value));
+            beats.back().duration = Duration(value, 0, ghostnote::core::Tuplet(3, 2));
+        }
+        return beats;
+    };
+    const auto lowest = beat("C4", false, NoteValue::Whole);
+    // Whether the slur passes anywhere from `left` to `right` under `y` or over it.
+    const auto under = [](const CurveItem& slur, double left, double right, double y) {
+        for (int i = 0; i <= 200; ++i) {
+            const Point point = at(slur, i / 200.0);
+            if (point.x >= left && point.x <= right && point.y > y) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto brackets = [](const DisplayList& list) {
+        std::vector<ghostnote::notation::LineItem> found;
+        std::ranges::copy_if(list.lines, std::back_inserter(found),
+                             [](const auto& line) { return line.role == Role::Tuplet; });
+        return found;
+    };
+
+    SECTION("a beamed triplet: over its number") {
+        std::vector<Beat> upper = triplets(3, 3, NoteValue::Eighth);
+        upper.push_back(beat("C5", false, NoteValue::Half));
+        upper.push_back(beat("C5"));
+        const DisplayList list = layout(treble({upper}, {{lowest}}));
+        const auto found = slurs(list);
+        REQUIRE(found.size() == 1);
+        const auto number = std::ranges::find(list.glyphs, Role::Tuplet, &GlyphItem::role);
+        REQUIRE(number != list.glyphs.end());
+        const auto& box = bravura().metrics(number->glyph).box;
+        CHECK_FALSE(under(found[0], number->origin.x + box.southWest.x,
+                          number->origin.x + box.northEast.x, top(*number)));
+    }
+    SECTION("two bracketed triplets under one slur: over both brackets") {
+        const DisplayList list = layout(treble({triplets(6, 6, NoteValue::Quarter)}, {{lowest}}));
+        const auto found = slurs(list);
+        REQUIRE(found.size() == 1);
+        const auto lines = brackets(list);
+        REQUIRE_FALSE(lines.empty());
+        for (const auto& line : lines) {
+            CHECK_FALSE(under(found[0], std::min(line.from.x, line.to.x),
+                              std::max(line.from.x, line.to.x), std::min(line.from.y, line.to.y)));
+        }
+    }
+    SECTION("a bracket it stays short of until going over the next one takes it there") {
+        std::vector<Beat> upper = triplets(6, 6, NoteValue::Quarter);
+        upper[0].effects.slur = false;
+        const std::array pitches{"C6", "F5", "F5", "C6", "C5", "F5"};
+        for (std::size_t i = 0; i < upper.size(); ++i) {
+            upper[i].notes[0].pitch = *Pitch::parse(pitches[i]);
+        }
+        const DisplayList list = layout(treble({upper}, {{lowest}}));
+        const auto found = slurs(list);
+        REQUIRE(found.size() == 1);
+        const auto lines = brackets(list);
+        REQUIRE_FALSE(lines.empty());
+        for (const auto& line : lines) {
+            CHECK_FALSE(under(found[0], std::min(line.from.x, line.to.x),
+                              std::max(line.from.x, line.to.x), std::min(line.from.y, line.to.y)));
+        }
+    }
+    SECTION("a short slur stays under the bracket a higher note holds away") {
+        std::vector<Beat> upper = triplets(3, 2, NoteValue::Quarter);
+        upper[2].notes[0].pitch = *Pitch::parse("A5");
+        upper.push_back(beat("C5", false, NoteValue::Half));
+        const DisplayList list = layout(treble({upper}, {{lowest}}));
+        const auto found = slurs(list);
+        REQUIRE(found.size() == 1);
+        const auto lines = brackets(list);
+        REQUIRE_FALSE(lines.empty());
+        for (const auto& line : lines) {
+            CHECK(found[0].from.y > std::max(line.from.y, line.to.y) - kEpsilon);
+        }
+    }
 }

@@ -332,6 +332,16 @@ struct Head {
     int bentFrom = 0;        // a note a bend goes to: the step of the one it comes from
 };
 
+// The number or the bracket of a tuplet beyond the notes of its group, for their
+// slurs to clear.
+struct TupletBox {
+    double left = 0.0;
+    double right = 0.0;
+    double inner = 0.0; // its edge towards the notes
+    double outer = 0.0; // and the far one
+    bool above = true;
+};
+
 struct Chord {
     const core::Beat* beat = nullptr;
     std::size_t voice = 0;
@@ -372,7 +382,8 @@ struct Chord {
     double reachRight = 0.0; // where the last of them ends, from x
     // The outer edge of its staccato and accents, on the notehead side.
     std::optional<double> marks;
-    double breathX = 0.0; // a breath mark's or a caesura's left, from x (ADR-0095)
+    double breathX = 0.0;            // a breath mark's or a caesura's left, from x (ADR-0095)
+    std::optional<TupletBox> tuplet; // of its group
 };
 
 // What a slur needs of a beat under it (ADR-0086): where its end goes and
@@ -389,6 +400,7 @@ struct SlurNote {
     bool stem = false;
     bool rest = false;
     int voiceSide = 0; // -1: the upper voice of several, 1: a lower one, 0: alone
+    std::optional<TupletBox> tuplet;
 };
 
 // Whether a note of `notes` is on the string of `note`; notes without a
@@ -3021,13 +3033,25 @@ private:
             }
         }
         const TupletNumber number = tupletNumber(group.tuplet.actual());
+        const auto taken = [&](const TupletBox& box) {
+            for (std::size_t c = group.first; c <= group.last; ++c) {
+                chords_[c].tuplet = box;
+            }
+        };
         if (beamed) {
             const BeamLine& beam = beamLines_[static_cast<std::size_t>(beamGroup)];
             const double x = (first.stemX + last.stemX) / 2;
             const double edge = beam.at(x);
-            drawTupletNumber(number, x,
-                             beam.up ? edge - kTupletGap + number.bottom
-                                     : edge + kTupletGap + number.top);
+            const double origin =
+                beam.up ? edge - kTupletGap + number.bottom : edge + kTupletGap + number.top;
+            drawTupletNumber(number, x, origin);
+            const double top = origin - number.top;
+            const double bottom = origin - number.bottom;
+            taken({.left = x - number.width / 2,
+                   .right = x + number.width / 2,
+                   .inner = beam.up ? bottom : top,
+                   .outer = beam.up ? top : bottom,
+                   .above = beam.up});
             return;
         }
         bool up = voiceCount_ > 1 ? voiceUp_[first.voice] : true;
@@ -3044,8 +3068,17 @@ private:
                 up ? std::min(closest, chords_[c].inkTop) : std::max(closest, chords_[c].inkBottom);
         }
         const double reach = bracketReach(number);
-        tupletBracket(number, first.x + first.headLeft, last.x + last.headRight,
-                      up ? closest - reach : closest + reach, up);
+        const double left = first.x + first.headLeft;
+        const double right = last.x + last.headRight;
+        const double y = up ? closest - reach : closest + reach;
+        tupletBracket(number, left, right, y, up);
+        // As high as its number, which stands out on both sides of the line.
+        const double half = (number.top - number.bottom) / 2;
+        taken({.left = left,
+               .right = right,
+               .inner = up ? y + half : y - half,
+               .outer = up ? y - half : y + half,
+               .above = up});
     }
 
     // ---- Ties, articulations and techniques ----
@@ -3284,6 +3317,7 @@ private:
 
     [[nodiscard]] SlurNote slurNote(const Chord& chord) const {
         SlurNote note;
+        note.tuplet = chord.tuplet;
         note.voiceSide = voiceCount_ > 1 ? (voiceUp_[chord.voice] ? -1 : 1) : 0;
         note.rest = chord.rest || chord.heads.empty();
         if (chord.measureRest) { // drawn later, in the middle of its measure
@@ -3493,6 +3527,7 @@ private:
         struct Clear {
             double u = 0.0;
             double y = 0.0;
+            double bulge = slurBulge(u); // kept, as each arch() asks it
         };
         std::vector<Clear> between;
         const std::size_t first = incoming ? 0 : 1;
@@ -3510,22 +3545,69 @@ private:
         const auto lineAt = [&](double u) {
             return from.y + (to.y - from.y) * u;
         };
-        double height =
-            direction * std::clamp(width * kSlurRise, kSlurMinHeight, kSlurNaturalHeight);
-        for (const Clear& clear : between) {
-            const double needed = (clear.y - lineAt(clear.u)) / slurBulge(clear.u);
-            height = above ? std::min(height, needed) : std::max(height, needed);
-        }
-        if (std::abs(height) > kSlurMaxHeight) {
-            height = direction * kSlurMaxHeight;
-            double away = 0.0;
+        double height = 0.0;
+        double away = 0.0; // how far the whole slur moves off its notes
+        const auto arch = [&] {
+            height = direction * std::clamp(width * kSlurRise, kSlurMinHeight, kSlurNaturalHeight);
             for (const Clear& clear : between) {
-                const double curveY = lineAt(clear.u) + height * slurBulge(clear.u);
-                away = std::max(away, direction * (clear.y - curveY));
+                const double needed = (clear.y - lineAt(clear.u)) / clear.bulge;
+                height = above ? std::min(height, needed) : std::max(height, needed);
             }
-            from.y += direction * away;
-            to.y += direction * away;
+            away = 0.0;
+            if (std::abs(height) > kSlurMaxHeight) {
+                height = direction * kSlurMaxHeight;
+                for (const Clear& clear : between) {
+                    const double curveY = lineAt(clear.u) + height * clear.bulge;
+                    away = std::max(away, direction * (clear.y - curveY));
+                }
+            }
+        };
+        arch();
+        std::vector<TupletBox> ahead; // the tuplets on its side that it has not cleared
+        for (const SlurNote& note : notes) {
+            if (note.tuplet && note.tuplet->above == above &&
+                (ahead.empty() || ahead.back().left != note.tuplet->left)) { // its notes share it
+                ahead.push_back(*note.tuplet);
+            }
         }
+        const auto reaches = [&](const TupletBox& box) {
+            const double left = std::max(box.left, from.x);
+            const double right = std::min(box.right, to.x);
+            if (left >= right) {
+                return false;
+            }
+            const std::array xs{left, std::clamp((from.x + to.x) / 2, left, right), right};
+            return std::ranges::any_of(xs, [&](double x) {
+                const double u = (x - from.x) / width;
+                const double curveY = lineAt(u) + direction * away + height * slurBulge(u);
+                return direction * (curveY - box.inner) > 0.0;
+            });
+        };
+        // A tuplet's number or bracket the slur would run into: it goes beyond
+        // it, from an end under it too. One that stays short of it is left be,
+        // until going beyond another takes the slur into it.
+        for (auto it = std::ranges::find_if(ahead, reaches); it != ahead.end();
+             it = std::ranges::find_if(ahead, reaches)) {
+            const TupletBox box = *it;
+            ahead.erase(it);
+            const double y = box.outer + direction * kSlurClearance;
+            const auto beyond = [&](Point& end) {
+                if (box.left <= end.x && end.x <= box.right) {
+                    end.y = above ? std::min(end.y, y) : std::max(end.y, y);
+                }
+            };
+            beyond(from);
+            beyond(to);
+            for (const double x : {box.left, box.right}) {
+                const double u = (x - from.x) / width;
+                if (u > 0.0 && u < 1.0) {
+                    between.push_back({.u = u, .y = y});
+                }
+            }
+            arch();
+        }
+        from.y += direction * away;
+        to.y += direction * away;
         curve(from, to, height, defaults_.slurMidpointThickness, defaults_.slurEndpointThickness,
               Role::Slur);
     }

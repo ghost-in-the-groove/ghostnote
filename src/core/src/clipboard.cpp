@@ -30,10 +30,13 @@ bool hasFrets(const Measure& measure) {
     });
 }
 
-/// Whether a voice of the copied staff starts with a note tied to one before.
+/// Whether a voice of the copied staff starts with a note tied to one before,
+/// after its measure repeats when it starts with them.
 bool startsTied(const ClipStaff& staff) {
-    return !staff.measures.empty() &&
-           std::ranges::any_of(staff.measures.front().get().voices, [](const Voice& voice) {
+    const auto first = std::ranges::find(staff.measures, MeasureRepeat::None,
+                                         [](const auto& measure) { return measure.get().repeat; });
+    return first != staff.measures.end() &&
+           std::ranges::any_of(first->get().voices, [](const Voice& voice) {
                return !voice.beats.empty() &&
                       std::ranges::any_of(voice.beats.front().notes, [](const Note& note) {
                           return note.effects.tiedFromPrevious;

@@ -351,6 +351,30 @@ TEST_CASE("Tie chain: measures and chords put into a held note, or taken out of 
         CHECK(at(2).effects.tiedFromPrevious);
         CHECK(doc.song() == held);
     }
+    SECTION("before a measure repeat: what is held from the music it repeats is struck") {
+        Measure sign;
+        sign.repeat = MeasureRepeat::One;
+        run(std::make_unique<ReplaceMeasure>(0, 0, 1, sign));
+        held = doc.song();
+        run(insertMeasures(doc.song(), 1, 1)); // the sign repeats an empty measure now
+        CHECK(at(3) == loud);
+        CHECK(undone());
+        run(removeMeasures(doc.song(), 0, 1)); // and now nothing
+        CHECK(at(1) == loud);
+        CHECK(undone());
+        // Another note over the music repeated.
+        Measure other;
+        other.voices[0].beats = {Beat{.duration = kWhole, .notes = {note("E5")}}};
+        Song from = held;
+        from.track(0).staff(0).measure(0) = other;
+        run(makePaste(doc.song(), copyMeasures(from, 0, 1), 0, 0, PasteMode::Replace));
+        CHECK(at(2) == loud);
+        CHECK(undone());
+        // A copy that starts with the sign, after a measure that ends on D5.
+        doc.execute(makePaste(doc.song(), copyMeasures(doc.song(), 1, 2), 4, 0, PasteMode::Insert));
+        CHECK_FALSE(at(5).effects.tiedFromPrevious);
+        CHECK(undone());
+    }
     SECTION("a note put between: the rest of it is struck, unless it goes on from the note") {
         const Caret middle{.measure = 1, .beat = 1};
         const auto insert = [&](Step step) {

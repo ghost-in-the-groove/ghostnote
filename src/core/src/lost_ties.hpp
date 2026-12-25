@@ -14,7 +14,8 @@
 
 namespace ghostnote::core::detail {
 
-/// A beat that has another one before it after an edit.
+/// A beat that has another one before it after an edit. One in a measure repeat
+/// stands for the beat after the signs, which is held from the music they repeat.
 struct Seam {
     static constexpr std::size_t kEvery = std::numeric_limits<std::size_t>::max();
 

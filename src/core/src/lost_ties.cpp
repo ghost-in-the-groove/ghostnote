@@ -4,6 +4,7 @@
 #include <ghostnote/core/tie_chain.hpp>
 
 #include <algorithm>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <tuple>
@@ -42,13 +43,32 @@ const Beat* beatAt(const Staff& staff, std::size_t voice, const Seam::Place& pla
     return place.beat < beats.size() ? &beats[place.beat] : nullptr;
 }
 
+/// The first measure of `staff` from `measure` on without a measure repeat: a
+/// note after the signs is held from the music they repeat.
+std::size_t pastRepeats(const Staff& staff, std::size_t measure) {
+    while (measure < staff.measureCount() && staff.measure(measure).repeat != MeasureRepeat::None &&
+           staff.measure(measure).isEmpty()) {
+        ++measure;
+    }
+    return measure;
+}
+
 bool startsTied(const Song& song, const Seam& seam) {
     bool tied = false;
     forVoices(song, seam, [&](std::size_t t, std::size_t s, std::size_t v) {
-        const Beat* beat = beatAt(song.track(t).staff(s), v, *seam.before);
-        tied = tied || (beat != nullptr && std::ranges::any_of(beat->notes, [](const Note& note) {
-                            return note.effects.tiedFromPrevious;
-                        }));
+        const Staff& staff = song.track(t).staff(s);
+        const std::size_t first = seam.before->measure;
+        if (first >= staff.measureCount()) {
+            return;
+        }
+        // The edit may write out a sign there, so the music it repeats counts too.
+        for (const std::size_t m : {repeatSource(song, staff, first), pastRepeats(staff, first)}) {
+            const Beat* beat = beatAt(staff, v, {.measure = m, .beat = seam.before->beat});
+            tied =
+                tied || (beat != nullptr && std::ranges::any_of(beat->notes, [](const Note& note) {
+                             return note.effects.tiedFromPrevious;
+                         }));
+        }
     });
     return tied;
 }
@@ -71,7 +91,8 @@ std::unique_ptr<Command> strikeLostTies(const Song& song, std::unique_ptr<Comman
     for (const Seam& seam : seams) {
         forVoices(after, seam, [&](std::size_t t, std::size_t s, std::size_t v) {
             const Staff& staff = std::as_const(after).track(t).staff(s);
-            const Beat* beat = beatAt(staff, v, seam.after);
+            const std::size_t m = pastRepeats(staff, seam.after.measure);
+            const Beat* beat = beatAt(staff, v, {.measure = m, .beat = seam.after.beat});
             if (beat == nullptr) {
                 return;
             }
@@ -79,21 +100,20 @@ std::unique_ptr<Command> strikeLostTies(const Song& song, std::unique_ptr<Comman
             const TieChains now(after, staff, v, TieReading::Sounding);
             for (std::size_t n = 0; n < beat->notes.size(); ++n) {
                 if (!beat->notes[n].effects.tiedFromPrevious ||
-                    now.previous(
-                        {.measure = seam.after.measure, .beat = seam.after.beat, .note = n})) {
+                    now.previous({.measure = m, .beat = seam.after.beat, .note = n})) {
                     continue;
                 }
                 const Note* head = nullptr;
                 if (seam.before) {
                     const TieChains was(song, song.track(t).staff(s), v, TieReading::Sounding);
-                    const TiePlace place{
-                        .measure = seam.before->measure, .beat = seam.before->beat, .note = n};
+                    const TiePlace place{.measure = seam.before->measure + (m - seam.after.measure),
+                                         .beat = seam.before->beat,
+                                         .note = n};
                     if (!was.previous(place)) {
                         continue; // it was tied to nothing already
                     }
                     head = was.noteAt(was.head(place));
                 }
-                const std::size_t m = seam.after.measure;
                 NoteEffects& effects = struck.try_emplace({t, s, m}, staff.measure(m))
                                            .first->second.voices.at(v)
                                            .beats[seam.after.beat]

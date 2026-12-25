@@ -325,36 +325,39 @@ void MixConsole::bypass(int channel, bool bypassed) {
         })) {
         return;
     }
-    // A round trip through chain bypass preserves individually muted inserts.
-    auto& memory = SongMemory::of(*document_).offInserts;
+    // A round trip through chain bypass preserves individually muted inserts:
+    // what stood off goes with the edit, and comes back when it is undone.
+    SongMemory* memory = &SongMemory::of(*document_);
     const std::int64_t key =
         place->track ? static_cast<std::int64_t>(document_->trackNumbers().of(*place->track))
                      : channel;
+    std::vector<core::EffectId> aside;
     if (bypassed) {
-        auto& off = memory[key];
-        off.clear();
         for (auto& e : effects) {
             if (faderOfReturn(*place, e)) {
                 continue;
             }
             if (e.bypassed) {
-                off.push_back(e.id);
+                aside.push_back(e.id);
             }
             e.bypassed = true;
         }
     } else {
-        const auto mask = memory.find(key);
+        const auto mask = memory->offInserts.find(key);
         for (auto& e : effects) {
             if (!faderOfReturn(*place, e)) {
-                e.bypassed = mask != memory.end() &&
+                e.bypassed = mask != memory->offInserts.end() &&
                              std::ranges::find(mask->second, e.id) != mask->second.end();
             }
         }
-        memory.erase(key);
     }
+    document_->followNextEdit([memory, key, aside = std::move(aside)](bool) mutable {
+        memory->offInserts[key].swap(aside);
+    });
     document_->executeEdit(std::make_unique<core::SetEffects>(
         *place, std::move(effects),
         std::string(bypassed ? core::edit_names::kBypassEffect : core::edit_names::kTurnEffectOn)));
+    document_->followNextEdit({});
 }
 
 QVariantList MixConsole::sendsTo(int channel) const {

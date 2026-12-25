@@ -306,6 +306,43 @@ TEST_CASE("Mix console remembers the inserts that were off when it is made again
     CHECK_FALSE(score.song()->track(0).effects()[1].bypassed);
 }
 
+TEST_CASE("Mix console keeps the inserts that were off through an undo of the whole chain",
+          "[app][effects]") {
+    ghostnote::app::testing::SongToEdit song("new");
+    auto& score = song.score;
+    ghostnote::app::EffectChainEditor editor;
+    editor.setDocument(&score);
+    REQUIRE(editor.add(QStringLiteral("compressor")));
+    REQUIRE(editor.add(QStringLiteral("eq")));
+    ghostnote::app::MixConsole desk;
+    desk.setDocument(&score);
+    const auto off = [&score](std::size_t at) {
+        return score.song()->track(0).effects().at(at).bypassed;
+    };
+    editor.setBypassed(0, true);
+    desk.bypass(0, true);
+    desk.bypass(0, false);
+    REQUIRE(off(0));
+    REQUIRE_FALSE(off(1));
+
+    // The chain is off again, and the one that stood off still does.
+    score.undo();
+    REQUIRE(off(1));
+    desk.bypass(0, false);
+    CHECK(off(0));
+    CHECK_FALSE(off(1));
+
+    // Switched off with other inserts off, and that undone.
+    editor.setBypassed(0, false);
+    editor.setBypassed(1, true);
+    desk.bypass(0, true);
+    score.undo();
+    score.redo();
+    desk.bypass(0, false);
+    CHECK_FALSE(off(0));
+    CHECK(off(1));
+}
+
 TEST_CASE("Mix console switches a return's inserts off and leaves its fader", "[app][effects]") {
     ghostnote::app::testing::SongToEdit song("new");
     auto& score = song.score;

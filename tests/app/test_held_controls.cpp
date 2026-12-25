@@ -34,6 +34,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 // What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
@@ -534,6 +535,84 @@ TEST_CASE("held controls: Escape gives a handle on an effect's curve back", "[ap
     stage.mouse(QEvent::MouseButtonRelease, start + QPointF(-30, 40));
     CHECK(values() == added);
     CHECK(score.undoName() == ScoreDocument::tr("Add effect"));
+}
+
+TEST_CASE("held controls: an effect's handle stays where it is pressed and follows the arrows",
+          "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    chain.setOpenId(chain.currentId());
+
+    Stage stage;
+    stage.show("EffectView",
+               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                {QStringLiteral("width"), 900.0},
+                {QStringLiteral("height"), 520.0}},
+               900, 520);
+    QQuickItem* handle = nullptr;
+    REQUIRE(settle([&] {
+        handle = shownItem(stage.root, QStringLiteral("compressorThreshold"));
+        return handle != nullptr && handle->isVisible() && handle->width() > 0;
+    }));
+    const auto shown = [handle] {
+        return handle->property("valueText").toString();
+    };
+    const QString added = shown();
+
+    // Pressed off its middle: it does not jump to the pointer.
+    const QPointF off = middleOf(handle) + QPointF(5, 0);
+    stage.mouse(QEvent::MouseButtonPress, off);
+    stage.mouse(QEvent::MouseMove, off + QPointF(0, 3));
+    CHECK(shown() == added);
+    stage.mouse(QEvent::MouseButtonRelease, off + QPointF(0, 3));
+
+    for (const auto& [there, back] :
+         {std::pair{Qt::Key_Left, Qt::Key_Right}, std::pair{Qt::Key_Down, Qt::Key_Up}}) {
+        CAPTURE(there);
+        stage.key(there);
+        CHECK(shown() != added);
+        stage.key(back);
+        CHECK(shown() == added);
+    }
+}
+
+TEST_CASE("held controls: the arrows on a multiband crossover light its knob", "[app][effects]") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("multiband")));
+    chain.setOpenId(chain.currentId());
+
+    Stage stage;
+    stage.show("EffectView",
+               {{QStringLiteral("editor"), QVariant::fromValue(&chain)},
+                {QStringLiteral("width"), 900.0},
+                {QStringLiteral("height"), 520.0}},
+               900, 520);
+    QQuickItem* handle = nullptr;
+    REQUIRE(settle([&] {
+        handle = shownItem(stage.root, QStringLiteral("multibandLowCrossover"));
+        return handle != nullptr && handle->isVisible() && handle->width() > 0;
+    }));
+    // The view, which tells the knobs which parameter is being changed.
+    QQuickItem* view = handle;
+    while (view != nullptr && !view->property("touchedPlace").isValid()) {
+        view = view->parentItem();
+    }
+    REQUIRE(view != nullptr);
+    const auto touched = [view] {
+        return view->property("touchedPlace").toInt();
+    };
+    REQUIRE(touched() == -1);
+
+    handle->forceActiveFocus();
+    stage.key(Qt::Key_Right);
+    CHECK(touched() == handle->property("place").toInt());
+    CHECK(settle([&] { return touched() == -1; }));
 }
 
 TEST_CASE("held controls: Escape gives a track row's pan back", "[app][mix]") {

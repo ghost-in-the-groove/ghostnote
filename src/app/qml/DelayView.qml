@@ -183,159 +183,50 @@ Item {
         Repeater {
             model: 2
 
-            delegate: Rectangle {
+            delegate: PlotHandle {
                 id: grab
 
                 required property int index
-                readonly property string valueText: {
-                    if (del.version < 0)
-                        return "";
-                    return del.textOf(index);
-                }
-                readonly property real shareX: {
-                    if (del.version < 0)
-                        return 0;
-                    return del.xOf(index);
-                }
-                readonly property real shareY: {
-                    if (del.version < 0)
-                        return 0;
-                    return del.yOf(index);
-                }
-
                 readonly property int place: {
                     if (del.version < 0)
                         return -1;
                     return del.parameterOf(index);
                 }
-                opacity: enabled ? 1 : 0
-                readonly property bool lit: root.litHandle === place
-                readonly property bool touched: area.pressed || area.containsMouse
-                onTouchedChanged: root.point(place, touched)
 
                 objectName: "delayHandle" + index
-                visible: del.active
-                enabled: del.active
-                x: root.compact ? root.within(shareX * repeatsDisplay.width - width / 2, 0,
-                                              repeatsDisplay.width - width)
-                                : shareX * repeatsDisplay.width - width / 2
-                y: {
-                    // The full view lets half of it past an edge.
-                    const past = root.compact ? 0 : height / 2;
-                    return root.within(shareY * repeatsDisplay.height - height / 2, -past,
-                                       repeatsDisplay.height - height + past);
+                area: repeatsDisplay
+                at: {
+                    if (del.version < 0)
+                        return Qt.point(0, 0);
+                    return Qt.point(del.xOf(index), del.yOf(index));
                 }
-                width: 16
-                height: 16
+                kept: root.compact
+                halfPast: true
+                shown: del.active
+                lit: root.litHandle === place
+                tint: root.tint
                 radius: index === 0 ? 3 : 8
-                z: 2
-                color: lit ? Theme.ink : area.pressed ? root.tint : Theme.surface
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-                activeFocusOnTab: del.active
-                Accessible.role: Accessible.Slider
+                letter: index === 0 ? qsTr("T") : qsTr("F")
+                valueText: {
+                    if (del.version < 0)
+                        return "";
+                    return del.textOf(index);
+                }
+                bubbleText: index === 0 ? qsTr("Time %1").arg(valueText)
+                                        : qsTr("Feedback %1").arg(valueText)
+                cursor: index === 0 ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                bubbleKept: root.compact
+                onTouchedChanged: root.point(place, touched)
+                onGrabbed: del.grab(index)
+                onMoved: (across, down, byX, byY) => del.move(index === 0 ? byX / repeatsDisplay.width
+                                                                          : byY / repeatsDisplay.height)
+                onReleased: del.release()
+                onCancelled: del.cancel()
+                onNudged: (across, up, fine) => del.nudge(index, across + up, fine)
                 Accessible.name: qsTr("%1, %2").arg(root.handleNames[index]).arg(valueText)
                 Accessible.description: index === 0
                     ? qsTr("Drag it along the beats, or use the arrows or the wheel: right is a longer time")
                     : qsTr("Drag it up or down, or use the arrows or the wheel: up raises the feedback")
-
-                Text {
-                    anchors.centerIn: parent
-                    text: grab.index === 0 ? qsTr("T") : qsTr("F")
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: grab.lit ? Theme.surface : area.pressed ? Theme.accentText : root.tint
-                    Accessible.ignored: true
-                }
-
-                // Its value beside it while it is held or pointed at.
-                Rectangle {
-                    visible: area.pressed || area.containsMouse || grab.activeFocus
-                    x: {
-                        const side = grab.x + grab.width + width + 4 > repeatsDisplay.width
-                                     ? -width - 4 : grab.width + 4;
-                        return root.compact
-                               ? root.within(side, -grab.x, repeatsDisplay.width - grab.x - width) : side;
-                    }
-                    y: {
-                        const side = grab.y < height ? grab.height : -height;
-                        return root.compact
-                               ? root.within(side, -grab.y, repeatsDisplay.height - grab.y - height)
-                               : side;
-                    }
-                    width: readout.implicitWidth + 10
-                    height: readout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: readout
-
-                        anchors.centerIn: parent
-                        text: grab.index === 0 ? qsTr("Time %1").arg(grab.valueText)
-                                               : qsTr("Feedback %1").arg(grab.valueText)
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
-                }
-
-                MouseArea {
-                    id: area
-
-                    property real start
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: grab.index === 0 ? Qt.SizeHorCursor : Qt.SizeVerCursor
-                    onPressed: mouse => {
-                        grab.forceActiveFocus();
-                        del.grab(grab.index);
-                        const at = mapToItem(repeatsDisplay, mouse.x, mouse.y);
-                        start = grab.index === 0 ? at.x : at.y;
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(repeatsDisplay, mouse.x, mouse.y);
-                        del.move(grab.index === 0 ? (at.x - start) / repeatsDisplay.width
-                                                  : (at.y - start) / repeatsDisplay.height);
-                    }
-                    onReleased: del.release()
-                    onCanceled: del.cancel()
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        del.nudge(grab.index, event.angleDelta.y / 120,
-                                  (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
-                Keys.onPressed: event => {
-                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                    switch (event.key) {
-                    case Qt.Key_Left:
-                    case Qt.Key_Down:
-                        del.nudge(grab.index, -1, fine);
-                        break;
-                    case Qt.Key_Right:
-                    case Qt.Key_Up:
-                        del.nudge(grab.index, 1, fine);
-                        break;
-                    default:
-                        return;
-                    }
-                    event.accepted = true;
-                }
             }
         }
     }

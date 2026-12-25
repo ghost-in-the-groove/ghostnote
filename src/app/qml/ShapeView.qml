@@ -21,7 +21,7 @@ Item {
     /// The parameter whose handle the host lights, -1 for none.
     property int litHandle: -1
     /// The parameter of the handle under the pointer or held, -1 for none.
-    readonly property int touchedPlace: grip.pressed || grip.containsMouse ? shape.place : -1
+    readonly property int touchedPlace: handle.touched ? shape.place : -1
     /// Whether the open effect has a drawing.
     readonly property bool draws: shape.draws
 
@@ -40,9 +40,6 @@ Item {
     function valueText(place, value) {
         return place < 0 ? "" : qsTr("%1 %2").arg(root.nameOf(place))
                                     .arg(root.editor.formatValue(place, value));
-    }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
     }
 
     implicitHeight: 130
@@ -69,15 +66,25 @@ Item {
         Accessible.name: qsTr("What %1 does").arg(root.editor.openName)
     }
 
-    Rectangle {
+    PlotHandle {
         id: handle
 
-        opacity: enabled ? 1 : 0
-        readonly property bool lit: root.litHandle >= 0
-                                    && (root.litHandle === shape.xPlace
-                                        || root.litHandle === shape.yPlace)
-        readonly property bool hot: grip.pressed || grip.containsMouse || activeFocus || lit
-        readonly property string text: {
+        readonly property bool hot: touched || activeFocus || lit
+
+        objectName: "effectShapeHandle"
+        area: root
+        at: Qt.point(shape.handleX, shape.handleY)
+        kept: true
+        shown: shape.handleShown
+        lit: root.litHandle >= 0
+             && (root.litHandle === shape.xPlace || root.litHandle === shape.yPlace)
+        width: 13
+        height: 13
+        radius: width / 2
+        color: hot ? Theme.ink : Theme.surface
+        border.width: 2
+        border.color: hot ? Theme.ink : root.lineColour
+        valueText: {
             const main = shape.place === shape.yPlace ? root.valueText(shape.yPlace, shape.yValue)
                                                       : root.valueText(shape.xPlace, shape.xValue);
             if (shape.xPlace < 0 || shape.yPlace < 0 || shape.xPlace === shape.yPlace)
@@ -86,108 +93,18 @@ Item {
                                                        : root.valueText(shape.yPlace, shape.yValue);
             return qsTr("%1, %2").arg(main).arg(other);
         }
-
-        objectName: "effectShapeHandle"
-        visible: shape.handleShown
-        enabled: shape.handleShown
-        x: root.within(shape.handleX * root.width - width / 2, 0, Math.max(0, root.width - width))
-        y: root.within(shape.handleY * root.height - height / 2, 0, Math.max(0, root.height - height))
-        width: 13
-        height: 13
-        radius: width / 2
-        color: hot ? Theme.ink : Theme.surface
-        border.width: 2
-        border.color: hot ? Theme.ink : root.lineColour
-        activeFocusOnTab: visible
-        Accessible.role: Accessible.Slider
-        Accessible.name: text
+        cursor: shape.xPlace >= 0 && shape.yPlace >= 0 ? Qt.SizeAllCursor : Qt.SizeHorCursor
+        reach: 5
+        bubbleY: height / 2 - bubble.height / 2
+        bubbleKept: true
+        onGrabbed: shape.grab()
+        // By how far the pointer went: the handle moves as it is dragged.
+        onMoved: (across, down, byX, byY, modifiers) =>
+                     shape.drag(byX, byY, (modifiers & Qt.ShiftModifier) !== 0)
+        onReleased: shape.release()
+        onCancelled: shape.cancel()
+        onNudged: (across, up, fine) => shape.nudge(across, up, fine)
+        Accessible.name: valueText
         Accessible.description: qsTr("Drag it on the drawing, or use the arrows or the wheel")
-
-        MouseArea {
-            id: grip
-
-            property point start
-
-            anchors.fill: parent
-            anchors.margins: -5
-            hoverEnabled: true
-            preventStealing: true
-            cursorShape: shape.xPlace >= 0 && shape.yPlace >= 0 ? Qt.SizeAllCursor
-                                                                : Qt.SizeHorCursor
-            onPressed: mouse => {
-                handle.forceActiveFocus();
-                // Measured on the view: the handle moves as it is dragged.
-                start = mapToItem(root, mouse.x, mouse.y);
-                shape.grab();
-            }
-            onPositionChanged: mouse => {
-                if (!pressed)
-                    return;
-                const at = mapToItem(root, mouse.x, mouse.y);
-                shape.drag(at.x - start.x, at.y - start.y,
-                           (mouse.modifiers & Qt.ShiftModifier) !== 0);
-            }
-            onReleased: shape.release()
-            onCanceled: shape.cancel()
-        }
-
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: event => {
-                shape.nudge(0, event.angleDelta.y / 120,
-                            (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                event.accepted = true;
-            }
-        }
-
-        Keys.onPressed: event => {
-            const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-            switch (event.key) {
-            case Qt.Key_Left:
-                shape.nudge(-1, 0, fine);
-                break;
-            case Qt.Key_Right:
-                shape.nudge(1, 0, fine);
-                break;
-            case Qt.Key_Down:
-                shape.nudge(0, -1, fine);
-                break;
-            case Qt.Key_Up:
-                shape.nudge(0, 1, fine);
-                break;
-            default:
-                return;
-            }
-            event.accepted = true;
-        }
-    }
-
-    // Its values beside it while it is held, pointed at or focused.
-    Rectangle {
-        visible: handle.visible && (grip.pressed || grip.containsMouse || handle.activeFocus)
-        x: {
-            const right = handle.x + handle.width + 4;
-            return root.within(right + width > root.width ? handle.x - width - 4 : right, 0,
-                               Math.max(0, root.width - width));
-        }
-        y: root.within(handle.y + handle.height / 2 - height / 2, 0,
-                       Math.max(0, root.height - height))
-        width: readout.implicitWidth + 10
-        height: readout.implicitHeight + 4
-        radius: Theme.radiusSmall
-        color: Theme.surface
-        border.width: 1
-        border.color: Theme.line
-        Accessible.ignored: true
-
-        Text {
-            id: readout
-
-            anchors.centerIn: parent
-            text: handle.text
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: Theme.ink
-        }
     }
 }

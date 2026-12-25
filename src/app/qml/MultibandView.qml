@@ -65,9 +65,6 @@ Item {
         else if (root.pointed === place)
             root.pointed = -1;
     }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
-    }
 
     implicitHeight: 170
     Accessible.role: Accessible.Grouping
@@ -251,34 +248,27 @@ Item {
 
                 required property int modelData
                 readonly property bool low: modelData === MultibandEditor.LowCrossover
-
-                opacity: enabled ? 1 : 0
-                readonly property bool lit: root.litHandle === place
-                readonly property bool touched: over.hovered || mb.held === modelData
-                onTouchedChanged: root.point(place, touched)
+                // Held, by the keys and the wheel too, and not only pressed.
+                readonly property bool changing: over.hovered || mb.held === modelData
+                onChangingChanged: root.point(place, changing)
 
                 objectName: low ? "multibandLowCrossover" : "multibandHighCrossover"
-                x: root.compact ? root.within(shareX * plot.width - width / 2, 0, plot.width - width)
-                                : shareX * plot.width - width / 2
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
+                kept: root.compact
+                lit: root.litHandle === place
 
                 HoverHandler {
                     id: over
 
                     margin: 4
                 }
-                Binding {
-                    cross.color: Theme.ink
-                    when: cross.lit
-                }
                 handles: mb
                 editor: root.editor
-                display: plot
+                area: plot
                 handle: modelData
                 place: mb.placeOf(modelData)
-                shareX: low ? mb.lowX : mb.highX
+                at: Qt.point(low ? mb.lowX : mb.highX, 0)
                 hertz: low ? mb.lowCrossover : mb.highCrossover
-                label: low ? "1" : "2"
+                letter: low ? "1" : "2"
                 tint: root.tint
                 heard: low || mb.bands >= 3
                 Accessible.name: low ? qsTr("Low crossover, %1").arg(valueText)
@@ -290,150 +280,46 @@ Item {
         Repeater {
             model: [MultibandEditor.LowGain, MultibandEditor.MidGain, MultibandEditor.HighGain]
 
-            delegate: Rectangle {
+            delegate: PlotHandle {
                 id: gainHandle
 
                 required property int modelData
                 readonly property int band: modelData - MultibandEditor.LowGain
-                readonly property real shareY: {
-                    return mb.lowCrossover > 0 ? mb.gainY(band) : 0;
-                }
                 readonly property real columnLeft: mb.lowCrossover > 0 ? mb.bandLeft(band) : 0
                 readonly property real columnRight: mb.lowCrossover > 0 ? mb.bandRight(band) : 0
-                readonly property string valueText: mb.lowCrossover > 0
-                    ? root.editor.formatValue(mb.placeOf(modelData), mb.gain(band)) : ""
                 // With two bands the second is the rest, and is the middle one's.
                 readonly property bool heard: band < mb.bands
-
                 readonly property int place: mb.placeOf(modelData)
-                opacity: enabled ? 1 : 0
-                readonly property bool lit: root.litHandle === place
-                readonly property bool touched: grip.pressed || grip.containsMouse
-                onTouchedChanged: root.point(place, touched)
 
                 objectName: "multibandGain"
-                visible: mb.active && heard
-                enabled: mb.active && heard
+                area: plot
+                at: Qt.point(0, mb.lowCrossover > 0 ? mb.gainY(band) : 0)
                 x: Math.max(columnLeft * plot.width + 2,
                             Math.min((columnLeft + columnRight) / 2 * plot.width - width / 2,
                                      columnRight * plot.width - width - 2))
-                y: root.compact
-                   ? root.within(shareY * plot.height - height / 2, 0, plot.height - height)
-                   : shareY * plot.height - height / 2
-                width: 16
-                height: 16
-                radius: 8
-                z: 2
-                color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-                activeFocusOnTab: visible
-                Accessible.role: Accessible.Slider
-                Accessible.name: qsTr("%1 band gain, %2").arg(root.bandName(band, mb.bands))
-                                     .arg(valueText)
-                Accessible.description: qsTr("Drag it up or down, or use the arrows or the wheel")
+                kept: root.compact
+                shown: mb.active && heard
+                lit: root.litHandle === place
+                tint: root.tint
+                letter: root.bandName(band, mb.bands).charAt(0)
+                valueText: mb.lowCrossover > 0
+                           ? root.editor.formatValue(mb.placeOf(modelData), mb.gain(band)) : ""
+                cursor: Qt.SizeVerCursor
+                bubbleY: y < bubble.height ? height : -bubble.height + 4
+                bubbleKept: root.compact
+                onTouchedChanged: root.point(place, touched)
                 onActiveFocusChanged: {
                     if (activeFocus && heard)
                         mb.selected = band;
                 }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: root.bandName(gainHandle.band, mb.bands).charAt(0)
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: gainHandle.lit ? Theme.surface
-                                          : grip.pressed ? Theme.accentText : root.tint
-                    Accessible.ignored: true
-                }
-
-                // Its value beside it while it is held or pointed at.
-                Rectangle {
-                    visible: grip.pressed || grip.containsMouse || gainHandle.activeFocus
-                    x: {
-                        const side = gainHandle.x + gainHandle.width + width + 4 > plot.width
-                                     ? -width - 4 : gainHandle.width + 4;
-                        return root.compact
-                               ? root.within(side, -gainHandle.x, plot.width - gainHandle.x - width)
-                               : side;
-                    }
-                    y: {
-                        const side = gainHandle.y < height ? gainHandle.height : -height + 4;
-                        return root.compact
-                               ? root.within(side, -gainHandle.y, plot.height - gainHandle.y - height)
-                               : side;
-                    }
-                    width: gainReadout.implicitWidth + 10
-                    height: gainReadout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: gainReadout
-
-                        anchors.centerIn: parent
-                        text: gainHandle.valueText
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
-                }
-
-                MouseArea {
-                    id: grip
-
-                    property real offset
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: Qt.SizeVerCursor
-                    onPressed: mouse => {
-                        gainHandle.forceActiveFocus();
-                        mb.grab(gainHandle.modelData);
-                        const at = mapToItem(plot, mouse.x, mouse.y);
-                        offset = gainHandle.shareY * plot.height - at.y;
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(plot, mouse.x, mouse.y);
-                        mb.move(gainHandle.modelData, 0, (at.y + offset) / plot.height);
-                    }
-                    onReleased: mb.release(gainHandle.modelData)
-                    onCanceled: mb.cancel(gainHandle.modelData)
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        mb.nudge(gainHandle.modelData, event.angleDelta.y / 120,
-                                 (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
-                Keys.onPressed: event => {
-                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                    switch (event.key) {
-                    case Qt.Key_Left:
-                    case Qt.Key_Down:
-                        mb.nudge(gainHandle.modelData, -1, fine);
-                        break;
-                    case Qt.Key_Right:
-                    case Qt.Key_Up:
-                        mb.nudge(gainHandle.modelData, 1, fine);
-                        break;
-                    default:
-                        return;
-                    }
-                    event.accepted = true;
-                }
+                onGrabbed: mb.grab(modelData)
+                onMoved: (across, down) => mb.move(modelData, 0, down)
+                onReleased: mb.release(modelData)
+                onCancelled: mb.cancel(modelData)
+                onNudged: (across, up, fine) => mb.nudge(modelData, across + up, fine)
+                Accessible.name: qsTr("%1 band gain, %2").arg(root.bandName(band, mb.bands))
+                                     .arg(valueText)
+                Accessible.description: qsTr("Drag it up or down, or use the arrows or the wheel")
             }
         }
     }

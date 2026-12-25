@@ -424,6 +424,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/CompressorView.qml
     qml/AxisMarks.qml
     qml/CrossoverHandle.qml
+    qml/PlotHandle.qml
     qml/PlotLegend.qml
     qml/SaturationView.qml
     qml/ReverbView.qml

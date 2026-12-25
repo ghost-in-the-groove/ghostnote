@@ -62,9 +62,6 @@ Item {
         else if (root.pointed === place)
             root.pointed = -1;
     }
-    function within(value, low, high) {
-        return Math.max(low, Math.min(high, value));
-    }
 
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
@@ -263,142 +260,36 @@ Item {
         Repeater {
             model: [{ "handle": CompressorEditor.Threshold }, { "handle": CompressorEditor.Ratio }]
 
-            delegate: Rectangle {
+            delegate: PlotHandle {
                 id: handle
 
                 required property var modelData
                 readonly property bool isThreshold: modelData.handle === CompressorEditor.Threshold
-                readonly property bool shown: isThreshold || comp.ratioHandle
-                readonly property real shareX: isThreshold ? comp.thresholdX : comp.ratioX
-                readonly property real shareY: isThreshold ? comp.thresholdY : comp.ratioY
-                readonly property string valueText: isThreshold
-                    ? root.editor.formatValue(0, comp.threshold)
-                    : root.editor.formatValue(1, comp.ratio)
-
                 readonly property int place: isThreshold ? 0 : 1
-                opacity: enabled ? 1 : 0
-                readonly property bool lit: root.litHandle === place
-                readonly property bool touched: grip.pressed || grip.containsMouse
-                onTouchedChanged: root.point(place, touched)
 
                 objectName: isThreshold ? "compressorThreshold" : "compressorRatio"
-                visible: shown
-                enabled: shown
-                x: root.compact
-                   ? root.within(shareX * transfer.width - width / 2, 0, transfer.width - width)
-                   : shareX * transfer.width - width / 2
-                y: root.compact
-                   ? root.within(shareY * transfer.height - height / 2, 0, transfer.height - height)
-                   : shareY * transfer.height - height / 2
-                width: 16
-                height: 16
-                radius: 8
-                z: 2
-                color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-                activeFocusOnTab: shown
-                Accessible.role: Accessible.Slider
+                area: transfer
+                at: Qt.point(isThreshold ? comp.thresholdX : comp.ratioX,
+                             isThreshold ? comp.thresholdY : comp.ratioY)
+                kept: root.compact
+                shown: isThreshold || comp.ratioHandle
+                lit: root.litHandle === place
+                tint: root.tint
+                letter: isThreshold ? qsTr("T", "threshold handle") : qsTr("R", "ratio handle")
+                valueText: isThreshold ? root.editor.formatValue(0, comp.threshold)
+                                       : root.editor.formatValue(1, comp.ratio)
+                cursor: isThreshold ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                bubbleKept: root.compact
+                bubbleRoom: Qt.rect(-transfer.x, 0, root.width, root.height)
+                onTouchedChanged: root.point(place, touched)
+                onGrabbed: comp.grab(modelData.handle)
+                onMoved: (across, down) => comp.move(modelData.handle, across, down)
+                onReleased: comp.release(modelData.handle)
+                onCancelled: comp.cancel(modelData.handle)
+                onNudged: (across, up, fine) => comp.nudge(modelData.handle, across + up, fine)
                 Accessible.name: isThreshold ? qsTr("Threshold, %1").arg(valueText)
                                              : qsTr("Ratio, %1").arg(valueText)
                 Accessible.description: qsTr("Drag it on the curve, or use the arrows or the wheel")
-
-                Text {
-                    anchors.centerIn: parent
-                    text: handle.isThreshold ? qsTr("T", "threshold handle") : qsTr("R", "ratio handle")
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : root.tint
-                    Accessible.ignored: true
-                }
-
-                // Its value beside it while it is held or pointed at.
-                Rectangle {
-                    visible: grip.pressed || grip.containsMouse || handle.activeFocus
-                    x: {
-                        const side = handle.x + handle.width + width + 4 > transfer.width
-                                     ? -width - 4 : handle.width + 4;
-                        const left = transfer.x + handle.x;
-                        return root.compact ? root.within(side, -left, root.width - left - width) : side;
-                    }
-                    y: {
-                        const side = handle.y < height ? handle.height : -height;
-                        return root.compact
-                               ? root.within(side, -handle.y, root.height - handle.y - height) : side;
-                    }
-                    width: readout.implicitWidth + 10
-                    height: readout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: readout
-
-                        anchors.centerIn: parent
-                        text: handle.valueText
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
-                }
-
-                MouseArea {
-                    id: grip
-
-                    property point offset
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: handle.isThreshold ? Qt.SizeHorCursor : Qt.SizeVerCursor
-                    onPressed: mouse => {
-                        handle.forceActiveFocus();
-                        comp.grab(handle.modelData.handle);
-                        const at = mapToItem(transfer, mouse.x, mouse.y);
-                        offset = Qt.point(handle.shareX * transfer.width - at.x,
-                                          handle.shareY * transfer.height - at.y);
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(transfer, mouse.x, mouse.y);
-                        comp.move(handle.modelData.handle, (at.x + offset.x) / transfer.width,
-                                  (at.y + offset.y) / transfer.height);
-                    }
-                    onReleased: comp.release(handle.modelData.handle)
-                    onCanceled: comp.cancel(handle.modelData.handle)
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        comp.nudge(handle.modelData.handle, event.angleDelta.y / 120,
-                                   (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
-                Keys.onPressed: event => {
-                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                    switch (event.key) {
-                    case Qt.Key_Left:
-                    case Qt.Key_Down:
-                        comp.nudge(handle.modelData.handle, -1, fine);
-                        break;
-                    case Qt.Key_Right:
-                    case Qt.Key_Up:
-                        comp.nudge(handle.modelData.handle, 1, fine);
-                        break;
-                    default:
-                        return;
-                    }
-                    event.accepted = true;
-                }
             }
         }
     }

@@ -151,95 +151,34 @@ Item {
     }
 
     // The ceiling's handle, on its line at the right end of the history.
-    Rectangle {
+    PlotHandle {
         id: handle
 
         objectName: "limiterCeiling"
         readonly property int place: 1
-        opacity: enabled ? 1 : 0
-        readonly property bool lit: root.litHandle === place
-        readonly property bool touched: grip.pressed || grip.containsMouse
-        onTouchedChanged: root.point(place, touched)
-        readonly property string valueText: root.editor.formatValue(1, lim.ceiling)
 
-        visible: lim.active
-        enabled: lim.active
+        area: history
+        at: Qt.point(0, lim.ceilingY)
         x: history.x + history.width - width - 4
         y: root.compact
            ? root.within(lim.ceilingY * history.height - height / 2, 0, history.height - height)
            : history.y + lim.ceilingY * history.height - height / 2
-        width: 40
-        height: 16
-        radius: 8
-        z: 2
-        color: lit ? Theme.ink : grip.pressed ? root.tint : Theme.surface
-        border.width: activeFocus ? 2 : 1.5
-        border.color: activeFocus ? Theme.accentInk : lit ? Theme.ink : root.tint
-        activeFocusOnTab: lim.active
-        Accessible.role: Accessible.Slider
+        shown: lim.active
+        lit: root.litHandle === place
+        tint: root.tint
+        pill: true
+        letter: valueText
+        valueText: root.editor.formatValue(1, lim.ceiling)
+        bubbleShown: false
+        cursor: Qt.SizeVerCursor
+        onTouchedChanged: root.point(place, touched)
+        onGrabbed: lim.grab(LimiterEditor.Ceiling)
+        onMoved: (across, down) => lim.move(LimiterEditor.Ceiling, 0, down)
+        onReleased: lim.release(LimiterEditor.Ceiling)
+        onCancelled: lim.cancel(LimiterEditor.Ceiling)
+        onNudged: (across, up, fine) => lim.nudge(LimiterEditor.Ceiling, across + up, fine)
         Accessible.name: qsTr("Ceiling, %1").arg(valueText)
         Accessible.description: qsTr("Drag it up or down, or use the arrows or the wheel")
-
-        Text {
-            anchors.centerIn: parent
-            text: handle.valueText
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontCaption
-            color: handle.lit ? Theme.surface : grip.pressed ? Theme.accentText : Theme.ink
-            Accessible.ignored: true
-        }
-
-        MouseArea {
-            id: grip
-
-            property real offset
-
-            anchors.fill: parent
-            anchors.margins: -4
-            hoverEnabled: true
-            preventStealing: true
-            cursorShape: Qt.SizeVerCursor
-            onPressed: mouse => {
-                handle.forceActiveFocus();
-                lim.grab(LimiterEditor.Ceiling);
-                const at = mapToItem(history, mouse.x, mouse.y);
-                offset = lim.ceilingY * history.height - at.y;
-            }
-            onPositionChanged: mouse => {
-                if (!pressed)
-                    return;
-                const at = mapToItem(history, mouse.x, mouse.y);
-                lim.move(LimiterEditor.Ceiling, 0, (at.y + offset) / history.height);
-            }
-            onReleased: lim.release(LimiterEditor.Ceiling)
-            onCanceled: lim.cancel(LimiterEditor.Ceiling)
-        }
-
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: event => {
-                lim.nudge(LimiterEditor.Ceiling, event.angleDelta.y / 120,
-                          (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                event.accepted = true;
-            }
-        }
-
-        Keys.onPressed: event => {
-            const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-            switch (event.key) {
-            case Qt.Key_Left:
-            case Qt.Key_Down:
-                lim.nudge(LimiterEditor.Ceiling, -1, fine);
-                break;
-            case Qt.Key_Right:
-            case Qt.Key_Up:
-                lim.nudge(LimiterEditor.Ceiling, 1, fine);
-                break;
-            default:
-                return;
-            }
-            event.accepted = true;
-        }
     }
 
     // The legend under the history, on as many lines as it takes there.

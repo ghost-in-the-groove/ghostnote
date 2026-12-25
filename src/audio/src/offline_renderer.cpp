@@ -198,10 +198,9 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
         if (start_ > 0) {
             engine.seat(start_);
         }
-        // A track played early (ADR-0410, section 8) has played that far
-        // ahead of the range's end when playback pauses there.
         if (stopAt >= 0) {
-            engine.endAt(stopAt);
+            engine.stop = detail::firstAt(engine.events, stopAt);
+            engine.end = stopAt;
         }
         player.engine = std::move(engine);
     }

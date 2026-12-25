@@ -283,6 +283,25 @@ TEST_CASE("Latency: playback plays a track early as the render does, stems and r
     CHECK(heard == part);
 }
 
+TEST_CASE("Latency: a range ends before the notes at its end, on a track that plays early too",
+          "[audio][latency]") {
+    Song s = twins(); // a chord at 1 s
+    s.setEffects(ChainPlace::ofTrack(1), {lookingAhead(5.0)});
+    const auto after = [&](std::size_t track, double from, double to) {
+        RenderOptions range = options(track);
+        range.range = std::pair{from, to};
+        const std::vector<float> all = rendered(s, range);
+        return std::vector<float>(
+            all.begin() + 2 * static_cast<std::ptrdiff_t>(std::llround((to - from) * kRate)),
+            all.end());
+    };
+    for (const std::size_t t : {std::size_t{0}, std::size_t{1}}) {
+        INFO("track " << t);
+        CHECK(std::ranges::all_of(after(t, 0.9, 1.0), [](float x) { return x == 0.0f; }));
+        CHECK(std::ranges::any_of(after(t, 0.9, 1.1), [](float x) { return x != 0.0f; }));
+    }
+}
+
 TEST_CASE("Latency: a seek into a note strikes the notes of the first frames at once",
           "[audio][latency][player]") {
     // A chord at 1 s, a seek to just before it: the late track strikes it

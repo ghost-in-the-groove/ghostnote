@@ -1709,6 +1709,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             recordedTo = done + count;
         }
         for (Loaded::Track& track : current_->tracks) {
+            track.engine.end = looping ? loopTo : std::numeric_limits<std::int64_t>::max();
             if (track.silent) {
                 track.skip(frame_ + static_cast<std::int64_t>(count));
                 if (track.runs) {

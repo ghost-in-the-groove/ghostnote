@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <ranges>
 #include <utility>
 
 namespace ghostnote::audio::detail {
@@ -44,23 +43,6 @@ std::optional<int> EngineTrack::seat(std::int64_t frame) noexcept {
     const int program = programs.before(frame);
     sound->changeProgram(program);
     return program;
-}
-
-void EngineTrack::endAt(std::int64_t frame) {
-    const std::int64_t end = frame + early;
-    stop = firstAt(events, end);
-    for (const AheadStrike& strike : std::views::reverse(ahead)) {
-        if (strike.event < next || strike.event >= stop || strike.bar < end) {
-            continue;
-        }
-        const auto from = events.begin() + static_cast<std::ptrdiff_t>(strike.event);
-        const NoteStrike note = from->note;
-        const auto to = events.begin() + static_cast<std::ptrdiff_t>(stop);
-        const auto left =
-            std::remove_if(from, to, [&](const FrameEvent& event) { return isOf(event, note); });
-        stop -= static_cast<std::size_t>(to - left);
-        events.erase(left, to);
-    }
 }
 
 TrackLevel EngineTrack::levelAt(std::int64_t frame, double rate, const core::TrackMix& mix,

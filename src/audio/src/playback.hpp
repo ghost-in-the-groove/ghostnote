@@ -410,14 +410,14 @@ void tell(Sound& synth, const FrameEvent& event) {
 }
 
 /// Renders frames [from, from + out.size()) of one track, adding them to
-/// `out` and dispatching each event from `next` on at its frame. A stereo
+/// `out` and calling `dispatch(event)` at the frame of each event from `next`
+/// on, which tells the sound (tell()). A stereo
 /// sound renders its right channel into `outRight`, as long as `out`; a mono
-/// one is given none (ADR-0207). Calls `dispatched(event)` for every event
-/// dispatched. `Sound` has the calls of a TrackSound.
-template <typename Sound, typename Dispatched>
+/// one is given none (ADR-0207). `Sound` has the calls of a TrackSound.
+template <typename Sound, typename Dispatch>
 void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& next,
                std::int64_t from, std::span<float> out, std::span<float> outRight,
-               Dispatched&& dispatched) {
+               Dispatch&& dispatch) {
     const auto render = [&](std::size_t at, std::size_t count) {
         if (outRight.empty()) {
             synth.render(out.subspan(at, count));
@@ -434,8 +434,7 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
             render(done, at - done);
             done = at;
         }
-        tell(synth, event);
-        dispatched(event);
+        dispatch(event);
     }
     render(done, out.size() - done);
 }

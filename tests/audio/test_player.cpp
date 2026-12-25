@@ -337,6 +337,11 @@ TEST_CASE("Player: a note played before its bar line is heard when its measure s
             CHECK(peakLevel(between(passes, pass + 0.1, pass + 0.4)) > 0.02f);
         }
     }
+    SECTION("not at the end of a loop of the measure before") {
+        player.setLoop(0.0, 2.0);
+        player.play();
+        CHECK(peakLevel(play(player, 4.5)) == 0.0f);
+    }
     SECTION("not one within the measure") {
         player.seek(2.5);
         player.play();

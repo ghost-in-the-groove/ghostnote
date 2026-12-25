@@ -83,9 +83,13 @@ struct EngineTrack {
     std::vector<FrameEvent> events{};
     std::vector<AheadStrike> ahead{}; ///< in the order of its events
     std::size_t next = 0;             ///< the next event to dispatch
-    /// Those of `ahead` still to strike where it was seated, up to `aheadEnd`.
+    /// Those of `ahead` still to strike where it was seated, up to `aheadEnd`;
+    /// then the first at or after `next`.
     std::size_t aheadNext = 0;
     std::size_t aheadEnd = 0;
+    /// The song's frame where a loop or a range ends: a strike before it of a
+    /// measure that starts there or later is not made.
+    std::int64_t end = std::numeric_limits<std::int64_t>::max();
     /// The first event not played: at or after the end of a range, which
     /// lets every note go there (play()).
     std::size_t stop = std::numeric_limits<std::size_t>::max();
@@ -112,11 +116,6 @@ struct EngineTrack {
     /// track that plays `early` strikes the events of its first `early` frames
     /// at once (play()).
     std::optional<int> seat(std::int64_t frame) noexcept;
-
-    /// Ends it at the song's `frame`, for good: its events from there on are
-    /// not played, nor a note struck before it whose measure starts there or
-    /// later. For a range, once seated at its start.
-    void endAt(std::int64_t frame);
 
     /// Its level at the song's `frame`, at `rate`, with its fader at `mix`
     /// and heard or not (`audible`), moved by its mix changes (ADR-0191),
@@ -152,24 +151,29 @@ struct EngineTrack {
         const std::int64_t from = songFrom + early;
         const std::int64_t releaseAt = songReleaseAt < 0 ? -1 : songReleaseAt + early;
         sound->position(from);
-        strikeAhead([&](const FrameEvent& event) {
+        const auto strike = [&](const FrameEvent& event) {
             tell(*sound, event);
             dispatched(event);
-        });
-        const std::int64_t end = from + static_cast<std::int64_t>(count);
-        if (releaseAt < from || releaseAt >= end) {
+        };
+        strikeAhead(strike);
+        const auto dispatch = [&](const FrameEvent& event) {
+            if (!nextIsPastEnd()) {
+                strike(event);
+            }
+        };
+        if (releaseAt < from || releaseAt >= from + static_cast<std::int64_t>(count)) {
             playTrack(*sound, playable, next, from, slice(buffer, at, count), soundRight(at, count),
-                      dispatched);
+                      dispatch);
             return;
         }
         const auto before = static_cast<std::size_t>(releaseAt - from);
         if (before > 0) {
             playTrack(*sound, playable, next, from, slice(buffer, at, before),
-                      soundRight(at, before), dispatched);
+                      soundRight(at, before), dispatch);
         }
         sound->releaseAll();
         playTrack(*sound, playable, next, releaseAt, slice(buffer, at + before, count - before),
-                  soundRight(at + before, count - before), dispatched);
+                  soundRight(at + before, count - before), dispatch);
     }
 
     /// Goes past its events before the song's frame `songEnd` (`early`
@@ -179,10 +183,12 @@ struct EngineTrack {
     void skip(std::int64_t songEnd, Followed&& followed) {
         const std::span<const FrameEvent> playable =
             std::span<const FrameEvent>(events).first(std::min(stop, events.size()));
-        const std::int64_t end = songEnd + early;
+        const std::int64_t before = songEnd + early;
         strikeAhead(followed);
-        for (; next < playable.size() && playable[next].frame < end; ++next) {
-            followed(playable[next]);
+        for (; next < playable.size() && playable[next].frame < before; ++next) {
+            if (!nextIsPastEnd()) {
+                followed(playable[next]);
+            }
         }
     }
 
@@ -199,6 +205,15 @@ struct EngineTrack {
                 }
             }
         }
+    }
+
+    /// Whether event `next` is a strike of a measure at or after `end`.
+    [[nodiscard]] bool nextIsPastEnd() noexcept {
+        while (aheadNext < ahead.size() && ahead[aheadNext].event < next) {
+            ++aheadNext;
+        }
+        return aheadNext < ahead.size() && ahead[aheadNext].event == next &&
+               ahead[aheadNext].bar >= end;
     }
 
     /// Runs its sound for `count` frames from `at` with no event: what still

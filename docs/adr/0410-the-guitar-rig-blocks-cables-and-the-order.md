@@ -545,8 +545,10 @@ the song left out (`Rig::latencyOf()`, `EffectChain::latencyOf()`); a seek
 seats it as before, and the events of its first L frames, already behind,
 are dispatched at the start of the block. A render works L out from the
 values an export runs at, so a saturation left at 2x is made up for at 4x,
-as it is exported (ADR-0344). A range's end moves L frames with the track,
-as a pause there does. Bypassing an effect that is late, or a value that
+as it is exported (ADR-0344). At a range's end what is held is let go L
+frames on in the track, as a pause there does, and nothing from the end on is
+struck (since 2026-12-25; the notes of those L frames were, and rang in the
+tail of the file). Bypassing an effect that is late, or a value that
 turns its delay on or off (a compressor's mix or ratio at the edge where it
 stops compressing), changes L too, so it reloads. At a loop's end the last
 L frames strike notes past it into a chain that the jump puts to sleep, so

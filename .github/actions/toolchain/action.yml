@@ -72,6 +72,15 @@ runs:
         echo "CXX=g++-14" >> "$GITHUB_ENV"
         echo "CC=gcc-14" >> "$GITHUB_ENV"
 
+    # The libraries' sources and the fonts the configure downloads, each checked
+    # against its hash as it is used: without this a run failed whenever GitHub
+    # refused raw files for longer than the download is retried.
+    - name: Cache third-party downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/_downloads
+        key: third-party-${{ runner.os }}-${{ hashFiles('cmake/**') }}
+
     - name: Cache Qt
       if: inputs.qt != ''
       id: qt-cache

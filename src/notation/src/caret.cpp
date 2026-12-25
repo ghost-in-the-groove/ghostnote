@@ -20,7 +20,7 @@ constexpr double kStaffOverhang = 1.0; // the caret above and below a standard s
 constexpr double kNoteRoom = 0.4;      // and past a notehead off the staff
 constexpr double kFirstSlot = 1.0;     // a slot with no column before it, from the measure's start
 constexpr double kSlotGap = 2.5;       // the free slot after the last column, at least
-constexpr double kReach = 3.0;         // how far above or below its system a click picks a measure
+constexpr double kReach = 4.5;         // how far above or below its system a click picks a measure
 constexpr double kBarlineReach = 0.5;  // how far past a measure's ends a click still picks it
 constexpr double kTolerance = 1e-9;
 

@@ -68,6 +68,10 @@ the rest.
 - The reach of a click is the reach of `caretAt()`: three staff spaces beyond
   the system, which covers the ledger lines a part usually needs. Notes
   further out are typed, or moved by octaves.
+  (Amended 2026-12-25: the reach is four and a half spaces, as a guitar's open
+  sixth string and drop D lie 3.5 and 4 spaces under the staff. The nearest
+  staff still wins, so where the tablature or the next system is nearer a
+  click there picks that one, and these notes are typed.)
 - Cost: `notePlaceAt()` is the search `caretAt()` already makes over one
   page's measures and staves, run on each move of the pointer while the tool
   is on and never otherwise.

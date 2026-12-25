@@ -53,8 +53,8 @@ octave, without alternates nor the small keys.
 
 - An instrument gets a drawing with a value of `InstrumentBody`, its programs, a
   layout and a painter; the pointer, the options and the menu come with it.
-- The picture that does not change costs the view's pixels once more in memory,
-  while the tab shows, and is made again when the size, the options, the theme or
+- The picture that does not change costs the view's pixels once more in memory
+  (1.6 MB at 1400 x 300), and is made again when the size, the options, the theme or
   the tuning change.
 - The percussion keeps its own pages (ADR-0458), with the same two colours and
   the same line under them.

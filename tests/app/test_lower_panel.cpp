@@ -333,6 +333,41 @@ TEST_CASE("Lower panel: an edit, a new sequence or another speed leave the view 
     CHECK(at.axis.start() == 4.0);
     CHECK(at.axis.pixelsPerSecond() == pixels);
     CHECK(at.axis.duration() == Approx(16.0));
+
+    // Nor where a wider pane leaves it further on than a scroll could.
+    at.axis.scrollTo(100.0);
+    const double end = at.axis.start();
+    at.axis.setWidth(600.0);
+    at.axis.setSequence(std::make_shared<const Sequence>(edited), longer);
+    CHECK(at.axis.start() == end);
+}
+
+TEST_CASE("Lower panel: a shorter song shown keeps the view within it", "[app][lower]") {
+    Axis at(300.0); // five seconds show, of twelve
+    at.axis.scrollTo(9.0);
+    REQUIRE(at.axis.start() == 9.0);
+
+    Song edited = *at.song;
+    edited.removeMeasures(2, 2);
+    const auto shorter = std::make_shared<const Song>(edited);
+    at.axis.setSequence(std::make_shared<const Sequence>(edited), shorter);
+    // Eight seconds of it: its end comes no further left than the middle.
+    REQUIRE(at.axis.duration() == Approx(8.0));
+    CHECK(at.axis.start() == Approx(5.5));
+}
+
+TEST_CASE("Lower panel: a shorter song shown ends a turn of the view towards past its end",
+          "[app][lower]") {
+    Axis at(300.0);
+    at.axis.setFollowing(true);
+    at.axis.setPosition(11.0);
+    REQUIRE(at.axis.turningTo());
+
+    Song edited = *at.song;
+    edited.removeMeasures(2, 2);
+    const auto shorter = std::make_shared<const Song>(edited);
+    at.axis.setSequence(std::make_shared<const Sequence>(edited), shorter);
+    CHECK_FALSE(at.axis.turningTo());
 }
 
 TEST_CASE("Lower panel: a zoom keeps the time under the pointer, and a click seeks where it points",

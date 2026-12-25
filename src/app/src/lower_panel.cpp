@@ -310,10 +310,18 @@ void TimeAxis::setSequence(std::shared_ptr<const audio::Sequence> sequence,
     if (sequence == sequence_ && song == song_) {
         return;
     }
+    // With none before, the view may be past the end of what comes.
+    const double before = sequence_ ? duration() : std::numeric_limits<double>::infinity();
     sequence_ = std::move(sequence);
     song_ = std::move(song);
     mark();
     emit timeChanged();
+    // Only a shorter song moves the view: a wider pane may leave it further on
+    // than a scroll could. Another speed may round the same length differently.
+    if (sequence_ && duration() < before - 1e-6) {
+        stopTurning(); // it may be turning to past the new end
+        place(startAt(window_.start), window_.pixelsPerSecond);
+    }
 }
 
 void TimeAxis::setNumberRoom(double pixels) {

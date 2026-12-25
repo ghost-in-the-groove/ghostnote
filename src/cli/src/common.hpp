@@ -104,6 +104,11 @@ CLI::Option* addSongFile(CLI::App& command, std::string& file);
 /// names the file, and the extensions read when it has another.
 [[nodiscard]] std::expected<core::Song, Failure> openSong(const std::string& file);
 
+/// A chain as commands name it: master, reverb, delay, a track's number or
+/// "track:<number>"; none when the song has no such chain.
+[[nodiscard]] std::optional<core::ChainPlace> placeOf(std::string_view text,
+                                                      const core::Song& song);
+
 /// A runtime failure: kExitError.
 int fail(const Failure& failure);
 int fail(std::string_view message);

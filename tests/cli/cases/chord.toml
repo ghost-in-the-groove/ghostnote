@@ -181,6 +181,12 @@ run = '--json chord --shape xxxx --tuning bass'
 json = '{"mode":"reverse-shape","shape":"xxxx","silent":true,"hasExactMatch":false,"candidates":[]}'
 
 [[case]]
+name = 'chord_reverse_unknown_tuning'
+run = 'chord --shape x32010 --tuning nope'
+exit = 2
+stderr = ['not a tuning: nope', 'hint: a tuning is a preset', 'valid: guitar, ']
+
+[[case]]
 name = 'chord_reverse_keyboard_keys'
 run = '--json chord --keys C4 E4 G4 B4'
 json = '{"mode":"reverse-keyboard","shape":"C4 E4 G4 B4","silent":false,"hasExactMatch":true}'

@@ -265,14 +265,16 @@ or a style's filters, which are not on the curve). With `--json`: `{"file",
 `reverb-decay FILE AT ID` works out the seconds the reverb `ID` of the chain `AT`
 takes to fall 60 dB at `--points` frequencies from 20 Hz to 20 kHz (13), as the
 app's view draws them (ADR-0446): the processor's own design, with the decays
-and crossovers that make it, and the pre-delay at the tempo of `--measure` (0).
+and crossovers that make it, and the pre-delay at the tempo of `--measure` (0; a
+measure the song does not have is refused).
 With `--json`: `{"file", "at", "effect", "type", "space", "decay", "lowDecay",
 "highDecay", "lowCrossover", "highCrossover", "preDelay", "sampleRate",
 "curve": [{"hz", "seconds"}], "bands": [{"hz", "seconds"}]}`, the bands the
 tail's three lines are for (100 Hz, 1 kHz, 8 kHz).
 
 `delay-repeats FILE AT ID` lists the repeats of the delay `ID` of the chain `AT`
-that a sound in the middle comes out with, at the tempo of `--measure` (0), as
+that a sound in the middle comes out with, at the tempo of `--measure` (0; a
+measure the song does not have is refused), as
 the view draws them (ADR-0446): when each comes, its level in dB, what the cuts
 have taken from the highs (8 kHz) and the lows (100 Hz) of it, and its side in
 ping-pong; the list ends 60 dB under the first or at 32. With `--json`:

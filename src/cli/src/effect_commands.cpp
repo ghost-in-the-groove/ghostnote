@@ -1477,59 +1477,78 @@ int runRigSave(bool json, const std::string& file, std::size_t track, core::RigI
 
 } // namespace
 
-// eq-curve's options.
-struct EqCurveOptions {
+// The options of the commands that draw one effect: FILE AT ID, with the
+// points of its curve or the measure whose tempo it follows.
+struct CurveOptions {
     std::string file;
     std::string at;
     core::EffectId id = 0;
-    std::size_t points = 31;
+    std::size_t points = 13;
+    std::size_t measure = 0;
 };
 
-// A chain named as meters names it: master, reverb, delay or a track's number.
-std::optional<core::ChainPlace> placeOf(std::string_view text, const core::Song& song) {
-    const std::optional<core::ChainPlace> place =
-        audio::parseChainPlace(text, audio::ChainSyntax::AllowBareTrack);
-    if (!place || (place->track && *place->track >= song.trackCount())) {
-        return std::nullopt;
+// The effect such a command draws, and the seconds a whole note lasts in its
+// measure.
+struct OpenedEffect {
+    Effect effect;
+    double secondsPerWhole = 2.0;
+};
+
+// The effect ID of kind `kind`, called `noun`, in chain AT of FILE; the exit
+// code of the failure, already told, otherwise.
+std::expected<OpenedEffect, int> openEffect(std::string_view command, const CurveOptions& options,
+                                            core::EffectKind kind, std::string_view noun) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return std::unexpected(fail(opened.error()));
     }
-    return place;
+    const core::Song& song = *opened;
+    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
+    if (!place) {
+        return std::unexpected(usageError(
+            Failure{.message = std::format("{}: not a chain: {}", command, options.at),
+                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+                    .valid = {"master", "reverb", "delay"}}));
+    }
+    const std::vector<Effect>& chain = song.effects(*place);
+    const auto found = std::ranges::find_if(
+        chain, [&](const Effect& e) { return e.id == options.id && e.kind == kind; });
+    if (found == chain.end()) {
+        std::vector<std::string> ids;
+        for (const Effect& e : chain) {
+            if (e.kind == kind) {
+                ids.push_back(std::to_string(e.id));
+            }
+        }
+        return std::unexpected(fail(Failure{
+            .message = std::format("the chain of {} has no {} {}", options.at, noun, options.id),
+            .hint = "the identifiers are those effects lists",
+            .valid = std::move(ids)}));
+    }
+    // A song with no measures still answers for measure 0.
+    if (options.measure > 0 && options.measure >= song.measureCount()) {
+        return std::unexpected(usageError(std::format("{}: no measure {} in a song of {}", command,
+                                                      options.measure, song.measureCount())));
+    }
+    OpenedEffect result{.effect = *found};
+    if (song.measureCount() > 0) {
+        result.secondsPerWhole = song.tempoAt(options.measure).secondsFor(core::Fraction(1));
+    }
+    return result;
 }
 
 // eq-curve FILE AT ID: the response of equaliser ID of chain AT, its output
 // and auto gain included, at POINTS frequencies from 20 Hz to 20 kHz, as the
 // app's view works it out (core::EqCurve), and the auto gain's estimate.
-int runEqCurve(bool json, const EqCurveOptions& options) {
-    const auto opened = openSong(options.file);
+int runEqCurve(bool json, const CurveOptions& options) {
+    const auto opened = openEffect("eq-curve", options, core::EffectKind::Equalizer, "equaliser");
     if (!opened) {
-        return fail(opened.error());
-    }
-    const core::Song& song = *opened;
-    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
-    if (!place) {
-        return usageError(
-            Failure{.message = std::format("eq-curve: not a chain: {}", options.at),
-                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
-                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-                    .valid = {"master", "reverb", "delay"}});
-    }
-    const std::vector<Effect>& chain = song.effects(*place);
-    const auto found =
-        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
-    if (found == chain.end() || found->kind != core::EffectKind::Equalizer) {
-        std::vector<std::string> ids;
-        for (const Effect& e : chain) {
-            if (e.kind == core::EffectKind::Equalizer) {
-                ids.push_back(std::to_string(e.id));
-            }
-        }
-        return fail(Failure{
-            .message = std::format("the chain of {} has no equaliser {}", options.at, options.id),
-            .hint = "the identifiers are those effects lists",
-            .valid = std::move(ids)});
+        return opened.error();
     }
     constexpr double kRate = 48000.0;
     using EqP = core::EqParameter;
-    const std::span<const double> values = found->values;
+    const std::span<const double> values = opened->effect.values;
     std::vector<double> frequencies(options.points);
     core::logFrequencies(core::kEqLowest, core::kEqHighest, frequencies);
     core::EqCurve shown(kRate, frequencies);
@@ -1583,36 +1602,13 @@ int runEqCurve(bool json, const EqCurveOptions& options) {
 // level, at POINTS levels from -60 dB to 0 dB: the level out, what the curve
 // takes off, as the app's view draws it (core::compressorOutput()), and the
 // knee, makeup and the ratio's reading.
-int runCompressorCurve(bool json, const EqCurveOptions& options) {
-    const auto opened = openSong(options.file);
+int runCompressorCurve(bool json, const CurveOptions& options) {
+    const auto opened =
+        openEffect("compressor-curve", options, core::EffectKind::Compressor, "compressor");
     if (!opened) {
-        return fail(opened.error());
+        return opened.error();
     }
-    const core::Song& song = *opened;
-    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
-    if (!place) {
-        return usageError(
-            Failure{.message = std::format("compressor-curve: not a chain: {}", options.at),
-                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
-                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-                    .valid = {"master", "reverb", "delay"}});
-    }
-    const std::vector<Effect>& chain = song.effects(*place);
-    const auto found =
-        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
-    if (found == chain.end() || found->kind != core::EffectKind::Compressor) {
-        std::vector<std::string> ids;
-        for (const Effect& e : chain) {
-            if (e.kind == core::EffectKind::Compressor) {
-                ids.push_back(std::to_string(e.id));
-            }
-        }
-        return fail(Failure{
-            .message = std::format("the chain of {} has no compressor {}", options.at, options.id),
-            .hint = "the identifiers are those effects lists",
-            .valid = std::move(ids)});
-    }
-    const std::span<const double> values = found->values;
+    const std::span<const double> values = opened->effect.values;
     const core::GainCurve curve = core::compressorGainCurve(values);
     const double makeup = core::compressorMakeup(values);
     const auto levelAt = [&](std::size_t i) {
@@ -1658,38 +1654,15 @@ int runCompressorCurve(bool json, const EqCurveOptions& options) {
 // asks for, at POINTS differences of the fast follower over the slow one from -10
 // dB to +10 dB, as the app's view draws its response (core::transientGainDb()):
 // the attack, the sustain, the dead zone's edge and where each is all the way in.
-int runTransientCurve(bool json, const EqCurveOptions& options) {
-    const auto opened = openSong(options.file);
+int runTransientCurve(bool json, const CurveOptions& options) {
+    const auto opened = openEffect("transient-curve", options, core::EffectKind::TransientShaper,
+                                   "transient shaper");
     if (!opened) {
-        return fail(opened.error());
-    }
-    const core::Song& song = *opened;
-    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
-    if (!place) {
-        return usageError(
-            Failure{.message = std::format("transient-curve: not a chain: {}", options.at),
-                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
-                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-                    .valid = {"master", "reverb", "delay"}});
-    }
-    const std::vector<Effect>& chain = song.effects(*place);
-    const auto found =
-        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
-    if (found == chain.end() || found->kind != core::EffectKind::TransientShaper) {
-        std::vector<std::string> ids;
-        for (const Effect& e : chain) {
-            if (e.kind == core::EffectKind::TransientShaper) {
-                ids.push_back(std::to_string(e.id));
-            }
-        }
-        return fail(Failure{.message = std::format("the chain of {} has no transient shaper {}",
-                                                   options.at, options.id),
-                            .hint = "the identifiers are those effects lists",
-                            .valid = std::move(ids)});
+        return opened.error();
     }
     using Shaper = core::TransientShaperParameter;
-    const double attack = found->values[Shaper::kAttack];
-    const double sustain = found->values[Shaper::kSustain];
+    const double attack = opened->effect.values[Shaper::kAttack];
+    const double sustain = opened->effect.values[Shaper::kSustain];
     constexpr double kRange = 10.0;
     const auto differenceAt = [&](std::size_t i) {
         return -kRange +
@@ -1731,11 +1704,7 @@ int runTransientCurve(bool json, const EqCurveOptions& options) {
 }
 
 // saturation-curve's options.
-struct SaturationCurveOptions {
-    std::string file;
-    std::string at;
-    core::EffectId id = 0;
-    std::size_t points = 13;
+struct SaturationCurveOptions : CurveOptions {
     std::string band = "mid";
     double level = -12.0;
 };
@@ -1747,35 +1716,12 @@ struct SaturationCurveOptions {
 // style, drive, knee and makeup, and whether more than the curve shapes the
 // sound.
 int runSaturationCurve(bool json, const SaturationCurveOptions& options) {
-    const auto opened = openSong(options.file);
+    const auto opened =
+        openEffect("saturation-curve", options, core::EffectKind::Saturation, "saturation");
     if (!opened) {
-        return fail(opened.error());
+        return opened.error();
     }
-    const core::Song& song = *opened;
-    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
-    if (!place) {
-        return usageError(
-            Failure{.message = std::format("saturation-curve: not a chain: {}", options.at),
-                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
-                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-                    .valid = {"master", "reverb", "delay"}});
-    }
-    const std::vector<Effect>& chain = song.effects(*place);
-    const auto found =
-        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
-    if (found == chain.end() || found->kind != core::EffectKind::Saturation) {
-        std::vector<std::string> ids;
-        for (const Effect& e : chain) {
-            if (e.kind == core::EffectKind::Saturation) {
-                ids.push_back(std::to_string(e.id));
-            }
-        }
-        return fail(Failure{
-            .message = std::format("the chain of {} has no saturation {}", options.at, options.id),
-            .hint = "the identifiers are those effects lists",
-            .valid = std::move(ids)});
-    }
-    const std::span<const double> values = found->values;
+    const std::span<const double> values = opened->effect.values;
     const auto band = options.band == "low"    ? core::SaturationBand::Low
                       : options.band == "high" ? core::SaturationBand::High
                                                : core::SaturationBand::Mid;
@@ -1847,183 +1793,138 @@ int runSaturationCurve(bool json, const SaturationCurveOptions& options) {
     return kExitOk;
 }
 
-// The options of reverb-decay and delay-repeats.
-struct TimeCurveOptions {
-    std::string file;
-    std::string at;
-    core::EffectId id = 0;
-    std::size_t points = 13;
-    std::size_t measure = 0;
-};
-
-// The effect ID of kind `kind` in chain AT of FILE, and the seconds a whole
-// note lasts in measure MEASURE, handed to `body`; the failure told otherwise.
-template <typename Body>
-int withEffectOfKind(std::string_view command, const TimeCurveOptions& options,
-                     core::EffectKind kind, Body&& body) {
-    const auto opened = openSong(options.file);
-    if (!opened) {
-        return fail(opened.error());
-    }
-    const core::Song& song = *opened;
-    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
-    if (!place) {
-        return usageError(
-            Failure{.message = std::format("{}: not a chain: {}", command, options.at),
-                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
-                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-                    .valid = {"master", "reverb", "delay"}});
-    }
-    const std::vector<Effect>& chain = song.effects(*place);
-    const auto found = std::ranges::find_if(
-        chain, [&](const Effect& e) { return e.id == options.id && e.kind == kind; });
-    if (found == chain.end()) {
-        std::vector<std::string> ids;
-        for (const Effect& e : chain) {
-            if (e.kind == kind) {
-                ids.push_back(std::to_string(e.id));
-            }
-        }
-        return fail(Failure{.message = std::format("the chain of {} has no {} {}", options.at,
-                                                   core::nameOf(kind), options.id),
-                            .hint = "the identifiers are those effects lists",
-                            .valid = std::move(ids)});
-    }
-    double secondsPerWhole = 2.0;
-    if (song.measureCount() > 0) {
-        secondsPerWhole = song.tempoAt(std::min(options.measure, song.measureCount() - 1))
-                              .secondsFor(core::Fraction(1));
-    }
-    return body(*found, secondsPerWhole);
-}
-
 // reverb-decay FILE AT ID [--points N] [--measure M]: the seconds reverb ID of
 // chain AT takes to fall 60 dB at POINTS frequencies from 20 Hz to 20 kHz, as
 // the app's view draws them (audio::reverbDecayCurve()), the decays and
 // crossovers that make them, the pre-delay at the tempo of measure M, and the
 // decay at the bands the tail's lines are drawn for.
-int runReverbDecay(bool json, const TimeCurveOptions& options) {
-    return withEffectOfKind(
-        "reverb-decay", options, core::EffectKind::Reverb,
-        [&](const Effect& effect, double secondsPerWhole) {
-            using RevP = core::ReverbParameter;
-            constexpr double kRate = 48000.0;
-            constexpr std::array<double, 3> kBands{100.0, 1000.0, 8000.0};
-            const std::span<const double> values = effect.values;
-            std::vector<double> frequencies(options.points);
-            for (std::size_t i = 0; i < options.points; ++i) {
-                frequencies[i] =
-                    20.0 * std::pow(1000.0, static_cast<double>(i) /
-                                                static_cast<double>(options.points - 1));
-            }
-            std::vector<double> seconds(options.points);
-            audio::reverbDecayCurve(effect, kRate, frequencies, seconds);
-            std::array<double, 3> bands{};
-            audio::reverbDecayCurve(effect, kRate, kBands, bands);
-            const double preDelay = audio::reverbPreDelay(effect, secondsPerWhole);
-            const auto type =
-                std::string(core::nameOf(static_cast<core::ReverbType>(values[RevP::kType])));
-            if (!json) {
-                std::cout << std::format(
-                    "reverb {} of {}: {}, decay {} s, lows {} %, highs {} %, crossovers {} Hz and "
-                    "{} Hz, pre-delay {:.1f} ms\n",
-                    options.id, options.at, type, values[RevP::kDecay], values[RevP::kLowDecay],
-                    values[RevP::kHighDecay], values[RevP::kLowCrossover],
-                    values[RevP::kHighCrossover], preDelay * 1000.0);
-                for (std::size_t i = 0; i < options.points; ++i) {
-                    std::cout << std::format("  {:>8.1f} Hz {:>7.3f} s\n", frequencies[i],
-                                             seconds[i]);
-                }
-                return kExitOk;
-            }
-            JsonWriter out;
-            out.beginObject()
-                .field("file", options.file)
-                .field("at", options.at)
-                .field("effect", options.id)
-                .field("type", type)
-                .field("space", values[RevP::kSpace])
-                .field("decay", values[RevP::kDecay])
-                .field("lowDecay", values[RevP::kLowDecay])
-                .field("highDecay", values[RevP::kHighDecay])
-                .field("lowCrossover", values[RevP::kLowCrossover])
-                .field("highCrossover", values[RevP::kHighCrossover])
-                .field("preDelay", preDelay)
-                .field("sampleRate", kRate)
-                .key("curve")
-                .beginArray();
-            for (std::size_t i = 0; i < options.points; ++i) {
-                out.beginObject()
-                    .field("hz", frequencies[i])
-                    .field("seconds", seconds[i])
-                    .endObject();
-            }
-            out.endArray().key("bands").beginArray();
-            for (std::size_t i = 0; i < kBands.size(); ++i) {
-                out.beginObject().field("hz", kBands[i]).field("seconds", bands[i]).endObject();
-            }
-            out.endArray().endObject();
-            std::cout << out.text() << '\n';
-            return kExitOk;
-        });
+int runReverbDecay(bool json, const CurveOptions& options) {
+    const auto opened = openEffect("reverb-decay", options, core::EffectKind::Reverb, "reverb");
+    if (!opened) {
+        return opened.error();
+    }
+    const Effect& effect = opened->effect;
+    const double secondsPerWhole = opened->secondsPerWhole;
+    using RevP = core::ReverbParameter;
+    constexpr double kRate = 48000.0;
+    constexpr std::array<double, 3> kBands{100.0, 1000.0, 8000.0};
+    const std::span<const double> values = effect.values;
+    std::vector<double> frequencies(options.points);
+    for (std::size_t i = 0; i < options.points; ++i) {
+        frequencies[i] = 20.0 * std::pow(1000.0, static_cast<double>(i) /
+                                                     static_cast<double>(options.points - 1));
+    }
+    std::vector<double> seconds(options.points);
+    audio::reverbDecayCurve(effect, kRate, frequencies, seconds);
+    std::array<double, 3> bands{};
+    audio::reverbDecayCurve(effect, kRate, kBands, bands);
+    const double preDelay = audio::reverbPreDelay(effect, secondsPerWhole);
+    const auto type = std::string(core::nameOf(static_cast<core::ReverbType>(values[RevP::kType])));
+    if (!json) {
+        std::cout << std::format(
+            "reverb {} of {}: {}, decay {} s, lows {} %, highs {} %, crossovers {} Hz and "
+            "{} Hz, pre-delay {:.1f} ms\n",
+            options.id, options.at, type, values[RevP::kDecay], values[RevP::kLowDecay],
+            values[RevP::kHighDecay], values[RevP::kLowCrossover], values[RevP::kHighCrossover],
+            preDelay * 1000.0);
+        for (std::size_t i = 0; i < options.points; ++i) {
+            std::cout << std::format("  {:>8.1f} Hz {:>7.3f} s\n", frequencies[i], seconds[i]);
+        }
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("type", type)
+        .field("space", values[RevP::kSpace])
+        .field("decay", values[RevP::kDecay])
+        .field("lowDecay", values[RevP::kLowDecay])
+        .field("highDecay", values[RevP::kHighDecay])
+        .field("lowCrossover", values[RevP::kLowCrossover])
+        .field("highCrossover", values[RevP::kHighCrossover])
+        .field("preDelay", preDelay)
+        .field("sampleRate", kRate)
+        .key("curve")
+        .beginArray();
+    for (std::size_t i = 0; i < options.points; ++i) {
+        out.beginObject().field("hz", frequencies[i]).field("seconds", seconds[i]).endObject();
+    }
+    out.endArray().key("bands").beginArray();
+    for (std::size_t i = 0; i < kBands.size(); ++i) {
+        out.beginObject().field("hz", kBands[i]).field("seconds", bands[i]).endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
 }
 
 // delay-repeats FILE AT ID [--measure M]: the repeats of delay ID of chain AT
 // for a sound going in at the middle, at the tempo of measure M, as the app's
 // view draws them (core::DelayRepeats): when each comes, its level at the
 // middle, the highs and the lows after the cuts, and its side.
-int runDelayRepeats(bool json, const TimeCurveOptions& options) {
-    return withEffectOfKind(
-        "delay-repeats", options, core::EffectKind::Delay,
-        [&](const Effect& effect, double secondsPerWhole) {
-            using DelP = core::DelayParameter;
-            const std::span<const double> values = effect.values;
-            core::DelayRepeats repeats;
-            repeats.take(values, secondsPerWhole);
-            const auto mode =
-                std::string(core::nameOf(static_cast<core::DelayMode>(values[DelP::kMode])));
-            if (!json) {
-                std::cout << std::format("delay {} of {}: every {:.1f} ms, feedback {} %, {}\n",
-                                         options.id, options.at, repeats.seconds() * 1000.0,
-                                         values[DelP::kFeedback], mode);
-                std::size_t n = 0;
-                for (const core::DelayRepeat& repeat : repeats.repeats()) {
-                    std::cout << std::format(
-                        "  {:>2} {:>8.1f} ms {:>7.1f} dB (highs {:.1f}, lows "
-                        "{:.1f}){}\n",
-                        ++n, repeat.seconds * 1000.0, repeat.levelDb, repeat.highsDb, repeat.lowsDb,
-                        repeats.pingPong() ? (repeat.right ? " right" : " left") : "");
-                }
-                return kExitOk;
-            }
-            JsonWriter out;
-            out.beginObject()
-                .field("file", options.file)
-                .field("at", options.at)
-                .field("effect", options.id)
-                .field("measure", options.measure)
-                .field("time", repeats.seconds())
-                .field("feedback", values[DelP::kFeedback])
-                .field("mode", mode)
-                .field("lowCut", values[DelP::kLowCut])
-                .field("highCut", values[DelP::kHighCut])
-                .key("repeats")
-                .beginArray();
-            std::size_t n = 0;
-            for (const core::DelayRepeat& repeat : repeats.repeats()) {
-                out.beginObject()
-                    .field("n", ++n)
-                    .field("seconds", repeat.seconds)
-                    .field("level", repeat.levelDb)
-                    .field("highs", repeat.highsDb)
-                    .field("lows", repeat.lowsDb)
-                    .field("side", repeat.right ? "right" : "left")
-                    .endObject();
-            }
-            out.endArray().endObject();
-            std::cout << out.text() << '\n';
-            return kExitOk;
-        });
+int runDelayRepeats(bool json, const CurveOptions& options) {
+    const auto opened = openEffect("delay-repeats", options, core::EffectKind::Delay, "delay");
+    if (!opened) {
+        return opened.error();
+    }
+    const Effect& effect = opened->effect;
+    const double secondsPerWhole = opened->secondsPerWhole;
+    using DelP = core::DelayParameter;
+    const std::span<const double> values = effect.values;
+    core::DelayRepeats repeats;
+    repeats.take(values, secondsPerWhole);
+    const auto mode = std::string(core::nameOf(static_cast<core::DelayMode>(values[DelP::kMode])));
+    if (!json) {
+        std::cout << std::format("delay {} of {}: every {:.1f} ms, feedback {} %, {}\n", options.id,
+                                 options.at, repeats.seconds() * 1000.0, values[DelP::kFeedback],
+                                 mode);
+        std::size_t n = 0;
+        for (const core::DelayRepeat& repeat : repeats.repeats()) {
+            std::cout << std::format("  {:>2} {:>8.1f} ms {:>7.1f} dB (highs {:.1f}, lows "
+                                     "{:.1f}){}\n",
+                                     ++n, repeat.seconds * 1000.0, repeat.levelDb, repeat.highsDb,
+                                     repeat.lowsDb,
+                                     repeats.pingPong() ? (repeat.right ? " right" : " left") : "");
+        }
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("measure", options.measure)
+        .field("time", repeats.seconds())
+        .field("feedback", values[DelP::kFeedback])
+        .field("mode", mode)
+        .field("lowCut", values[DelP::kLowCut])
+        .field("highCut", values[DelP::kHighCut])
+        .key("repeats")
+        .beginArray();
+    std::size_t n = 0;
+    for (const core::DelayRepeat& repeat : repeats.repeats()) {
+        out.beginObject()
+            .field("n", ++n)
+            .field("seconds", repeat.seconds)
+            .field("level", repeat.levelDb)
+            .field("highs", repeat.highsDb)
+            .field("lows", repeat.lowsDb)
+            .field("side", repeat.right ? "right" : "left")
+            .endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
+}
+
+// FILE AT ID, as every command that draws an effect takes them.
+void addCurveOptions(CLI::App& command, CurveOptions& options) {
+    addSongFile(command, options.file);
+    command.add_option("at", options.at, "Its chain: master, reverb, delay or a track's number")
+        ->required();
+    command.add_option("effect", options.id, "Its identifier, as effects lists it")->required();
 }
 
 void addEffectCommands(CLI::App& app, Context& context) {
@@ -2091,30 +1992,20 @@ void addEffectCommands(CLI::App& app, Context& context) {
     rigProbe->callback(
         [&context, probeOptions] { context.exitCode = runRigProbe(context.json, *probeOptions); });
 
-    auto curve = std::make_shared<EqCurveOptions>();
+    auto curve = std::make_shared<CurveOptions>();
+    curve->points = 31;
     auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response");
     declareWhenCalled(*eqCurve, [eqCurve, curve] {
-        addSongFile(*eqCurve, curve->file);
-        eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
-            ->required();
-        eqCurve->add_option("effect", curve->id, "Its identifier, as effects lists it")->required();
+        addCurveOptions(*eqCurve, *curve);
         eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
             ->check(CLI::Range(2, 2000));
     });
     eqCurve->callback([&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
 
-    auto compressorCurve = std::make_shared<EqCurveOptions>();
-    compressorCurve->points = 13;
+    auto compressorCurve = std::make_shared<CurveOptions>();
     auto* compressorCurveCommand = app.add_subcommand("compressor-curve", "A compressor's curve");
     declareWhenCalled(*compressorCurveCommand, [compressorCurveCommand, compressorCurve] {
-        addSongFile(*compressorCurveCommand, compressorCurve->file);
-        compressorCurveCommand
-            ->add_option("at", compressorCurve->at,
-                         "Its chain: master, reverb, delay or a track's number")
-            ->required();
-        compressorCurveCommand
-            ->add_option("effect", compressorCurve->id, "Its identifier, as effects lists it")
-            ->required();
+        addCurveOptions(*compressorCurveCommand, *compressorCurve);
         compressorCurveCommand
             ->add_option("--points", compressorCurve->points, "Levels from -60 dB to 0 dB (13)")
             ->check(CLI::Range(2, 2000));
@@ -2123,18 +2014,11 @@ void addEffectCommands(CLI::App& app, Context& context) {
         context.exitCode = runCompressorCurve(context.json, *compressorCurve);
     });
 
-    auto transientCurve = std::make_shared<EqCurveOptions>();
+    auto transientCurve = std::make_shared<CurveOptions>();
     transientCurve->points = 41;
     auto* transientCurveCommand = app.add_subcommand("transient-curve", "A shaper's response");
     declareWhenCalled(*transientCurveCommand, [transientCurveCommand, transientCurve] {
-        addSongFile(*transientCurveCommand, transientCurve->file);
-        transientCurveCommand
-            ->add_option("at", transientCurve->at,
-                         "Its chain: master, reverb, delay or a track's number")
-            ->required();
-        transientCurveCommand
-            ->add_option("effect", transientCurve->id, "Its identifier, as effects lists it")
-            ->required();
+        addCurveOptions(*transientCurveCommand, *transientCurve);
         transientCurveCommand
             ->add_option("--points", transientCurve->points, "Differences from -10 to 10 dB (41)")
             ->check(CLI::Range(2, 2000));
@@ -2147,14 +2031,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto* saturationCurveCommand =
         app.add_subcommand("saturation-curve", "A saturation's curve and harmonics");
     declareWhenCalled(*saturationCurveCommand, [saturationCurveCommand, saturationCurve] {
-        addSongFile(*saturationCurveCommand, saturationCurve->file);
-        saturationCurveCommand
-            ->add_option("at", saturationCurve->at,
-                         "Its chain: master, reverb, delay or a track's number")
-            ->required();
-        saturationCurveCommand
-            ->add_option("effect", saturationCurve->id, "Its identifier, as effects lists it")
-            ->required();
+        addCurveOptions(*saturationCurveCommand, *saturationCurve);
         saturationCurveCommand
             ->add_option("--points", saturationCurve->points, "Inputs from -1 to 1 (13)")
             ->check(CLI::Range(2, 2000));
@@ -2172,18 +2049,12 @@ void addEffectCommands(CLI::App& app, Context& context) {
     });
 
     for (const std::string_view name : {"reverb-decay", "delay-repeats"}) {
-        auto timeCurve = std::make_shared<TimeCurveOptions>();
+        auto timeCurve = std::make_shared<CurveOptions>();
         const bool reverb = name == "reverb-decay";
         auto* curveCommand = app.add_subcommand(
             std::string(name), reverb ? "A reverb's decay by frequency" : "A delay's repeats");
         declareWhenCalled(*curveCommand, [curveCommand, timeCurve, reverb] {
-            addSongFile(*curveCommand, timeCurve->file);
-            curveCommand
-                ->add_option("at", timeCurve->at,
-                             "Its chain: master, reverb, delay or a track's number")
-                ->required();
-            curveCommand->add_option("effect", timeCurve->id, "Its identifier, as effects lists it")
-                ->required();
+            addCurveOptions(*curveCommand, *timeCurve);
             curveCommand->add_option("--measure", timeCurve->measure,
                                      "The measure whose tempo a note value follows (0)");
             if (reverb) {

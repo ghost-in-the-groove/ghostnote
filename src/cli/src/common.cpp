@@ -13,6 +13,7 @@
 #include <mach-o/dyld.h>
 #endif
 
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/open.hpp>
 
@@ -199,6 +200,15 @@ std::expected<core::Song, Failure> openSong(const std::string& file) {
         std::cerr << std::format("warning: {}: {}\n", file, toString(warning));
     }
     return std::move(opened->song);
+}
+
+std::optional<core::ChainPlace> placeOf(std::string_view text, const core::Song& song) {
+    const std::optional<core::ChainPlace> place =
+        audio::parseChainPlace(text, audio::ChainSyntax::AllowBareTrack);
+    if (!place || (place->track && *place->track >= song.trackCount())) {
+        return std::nullopt;
+    }
+    return place;
 }
 
 int fail(const Failure& failure) {

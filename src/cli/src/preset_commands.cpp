@@ -15,7 +15,6 @@
 #include "json_writer.hpp"
 #include <CLI/CLI.hpp>
 
-#include <charconv>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -232,21 +231,6 @@ int runPresets(bool json, const PresetsOptions& options) {
         }
     }
     return kExitOk;
-}
-
-// A chain named as meters names it: master, reverb, delay or a track's number.
-std::optional<core::ChainPlace> placeOf(std::string_view text, const core::Song& song) {
-    for (const core::Bus bus : core::enumValues<core::Bus>()) {
-        if (text == core::nameOf(bus)) {
-            return core::ChainPlace::ofBus(bus);
-        }
-    }
-    std::size_t track = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
-    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
-        return std::nullopt;
-    }
-    return core::ChainPlace::ofTrack(track);
 }
 
 int runPresetSave(bool json, const PresetSaveOptions& options) {

@@ -100,6 +100,13 @@ Item {
     property Item activeDrag: null
     /// The song it drags, still that one while another takes its place.
     property ScoreDocument dragSong: null
+    // Let go of, or gone with its item while it was held (the grips of a measure
+    // the caret left, a page scrolled away), a drag gives up what it was trying.
+    // One that makes it does so before endDrag().
+    onActiveDragChanged: {
+        if (!activeDrag)
+            dragSong?.cancelPreview();
+    }
 
     function beginDrag(item: Item) {
         if (activeDrag !== item)
@@ -810,8 +817,7 @@ Item {
     }
 
     // Every drag over the score: Escape, an undo, a redo and any other change of
-    // the song let go of it, for it holds measures and notes by their places. A
-    // drag that ends by editing has let go before.
+    // the song let go of it, for it holds measures and notes by their places.
     HeldDrag {
         held: root.activeDrag !== null
         history: root.document
@@ -2174,6 +2180,10 @@ Item {
                                         readonly property bool room: info.kind === "room"
                                         readonly property bool hot: containsMouse || pressed
                                         readonly property bool dragging: root.activeDrag === handle
+                                        // The caret gone to another measure with as
+                                        // many grips, this one is of that measure.
+                                        readonly property int measure: root.document.caretMeasure
+                                        onMeasureChanged: if (dragging) cancel()
                                         // Where the press was in the view, what the
                                         // grip held then, the measure's width for its
                                         // spacing, and the value shown last.
@@ -2183,7 +2193,6 @@ Item {
                                         property int shown: 0
 
                                         function cancel() {
-                                            root.dragSong?.cancelPreview();
                                             root.endDrag(handle);
                                         }
 
@@ -2234,8 +2243,8 @@ Item {
                                         onReleased: {
                                             if (!dragging)
                                                 return;
-                                            root.endDrag(handle);
                                             root.document.commitPreview();
+                                            root.endDrag(handle);
                                         }
                                         onCanceled: {
                                             if (dragging)

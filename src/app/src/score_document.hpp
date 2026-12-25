@@ -1745,7 +1745,7 @@ private:
     };
     std::optional<CaretAnchor> anchor_;
     /// What a drag of a grip shows without editing the song: room before the
-    /// column starting `start` into the caret's measure, or the measure's
+    /// column starting `start` into `measure`, the caret's, or the measure's
     /// spacing; `value` in quarter staff spaces or percent.
     struct LayoutPreview {
         bool spacing = false;

@@ -618,6 +618,9 @@ ScoreDocument::ScoreDocument(QObject* parent)
         if (tryingOut() && session_.caret() != triedAt_) {
             endTryOut();
         }
+        if (preview_ && !preview_->spacing && session_.caret().measure != preview_->measure) {
+            cancelPreview();
+        }
     });
     connect(this, &ScoreDocument::songChanged, this, &ScoreDocument::customVelocityChanged);
     connect(this, &ScoreDocument::editPlaceChanged, this, &ScoreDocument::customVelocityChanged);
@@ -2741,6 +2744,7 @@ void ScoreDocument::previewRoom(int column, int quarters) {
     }
     const LayoutPreview wanted{
         .spacing = false,
+        .measure = session_.caret().measure,
         .start = *start,
         .value = std::clamp(quarters, int{core::Beat::kMinRoom}, int{core::Beat::kMaxRoom})};
     if (preview_ && !preview_->spacing && preview_->start == wanted.start &&

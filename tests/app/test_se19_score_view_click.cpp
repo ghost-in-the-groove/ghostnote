@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -61,6 +62,18 @@ QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
         }
     }
     return nullptr;
+}
+
+/// Every item called `objectName` under `root`, in the order they are drawn in.
+std::vector<QQuickItem*> findItems(QQuickItem* root, const QString& objectName) {
+    std::vector<QQuickItem*> found;
+    for (QQuickItem* child : root->childItems()) {
+        if (child->objectName() == objectName) {
+            found.push_back(child);
+        }
+        std::ranges::copy(findItems(child, objectName), std::back_inserter(found));
+    }
+    return found;
 }
 
 QQuickItem* symbolHighlight(QQuickItem* item, int pageIndex) {
@@ -690,6 +703,88 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         for (int measure = 0; measure < doc.measureCount(); ++measure) {
             CHECK(doc.spacingAt(measure) == 100);
         }
+    }
+    SECTION("A barline's drag is of its measure wherever the caret goes") {
+        const auto p = location(1, true);
+        send(QEvent::MouseMove, p, Qt::NoButton);
+        send(QEvent::MouseButtonPress, p, Qt::LeftButton);
+        send(QEvent::MouseMove, p + QPointF(40, 0), Qt::LeftButton);
+        doc.caretToMeasure(2);
+        CHECK(doc.previewing());
+        send(QEvent::MouseButtonRelease, p + QPointF(40, 0), Qt::NoButton);
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        CHECK(doc.spacingAt(1) > 100);
+        CHECK(doc.spacingAt(2) == 100);
+    }
+    SECTION("A grip's drag ends when the caret goes to another measure with as many grips") {
+        fx.scoreView->setProperty("layoutMarks", true);
+        QCoreApplication::processEvents();
+        const auto grips = findItems(paper, QStringLiteral("layoutGrip"));
+        REQUIRE_FALSE(grips.empty());
+        const auto song = *doc.song();
+        const auto drag = [&](QPointF from) {
+            send(QEvent::MouseMove, from, Qt::NoButton);
+            send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+            send(QEvent::MouseMove, from + QPointF(40, 0), Qt::LeftButton);
+            REQUIRE(fx.scoreView->property("activeDrag").value<QQuickItem*>() != nullptr);
+            REQUIRE(doc.previewing());
+        };
+        const auto p = grips.front()->mapToScene(QPointF(12, 12));
+        drag(p);
+        doc.caretToMeasure(1);
+        REQUIRE(findItems(paper, QStringLiteral("layoutGrip")) == grips);
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+        send(QEvent::MouseMove, p + QPointF(60, 0), Qt::LeftButton);
+        CHECK_FALSE(doc.previewing());
+        send(QEvent::MouseButtonRelease, p + QPointF(60, 0), Qt::NoButton);
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        CHECK(*doc.song() == song);
+
+        // Let go where it was dragged, it is made.
+        const auto again = grips.back()->mapToScene(QPointF(12, 12));
+        drag(again);
+        send(QEvent::MouseButtonRelease, again + QPointF(40, 0), Qt::NoButton);
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+        CHECK_FALSE(doc.previewing());
+        CHECK_FALSE(*doc.song() == song);
+    }
+    SECTION("A grip's drag ends when the caret goes to a measure with fewer grips") {
+        doc.typeDigit(5);
+        doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+        doc.typeDigit(7);
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        fx.scoreView->setProperty("layoutMarks", true);
+        QCoreApplication::processEvents();
+        const auto song = *doc.song();
+        const QRectF drawn = doc.measureBox(0, 0);
+        const auto grips = findItems(paper, QStringLiteral("layoutGrip"));
+        REQUIRE(grips.size() >= 3);
+        const auto p = grips.back()->mapToScene(QPointF(12, 12)); // the measure's spacing
+        const QPointF half(drawn.width() * scale / 2, 0);
+        send(QEvent::MouseMove, p, Qt::NoButton);
+        send(QEvent::MouseButtonPress, p, Qt::LeftButton);
+        send(QEvent::MouseMove, p + half, Qt::LeftButton);
+        REQUIRE(fx.scoreView->property("activeDrag").value<QQuickItem*>() != nullptr);
+        REQUIRE(doc.previewing());
+        doc.caretToMeasure(1);
+        // The grips of the measure left go, the one held with them.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto fewer = findItems(paper, QStringLiteral("layoutGrip"));
+        REQUIRE_FALSE(fewer.empty());
+        REQUIRE(fewer.size() < grips.size());
+        CHECK(fx.scoreView->property("activeDrag").value<QQuickItem*>() == nullptr);
+        CHECK_FALSE(doc.previewing());
+        send(QEvent::MouseButtonRelease, p + half, Qt::NoButton);
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        CHECK(doc.measureBox(0, 0) == drawn);
+
+        // Nor is it made by a press on another grip.
+        const auto other = fewer.back()->mapToScene(QPointF(12, 12));
+        send(QEvent::MouseMove, other, Qt::NoButton);
+        send(QEvent::MouseButtonPress, other, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, other, Qt::NoButton);
+        CHECK(*doc.song() == song);
     }
     SECTION("Move a measure to the next system") {
         const auto p = location(0, true);

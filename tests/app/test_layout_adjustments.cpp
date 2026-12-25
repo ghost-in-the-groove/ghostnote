@@ -373,3 +373,21 @@ TEST_CASE("layout adjustments: a preview ends with any edit under it") {
     REQUIRE(song.laidOut());
     CHECK(score.layoutMarks(score.caretPage()).isEmpty());
 }
+
+TEST_CASE("layout adjustments: room tried in a measure is not made in the one the caret goes to") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    score.typeDigit(5);
+    score.caretToMeasure(1);
+    score.typeDigit(5);
+    score.caretToMeasure(0);
+    REQUIRE(song.laidOut());
+    const ghostnote::core::Song edited = *score.song();
+    score.previewRoom(0, 8);
+    REQUIRE(score.previewing());
+    score.caretToMeasure(1);
+    CHECK_FALSE(score.previewing());
+    score.commitPreview();
+    REQUIRE(song.laidOut());
+    CHECK(*score.song() == edited);
+}

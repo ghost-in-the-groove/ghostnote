@@ -554,7 +554,10 @@ QVariantMap TempoMapModel::updatePoint(int row, const QString& measureText, cons
                                                          "Enter a measure number from 1 to %1.")
                                  .arg(std::max(1, totalMeasures)));
     }
-    const std::optional<double> bpm = parseTempoBpmInput(bpmText);
+    // The text shown is rounded: left as it was, it stands for the tempo there is.
+    const std::optional<double> bpm = bpmText == formatTempoBpm(existing.bpm)
+                                          ? std::optional(existing.bpm)
+                                          : parseTempoBpmInput(bpmText);
     if (!bpm) {
         return makeEditReply(
             false, false, false, QStringLiteral("invalid-bpm"),

@@ -645,6 +645,37 @@ TEST_CASE("Tempo map: edits first point, beat unit, occupied choice, removal, un
     }
 }
 
+TEST_CASE("Tempo map: a tempo with more decimals than shown stays when something else changes",
+          "[app]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !document.busy(); }));
+    TempoMapModel model;
+    model.setDocument(&document);
+    model.setActive(true);
+    REQUIRE(model.addPoint(QStringLiteral("3"), QStringLiteral("90"), 4, false)
+                .value(QStringLiteral("ok"))
+                .toBool());
+    REQUIRE(model.movePoint(0, 0, 133.3333).value(QStringLiteral("ok")).toBool());
+    const auto exact = [&] {
+        return model.snapshot().points.front().bpm == Catch::Approx(133.3333).epsilon(1e-9);
+    };
+    REQUIRE(exact());
+
+    REQUIRE(model.setPointGradual(0, true).value(QStringLiteral("ok")).toBool());
+    CHECK(exact());
+    // The table hands back the text it shows.
+    const QString shown = ghostnote::app::formatTempoBpm(model.snapshot().points.front().bpm);
+    REQUIRE(model.updatePoint(0, QStringLiteral("1"), shown, 8, false, true)
+                .value(QStringLiteral("ok"))
+                .toBool());
+    CHECK(exact());
+    REQUIRE(model.updatePoint(0, QStringLiteral("1"), QStringLiteral("133"), 8, false, true)
+                .value(QStringLiteral("ok"))
+                .toBool());
+    CHECK(model.snapshot().points.front().bpm == Catch::Approx(133.0));
+}
+
 TEST_CASE("Tempo map: popover UI adds, validates, handles conflicts, edits and removes points",
           "[app]") {
     capturedWarnings().clear();

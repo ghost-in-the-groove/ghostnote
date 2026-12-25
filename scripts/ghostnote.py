@@ -1255,9 +1255,18 @@ def _fetch(kind: str, url: str, files: dict[str, str],
         source = url + urllib.parse.quote(name)  # spaces, and `#` in sample names
         log(f"downloading {source}")
         try:
-            with urllib.request.urlopen(source, timeout=300) as response, \
-                    partial.open("wb") as out:
-                shutil.copyfileobj(response, out)
+            # The host refuses some now and then, as cmake/GhostnoteFetchFile.cmake says.
+            for left in reversed(range(10)):
+                try:
+                    with urllib.request.urlopen(source, timeout=60) as response, \
+                            partial.open("wb") as out:
+                        shutil.copyfileobj(response, out)
+                    break
+                except OSError as error:
+                    if left == 0:
+                        raise
+                    log(f"downloading {name} again: {error}")
+                    time.sleep(5)
             if _sha256(partial) != digest:
                 log(f"{name} does not match its SHA-256 digest")
                 return None

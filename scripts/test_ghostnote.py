@@ -5,17 +5,46 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
 import ghostnote
 import usage
+
+
+class TestPackageDownloads(unittest.TestCase):
+    def fetch(self, replies: list[object]) -> tuple[Path | None, int, bytes]:
+        """What `_fetch` returns for a host that answers `replies` in turn, how
+        many times it asked, and the file it kept."""
+        with tempfile.TemporaryDirectory() as root, mock.patch("ghostnote.ROOT", Path(root)), \
+                mock.patch("ghostnote.time.sleep"), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch("ghostnote.urllib.request.urlopen", side_effect=replies) as asked:
+            folder = ghostnote._fetch("sounds", "https://host/",
+                                      {"a.sfz": hashlib.sha256(b"sound").hexdigest()})
+            kept = folder / "a.sfz" if folder else None
+            return folder, asked.call_count, kept.read_bytes() if kept else b""
+
+    def test_a_refused_file_is_asked_for_again(self) -> None:
+        refused = urllib.error.HTTPError("https://host/a.sfz", 503, "max_conn reached", None, None)
+        folder, asked, kept = self.fetch([refused, refused, io.BytesIO(b"sound")])
+        self.assertIsNotNone(folder)
+        self.assertEqual((asked, kept), (3, b"sound"))
+
+    def test_a_host_that_never_answers_is_given_up_on(self) -> None:
+        folder, asked, _ = self.fetch([OSError("no route")] * 20)
+        self.assertEqual((folder, asked), (None, 10))
+
+    def test_a_file_with_another_digest_is_not_asked_for_again(self) -> None:
+        folder, asked, _ = self.fetch([io.BytesIO(b"other")] * 20)
+        self.assertEqual((folder, asked), (None, 1))
 
 
 class TestParallelLevel(unittest.TestCase):

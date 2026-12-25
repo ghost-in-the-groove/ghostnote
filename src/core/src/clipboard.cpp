@@ -80,7 +80,8 @@ MeasureClip copyMeasures(const Song& song, std::size_t first, std::size_t count,
 }
 
 std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, std::size_t at,
-                                   std::size_t track, PasteMode mode) {
+                                   std::size_t track, PasteMode mode,
+                                   std::span<const std::size_t> inView) {
     if (clip.isEmpty()) {
         throw std::out_of_range("Paste: nothing to paste");
     }
@@ -107,7 +108,16 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                                                             at + count - song.measureCount()));
     }
 
+    const auto writes = [&](std::size_t i) {
+        return mode == PasteMode::Insert || inView.empty() ||
+               std::ranges::contains(inView, track + i);
+    };
+    bool written = false;
     for (std::size_t i = 0; i < clip.tracks.size(); ++i) {
+        if (!writes(i)) {
+            continue;
+        }
+        written = true;
         const ClipTrack& part = clip.tracks[i];
         const Track& target = song.track(track + i);
         const bool drums = target.instrument().kind == InstrumentKind::Percussion;
@@ -184,11 +194,14 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
             }
         }
     }
+    if (!written) {
+        return nullptr;
+    }
     // What the first notes pasted were tied to stays behind, and so does what
     // the notes after them were.
     std::vector<detail::Seam> seams;
     for (std::size_t i = 0; i < clip.tracks.size(); ++i) {
-        if (std::ranges::any_of(clip.tracks[i].staves, startsTied)) {
+        if (writes(i) && std::ranges::any_of(clip.tracks[i].staves, startsTied)) {
             seams.push_back({.after = {.measure = at}, .track = track + i});
         }
     }

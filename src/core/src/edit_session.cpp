@@ -222,15 +222,16 @@ void EditSession::shareClipboard(std::shared_ptr<Clipboard> clipboard) {
     clipboard_ = clipboard ? std::move(clipboard) : std::make_shared<Clipboard>();
 }
 
-EditSession::Measures EditSession::copy(const Song& song) {
+EditSession::Measures EditSession::copy(const Song& song, std::span<const std::size_t> inView) {
     const Measures range = selection();
     // The track shown alone, or every track from the first.
+    const bool alone = shown_ || inView.size() == 1;
     clipboard_->hold(
-        copyMeasures(song, range.first, range.count, shown_ ? caret_.track : 0, shown_ ? 1 : 0));
+        copyMeasures(song, range.first, range.count, alone ? caret_.track : 0, alone ? 1 : 0));
     return range;
 }
 
-bool EditSession::paste(Document& document, PasteMode mode) {
+bool EditSession::paste(Document& document, PasteMode mode, std::span<const std::size_t> inView) {
     // Held while it is pasted, whatever else is copied meanwhile.
     const std::shared_ptr<const MeasureClip> clip = clipboard_->clip();
     if (!clip) {
@@ -240,7 +241,10 @@ bool EditSession::paste(Document& document, PasteMode mode) {
     // One copied track goes to the caret's; several to the tracks of the same
     // places from the first.
     const std::size_t track = clip->tracks.size() == 1 ? caret_.track : 0;
-    std::unique_ptr<Command> command = makePaste(document.song(), *clip, at, track, mode);
+    std::unique_ptr<Command> command = makePaste(document.song(), *clip, at, track, mode, inView);
+    if (!command) {
+        return false;
+    }
     Caret caret = caret_;
     caret.measure = at + clip->measureCount() - 1;
     caret.beat = 0;
@@ -253,14 +257,18 @@ bool EditSession::paste(Document& document, PasteMode mode) {
     }
 }
 
-bool EditSession::transpose(Document& document, int semitones) {
+bool EditSession::transpose(Document& document, int semitones,
+                            std::span<const std::size_t> inView) {
     if (semitones == 0 || !hasCaret(document.song())) {
         return false;
     }
     const Measures range = selection();
-    Transposition what{.semitones = semitones, .first = range.first, .count = range.count};
+    Transposition what{.semitones = semitones,
+                       .first = range.first,
+                       .count = range.count,
+                       .tracks = std::vector<std::size_t>(inView.begin(), inView.end())};
     if (shown_) {
-        what.tracks.push_back(caret_.track);
+        what.tracks = {caret_.track};
     }
     std::unique_ptr<Command> command = makeTranspose(document.song(), what);
     typed_.reset();

@@ -26435,6 +26435,10 @@
         <translation>Esos compases no encajan en esta pista.</translation>
     </message>
     <message>
+        <source>The tracks those measures go to are not in view.</source>
+        <translation>Las pistas a las que van esos compases no están a la vista.</translation>
+    </message>
+    <message>
         <source>Percussion has no pitch to change. Choose another piece of the kit.</source>
         <translation>La percusión no tiene tono que cambiar. Elige otra pieza de la batería.</translation>
     </message>

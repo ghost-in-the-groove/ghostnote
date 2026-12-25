@@ -1111,6 +1111,62 @@ TEST_CASE("editing: transposing moves the notes of the selection, or of the care
     CHECK(editing.beats(0)[0].notes[0].pitch.midiNumber() == first - 1);
 }
 
+TEST_CASE("editing: selected measures of the tracks in view leave a hidden track as it was") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.addTrack(QStringLiteral("acoustic-guitar"));
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.setTrack(ScoreDocument::kAllTracks);
+    for (int track = 0; track < 3; ++track) {
+        for (int measure = 0; measure < 2; ++measure) {
+            score.caretToNote(track, 0, measure, 0, 0, 1);
+            editing.fret(3 + track + measure);
+        }
+    }
+    const std::vector<Beat> first = editing.beats(0, 0, 2);
+    const std::vector<Beat> second = editing.beats(1, 0, 2);
+    REQUIRE(first.size() == 1);
+    // Closing the eye of the caret's track takes the caret to another, whose
+    // measures are not the only ones for that.
+    score.setTrackVisible(2, false);
+    REQUIRE(score.caret().track == 1);
+    const auto key = [&editing](std::size_t track, std::size_t measure) {
+        return editing.beats(measure, 0, track).at(0).notes.at(0).pitch.midiNumber();
+    };
+    const int guitar = key(0, 0);
+    const int acoustic = key(1, 1);
+
+    score.selectAll();
+    score.transposeSelection(1);
+    CHECK(key(0, 0) == guitar + 1);
+    CHECK(key(1, 1) == acoustic + 1);
+    CHECK(editing.beats(0, 0, 2) == first);
+    CHECK(editing.beats(1, 0, 2) == second);
+    score.undo();
+
+    editing.editor.deleteAtCaret();
+    CHECK(std::ranges::all_of(editing.beats(0), &Beat::isRest));
+    CHECK(std::ranges::all_of(editing.beats(1, 0, 1), &Beat::isRest));
+    CHECK(editing.beats(0, 0, 2) == first);
+    CHECK(editing.beats(1, 0, 2) == second);
+    score.undo();
+
+    score.clearSelection();
+    score.caretToMeasure(0);
+    score.copy();
+    score.caretToMeasure(1);
+    score.paste(false);
+    CHECK(editing.beats(1) == editing.beats(0));
+    CHECK(editing.beats(1, 0, 1) == editing.beats(0, 0, 1));
+    CHECK(editing.beats(1, 0, 2) == second);
+
+    // A new measure is every track's.
+    score.paste(true);
+    CHECK(editing.beats(1, 0, 2) == first);
+    CHECK(editing.beats(2, 0, 2) == second);
+    CHECK(editing.failures.isEmpty());
+}
+
 TEST_CASE("editing: transposing measures of drums alone says why and changes nothing") {
     Editing editing("drum-kit");
     const auto before = editing.score.song();

@@ -5875,6 +5875,9 @@ void ScoreDocument::clampCaret() {
             target = next != visible.end() ? *next : visible.back();
         }
         session_.showTrack(song, target);
+        if (target) {
+            session_.showTrack(song, std::nullopt); // it was only to move the caret
+        }
     } else {
         session_.showTrack(song, std::optional<std::size_t>(static_cast<std::size_t>(track_)));
     }
@@ -6440,10 +6443,7 @@ void ScoreDocument::emptySelectedMeasures() {
     const core::Song& song = document_->song();
     const core::EditSession::Measures range = session_.selection();
     std::vector<core::RollNoteRef> notes;
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        if (track_ != kAllTracks && t != session_.caret().track) {
-            continue;
-        }
+    for (const std::size_t t : visibleTrackIndices(song)) {
         for (std::size_t s = 0; s < song.track(t).staffCount(); ++s) {
             const core::Staff& staff = song.track(t).staff(s);
             for (std::size_t m = range.first; m < std::min(range.last() + 1, staff.measureCount());
@@ -7119,7 +7119,8 @@ void ScoreDocument::copy() {
     if (!document_ || !hasCaret(document_->song())) {
         return;
     }
-    const core::EditSession::Measures copied = session_.copy(document_->song());
+    const core::Song& song = document_->song();
+    const core::EditSession::Measures copied = session_.copy(song, visibleTrackIndices(song));
     emit clipboardChanged();
     emit notice(copied.count == 1
                     ? tr("Copied measure %1.").arg(copied.first + 1)
@@ -7209,8 +7210,16 @@ void ScoreDocument::paste(bool insert) {
     const bool hadRoll = hasRollSelection();
     bool changed = false;
     try {
+        // Beside a track shown alone the others are not hidden: several tracks
+        // copied go to those they came from (ADR-0036).
         changed =
-            session_.paste(*document_, insert ? core::PasteMode::Insert : core::PasteMode::Replace);
+            session_.paste(*document_, insert ? core::PasteMode::Insert : core::PasteMode::Replace,
+                           track_ == kAllTracks ? visibleTrackIndices(document_->song())
+                                                : std::vector<std::size_t>{});
+        if (!changed) {
+            refuse(tr("The tracks those measures go to are not in view."));
+            return;
+        }
     } catch (const std::out_of_range&) {
         emit editFailed(tr("The song has fewer tracks than were copied."));
         return;
@@ -7275,14 +7284,15 @@ void ScoreDocument::transposeSelection(int semitones) {
         return;
     }
     const core::Song& song = document_->song();
-    if (std::ranges::all_of(visibleTrackIndices(song), [&song](std::size_t t) {
+    const std::vector<std::size_t> tracks = visibleTrackIndices(song);
+    if (std::ranges::all_of(tracks, [&song](std::size_t t) {
             return song.track(t).instrument().kind == core::InstrumentKind::Percussion;
         })) {
         refuse(drumPitchText());
         return;
     }
     try {
-        if (session_.transpose(*document_, semitones)) {
+        if (session_.transpose(*document_, semitones, tracks)) {
             edited();
         }
     } catch (const std::exception&) {

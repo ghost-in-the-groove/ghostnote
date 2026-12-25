@@ -598,6 +598,62 @@ TEST_CASE("Session: copy and paste take the track shown alone, or every track", 
     CHECK(session.caret().measure == 1);
 }
 
+TEST_CASE("Session: a track out of view keeps its music", "[core][session]") {
+    Document doc(bandSongWithBass());
+    EditSession session;
+    const std::vector<std::size_t> guitar{0};
+    const Voice low = voice(doc.song(), 0, 0, 1);
+
+    // The one track in view is copied as one shown alone.
+    session.copy(doc.song(), guitar);
+    session.place(doc.song(), Caret{.track = 1, .measure = 2});
+    CHECK(session.paste(doc, PasteMode::Replace));
+    CHECK(voice(doc.song(), 2, 0, 1).beats.size() == 2);
+    CHECK(voice(doc.song(), 2).beats.empty());
+    doc.undo();
+    session.songChanged(doc.song());
+
+    // Both copied, the guitar alone is pasted over, and new measures are both's.
+    session.place(doc.song(), Caret{});
+    session.copy(doc.song());
+    session.place(doc.song(), Caret{.measure = 1});
+    CHECK(session.paste(doc, PasteMode::Replace, guitar));
+    CHECK(voice(doc.song(), 1) == voice(doc.song(), 0));
+    CHECK(voice(doc.song(), 1, 0, 1).beats.empty());
+    CHECK(session.paste(doc, PasteMode::Insert, guitar));
+    CHECK(voice(doc.song(), 1, 0, 1) == low);
+
+    const int moved = midiOf(doc.song(), 0, 1);
+    CHECK(session.transpose(doc, 1, guitar));
+    CHECK(midiOf(doc.song(), 0, 1) == moved + 1);
+    CHECK(voice(doc.song(), 1, 0, 1) == low);
+
+    // A note of it tied to nothing, as an imported file may have, stays so.
+    Song tied = bandSongWithBass();
+    Staff& bass = tied.track(1).staff(0);
+    bass.measure(0).voices[0].beats[0].notes[0].effects.tiedFromPrevious = true;
+    bass.measure(1).voices[0] = bass.measure(0).voices[0];
+    const Voice held = bass.measure(0).voices[0];
+    Document imported(std::move(tied));
+    session.start(0);
+    session.place(imported.song(), Caret{.measure = 1});
+    session.copy(imported.song());
+    session.place(imported.song(), Caret{});
+    CHECK(session.paste(imported, PasteMode::Replace, guitar));
+    CHECK(voice(imported.song(), 0) == voice(imported.song(), 1));
+    CHECK(voice(imported.song(), 0, 0, 1) == held);
+
+    // None of the tracks copied is in view: no edit.
+    Song three = bandSong();
+    three.addTrack(Track::fromPreset(*findInstrumentPreset("electric-bass")));
+    Document other(std::move(three));
+    const std::vector<std::size_t> last{2};
+    session.start(2);
+    CHECK_FALSE(session.paste(other, PasteMode::Replace, last));
+    CHECK_FALSE(session.hasSelection());
+    CHECK_FALSE(other.canUndo());
+}
+
 TEST_CASE("Session: what was copied can be pasted into another song", "[core][session]") {
     Document doc(bandSong());
     EditSession session;

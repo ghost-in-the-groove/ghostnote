@@ -37,6 +37,11 @@ range can come later on top of the same anchor and caret.
 - Alt+Up/Down transposes the selected measures a semitone (with Ctrl an
   octave) on the shown track, or on every track when all are shown; without a
   selection the same keys move the caret's note (ADR-0034).
+- (Amended 2026-12-25.) A track hidden by its eye (ADR-0492) keeps its music:
+  deleting, transposing and pasting over write on the tracks in view alone.
+  What is inserted, removed or repeated is whole measures, which are every
+  track's. A copy still takes the hidden tracks among those shown, as a clip is
+  of tracks in a row, unless only one is in view.
 
 **On the page** each selected measure is tinted across its system, with a short
 fade, under the caret. The status line starts with the selected range.
@@ -46,7 +51,7 @@ fade, under the caret. The status line starts with the selected range.
 - The clipboard lives in the app process; copying between windows or programs
   needs a clipboard format, which this does not define.
 - Delete takes every note out of the selected measures, with those tied on to
-  them, on the shown track or on every track when all are shown, and leaves the
+  them, on the tracks in view, and leaves the
   measures selected (`core::removeNotes()`, since a drag inside a staff selects
   whole measures, ADR-0491). Cutting measures is not there yet.
 - The smoke test selects two measures, checks they are tinted and named in the

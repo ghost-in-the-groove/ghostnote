@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -192,24 +193,29 @@ public:
 
     [[nodiscard]] bool canPaste() const noexcept { return !clipboard_->isEmpty(); }
 
-    /// Copies selection() from the track shown alone, or from every track,
-    /// and returns the measures copied.
-    Measures copy(const Song& song);
+    // With several tracks shown, `inView` names those that are when some are
+    // hidden (ADR-0492): what is written over is theirs alone. None: every one.
+
+    /// Copies selection() from the track shown alone, or the only one in view,
+    /// or else from every track, hidden ones too, as a clip is of tracks in a
+    /// row; and returns the measures copied.
+    Measures copy(const Song& song, std::span<const std::size_t> inView = {});
 
     /// Pastes what was copied, in this song or another one, at the first
     /// measure of selection(): over the measures from it, or into new ones
     /// before it (makePaste()). One copied track goes to the caret's, several
-    /// to the tracks of the same places from the first. What
+    /// to the tracks of the same places from the first. Returns whether the
+    /// song changed: not when none of those is in view to be pasted over. What
     /// was pasted is selected, the caret on its last measure. Throws
     /// std::logic_error when nothing was copied and what makePaste() throws
     /// for measures that do not fit; nothing changes then.
-    bool paste(Document& document, PasteMode mode);
+    bool paste(Document& document, PasteMode mode, std::span<const std::size_t> inView = {});
 
     /// Moves the notes of selection() by `semitones`, on the track shown
-    /// alone or on every track (makeTranspose()). Returns whether the song
+    /// alone or on every track in view (makeTranspose()). Returns whether the song
     /// changed; what makeTranspose() throws goes on to the caller, and
     /// nothing changes then.
-    bool transpose(Document& document, int semitones);
+    bool transpose(Document& document, int semitones, std::span<const std::size_t> inView = {});
 
     // ---- Edits --------------------------------------------------------------
 

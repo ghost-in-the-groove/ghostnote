@@ -1261,8 +1261,8 @@ public:
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
     Q_INVOKABLE void removeRollSelection();
-    /// Takes every note out of the selected measures, of the track shown alone
-    /// or of every track, as copying them does (ADR-0036).
+    /// Takes every note out of the selected measures, of the tracks in view
+    /// (ADR-0036).
     void emptySelectedMeasures();
     Q_INVOKABLE void setRollNoteVelocity(int track, int staff, int measure, int voice, int beat,
                                          int noteIndex, int velocity);
@@ -1291,7 +1291,7 @@ public:
     Q_INVOKABLE void resizeRollSelectionBy(int steps, int stepNum = 0, int stepDen = 0);
     Q_INVOKABLE void navigateRollNote(int direction, bool extendSelection = false);
     /// Copies the selected measures, or the caret's, of the shown track (of
-    /// every track when all are shown).
+    /// every track when several are shown, the hidden ones between them too).
     Q_INVOKABLE void copy();
     [[nodiscard]] bool canPaste() const { return session_.canPaste(); }
     /// Copies the notes selected, and not their measures; `cut` takes them away
@@ -1307,11 +1307,11 @@ public:
     /// share (ADR-0160); a null one is one of its own.
     void shareClipboard(std::shared_ptr<core::Clipboard> clipboard);
     /// Pastes the copied measures at the first selected measure, or the
-    /// caret's, over the measures there or into new ones before it; the pasted
-    /// measures are selected.
+    /// caret's, over the measures there, of the tracks in view, or into new ones
+    /// before it; the pasted measures are selected.
     Q_INVOKABLE void paste(bool insert);
-    /// Transposes the selected measures, or the caret's, of the shown track (of
-    /// every track when all are shown) by `semitones`.
+    /// Transposes the selected measures, or the caret's, of the tracks in view
+    /// by `semitones`.
     Q_INVOKABLE void transposeSelection(int semitones);
 
     /// Page `index`, shared with the painting threads; null when out of range.

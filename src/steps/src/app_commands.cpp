@@ -54,8 +54,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("edit.readingOptions", "files", "import"),
     inWindow("edit.selectAll", "view"),
     byStep("edit.insertMeasure", "insert-measures <at> [n]"),
-    byStep("menu: Edit > Duplicate last measure", "copy <m> <m>, paste <at> insert"),
-    byStep("menu: Edit > Repeat selection", "copy <m> <n>, paste <at> insert"),
+    byStep("menu: Edit > Duplicate last measure", "copy <m> 1, paste <at> insert"),
+    byStep("menu: Edit > Repeat selection", "copy <m> <count>, paste <at> insert"),
     byStep("menu: Edit > Name section", "section <m> [name]"),
     byStep("edit.deleteMeasure", "remove-measures <at>"),
     byStep("edit.addTrack", "add-track <preset> [at]"),
@@ -78,7 +78,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("edit.clearVoice", "clear-voice"),
     byStep("edit.measure",
            "time <m> <N/D>, key <m> <key>, tempo-from <m> <bpm|none>, "
-           "tempo-gradual <m> <on|off>, feel <m> <feel>, repeat <m> [start] [end <times>], "
+           "tempo-gradual <m> <on|off>, feel <m> <feel>, repeat <m> start [end <times>], repeat "
+           "<m> end <times>, "
            "ending <m> <time>..., sign <m> <sign>..., jump <m> <jump> [<then>], "
            "section <m> [name], clef <clef>, simile <1|2|none>, tuning <track> <notes> from <m>, "
            "insert-measures <at>, remove-measures <at>"),

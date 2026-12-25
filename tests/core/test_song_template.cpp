@@ -36,6 +36,8 @@ Song makeRichSourceSong() {
 
     Track guitar = Track::fromPreset(*findInstrumentPreset("electric-guitar"));
     guitar.setName("Lead Guitar");
+    guitar.setShortName("Ld Gtr");
+    guitar.setIcon("acoustic-guitar");
     guitar.setColour(Colour{0x22, 0x44, 0x88});
     guitar.setMix(TrackMix{.volume = 0.72, .pan = -0.35, .mute = false, .solo = true});
     guitar.setSends(TrackSends{.reverb = 0.25, .delay = 0.15});
@@ -147,6 +149,8 @@ TEST_CASE("Song template default extraction keeps setup and structure without id
     REQUIRE(tmpl.song.trackCount() == 2);
     CHECK(tmpl.song.track(0).name() == "Lead Guitar");
     CHECK(tmpl.song.track(0).colour() == Colour{0x22, 0x44, 0x88});
+    CHECK(tmpl.song.track(0).shortName() == "Ld Gtr");
+    CHECK(tmpl.song.track(0).icon() == "acoustic-guitar");
     CHECK(tmpl.song.measureCount() == 3);
     CHECK(tmpl.song.startTempo().bpm() == 132.0);
     CHECK(tmpl.song.layoutSettings().margin == 20.0);

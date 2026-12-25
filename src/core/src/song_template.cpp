@@ -189,6 +189,8 @@ SongTemplate extractSongTemplate(const Song& source, const SongTemplateOptions& 
                 staves.emplace_back(srcStaff.clef(), srcStaff.tuning(), srcStaff.capo());
             }
             Track dstTrack(srcTrack.name(), srcTrack.instrument(), std::move(staves));
+            dstTrack.setShortName(srcTrack.shortName());
+            dstTrack.setIcon(srcTrack.icon());
             if (srcTrack.hasColour()) {
                 dstTrack.setColour(srcTrack.colour());
             }

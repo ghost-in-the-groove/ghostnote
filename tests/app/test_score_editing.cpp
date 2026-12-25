@@ -377,6 +377,33 @@ TEST_CASE("editing: a measure inserted after the caret's takes the caret, one be
     CHECK(editing.beats(1).size() == 1);
 }
 
+TEST_CASE("editing: where a selection started follows its measure when one is inserted") {
+    // Measures 2 and 3 selected from either end; the caret goes to the new one.
+    struct Case {
+        bool backwards;
+        bool after;
+        int first;
+        int last;
+    };
+    for (const Case& each : {Case{true, false, 1, 3}, Case{true, true, 2, 3},
+                             Case{false, false, 1, 2}, Case{false, true, 1, 3}}) {
+        CAPTURE(each.backwards, each.after);
+        Editing editing;
+        editing.move(Move::NextMeasure, each.backwards ? 2 : 1);
+        editing.score.extendSelection(each.backwards ? -1 : 1);
+        editing.score.insertMeasure(each.after);
+        CHECK(editing.score.selectionFirst() == each.first);
+        CHECK(editing.score.selectionLast() == each.last);
+        // Undone, the caret is on the measure after it, so on its own again
+        // when it was inserted before.
+        editing.score.undo();
+        if (!each.after) {
+            CHECK(editing.score.selectionFirst() == 1);
+            CHECK(editing.score.selectionLast() == 2);
+        }
+    }
+}
+
 TEST_CASE("editing: the caret and the selection stay inside the song when measures go") {
     Editing editing;
     editing.move(Move::NextMeasure, 7);

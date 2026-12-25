@@ -248,13 +248,11 @@ bool EditSession::paste(Document& document, PasteMode mode, std::span<const std:
     Caret caret = caret_;
     caret.measure = at + clip->measureCount() - 1;
     caret.beat = 0;
-    selected_ = Range{.anchor = at};
-    try {
-        return enter(document, Entry{.command = std::move(command), .caret = caret}).changed;
-    } catch (...) {
-        selected_ = std::monostate{};
-        throw;
-    }
+    selected_ = std::monostate{};
+    const bool changed =
+        enter(document, Entry{.command = std::move(command), .caret = caret}).changed;
+    selected_ = Range{.anchor = at}; // once in, so that it does not follow its own measures
+    return changed;
 }
 
 bool EditSession::transpose(Document& document, int semitones,
@@ -320,6 +318,11 @@ EntryResult EditSession::run(Document& document, Entry entry) {
         if (entry.command && !entry.refused) {
             document.execute(std::move(entry.command));
             result.changed = true;
+            // The entry says where the caret goes; where the selection started
+            // follows its measure.
+            if (Range* const range = std::get_if<Range>(&selected_)) {
+                range->anchor = document.lastChanges().measures.followOrNext(range->anchor);
+            }
         }
     } catch (...) {
         fit(document.song());

@@ -176,6 +176,8 @@ private:
     std::uint64_t pinnedNumber_ = 0; // the number of the track pinned (trackNumbers())
     QString chain_ = QStringLiteral("track");
     std::optional<core::ChainPlace> place_;
+    std::uint64_t placeNumber_ = 0; // the number of the track of the place shown, 0 for a bus
+    bool givenUp_ = false;          // what waits is of a track that went: edit() takes nothing
 };
 
 } // namespace ghostnote::app

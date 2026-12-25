@@ -261,6 +261,18 @@ void EffectChainEditor::sync() {
         }
     }
     const std::optional<core::ChainPlace> place = placeNow();
+    const std::uint64_t number =
+        place && place->track ? document_->trackNumbers().of(*place->track) : 0;
+    if (place_ && (number != placeNumber_ || (number == 0 && place != place_))) {
+        // What the wheel or the keys turned is not in the song until they rest:
+        // it is kept where it was turned before another place shows, or given
+        // up with a track that is not there any more.
+        givenUp_ = place_->track &&
+                   (!document_ || document_->trackNumbers().at(placeNumber_) != place_->track);
+        emit historyStepping();
+        givenUp_ = false;
+    }
+    placeNumber_ = number;
     std::vector<Row> rows;
     if (place) {
         const std::vector<core::Effect>& chain = document_->editedSong()->effects(*place);
@@ -278,7 +290,7 @@ void EffectChainEditor::sync() {
 
 template <typename Make>
 bool EffectChainEditor::edit(Make make) {
-    if (!document_ || !place_ || document_->editedSong() == nullptr) {
+    if (!document_ || !place_ || givenUp_ || document_->editedSong() == nullptr) {
         return false;
     }
     std::unique_ptr<core::Command> command;

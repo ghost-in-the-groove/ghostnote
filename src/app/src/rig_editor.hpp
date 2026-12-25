@@ -484,9 +484,13 @@ private:
     void forgetSong();
     /// Reads the song again and tells the views what changed, row by row.
     void sync();
+    /// The snapshot of `rig` to show: the one picked while the pick stands, else
+    /// the one `force` names. A pick that no longer stands is dropped.
+    [[nodiscard]] std::optional<std::uint8_t> snapshotNow(const std::optional<Shown>& shown,
+                                                          const core::Rig* rig, const Force& force);
     /// The snapshots, the macros, the marks and the audition, from what sync()
     /// found.
-    void syncSnapshots(const std::optional<Shown>& shown, const core::Rig* rig, const Force& force);
+    void syncSnapshots(const core::Rig* rig, const Force& force, std::optional<std::uint8_t> slot);
     void syncMacros(const core::Rig* rig);
     void syncMarks();
     void syncAudition(const core::Rig* rig);
@@ -560,6 +564,7 @@ private:
     bool ready_ = false;
     int track_ = -1;
     std::optional<Shown> shown_;
+    bool givenUp_ = false; // what waits is of a rig or snapshot that went: edit() takes nothing
     // The rig the player chose from the track's: it stays while the caret
     // stays on the same track and the same rig's stretch.
     std::optional<Shown> pinned_;

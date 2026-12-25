@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1209,6 +1210,121 @@ TEST_CASE("rig editor: a held macro is let go in each exit", "[app][rig]") {
         CHECK(score.rigPreview().value.has_value());
     }
     CHECK_FALSE(score.rigPreview().value.has_value());
+}
+
+TEST_CASE("rig editor: a knob not kept yet is kept on the rig it was turned on", "[app][rig]") {
+    WithRig held;
+    RigEditor& editor = held.editor;
+    ScoreDocument& score = held.score();
+    score.addTrack(QStringLiteral("electric-guitar"));
+    score.setCaretTrack(1);
+    REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
+    const double before = rigOfTrack(score, 1).trim;
+    REQUIRE(before != 3.0);
+    // As a knob does with what the wheel turned and has not rested.
+    bool waits = false;
+    QObject::connect(&editor, &RigEditor::historyStepping, &editor, [&] {
+        if (std::exchange(waits, false)) {
+            editor.commitRigKnob(QStringLiteral("trim"), 0, 3.0);
+        }
+    });
+
+    score.setCaretTrack(0);
+    CHECK(editor.previewRigKnob(QStringLiteral("trim"), 0, 3.0));
+    waits = true;
+    score.setCaretTrack(1);
+    CHECK_FALSE(waits);
+    CHECK(rigOfTrack(score, 0).trim == 3.0);
+    CHECK(rigOfTrack(score, 1).trim == before);
+    CHECK(editor.trim() == before);
+    CHECK(held.held == 0);
+
+    // With its track gone there is nowhere to keep it.
+    score.undo();
+    score.setCaretTrack(0);
+    waits = true;
+    score.removeTrack(0);
+    CHECK_FALSE(waits);
+    REQUIRE(score.song()->trackCount() == 1);
+    CHECK(rigOfTrack(score, 0).trim == before);
+}
+
+TEST_CASE("rig editor: a knob not kept yet is kept in the snapshot it was turned in",
+          "[app][rig]") {
+    WithRig held;
+    RigEditor& editor = held.editor;
+    ScoreDocument& score = held.score();
+    playSnapshot(score, 1);
+    const core::Rig before = rigOfTrack(score);
+    int refused = 0;
+    QObject::connect(&score, &ScoreDocument::editFailed, &editor, [&] { ++refused; });
+    // As a knob does with what the wheel turned and has not rested.
+    bool waits = false;
+    QObject::connect(&editor, &RigEditor::historyStepping, &editor, [&] {
+        if (std::exchange(waits, false)) {
+            editor.commitRigKnob(QStringLiteral("macro"), 2, 0.8);
+        }
+    });
+    const auto turn = [&] {
+        CHECK(editor.previewRigKnob(QStringLiteral("macro"), 2, 0.8));
+        waits = true;
+    };
+    const auto macroIn = [&](std::uint8_t slot) {
+        const auto& macros = snapshotOf(score, slot).macros;
+        return std::ranges::any_of(macros, [](const core::SnapshotMacro& each) {
+            return each.macro == 2 && each.value == Approx(0.8);
+        });
+    };
+
+    // Another one picked, then the song's again.
+    turn();
+    editor.pickSnapshot(0);
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == 0);
+    CHECK(macroIn(1));
+    CHECK(snapshotOf(score, 0) == before.snapshots[0]);
+    CHECK(held.held == 0);
+    score.undo();
+    REQUIRE(rigOfTrack(score) == before);
+    REQUIRE(editor.snapshot() == 0);
+    turn();
+    editor.back();
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == 1);
+    CHECK(macroIn(0));
+    CHECK(snapshotOf(score, 1) == before.snapshots[1]);
+    CHECK(held.held == 0);
+    score.undo();
+    REQUIRE(rigOfTrack(score) == before);
+
+    // The caret goes to where the song plays another.
+    REQUIRE(
+        score.executeEdit(core::insertMeasures(*score.song(), score.song()->measureCount(), 3)));
+    REQUIRE(held.song.laidOut());
+    playSnapshot(score, 0, 2);
+    score.caretToMeasure(1);
+    REQUIRE(editor.snapshot() == 1);
+    turn();
+    score.caretToMeasure(3);
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == 0);
+    CHECK(macroIn(1));
+    CHECK(snapshotOf(score, 0) == before.snapshots[0]);
+    CHECK(held.held == 0);
+    score.undo();
+    REQUIRE(rigOfTrack(score) == before);
+
+    // With its snapshot cleared there is nowhere to keep it.
+    score.caretToMeasure(3);
+    REQUIRE(editor.snapshot() == 0);
+    turn();
+    editor.clearSnapshot(0);
+    CHECK_FALSE(waits);
+    CHECK(editor.snapshot() == -1);
+    CHECK(rigOfTrack(score).macros == before.macros);
+    CHECK(snapshotOf(score, 1) == before.snapshots[1]);
+    CHECK(held.held == 0);
+    CHECK(refused == 0);
 }
 
 TEST_CASE("app.rig editor: a built-in rig's words show in the window's language", "[app][rig]") {

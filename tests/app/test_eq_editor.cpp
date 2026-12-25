@@ -170,6 +170,67 @@ TEST_CASE("EQ view: a band added, dragged, turned and removed, one undo step eac
     CHECK(eq.count() == 1);
 }
 
+TEST_CASE("EQ view: what the wheel turned stays on its track when another one shows",
+          "[app][effects][eq]") {
+    EqRig rig;
+    ScoreDocument& score = rig.score;
+    const int band = rig.eq.press(0.5, 0.25);
+    REQUIRE(band >= 0);
+    rig.eq.release(band);
+    // The same effect of another track, its band elsewhere.
+    score.addTrack(QStringLiteral("electric-guitar"));
+    score.setCaretTrack(1);
+    REQUIRE(rig.chain.add(QStringLiteral("eq")));
+    rig.chain.setOpenId(rig.chain.currentId());
+    REQUIRE(rig.eq.press(0.8, 0.75) == band);
+    rig.eq.release(band);
+    const auto on = [&](std::size_t track) {
+        return ghostnote::core::eqBand(score.song()->effects(ChainPlace::ofTrack(track))[0].values,
+                                       static_cast<std::size_t>(band));
+    };
+    const EqBand first = on(0);
+    const EqBand second = on(1);
+    REQUIRE_FALSE(first == second);
+    // Longer than the wheel takes to rest.
+    const auto rest = [] {
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 700) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+    };
+
+    SECTION("pinned") {
+        rig.chain.setPinnedTrack(0);
+        rig.eq.nudge(band, 1, 1, false);
+        rig.chain.setPinnedTrack(1);
+    }
+    SECTION("with the caret") {
+        score.setCaretTrack(0);
+        rig.eq.nudge(band, 1, 1, false);
+        score.setCaretTrack(1);
+    }
+    SECTION("removed meanwhile") {
+        score.setCaretTrack(0);
+        rig.eq.nudge(band, 1, 1, false);
+        score.removeTrack(0);
+        rest();
+        REQUIRE(score.song()->trackCount() == 1);
+        CHECK(on(0) == second);
+        CHECK(rig.eq.bandValue(band) == second);
+        CHECK(score.undoName() != ScoreDocument::tr("Change band"));
+        return;
+    }
+    CHECK(on(0).gain == Approx(first.gain + 0.5));
+    CHECK(score.undoName() == ScoreDocument::tr("Change band"));
+    rest();
+    CHECK(on(1) == second);
+    CHECK(rig.eq.bandValue(band) == second);
+    score.undo();
+    CHECK(on(0) == first);
+    CHECK(on(1) == second);
+}
+
 TEST_CASE("EQ view: an add given up leaves the song, and a cut dragged inward is a shelf",
           "[app][effects][eq]") {
     EqRig rig;

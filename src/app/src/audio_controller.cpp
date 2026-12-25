@@ -1006,6 +1006,7 @@ void AudioController::loadSong() {
         }
     }
     loaded_.reset();
+    playWhenOpen_ = false; // Play was asked for the song before
     playWhenLoaded_ = false;
     const double speed = positionSpeed();
     placed_ = document_ ? document_->sequence() : nullptr;

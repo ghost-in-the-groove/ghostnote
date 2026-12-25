@@ -672,6 +672,22 @@ TEST_CASE("transport: a second Play while the device opens takes the first back"
     CHECK(rig.device.opened().size() == 1);
 }
 
+TEST_CASE("transport: Play asked for while the device opens is not another song's") {
+    SongToEdit other("new");
+    Rig rig;
+    rig.device.holdOpen = true;
+    rig.audio.togglePlayback();
+    REQUIRE(rig.audio.openingDevice());
+    rig.audio.setDocument(&other.score);
+    rig.device.holdOpen = false;
+    REQUIRE(rig.deviceSettled());
+    CHECK_FALSE(rig.audio.playingSong());
+
+    // Nothing waits for its sounds either: a press starts it, and takes nothing back.
+    rig.audio.togglePlayback();
+    CHECK(rig.startsPlaying());
+}
+
 TEST_CASE("transport: a device that does not open says why and plays nothing") {
     Rig rig;
     rig.device.failWith = "no output device \"Fake / Gone\"";

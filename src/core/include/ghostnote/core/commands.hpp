@@ -1280,7 +1280,9 @@ struct MissingFile {
                                                       std::size_t count = 1);
 
 /// Removes measures [at, at + count) from every staff, keeping them for
-/// undo, as one undo step, "Remove measures"; null when `count == 0`. Throws
+/// undo, as one undo step, "Remove measures"; null when `count == 0`. When
+/// they start with the last of an alternate ending that goes on before them, its
+/// end repeat moves to the measure before (ADR-0016). Throws
 /// std::out_of_range when the range is outside the song.
 [[nodiscard]] std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at,
                                                       std::size_t count = 1);

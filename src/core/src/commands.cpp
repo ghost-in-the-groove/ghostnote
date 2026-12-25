@@ -1090,6 +1090,32 @@ std::unique_ptr<Command> insertMeasures(const Song& song, std::size_t at, std::s
         {{.after = {.measure = at + count}, .before = detail::Seam::Place{.measure = at}}});
 }
 
+namespace {
+
+/// The measure of [at, at + count) with the end repeat that closes the alternate
+/// ending of the measure before them; none when they do not hold it.
+std::optional<std::size_t> closingRepeat(const Song& song, std::size_t at, std::size_t count) {
+    if (at == 0) {
+        return std::nullopt;
+    }
+    const MeasureHeader& kept = song.measureHeader(at - 1);
+    if (kept.alternateEndings == 0 || kept.repeatEnd()) {
+        return std::nullopt;
+    }
+    for (std::size_t m = at; m < at + count; ++m) {
+        const MeasureHeader& header = song.measureHeader(m);
+        if (header.alternateEndings != kept.alternateEndings) {
+            break;
+        }
+        if (header.repeatEnd()) {
+            return m;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::size_t count) {
     if (at > song.measureCount() || count > song.measureCount() - at) {
         throw std::out_of_range("Song: measure range outside the song");
@@ -1097,8 +1123,18 @@ std::unique_ptr<Command> removeMeasures(const Song& song, std::size_t at, std::s
     if (count == 0) {
         return nullptr;
     }
+    std::unique_ptr<Command> removal = std::make_unique<RemoveMeasures>(at, count);
+    if (const std::optional<std::size_t> closing = closingRepeat(song, at, count)) {
+        MeasureHeader last = song.measureHeader(at - 1);
+        last.repeatTimes = song.measureHeader(*closing).repeatTimes;
+        std::vector<std::unique_ptr<Command>> steps;
+        steps.push_back(std::make_unique<SetMeasureHeader>(at - 1, std::move(last)));
+        steps.push_back(std::move(removal));
+        removal = std::make_unique<CommandGroup>(std::string(edit_names::kRemoveMeasures),
+                                                 std::move(steps));
+    }
     return detail::strikeLostTies(
-        song, std::make_unique<RemoveMeasures>(at, count),
+        song, std::move(removal),
         {{.after = {.measure = at}, .before = detail::Seam::Place{.measure = at + count}}});
 }
 

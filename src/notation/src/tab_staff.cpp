@@ -213,6 +213,19 @@ struct PendingWave {
     MarkPlace place;
 };
 
+// The longest fermata of some beats, and the voice it holds: 0 for several.
+struct Held {
+    core::Fermata fermata = core::Fermata::None;
+    std::uint8_t voice = 0;
+
+    void add(const core::Beat& beat, std::uint8_t whose) {
+        if (beat.effects.fermata != core::Fermata::None) {
+            voice = fermata == core::Fermata::None || voice == whose ? whose : 0;
+            fermata = std::max(fermata, beat.effects.fermata);
+        }
+    }
+};
+
 // A palm mute's sleeve round the numbers of one string.
 struct Sleeve {
     bool open = false;
@@ -449,6 +462,17 @@ public:
             if (showRhythm_ && repeat_ == core::MeasureRepeat::None) {
                 const ScopedVoice scopedVoice(*this, 1);
                 glyphCentred(Glyph::RestWhole, (start + barline) / 2, height() / 2, Role::Rest);
+            }
+            if (alone_) { // no standard staff over it to show it (ADR-0085)
+                Held held;
+                const auto& voices = staff_.measure(measureIndex_).voices;
+                for (std::size_t v = 0; v < voices.size(); ++v) {
+                    for (const core::Beat& beat : voices[v].beats) {
+                        held.add(beat, static_cast<std::uint8_t>(v + 1));
+                    }
+                }
+                const double centre = (start + barline) / 2;
+                fermataSign(held, {.centre = centre, .end = barline, .measure = measure_});
             }
             settleWave(nullptr);
             muted({}, barline);
@@ -952,22 +976,23 @@ private:
             add(accent == core::Accent::Marcato ? Glyph::ArticMarcatoAbove
                                                 : Glyph::ArticAccentAbove);
         }
-        core::Fermata held = core::Fermata::None;
-        std::uint8_t holds = 0; // the voice held, 0 for several
+        Held held;
         for (const core::Beat* beat : column.beats) {
-            if (beat->effects.fermata != core::Fermata::None) {
-                holds = held == core::Fermata::None ? voiceOf(*beat) : 0;
-                held = std::max(held, beat->effects.fermata);
-            }
+            held.add(*beat, voiceOf(*beat));
         }
-        if (held != core::Fermata::None) {
-            place.voice = holds;
-            rows_.sign(Row::Fermata,
-                       held == core::Fermata::Short  ? Glyph::FermataShortAbove
-                       : held == core::Fermata::Long ? Glyph::FermataLongAbove
-                                                     : Glyph::FermataAbove,
-                       place.centre, place, Role::Fermata);
+        fermataSign(held, place);
+    }
+
+    void fermataSign(const Held& held, MarkPlace place) {
+        if (held.fermata == core::Fermata::None) {
+            return;
         }
+        place.voice = held.voice;
+        rows_.sign(Row::Fermata,
+                   held.fermata == core::Fermata::Short  ? Glyph::FermataShortAbove
+                   : held.fermata == core::Fermata::Long ? Glyph::FermataLongAbove
+                                                         : Glyph::FermataAbove,
+                   place.centre, place, Role::Fermata);
     }
 
     // The ties the first notes of the next measure continue, cut at the end of

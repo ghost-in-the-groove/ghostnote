@@ -401,6 +401,44 @@ std::vector<Letter> leadingLetters(std::string_view& names) {
     return letters;
 }
 
+// Whether word `i` says how far a tuning is moved: "step by step" does not.
+bool isStep(const std::vector<std::string_view>& words, std::size_t i) {
+    const auto by = [&words](std::size_t first) {
+        return first + 2 < words.size() && words[first] == "step" && words[first + 1] == "by" &&
+               words[first + 2] == "step";
+    };
+    return words[i].find("step") != std::string_view::npos && !by(i) && !(i >= 2 && by(i - 2));
+}
+
+// Whether a step in a lowercase line may be about more than the lowest string,
+// which drop D lowers by one itself. It is that string's own only when its
+// clause names the string before the step and says nothing else.
+bool stepsWholeGuitar(std::string_view text) {
+    constexpr auto kOfOneString = std::to_array<std::string_view>(
+        {"drop",    "d",   "tuning", "with", "tune", "tuned", "lower",  "lowered",
+         "dropped", "the", "low",    "e",    "6th",  "sixth", "string", "is",
+         "down",    "by",  "a",      "one",  "1",    "whole", "full"});
+    while (!text.empty()) {
+        const std::size_t end = std::min(text.find_first_of(",.;:"), text.size());
+        const std::vector<std::string_view> words = wordsOf(text.substr(0, end));
+        text.remove_prefix(std::min(end + 1, text.size()));
+        bool lowest = false;
+        bool alone = true;
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (isStep(words, i)) {
+                if (!lowest || !alone) {
+                    return true;
+                }
+                continue;
+            }
+            lowest = lowest || words[i] == "6th" || words[i] == "sixth" ||
+                     (words[i] == "e" && i > 0 && words[i - 1] == "low");
+            alone = alone && std::ranges::contains(kOfOneString, words[i]);
+        }
+    }
+    return false;
+}
+
 // A tuning written in prose, from the lowest string: "Tuning: D A D G B E",
 // "Tuning: DADGAD", "Drop D", "half step down". Empty: written, but not one of
 // these, so that a tuning named for another note is never read as another.
@@ -416,7 +454,11 @@ std::optional<std::vector<Letter>> tuningOf(std::string_view line) {
     const auto enough = [](const std::vector<Letter>& letters) {
         return letters.size() >= kMinStrings && letters.size() <= kMaxStrings;
     };
-    const bool stepped = text.find("step") != std::string::npos;
+    const std::vector<std::string_view> words = wordsOf(text);
+    bool stepped = false;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        stepped = stepped || isStep(words, i);
+    }
     // Standard's letters beside a step are the shapes: the step says the pitch.
     const auto told = [&](const std::vector<Letter>& letters) {
         return enough(letters) && !(stepped && letters == lettersOf("E A D G B E"));
@@ -441,7 +483,6 @@ std::optional<std::vector<Letter>> tuningOf(std::string_view line) {
     if (std::vector<Letter> letters = leadingLetters(rest); told(letters)) {
         return letters;
     }
-    const std::vector<std::string_view> words = wordsOf(text);
     bool dropD = false;
     bool dropOther = false; // "drop c", "drop db"
     bool up = false;
@@ -457,9 +498,8 @@ std::optional<std::vector<Letter>> tuningOf(std::string_view line) {
                       text.find("1/2 step") != std::string::npos;
     // A step of another size or upwards, or a drop on top of one, is not read.
     // In brackets after "drop D", a step is about the one string it lowers.
-    const bool whole =
-        !half &&
-        (dropD ? text.substr(0, text.find('(')).find("step") != std::string::npos : stepped);
+    const std::string_view unbracketed = std::string_view(text).substr(0, text.find('('));
+    const bool whole = !half && (dropD ? stepsWholeGuitar(unbracketed) : stepped);
     if (dropOther || whole || (half && (up || dropD))) {
         return std::vector<Letter>{};
     }

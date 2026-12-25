@@ -174,6 +174,10 @@ TEST_CASE("Text tab: a tuning written in words is read as what it means, or not 
         {"A guitar in a standard tuning", kStandard},
         {"Tuning: standard (A = 440)", kStandard},
         {"Tuning: Standard - A 440", kStandard},
+        {"Standard tuning, step-by-step lesson", kStandard},
+        {"Tuning: E A D G B E, step by step", kStandard},
+        {"Standard tuning, down a whole step by ear", kNotRead},
+        {"Standard tuning, tune down a step by the 5th fret method", kNotRead},
         // Standard named for a note.
         {"Tuning: Eb Standard", kHalfDown},
         {"Tuning: Eb, standard", kHalfDown},
@@ -193,10 +197,18 @@ TEST_CASE("Text tab: a tuning written in words is read as what it means, or not 
         {"Standard tuning, key: Eb", kStandard},
         {"Key: G, Tuning: Eb Standard", kHalfDown},
         {"Key: D standard tuning (half step down)", kHalfDown},
-        // Drop D, its one string told in brackets.
+        // Drop D, however its one string is told.
         {"Tuning: Drop D", kDropD},
         {"Tuning: Drop D (low E down one whole step)", kDropD},
         {"Drop D tuning (low E down a whole step)", kDropD},
+        {"Drop D tuning: lower the low E a whole step", kDropD},
+        {"Drop D tuning: low E a whole step down, all others standard", kDropD},
+        {"Drop D tuning - tune the 6th string down a whole step", kDropD},
+        {"Drop D tuning, sixth string down a whole step", kDropD},
+        {"Tune the low E down a whole step for Drop D tuning", kDropD},
+        {"Tuning: drop D, low E down one step", kDropD},
+        {"Drop D tuning, step-by-step lesson", kDropD},
+        {"Tuning: Drop D (step by step)", kDropD},
         // Drop D and then the whole guitar down is another tuning.
         {"Tuning: Drop D, whole step down", kNotRead},
         {"Tuning: Drop D, half step down", kNotRead},
@@ -206,6 +218,12 @@ TEST_CASE("Text tab: a tuning written in words is read as what it means, or not 
         {"Tuning: Drop D. All strings down a whole step", kNotRead},
         {"Drop D tuning, tune every string down a step", kNotRead},
         {"Drop D tuning, tune the low E string and all others down a step", kNotRead},
+        {"Drop D tuning: low E to D, then tune down a whole step", kNotRead},
+        {"Drop D tuning, 6th string to D, then the whole guitar down one step", kNotRead},
+        {"Drop D tuning, low E to D. Whole step down", kNotRead},
+        {"Drop D tuning, low E down a step, then down another step", kNotRead},
+        {"Tuning: Drop D, strings 6th to 1st down a step", kNotRead},
+        {"Drop D tuning, high and low E down a whole step", kNotRead},
         {"Tuning: Drop Db", kNotRead},
         {"Tuning: Drop C", kNotRead},
         // Other steps.

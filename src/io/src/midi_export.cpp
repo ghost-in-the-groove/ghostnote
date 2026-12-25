@@ -2147,7 +2147,8 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
         const std::vector<MidiEvent> lyrics =
             lyricEvents(song, t, played, timing, trackWarnings[t]);
         out.events.insert(out.events.end(), lyrics.begin(), lyrics.end());
-        merge(lyricsFrom, true);
+        // A measure too full runs into the next, whose lyrics come after its own.
+        merge(lyricsFrom, false);
         // Sound changes before the notes struck with them (ADR-0208).
         const auto programsFrom = static_cast<std::ptrdiff_t>(out.events.size());
         for (const int c : mine) {

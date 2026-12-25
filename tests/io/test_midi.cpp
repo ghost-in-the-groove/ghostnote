@@ -2378,6 +2378,29 @@ TEST_CASE("MIDI export sings each pass of a repeat with its verse", "[io][midi][
     CHECK(lyricsOf(played.measure(2).voices[0]) == std::vector<std::string>{"end-", "ing"});
 }
 
+TEST_CASE("MIDI export: lyrics of an overfull measure keep their beats", "[io][midi][lyrics]") {
+    // Its last beats run into the next measure, whose syllables come first.
+    Song song = pianoSong(2);
+    auto& staff = song.track(0).staff(0);
+    const auto sing = [&](std::size_t measure, std::initializer_list<const char*> words) {
+        auto& beats = staff.measure(measure).voices[0].beats;
+        beats.clear();
+        for (const char* word : words) {
+            Beat& beat = beats.emplace_back(noteBeat(Duration(NoteValue::Quarter), 60));
+            beat.lyrics = ghostnote::core::SharedOptional(std::vector<Syllable>{{.text = word}});
+        }
+    };
+    sing(0, {"a", "b", "c", "d", "e", "f"});
+    sing(1, {"g", "h", "i", "j"});
+    const std::string data = exportMidi(song).data;
+    const auto at = [&](char word) {
+        return data.find(bytes({0xFF, 0x05, 2}) + std::string{word, ' '});
+    };
+    REQUIRE(at('g') != std::string::npos);
+    CHECK(at('d') < at('g'));
+    CHECK(at('g') < at('f'));
+}
+
 TEST_CASE("MIDI import reads words parted by spaces instead of hyphens", "[io][midi][lyrics]") {
     // Many files end a word with a space and leave the syllables of a word
     // bare: "Twin" "kle " joins "Twin" to "kle".

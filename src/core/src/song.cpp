@@ -243,6 +243,23 @@ void forEachRigLane(Rigs& rigs, Visit&& visit) {
     }
 }
 
+template <class Self, class Visit>
+void Song::forEachEffectLane(Self& song, Visit&& visit) {
+    for (auto& track : song.tracks_) {
+        for (auto& effect : track.effects_) {
+            visit(effect.changes);
+        }
+    }
+    for (auto& chain : song.busEffects_) {
+        for (auto& effect : chain) {
+            visit(effect.changes);
+        }
+    }
+    for (auto& track : song.tracks_) {
+        forEachRigLane(track.rigs_, visit);
+    }
+}
+
 std::size_t approximateBytes(const Track& track) noexcept {
     std::size_t bytes = sizeof(Track) + detail::heapBytes(track.name()) +
                         detail::heapBytes(track.shortName()) + detail::heapBytes(track.icon()) +
@@ -658,18 +675,9 @@ void Song::insertMeasures(std::size_t at, std::size_t count) {
         // effects' changes (ADR-0342).
         moveForInsertedMeasures(track.mixChanges_, at, count);
         moveForInsertedMeasures(track.rigChanges_, at, count);
-        for (Effect& effect : track.effects_) {
-            moveForInsertedMeasures(effect.changes, at, count);
-        }
-        forEachRigLane(track.rigs_, [&](std::vector<EffectChange>& list) {
-            moveForInsertedMeasures(list, at, count);
-        });
     }
-    for (std::vector<Effect>& chain : busEffects_) {
-        for (Effect& effect : chain) {
-            moveForInsertedMeasures(effect.changes, at, count);
-        }
-    }
+    forEachEffectLane(
+        *this, [&](std::vector<EffectChange>& list) { moveForInsertedMeasures(list, at, count); });
     for (auto& [target, layout] : trackLayouts) {
         *target = std::move(layout);
     }
@@ -819,41 +827,15 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
         // The effects' changes only when one has any: most songs have none.
         std::size_t effects = 0;
         bool changing = false;
-        for (const Track& track : tracks_) {
-            for (const Effect& effect : track.effects_) {
-                ++effects;
-                changing = changing || !effect.changes.empty();
-            }
-        }
-        for (const std::vector<Effect>& chain : busEffects_) {
-            for (const Effect& effect : chain) {
-                ++effects;
-                changing = changing || !effect.changes.empty();
-            }
-        }
-        for (const Track& track : tracks_) {
-            forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>& list) {
-                ++effects;
-                changing = changing || !list.empty();
-            });
-        }
+        forEachEffectLane(*this, [&](const std::vector<EffectChange>& list) {
+            ++effects;
+            changing = changing || !list.empty();
+        });
         if (changing) {
             snapshot.effectChanges_.reserve(effects);
-            for (const Track& track : tracks_) {
-                for (const Effect& effect : track.effects_) {
-                    snapshot.effectChanges_.push_back(effect.changes);
-                }
-            }
-            for (const std::vector<Effect>& chain : busEffects_) {
-                for (const Effect& effect : chain) {
-                    snapshot.effectChanges_.push_back(effect.changes);
-                }
-            }
-            for (const Track& track : tracks_) {
-                forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>& list) {
-                    snapshot.effectChanges_.push_back(list);
-                });
-            }
+            forEachEffectLane(*this, [&](const std::vector<EffectChange>& list) {
+                snapshot.effectChanges_.push_back(list);
+            });
         }
         snapshot.loops_ = loops_;
         snapshot.recording_ = recording_;
@@ -894,18 +876,9 @@ void Song::removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures
         // Those in the measures removed go with them (ADR-0191, ADR-0342).
         moveForRemovedMeasures(track.mixChanges_, at, end);
         moveForRemovedMeasures(track.rigChanges_, at, end);
-        for (Effect& effect : track.effects_) {
-            moveForRemovedMeasures(effect.changes, at, end);
-        }
-        forEachRigLane(track.rigs_, [&](std::vector<EffectChange>& list) {
-            moveForRemovedMeasures(list, at, end);
-        });
     }
-    for (std::vector<Effect>& chain : busEffects_) {
-        for (Effect& effect : chain) {
-            moveForRemovedMeasures(effect.changes, at, end);
-        }
-    }
+    forEachEffectLane(
+        *this, [&](std::vector<EffectChange>& list) { moveForRemovedMeasures(list, at, end); });
     for (auto& [target, layout] : trackLayouts) {
         *target = std::move(layout);
     }
@@ -955,15 +928,7 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
         staves += track.staves_.size();
     }
     std::size_t effects = 0;
-    for (const Track& track : tracks_) {
-        effects += track.effects_.size();
-    }
-    for (const std::vector<Effect>& chain : busEffects_) {
-        effects += chain.size();
-    }
-    for (const Track& track : tracks_) {
-        forEachRigLane(track.rigs_, [&](const std::vector<EffectChange>&) { ++effects; });
-    }
+    forEachEffectLane(*this, [&](const std::vector<EffectChange>&) { ++effects; });
     if (removed.layouts_.size() != tracks_.size() + 1 ||
         removed.mixChanges_.size() != tracks_.size() ||
         removed.rigChanges_.size() != tracks_.size() ||
@@ -1024,20 +989,8 @@ void Song::restoreMeasures(std::size_t at, RemovedMeasures&& removed) {
     }
     if (!removed.effectChanges_.empty()) {
         auto kept = removed.effectChanges_.begin();
-        for (Track& track : tracks_) {
-            for (Effect& effect : track.effects_) {
-                effect.changes = std::move(*kept++);
-            }
-        }
-        for (std::vector<Effect>& chain : busEffects_) {
-            for (Effect& effect : chain) {
-                effect.changes = std::move(*kept++);
-            }
-        }
-        for (Track& track : tracks_) {
-            forEachRigLane(track.rigs_,
-                           [&](std::vector<EffectChange>& list) { list = std::move(*kept++); });
-        }
+        forEachEffectLane(*this,
+                          [&](std::vector<EffectChange>& list) { list = std::move(*kept++); });
     }
     loops_ = std::move(removed.loops_);
     recording_ = std::move(removed.recording_);

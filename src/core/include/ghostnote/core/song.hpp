@@ -891,6 +891,12 @@ private:
     void removeMeasuresImpl(std::size_t at, std::size_t count, RemovedMeasures* taken);
     void checkPosition(std::size_t measure, const Fraction& offset) const;
 
+    // Calls `visit(changes)` for each list of effect changes of `song`: the
+    // tracks' chains', the buses', then the rigs' lanes, in this order, so
+    // that what is taken from a song and put back is matched list for list.
+    template <class Self, class Visit>
+    static void forEachEffectLane(Self& song, Visit&& visit);
+
     [[nodiscard]] MeasureLayouts& layoutsOf(LayoutScope scope);
 
     SongInfo info_;

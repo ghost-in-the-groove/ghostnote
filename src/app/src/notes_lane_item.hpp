@@ -341,6 +341,11 @@ private:
     [[nodiscard]] QColor hueForTrack(std::uint32_t track) const;
     [[nodiscard]] std::optional<int> caretFocusKey() const;
 
+    /// Whether the caret is on another track than when last asked, by the
+    /// tracks' numbers, which are of one song only: then what was looked at on
+    /// that one (a string, a time through a repeat, where it was scrolled to) is
+    /// forgotten.
+    bool followTrack(bool anotherSong = false);
     void invalidateRows();
     void invalidateGeometry();
     void ensureRows();
@@ -430,7 +435,7 @@ private:
     QColor keyShade_{Qt::blue};
     QFont font_;
 
-    int lastCaretTrack_ = -1;
+    std::uint64_t trackNumber_ = 0; ///< the caret's track (ScoreDocument::trackNumbers())
     core::KeySignature lastKey_{};
     std::shared_ptr<const audio::Sequence> cachedSequence_;
     double maxNoteDur_ = 0.0;

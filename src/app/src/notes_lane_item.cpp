@@ -262,44 +262,29 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
-    lastCaretTrack_ = currentTrack();
+    followTrack(true);
     lastKey_ = currentKey();
-    pendingCentre_ = true;
-    scrolled_ = false;
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, [this] {
             cancelDrag(); // what it holds may be another note now
-            lastCaretTrack_ = currentTrack();
+            followTrack();
             lastKey_ = currentKey();
             invalidateRows();
         });
         connect(document_, &ScoreDocument::trackChanged, this, [this] {
-            const int trackNow = currentTrack();
+            const bool another = followTrack();
             const core::KeySignature keyNow = currentKey();
-            if (trackNow != lastCaretTrack_ || keyNow != lastKey_) {
-                if (trackNow != lastCaretTrack_) {
-                    pendingCentre_ = true;
-                    scrolled_ = false;
-                    soloString_ = pointedString_ = 0;
-                }
-                lastCaretTrack_ = trackNow;
+            if (another || keyNow != lastKey_) {
                 lastKey_ = keyNow;
                 invalidateRows();
             }
         });
         connect(document_, &ScoreDocument::caretChanged, this, [this] {
-            const int trackNow = currentTrack();
+            const bool another = followTrack();
             const core::KeySignature keyNow = currentKey();
             const core::Tuning* const tuningNow = currentTuning();
-            if (trackNow != lastCaretTrack_ || keyNow != lastKey_ ||
-                (tuningNow != nullptr) != tuning_.has_value() ||
+            if (another || keyNow != lastKey_ || (tuningNow != nullptr) != tuning_.has_value() ||
                 (tuningNow != nullptr && *tuningNow != *tuning_)) {
-                if (trackNow != lastCaretTrack_) {
-                    pendingCentre_ = true;
-                    scrolled_ = false;
-                    soloString_ = pointedString_ = 0;
-                }
-                lastCaretTrack_ = trackNow;
                 lastKey_ = keyNow;
                 invalidateRows();
             } else {
@@ -317,6 +302,25 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
     }
     invalidateRows();
     emit documentChanged();
+}
+
+bool NotesLaneView::followTrack(bool anotherSong) {
+    const std::uint64_t now =
+        document_ != nullptr
+            ? document_->trackNumbers().of(static_cast<std::size_t>(currentTrack()))
+            : 0;
+    if (!anotherSong && now == trackNumber_) {
+        return false;
+    }
+    trackNumber_ = now;
+    pendingCentre_ = true;
+    scrolled_ = false;
+    selectedPass_.reset();
+    if (soloString_ != 0 || pointedString_ != 0) {
+        soloString_ = pointedString_ = 0;
+        emit stringsLooked();
+    }
+    return true;
 }
 
 void NotesLaneView::setFolded(bool folded) {

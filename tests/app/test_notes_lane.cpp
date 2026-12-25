@@ -2555,6 +2555,44 @@ TEST_CASE("Notes lane: a drag ends when another song is shown", "[app][lower]") 
     CHECK(other.note() == before);
 }
 
+TEST_CASE("Notes lane: a string looked at alone is forgotten with its song or track",
+          "[app][lower]") {
+    GuitarLane view;
+    GuitarLane other;
+    ScoreDocument& doc = view.doc;
+    NotesLaneView& lane = view.lane;
+    const auto solo = [&lane] {
+        return lane.property("soloString").toInt();
+    };
+    int looked = 0;
+    QObject::connect(&lane, &NotesLaneView::stringsLooked, [&looked] { ++looked; });
+
+    // Another song at the same track.
+    lane.setProperty("soloString", 5);
+    lane.setProperty("pointedString", 5);
+    looked = 0;
+    lane.setDocument(&other.doc);
+    CHECK(solo() == 0);
+    CHECK(lane.property("pointedString").toInt() == 0);
+    CHECK(looked == 1);
+    lane.setDocument(&doc);
+
+    // Its own track, whatever its place and whatever is written on it.
+    doc.addTrack(QStringLiteral("electric-guitar"));
+    doc.addTrack(QStringLiteral("electric-guitar"));
+    doc.setCaretTrack(1);
+    lane.setProperty("soloString", 5);
+    doc.addRollNoteAt(1, 0, 0, 0, 0, 1, 52, 4, 5);
+    doc.removeTrack(0);
+    REQUIRE(doc.caretTrack() == 0);
+    CHECK(solo() == 5);
+
+    // The track that takes its place starts with all its strings.
+    doc.removeTrack(0);
+    REQUIRE(doc.caretTrack() == 0);
+    CHECK(solo() == 0);
+}
+
 TEST_CASE("Notes lane: the strum turns round while its note stays selected", "[app][lower]") {
     using ghostnote::core::Strum;
     GuitarLane view;

@@ -119,7 +119,11 @@ Item {
             }
             Connections {
                 target: root.editor
-                function onHistoryStepping() { slider.rest(); }
+                function onHistoryStepping() {
+                    slider.rest();
+                    // Its text is of the value before the step.
+                    number.leave(number.activeFocus);
+                }
             }
             PlainLabel {
                 id: amount
@@ -178,6 +182,11 @@ Item {
                 Accessible.name: qsTr("%1, type a value").arg(root.parameter.name)
                 onTextEdited: wrong = false
                 onAccepted: {
+                    // Unchanged, it is the value rounded: nothing to write.
+                    if (text === slider.display) {
+                        leave(true);
+                        return;
+                    }
                     const v = root.editor.parseValue(root.place, text);
                     if (isNaN(v)) {
                         wrong = true;

@@ -1034,3 +1034,37 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
     INFO(rig.filteredWarnings().join(QLatin1Char('\n')).toStdString());
     CHECK(rig.filteredWarnings().isEmpty());
 }
+
+TEST_CASE("UX-07: the percent entry left as it was writes nothing, also after undo",
+          "[app][tracks][ux07]") {
+    SurfaceRig rig;
+    REQUIRE(rig.setupSurfaces(0));
+    const auto initial = rig.score.song()->track(0).mix();
+    rig.score.setTrackMix(0, 0.787, 0.0, false, false);
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    const auto set = rig.score.song()->track(0).mix();
+    auto* volume = findItem(rig.tracksPane, QStringLiteral("trackVolume"));
+    REQUIRE(volume);
+    QQuickItem* percent = nullptr;
+    const auto open = [&] {
+        REQUIRE(QMetaObject::invokeMethod(volume, "openEntry"));
+        REQUIRE(settle([&] {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            percent = findItem(rig.window.contentItem(), QStringLiteral("trackVolumePercent"));
+            return percent != nullptr && percent->isVisible() && percent->hasActiveFocus();
+        }));
+    };
+
+    open();
+    sendKey(rig.window, Qt::Key_Return);
+    CHECK(rig.score.song()->track(0).mix() == set);
+    REQUIRE(settle([&] { return !percent->isVisible(); }));
+
+    open();
+    CHECK(percent->property("text").toString() == QStringLiteral("79"));
+    rig.score.undo();
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    CHECK_FALSE(percent->isVisible()); // what it was over is gone
+    CHECK(rig.score.song()->track(0).mix() == initial);
+    CHECK(rig.score.canRedo());
+}

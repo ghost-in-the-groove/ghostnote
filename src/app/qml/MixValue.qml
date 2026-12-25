@@ -17,6 +17,8 @@ AbstractButton {
     property bool ringed: false
     // Halves round away from zero, as PanText writes them.
     readonly property int number: Math.sign(value) * Math.round(Math.abs(value) * 100)
+    /// What the field was given: leaving it as it was writes nothing.
+    property string given
     signal commit(real amount)
     /// `byKey`: with the Menu key, so that a menu opens beside it and not at the
     /// pointer.
@@ -26,16 +28,25 @@ AbstractButton {
         const next = Math.max(pan ? -100 : 0, Math.min(100, number + delta));
         if (next !== number)
             commit(next / 100);
-        if (editing) {
-            input.text = String(next);
-            input.selectAll();
-        }
+        if (editing)
+            give(next);
+    }
+
+    function give(shown: int) {
+        input.text = given = String(shown);
+        input.selectAll();
+    }
+
+    // An undo while the field is open changes what it is over.
+    onNumberChanged: {
+        if (editing)
+            give(number);
     }
 
     function edit() {
         ringed = visualFocus;
         editing = true;
-        input.text = String(number);
+        give(number);
         input.selectWhole();
     }
 
@@ -112,7 +123,7 @@ AbstractButton {
             if (!root.editing)
                 return;
             root.leave();
-            if (acceptableInput)
+            if (acceptableInput && text !== root.given)
                 root.commit(Number.fromLocaleString(Qt.locale(), text) / 100);
         }
         onActiveFocusChanged: {

@@ -511,8 +511,10 @@ Item {
             margins: 4
             padding: 2
             focus: true
+            /// What the field was given: Enter on it unchanged writes nothing.
+            property string given
             onOpened: {
-                amount.text = Math.round(slider.value * 100).toString();
+                amount.text = given = Math.round(slider.value * 100).toString();
                 amount.forceActiveFocus();
                 amount.selectAll();
             }
@@ -546,7 +548,7 @@ Item {
                 Accessible.name: root.percentAccessibleName
                 onAccepted: {
                     const trimmed = text.trim();
-                    if (trimmed.length > 0) {
+                    if (trimmed.length > 0 && trimmed !== entry.given) {
                         const parsed = Number.fromLocaleString(Qt.locale(), trimmed);
                         if (isFinite(parsed))
                             root.commit(Math.max(root.from, Math.min(root.to, parsed / 100)));

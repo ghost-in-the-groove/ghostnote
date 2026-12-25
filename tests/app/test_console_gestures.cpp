@@ -376,6 +376,76 @@ TEST_CASE("console: a value typed leaves the keyboard on its fader", "[app][effe
     CHECK(desk.window.activeFocusItem() == fader);
 }
 
+TEST_CASE("console: a number left as it was writes nothing, also after undo",
+          "[app][effects][mix]") {
+    Desk desk;
+    const auto initial = desk.mix();
+    desk.score.setTrackMix(0, 0.787, -0.205, false, false);
+    const auto set = desk.mix();
+    REQUIRE(set != initial);
+    // The number's field, opened as its button does.
+    const bool decibels = GENERATE(false, true);
+    CAPTURE(decibels);
+    QQuickItem* field = decibels ? desk.item("consoleDecibels0")
+                                 : shownItem(desk.item("consolePan0")->parentItem(),
+                                             QStringLiteral("editPanValue"));
+    REQUIRE(field != nullptr);
+    const auto open = [&] {
+        REQUIRE(QMetaObject::invokeMethod(field->parentItem(), decibels ? "click" : "edit"));
+        REQUIRE(field->isVisible());
+    };
+
+    for (const Qt::Key leaving : {Qt::Key_Return, Qt::Key_Tab}) {
+        open();
+        desk.key(leaving);
+        CHECK(desk.mix() == set);
+    }
+
+    // Undone while it is open, it says the value of now.
+    open();
+    const QString before = field->property("text").toString();
+    desk.score.undo();
+    QCoreApplication::processEvents();
+    CHECK(field->property("text").toString() != before);
+    desk.key(Qt::Key_Tab);
+    CHECK(desk.mix() == initial);
+    CHECK(desk.score.canRedo());
+}
+
+TEST_CASE("track view: a value's field left as it was, or undone, writes nothing",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(desk.chain.add(QStringLiteral("compressor")));
+    desk.chain.setCurrent(0);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    REQUIRE(desk.chain.open() == 0);
+    QQuickItem* field = nullptr;
+    REQUIRE(settle([&] {
+        QQuickItem* bar = shownItem(desk.console, QStringLiteral("effectBar0"));
+        field = bar != nullptr ? shownItem(bar, QStringLiteral("effectBarField")) : nullptr;
+        return field != nullptr && bar->width() > 60;
+    }));
+    const auto threshold = [&desk] {
+        return desk.score.song()->track(0).effects().at(0).values.at(0);
+    };
+    // Written with one decimal.
+    desk.chain.commit(0, -18.04);
+    REQUIRE(threshold() == -18.04);
+
+    REQUIRE(QMetaObject::invokeMethod(field, "edit"));
+    desk.key(Qt::Key_Return, QStringLiteral("\r"));
+    CHECK_FALSE(field->isVisible());
+    CHECK(threshold() == -18.04);
+
+    desk.chain.commit(0, -40.0);
+    REQUIRE(QMetaObject::invokeMethod(field, "edit"));
+    desk.score.undo();
+    QCoreApplication::processEvents();
+    CHECK_FALSE(field->isVisible());
+    CHECK(threshold() == -18.04);
+    CHECK(desk.score.canRedo());
+}
+
 TEST_CASE("console: an insert is dragged past the one after it", "[app][effects][mix]") {
     Desk desk;
     REQUIRE(desk.chain.add(QStringLiteral("compressor")));

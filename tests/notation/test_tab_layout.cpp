@@ -1026,6 +1026,21 @@ TEST_CASE("Tablature layout: rhythm under the tablature without notation", "[not
         CHECK(dots[0].origin.y < low(stems[1]));
         CHECK(byRole(list.glyphs, Role::Rest).size() == 2);
     }
+    SECTION("the dot of a flagged note is right of its flag") {
+        const DisplayList list = tab(guitar(
+            {{Beat{.duration = Duration(NoteValue::Eighth, 1), .notes = {fretted(3, 2)}},
+              rest(NoteValue::Sixteenth),
+              Beat{.duration = Duration(NoteValue::Sixteenth, 1), .notes = {fretted(3, 4)}},
+              rest(NoteValue::ThirtySecond), rest(NoteValue::Eighth), rest(NoteValue::Half)}}));
+        const auto flags = byRole(list.glyphs, Role::Flag);
+        const auto dots = byRole(list.glyphs, Role::Dot);
+        REQUIRE(flags.size() == 2);
+        REQUIRE(dots.size() == 2);
+        for (std::size_t i = 0; i < flags.size(); ++i) {
+            CHECK(dots[i].origin.x + bravura().metrics(dots[i].glyph).box.southWest.x >
+                  flags[i].origin.x + bravura().metrics(flags[i].glyph).box.northEast.x);
+        }
+    }
     SECTION("sixteenths: a second beam, a beamlet after a dotted eighth") {
         const Song song =
             guitar({{play(1, 0, NoteValue::Sixteenth), play(1, 1, NoteValue::Sixteenth),

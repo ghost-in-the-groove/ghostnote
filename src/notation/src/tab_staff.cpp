@@ -374,7 +374,8 @@ public:
             }
             const auto beat = std::ranges::find(rhythm_, column.start, &RhythmItem::start);
             if (beat != rhythm_.end() && !beat->rest && beat->duration.dots() > 0) {
-                item.right = centre + kRhythmDotGap + dotsWidth(beat->duration.dots());
+                const auto i = static_cast<std::size_t>(beat - rhythm_.begin());
+                item.right = dotsFrom(i, centre) + dotsWidth(beat->duration.dots());
             }
             if (column.notes.empty()) {
                 const double width = showRhythm_ ? widthOf(restFor(*column.beats.front())) : 0.0;
@@ -1037,8 +1038,41 @@ private:
                     RhythmItem{.start = at, .duration = beat.duration, .rest = beat.isRest()});
                 at += beat.duration.length();
             }
-            return;
+            break;
         }
+        groups_.clear();
+        beamGroups(rhythm_, song_.measureHeader(measureIndex_).timeSignature, groups_);
+        groupOf_.assign(rhythm_.size(), -1);
+        for (std::size_t g = 0; g < groups_.size(); ++g) {
+            for (std::size_t i = groups_[g].first; i <= groups_[g].last; ++i) {
+                groupOf_[i] = static_cast<int>(g);
+            }
+        }
+    }
+
+    // The flag of rhythm item i, which no beam takes.
+    [[nodiscard]] std::optional<Glyph> flagOf(std::size_t i) const {
+        const int beams = beamCount(rhythm_[i].duration.value());
+        if (beams == 0 || groupOf_[i] >= 0) {
+            return std::nullopt;
+        }
+        return offsetGlyph(Glyph::Flag8thDown, 2 * (beams - 1));
+    }
+
+    // Where `flag` goes by a stem at x: its origin, y from the stem's end.
+    [[nodiscard]] Point flagAt(Glyph flag, double x) const {
+        const Point attach = metrics(flag).anchor(Anchor::StemDownSW).value_or(Point{});
+        return {x - defaults_.stemThickness / 2 - attach.x, attach.y};
+    }
+
+    // Where the dots of rhythm item i start, its stem at x: past its flag.
+    [[nodiscard]] double dotsFrom(std::size_t i, double x) const {
+        const double from = x + kRhythmDotGap;
+        const std::optional<Glyph> flag = flagOf(i);
+        if (!flag) {
+            return from;
+        }
+        return std::max(from, flagAt(*flag, x).x + metrics(*flag).box.northEast.x + kDotSeparation);
     }
 
     [[nodiscard]] double dotsWidth(int dots) const {
@@ -1060,14 +1094,6 @@ private:
                 std::ranges::lower_bound(columns_, item.start, {}, &TabColumn::start);
             rhythmX_.push_back(column->x + centreOf(*column));
         }
-        std::vector<BeamGroup> groups;
-        beamGroups(rhythm_, song_.measureHeader(measureIndex_).timeSignature, groups);
-        std::vector<int> groupOf(rhythm_.size(), -1);
-        for (std::size_t g = 0; g < groups.size(); ++g) {
-            for (std::size_t i = groups[g].first; i <= groups[g].last; ++i) {
-                groupOf[i] = static_cast<int>(g);
-            }
-        }
         for (std::size_t i = 0; i < rhythm_.size(); ++i) {
             const RhythmItem& item = rhythm_[i];
             const core::NoteValue value = item.duration.value();
@@ -1077,28 +1103,27 @@ private:
             const double x = rhythmX_[i];
             line({x, value == core::NoteValue::Half ? top + kRhythmStem / 2 : top}, {x, end},
                  stemWidth, Role::Stem);
-            if (groupOf[i] < 0 && beamCount(value) > 0) {
-                const Glyph flag = offsetGlyph(Glyph::Flag8thDown, 2 * (beamCount(value) - 1));
-                const Point attach = metrics(flag).anchor(Anchor::StemDownSW).value_or(Point{});
-                glyph(flag, x - stemWidth / 2 - attach.x, end + attach.y, Role::Flag);
+            if (const std::optional<Glyph> flag = flagOf(i)) {
+                const Point origin = flagAt(*flag, x);
+                glyph(*flag, origin.x, end + origin.y, Role::Flag);
             }
-            double dotX = x + kRhythmDotGap;
+            double dotX = dotsFrom(i, x);
             for (int d = 0; d < item.duration.dots(); ++d) {
                 dotX = glyphFrom(Glyph::AugmentationDot, dotX, end - kRhythmDotRise, Role::Dot) +
                        kDotSeparation;
             }
         }
-        for (const BeamGroup& group : groups) {
+        for (const BeamGroup& group : groups_) {
             rhythmBeams(group, end);
         }
         for (const TupletSpan& span : tupletSpans(rhythm_)) {
-            const int g = groupOf[span.first];
+            const int g = groupOf_[span.first];
             bool beamed = g >= 0;
             for (std::size_t i = span.first; beamed && i <= span.last; ++i) {
-                beamed = groupOf[i] == g;
+                beamed = groupOf_[i] == g;
             }
             if (beamed) {
-                const BeamGroup& group = groups[static_cast<std::size_t>(g)];
+                const BeamGroup& group = groups_[static_cast<std::size_t>(g)];
                 for (std::size_t i = group.first; beamed && i <= group.last; ++i) {
                     beamed = !rhythm_[i].duration.tuplet().isNone();
                 }
@@ -1627,6 +1652,8 @@ private:
     std::uint8_t rhythmVoice_ = 0;
     std::vector<RhythmItem> rhythm_; // the voice whose rhythm shows, in the measure read last
     std::vector<double> rhythmX_;    // the stems' x
+    std::vector<BeamGroup> groups_;  // of rhythm_
+    std::vector<int> groupOf_;       // and the one of each of its items, -1 without
     SymbolDrawings drawings_;
     StyledStrokes strokes_;
     TechniqueRows rows_;

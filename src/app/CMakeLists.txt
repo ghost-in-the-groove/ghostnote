@@ -207,6 +207,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/SidewaysWheel.qml
     qml/Field.qml
     qml/Stepper.qml
+    qml/StoredField.qml
     qml/FocusFollower.qml
     qml/FocusRing.qml
     qml/TempoStepper.qml

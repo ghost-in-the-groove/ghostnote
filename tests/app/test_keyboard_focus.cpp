@@ -1055,6 +1055,43 @@ TEST_CASE("Keyboard: Undo in a field of another edit leaves what was typed in it
     CHECK(app.score->artist().isEmpty());
 }
 
+TEST_CASE("Keyboard: Escape in a field of the song gives up what was typed", "[app][keyboard]") {
+    const App app;
+    app.score->setArtist(QStringLiteral("A"));
+    type(app.window, Qt::Key_I, Qt::ControlModifier);
+    const auto field = [&](const char* name) {
+        QQuickItem* found = nullptr;
+        INFO(name);
+        REQUIRE(settle([&] {
+            found = shownIn(app.window->contentItem(), QString::fromLatin1(name));
+            return found != nullptr;
+        }));
+        return found;
+    };
+    const auto giveUp = [&](QQuickItem* in) {
+        const QString before = in->property("text").toString();
+        in->forceActiveFocus(Qt::TabFocusReason);
+        REQUIRE(in->hasActiveFocus());
+        type(app.window, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+        REQUIRE(in->property("text").toString() != before);
+        type(app.window, Qt::Key_Escape);
+        CHECK(in->property("text").toString() == before);
+        app.view->forceActiveFocus();
+        letPopupsFinish();
+        CHECK(in->property("text").toString() == before);
+    };
+    QQuickItem* artist = field("songArtist");
+    giveUp(artist);
+    CHECK(app.score->artist() == QStringLiteral("A"));
+    // It goes on following the song.
+    app.score->setArtist(QStringLiteral("C"));
+    CHECK(artist->property("text").toString() == QStringLiteral("C"));
+
+    field("songCredits")->setProperty("open", true);
+    giveUp(field("songNotes"));
+    CHECK(app.score->credits().value(8).isEmpty());
+}
+
 TEST_CASE("Keyboard: what is typed in a field goes into the song with a command and as it closes",
           "[app][keyboard]") {
     const App app;

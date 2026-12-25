@@ -119,6 +119,13 @@ T.SpinBox {
         function restore() {
             text = Qt.binding(() => root.displayText);
         }
+        // What was typed is given up; the key goes on, to close what it is in.
+        // The number first: displayText follows what is typed.
+        Keys.onEscapePressed: event => {
+            text = root.textFromValue(root.value, root.locale);
+            restore();
+            event.accepted = false;
+        }
     }
 
     down.indicator: End {

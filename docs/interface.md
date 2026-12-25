@@ -358,7 +358,7 @@ once, as the value under a pressed slider, sets its delay to 0.
 | `HeadTools`, `HeadTool`, `HeadChoice`, `HeadSplit` | The lower panel's header: a tab's tools, which lose their words as the room goes. A button, a choice, and a button with its options beside it. |
 | `MenuTiles` | A choice by look in a menu, each one drawn. |
 | `Picker` | One choice from a list; `swatches` puts a dot of colour before each; `takesFocus: false` for one of the score, which Tab reaches but a click leaves the keyboard with the score. While its list is open the keyboard is the list's; closed, it goes back to what had it. A new list keeps the index chosen, so `currentIndex` can be a plain binding; `keepsChoice: false` for a list of suggestions, which starts again at its first. |
-| `Field`, `Stepper`, `Fader` | A line of text, a number, a slider (`centred` for a pan, `tint` for a track's hue). |
+| `Field`, `Stepper`, `Fader` | A line of text, a number, a slider (`centred` for a pan, `tint` for a track's hue). A field that writes as it is left gives up what was typed with Escape: `Stepper` does, and `StoredField` for a text the song keeps. |
 | `Chip` | A mark that is on or off, or one of a few words to pick. |
 | `KeyCap` | The keys of a command drawn as a key cap beside its name, where keys are a hint and not a control: the command palette's rows, its foot and its button (`night` on the command bar). |
 | `PlainLabel` | A label with `textFormat: Text.PlainText`, used wherever text comes from a file, the network or the player, and wherever a text may be cut (`elide`, which the guard refuses on a bare `Label`): a cut one tells itself whole in a tip, and holds nothing for it otherwise. |

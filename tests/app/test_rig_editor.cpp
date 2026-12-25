@@ -23,6 +23,7 @@
 #include "rig_strip.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QAbstractItemModel>
 #include <QCoreApplication>
 #include <QModelIndex>
 #include <QObject>
@@ -972,6 +973,67 @@ TEST_CASE("rig editor: the rig picked goes with its track, not with the track in
     score.removeTrack(0);
     REQUIRE(score.caretTrack() == 0);
     CHECK(editor.rigId() == static_cast<int>(rigOfTrack(score).id));
+}
+
+TEST_CASE("rig editor: the strip's cards are told when other blocks take their places",
+          "[app][rig]") {
+    WithRig held;
+    RigEditor& editor = held.editor;
+    const auto rigOf = [](std::vector<core::RigBlockId> ids, const std::vector<EffectKind>& kinds) {
+        Rig rig{.id = 1, .name = "Same shape"};
+        for (std::size_t b = 0; b < ids.size(); ++b) {
+            rig.blocks.push_back(core::RigBlock{.id = ids[b], .effect = Effect::of(kinds[b])});
+        }
+        rig.nextBlock = 9;
+        return rig;
+    };
+    int resets = 0;
+    int changes = 0;
+    const auto watch = [&](StripSection part) {
+        const auto* cards = editor.section(static_cast<int>(part));
+        QObject::connect(cards, &QAbstractItemModel::modelReset, [&resets] { ++resets; });
+        QObject::connect(cards, &QAbstractItemModel::dataChanged, [&changes] { ++changes; });
+        return cards;
+    };
+
+    SECTION("another rig of the track, of the same shape") {
+        REQUIRE(editor.chooseRig(rigOf({1, 2}, {EffectKind::Compressor, EffectKind::Delay}))
+                    .has_value());
+        const int first = editor.rigId();
+        REQUIRE(editor.loadBuiltin(QStringLiteral("metal")));
+        REQUIRE(
+            editor.chooseRig(rigOf({1, 2}, {EffectKind::Phaser, EffectKind::Reverb})).has_value());
+        REQUIRE(editor.rigId() != first);
+        const auto* cards = watch(StripSection::Pedals);
+        REQUIRE(cards->rowCount() == 2);
+        editor.showRig(first);
+        REQUIRE(editor.rigId() == first);
+        CHECK(cards->rowCount() == 2);
+        CHECK(resets == 1);
+        // An edit that leaves the blocks where they are keeps the cards.
+        editor.setBypassed(0, true);
+        CHECK(resets == 1);
+        CHECK(changes > 0);
+    }
+    SECTION("the rig shown replaced by one of the same shape") {
+        REQUIRE(editor.chooseRig(rigOf({3, 2}, {EffectKind::Compressor, EffectKind::Delay}))
+                    .has_value());
+        const auto* cards = watch(StripSection::Pedals);
+        REQUIRE(cards->rowCount() == 2);
+        REQUIRE(
+            editor.chooseRig(rigOf({1, 2}, {EffectKind::Phaser, EffectKind::Reverb})).has_value());
+        CHECK(cards->rowCount() == 2);
+        CHECK(resets == 1);
+    }
+    SECTION("an amp put in before the amp") {
+        REQUIRE(editor.chooseRig(rigOf({1}, {EffectKind::Capture})).has_value());
+        const auto* cards = watch(StripSection::Amp);
+        REQUIRE(cards->rowCount() == 1);
+        REQUIRE(
+            editor.chooseRig(rigOf({2, 1}, {EffectKind::Amp, EffectKind::Capture})).has_value());
+        CHECK(cards->rowCount() == 1);
+        CHECK(resets + changes > 0);
+    }
 }
 
 TEST_CASE("rig editor: nothing picked or opened in one song is in the next", "[app][rig]") {

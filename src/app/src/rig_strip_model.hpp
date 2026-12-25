@@ -24,8 +24,9 @@ namespace ghostnote::app {
 /// and `paths` and `routers` as lists of what each holds.
 ///
 /// The editor tells it the entries each time the rig is read (take()), which
-/// resets the model only when they differ, and which of the editor's rows
-/// changed alone, to tell the views of the rows that read them.
+/// resets the model only when they differ or the editor's rows were reset since,
+/// and which of the editor's rows changed alone, to tell the views of the rows
+/// that read them.
 class RigStripModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
@@ -54,7 +55,8 @@ public:
     [[nodiscard]] bool vacant() const noexcept { return vacant_; }
 
     /// The entries it holds now are `entries`, and whether it is `vacant`; the
-    /// views are reset when the entries differ from those it held.
+    /// views are reset when the entries differ from those it held, or stand for
+    /// other blocks since the editor's rows were reset.
     void take(std::vector<StripEntry> entries, bool vacant);
     /// The editor's rows `first` to `last` changed alone: the rows of the
     /// entries that read them are told.
@@ -78,6 +80,7 @@ private:
     EffectEditor* editor_;
     StripSection section_;
     bool vacant_ = false;
+    bool stale_ = false; ///< the editor's rows were reset since take()
     std::vector<StripEntry> entries_;
 };
 

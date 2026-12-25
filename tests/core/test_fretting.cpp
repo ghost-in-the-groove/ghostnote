@@ -425,6 +425,24 @@ TEST_CASE("Fretting a song keeps every note sounding what it did", "[core][frett
     }
 }
 
+TEST_CASE("Fretting leaves a held note off the string a note under it needs", "[core][fretting]") {
+    // A B held on string 5 while the low E, on string 6 alone, comes in.
+    Song song = guitar(1);
+    play(song, 0, {at(1, 12)});
+    play(song, 0, {at(5, 2)});
+    play(song, 0, {at(5, 2), at(6, 0)}).notes[0].effects.tiedFromPrevious = true;
+    staffOf(song).measure(0).voices[0].beats.push_back(Beat{.duration = Duration()});
+    REQUIRE(validate(song).empty());
+
+    Document doc{Song(song)};
+    if (FrettingResult result = chooseFrets(doc.song(), {}); result.command) {
+        doc.execute(std::move(result.command));
+    }
+    CHECK(positions(doc.song(), 0)[3] == at(6, 0));
+    CHECK(positions(doc.song(), 0)[1].string != 6);
+    CHECK(validate(doc.song()).empty());
+}
+
 TEST_CASE("Fretting refuses a missing track or measure", "[core][fretting]") {
     const Song song = guitar(2);
     CHECK_THROWS_AS(chooseFrets(song, {.tracks = {2}}), std::out_of_range);

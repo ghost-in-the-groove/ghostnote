@@ -458,35 +458,39 @@ private:
             }
 
             // Each group's ways to play the moment: every string free of the
-            // held notes, the widest within reach while some way is; then the
-            // strings other voices take as well, and never two notes of a
-            // chord on one but where they were.
+            // held notes, the widest within reach while some way is. Only when
+            // no group has one, the strings other voices take as well, and
+            // never two notes of a chord on one but where they were.
             candidates.clear();
             candidateChoices.clear();
             pick.assign(count, 0);
             const std::size_t quota = std::max<std::size_t>(4, kCandidates / groups);
-            for (std::uint32_t g = 0; g < groups; ++g) {
-                const std::size_t from = candidates.size();
-                const auto playable = [&](Sharing sharing, bool reach) {
-                    enumerate(present, held, g, groupTuples.data() + g * heldCount, sharing, reach,
-                              pick, candidates, candidateChoices);
-                    return candidates.size() != from;
-                };
-                (void)(playable(Sharing::None, true) || playable(Sharing::None, false) ||
-                       playable(Sharing::BetweenVoices, false) ||
-                       playable(Sharing::WhereTheyWere, false));
-                order.resize(candidates.size() - from);
-                std::iota(order.begin(), order.end(), static_cast<std::uint32_t>(from));
-                std::ranges::stable_sort(order, [&](std::uint32_t a, std::uint32_t b) {
-                    return candidates[a].local < candidates[b].local;
-                });
-                if (order.size() > quota) { // the cheapest, cheapest first
-                    best.clear();
-                    for (std::size_t i = 0; i < quota; ++i) {
-                        best.push_back(candidates[order[i]]);
+            for (const Sharing sharing :
+                 {Sharing::None, Sharing::BetweenVoices, Sharing::WhereTheyWere}) {
+                if (!candidates.empty()) {
+                    break;
+                }
+                for (std::uint32_t g = 0; g < groups; ++g) {
+                    const std::size_t from = candidates.size();
+                    const auto playable = [&](bool reach) {
+                        enumerate(present, held, g, groupTuples.data() + g * heldCount, sharing,
+                                  reach, pick, candidates, candidateChoices);
+                        return candidates.size() != from;
+                    };
+                    (void)((sharing == Sharing::None && playable(true)) || playable(false));
+                    order.resize(candidates.size() - from);
+                    std::iota(order.begin(), order.end(), static_cast<std::uint32_t>(from));
+                    std::ranges::stable_sort(order, [&](std::uint32_t a, std::uint32_t b) {
+                        return candidates[a].local < candidates[b].local;
+                    });
+                    if (order.size() > quota) { // the cheapest, cheapest first
+                        best.clear();
+                        for (std::size_t i = 0; i < quota; ++i) {
+                            best.push_back(candidates[order[i]]);
+                        }
+                        candidates.resize(from);
+                        candidates.insert(candidates.end(), best.begin(), best.end());
                     }
-                    candidates.resize(from);
-                    candidates.insert(candidates.end(), best.begin(), best.end());
                 }
             }
 

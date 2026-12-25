@@ -1220,6 +1220,14 @@ TEST_CASE("MusicXML: a chord over two staves keeps all its notes at their time",
     CHECK(hasWarning(result, "another staff", "measure 1"));
 }
 
+TEST_CASE("MusicXML: a let-ring tie is let ring", "[musicxml]") {
+    const ImportResult result = parse(
+        onePart(R"(<note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration>)"
+                R"(<type>whole</type><notations><tied type="let-ring"/></notations></note>)"));
+    CHECK(noteOf(result.song, 0, 0).effects.letRing);
+    CHECK_FALSE(noteOf(result.song, 0, 0).effects.tiedFromPrevious);
+}
+
 TEST_CASE("MusicXML: every corpus file imports to a valid song that the native format keeps",
           "[musicxml]") {
     int files = 0;

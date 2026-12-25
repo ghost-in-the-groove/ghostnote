@@ -2527,6 +2527,8 @@ private:
                 if (name == "tied") {
                     if (isType(mark, "stop")) {
                         fx.tiedFromPrevious = true;
+                    } else if (isType(mark, "let-ring")) {
+                        fx.letRing = true;
                     }
                 } else if (name == "slur") {
                     // From its start to its stop (ADR-0086); "continue" changes nothing.

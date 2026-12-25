@@ -943,6 +943,23 @@ TEST_CASE("Attached recording round-trips in native format and is omitted when a
     REQUIRE(loadedNative.has_value());
     CHECK(*loadedNative == withRec);
 
+    // Pins on the times a measure is played, and inside it.
+    Song played = plain;
+    rec.followsPlayOrder = true;
+    rec.syncPoints = {
+        {.measure = 0, .recordingSeconds = 0.25},
+        {.measure = 0, .recordingSeconds = 9.0, .position = 0.5, .occurrence = 1},
+        {.measure = 1, .recordingSeconds = 2.5},
+    };
+    played.setRecording(rec);
+    const std::string playedJson = songToJson(played);
+    CHECK(playedJson.find(R"("followsPlayOrder":true,"syncPoints":[{"measure":0,"seconds":0.25},)"
+                          R"({"measure":0,"occurrence":1,"position":0.5,"seconds":9},)"
+                          R"({"measure":1,"seconds":2.5}]})") != std::string::npos);
+    const auto loadedPlayed = decodeNative(encodeNative(played));
+    REQUIRE(loadedPlayed.has_value());
+    CHECK(*loadedPlayed == played);
+
     // Zero SHA-256 and empty syncPoints are omitted from serialized JSON.
     Song minimal = plain;
     minimal.setRecording(RecordingAttachment{.path = "backing.ogg"});
@@ -974,6 +991,7 @@ TEST_CASE("Attached recording round-trips in native format and is omitted when a
                                        0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA});
     CHECK(handAuthored->recording()->syncPoints ==
           std::vector<RecordingSyncAnchor>{{.measure = 0, .recordingSeconds = 0.5}});
+    CHECK_FALSE(handAuthored->recording()->followsPlayOrder);
 
     const auto error = [](std::string_view recordingJson) {
         const std::string text = std::format(
@@ -1038,6 +1056,13 @@ TEST_CASE("Attached recording round-trips in native format and is omitted when a
     CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":2.0},)"
                 R"({"measure":1,"seconds":1.0}]})")
               .starts_with("recording.syncPoints[1].seconds:"));
+
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":1.0,"position":2}]})")
+              .starts_with("recording.syncPoints[0].position:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":1.0,"occurrence":-1}]})")
+              .starts_with("recording.syncPoints[0].occurrence:"));
+    CHECK(error(R"({"path":"a.wav","syncPoints":[{"measure":0,"seconds":1.0,"occurrence":1}]})")
+              .starts_with("recording:"));
 
     // Overly large syncPoints arrays fail against the import budget before reserving.
     {

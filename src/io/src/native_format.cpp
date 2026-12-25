@@ -847,12 +847,22 @@ private:
         out_.key("muted");
         out_.boolean(rec.muted);
         number("referenceA4Hz", rec.referenceA4Hz);
+        if (rec.followsPlayOrder) {
+            out_.key("followsPlayOrder");
+            out_.boolean(true);
+        }
         if (!rec.syncPoints.empty()) {
             out_.key("syncPoints");
             out_.beginArray();
             for (const RecordingSyncAnchor& point : rec.syncPoints) {
                 out_.beginObject();
                 integer("measure", static_cast<std::int64_t>(point.measure));
+                if (point.occurrence != 0) {
+                    integer("occurrence", static_cast<std::int64_t>(point.occurrence));
+                }
+                if (point.position != 0.0) {
+                    number("position", point.position);
+                }
                 number("seconds", point.recordingSeconds);
                 out_.endObject();
             }
@@ -2989,6 +2999,7 @@ private:
             }
             attachment.referenceA4Hz = *referenceA4Hz;
         }
+        attachment.followsPlayOrder = flag(obj, "followsPlayOrder");
         if (yyjson_val* points = optionalArray(obj, "syncPoints")) {
             Scope pointsScope(*this, "syncPoints");
             const std::size_t count = yyjson_arr_size(points);
@@ -3003,8 +3014,12 @@ private:
                 if (!yyjson_is_obj(entry)) {
                     fail("expected an object");
                 }
-                const auto measure =
-                    static_cast<std::size_t>(integer(entry, "measure", 0, maxMeasure));
+                RecordingSyncAnchor point;
+                point.measure = static_cast<std::size_t>(integer(entry, "measure", 0, maxMeasure));
+                point.occurrence = static_cast<std::size_t>(
+                    optionalInteger(entry, "occurrence", 0, std::numeric_limits<int>::max())
+                        .value_or(0));
+                point.position = optionalNumberIn(entry, "position", 0.0, 1.0).value_or(0.0);
                 const auto seconds = optionalNumber(entry, "seconds");
                 if (!seconds) {
                     fail("missing \"seconds\"");
@@ -3013,19 +3028,20 @@ private:
                     Scope secondsScope(*this, "seconds");
                     fail("must be a non-negative finite number");
                 }
+                point.recordingSeconds = *seconds;
                 if (!attachment.syncPoints.empty()) {
                     const RecordingSyncAnchor& prev = attachment.syncPoints.back();
-                    if (measure <= prev.measure) {
+                    if (!core::anchoredBefore(prev, point)) {
                         Scope measureScope(*this, "measure");
-                        fail("sync point measures must strictly increase");
+                        fail("sync points must go forward in the score");
                     }
-                    if (*seconds <= prev.recordingSeconds) {
+                    if (!attachment.followsPlayOrder &&
+                        point.recordingSeconds <= prev.recordingSeconds) {
                         Scope secondsScope(*this, "seconds");
                         fail("sync point timestamps must strictly increase");
                     }
                 }
-                attachment.syncPoints.push_back(
-                    RecordingSyncAnchor{.measure = measure, .recordingSeconds = *seconds});
+                attachment.syncPoints.push_back(point);
             });
         }
         guarded([&] { song.setRecording(std::move(attachment)); });

@@ -19,7 +19,6 @@
 #include <span>
 #include <string>
 #include <system_error>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -49,12 +48,8 @@ bool validPosition(double position) noexcept {
     return position >= 0.0 && position < 1.0;
 }
 
-bool earlierPoint(const RecordingSyncPoint& left, const RecordingSyncPoint& right) noexcept {
-    return std::tie(left.measure, left.position) < std::tie(right.measure, right.position);
-}
-
 void normalizeSyncPointList(std::vector<RecordingSyncPoint>& points,
-                            std::optional<std::size_t> maxMeasure) {
+                            std::optional<std::size_t> maxMeasure, bool followsPlayOrder) {
     std::erase_if(points, [&](const RecordingSyncPoint& point) {
         if (!validPosition(point.position) || !std::isfinite(point.recordingSeconds) ||
             point.recordingSeconds < 0.0) {
@@ -67,18 +62,24 @@ void normalizeSyncPointList(std::vector<RecordingSyncPoint>& points,
         if (point.recordingSeconds == 0.0) {
             point.recordingSeconds = 0.0; // avoid -0.0
         }
+        if (!followsPlayOrder) {
+            point.occurrence = 0;
+        }
     }
-    std::ranges::stable_sort(points, earlierPoint);
+    std::ranges::stable_sort(points, core::anchoredBefore);
 
     std::size_t uniqueCount = 0;
     for (std::size_t i = 0; i < points.size(); ++i) {
-        if (uniqueCount > 0 && !earlierPoint(points[uniqueCount - 1], points[i])) {
+        if (uniqueCount > 0 && !core::anchoredBefore(points[uniqueCount - 1], points[i])) {
             points[uniqueCount - 1] = points[i]; // preserve latest entry at the same position
         } else {
             points[uniqueCount++] = points[i];
         }
     }
     points.resize(uniqueCount);
+    if (followsPlayOrder) {
+        return; // the order they are played in is the song's to say
+    }
 
     std::size_t monotonicCount = 0;
     for (std::size_t i = 0; i < points.size(); ++i) {
@@ -211,12 +212,13 @@ bool RecordingSettings::isValid() const noexcept {
     for (std::size_t i = 0; i < syncPoints.size(); ++i) {
         const RecordingSyncPoint& point = syncPoints[i];
         if (!validPosition(point.position) || !std::isfinite(point.recordingSeconds) ||
-            point.recordingSeconds < 0.0) {
+            point.recordingSeconds < 0.0 || (!followsPlayOrder && point.occurrence != 0)) {
             return false;
         }
         if (i > 0) {
             const RecordingSyncPoint& prev = syncPoints[i - 1];
-            if (!earlierPoint(prev, point) || point.recordingSeconds <= prev.recordingSeconds) {
+            if (!core::anchoredBefore(prev, point) ||
+                (!followsPlayOrder && point.recordingSeconds <= prev.recordingSeconds)) {
                 return false;
             }
         }
@@ -224,13 +226,13 @@ bool RecordingSettings::isValid() const noexcept {
     return true;
 }
 
-void RecordingSettings::normalizeSyncPoints() {
-    normalizeSyncPointList(syncPoints, std::nullopt);
+void RecordingSettings::normalizeSyncPoints(std::optional<std::size_t> measureCount) {
+    normalizeSyncPointList(syncPoints, measureCount, followsPlayOrder);
 }
 
 RecordingSyncMap::RecordingSyncMap(const core::Song& song,
                                    std::span<const RecordingSyncPoint> syncPoints,
-                                   double referenceA4Hz)
+                                   double referenceA4Hz, bool followsPlayOrder)
     : pitchSemitones_(semitonesForReferenceA4Hz(referenceA4Hz)) {
     const std::size_t measureCount = song.measureCount();
     const std::vector<std::size_t> order = song.playOrder();
@@ -240,59 +242,100 @@ RecordingSyncMap::RecordingSyncMap(const core::Song& song,
 
     // At the written tempo: the speed is applied when the map is asked.
     const core::TempoMap tempo(song);
-    const std::vector<double> written = tempo.measureStarts(song);
     std::vector<RecordingSyncPoint> anchors(syncPoints.begin(), syncPoints.end());
-    normalizeSyncPointList(anchors, measureCount);
+    normalizeSyncPointList(anchors, measureCount, followsPlayOrder);
 
+    // The anchors on a line of time, the played song's or the written score's,
+    // and the pieces of a played measure between them, each with its own rate.
+    struct TimedAnchor {
+        double score;
+        double recording;
+    };
+    std::vector<TimedAnchor> timed;
+    const auto pin = [&](const RecordingSyncPoint& point, double measureStart) {
+        double at = measureStart;
+        if (point.position > 0.0) {
+            const auto& time = song.measureHeader(point.measure).timeSignature;
+            at +=
+                tempo.secondsInto(point.measure, time.measureLength().toDouble() * point.position);
+        }
+        if (timed.empty() ||
+            (timed.back().score < at && timed.back().recording < point.recordingSeconds)) {
+            timed.push_back({.score = at, .recording = point.recordingSeconds});
+        }
+    };
+    const auto addPieces = [&](double lineStart, double lineEnd, double start, double end) {
+        firstSegmentOfPass_.push_back(segments_.size());
+        auto next = std::ranges::upper_bound(timed, lineStart, {}, &TimedAnchor::score);
+        double pieceStart = lineStart;
+        double playStart = start;
+        while (playStart < end) {
+            const double cut = next == timed.end() ? lineEnd : std::min(lineEnd, next->score);
+            const double playEnd = cut == lineEnd ? end : start + (cut - lineStart);
+            const auto& base = next == timed.begin() ? timed.front() : *std::prev(next);
+            const double rate =
+                next == timed.begin() || next == timed.end()
+                    ? 1.0
+                    : (next->recording - base.recording) / (next->score - base.score);
+            segments_.push_back({.seqStart = playStart,
+                                 .seqEnd = playEnd,
+                                 .recStart = base.recording + (pieceStart - base.score) * rate,
+                                 .recDuration = (cut - pieceStart) * rate,
+                                 .baseRate = rate});
+            pieceStart = cut;
+            playStart = playEnd;
+            if (next != timed.end()) {
+                ++next;
+            }
+        }
+    };
+
+    if (followsPlayOrder) {
+        struct PlayedMeasure {
+            double start;
+            double end;
+        };
+        std::vector<PlayedMeasure> played;
+        played.reserve(order.size());
+        occurrenceOfPass_.reserve(order.size());
+        std::vector<std::size_t> timesPlayed(measureCount, 0);
+        tempo.forEachPlayedMeasure(song, order, [&](std::size_t m, double start, double end) {
+            const std::size_t occurrence = timesPlayed[m]++;
+            played.push_back({.start = start, .end = end});
+            occurrenceOfPass_.push_back(occurrence);
+            const RecordingSyncPoint first{.measure = m, .occurrence = occurrence};
+            for (auto point = std::ranges::lower_bound(anchors, first, core::anchoredBefore);
+                 point != anchors.end() && point->measure == m && point->occurrence == occurrence;
+                 ++point) {
+                pin(*point, start);
+            }
+        });
+        if (!anchors.empty() && anchors.back().measure == measureCount) {
+            pin(anchors.back(), played.back().end);
+        }
+        if (timed.empty()) {
+            timed.push_back({.score = 0.0, .recording = 0.0});
+        }
+        segments_.reserve(played.size() + timed.size());
+        firstSegmentOfPass_.reserve(played.size());
+        for (const PlayedMeasure& pass : played) {
+            addPieces(pass.start, pass.end, pass.start, pass.end);
+        }
+        return;
+    }
+
+    const std::vector<double> written = tempo.measureStarts(song);
     if (std::ranges::any_of(anchors, [](const auto& point) { return point.position > 0.0; })) {
         // Keep the slopes on either side of an intra-measure anchor. Project
         // the same pieces each time a written measure is played.
-        struct TimedAnchor {
-            double score;
-            double recording;
-        };
-        std::vector<TimedAnchor> timed;
         timed.reserve(anchors.size());
         for (const RecordingSyncPoint& point : anchors) {
-            double at = written[point.measure];
-            if (point.position > 0.0) {
-                const auto& time = song.measureHeader(point.measure).timeSignature;
-                at += tempo.secondsInto(point.measure,
-                                        time.measureLength().toDouble() * point.position);
-            }
-            if (timed.empty() || timed.back().score < at) {
-                timed.push_back({.score = at, .recording = point.recordingSeconds});
-            }
+            pin(point, written[point.measure]);
         }
         segments_.reserve(order.size());
         firstSegmentOfPass_.reserve(order.size());
         tempo.forEachPlayedMeasure(song, order, [&](std::size_t m, double start, double end) {
-            firstSegmentOfPass_.push_back(segments_.size());
-            const double writtenStart = written[m];
-            const double writtenEnd = written[m + 1];
-            auto next = std::ranges::upper_bound(timed, writtenStart, {}, &TimedAnchor::score);
-            double pieceStart = writtenStart;
-            double playStart = start;
-            while (playStart < end) {
-                const double cut =
-                    next == timed.end() ? writtenEnd : std::min(writtenEnd, next->score);
-                const double playEnd = cut == writtenEnd ? end : start + (cut - writtenStart);
-                const auto& base = next == timed.begin() ? timed.front() : *std::prev(next);
-                const double rate =
-                    next == timed.begin() || next == timed.end()
-                        ? 1.0
-                        : (next->recording - base.recording) / (next->score - base.score);
-                segments_.push_back({.seqStart = playStart,
-                                     .seqEnd = playEnd,
-                                     .recStart = base.recording + (pieceStart - base.score) * rate,
-                                     .recDuration = (cut - pieceStart) * rate,
-                                     .baseRate = rate});
-                pieceStart = cut;
-                playStart = playEnd;
-                if (next != timed.end()) {
-                    ++next;
-                }
-            }
+            addPieces(written[m], written[m + 1], start, end);
         });
         return;
     }
@@ -438,7 +481,10 @@ RecordingMeasure RecordingSyncMap::measure(std::size_t pass) const noexcept {
                               : segments_.back();
     const double end = last.recStart + last.recDuration;
     const double rate = (end - first.recStart) / (last.seqEnd - first.seqStart);
-    return {.start = first.recStart, .end = end, .stretchRate = clampStretchRate(rate)};
+    return {.start = first.recStart,
+            .end = end,
+            .stretchRate = clampStretchRate(rate),
+            .occurrence = occurrenceOfPass_.empty() ? 0 : occurrenceOfPass_[pass]};
 }
 
 double RecordingSyncMap::nextPiece(double seconds) const noexcept {

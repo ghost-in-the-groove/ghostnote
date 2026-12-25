@@ -44,6 +44,7 @@ struct RecordingRenderOptions {
     double volume = 0.8;
     bool muted = false;
     double referenceA4Hz = 440.0;
+    bool followsPlayOrder = false; ///< As in RecordingSettings.
 };
 
 struct RenderOptions {

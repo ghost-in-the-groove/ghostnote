@@ -24,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -506,14 +507,26 @@ inline constexpr double kMinRecordingReferenceA4Hz = 415.0;
 inline constexpr double kMaxRecordingReferenceA4Hz = 466.0;
 inline constexpr double kDefaultRecordingReferenceA4Hz = 440.0;
 
-/// Anchors written measure boundary `measure` (`0 <= measure <= song.measureCount()`)
-/// to a timestamp in seconds inside an external audio recording.
+/// Anchors a place in the score to a timestamp in seconds inside an external
+/// audio recording: `position` of the way into measure `measure`, or the song's
+/// end at `measure == song.measureCount()`. In a recording that follows the
+/// play order it is the measure the time it is played after `occurrence` others.
 struct RecordingSyncAnchor {
     std::size_t measure = 0;
     double recordingSeconds = 0.0;
+    double position = 0.0; ///< Fraction of the measure, in [0, 1).
+    std::size_t occurrence = 0;
 
     friend bool operator==(const RecordingSyncAnchor&, const RecordingSyncAnchor&) = default;
 };
+
+/// The order anchors are kept in: by measure, then the time it is played, then
+/// the place inside it.
+[[nodiscard]] inline bool anchoredBefore(const RecordingSyncAnchor& a,
+                                         const RecordingSyncAnchor& b) noexcept {
+    return std::tie(a.measure, a.occurrence, a.position) <
+           std::tie(b.measure, b.occurrence, b.position);
+}
 
 /// External audio recording attached to a song: path, optional SHA-256 content
 /// hash for relocation, playback mix/tuning settings, and measure-to-recording
@@ -523,6 +536,10 @@ struct RecordingAttachment {
     std::array<std::uint8_t, 32> sha256{};
     double volume = 0.8;
     bool muted = false;
+    /// The recording runs on through repeats and jumps, as a backing track
+    /// does; otherwise it goes back with the score to what was recorded of a
+    /// written measure (ADR-0381).
+    bool followsPlayOrder = false;
     double referenceA4Hz = kDefaultRecordingReferenceA4Hz;
     std::vector<RecordingSyncAnchor> syncPoints{};
 
@@ -532,7 +549,10 @@ struct RecordingAttachment {
 /// Checks `recording` against a song of `measureCount` measures. Throws
 /// std::invalid_argument when the path is empty, volume or referenceA4Hz is
 /// outside range or non-finite, or syncPoints are past `measureCount`,
-/// negative/non-finite, or not strictly increasing in measure and seconds.
+/// negative/non-finite, or not in the order of anchoredBefore(). Pinned by
+/// written measure, their seconds must increase too and none names an
+/// occurrence; following the play order, what they say is left to who plays
+/// them, for an edit of the repeats never to make them invalid.
 void checkRecordingAttachment(const RecordingAttachment& recording, std::size_t measureCount);
 
 struct SongInfo {

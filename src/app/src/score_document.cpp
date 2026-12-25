@@ -3488,13 +3488,8 @@ std::optional<audio::RecordingSettings> ScoreDocument::songRecording() const {
     settings.volume = rec.volume;
     settings.muted = rec.muted;
     settings.referenceA4Hz = rec.referenceA4Hz;
-    settings.syncPoints.reserve(rec.syncPoints.size());
-    for (const core::RecordingSyncAnchor& point : rec.syncPoints) {
-        settings.syncPoints.push_back(audio::RecordingSyncPoint{
-            .measure = point.measure,
-            .recordingSeconds = point.recordingSeconds,
-        });
-    }
+    settings.syncPoints = rec.syncPoints;
+    settings.followsPlayOrder = rec.followsPlayOrder;
     return settings;
 }
 
@@ -3510,23 +3505,15 @@ void ScoreDocument::setSongRecording(std::optional<audio::RecordingSettings> rec
                                              core::kMaxRecordingVolume)
                                 : 0.8;
         recording->referenceA4Hz = recording->clampedReferenceA4Hz();
-        recording->normalizeSyncPoints();
-        const std::size_t measureCount = document_->song().measureCount();
+        recording->normalizeSyncPoints(document_->song().measureCount());
         core::RecordingAttachment next;
         next.path = std::move(recording->path);
         next.sha256 = recording->sha256;
         next.volume = recording->volume;
         next.muted = recording->muted;
         next.referenceA4Hz = recording->referenceA4Hz;
-        next.syncPoints.reserve(recording->syncPoints.size());
-        for (const audio::RecordingSyncPoint& point : recording->syncPoints) {
-            if (point.measure <= measureCount) {
-                next.syncPoints.push_back(core::RecordingSyncAnchor{
-                    .measure = point.measure,
-                    .recordingSeconds = point.recordingSeconds,
-                });
-            }
-        }
+        next.syncPoints = std::move(recording->syncPoints);
+        next.followsPlayOrder = recording->followsPlayOrder;
         attachment = std::move(next);
     }
     if (auto change = core::changeRecording(document_->song(), std::move(attachment),

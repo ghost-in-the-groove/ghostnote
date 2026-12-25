@@ -166,8 +166,74 @@ TEST_CASE("Song recording defaults to empty and validates attachments", "[core][
         expectInvalid(std::move(bad));
     }
 
+    {
+        RecordingAttachment bad = valid;
+        bad.syncPoints = {{.measure = 1, .recordingSeconds = 1.0, .position = 1.0}};
+        expectInvalid(std::move(bad));
+    }
+    {
+        RecordingAttachment bad = valid;
+        bad.syncPoints = {{.measure = 4, .recordingSeconds = 1.0, .position = 0.5}};
+        expectInvalid(std::move(bad));
+    }
+    {
+        RecordingAttachment bad = valid;
+        bad.syncPoints = {{.measure = 1, .recordingSeconds = 1.0, .occurrence = 1}};
+        expectInvalid(std::move(bad));
+    }
+
     song.setRecording(std::nullopt);
     CHECK_FALSE(song.recording().has_value());
+}
+
+TEST_CASE("A recording that follows the play order pins each time a measure is played",
+          "[core][recording_model]") {
+    Song initial = songWithMeasures(5);
+    RecordingAttachment rec;
+    rec.path = "backing.wav";
+    rec.followsPlayOrder = true;
+    // Kept in the score's order, which is not the recording's when measures repeat.
+    rec.syncPoints = {
+        {.measure = 0, .recordingSeconds = 0.5},
+        {.measure = 1, .recordingSeconds = 2.0, .position = 0.5},
+        {.measure = 1, .recordingSeconds = 9.0, .occurrence = 1},
+        {.measure = 3, .recordingSeconds = 7.0, .position = 0.25},
+        {.measure = 3, .recordingSeconds = 12.0, .occurrence = 1},
+        {.measure = 5, .recordingSeconds = 20.0},
+    };
+    initial.setRecording(rec);
+    Document doc(initial);
+
+    // The measures that come move the pins with theirs, occurrence and place kept.
+    doc.execute(insertMeasures(doc.song(), 2, 1));
+    REQUIRE(doc.song().recording().has_value());
+    CHECK(doc.song().recording()->syncPoints ==
+          std::vector<RecordingSyncAnchor>{
+              {.measure = 0, .recordingSeconds = 0.5},
+              {.measure = 1, .recordingSeconds = 2.0, .position = 0.5},
+              {.measure = 1, .recordingSeconds = 9.0, .occurrence = 1},
+              {.measure = 4, .recordingSeconds = 7.0, .position = 0.25},
+              {.measure = 4, .recordingSeconds = 12.0, .occurrence = 1},
+              {.measure = 6, .recordingSeconds = 20.0},
+          });
+    doc.undo();
+    CHECK(doc.song() == initial);
+
+    // Those that go take every pin of theirs, and undo brings them back.
+    doc.execute(removeMeasures(doc.song(), 1, 1));
+    CHECK(doc.song().recording()->syncPoints ==
+          std::vector<RecordingSyncAnchor>{
+              {.measure = 0, .recordingSeconds = 0.5},
+              {.measure = 2, .recordingSeconds = 7.0, .position = 0.25},
+              {.measure = 2, .recordingSeconds = 12.0, .occurrence = 1},
+              {.measure = 4, .recordingSeconds = 20.0},
+          });
+    doc.undo();
+    CHECK(doc.song() == initial);
+
+    // Two pins of one place are still a mistake.
+    rec.syncPoints[1] = rec.syncPoints[0];
+    CHECK_THROWS_AS(initial.setRecording(rec), std::invalid_argument);
 }
 
 TEST_CASE("SetRecording and changeRecording undo and redo cleanly", "[core][recording_model]") {

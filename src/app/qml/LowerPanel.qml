@@ -2843,10 +2843,11 @@ Rectangle {
                                         root.recordingLaneItem = null;
                                 }
                                 onContextMenuRequested: (x, y, hasRecording, measure, pinned,
-                                                         recordingSeconds) => {
+                                                         recordingSeconds, occurrence) => {
                                     recordingContextMenu.targetLane = recordingView;
                                     recordingContextMenu.hasRecording = hasRecording;
                                     recordingContextMenu.measure = measure;
+                                    recordingContextMenu.occurrence = occurrence;
                                     recordingContextMenu.pinned = pinned;
                                     recordingContextMenu.recordingSeconds = recordingSeconds;
                                     recordingContextMenu.popup(recordingView, x, y);
@@ -3681,6 +3682,7 @@ Rectangle {
         property var targetLane: null
         property bool hasRecording: false
         property int measure: -1
+        property int occurrence: 0
         property bool pinned: false
         property real recordingSeconds: 0
 
@@ -3724,7 +3726,8 @@ Rectangle {
             onTriggered: {
                 if (root.recordingController) {
                     root.recordingController.setSyncPoint(
-                        recordingContextMenu.measure, recordingContextMenu.recordingSeconds);
+                        recordingContextMenu.measure, recordingContextMenu.recordingSeconds,
+                        recordingContextMenu.occurrence);
                 }
             }
         }
@@ -3736,7 +3739,8 @@ Rectangle {
             enabled: root.recordingController !== null
             onTriggered: {
                 if (root.recordingController)
-                    root.recordingController.removeSyncPoint(recordingContextMenu.measure);
+                    root.recordingController.removeSyncPoint(recordingContextMenu.measure,
+                                                             recordingContextMenu.occurrence);
             }
         }
         AppMenuSeparator {}

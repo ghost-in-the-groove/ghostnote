@@ -332,6 +332,7 @@ struct ResolvedRecording {
     bool muted = false;
     bool solo = false;
     double referenceA4Hz = 440.0;
+    bool followsPlayOrder = false;
 };
 
 struct RecordingResolveFailure {
@@ -398,26 +399,6 @@ parseSyncPointArg(std::string_view raw, std::size_t measureCount) {
     }
     return audio::RecordingSyncPoint{.measure = measure - 1,
                                      .recordingSeconds = seconds == 0.0 ? 0.0 : seconds};
-}
-
-std::vector<audio::RecordingSyncPoint> extractGpSyncPoints(const io::GpRecordingInfo& info,
-                                                           std::size_t measureCount) {
-    audio::RecordingSettings settings;
-    for (const io::GpSyncPoint& pt : info.syncPoints) {
-        const bool inside =
-            pt.measure < measureCount || (pt.measure == measureCount && pt.position == 0.0);
-        if (inside) {
-            settings.syncPoints.push_back({.measure = pt.measure,
-                                           .recordingSeconds = pt.recordingSeconds,
-                                           .position = pt.position});
-        }
-    }
-    if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
-        info.framePaddingSeconds > 0.0) {
-        settings.syncPoints.push_back({.measure = 0, .recordingSeconds = info.framePaddingSeconds});
-    }
-    settings.normalizeSyncPoints();
-    return std::move(settings.syncPoints);
 }
 
 std::expected<std::optional<ResolvedRecording>, RecordingResolveFailure>
@@ -488,11 +469,8 @@ resolveNativeRecording(const std::filesystem::path& scorePath,
     resolved.referenceA4Hz = cliOpts.a4Hz.value_or(saved.referenceA4Hz);
     resolved.syncPoints = std::move(syncPoints);
     if (resolved.syncPoints.empty()) {
-        resolved.syncPoints.reserve(saved.syncPoints.size());
-        for (const auto& point : saved.syncPoints) {
-            resolved.syncPoints.push_back(
-                {.measure = point.measure, .recordingSeconds = point.recordingSeconds});
-        }
+        resolved.syncPoints = saved.syncPoints;
+        resolved.followsPlayOrder = saved.followsPlayOrder;
     }
     return resolved;
 }
@@ -558,10 +536,12 @@ resolveRecording(const std::string& songFile, const core::Song& song,
         resolved.muted = cliOpts.mute || (gpActive && gpInfo->muted);
         resolved.solo = gpActive && gpInfo->solo && !resolved.muted;
         resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
-        resolved.syncPoints = !cliSync.syncPoints.empty()
-                                  ? std::move(cliSync.syncPoints)
-                                  : (gpInfo ? extractGpSyncPoints(*gpInfo, song.measureCount())
-                                            : std::vector<audio::RecordingSyncPoint>{});
+        if (!cliSync.syncPoints.empty()) {
+            resolved.syncPoints = std::move(cliSync.syncPoints);
+        } else if (gpInfo) {
+            resolved.syncPoints = io::gpSyncPoints(*gpInfo, song.measureCount());
+            resolved.followsPlayOrder = true;
+        }
         return resolved;
     }
 
@@ -622,9 +602,10 @@ resolveRecording(const std::string& songFile, const core::Song& song,
     resolved.muted = cliOpts.mute || gpInfo->muted;
     resolved.solo = gpInfo->solo && !resolved.muted;
     resolved.referenceA4Hz = cliOpts.a4Hz.value_or(core::kDefaultRecordingReferenceA4Hz);
-    resolved.syncPoints = !cliSync.syncPoints.empty()
-                              ? std::move(cliSync.syncPoints)
-                              : extractGpSyncPoints(*gpInfo, song.measureCount());
+    // Pins given on the command line name written measures (ADR-0381).
+    resolved.followsPlayOrder = cliSync.syncPoints.empty();
+    resolved.syncPoints = resolved.followsPlayOrder ? io::gpSyncPoints(*gpInfo, song.measureCount())
+                                                    : std::move(cliSync.syncPoints);
     return resolved;
 }
 
@@ -1253,7 +1234,8 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                                                    .syncPoints = recording->syncPoints,
                                                    .volume = recording->volume,
                                                    .muted = recording->muted,
-                                                   .referenceA4Hz = recording->referenceA4Hz};
+                                                   .referenceA4Hz = recording->referenceA4Hz,
+                                                   .followsPlayOrder = recording->followsPlayOrder};
     }
     // Every file the export would write, the stems included.
     if (!options.out.empty()) {
@@ -1632,7 +1614,8 @@ int runPlay(bool json, const PlayOptions& options) {
     player.setCaptureSource(audio::namCaptures());
     player.load(*song, sequence);
     if (recording && recordingStream) {
-        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(*song, recording->syncPoints, recording->referenceA4Hz,
+                                        recording->followsPlayOrder);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }
@@ -1799,7 +1782,8 @@ int runTrainer(bool json, const TrainerOptions& options) {
     audio::Player player(kRate, kBlock);
     player.load(song, *sequence);
     if (recording && recordingStream) {
-        audio::RecordingSyncMap syncMap(song, recording->syncPoints, recording->referenceA4Hz);
+        audio::RecordingSyncMap syncMap(song, recording->syncPoints, recording->referenceA4Hz,
+                                        recording->followsPlayOrder);
         player.setRecording(recordingStream, std::move(syncMap), recording->volume,
                             recording->muted, recording->referenceA4Hz);
     }

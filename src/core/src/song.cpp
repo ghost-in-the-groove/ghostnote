@@ -1079,20 +1079,29 @@ void checkRecordingAttachment(const RecordingAttachment& recording, std::size_t 
     }
     for (std::size_t i = 0; i < recording.syncPoints.size(); ++i) {
         const RecordingSyncAnchor& point = recording.syncPoints[i];
-        if (point.measure > measureCount) {
+        if (point.measure > measureCount ||
+            (point.measure == measureCount && point.position > 0.0)) {
             throw std::invalid_argument(std::format(
                 "Song: recording sync point measure {} is past the song", point.measure));
+        }
+        if (!(point.position >= 0.0 && point.position < 1.0)) {
+            throw std::invalid_argument(
+                "Song: recording sync point position must be from 0 to under 1");
         }
         if (!std::isfinite(point.recordingSeconds) || point.recordingSeconds < 0.0) {
             throw std::invalid_argument(
                 "Song: recording sync point timestamp must be finite and non-negative");
         }
+        if (!recording.followsPlayOrder && point.occurrence != 0) {
+            throw std::invalid_argument("Song: recording sync point names an occurrence, but the "
+                                        "recording does not follow the play order");
+        }
         if (i > 0) {
             const RecordingSyncAnchor& prev = recording.syncPoints[i - 1];
-            if (point.measure <= prev.measure || point.recordingSeconds <= prev.recordingSeconds) {
-                throw std::invalid_argument(
-                    "Song: recording sync points must have strictly increasing measures and "
-                    "timestamps");
+            if (!anchoredBefore(prev, point) ||
+                (!recording.followsPlayOrder && point.recordingSeconds <= prev.recordingSeconds)) {
+                throw std::invalid_argument("Song: recording sync points must have strictly "
+                                            "increasing places in the score and timestamps");
             }
         }
     }

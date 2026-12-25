@@ -2931,32 +2931,11 @@ void attachRecording(core::Song& song, const std::filesystem::path& source,
                                                  : files::utf8(score),
         .volume = info.volume,
         .muted = info.muted,
+        .followsPlayOrder = true,
+        .syncPoints = gpSyncPoints(info, song.measureCount()),
     };
     if (recording.path.empty()) {
         return;
-    }
-    for (const auto& point : info.syncPoints) {
-        if (point.position != 0.0 || point.measure > song.measureCount()) {
-            continue;
-        }
-        const core::RecordingSyncAnchor anchor{.measure = point.measure,
-                                               .recordingSeconds = point.recordingSeconds};
-        if (!recording.syncPoints.empty() && recording.syncPoints.back().measure == point.measure) {
-            recording.syncPoints.back() = anchor;
-        } else {
-            recording.syncPoints.push_back(anchor);
-        }
-    }
-    std::size_t kept = 0;
-    for (const auto point : recording.syncPoints) {
-        if (kept == 0 || point.recordingSeconds > recording.syncPoints[kept - 1].recordingSeconds) {
-            recording.syncPoints[kept++] = point;
-        }
-    }
-    recording.syncPoints.resize(kept);
-    if (recording.syncPoints.empty() && info.framePaddingSeconds > 0.0) {
-        recording.syncPoints.push_back(
-            {.measure = 0, .recordingSeconds = info.framePaddingSeconds});
     }
     song.setRecording(std::move(recording));
 }

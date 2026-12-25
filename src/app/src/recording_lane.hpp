@@ -41,7 +41,8 @@ struct RecordingSyncMarker {
     double sequenceSeconds = 0.0;
     double recordingSeconds = 0.0;
     double x = 0.0;
-    bool pinned = false; ///< True for explicit anchors in `syncPoints`, false when inferred.
+    bool pinned = false;        ///< True for explicit anchors in `syncPoints`, false when inferred.
+    std::size_t occurrence = 0; ///< The one its pins name: audio::RecordingMeasure's.
 
     friend bool operator==(const RecordingSyncMarker&, const RecordingSyncMarker&) = default;
 };
@@ -62,6 +63,7 @@ struct RecordingLaneDrag {
     std::size_t measure = 0;
     double targetRecordingSeconds = 0.0;
     std::optional<double> snappedAttackSeconds{};
+    std::size_t occurrence = 0;
 
     friend bool operator==(const RecordingLaneDrag&, const RecordingLaneDrag&) = default;
 };
@@ -79,7 +81,7 @@ struct RecordingLaneGeometry {
 
 /// Resamples `peaks` onto `played`'s window (`height` pixels tall) through a
 /// `RecordingSyncMap` built from the song its sequence was built from,
-/// `syncPoints`, and `referenceA4Hz`, placing it on the sequence's played
+/// `syncPoints`, `referenceA4Hz` and `followsPlayOrder`, placing it on the sequence's played
 /// measures, optionally applying `drag` in a small scratch vector without
 /// copying the song or `peaks`. Work is bounded by visible pixels and
 /// binary-searched visible measures/attacks.
@@ -87,7 +89,8 @@ struct RecordingLaneGeometry {
 recordingLaneGeometry(const PlayedTime& played, const audio::RecordingPeaks& peaks,
                       std::span<const audio::RecordingSyncPoint> syncPoints,
                       std::span<const double> attackSeconds, double height,
-                      double referenceA4Hz = 440.0, const RecordingLaneDrag* drag = nullptr);
+                      double referenceA4Hz = 440.0, const RecordingLaneDrag* drag = nullptr,
+                      bool followsPlayOrder = false);
 
 /// Index in `geometry.markers` of the closest marker within `radiusPx`
 /// horizontally of `x` (breaking distance ties in favor of pinned markers),

@@ -569,7 +569,8 @@ Five targets with different rules:
   `detectRecordingAttacks()`, a streaming onset detector;
 - recording sync map (`recording_sync.hpp`, ADR-0381): `RecordingSettings`,
   `RecordingSyncPoint`, `RecordingPosition`, and `RecordingSyncMap` solve a
-  piecewise-linear mapping between written-measure anchors and the song's
+  piecewise-linear mapping between the song's anchors (by written measure, or
+  following the play order through the repeats) and the song's
   played measures at its written tempo (`core::TempoMap`, repeats, jumps,
   gradual tempo changes and fermatas; ADR-0392), asked at written-tempo
   seconds with the practice speed beside, compute `stretchRate`

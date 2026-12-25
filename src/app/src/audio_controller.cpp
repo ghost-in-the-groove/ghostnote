@@ -327,7 +327,8 @@ ghostnote::audio::RecordingSyncMap AudioController::buildRecordingSyncMap() cons
         return {};
     }
     const auto& settings = recordingController_->settings();
-    return ghostnote::audio::RecordingSyncMap(*song, settings.syncPoints, settings.referenceA4Hz);
+    return ghostnote::audio::RecordingSyncMap(*song, settings.syncPoints, settings.referenceA4Hz,
+                                              settings.followsPlayOrder);
 }
 
 void AudioController::attachRecordingToPlayer(ghostnote::audio::Player* target) {
@@ -351,6 +352,7 @@ void AudioController::applyRecordingExportChoice(ghostnote::audio::ExportRequest
         .volume = settings.volume,
         .muted = settings.muted,
         .referenceA4Hz = settings.referenceA4Hz,
+        .followsPlayOrder = settings.followsPlayOrder,
     };
 }
 

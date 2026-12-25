@@ -246,6 +246,85 @@ TEST_CASE("RecordingSync: pins inside measures hold their times through a repeat
     CHECK_THAT(map.measure(2).start, WithinAbs(2.25, kEps));
 }
 
+TEST_CASE("RecordingSync: a recording that follows the play order runs on through the repeats",
+          "[audio][recording_sync]") {
+    Song song = simpleSong(4); // played 0 1 0 1 2 3, two seconds each
+    song.measureHeader(0).repeatStart = true;
+    song.measureHeader(1).repeatTimes = 2;
+    const auto followed = [&](const std::vector<RecordingSyncPoint>& points) {
+        return RecordingSyncMap(song, points, 440.0, true);
+    };
+
+    SECTION("each time a measure is played has its own pins") {
+        const RecordingSyncMap map = followed({
+            {.measure = 0, .recordingSeconds = 1.0},
+            {.measure = 0, .recordingSeconds = 5.4, .occurrence = 1},
+            {.measure = 1, .recordingSeconds = 3.2},
+            {.measure = 1, .recordingSeconds = 8.4, .position = 0.5, .occurrence = 1},
+            {.measure = 4, .recordingSeconds = 14.4},
+        });
+        REQUIRE(map.segmentCount() == 6);
+        CHECK_THAT(map.at(0.0).recordingSeconds, WithinAbs(1.0, kEps));
+        CHECK_THAT(map.at(2.0).recordingSeconds, WithinAbs(3.2, kEps));
+        CHECK_THAT(map.at(2.0).stretchRate, WithinAbs(1.1, kEps));
+        CHECK_THAT(map.at(4.0).recordingSeconds, WithinAbs(5.4, kEps));
+        CHECK_THAT(map.at(5.5).recordingSeconds, WithinAbs(6.9, kEps));
+        CHECK_THAT(map.at(7.0).recordingSeconds, WithinAbs(8.4, kEps));
+        CHECK_THAT(map.at(7.0).stretchRate, WithinAbs(1.2, kEps));
+        CHECK_THAT(map.measure(5).end, WithinAbs(14.4, kEps));
+        CHECK(map.measure(1).occurrence == 0);
+        CHECK(map.measure(2).occurrence == 1);
+        CHECK(map.measure(3).occurrence == 1);
+        CHECK(map.measure(4).occurrence == 0);
+        REQUIRE(map.secondsFor(6.9));
+        CHECK_THAT(*map.secondsFor(6.9), WithinAbs(5.5, kEps));
+    }
+
+    SECTION("the first and the last pin alone span the song as played") {
+        const RecordingSyncMap map = followed(
+            {{.measure = 0, .recordingSeconds = 0.5}, {.measure = 4, .recordingSeconds = 13.7}});
+        CHECK_THAT(map.at(4.0).recordingSeconds, WithinAbs(4.9, kEps));
+        CHECK_THAT(map.at(10.0).recordingSeconds, WithinAbs(11.5, kEps));
+        CHECK_THAT(map.at(10.0).stretchRate, WithinAbs(1.1, kEps));
+    }
+
+    SECTION("no pin, or one, plays it at its own speed from there") {
+        CHECK_THAT(followed({}).at(5.0).recordingSeconds, WithinAbs(5.0, kEps));
+        const RecordingSyncMap one = followed({{.measure = 1, .recordingSeconds = 2.5}});
+        CHECK_THAT(one.at(0.0).recordingSeconds, WithinAbs(0.5, kEps));
+        CHECK_THAT(one.at(9.0).recordingSeconds, WithinAbs(9.5, kEps));
+    }
+
+    SECTION("a pin never reached, or that goes back, does nothing") {
+        const RecordingSyncMap plain = followed(
+            {{.measure = 0, .recordingSeconds = 1.0}, {.measure = 3, .recordingSeconds = 11.0}});
+        CHECK(followed({{.measure = 0, .recordingSeconds = 1.0},
+                        {.measure = 0, .recordingSeconds = 0.5, .occurrence = 1},
+                        {.measure = 0, .recordingSeconds = 6.0, .occurrence = 2},
+                        {.measure = 3, .recordingSeconds = 11.0}}) == plain);
+    }
+
+    SECTION("pinned by written measure, a repeat goes back and the occurrence is dropped") {
+        const std::vector<RecordingSyncPoint> written{{.measure = 0, .recordingSeconds = 1.0},
+                                                      {.measure = 2, .recordingSeconds = 5.0}};
+        const RecordingSyncMap map(song, written);
+        CHECK_THAT(map.at(4.0).recordingSeconds, WithinAbs(1.0, kEps));
+        CHECK_THAT(map.at(8.0).recordingSeconds, WithinAbs(5.0, kEps));
+
+        RecordingSettings settings;
+        settings.syncPoints = {{.measure = 0, .recordingSeconds = 1.0, .occurrence = 1},
+                               {.measure = 2, .recordingSeconds = 5.0},
+                               {.measure = 9, .recordingSeconds = 20.0}};
+        settings.normalizeSyncPoints(4);
+        CHECK(settings.syncPoints == written);
+        CHECK(settings.isValid());
+        settings.syncPoints.front().occurrence = 1;
+        CHECK_FALSE(settings.isValid());
+        settings.followsPlayOrder = true;
+        CHECK(settings.isValid());
+    }
+}
+
 TEST_CASE("RecordingSync: zero and single downbeat anchors across tempos and jumps",
           "[audio][recording_sync]") {
     SECTION("empty song or sequence") {

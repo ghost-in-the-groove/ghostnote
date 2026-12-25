@@ -58,3 +58,42 @@ name = 'recording_native_does_not_substitute_the_missing_take'
 run = '--json render-audio {out}/rec-saved-missing.ghost --tail 0'
 json_has = '{"peak":0}'
 absent = '"recording"'
+
+# A song saved from a .gp keeps where its pins are inside a measure and which
+# time the measure is played, so it plays the recording as the .gp does.
+[[case]]
+name = 'recording_save_inner_pin_as_native'
+run = 'import {out}/rec-inner-pin.gp --out {out}/rec-saved-inner-pin.ghost --force'
+makes = 'rec-saved-inner-pin.ghost'
+
+[[case]]
+name = 'recording_native_keeps_the_inner_pin'
+run = '--json render-audio {out}/rec-saved-inner-pin.ghost --tail 0 --out {out}/rec-saved-inner-pin.wav --format wav16 --no-dither --force'
+json_has = '{"recording":{"syncPoints":1}}'
+makes = 'rec-saved-inner-pin.wav'
+
+[[case]]
+name = 'recording_native_inner_pin_preserves_lead_in'
+script = 'recording_cases.py measure-peak {out}/rec-saved-inner-pin.wav 0.2 0.5'
+stdout = '^peak: 0$'
+
+[[case]]
+name = 'recording_save_repeat_as_native'
+run = 'import {out}/rec-repeat.gp --out {out}/rec-saved-repeat.ghost --force'
+makes = 'rec-saved-repeat.ghost'
+
+[[case]]
+name = 'recording_native_repeat_runs_on'
+run = '--json render-audio {out}/rec-saved-repeat.ghost --tail 0 --out {out}/rec-saved-repeat.wav --format wav16 --no-dither --force'
+json_has = '{"recording":{"syncPoints":2}}'
+makes = 'rec-saved-repeat.wav'
+
+[[case]]
+name = 'recording_native_repeat_first_time_is_silent'
+script = 'recording_cases.py measure-peak {out}/rec-saved-repeat.wav 0.2 3.5'
+stdout = '^peak: 0$'
+
+[[case]]
+name = 'recording_native_repeat_second_time_sounds'
+script = 'recording_cases.py measure-peak {out}/rec-saved-repeat.wav 4.3 4.8'
+stdout = '^peak: [1-9]'

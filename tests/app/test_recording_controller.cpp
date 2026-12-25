@@ -908,6 +908,51 @@ TEST_CASE("ScoreDocument persists recording attachment through undo, redo, .ghos
     CHECK(controller.settings().syncPoints == initial.syncPoints);
 }
 
+TEST_CASE("A recording that follows the play order keeps and edits the pins of each repeat",
+          "[app][recording_controller]") {
+    TempDir temp("recording_play_order_pins");
+    const std::filesystem::path wavPath = temp.root / "band.wav";
+    const std::array onsets{0.2, 0.7};
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate,
+                       makeTransientStereoSamples(kTestSampleRate, 1.5, onsets));
+    const auto sha = recordingFileSha256(wavPath);
+    REQUIRE(sha.has_value());
+
+    ScoreDocument doc;
+    doc.newSong(QStringLiteral("acoustic-guitar"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+
+    RecordingSettings settings;
+    settings.path = pathToUtf8(wavPath);
+    settings.sha256 = *sha;
+    settings.syncPoints = {{.measure = 0, .recordingSeconds = 0.25},
+                           {.measure = 0, .recordingSeconds = 1.0, .position = 0.5},
+                           {.measure = 0, .recordingSeconds = 5.0, .occurrence = 1}};
+    settings.followsPlayOrder = true;
+    doc.setSongRecording(settings, QStringLiteral("Attach recording"));
+    REQUIRE(doc.songRecording().has_value());
+    CHECK(*doc.songRecording() == settings);
+
+    RecordingController controller;
+    controller.setDocument(&doc);
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+
+    controller.setSyncPoint(0, 4.5, 1);
+    std::vector<RecordingSyncPoint> expected = settings.syncPoints;
+    expected.back().recordingSeconds = 4.5;
+    CHECK(controller.settings().syncPoints == expected);
+    CHECK(doc.songRecording()->syncPoints == expected);
+    CHECK(doc.songRecording()->followsPlayOrder);
+
+    controller.removeSyncPoint(0);
+    CHECK(
+        controller.settings().syncPoints ==
+        std::vector<RecordingSyncPoint>{{.measure = 0, .recordingSeconds = 4.5, .occurrence = 1}});
+    doc.undo();
+    CHECK(controller.settings().syncPoints == expected);
+}
+
 TEST_CASE("RecordingController and ScoreDocument synchronize edits, undo/redo, previewVolume, and "
           "newSong cleanly",
           "[app][recording_controller]") {
@@ -1419,6 +1464,7 @@ TEST_CASE("RecordingController preserves intra-measure GP sync points and honors
               {.measure = 1, .recordingSeconds = 1.0, .position = 0.0},
               {.measure = 2, .recordingSeconds = 2.0, .position = 0.0},
           });
+    CHECK(controller.settings().followsPlayOrder);
 
     // 2. Drive-relative Windows path ("C:linked-take.wav") relocates to linked-take.wav
     //    beside the .gp score on every platform.

@@ -129,13 +129,15 @@ public:
         return attackSeconds_;
     }
     [[nodiscard]] std::optional<std::size_t> focusedMeasure() const noexcept {
-        return focusedMeasure_;
+        return focused_ ? std::optional(focused_->measure) : std::nullopt;
     }
 
     void setRecordingData(std::shared_ptr<const audio::RecordingPeaks> peaks,
                           std::vector<audio::RecordingSyncPoint> syncPoints,
-                          std::vector<double> attackSeconds, QString recordingName = {});
-    void setSyncPoints(std::vector<audio::RecordingSyncPoint> syncPoints);
+                          std::vector<double> attackSeconds, QString recordingName = {},
+                          bool followsPlayOrder = false);
+    void setSyncPoints(std::vector<audio::RecordingSyncPoint> syncPoints,
+                       bool followsPlayOrder = false);
     Q_INVOKABLE void clearRecording();
 
     void paint(QPainter* painter) override;
@@ -152,12 +154,15 @@ signals:
     void recordingChanged();
     void syncPointsChanged();
     void hoveredMeasureChanged();
-    void syncPointDragged(int measure, double recordingSeconds, bool snappedToAttack);
-    void syncPointPinned(int measure, double recordingSeconds);
-    void syncPointRemoved(int measure);
+    // `occurrence`: which time the measure is played, in a recording that
+    // follows the play order; 0 otherwise.
+    void syncPointDragged(int measure, double recordingSeconds, bool snappedToAttack,
+                          int occurrence = 0);
+    void syncPointPinned(int measure, double recordingSeconds, int occurrence = 0);
+    void syncPointRemoved(int measure, int occurrence = 0);
     void firstDownbeatRequested(double recordingSeconds);
     void contextMenuRequested(double x, double y, bool hasRecording, int measure, bool pinned,
-                              double recordingSeconds);
+                              double recordingSeconds, int occurrence);
 
 protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
@@ -175,6 +180,18 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    // A measure the time its pins name.
+    struct Place {
+        std::size_t measure = 0;
+        std::size_t occurrence = 0;
+
+        friend bool operator==(const Place&, const Place&) = default;
+    };
+
+    [[nodiscard]] static Place placeOf(const RecordingSyncMarker& marker) noexcept {
+        return {.measure = marker.measure, .occurrence = marker.occurrence};
+    }
+
     struct DragState {
         bool moved = false;
         bool wasPinned = false;
@@ -211,7 +228,7 @@ private:
         bool dragging = false;
         RecordingLaneDrag drag{};
         int hoveredMeasure = -1;
-        std::optional<std::size_t> focusedMeasure{};
+        std::optional<Place> focused{};
         bool activeFocus = false;
 
         friend bool operator==(const VisualSnapshot&, const VisualSnapshot&) = default;
@@ -223,7 +240,7 @@ private:
     // The axis's window across this lane, in seconds at the written tempo.
     [[nodiscard]] TimeWindow timeWindow() const noexcept;
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
-    [[nodiscard]] bool isPinnedMeasure(std::size_t measure) const noexcept;
+    [[nodiscard]] bool isPinned(const Place& place) const noexcept;
     [[nodiscard]] VisualSnapshot currentSnapshot() const;
 
     void invalidateGeometry();
@@ -258,6 +275,7 @@ private:
 
     std::shared_ptr<const audio::RecordingPeaks> peaks_;
     std::vector<audio::RecordingSyncPoint> syncPoints_;
+    bool followsPlayOrder_ = false;
     std::vector<double> attackSeconds_;
     QString recordingName_;
 
@@ -272,7 +290,7 @@ private:
     QPointF hoverPos_{};
     int hoveredMeasure_ = -1;
     std::optional<std::size_t> hoveredMarkerIndex_;
-    std::optional<std::size_t> focusedMeasure_;
+    std::optional<Place> focused_;
 
     bool dragging_ = false;
     RecordingLaneDrag drag_{};

@@ -225,7 +225,8 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
                     (info.channels >= 1 && info.channels <= kMaxRecordingChannels) ? info.channels
                                                                                    : 2;
                 RecordingSyncMap syncMap(song, options_.recording->syncPoints,
-                                         options_.recording->referenceA4Hz);
+                                         options_.recording->referenceA4Hz,
+                                         options_.recording->followsPlayOrder);
                 const RecordingPlaybackConfig config{
                     .outputSampleRate = rate,
                     .sourceSampleRate = sourceRate,

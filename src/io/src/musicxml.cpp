@@ -325,6 +325,21 @@ void mergeEffects(NoteEffects& into, const NoteEffects& from) {
     if (into.accent == Accent::None) {
         into.accent = from.accent;
     }
+    if (into.trill == Trill{}) {
+        into.trill = from.trill;
+    }
+    if (into.ornament == Ornament::None) {
+        into.ornament = from.ornament;
+    }
+    if (into.fingering == Finger::None) {
+        into.fingering = from.fingering;
+    }
+    if (into.pluck == Finger::None) {
+        into.pluck = from.pluck;
+    }
+    if (into.sticking == Sticking::None) {
+        into.sticking = from.sticking;
+    }
     if (!into.velocity.isCustom() && from.velocity.isCustom()) {
         into.velocity = from.velocity;
     }
@@ -2372,9 +2387,9 @@ private:
         return syllable;
     }
 
-    /// The marks a chord note gives its beat: a fermata or a breath mark
-    /// stronger than the beat's, and tremolo picking, an arpeggio, a pick
-    /// stroke or a tap the beat has none of.
+    /// The marks a chord note, or the copy of a note on a TAB staff, gives its
+    /// beat: a fermata or a breath mark stronger than the beat's, and tremolo
+    /// picking, an arpeggio, a pick stroke or a tap the beat has none of.
     static void addBeatEffects(BeatEffects& beat, const BeatEffects& note) {
         beat.fermata = std::max(beat.fermata, note.fermata);
         beat.breath = std::max(beat.breath, note.breath);
@@ -3404,16 +3419,74 @@ private:
         }
     }
 
+    static void mergeTabNote(Note& into, const Note& tab) {
+        if (!into.position) {
+            into.position = tab.position;
+        }
+        mergeEffects(into.effects, tab.effects);
+    }
+
+    /// Merges a TAB chord's grace notes into those of the beats its notes
+    /// matched, one for each voice, by order and pitch. Returns whether every
+    /// one had its match.
+    static bool mergeTabGraces(const std::vector<Beat*>& beats, const std::vector<Grace>& tab) {
+        bool matched = true;
+        std::vector<std::size_t> next(beats.size(), 0); // of each beat, past those matched
+        for (const Grace& copy : tab) {
+            const auto written = [&copy](const Note& note) {
+                return std::ranges::find(copy.notes, note.pitch.midiNumber(),
+                                         [](const Note& n) { return n.pitch.midiNumber(); });
+            };
+            std::size_t merged = 0;
+            for (std::size_t b = 0; b < beats.size(); ++b) {
+                const std::span<Grace> left = std::span(beats[b]->graces).subspan(next[b]);
+                const auto same = std::ranges::find_if(left, [&](const Grace& grace) {
+                    return std::ranges::any_of(grace.notes, [&](const Note& note) {
+                        return written(note) != copy.notes.end();
+                    });
+                });
+                if (same == left.end()) {
+                    continue;
+                }
+                for (Note& note : same->notes) {
+                    if (const auto from = written(note); from != copy.notes.end()) {
+                        mergeTabNote(note, *from);
+                        ++merged;
+                    }
+                }
+                next[b] += static_cast<std::size_t>(same - left.begin()) + 1;
+            }
+            matched = matched && merged >= copy.notes.size();
+        }
+        return matched;
+    }
+
     /// A TAB staff repeats the notes of its standard staff: its string, fret and
-    /// techniques go to the note with the same onset and pitch.
+    /// techniques go to the note with the same onset and pitch, its beat's marks
+    /// to that note's beat, and its grace notes to those of its chord's notes.
     void mergeTab(std::size_t index, const std::vector<Event>& events, std::vector<Measure>& built,
                   std::vector<Placed>& placed,
                   const std::vector<std::pair<std::size_t, std::size_t>>& splitTails) {
         const bool checkReleases = !eventReleases_.empty();
         std::size_t relCursor = 0;
+        const std::vector<Grace>* graces = nullptr; // the TAB chord's
+        std::vector<Beat*> beats;                   // those its notes matched, when it has graces
+        const auto settleGraces = [&] {
+            if (!beats.empty() && !mergeTabGraces(beats, *graces)) {
+                warn("TAB notes without a matching note dropped", index);
+            }
+            beats.clear();
+        };
         for (std::size_t e = 0; e < events.size(); ++e) {
             const Event& event = events[e];
-            if (!event.tab || !event.note) {
+            if (!event.tab) {
+                continue;
+            }
+            if (!event.chord) {
+                settleGraces();
+                graces = &event.graces;
+            }
+            if (!event.note) {
                 continue;
             }
             const int midi = event.note->pitch.midiNumber();
@@ -3426,14 +3499,15 @@ private:
                 continue;
             }
             match->merged = true;
-            Note& target =
-                built[match->staff].voices[match->voice].beats[match->beat].notes[match->note];
-            if (!target.position) {
-                target.position = event.note->position;
+            Beat& beat = built[match->staff].voices[match->voice].beats[match->beat];
+            addBeatEffects(beat.effects, event.beatEffects);
+            if (graces != nullptr && !graces->empty() && !std::ranges::contains(beats, &beat)) {
+                beats.push_back(&beat);
             }
+            Note& target = beat.notes[match->note];
             const bool allowTabRelease = checkReleases && (target.effects.tiedFromPrevious ||
                                                            !target.effects.timing.isCustom());
-            mergeEffects(target.effects, event.note->effects);
+            mergeTabNote(target, *event.note);
             if (allowTabRelease) [[unlikely]] {
                 while (relCursor < eventReleases_.size() &&
                        eventReleases_[relCursor].eventIndex < e) {
@@ -3472,6 +3546,7 @@ private:
                 }
             }
         }
+        settleGraces();
     }
 
     struct ActiveTieChain {

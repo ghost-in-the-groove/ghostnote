@@ -209,6 +209,85 @@ TEST_CASE("MusicXML: a guitar's TAB staff is merged into one fretted staff", "[m
     CHECK(noteOf(song, 1, 2).position == core::FretPosition{6, 0});
 }
 
+TEST_CASE("MusicXML: a TAB staff gives its grace notes' frets and its own marks", "[musicxml]") {
+    const auto note = [](std::string_view lead, char step, int octave, std::string_view length,
+                         bool tab, std::string_view technical = "") {
+        return std::format("<note>{}<pitch><step>{}</step><octave>{}</octave></pitch>{}"
+                           "<voice>{}</voice><type>{}</type><staff>{}</staff>{}</note>",
+                           lead, step, octave, length == "eighth" ? "" : "<duration>16</duration>",
+                           tab ? 5 : 1, length, tab ? 2 : 1,
+                           technical.empty() ? ""
+                                             : std::format("<notations><technical>{}</technical>"
+                                                           "</notations>",
+                                                           technical));
+    };
+    const auto at = [](int string, int fret, std::string_view marks = "") {
+        return std::format("<string>{}</string><fret>{}</fret>{}", string, fret, marks);
+    };
+    std::string staves =
+        "<attributes><staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef>"
+        "<clef number=\"2\"><sign>TAB</sign><line>5</line></clef><staff-details number=\"2\">";
+    int line = 0;
+    for (const std::string_view open : {"E2", "A2", "D3", "G3", "B3", "E4"}) {
+        staves += std::format("<staff-tuning line=\"{}\"><tuning-step>{}</tuning-step>"
+                              "<tuning-octave>{}</tuning-octave></staff-tuning>",
+                              ++line, open.substr(0, 1), open.substr(1));
+    }
+    staves += "</staff-details></attributes>";
+    const std::string backup = "<backup><duration>16</duration></backup>";
+
+    // Two graces, one of two notes, before a chord whose marks repeat on each
+    // note; the first note of the TAB's chord is not written on the other staff.
+    const ImportResult result = parse(
+        onePart(staves + note("<grace/>", 'F', 4, "eighth", false) +
+                note("<grace/>", 'F', 4, "eighth", false) +
+                note("<grace/><chord/>", 'A', 4, "eighth", false) +
+                note("", 'G', 4, "whole", false) + note("<chord/>", 'B', 4, "whole", false) +
+                backup + note("<grace/>", 'F', 4, "eighth", true, at(4, 15)) +
+                note("<grace/>", 'F', 4, "eighth", true, at(3, 10, "<fingering>1</fingering>")) +
+                note("<grace/><chord/>", 'A', 4, "eighth", true, at(2, 10)) +
+                note("", 'C', 4, "whole", true, at(5, 15, "<up-bow/>")) +
+                note("<chord/>", 'G', 4, "whole", true,
+                     at(3, 12, "<tap/><fingering>2</fingering><pluck>p</pluck>")) +
+                note("<chord/>", 'B', 4, "whole", true, at(2, 12, "<tap/><golpe/>"))));
+    CHECK(ghostnote::core::toStrings(result.warnings) ==
+          std::vector<std::string>{"Test: TAB notes without a matching note dropped (measure 1)"});
+    const core::Beat& beat = voiceOf(result.song, 0, 0, 0).beats.at(0);
+    REQUIRE(beat.graces.size() == 2);
+    CHECK(beat.graces[0].notes.at(0).position == core::FretPosition{4, 15});
+    CHECK(beat.graces[1].notes.at(0).position == core::FretPosition{3, 10});
+    CHECK(beat.graces[1].notes.at(0).effects.fingering == core::Finger::Index);
+    CHECK(beat.graces[1].notes.at(1).position == core::FretPosition{2, 10});
+    REQUIRE(beat.notes.size() == 2);
+    CHECK(beat.notes[0].position == core::FretPosition{3, 12});
+    CHECK(beat.notes[0].effects.fingering == core::Finger::Middle);
+    CHECK(beat.notes[0].effects.pluck == core::Finger::Thumb);
+    CHECK(beat.effects.bassTechnique == core::BassTechnique::Tap);
+    CHECK(beat.effects.golpe);
+    CHECK(beat.effects.pickStroke == core::PickStroke::None); // its note was dropped
+
+    // A grace the other staff does not have is dropped, and said.
+    const ImportResult alone = parse(onePart(staves + note("", 'G', 4, "whole", false) + backup +
+                                             note("<grace/>", 'F', 4, "eighth", true, at(3, 10)) +
+                                             note("", 'G', 4, "whole", true, at(3, 12))));
+    CHECK(voiceOf(alone.song, 0, 0, 0).beats.at(0).graces.empty());
+    CHECK(hasWarning(alone, "TAB notes without a matching note dropped", "measure 1"));
+
+    // Two voices that the TAB writes as one chord, the voice without graces first.
+    const ImportResult voices =
+        parse(onePart(staves + note("<grace/>", 'F', 4, "eighth", false) +
+                      note("", 'G', 4, "whole", false) + backup +
+                      "<note><pitch><step>C</step><octave>3</octave></pitch><duration>16</duration>"
+                      "<voice>2</voice><type>whole</type><staff>1</staff></note>" +
+                      backup + note("<grace/>", 'F', 4, "eighth", true, at(3, 10)) +
+                      note("", 'C', 3, "whole", true, at(5, 3)) +
+                      note("<chord/>", 'G', 4, "whole", true, at(3, 12))));
+    CHECK(voices.warnings.empty());
+    const core::Beat& upper = voiceOf(voices.song, 0, 0, 0).beats.at(0);
+    CHECK(upper.graces.at(0).notes.at(0).position == core::FretPosition{3, 10});
+    CHECK(upper.notes.at(0).position == core::FretPosition{3, 12});
+}
+
 TEST_CASE("MusicXML: a TAB staff alone takes its clef from its highest string", "[musicxml]") {
     // The open strings lowest first, as staff-tuning lines.
     const auto clefOf = [](std::string_view strings) {

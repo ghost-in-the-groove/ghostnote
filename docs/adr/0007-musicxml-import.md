@@ -32,6 +32,8 @@ dependencies. Compressed `.mxl` files are zip archives read with miniz
   `TAB` staff (clef sign `TAB`) is merged into the standard staff of a guitar
   part: its `staff-tuning` and `capo` give the staff's `Tuning`, its notes are
   the same notes. A part with only a tablature staff becomes one fretted staff.
+  2026-12-25: its grace notes are matched too, by order and pitch, and what only
+  it writes on a beat or a note (a tap, a finger, a pick stroke) is kept.
 - Measure headers (time and key signature, tempo from `sound/@tempo`) come from
   the first part, since they are song-wide in Ghostnote. Words such as "rit." or
   "accel." with a tempo after them make the change there gradual (ADR-0082).

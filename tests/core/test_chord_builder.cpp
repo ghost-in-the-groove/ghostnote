@@ -20,6 +20,7 @@ using ghostnote::core::ChordQuality;
 using ghostnote::core::ChordQueryResult;
 using ghostnote::core::ChordQueryStatus;
 using ghostnote::core::ChordSeventh;
+using ghostnote::core::describeChordName;
 using ghostnote::core::nameOf;
 using ghostnote::core::normalizeChordQuery;
 using ghostnote::core::queryChordByName;
@@ -39,6 +40,24 @@ std::vector<std::string> intervalNames(const ChordAnalysis& analysis) {
         out.push_back(tone.interval.toString());
     }
     return out;
+}
+
+// Each tone's interval and spelling, whatever their order.
+std::vector<std::string> spelledTones(const ChordAnalysis& analysis) {
+    std::vector<std::string> out;
+    for (const auto& tone : analysis.tones) {
+        out.push_back(tone.interval.toString() + ' ' + tone.pitch.toString());
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
+// The name of the chord in `session` reads back as the chord its controls make.
+void checkNameSaysChord(const ChordExplorerSession& session) {
+    INFO(session.activeSymbol());
+    const auto read = describeChordName(session.activeSymbol());
+    REQUIRE(read);
+    CHECK(spelledTones(*read) == spelledTones(session.analysis()));
 }
 
 } // namespace
@@ -135,6 +154,33 @@ TEST_CASE("Chord query distinguishes empty, partial, unsupported suffix and inva
 
     const ChordQueryResult mixedAcc = queryChordByName("C#b7");
     REQUIRE(mixedAcc.status == ChordQueryStatus::InvalidRoot);
+}
+
+TEST_CASE("Of two controls no chord name says together the one just picked stays",
+          "[chord_builder][core]") {
+    ChordExplorerSession session;
+    const auto pick = [&session](const auto& change) {
+        ChordBuilderState state = session.builderState();
+        change(state);
+        session.setBuilderState(state);
+        checkNameSaysChord(session);
+        return session.activeSymbol();
+    };
+    // The diminished seventh is a diminished chord's.
+    CHECK(pick([](auto& state) { state.seventh = ChordSeventh::Diminished7; }) == "Cdim7");
+    CHECK(session.builderState().quality == ChordQuality::Diminished);
+    CHECK(pick([](auto& state) { state.quality = ChordQuality::Major; }) == "C");
+    CHECK(session.builderState().seventh == ChordSeventh::None);
+    // A power chord is a root and a fifth.
+    CHECK(pick([](auto& state) {
+              state.seventh = ChordSeventh::Minor7;
+              state.extensions = {9};
+              state.hasSixth = true;
+          }) == "C9(add6)");
+    CHECK(pick([](auto& state) { state.quality = ChordQuality::Power; }) == "C5");
+    CHECK(session.builderState().extensions.empty());
+    CHECK(pick([](auto& state) { state.extensions = {9}; }) == "Cadd9");
+    CHECK(session.builderState().quality == ChordQuality::Major);
 }
 
 TEST_CASE(

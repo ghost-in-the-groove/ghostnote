@@ -102,7 +102,9 @@ public:
     void setQuery(std::string_view query);
 
     /// Updates the structured builder controls and synchronizes the query and
-    /// active symbol to the constructed chord's canonical name.
+    /// active symbol to the constructed chord's canonical name. Of two controls
+    /// no name says together, the one that changed stays: a diminished seventh
+    /// is a diminished chord's, a power chord has no sixth, seventh or extension.
     void setBuilderState(const ChordBuilderState& state);
 
     /// Switches whether free-text mode is active for non-standard symbols.

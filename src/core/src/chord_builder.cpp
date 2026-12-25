@@ -577,7 +577,27 @@ void ChordExplorerSession::setQuery(std::string_view query) {
 }
 
 void ChordExplorerSession::setBuilderState(const ChordBuilderState& state) {
-    builderState_ = state;
+    // No name says these pairs of controls: the one just picked stays.
+    const bool qualityPicked = state.quality != builderState_.quality;
+    ChordBuilderState& next = builderState_;
+    next = state;
+    if (next.seventh == ChordSeventh::Diminished7 && next.quality != ChordQuality::Diminished) {
+        if (qualityPicked) {
+            next.seventh = ChordSeventh::None;
+        } else {
+            next.quality = ChordQuality::Diminished;
+        }
+    }
+    if (next.quality == ChordQuality::Power &&
+        (next.seventh != ChordSeventh::None || next.hasSixth || !next.extensions.empty())) {
+        if (qualityPicked) {
+            next.seventh = ChordSeventh::None;
+            next.hasSixth = false;
+            next.extensions.clear();
+        } else {
+            next.quality = ChordQuality::Major;
+        }
+    }
     analysis_ = buildChord(builderState_);
     activeSymbol_ = analysis_.canonicalName;
     query_ = activeSymbol_;

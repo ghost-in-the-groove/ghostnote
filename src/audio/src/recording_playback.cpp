@@ -345,6 +345,24 @@ void RecordingPlayback::setSyncMap(RecordingSyncMap syncMap) {
 }
 
 void RecordingPlayback::reset() noexcept {
+    forgetPlace();
+    lastOutLeft_ = 0.0f;
+    lastOutRight_ = 0.0f;
+    declickLeft_ = 0.0f;
+    declickRight_ = 0.0f;
+    declickPos_ = rampFrames_;
+}
+
+void RecordingPlayback::stop(std::span<float> outLeft, std::span<float> outRight) noexcept {
+    if (wasActive_) {
+        engageDeclick(true);
+    }
+    forgetPlace();
+    renderSilenceWithDeclick(outLeft, outRight);
+}
+
+// All that reset() clears but the last output and its way down.
+void RecordingPlayback::forgetPlace() noexcept {
     stretcher_.reset();
     driver_.resetPhase();
     resetContinuityState();
@@ -365,12 +383,6 @@ void RecordingPlayback::reset() noexcept {
     rampStartGain_ = 0.0f;
     rampTargetGain_ = 0.0f;
     rampProgress_ = rampFrames_;
-
-    lastOutLeft_ = 0.0f;
-    lastOutRight_ = 0.0f;
-    declickLeft_ = 0.0f;
-    declickRight_ = 0.0f;
-    declickPos_ = rampFrames_;
 }
 
 void RecordingPlayback::setVolume(double volume) noexcept {

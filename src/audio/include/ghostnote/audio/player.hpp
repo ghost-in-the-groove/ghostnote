@@ -502,6 +502,9 @@ private:
     std::atomic<RecordingSlot*> retiredRecording_{nullptr};
     std::atomic<bool> hasRecording_{false};
     RecordingSlot* currentRecording_ = nullptr; // audio thread
+    // Audio thread: the frames after the block in which the recording may
+    // still be heard once the song stops: its fade, late by the master's chain.
+    std::int64_t recordingLeft_ = 0;
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

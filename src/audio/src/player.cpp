@@ -1599,9 +1599,10 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     };
     // What meters read (ADR-0386): nothing more than one load when none do.
     detail::MeterTaps::Block meters = meters_->begin();
-    if (current_ == nullptr || (!wasPlaying_ && !ringing(*current_))) {
+    if (current_ == nullptr || (!wasPlaying_ && recordingLeft_ == 0 && !ringing(*current_))) {
         if (current_ != nullptr && active_.load(std::memory_order_relaxed)) {
             current_->sleepEffects(); // told once that what went through them has ended
+            current_->buses->sleepClicks();
         }
         if (currentRecording_ != nullptr) {
             currentRecording_->playback->reset();
@@ -1650,15 +1651,14 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         pieces[pieceCount++] = {.at = at, .count = count, .frame = frame_, .held = held};
     };
 
-    // The recording holds still and silent while the song does not play
+    // The recording fades out and holds still while the song does not play
     // (stopped, counting in): it starts afresh where the song starts.
+    std::size_t recordedTo = 0; // the frames of the block up to where it played
     const auto holdRecording = [&](std::size_t at, std::size_t count) {
         if (currentRecording_ != nullptr) {
-            currentRecording_->playback->reset();
-            std::fill_n(currentRecording_->left.begin() + static_cast<std::ptrdiff_t>(at), count,
-                        0.0f);
-            std::fill_n(currentRecording_->right.begin() + static_cast<std::ptrdiff_t>(at), count,
-                        0.0f);
+            currentRecording_->playback->stop(
+                std::span<float>(currentRecording_->left).subspan(at, count),
+                std::span<float>(currentRecording_->right).subspan(at, count));
         }
     };
 
@@ -1706,6 +1706,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                 *currentRecording_->stream, seqSec1x, pieceSpeed,
                 std::span<float>(currentRecording_->left).subspan(done, count),
                 std::span<float>(currentRecording_->right).subspan(done, count));
+            recordedTo = done + count;
         }
         for (Loaded::Track& track : current_->tracks) {
             if (track.silent) {
@@ -1873,6 +1874,12 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         },
         meters.active() ? &meters : nullptr, masterGainNow_, masterGainTarget);
     masterGainNow_ = masterGainTarget;
+    if (recordedTo > 0) {
+        recordingLeft_ =
+            static_cast<std::int64_t>(recordedTo + currentRecording_->playback->rampFrames()) +
+            buses.latency();
+    }
+    recordingLeft_ = std::max<std::int64_t>(recordingLeft_ - static_cast<std::int64_t>(n), 0);
     meters.end(n);
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());

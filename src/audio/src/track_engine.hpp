@@ -402,8 +402,14 @@ public:
     /// Whether a chain of theirs still sounds.
     [[nodiscard]] bool ringing() const noexcept;
 
-    /// Forgets what their chains were running, as after a seek.
+    /// Forgets what their chains were running, as after a seek. What goes
+    /// past the master's chain comes out as late as it does: a recording joins
+    /// the frames before a jump to those after it itself (ADR-0384).
     void sleep() noexcept;
+
+    /// Forgets what was on its way past the master's chain, once nothing
+    /// sounds.
+    void sleepClicks() noexcept;
 
     /// Control thread, before they run: their chains are to be exported
     /// (EffectChain::forExport()).

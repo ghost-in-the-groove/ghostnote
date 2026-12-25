@@ -451,7 +451,9 @@ void Buses::sleep() noexcept {
     for (Bus& bus : buses_) {
         bus.chain.sleep();
     }
-    // The clicks still on their way belong to where the song was.
+}
+
+void Buses::sleepClicks() noexcept {
     if (clickLine_ != nullptr) {
         for (std::vector<float>& side : clickLine_->sides) {
             std::ranges::fill(side, 0.0f);

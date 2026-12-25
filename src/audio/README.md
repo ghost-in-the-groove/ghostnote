@@ -506,7 +506,8 @@ Five targets with different rules:
   silenced), the song's tracks mix into it (`mixTrackAlong()` along their
   mix changes), and `end()` does the rest in order: what the buses give
   back, the master's chain, what goes past every effect (the metronome's
-  and count-in's clicks) but delayed as the master's chain delays the mix,
+  and count-in's clicks, the recording) but delayed as the master's chain
+  delays the mix, also across a seek or a loop,
   and the
   guard, `detail::master()`, the soft limiter, or `clip()` after a limiter.
   The offline render mixes its tracks in pieces
@@ -591,7 +592,8 @@ Five targets with different rules:
   `RecordingStretchDriver` across sample rates, Speed Trainer tempos, fine
   tuning, pre-downbeat count-in silence, EOF tails, discontinuous seeks or A-B
   loop wraps (posted to the stream, whose worker serves them, ADR-0409), and
-  click-free 5 ms gain/mute smoothing;
+  click-free 5 ms gain/mute smoothing, with a 5 ms fade where the song stops
+  playing (`stop()`);
 - the slot handover (`slot_handover.hpp`, ADR-0403): `detail::SlotHandover`,
   three preallocated payloads that one writer fills and publishes and the
   audio thread pins and confirms, holding nothing when it cannot confirm one.

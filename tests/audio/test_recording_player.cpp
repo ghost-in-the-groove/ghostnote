@@ -15,6 +15,7 @@
 #include <ghostnote/core/tempo.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
@@ -267,6 +268,15 @@ void exerciseRealtimeControls(Player& player, std::span<float> left,
     player.setRecordingReferenceA4Hz(440.0);
 }
 
+// The biggest step between two frames.
+float biggestStep(std::span<const float> samples) {
+    float biggest = 0.0f;
+    for (std::size_t i = 1; i < samples.size(); ++i) {
+        biggest = std::max(biggest, std::abs(samples[i] - samples[i - 1]));
+    }
+    return biggest;
+}
+
 struct RenderedStereo {
     std::vector<float> left;
     std::vector<float> right;
@@ -398,6 +408,74 @@ TEST_CASE("Player recording: silent during count-in clicks then enters sample-ac
                                            static_cast<std::size_t>(0.75 * kRate));
     CHECK(rmsLevel(beat1Body) > 0.15);
     CHECK(std::abs(medianDetectedFrequency(beat1Body, kRate) - 660.0) < 4.0);
+}
+
+// ADR-0384: the recording falls to nothing over 5 ms where the song stops
+// playing, late by the lookahead of a limiter on the master as it is itself.
+TEST_CASE("Player recording: a pause, a stop, the song's end and a loop fade it out",
+          "[audio][recording_player]") {
+    Song song = silentSong(2, 111.0); // the ends of its measures off the edges of the blocks
+    const bool limited = GENERATE(false, true);
+    CAPTURE(limited);
+    if (limited) {
+        song.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Limiter)});
+    }
+    const Sequence seq(song);
+    const auto stream = makeStream(makeMonoSine(217.3, kRate, 8.0, 0.4f));
+    waitUntilReady(*stream, 8192);
+    Player player(kRate, kBlock);
+    player.load(song, seq);
+    player.setRecording(stream,
+                        RecordingSyncMap(song, std::array{RecordingSyncPoint{
+                                                   .measure = 0, .recordingSeconds = 0.0}}),
+                        1.0, false, 440.0);
+
+    // The tone's own steps are 0.0114, a fade's 0.0017 more at most.
+    const auto heard = [&](double seconds) {
+        return playPlayer(player, stream.get(), seconds);
+    };
+    std::vector<float> all;
+    const auto keep = [&](const RenderedStereo& part) {
+        all.insert(all.end(), part.left.begin(), part.left.end());
+    };
+    player.play();
+    keep(heard(1.0));
+    CHECK(rmsLevel(std::span<const float>(all).subspan(all.size() - 4800)) > 0.2);
+
+    SECTION("a pause; the next play starts from silence") {
+        player.pause();
+        keep(heard(0.1));
+        CHECK(peakLevel(std::span<const float>(all).last(3000)) == 0.0f);
+        CHECK_FALSE(player.wasActive());
+        player.play();
+        keep(heard(0.5));
+        CHECK(rmsLevel(std::span<const float>(all).last(4800)) > 0.2);
+    }
+    SECTION("a pause of one block") {
+        player.pause();
+        keep(heard(64.0 / kRate));
+        player.play();
+        keep(heard(0.5));
+        CHECK(rmsLevel(std::span<const float>(all).last(4800)) > 0.2);
+    }
+    SECTION("a stop: a pause and a seek at once") {
+        player.pause();
+        player.seek(0.0);
+        keep(heard(0.1));
+        CHECK(peakLevel(std::span<const float>(all).last(3000)) == 0.0f);
+    }
+    SECTION("the song's end") {
+        keep(heard(seq.duration() - 0.9));
+        CHECK_FALSE(player.isPlaying());
+        CHECK(peakLevel(std::span<const float>(all).last(3000)) == 0.0f);
+    }
+    SECTION("a loop") {
+        player.setLoop(0.0, seq.duration() / 2.0);
+        keep(heard(2.0));
+        CHECK(player.loopPasses() == 1);
+        CHECK(rmsLevel(std::span<const float>(all).last(4800)) > 0.2);
+    }
+    CHECK(biggestStep(all) < 0.02f);
 }
 
 TEST_CASE("Player recording: an A-B loop wrap reaches the stream with no one polling, and Speed "
@@ -641,6 +719,51 @@ TEST_CASE("OfflineRenderer recording: speeds, limiter lookahead alignment, stems
                                           2U * static_cast<std::size_t>(0.9 * kRate));
         CHECK(rmsLevel(active) > 0.15);
         CHECK(peakLevel(tail) == 0.0f);
+    }
+
+    SECTION("a range's end fades it out in the tail, or before the file's end with none") {
+        for (const bool limited : {false, true}) {
+            Song quiet = silentSong(2, 120.0);
+            if (limited) {
+                quiet.setEffects(ChainPlace::ofBus(Bus::Master), {Effect::of(EffectKind::Limiter)});
+            }
+            const Sequence seq(quiet);
+            for (const double tail : {0.0, 0.5}) {
+                CAPTURE(limited, tail);
+                RenderOptions opts{.sampleRate = kRate,
+                                   .tail = tail,
+                                   .range = std::pair{0.5, 2.0005},
+                                   .recording = RecordingRenderOptions{
+                                       .openReader = openOk,
+                                       .syncPoints = {{.measure = 0, .recordingSeconds = 0.0}},
+                                       .volume = 1.0,
+                                   }};
+                OfflineRenderer whole(quiet, seq, opts);
+                const std::vector<float> out = whole.renderRest();
+                CHECK(out.size() ==
+                      2U * static_cast<std::size_t>(std::llround((1.5005 + tail) * kRate)));
+                std::vector<float> left;
+                for (std::size_t i = 0; i < out.size(); i += 2) {
+                    left.push_back(out[i]);
+                }
+                // A 440 Hz tone at 0.4 steps by 0.023 of its own.
+                CHECK(biggestStep(left) < 0.03f);
+                CHECK(std::abs(left.back()) < 0.01f);
+                const auto end = static_cast<std::size_t>(std::llround(1.5005 * kRate));
+                CHECK(rmsLevel(std::span<const float>(left).subspan(end - 960, 480)) > 0.2);
+
+                OfflineRenderer cut(quiet, seq, opts);
+                std::vector<float> pieces;
+                std::vector<float> piece(2U * 1000U);
+                while (const std::size_t n = cut.render(piece)) {
+                    pieces.insert(pieces.end(), piece.begin(),
+                                  piece.begin() + static_cast<std::ptrdiff_t>(2U * n));
+                }
+                REQUIRE(pieces.size() == out.size());
+                CHECK(peakLevel(pieces) == peakLevel(out));
+                CHECK(std::abs(pieces.back()) < 0.01f);
+            }
+        }
     }
 
     SECTION("openReader and mid-render read errors propagate through renderInto and exportAudio") {

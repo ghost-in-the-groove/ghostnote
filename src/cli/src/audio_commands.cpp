@@ -1004,41 +1004,13 @@ int runSequence(bool json, const SequenceOptions& options) {
     return kExitOk;
 }
 
-// An SFZ instrument of --sfz and the tracks it plays.
-struct SfzChoice {
-    audio::SfzTracks tracks = audio::SfzTracks::Pitched;
-    std::string file;
-};
-
-// The values of --sfz, each "[pitched=|guitars=|basses=]FILE".
-std::expected<std::vector<SfzChoice>, std::string>
-sfzChoices(const std::vector<std::string>& values) {
-    std::vector<SfzChoice> choices;
-    for (const std::string& value : values) {
-        const auto equals = value.find('=');
-        const std::string_view family(value.data(), equals == std::string::npos ? 0 : equals);
-        if (family.empty() ||
-            !std::ranges::all_of(family, [](char c) { return c >= 'a' && c <= 'z'; })) {
-            choices.push_back({.file = value});
-            continue;
-        }
-        const auto tracks = audio::sfzTracksFromName(family);
-        if (!tracks) {
-            return std::unexpected(
-                std::format("--sfz plays pitched, guitars or basses tracks, not {}", family));
-        }
-        choices.push_back({.tracks = *tracks, .file = value.substr(equals + 1)});
-    }
-    return choices;
-}
-
 // The instruments of --sfz as a JSON list of their files and tracks.
-void writeSfz(JsonWriter& json, const std::vector<SfzChoice>& choices) {
+void writeSfz(JsonWriter& json, const std::vector<audio::SfzLayerSpec>& layers) {
     json.beginArray();
-    for (const SfzChoice& choice : choices) {
+    for (const audio::SfzLayerSpec& layer : layers) {
         json.beginObject()
-            .field("file", choice.file)
-            .field("tracks", audio::sfzTracksName(choice.tracks))
+            .field("file", files::utf8(layer.path))
+            .field("tracks", audio::sfzTracksName(layer.tracks))
             .endObject();
     }
     json.endArray();
@@ -1050,7 +1022,7 @@ void writeSfz(JsonWriter& json, const std::vector<SfzChoice>& choices) {
 // warnings.
 std::expected<std::shared_ptr<const audio::SoundBank>, std::string>
 soundBankFrom(audio::BankLoader& loader, const std::string& soundFont,
-              const std::vector<SfzChoice>& sfz = {}) {
+              const std::vector<audio::SfzLayerSpec>& sfz = {}) {
     std::shared_ptr<const audio::SoundBank> bank = audio::builtinBank();
     if (!soundFont.empty()) {
         auto opened = audio::SoundFont::open(soundFont);
@@ -1059,23 +1031,17 @@ soundBankFrom(audio::BankLoader& loader, const std::string& soundFont,
         }
         bank = *std::move(opened);
     }
-    std::vector<audio::SfzLayerSpec> layers;
-    layers.reserve(sfz.size());
-    for (const SfzChoice& choice : sfz) {
-        layers.push_back({.path = files::pathFromUtf8(choice.file), .tracks = choice.tracks});
-    }
     std::set<const audio::SfzBank*> told;
-    return audio::openSoundBankChain(
-        std::move(bank), layers, [&](const std::filesystem::path& path) {
-            auto opened = audio::openSampleBank(path, loader);
-            if (opened && told.insert(opened->get()).second) {
-                for (const std::string& missing : (*opened)->missingSamples()) {
-                    std::cerr << std::format("warning: {}: sample not read: {}\n",
-                                             files::utf8(path), missing);
-                }
+    return audio::openSoundBankChain(std::move(bank), sfz, [&](const std::filesystem::path& path) {
+        auto opened = audio::openSampleBank(path, loader);
+        if (opened && told.insert(opened->get()).second) {
+            for (const std::string& missing : (*opened)->missingSamples()) {
+                std::cerr << std::format("warning: {}: sample not read: {}\n", files::utf8(path),
+                                         missing);
             }
-            return opened;
-        });
+        }
+        return opened;
+    });
 }
 
 // Why a track does not sound as its bank would have it, for a person: that
@@ -1237,7 +1203,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
     if (!song) {
         return fail(song.error());
     }
-    const auto sfz = sfzChoices(options.sfz);
+    const auto sfz = sfzLayers(options.sfz);
     if (!sfz) {
         return usageError(sfz.error());
     }
@@ -1653,7 +1619,7 @@ int runPlay(bool json, const PlayOptions& options) {
     if (!song) {
         return fail(song.error());
     }
-    const auto sfz = sfzChoices(options.sfz);
+    const auto sfz = sfzLayers(options.sfz);
     if (!sfz) {
         return usageError(sfz.error());
     }

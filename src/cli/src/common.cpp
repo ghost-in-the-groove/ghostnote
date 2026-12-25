@@ -19,6 +19,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -64,6 +65,28 @@ std::filesystem::path executableDirectory() {
 
 std::filesystem::path defaultFontMetadata() {
     return executableDirectory() / "fonts" / "Bravura.json";
+}
+
+std::expected<std::vector<audio::SfzLayerSpec>, std::string>
+sfzLayers(const std::vector<std::string>& values) {
+    std::vector<audio::SfzLayerSpec> layers;
+    for (const std::string& value : values) {
+        const auto equals = value.find('=');
+        const std::string_view family(value.data(), equals == std::string::npos ? 0 : equals);
+        if (family.empty() ||
+            !std::ranges::all_of(family, [](char c) { return c >= 'a' && c <= 'z'; })) {
+            layers.push_back({.path = files::pathFromUtf8(value)});
+            continue;
+        }
+        const auto tracks = audio::sfzTracksFromName(family);
+        if (!tracks) {
+            return std::unexpected(
+                std::format("--sfz plays pitched, guitars or basses tracks, not {}", family));
+        }
+        layers.push_back(
+            {.path = files::pathFromUtf8(value.substr(equals + 1)), .tracks = *tracks});
+    }
+    return layers;
 }
 
 namespace {

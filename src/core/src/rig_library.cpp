@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/rig_library.hpp>
 
 #include <algorithm>
@@ -11,21 +12,9 @@ namespace ghostnote::core {
 
 namespace {
 
-char lowerAscii(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-std::string lowered(std::string_view text) {
-    std::string out(text);
-    for (char& c : out) {
-        c = lowerAscii(c);
-    }
-    return out;
-}
-
 bool isReservedOnWindows(std::string_view stem) {
     // The part before the first dot decides ("CON.x" is the console too).
-    const std::string head = lowered(stem.substr(0, stem.find('.')));
+    const std::string head = asciiLower(stem.substr(0, stem.find('.')));
     static constexpr std::array<std::string_view, 4> kPlain{"con", "prn", "aux", "nul"};
     if (std::ranges::find(kPlain, head) != kPlain.end()) {
         return true;
@@ -73,7 +62,7 @@ std::string stemFor(std::string_view name, std::size_t maxBytes, std::string_vie
 
 std::string stemOfFile(std::string_view file) {
     if (file.size() > kRigFileExtension.size() &&
-        lowered(file.substr(file.size() - kRigFileExtension.size())) == kRigFileExtension) {
+        asciiLower(file.substr(file.size() - kRigFileExtension.size())) == kRigFileExtension) {
         file.remove_suffix(kRigFileExtension.size());
     }
     return std::string(file);
@@ -84,8 +73,8 @@ std::string stemOfFile(std::string_view file) {
 bool rigFileBefore(std::string_view a, std::string_view b) {
     // By name without the extension, so that "Crunch.ghostrig" comes before
     // "Crunch 2.ghostrig"; ASCII case ignored, then exactly.
-    const std::string la = lowered(stemOfFile(a));
-    const std::string lb = lowered(stemOfFile(b));
+    const std::string la = asciiLower(stemOfFile(a));
+    const std::string lb = asciiLower(stemOfFile(b));
     if (la != lb) {
         return la < lb;
     }
@@ -186,7 +175,7 @@ std::vector<std::size_t> filterRigLibrary(const RigLibraryIndex& index,
                                           const RigLibraryFilter& filter) {
     std::vector<std::string> words;
     {
-        const std::string text = lowered(filter.text);
+        const std::string text = asciiLower(filter.text);
         std::size_t at = 0;
         while (at < text.size()) {
             const std::size_t start = text.find_first_not_of(' ', at);
@@ -208,7 +197,7 @@ std::vector<std::size_t> filterRigLibrary(const RigLibraryIndex& index,
             continue;
         }
         if (!words.empty()) {
-            const std::string haystack = lowered(labels[i]) + '\n' + lowered(entry.file);
+            const std::string haystack = asciiLower(labels[i]) + '\n' + asciiLower(entry.file);
             if (!std::ranges::all_of(words, [&](const std::string& word) {
                     return haystack.find(word) != std::string::npos;
                 })) {
@@ -223,8 +212,8 @@ std::vector<std::size_t> filterRigLibrary(const RigLibraryIndex& index,
         });
     } else {
         std::ranges::sort(kept, [&](std::size_t a, std::size_t b) {
-            const std::string la = lowered(labels[a]);
-            const std::string lb = lowered(labels[b]);
+            const std::string la = asciiLower(labels[a]);
+            const std::string lb = asciiLower(labels[b]);
             return la != lb ? la < lb : rigFileBefore(index.entries[a].file, index.entries[b].file);
         });
     }

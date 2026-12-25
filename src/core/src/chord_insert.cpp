@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_insert.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -19,18 +19,6 @@
 namespace ghostnote::core {
 
 namespace {
-
-std::string trimOuterAscii(std::string_view text) {
-    std::size_t begin = 0;
-    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
-        ++begin;
-    }
-    std::size_t end = text.size();
-    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
-        --end;
-    }
-    return std::string(text.substr(begin, end - begin));
-}
 
 bool isDrumStaffAt(const Staff& staff, std::size_t measure) {
     return staff.clefAt(measure) == Clef::Percussion;
@@ -111,7 +99,7 @@ ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret&
     }
 
     // Preserve user/imported spelling after outer whitespace trim.
-    const std::string trimmedName = trimOuterAscii(request.name);
+    const std::string trimmedName{trimAscii(request.name)};
     if (trimmedName.empty()) {
         preview.code = "empty-symbol";
         preview.message = "Chord symbol name cannot be empty.";

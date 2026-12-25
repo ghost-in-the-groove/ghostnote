@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <format>
 #include <stdexcept>
 #include <utility>
@@ -189,39 +188,6 @@ Reply replyOf(std::expected<std::string, steps::Failure> reply) {
         return failure(reply.error());
     }
     return {std::move(*reply)};
-}
-// No one step may allocate an unbounded number of new measures. Use the same
-// bound as the window's batch operations before handing the count to core.
-std::optional<std::size_t> parseMeasureGrowth(std::string_view line) {
-    auto word = [&] {
-        line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
-        const auto token = line.substr(0, line.find(' '));
-        line.remove_prefix(token.size());
-        return token;
-    };
-    const auto verb = word();
-    if (verb != "insert-measures" && verb != "append-measures") {
-        return std::nullopt;
-    }
-    if (verb == "insert-measures") {
-        (void)word();
-    }
-    auto value = word();
-    std::size_t count = 1;
-    if (!value.empty()) {
-        if (value.front() == '+') {
-            value.remove_prefix(1);
-        }
-        const auto* end = value.data() + value.size();
-        const auto result = std::from_chars(value.data(), end, count);
-        if (result.ec != std::errc{} || result.ptr != end) {
-            throw std::invalid_argument("Invalid measure count");
-        }
-    }
-    if (count > core::kMaxMeasureBatchCount) {
-        throw std::invalid_argument("Too many measures for a single edit");
-    }
-    return count;
 }
 Reply truncateReply(Reply reply, std::size_t limit) {
     if (reply.text.size() > limit) {
@@ -436,7 +402,13 @@ std::expected<PreparedCall, Reply> prepareTool(std::string_view name, std::strin
                         line.find_first_not_of(' ') == std::string_view::npos) {
                         return std::unexpected(Reply{"Each step must be a nonempty string", true});
                     }
-                    auto access = steps::stepAccess(line);
+                    steps::StepAccess access;
+                    try {
+                        access = steps::stepAccess(line);
+                    } catch (const std::exception& e) {
+                        return std::unexpected(truncateReply(
+                            {std::format("step {}: {}", index, e.what()), true}, limit));
+                    }
                     if (access.effect == steps::StepEffect::Save) {
                         return std::unexpected(Reply{"Use the file tool to save", true});
                     }
@@ -445,13 +417,17 @@ std::expected<PreparedCall, Reply> prepareTool(std::string_view name, std::strin
                         request.paths.push_back(std::move(access.path));
                     }
                     editArgs.usesSources |= access.usesSources;
-                    try {
-                        if (const auto growth = parseMeasureGrowth(line)) {
-                            editArgs.growthCounts.emplace_back(index, *growth);
+                    // No one step may allocate an unbounded number of new
+                    // measures: the bound of the window's batch operations,
+                    // before the count reaches core.
+                    if (access.measuresAdded) {
+                        if (*access.measuresAdded > core::kMaxMeasureBatchCount) {
+                            return std::unexpected(truncateReply(
+                                {std::format("step {}: Too many measures for a single edit", index),
+                                 true},
+                                limit));
                         }
-                    } catch (const std::exception& e) {
-                        return std::unexpected(truncateReply(
-                            {std::format("step {}: {}", index, e.what()), true}, limit));
+                        editArgs.growthCounts.emplace_back(index, *access.measuresAdded);
                     }
                     parsedSteps.emplace_back(line);
                 }

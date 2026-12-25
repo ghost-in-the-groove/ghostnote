@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_write.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/fret_shape.hpp>
@@ -7,7 +8,6 @@
 #include "lost_ties.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -22,18 +22,6 @@
 namespace ghostnote::core {
 
 namespace {
-
-std::string trimOuterAscii(std::string_view text) {
-    std::size_t begin = 0;
-    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
-        ++begin;
-    }
-    std::size_t end = text.size();
-    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
-        --end;
-    }
-    return std::string(text.substr(begin, end - begin));
-}
 
 bool hasCollision(const std::vector<ChordWriteCollision>& collisions, std::string_view code,
                   std::optional<int> string, std::optional<std::size_t> voice) {
@@ -249,7 +237,7 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
         return preview;
     }
 
-    const std::string trimmedSymbol = trimOuterAscii(request.chordSymbol);
+    const std::string trimmedSymbol{trimAscii(request.chordSymbol)};
     if (request.outputMode != ChordWriteOutputMode::NotesOnly) {
         if (trimmedSymbol.empty()) {
             preview.code = "empty-symbol";

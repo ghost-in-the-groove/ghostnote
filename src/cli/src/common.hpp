@@ -2,6 +2,7 @@
 // Shared plumbing for ghostnote-cli subcommands.
 #pragma once
 
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/steps/replies.hpp>
@@ -60,6 +61,11 @@ struct Context {
 
 /// The SMuFL metadata of the music font shipped next to ghostnote-cli.
 [[nodiscard]] std::filesystem::path defaultFontMetadata();
+
+/// The values of --sfz, each "[pitched=|guitars=|basses=]FILE", as the layers
+/// to stack; what is wrong with one otherwise.
+[[nodiscard]] std::expected<std::vector<audio::SfzLayerSpec>, std::string>
+sfzLayers(const std::vector<std::string>& values);
 
 /// Whether failures are printed as JSON on stdout (--json) rather than as text
 /// on stderr; main() sets it as soon as it reads --json.

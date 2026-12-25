@@ -101,6 +101,9 @@ struct StepAccess {
     StepEffect effect = StepEffect::Edit;
     std::string path{};
     bool usesSources = false;
+    /// How many measures insert-measures or append-measures says to add; none
+    /// for another step. So a caller can refuse a count before the edit runs.
+    std::optional<std::size_t> measuresAdded{};
 };
 /// Uses the step parser itself. No files are opened and no edit is made.
 [[nodiscard]] StepAccess stepAccess(std::string_view text);

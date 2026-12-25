@@ -245,6 +245,14 @@ bool WindowKeyboard::eventFilter(QObject* watched, QEvent* event) {
             }
             return passes;
         }
+        // No shortcut took it: a card that has Undo for itself does. A field that
+        // writes nothing as it is left may have a use of its own for the key.
+        const bool writes =
+            field_->property("writesOnLeaving").toBool() || boxOf(field_) != nullptr;
+        if (writes && undoIsSongs(*key)) {
+            key->ignore(); // so that it goes on to what the field is in
+            return true;
+        }
         if (!isField(field_)) {
             if (isEnter(*key)) {
                 // Once the field has written what was typed.

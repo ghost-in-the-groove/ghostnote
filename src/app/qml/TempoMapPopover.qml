@@ -363,6 +363,7 @@ Sheet {
                                     id: speed
 
                                     objectName: "tempoMapSpeed"
+                                    writesOnLeaving: true
                                     width: Theme.scaled(54)
                                     leftPadding: 4
                                     rightPadding: 4

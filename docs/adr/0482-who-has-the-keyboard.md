@@ -56,7 +56,9 @@ text alone, and the song kept what the text no longer said. An Enter writes it, 
 so does leaving a field that says that it writes then (`writesOnLeaving`). In a
 field of several lines Enter writes nothing, so what is typed there stays the
 field's until it is left. Redo goes where the last Undo went: else it brought back
-what had been given up in the field, and lost what the song could do again.
+what had been given up in the field, and lost what the song could do again. A card
+that has Undo for itself, as the tempo map does, is given the key in place of a
+number box or a field that writes as it is left (2026-12-25).
 
 **A command that takes the song as it is** has the field write first: saving,
 closing, and every command run by its key, which leaves the keyboard where it is.

@@ -1228,6 +1228,96 @@ TEST_CASE("Keyboard: what is typed in a field is written before what is pressed 
     CHECK(log() == QStringLiteral("pressed;"));
 }
 
+TEST_CASE("Keyboard: Undo in a written field goes to the card that takes it", "[app][keyboard]") {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+        ApplicationWindow {
+            id: window
+            property int undone: 0
+            property int redone: 0
+            width: 400
+            height: 300
+            visible: true
+            FocusScope {
+                anchors.fill: parent
+                Keys.onShortcutOverride: event => event.accepted = event.matches(StandardKey.Undo)
+                                                                   || event.matches(StandardKey.Redo)
+                Keys.onPressed: event => {
+                    if (event.matches(StandardKey.Undo))
+                        ++window.undone;
+                    else if (event.matches(StandardKey.Redo))
+                        ++window.redone;
+                }
+                Field {
+                    objectName: "writes"
+                    writesOnLeaving: true
+                }
+                Field { objectName: "refused" }
+                Field {
+                    objectName: "own"
+                    property int asked: 0
+                    Keys.onPressed: event => {
+                        event.accepted = event.matches(StandardKey.Undo)
+                                         || event.matches(StandardKey.Redo);
+                        if (event.accepted)
+                            ++asked;
+                    }
+                }
+            }
+            WindowKeyboard { overlay: window.Overlay.overlay }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> object(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(object.get());
+    REQUIRE(window != nullptr);
+    REQUIRE(focused(window));
+    auto* field = window->findChild<QQuickItem*>(QStringLiteral("writes"));
+    REQUIRE(field != nullptr);
+    field->forceActiveFocus(Qt::TabFocusReason);
+
+    // Typed and not written yet: the field's own.
+    type(window, Qt::Key_9, Qt::NoModifier, QStringLiteral("9"));
+    type(window, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(field->property("text").toString().isEmpty());
+    CHECK(window->property("undone").toInt() == 0);
+
+    type(window, Qt::Key_9, Qt::NoModifier, QStringLiteral("9"));
+    type(window, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r"));
+    letPopupsFinish();
+    type(window, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(window->property("undone").toInt() == 1);
+    type(window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    CHECK(window->property("redone").toInt() == 1);
+    CHECK(field->property("text").toString() == QStringLiteral("9"));
+
+    // One that writes only with its Enter, which may have been refused: its text.
+    auto* refused = window->findChild<QQuickItem*>(QStringLiteral("refused"));
+    REQUIRE(refused != nullptr);
+    refused->forceActiveFocus(Qt::TabFocusReason);
+    type(window, Qt::Key_9, Qt::NoModifier, QStringLiteral("9"));
+    type(window, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r"));
+    letPopupsFinish();
+    type(window, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(refused->property("text").toString().isEmpty());
+
+    // One with a use of its own for the keys, as the lyrics have.
+    auto* own = window->findChild<QQuickItem*>(QStringLiteral("own"));
+    REQUIRE(own != nullptr);
+    own->forceActiveFocus(Qt::TabFocusReason);
+    type(window, Qt::Key_Z, Qt::ControlModifier);
+    type(window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    CHECK(own->property("asked").toInt() == 2);
+    CHECK(window->property("undone").toInt() == 1);
+    CHECK(window->property("redone").toInt() == 1);
+}
+
 TEST_CASE("Keyboard: a tempo typed far down the list is written and the row pressed is that row",
           "[app][keyboard]") {
     ScoreDocument document;

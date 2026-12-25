@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -134,6 +135,49 @@ std::vector<Stop> stopsOf(const notation::DisplayList& page, const core::Song& s
     stops.back().last = true;
     stops.front().whole = silent && stops.size() == 1;
     return stops;
+}
+
+// A beat of `staff` that starts at `start`, one with notes before a rest, as an
+// edit of the notes leaves a rest its length; the first when none does.
+core::RollNoteRef beatFrom(const core::Song& song, std::size_t track, std::size_t staff,
+                           std::size_t measure, const core::Fraction& start) {
+    core::RollNoteRef found{.track = track, .staff = staff, .measure = measure};
+    bool any = false;
+    const auto& voices = song.track(track).staff(staff).measure(measure).voices;
+    for (std::size_t v = 0; v < voices.size(); ++v) {
+        core::Fraction at;
+        for (std::size_t b = 0; b < voices[v].beats.size(); ++b) {
+            const core::Beat& beat = voices[v].beats[b];
+            if (at == start && (!any || !beat.isRest())) {
+                found.voice = v;
+                found.beat = b;
+                if (!beat.isRest()) {
+                    return found;
+                }
+                any = true;
+            }
+            at += beat.duration.length();
+        }
+    }
+    return found;
+}
+
+// Where the beat `at` starts in its measure; nothing when the song has none there.
+std::optional<core::Fraction> startOf(const core::Song& song, const core::RollNoteRef& at) {
+    if (at.track >= song.trackCount() || at.staff >= song.track(at.track).staffCount() ||
+        at.measure >= song.measureCount()) {
+        return std::nullopt;
+    }
+    const auto& beats =
+        song.track(at.track).staff(at.staff).measure(at.measure).voices[at.voice].beats;
+    if (at.beat > beats.size()) {
+        return std::nullopt;
+    }
+    core::Fraction start;
+    for (std::size_t b = 0; b < at.beat; ++b) {
+        start += beats[b].duration.length();
+    }
+    return start;
 }
 
 } // namespace
@@ -396,6 +440,9 @@ void ScoreGestures::selectBeats(int fromPage, QPointF from, int toPage, QPointF 
                  .staff = staff->staff,
                  .first = {first->measure, first->start},
                  .last = {last->measure, last->start},
+                 .firstAt =
+                     beatFrom(*song, staff->track, staff->staff, first->measure, first->start),
+                 .lastAt = beatFrom(*song, staff->track, staff->staff, last->measure, last->start),
                  .notes = {},
                  .caret = {}};
     const core::Staff& part = song->track(chosen.track).staff(chosen.staff);
@@ -469,10 +516,35 @@ void ScoreGestures::checkBeats() {
     }
     // Notes keep their beats through an edit that only changes them; with
     // rests alone there is but the caret to tell by.
-    if (document_->hasSelection() || document_->rollSelection() != beats_->notes ||
+    const core::Song* song = document_->editedSong();
+    if (song == nullptr || document_->hasSelection() ||
+        document_->rollSelection() != beats_->notes ||
         (beats_->notes.empty() && document_->caret() != beats_->caret)) {
         setBeats(std::nullopt);
+        return;
     }
+    auto first = startOf(*song, beats_->firstAt);
+    auto last = startOf(*song, beats_->lastAt);
+    if (!first || !last) {
+        setBeats(std::nullopt);
+        return;
+    }
+    // One voice's beats can move and another's stay: the area has them all.
+    for (const core::RollNoteRef& note : beats_->notes) {
+        const bool opens = note.measure == beats_->first.measure;
+        const bool closes = note.measure == beats_->last.measure;
+        const auto start = opens || closes ? startOf(*song, note) : std::nullopt;
+        if (start && opens) {
+            first = std::min(*first, *start);
+        }
+        if (start && closes) {
+            last = std::max(*last, *start);
+        }
+    }
+    Beats now = *beats_;
+    now.first.start = *first;
+    now.last.start = *last;
+    setBeats(std::move(now));
 }
 
 bool ScoreGestures::clearBeats() {

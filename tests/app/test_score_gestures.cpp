@@ -87,12 +87,13 @@ struct Quarters : SongToEdit {
         gestures.setDocument(&score);
     }
     // The middle of a note on the notation or on the tablature.
-    [[nodiscard]] QPointF note(std::size_t measure, std::size_t beat, bool tablature) const {
+    [[nodiscard]] QPointF note(std::size_t measure, std::size_t beat, bool tablature,
+                               std::size_t voice = 0) const {
         std::optional<QPointF> found;
         for (const auto& each :
              ghostnote::notation::scoreNotes(*score.page(0), *score.editedSong())) {
             // The tablature is the lower of the two.
-            if (each.ref.measure == measure && each.ref.beat == beat &&
+            if (each.ref.measure == measure && each.ref.voice == voice && each.ref.beat == beat &&
                 (!found || (each.centre.y > found->y()) == tablature)) {
                 found = QPointF(each.centre.x, each.centre.y);
             }
@@ -200,6 +201,54 @@ TEST_CASE("Score gestures: beats selected are let go with their notes") {
                          QPointF(empty.center().x() + 1.0, y));
     CHECK(gestures.covers(2));
     CHECK(song.beats() == QStringList{"1.3"});
+}
+
+TEST_CASE("Score gestures: the area over beats selected keeps to them as their lengths change") {
+    Quarters song;
+    auto& gestures = song.gestures;
+    const auto keepsToThem = [&] {
+        REQUIRE(song.laidOut());
+        REQUIRE(gestures.hasBeats());
+        const QVariantList areas = gestures.selectedAreas(0);
+        REQUIRE(areas.size() == 1);
+        const QRectF area = areas.front().toMap().value(QStringLiteral("area")).toRectF();
+        CHECK(area.left() > song.note(0, 0, true).x());
+        CHECK(area.left() < song.note(0, 1, true).x());
+        CHECK(area.right() > song.note(0, 2, true).x());
+        CHECK(area.right() < song.note(0, 3, true).x());
+    };
+    gestures.selectBeats(0, song.note(0, 1, true) - QPointF(1.0, 0.0), 0,
+                         song.note(0, 2, true) + QPointF(1.0, 0.0));
+    keepsToThem();
+    song.score.setInputValue(8);
+    CHECK(song.beats() == QStringList{"0.1", "0.2"});
+    keepsToThem();
+    song.score.toggleDot();
+    keepsToThem();
+}
+
+TEST_CASE("Score gestures: the area over beats of two voices ends after the last of either") {
+    Quarters song;
+    auto& gestures = song.gestures;
+    song.score.addRollNoteAt(0, 0, 0, 1, 0, 1, 45, 2);
+    song.score.addRollNoteAt(0, 0, 0, 1, 1, 2, 45, 2);
+    song.score.clearSelection();
+    REQUIRE(song.laidOut());
+    gestures.selectBeats(0, song.note(0, 1, true) - QPointF(1.0, 0.0), 0,
+                         song.note(0, 2, true) + QPointF(1.0, 0.0));
+    REQUIRE(song.beats() == QStringList{"0.1", "0.2", "0.1"});
+    // The first voice's third beat comes forward; the half before the second's
+    // note is not selected, so that one stays.
+    song.score.setInputValue(8);
+    REQUIRE(song.laidOut());
+    REQUIRE(gestures.hasBeats());
+    REQUIRE(song.note(0, 2, true).x() < song.note(0, 1, true, 1).x());
+    const QVariantList areas = gestures.selectedAreas(0);
+    REQUIRE(areas.size() == 1);
+    const QRectF area = areas.front().toMap().value(QStringLiteral("area")).toRectF();
+    CHECK(area.left() > song.note(0, 0, true).x());
+    CHECK(area.left() < song.note(0, 1, true).x());
+    CHECK(area.right() > song.note(0, 1, true, 1).x());
 }
 
 TEST_CASE("Score gestures: Delete empties the measures a drag took whole") {

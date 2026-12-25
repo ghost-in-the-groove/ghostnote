@@ -249,3 +249,18 @@ TEST_CASE("Every General MIDI sound is an instrument too, outside the catalogue"
         CHECK_FALSE(preset.id.starts_with("midi-"));
     }
 }
+
+TEST_CASE("A fretted staff's clef follows its highest open string", "[core][instrument]") {
+    for (const std::string_view name : Tuning::presetNames()) {
+        INFO(name);
+        if (name.starts_with("guitar")) {
+            CHECK(frettedClef(*Tuning::preset(name)) == Clef::Treble8vb);
+        } else if (name.starts_with("bass")) {
+            CHECK(frettedClef(*Tuning::preset(name)) == Clef::Bass8vb);
+        }
+    }
+    CHECK(frettedClef(*Tuning::parse("B0 E1 A1 D2 G2 C3 F3")) == Clef::Bass8vb); // seven strings
+    CHECK(frettedClef(*Tuning::parse("E1 A1 D2 F#3")) == Clef::Treble8vb);
+    // The banjo's first string is not its highest.
+    CHECK(frettedClef(*Tuning::parse("G4 D3 G3 B3 D3")) == Clef::Treble8vb);
+}

@@ -14,6 +14,8 @@
 
 namespace ghostnote::core {
 
+class Tuning;
+
 /// What code paths an instrument needs (docs/instruments.md). Everything else
 /// about an instrument is data.
 enum class InstrumentKind : std::uint8_t {
@@ -49,6 +51,10 @@ static_assert(namesEnd(Clef::Percussion));
 [[nodiscard]] constexpr bool hasOctave(Clef clef) noexcept {
     return clef == Clef::Treble8vb || clef == Clef::Bass8vb;
 }
+
+/// The clef of a fretted staff that is given none: the bass's when its highest
+/// open string is F3 or lower, else the guitar's.
+[[nodiscard]] Clef frettedClef(const Tuning& tuning) noexcept;
 
 /// The clef a change to `clef` writes on a staff whose own clef is `own`
 /// (ADR-0087): the staff keeps its octave, which is in the instrument's written

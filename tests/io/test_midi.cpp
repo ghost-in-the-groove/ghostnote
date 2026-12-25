@@ -1461,6 +1461,17 @@ TEST_CASE("MIDI import reads the tuning and capo a text event names", "[io][midi
           std::vector<std::tuple<int, int, int>>{{69, 1, 5}, {40, 6, 0}, {57, 3, 0}});
 }
 
+TEST_CASE("MIDI import picks a bass for named strings that reach no higher than F3", "[io][midi]") {
+    // No program to go by, and a top string above C3.
+    std::vector<Event> events{metaText(0, 0x01, "tuning: E1 A1 D2 E3")};
+    strike(events, 0, 0, 480, 52); // string 1, open
+    const auto imported = importMidi(bytesOf(smf(1, 480, {{}, inOrder(std::move(events))})));
+    REQUIRE(imported.has_value());
+    REQUIRE(imported->song.trackCount() == 1);
+    CHECK(imported->song.track(0).instrument().midiProgram == 33);
+    CHECK(imported->song.track(0).staff(0).clef() == ghostnote::core::Clef::Bass8vb);
+}
+
 TEST_CASE("MIDI import cuts a string's note where its next one starts", "[io][midi]") {
     // A pitch tracker may send a string's next note a little before the
     // last one's note-off: a string sounds one note at a time.

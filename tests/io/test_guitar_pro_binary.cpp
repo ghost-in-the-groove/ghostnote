@@ -58,8 +58,11 @@ std::vector<int> midiOf(const core::Beat& beat) {
 
 // A Guitar Pro 4 file of one guitar over two measures of 4/4, each a whole
 // rest: `startBpm` in its header, and a mix table setting `mixBpm` on the
-// second measure's rest.
-std::vector<std::uint8_t> twoRestsGp4(std::int32_t startBpm, std::int32_t mixBpm) {
+// second measure's rest. The guitar plays `program` on the `strings` first of
+// its seven `open` ones.
+std::vector<std::uint8_t>
+twoRestsGp4(std::int32_t startBpm, std::int32_t mixBpm, int program = 0, int strings = 6,
+            const std::array<int, 7>& open = {64, 59, 55, 50, 45, 40, 0}) {
     std::vector<std::uint8_t> out;
     const auto i32 = [&out](std::int32_t value) {
         for (int shift = 0; shift < 32; shift += 8) {
@@ -90,16 +93,17 @@ std::vector<std::uint8_t> twoRestsGp4(std::int32_t startBpm, std::int32_t mixBpm
         i32(0); // and its empty text
     }
     i32(startBpm);
-    i8s({0, 0, 0, 0, 0});                // key, octave
-    out.resize(out.size() + 64 * 12, 0); // channels
-    i32(2);                              // measures
-    i32(1);                              // tracks
-    i8s({0x03, 4, 4, 0x00});             // 4/4, then the same
+    i8s({0, 0, 0, 0, 0});                    // key, octave
+    i32(program);                            // the first channel's
+    out.resize(out.size() + 64 * 12 - 4, 0); // and the rest of the channels
+    i32(2);                                  // measures
+    i32(1);                                  // tracks
+    i8s({0x03, 4, 4, 0x00});                 // 4/4, then the same
     i8s({0});
     fixed("Guitar", 40);
-    i32(6);
-    for (const int open : {64, 59, 55, 50, 45, 40, 0}) {
-        i32(open);
+    i32(strings);
+    for (const int pitch : open) {
+        i32(pitch);
     }
     for (const int value : {1, 1, 2, 24, 0}) { // port, channels, frets, capo
         i32(value);
@@ -579,6 +583,14 @@ TEST_CASE("Guitar Pro 4: a tempo out of range is clamped, as every format does",
     CHECK(plain->song.startTempo() == core::Tempo(90));
     CHECK(plain->song.measureHeader(1).tempoChanges ==
           std::vector{core::TempoChange{.tempo = core::Tempo(140)}});
+}
+
+TEST_CASE("Guitar Pro 3-5: a guitar's clef follows its highest open string", "[io][guitarpro]") {
+    // Seven strings down to E1: low, and still a guitar.
+    const auto imported =
+        importGuitarPro(twoRestsGp4(90, 140, 24, 7, {59, 55, 50, 45, 40, 35, 28}));
+    REQUIRE(imported.has_value());
+    CHECK(imported->song.track(0).staff(0).clef() == core::Clef::Treble8vb);
 }
 
 TEST_CASE("Guitar Pro 3: text is Windows-1252, harmonics and whammy dips belong to the beat",

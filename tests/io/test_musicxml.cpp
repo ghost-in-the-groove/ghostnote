@@ -209,6 +209,30 @@ TEST_CASE("MusicXML: a guitar's TAB staff is merged into one fretted staff", "[m
     CHECK(noteOf(song, 1, 2).position == core::FretPosition{6, 0});
 }
 
+TEST_CASE("MusicXML: a TAB staff alone takes its clef from its highest string", "[musicxml]") {
+    // The open strings lowest first, as staff-tuning lines.
+    const auto clefOf = [](std::string_view strings) {
+        const core::Tuning tuning = core::Tuning::parse(strings).value();
+        std::string lines;
+        for (int line = 1; line <= tuning.stringCount(); ++line) {
+            const core::Pitch open = tuning.openString(tuning.stringCount() + 1 - line);
+            const std::string name = open.toString(); // natural strings only
+            lines += "<staff-tuning line=\"" + std::to_string(line) + "\"><tuning-step>" +
+                     name.substr(0, 1) + "</tuning-step><tuning-octave>" + name.substr(1) +
+                     "</tuning-octave></staff-tuning>";
+        }
+        const ImportResult result = parse(onePart(
+            "<attributes><clef><sign>TAB</sign><line>5</line></clef><staff-details>" + lines +
+            "</staff-details></attributes><note><pitch><step>E</step><octave>4</octave></pitch>"
+            "<duration>4</duration><type>quarter</type></note>"));
+        return result.song.track(0).staff(0).clef();
+    };
+    CHECK(clefOf("B1 E2 A2 D3 G3 B3 E4") == core::Clef::Treble8vb); // seven strings
+    CHECK(clefOf("B1 E2 A2 D3 F3 B3") == core::Clef::Treble8vb);    // baritone
+    CHECK(clefOf("E1 A1 D2 G2") == core::Clef::Bass8vb);
+    CHECK(clefOf("B0 E1 A1 D2 G2 C3 F3") == core::Clef::Bass8vb); // a seven-string bass
+}
+
 TEST_CASE("MusicXML: guitar notations become note effects", "[musicxml]") {
     const core::Song song = load("guitar-tab.musicxml").song;
 

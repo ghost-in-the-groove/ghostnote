@@ -2149,12 +2149,10 @@ std::vector<PlacedNote> drumHits(std::vector<PlacedNote> hits,
 core::Track trackFor(const Source& source) {
     const bool percussion = source.channel == detail::kPercussionChannel;
     // A guitar's strings make a fretted track (ADR-0257); without a program,
-    // an electric guitar's or bass's, by its highest string (a bass's is C3
-    // or lower).
+    // an electric guitar's or bass's, by the clef its strings call for.
     const core::InstrumentPreset* strung = nullptr;
     if (source.tuning && !source.program) {
-        constexpr int kHighestBassString = 48; // C3
-        const bool bass = source.tuning->openString(1).midiNumber() <= kHighestBassString;
+        const bool bass = core::frettedClef(*source.tuning) == core::Clef::Bass8vb;
         strung = core::findInstrumentPreset(bass ? "electric-bass" : "electric-guitar");
     }
     const int program = strung != nullptr ? strung->midiProgram : source.program.value_or(0);

@@ -1865,16 +1865,16 @@ private:
                 strings.push_back(Pitch::fromMidi(open));
             }
             // Guitars and basses are written an octave above the sound.
+            const Tuning tuning(strings);
             const bool bass = (track.program >= 32 && track.program <= 39) ||
-                              std::ranges::min(track.strings) <= 28;
-            return core::Track(
-                track.name,
-                Instrument{.name = name,
-                           .kind = kind,
-                           .midiProgram = track.program,
-                           .writtenOffset = core::kSemitonesPerOctave,
-                           .gpSounds = sounds},
-                {Staff(bass ? Clef::Bass8vb : Clef::Treble8vb, Tuning(strings), track.capo)});
+                              core::frettedClef(tuning) == Clef::Bass8vb;
+            return core::Track(track.name,
+                               Instrument{.name = name,
+                                          .kind = kind,
+                                          .midiProgram = track.program,
+                                          .writtenOffset = core::kSemitonesPerOctave,
+                                          .gpSounds = sounds},
+                               {Staff(bass ? Clef::Bass8vb : Clef::Treble8vb, tuning, track.capo)});
         }
         if (kind == InstrumentKind::Fretted) {
             kind = InstrumentKind::Pitched; // no tuning to place the notes with

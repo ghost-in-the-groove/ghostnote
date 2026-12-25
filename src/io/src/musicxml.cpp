@@ -511,11 +511,7 @@ Clef clefFor(const ClefInfo& clef, const std::optional<Tuning>& tuning) {
         return Clef::Percussion;
     }
     if (clef.sign == "TAB" && tuning) {
-        int lowest = core::kMidiMax;
-        for (int string = 1; string <= tuning->stringCount(); ++string) {
-            lowest = std::min(lowest, tuning->openString(string).midiNumber());
-        }
-        return lowest < 36 ? Clef::Bass8vb : Clef::Treble8vb; // below C2: a bass
+        return core::frettedClef(*tuning);
     }
     return clef.sign == "TAB" ? Clef::Treble8vb : Clef::Treble;
 }

@@ -705,8 +705,14 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, from, Qt::NoButton);
         REQUIRE(doc.rollSelectionCount() == 1);
-        const int before = doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats[0]
-                               .notes[0].pitch.midiNumber();
+        const int before = doc.editedSong()
+                               ->track(0)
+                               .staff(0)
+                               .measure(0)
+                               .voices[0]
+                               .beats[0]
+                               .notes[0]
+                               .pitch.midiNumber();
         stamp += 1000; // no double click
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
         send(QEvent::MouseMove, (from + to) / 2, Qt::LeftButton);
@@ -714,8 +720,14 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseMove, to, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, to, Qt::NoButton);
         QCoreApplication::processEvents();
-        CHECK(doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats[0]
-                  .notes[0].pitch.midiNumber() > before);
+        CHECK(doc.editedSong()
+                  ->track(0)
+                  .staff(0)
+                  .measure(0)
+                  .voices[0]
+                  .beats[0]
+                  .notes[0]
+                  .pitch.midiNumber() > before);
     }
     SECTION("An edit lets go of a barline being dragged") {
         const auto p = location(1, true);

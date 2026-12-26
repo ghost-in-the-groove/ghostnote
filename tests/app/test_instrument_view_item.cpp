@@ -25,6 +25,7 @@
 #include <QEvent>
 #include <QHoverEvent>
 #include <QImage>
+#include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointF>
@@ -598,6 +599,10 @@ TEST_CASE("InstrumentView: the sounds to choose from have the track's own",
 
 TEST_CASE("InstrumentView: the open strings are spelled again in another key",
           "[app][instrument_view]") {
+    // Where there are no fonts each letter is a box: Spanish tells them apart,
+    // for Sol sharp is longer than La flat.
+    const QLocale before;
+    QLocale::setDefault(QLocale(QLocale::Spanish));
     SongToEdit loaded("new");
     ScoreDocument& doc = loaded.score;
     doc.setTrackTuning(0, QStringLiteral("Eb2 Ab2 Db3 Gb3 Bb3 Eb4"), 0, true);
@@ -620,6 +625,7 @@ TEST_CASE("InstrumentView: the open strings are spelled again in another key",
     doc.setKeySignature(4, false);
     REQUIRE(loaded.laidOut());
     CHECK(flats != painted());
+    QLocale::setDefault(before);
 }
 
 TEST_CASE("InstrumentView: what painting an instrument and a new note costs",

@@ -190,6 +190,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MeasureStrip.qml
     qml/StringPreview.qml
     qml/SwitchRow.qml
+    qml/SwitchTrack.qml
     qml/LevelPreview.qml
     qml/NoteOptions.qml
     qml/PopupComboBox.qml

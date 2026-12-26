@@ -962,6 +962,8 @@ limits.
       (ADR-0500): icons that say what they open, the count-in's clicks on its
       button, one chip for the track being worked on whose arrows stay where they
       are, and the score's four views drawn on the status bar
+- [x] Shorter panels (ADR-0501): larger pan dials, menus without what a drag does,
+      one icon for View, and a lower panel that spans the window
 - [x] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a

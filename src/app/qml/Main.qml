@@ -332,11 +332,9 @@ ApplicationWindow {
             togglePanel(name);
     }
 
-    /// Shows the menu of panel `name`, `called` that there, by `button`: where
-    /// it docks, its window.
-    function openPanelMenu(name: string, button: Item, called: string) {
+    /// Shows the menu of panel `name` by `button`.
+    function openPanelMenu(name: string, button: Item) {
         panelMenu.panel = name;
-        panelMenu.called = called;
         panelMenu.popup(button, 0, button.height);
     }
 
@@ -1254,30 +1252,6 @@ ApplicationWindow {
             unfold();
         }
 
-        /// The heights its menu offers, and the one nearest to its own.
-        readonly property var heights: [
-            { name: qsTr("Low"), part: Icons.windowFoot(4), tall: Theme.scaled(150) },
-            { name: qsTr("Medium"), part: Icons.windowFoot(8), tall: Theme.scaled(330) },
-            { name: qsTr("High"), part: Icons.windowFoot(12.4), tall: content.height * 0.72 },
-            { name: qsTr("All"), part: Icons.windowFoot(17.2), tall: content.height }]
-        readonly property int heightChosen: {
-            if (tucked)
-                return -1;
-            if (scoreFolded)
-                return 3;
-            const away = heights.slice(0, 3).map(each => Math.abs(each.tall - unfolded));
-            return away.indexOf(Math.min(...away));
-        }
-        function pickHeight(index: int) {
-            if (index === 3) {
-                fill(true);
-                return;
-            }
-            slide();
-            unfold();
-            scoreFolded = false;
-            height = Math.round(heights[index].tall);
-        }
         /// A hand on its edge leaves it `wanted` high: almost at the top, it
         /// takes the score's place.
         function drag(wanted: int) {
@@ -4610,7 +4584,7 @@ ApplicationWindow {
             tracksSeen: score.multiTrack ? score.visibleTrackCount : 1
             tracks: score.trackNames.length
             onToggleRequested: panel => window.railClicked(panel)
-            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button, PanelNames.title(panel))
+            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button)
             onDragMoved: (panel, point) => window.panelDragged(panel, point)
             onDropped: (panel, point) => window.panelDropped(panel, point)
         }
@@ -5105,7 +5079,7 @@ ApplicationWindow {
             lowerTabs: lowerPanelState.shown && PanelNames.isLower(lowerPanelState.tab)
             hasScore: window.hasScore
             onToggleRequested: panel => window.railClicked(panel)
-            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button, PanelNames.title(panel))
+            onMenuRequested: (panel, button) => window.openPanelMenu(panel, button)
             onDragMoved: (panel, point) => window.panelDragged(panel, point)
             onDropped: (panel, point) => window.panelDropped(panel, point)
         }
@@ -5208,6 +5182,7 @@ ApplicationWindow {
                 dimInactiveVoices: windowState.dimInactiveVoices
                 masterPosition: windowState.masterPosition
                 onMasterPositionChosen: position => windowState.masterPosition = position
+                onSettingsRequested: option => window.made(preferencesDialogLoader).openPreference(option)
                 tracksRowHeight: windowState.tracksRowHeight
                 onTracksRowHeightChosen: height => windowState.tracksRowHeight = height
                 // A new layout already reveals the caret. In a multi-track score
@@ -5237,7 +5212,7 @@ ApplicationWindow {
                 onAddTrackRequested: window.openAddTrackDialog()
                 onSeekRequested: seconds => audio.seek(seconds)
                 onCloseRequested: panelLayout.hide(activeTab)
-                onTabMenuRequested: (tab, button) => window.openPanelMenu(tab, button, tabName(tab))
+                onTabMenuRequested: (tab, button) => window.openPanelMenu(tab, button)
                 menuShown: panelMenu.visible
                 onTabDragged: (tab, point) => window.panelDragged(tab, point)
                 onTabDropped: (tab, point) => window.panelDropped(tab, point)
@@ -5299,11 +5274,10 @@ ApplicationWindow {
 
             objectName: "panelMenu"
             layout: panelLayout
-            drawn: true
-            heights: lowerPanelState.heights
-            chosenHeight: lowerPanelState.heightChosen
+            brief: true
             wide: lowerPanelState.fullWidth
-            onHeightPicked: index => lowerPanelState.pickHeight(index)
+            tall: lowerPanelState.overScore
+            onTallPicked: tall => lowerPanelState.fill(tall)
             onWidePicked: wide => lowerPanelState.fullWidth = wide
             onSettingsRequested: window.made(preferencesDialogLoader).openPreference("lowerTabStyle")
         }

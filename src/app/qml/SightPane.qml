@@ -29,8 +29,8 @@ Rectangle {
 
     // Where a row's parts go, the same in all: the room left over is the name's
     // and, once names are short, the volume's.
-    readonly property bool wide: dense && !strip && width >= Theme.scaled(350)
-    readonly property bool slim: dense && !strip && width <= Theme.scaled(253)
+    readonly property bool wide: dense && !strip && width >= Theme.scaled(356)
+    readonly property bool slim: dense && !strip && width <= Theme.scaled(257)
     readonly property bool panned: !strip && !slim
     readonly property bool readings: !strip && (!dense || wide)
     readonly property real eyeSide: Theme.scaled(dense && !strip ? 24 : 26)
@@ -39,16 +39,17 @@ Rectangle {
     readonly property real tileX: eyeX + eyeSide + Theme.scaled(dense || strip ? 6 : 7)
     readonly property real nameX: tileX + tileSide + gap
     readonly property real gap: Theme.scaled(dense ? 6 : 7)
-    readonly property real switchHalf: Theme.scaled(dense ? 21 : 23)
+    readonly property real switchHalf: Theme.scaled(dense ? 21 : 24)
     readonly property real switchX: width - Theme.scaled(9) - 2 * switchHalf - 1
-    readonly property real readingX: dense ? switchX - gap - 2 * Theme.scaled(23) - 1 : switchX
-    readonly property real panSide: Theme.scaled(dense ? 18 : 20)
+    readonly property real readingX: dense ? switchX - gap - 2 * Theme.scaled(24) - 1 : switchX
+    // Over both lines where the row has two.
+    readonly property real panSide: Theme.scaled(dense ? 22 : 34)
     readonly property real panX: (wide ? readingX : switchX) - gap - panSide
     readonly property real volumeEnd: (panned ? panX : switchX) - gap
     readonly property real volumeX: !dense ? nameX : slim ? nameX + Theme.scaled(58) + gap
         : volumeEnd - Math.max(Theme.scaled(44), Math.min(Theme.scaled(110),
-                                                          width - Theme.scaled(16 + (wide ? 300 : 250))))
-    readonly property real nameEnd: (dense ? volumeX : switchX) - gap
+                                                          width - Theme.scaled(16 + (wide ? 306 : 254))))
+    readonly property real nameEnd: (dense ? volumeX : panX) - gap
 
     /// The hand on the eyes: whether it opens or closes those it goes over, and
     /// the last one it was on.
@@ -113,7 +114,7 @@ Rectangle {
         required property int view
         required property int other
 
-        implicitWidth: Theme.scaled(23)
+        implicitWidth: Theme.scaled(24)
         implicitHeight: Theme.scaled(20)
         padding: Theme.scaled(1)
         Accessible.role: Accessible.CheckBox
@@ -454,7 +455,7 @@ Rectangle {
                 objectName: "sightPan"
                 visible: root.panned
                 x: root.panX
-                y: row.lower - height / 2
+                y: (row.height - height) / 2
                 width: root.panSide
                 height: root.panSide
                 hand: touch

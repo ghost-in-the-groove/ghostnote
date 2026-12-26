@@ -6548,22 +6548,6 @@
         <source>Humanize notes</source>
         <translation>Humanizar notas</translation>
     </message>
-    <message>
-        <source>Back to the height it had</source>
-        <translation>Volver a la altura que tenía</translation>
-    </message>
-    <message>
-        <source>Full height: the score stays in one line</source>
-        <translation>Toda la altura: la partitura queda en una línea</translation>
-    </message>
-    <message>
-        <source>Height, place, width and close</source>
-        <translation>Altura, lugar, ancho y cerrar</translation>
-    </message>
-    <message>
-        <source>Move the panel</source>
-        <translation>Mover el panel</translation>
-    </message>
     <message numerus="yes">
         <source>%n note(s) above</source>
         <translation>
@@ -6687,10 +6671,6 @@
         <translation>Alto de las filas</translation>
     </message>
     <message>
-        <source>Shared out by the tracks</source>
-        <translation>Automático, según las pistas</translation>
-    </message>
-    <message>
         <source>Low</source>
         <translation>Compacto</translation>
     </message>
@@ -6737,6 +6717,18 @@
     <message>
         <source>Lanes</source>
         <translation>Carriles</translation>
+    </message>
+    <message>
+        <source>The panel: its window, its size and its settings</source>
+        <translation>El panel: su ventana, su tamaño y sus ajustes</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Tracks settings…</source>
+        <translation>Ajustes de Pistas…</translation>
     </message>
     <message>
         <source>Effect parameters</source>
@@ -7758,22 +7750,6 @@
     <message>
         <source>Width of the tracks in view</source>
         <translation>Ancho de las pistas a la vista</translation>
-    </message>
-    <message>
-        <source>Low</source>
-        <translation>Baja</translation>
-    </message>
-    <message>
-        <source>Medium</source>
-        <translation>Media</translation>
-    </message>
-    <message>
-        <source>High</source>
-        <translation>Alta</translation>
-    </message>
-    <message>
-        <source>All</source>
-        <translation>Toda</translation>
     </message>
     <message>
         <source>Name</source>
@@ -9790,30 +9766,6 @@
 <context>
     <name>PanelMenu</name>
     <message>
-        <source>Move “%1”</source>
-        <translation>Mover «%1»</translation>
-    </message>
-    <message>
-        <source>Bottom</source>
-        <translation>Abajo</translation>
-    </message>
-    <message>
-        <source>Left</source>
-        <translation>Izquierda</translation>
-    </message>
-    <message>
-        <source>Right</source>
-        <translation>Derecha</translation>
-    </message>
-    <message>
-        <source>Window</source>
-        <translation>Ventana</translation>
-    </message>
-    <message>
-        <source>Height</source>
-        <translation>Altura</translation>
-    </message>
-    <message>
         <source>Across the whole window</source>
         <translation>A todo el ancho de la ventana</translation>
     </message>
@@ -9830,20 +9782,20 @@
         <translation>En una ventana propia</translation>
     </message>
     <message>
+        <source>Back to the main window</source>
+        <translation>Volver a la ventana principal</translation>
+    </message>
+    <message>
+        <source>At full height</source>
+        <translation>A toda la altura</translation>
+    </message>
+    <message>
         <source>Put every panel back</source>
         <translation>Devolver cada panel a su sitio</translation>
     </message>
     <message>
         <source>Panel settings…</source>
         <translation>Ajustes del panel…</translation>
-    </message>
-    <message>
-        <source>Close the panel</source>
-        <translation>Cerrar el panel</translation>
-    </message>
-    <message>
-        <source>Show the panel</source>
-        <translation>Mostrar el panel</translation>
     </message>
 </context>
 <context>
@@ -18184,14 +18136,6 @@
 <context>
     <name>TracksPane</name>
     <message>
-        <source>Effects: %1</source>
-        <translation>Efectos: %1</translation>
-    </message>
-    <message>
-        <source>No effects</source>
-        <translation>Sin efectos</translation>
-    </message>
-    <message>
         <source>Drag to change the height of the rows; double-click to share it out</source>
         <translation>Arrastra para cambiar el alto; doble clic, automático</translation>
     </message>
@@ -18222,10 +18166,6 @@
     <message>
         <source>Track controls width</source>
         <translation>Ancho de los controles de pista</translation>
-    </message>
-    <message>
-        <source>Track effects: %1</source>
-        <translation>Efectos de pista de %1</translation>
     </message>
 </context>
 <context>

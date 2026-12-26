@@ -69,9 +69,9 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     CHECK(state.tracksRowHeight() == WindowState::kTracksRowHeight);
     CHECK(state.secondDigit() == 700);
     CHECK(state.lowerPanelHeight() == WindowState::kLowerPanelHeight);
-    CHECK_FALSE(state.property("lowerPanelFullWidth").toBool());
+    CHECK(state.property("lowerPanelFullWidth").toBool());
     CHECK_FALSE(state.property("lowerPanelFolded").toBool());
-    CHECK(state.property("lowerTabStyle").toString() == QStringLiteral("folder"));
+    CHECK(state.property("lowerTabStyle").toString() == QStringLiteral("line"));
     CHECK(state.property("lowerFoldButton").toString() == QStringLiteral("panel"));
     CHECK(state.lowerLanes().isEmpty());
     CHECK(state.lowerEffect().isEmpty());
@@ -110,7 +110,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("tracksRowHeight", 58);
         state.setProperty("secondDigit", 0);
         state.setProperty("lowerPanelHeight", 420);
-        state.setProperty("lowerPanelFullWidth", true);
+        state.setProperty("lowerPanelFullWidth", false);
         state.setProperty("lowerPanelFolded", true);
         state.setProperty("lowerTabStyle", QStringLiteral("pill"));
         state.setProperty("lowerFoldButton", QStringLiteral("none"));
@@ -139,7 +139,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.tracksRowHeight() == 58);
     CHECK(next.secondDigit() == 0);
     CHECK(next.lowerPanelHeight() == 420);
-    CHECK(next.property("lowerPanelFullWidth").toBool());
+    CHECK_FALSE(next.property("lowerPanelFullWidth").toBool());
     CHECK(next.property("lowerPanelFolded").toBool());
     CHECK(next.property("lowerTabStyle").toString() == QStringLiteral("pill"));
     CHECK(next.property("lowerFoldButton").toString() == QStringLiteral("none"));

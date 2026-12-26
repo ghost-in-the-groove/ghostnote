@@ -2309,7 +2309,10 @@ Item {
                                                         (modifiers & Qt.ShiftModifier) !== 0, false);
                                     selectionDrag.fromNote = onNote;
                                 }
-                                onMoved: message => root.sayAtCaret(message)
+                                onMoved: message => {
+                                    staffCaret.follow(); // the caret on the staff goes with its note
+                                    root.sayAtCaret(message);
+                                }
                                 onDraggingChanged: {
                                     if (dragging) {
                                         root.beginDrag(noteTools);

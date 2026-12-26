@@ -98,6 +98,21 @@ run = 'find {corpus}/gp/double-coda.gp --sections'
 stdout = '^section 0 Intro: measures 0 to 4\nsection 5 B: measures 5 to 6\n2 matches\n$'
 
 [[case]]
+name = 'find_outline_song'
+run = 'edit --out {out}/find-outline.ghost "add-track electric-guitar" "append-measures 8" "section 0 Intro" "section 4 Solo" "tempo-from 4 126" "key 4 A minor" "time 6 3/4"'
+makes = 'find-outline.ghost'
+
+[[case]]
+name = 'find_outline'
+run = 'find {out}/find-outline.ghost --outline'
+stdout = '^section 0 Intro: measures 0 to 3\nsection 4 Solo: measures 4 to 7 tempo 126 key A minor\nmeasure 6: time 3/4\n3 matches\n$'
+
+[[case]]
+name = 'find_outline_json'
+run = '--json find {out}/find-outline.ghost --outline --section Solo'
+json = '{"outline":[{"measure":4,"name":"Solo","last":7,"tempo":126,"key":"A minor"},{"measure":6,"time":"3/4"}],"count":2}'
+
+[[case]]
 name = 'find_issues_song'
 run = 'edit --out {out}/find-issues.ghost "add-track electric-guitar" "append-measures 2" "write 0 1 4 6:0"'
 makes = 'find-issues.ghost'

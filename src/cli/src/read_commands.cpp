@@ -80,6 +80,9 @@ void addReadCommands(CLI::App& app, Context& context) {
     findCommand->add_option("--technique", find->technique,
                             "Beats with this mark, as read writes it (pm, h, b, cresc...)");
     findCommand->add_flag("--sections", find->sections, "The sections and their measures");
+    findCommand->add_flag("--outline", find->outline,
+                          "The sections with the tempo, the time signature and the key that change "
+                          "there, and each measure between them where one changes");
     findCommand->add_option("--section", find->section,
                             "Only the measures of this section (alone: the section itself)");
     findCommand->add_flag("--issues", find->issues, "What validation finds wrong");

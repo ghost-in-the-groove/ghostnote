@@ -948,6 +948,9 @@ limits.
       track and the tools in the same place on every tab, named heights, the
       style of the tabs and of the fold button in Settings, the strings' colours
       and the hand's place on the fretboard
+- [x] The Song panel, an outline of the song (ADR-0499): its name on a card, what
+      it starts with as music writes it, its sections with what changes in each,
+      and an icon with a piece that lights for every panel
 - [x] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a

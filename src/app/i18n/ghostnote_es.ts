@@ -16209,10 +16209,166 @@
     </message>
 </context>
 <context>
+    <name>SongDetails</name>
+    <message>
+        <source>Untitled</source>
+        <translation>Sin título</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artista</translation>
+    </message>
+    <message>
+        <source>Words by %1</source>
+        <translation>Letra de %1</translation>
+    </message>
+    <message>
+        <source>Music by %1</source>
+        <translation>Música de %1</translation>
+    </message>
+    <message>
+        <source>Transcribed by %1</source>
+        <translation>Transcrito por %1</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation>Créditos</translation>
+    </message>
+    <message>
+        <source>Not filled in</source>
+        <translation>Sin rellenar</translation>
+    </message>
+    <message>
+        <source>Shown in the score</source>
+        <translation>Salen en la partitura</translation>
+    </message>
+    <message>
+        <source>Subtitle</source>
+        <translation>Subtítulo</translation>
+    </message>
+    <message>
+        <source>Words by</source>
+        <translation>Letra de</translation>
+    </message>
+    <message>
+        <source>Music by</source>
+        <translation>Música de</translation>
+    </message>
+    <message>
+        <source>Copyright</source>
+        <translation>Copyright</translation>
+    </message>
+    <message>
+        <source>Only kept in the file</source>
+        <translation>Solo se guardan en el archivo</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Álbum</translation>
+    </message>
+    <message>
+        <source>Transcribed by</source>
+        <translation>Transcrito por</translation>
+    </message>
+    <message>
+        <source>Initial values</source>
+        <translation>Valores iniciales</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Structure</source>
+        <translation>Estructura</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s)</source>
+        <translation>
+            <numerusform>%n sección</numerusform>
+            <numerusform>%n secciones</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Name a section from measure %1</source>
+        <translation>Nombrar una sección desde el compás %1</translation>
+    </message>
+    <message>
+        <source>A section starts here already</source>
+        <translation>Aquí ya empieza una sección</translation>
+    </message>
+    <message>
+        <source>Name the parts (intro, verse, solo…) to see them here and go from one to another.</source>
+        <translation>Pon nombre a las partes (intro, estrofa, solo…) para verlas aquí y saltar de una a otra.</translation>
+    </message>
+    <message>
+        <source>Name from measure %1</source>
+        <translation>Nombrar desde el compás %1</translation>
+    </message>
+    <message>
+        <source>Measures</source>
+        <translation>Compases</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notas</translation>
+    </message>
+    <message>
+        <source>No notes</source>
+        <translation>Sin notas</translation>
+    </message>
+    <message>
+        <source>Fingerings, doubts, what is left to check</source>
+        <translation>Digitaciones, dudas, lo que falta por revisar</translation>
+    </message>
+</context>
+<context>
     <name>SongMap</name>
     <message>
         <source>The whole song</source>
         <translation>Toda la canción</translation>
+    </message>
+</context>
+<context>
+    <name>SongOutline</name>
+    <message>
+        <source>Sections</source>
+        <translation>Secciones</translation>
+    </message>
+    <message>
+        <source>%1, measures %2 to %3</source>
+        <translation>%1, compases %2 a %3</translation>
+    </message>
+    <message>
+        <source>Measure %1</source>
+        <translation>Compás %1</translation>
+    </message>
+    <message>
+        <source>Name of the section</source>
+        <translation>Nombre de la sección</translation>
+    </message>
+    <message>
+        <source>Go to the section</source>
+        <translation>Ir a la sección</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Cambiar nombre</translation>
+    </message>
+    <message>
+        <source>Repeat as a loop</source>
+        <translation>Repetir en bucle</translation>
+    </message>
+    <message>
+        <source>Remove the name</source>
+        <translation>Quitar el nombre</translation>
     </message>
 </context>
 <context>
@@ -16248,81 +16404,6 @@
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
-    </message>
-    <message>
-        <source>Song</source>
-        <translation>Canción</translation>
-    </message>
-    <message>
-        <source>Title</source>
-        <translation>Título</translation>
-    </message>
-    <message>
-        <source>Artist</source>
-        <translation>Artista</translation>
-    </message>
-    <message>
-        <source>Tempo</source>
-        <translation>Tempo</translation>
-    </message>
-    <message>
-        <source>♩ = %1</source>
-        <translation>♩ = %1</translation>
-    </message>
-    <message>
-        <source>Quarter notes per minute</source>
-        <translation>Negras por minuto</translation>
-    </message>
-    <message>
-        <source>Credits</source>
-        <translation>Créditos</translation>
-    </message>
-    <message>
-        <source>Subtitle</source>
-        <translation>Subtítulo</translation>
-    </message>
-    <message>
-        <source>Album</source>
-        <translation>Álbum</translation>
-    </message>
-    <message>
-        <source>Words by</source>
-        <translation>Letra de</translation>
-    </message>
-    <message>
-        <source>Music by</source>
-        <translation>Música de</translation>
-    </message>
-    <message>
-        <source>Copyright</source>
-        <translation>Copyright</translation>
-    </message>
-    <message>
-        <source>Transcribed by</source>
-        <translation>Transcrito por</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Notas</translation>
-    </message>
-    <message>
-        <source>Measures</source>
-        <translation>Compases</translation>
-    </message>
-    <message>
-        <source>From the first measure until the next change.</source>
-        <translation>Desde el primer compás hasta el siguiente cambio.</translation>
-    </message>
-    <message>
-        <source>Length</source>
-        <translation>Duración</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n measure(s)</source>
-        <translation>
-            <numerusform>%n compás</numerusform>
-            <numerusform>%n compases</numerusform>
-        </translation>
     </message>
     <message>
         <source>Short name</source>
@@ -16391,6 +16472,50 @@
     <message>
         <source>What this track can do</source>
         <translation>Qué se puede hacer con esta pista</translation>
+    </message>
+</context>
+<context>
+    <name>SongStart</name>
+    <message>
+        <source>Until measure %1, where it changes.</source>
+        <translation>Hasta el compás %1, donde cambia.</translation>
+    </message>
+    <message>
+        <source>Tempo</source>
+        <translation>Tempo</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Otro</translation>
+    </message>
+    <message>
+        <source>Beats in a measure</source>
+        <translation>Tiempos por compás</translation>
+    </message>
+    <message>
+        <source>Beat unit</source>
+        <translation>Figura del tiempo</translation>
+    </message>
+    <message>
+        <source>Major</source>
+        <translation>Mayor</translation>
+    </message>
+    <message>
+        <source>Minor</source>
+        <translation>Menor</translation>
+    </message>
+    <message>
+        <source>No sharps or flats</source>
+        <translation>Sin alteraciones</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <comment>time signature</comment>
+        <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Armadura</translation>
     </message>
 </context>
 <context>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A time signature and a key signature to pick: beats per measure, beat unit,
-// key by its tonic, major or minor. Shared by the song panel and the measure
-// popup; whoever uses it applies the choice.
+// key by its tonic, major or minor. The measure popup uses it and applies the
+// choice.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

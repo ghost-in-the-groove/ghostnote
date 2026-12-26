@@ -2,6 +2,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/song_outline.hpp>
 #include <ghostnote/steps/compact_notation.hpp>
 #include <ghostnote/steps/replies.hpp>
 
@@ -508,6 +509,43 @@ std::vector<Section> sectionsOf(const core::Song& song) {
     return sections;
 }
 
+// A row of the song's outline: the section that starts at the measure, if any,
+// and what changes there.
+std::string outlineRow(const core::OutlineRow& row, bool json) {
+    if (json) {
+        JsonWriter out;
+        out.beginObject().field("measure", row.measure);
+        if (!row.section.empty()) {
+            out.field("name", row.section).field("last", row.last);
+        }
+        if (row.tempo) {
+            out.field("tempo", row.tempo->bpm());
+        }
+        if (row.time) {
+            out.field("time", row.time->toString());
+        }
+        if (row.key) {
+            out.field("key", row.key->toString());
+        }
+        out.endObject();
+        return out.text();
+    }
+    std::string text = row.section.empty()
+                           ? std::format("measure {}:", row.measure)
+                           : std::format("section {} {}: measures {} to {}", row.measure,
+                                         row.section, row.measure, row.last);
+    if (row.tempo) {
+        text += std::format(" tempo {}", row.tempo->bpm());
+    }
+    if (row.time) {
+        text += std::format(" time {}", row.time->toString());
+    }
+    if (row.key) {
+        text += std::format(" key {}", row.key->toString());
+    }
+    return text;
+}
+
 // Where a beat or an issue is, as the steps name it: the staff, the measure,
 // the beat from 0, and the voice from 1 when it is not the first.
 std::string placeText(std::size_t track, std::size_t staff, std::size_t measure,
@@ -593,11 +631,12 @@ std::expected<std::string, Failure> readReply(const core::Song& input, const Ran
 
 std::optional<Failure> findFailure(const FindOptions& options) {
     const bool anything = !options.notes.empty() || !options.technique.empty() ||
-                          options.sections || !options.section.empty() || options.issues;
+                          options.sections || options.outline || !options.section.empty() ||
+                          options.issues;
     if (!anything) {
         return (Failure{.message = "find: say what to find",
                         .hint = "--notes <pitch|pitch class|string:fret|dKEY>, --technique <mark>, "
-                                "--sections, --section <name> or --issues"});
+                                "--sections, --outline, --section <name> or --issues"});
     }
     std::optional<NoteFilter> notes;
     if (!options.notes.empty()) {
@@ -652,14 +691,15 @@ std::expected<std::string, Failure> findReply(const core::Song& input, const Fin
 
     // The matches, each as the reply prints it (a line, or a JSON object),
     // with the array of the JSON reply it goes in.
-    enum class Array : std::uint8_t { Sections, Beats, Issues };
+    enum class Array : std::uint8_t { Sections, Outline, Beats, Issues };
     struct Match {
         Array array = Array::Sections;
         std::string item;
     };
     std::vector<Match> matches;
-    const bool listSections = options.sections || (!options.section.empty() && !notes &&
-                                                   options.technique.empty() && !options.issues);
+    const bool listSections =
+        options.sections || (!options.section.empty() && !notes && options.technique.empty() &&
+                             !options.issues && !options.outline);
     const bool listBeats = notes || !options.technique.empty();
     if (listSections) {
         for (const Section& section : sections) {
@@ -677,6 +717,13 @@ std::expected<std::string, Failure> findReply(const core::Song& input, const Fin
                                     .text()
                               : std::format("section {} {}: measures {} to {}", section.first,
                                             section.name, section.first, section.last)});
+        }
+    }
+    if (options.outline) {
+        for (const core::OutlineRow& row : core::songOutline(*song)) {
+            if (row.measure >= range->first && row.measure <= range->last) {
+                matches.push_back({.array = Array::Outline, .item = outlineRow(row, json)});
+            }
         }
     }
     if (listBeats) {
@@ -790,6 +837,9 @@ std::expected<std::string, Failure> findReply(const core::Song& input, const Fin
         };
         if (listSections) {
             array(Array::Sections, "sections");
+        }
+        if (options.outline) {
+            array(Array::Outline, "outline");
         }
         if (listBeats) {
             array(Array::Beats, "beats");

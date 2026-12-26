@@ -574,6 +574,28 @@ TEST_CASE("InstrumentView: other strings forget the place under the pointer, and
     CHECK(view.about() == standard);
 }
 
+TEST_CASE("InstrumentView: the sounds to choose from have the track's own",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    InstrumentView view;
+    view.setDocument(&doc);
+    const auto programs = [&] {
+        std::vector<int> each;
+        for (const QVariant& sound : view.sounds()) {
+            CHECK_FALSE(sound.toMap().value(QStringLiteral("name")).toString().isEmpty());
+            each.push_back(sound.toMap().value(QStringLiteral("program")).toInt());
+        }
+        return each;
+    };
+    doc.setTrackProgram(0, 27);
+    REQUIRE(loaded.laidOut());
+    CHECK(programs() == std::vector{27, 25, 24});
+    doc.setTrackProgram(0, 30); // distortion
+    REQUIRE(loaded.laidOut());
+    CHECK(programs() == std::vector{27, 25, 24, 30});
+}
+
 TEST_CASE("InstrumentView: the open strings are spelled again in another key",
           "[app][instrument_view]") {
     SongToEdit loaded("new");

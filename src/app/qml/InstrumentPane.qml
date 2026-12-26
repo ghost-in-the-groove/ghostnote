@@ -208,7 +208,7 @@ Item {
 
         active: false
         sourceComponent: InstrumentShow {
-            view: view
+            view: root.view
             document: root.document
             title: root.title
             kind: root.kind

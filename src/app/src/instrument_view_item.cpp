@@ -254,9 +254,13 @@ QVariantList InstrumentView::sounds() const {
         programs = kPianos;
     }
     QVariantList sounds;
-    for (const int program : programs) {
+    const auto add = [&sounds](int program) {
         sounds.append(QVariantMap{{QStringLiteral("program"), program},
                                   {QStringLiteral("name"), soundName(program)}});
+    };
+    std::ranges::for_each(programs, add);
+    if (!programs.empty() && !std::ranges::contains(programs, snapshot_.program)) {
+        add(snapshot_.program); // a distorted guitar's own
     }
     return sounds;
 }

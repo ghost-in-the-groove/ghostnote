@@ -31,6 +31,7 @@ Popup {
         rows = chainMode ? (chainEditor ? chainEditor.chainPresetList(search.text) : [])
                          : editor.presetList(search.text);
         list.currentIndex = -1;
+        list.positionViewAtBeginning();
     }
     function hear(index: int) {
         if (index < 0 || index >= rows.length)
@@ -227,7 +228,8 @@ Popup {
             width: parent.width
             height: Math.min(contentHeight, 270, Math.max(75, (root.parent ? root.parent.Window.height : 700) - 275))
             clip: true
-            model: root.rows
+            model: FoundRows { rows: root.rows }
+            reuseItems: true
             keyNavigationEnabled: true
             boundsBehavior: Flickable.StopAtBounds
             currentIndex: -1
@@ -245,7 +247,7 @@ Popup {
                 required property int index
                 // The first of the player's presets says whose they are.
                 readonly property bool firstMine: modelData.mine
-                                                  && (index === 0 || !root.rows[index - 1].mine)
+                                                  && !root.rows[index - 1]?.mine
 
                 width: ListView.view.width
                 height: (firstMine ? 22 : 0) + 30

@@ -610,12 +610,22 @@ void RigBrowserList::refilter() {
             return all_[a].recent > all_[b].recent;
         });
     }
-    if (shown != shown_) {
-        beginResetModel();
+    // The rows both lists have change in place: a view keeps their items.
+    const int before = count();
+    const auto after = static_cast<int>(shown.size());
+    if (after > before) {
+        beginInsertRows({}, before, after - 1);
         shown_ = std::move(shown);
-        endResetModel();
-    } else if (!shown_.empty()) {
-        emit dataChanged(createIndex(0, 0), createIndex(count() - 1, 0));
+        endInsertRows();
+    } else if (after < before) {
+        beginRemoveRows({}, after, before - 1);
+        shown_ = std::move(shown);
+        endRemoveRows();
+    } else {
+        shown_ = std::move(shown);
+    }
+    if (const int kept = std::min(before, after); kept > 0) {
+        emit dataChanged(createIndex(0, 0), createIndex(kept - 1, 0));
     }
     emit countChanged();
 }

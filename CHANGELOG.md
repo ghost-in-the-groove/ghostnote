@@ -43,6 +43,9 @@ writes songs.
   heard.
 - The four ways to see the score, pages or one strip, down or across, are four drawings
   on the status bar, a click each.
+- Every search keeps up with your typing: Settings, the keys, the symbols, the effects and
+  their presets, the console's channels, the percussion, the sounds and the rig. A letter
+  changes only the rows that differ, about twice as fast in most of them.
 - The track's panel, made again: its sound, how it is played, its strings and its effects
   one under another, with nothing hidden behind another window. Each string is tuned with
   the arrows beside it, and trying a tuning is one undo step.

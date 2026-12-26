@@ -139,19 +139,23 @@ ColumnLayout {
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Scroll {}
-        model: {
-            const query = search.text.trim().toLowerCase();
-            return root.editor.strokes.filter(row => {
-                if (family.visible && family.currentIndex > 0 && row.family !== family.currentText)
-                    return false;
-                if (filter.currentIndex === 1 && !row.used)
-                    return false;
-                if (filter.currentIndex === 2 && !row.source)
-                    return false;
-                if (filter.currentIndex === 3 && (row.code < 35 || row.code > 81))
-                    return false;
-                return (row.code + " " + row.name + " " + row.family + " " + row.source).toLowerCase().includes(query);
-            });
+        model: FoundRows {
+            key: "code"
+            rows: {
+                const query = search.text.trim().toLowerCase();
+                return root.editor.strokes.filter(row => {
+                    if (family.visible && family.currentIndex > 0 && row.family !== family.currentText)
+                        return false;
+                    if (filter.currentIndex === 1 && !row.used)
+                        return false;
+                    if (filter.currentIndex === 2 && !row.source)
+                        return false;
+                    if (filter.currentIndex === 3 && (row.code < 35 || row.code > 81))
+                        return false;
+                    return (row.code + " " + row.name + " " + row.family + " " + row.source).toLowerCase().includes(query);
+                });
+            }
+            onPlacesChanged: list.positionViewAtBeginning()
         }
         PlainLabel {
             anchors.centerIn: parent

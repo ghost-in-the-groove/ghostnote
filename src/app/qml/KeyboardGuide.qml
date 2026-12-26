@@ -17,7 +17,7 @@ AppDialog {
     /// Asks for the Keys dialog, where the commands' keys are chosen.
     signal chooseKeys
 
-    /// The guide's lines while it shows: {group, keys, through, what}, under
+    /// The guide's lines while it shows: {at, group, keys, through, what}, under
     /// their part's title, the note effects after the palette's line. Read
     /// again when the player gives a command other keys.
     readonly property var rows: {
@@ -26,12 +26,12 @@ AppDialog {
             return found;
         for (const section of KeyMap.guide()) {
             for (const line of section.lines)
-                found.push({ group: section.title, keys: line.keys, through: line.through,
+                found.push({ at: found.length, group: section.title, keys: line.keys, through: line.through,
                              what: line.what });
             if (!section.effects)
                 continue;
             for (let effect = 0; effect < editor.effectCount; ++effect)
-                found.push({ group: section.title, keys: [editor.effectKey(effect)],
+                found.push({ at: found.length, group: section.title, keys: [editor.effectKey(effect)],
                              through: false, what: editor.effectName(effect) });
         }
         return found;
@@ -104,8 +104,13 @@ AppDialog {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(460, (root.parent ? root.parent.height : 600) - 240)
             clip: true
-            model: !search.query ? root.rows : root.rows.filter(line =>
-                (line.group + " " + line.what + " " + line.keys.join(" ")).toLowerCase().includes(search.query))
+            model: FoundRows {
+                key: "at"
+                rows: !search.query ? root.rows : root.rows.filter(line =>
+                    (line.group + " " + line.what + " " + line.keys.join(" ")).toLowerCase().includes(search.query))
+                onPlacesChanged: list.positionViewAtBeginning()
+            }
+            reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
             section.property: "group"

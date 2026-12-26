@@ -59,10 +59,18 @@ function match(typed, word) {
     return 0;
 }
 
+// What each word typed is worth in each word read, by both: the options share
+// most of their words. Forgotten as the index is made again. Objects, as QML's
+// Map looks through all it holds.
+let worth = Object.create(null);
+
 function best(typed, words) {
+    const known = worth[typed] ?? (worth[typed] = Object.create(null));
     let most = 0;
-    for (const word of words)
-        most = Math.max(most, match(typed, word));
+    for (let i = 0; i < words.length && most < 1; ++i) {
+        const word = words[i];
+        most = Math.max(most, known[word] ?? (known[word] = match(typed, word)));
+    }
     return most;
 }
 
@@ -70,6 +78,7 @@ function best(typed, words) {
 /// ({value, name, about}), keys, keywords, section, text}, `elsewhere` {title,
 /// place, keywords}.
 function indexOf(options, elsewhere) {
+    worth = Object.create(null);
     return {
         options: options.map(option => ({
             option: option,
@@ -98,8 +107,10 @@ function search(index, text) {
         let score = 0, hits = 0;
         for (const word of words) {
             let most = 0;
-            for (const [field, weight] of FIELDS)
-                most = Math.max(most, weight * best(word, entry[field]));
+            for (const [field, weight] of FIELDS) {
+                if (weight > most) // the rest count less
+                    most = Math.max(most, weight * best(word, entry[field]));
+            }
             score += most;
             hits += most > 0 ? 1 : 0;
         }

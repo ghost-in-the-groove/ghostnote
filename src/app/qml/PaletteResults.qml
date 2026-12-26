@@ -67,7 +67,11 @@ Column {
     Repeater {
         id: rows
 
-        model: root.hits
+        // Another letter keeps the rows still found, with their drawing made.
+        model: FoundRows {
+            rows: root.hits
+            key: "key"
+        }
 
         AbstractButton {
             id: row

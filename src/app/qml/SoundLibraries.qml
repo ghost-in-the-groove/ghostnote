@@ -108,13 +108,18 @@ ColumnLayout {
     }
 
     ListView {
+        id: list
+
         Layout.fillWidth: true
         Layout.preferredHeight: Math.min(contentHeight, 12 * Theme.panelRow)
         visible: count > 0
         enabled: !root.playback.autoGp && !discovery.busy && !root.playback.loadingSoundFont
         clip: true
         reuseItems: true
-        model: root.matches
+        model: FoundRows {
+            rows: root.matches
+            onRowsChanged: list.positionViewAtBeginning()
+        }
         ScrollBar.vertical: Scroll {}
         delegate: RowLayout {
             id: row

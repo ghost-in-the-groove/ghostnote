@@ -478,6 +478,13 @@ TEST_CASE("Settings: the search forgives, offers the value named and clears befo
     CHECK(app.rows().isEmpty());
     CHECK_FALSE(app.item(QStringLiteral("prefCategory-playback"))->isEnabled());
 
+    // A letter more leaves the rows that stay as they were made.
+    app.search(QStringLiteral("metro"));
+    const QQuickItem* kept = app.item(QStringLiteral("prefRow-metronome"));
+    REQUIRE(kept != nullptr);
+    app.search(QStringLiteral("metron"));
+    CHECK(app.item(QStringLiteral("prefRow-metronome")) == kept);
+
     // Down goes into the list and from row to row; Up comes back.
     app.search(QStringLiteral("metronome"));
     const QStringList rows = app.rows();

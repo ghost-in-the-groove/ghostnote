@@ -1293,6 +1293,8 @@ Item {
         property int fromPage: 0
         property point from
         property point at
+        /// The pointer moved since the selection last followed it.
+        property bool stale: false
 
         function begin(page: int, start: point, loose: bool, anchored: bool) {
             fromPage = page;
@@ -1305,9 +1307,17 @@ Item {
             root.scrolledByHand();
             staffCaret.leave();
             root.beginDrag(selectionDrag);
+            root.document.holdEditPlace(true);
             extend();
         }
+        /// The pointer is let go of, or the drag taken back: what follows the
+        /// selection beside the score does now, and not at every step.
+        function end() {
+            root.endDrag(selectionDrag);
+            root.dragSong?.holdEditPlace(false);
+        }
         function extend() {
+            stale = false;
             if (root.document.pageCount === 0)
                 return;
             const x = list.contentX + at.x;
@@ -1329,7 +1339,7 @@ Item {
             }
         }
         function cancel() {
-            root.endDrag(selectionDrag);
+            end();
             // Another song may show by now: its selection stays.
             if (!scoreGestures.clearBeats())
                 root.dragSong?.clearSelection();
@@ -1343,13 +1353,15 @@ Item {
             onPointChanged: {
                 if (active && selectionDrag.dragging) {
                     selectionDrag.at = point.position;
-                    selectionDrag.extend();
+                    selectionDrag.stale = true;
                 }
             }
             onActiveChanged: {
                 if (active || !selectionDrag.dragging)
                     return;
-                root.endDrag(selectionDrag);
+                if (selectionDrag.stale)
+                    selectionDrag.extend();
+                selectionDrag.end();
                 if (!selectionDrag.boxed)
                     root.touched(); // it plays from where the selection starts
                 // Twice in a run is enough to learn it.
@@ -1359,16 +1371,25 @@ Item {
                 }
             }
         }
-        Timer {
-            readonly property int dx: selectionDrag.at.x < 30 ? -12 : selectionDrag.at.x > root.width - 30 ? 12 : 0
-            readonly property int dy: selectionDrag.at.y < 30 ? -12 : selectionDrag.at.y > root.height - 30 ? 12 : 0
+        // Once a frame, however often the pointer says where it is. Near an
+        // edge the view goes on by itself, faster the closer it is to it.
+        FrameAnimation {
+            /// Pixels a second at `at`, along an edge as long as `size`.
+            function speed(at: real, size: real): real {
+                const depth = Math.max(40 - at, at - size + 40, 0);
+                return Math.min(2400, 12 * depth + 0.25 * depth * depth) * (at < size / 2 ? -1 : 1);
+            }
 
-            interval: 32
-            repeat: true
-            running: selectionDrag.dragging && (dx !== 0 || dy !== 0)
+            running: selectionDrag.dragging
             onTriggered: {
-                list.panTo(list.contentX + dx, list.contentY + dy);
-                selectionDrag.extend();
+                const seconds = Math.min(frameTime, 0.05);
+                const dx = speed(selectionDrag.at.x, root.width) * seconds;
+                const dy = speed(selectionDrag.at.y, root.height) * seconds;
+                const shown = Qt.point(list.contentX, list.contentY);
+                if (dx !== 0 || dy !== 0)
+                    list.panTo(shown.x + dx, shown.y + dy);
+                if (selectionDrag.stale || list.contentX !== shown.x || list.contentY !== shown.y)
+                    selectionDrag.extend();
             }
         }
         Loader {
@@ -1986,15 +2007,23 @@ Item {
                             }
 
                             // What is selected, measures or beats, an even wash
-                            // with a stop at each end (ADR-0491).
+                            // with a stop at each end (ADR-0491). Its items are
+                            // kept, and stretch, while it is on as many systems.
                             Repeater {
-                                model: root.document.selectionRevision >= 0 && scoreGestures.beatsRevision >= 0
-                                       && content.revision > 0 ? scoreGestures.selectedAreas(sheet.index) : []
+                                id: selection
 
+                                readonly property var areas: root.document.selectionRevision >= 0
+                                                             && scoreGestures.beatsRevision >= 0
+                                                             && content.revision > 0
+                                                             ? scoreGestures.selectedAreas(sheet.index) : []
+
+                                model: areas.length
                                 delegate: Rectangle {
                                     id: selected
 
-                                    required property var modelData
+                                    required property int index
+                                    readonly property var modelData: selection.areas[index]
+                                                                     ?? ({ area: Qt.rect(0, 0, 0, 0), first: false, last: false })
                                     readonly property real scale: root.unit * root.shownZoom
 
                                     objectName: "selectedArea"

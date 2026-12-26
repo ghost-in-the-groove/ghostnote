@@ -686,6 +686,14 @@ public:
     /// Lays out the song as it is again after a preview. Any edit, undo or redo
     /// does so too, and another song.
     Q_INVOKABLE void cancelPreview();
+    /// While `held`, editPlaceChanged() waits and comes once at the end: a drag
+    /// that selects changes the place at every frame, and the panels that show
+    /// it follow when it is let go of (ADR-0504).
+    Q_INVOKABLE void holdEditPlace(bool held);
+    /// The width in hundredths the pages show for the measure previewed: a step
+    /// behind the one last asked for while its layout is made.
+    Q_PROPERTY(int previewShown READ previewShown NOTIFY layoutChanged)
+    [[nodiscard]] int previewShown() const { return previewShown_; }
     /// Whether a preview is shown in place of the song.
     [[nodiscard]] bool previewing() const noexcept { return preview_.has_value(); }
     /// Shows the score as `command` would leave it, what it draws that the
@@ -1692,6 +1700,10 @@ private:
     void requestPreview(std::shared_ptr<const core::Song> song,
                         std::shared_ptr<const notation::SharedPages> over = nullptr,
                         std::size_t first = 0, std::size_t last = 0);
+    /// The breaks that keep the line measure `measure` is on, and where the next
+    /// begins, as the pages show them; none in the continuous view.
+    [[nodiscard]] std::vector<std::pair<std::size_t, core::Break>>
+    breaksOfLine(std::size_t measure) const;
     /// Lays out the song as `command` would leave it, without executing it.
     void preview(std::unique_ptr<core::Command> command);
     /// Where column `column` of the caret's measure starts, from the pages
@@ -1713,6 +1725,8 @@ private:
     /// The selection changed, or its place on the pages; the caret may have
     /// changed too, which caretChanged() has told by then.
     void selectionMoved();
+    /// Tells editPlaceChanged(), or keeps it for the end of a hold.
+    void editPlaceMoved();
 
     QUrl source_;
     QStringList importWarnings_;
@@ -1781,12 +1795,18 @@ private:
         int value = 0;
     };
     std::optional<LayoutPreview> preview_;
+    /// The breaks that keep the lines round the measure previewed as they were
+    /// when its drag began: only its own is laid out again (ADR-0504).
+    std::vector<std::pair<std::size_t, core::Break>> previewBreaks_;
+    int previewShown_ = 100;
     /// The pages of the song as it is while tryOut() shows it otherwise.
     std::shared_ptr<const notation::SharedPages> triedOver_;
     core::Caret triedAt_; ///< the caret when tryOut() was last called
     /// A layout asked for since the last one shown was not an edit's (a track,
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;
+    bool editPlaceHeld_ = false;
+    bool editPlaceStale_ = false; ///< it changed while held
     int selectionRevision_ = 0;
     std::shared_ptr<const Highlights> highlights_;
     core::Duration rollLastDuration_{};

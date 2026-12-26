@@ -36,6 +36,10 @@ struct LaneWork {
 /// requests runs two jobs, the first and the last, however long the burst,
 /// and a result older than one already delivered is never delivered.
 ///
+/// `interim` requests are the steps of a drag, which never ends to ask (ADR-0504):
+/// what one gives is delivered too when only another of them waits, so that each
+/// step that gets done shows, and not the last alone.
+///
 /// A job cannot be stopped once it runs: drop() only stops waiting for it.
 /// The lane must not outlive `context`.
 template <typename Result>
@@ -53,12 +57,13 @@ public:
     /// Asks for `job`, run at once when no job runs, else once the running one
     /// ends. On the context's event loop, the newest request gets either
     /// `done` with its result or `failed`, if supplied, with its exception.
-    void request(Job job, Done done, Failed failed = {}) {
+    void request(Job job, Done done, Failed failed = {}, bool interim = false) {
         ++work_.asked;
         Request request{.generation = ++generation_,
                         .job = std::move(job),
                         .done = std::move(done),
-                        .failed = std::move(failed)};
+                        .failed = std::move(failed),
+                        .interim = interim};
         if (running_) {
             if (waiting_) {
                 ++work_.skipped;
@@ -73,7 +78,7 @@ public:
     /// Delivers nothing of what runs or waits now: the song they were for is
     /// gone.
     void drop() {
-        ++generation_;
+        dropped_ = ++generation_;
         if (waiting_) {
             ++work_.skipped;
             waiting_.reset();
@@ -90,21 +95,29 @@ private:
         Job job;
         Done done;
         Failed failed;
+        bool interim;
     };
 
     void start(Request request) {
         running_ = true;
         ++work_.run;
         // The job's value or its exception, never both: one settling.
-        auto settle = [this, generation = request.generation, done = std::move(request.done),
+        auto settle = [this, generation = request.generation, interim = request.interim,
+                       done = std::move(request.done),
                        failed = std::move(request.failed)](const Result* value,
                                                            const std::exception_ptr& failure) {
             running_ = false;
-            if (waiting_) {
-                ++work_.stale; // a newer request waits: run it instead
+            if (waiting_) { // a newer request: run it instead
+                const bool shows =
+                    interim && waiting_->interim && generation > dropped_ && value != nullptr;
                 Request next = std::move(*waiting_);
                 waiting_.reset();
                 start(std::move(next));
+                if (shows) {
+                    done(*value);
+                } else {
+                    ++work_.stale;
+                }
                 return;
             }
             notify();
@@ -136,6 +149,7 @@ private:
     std::optional<Request> waiting_;
     bool running_ = false;
     std::uint64_t generation_ = 0; ///< advanced by request() and drop()
+    std::uint64_t dropped_ = 0;    ///< what drop() last left behind
     LaneWork work_;
 };
 

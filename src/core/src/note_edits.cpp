@@ -79,10 +79,11 @@ Entry entryOf(std::vector<std::unique_ptr<Command>> commands, std::string_view n
                  .caret = caret};
 }
 
-Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::string_view name) {
-    if (strings == 0) {
-        return unchanged(caret);
-    }
+namespace {
+
+// `strings` counted from the caret's or, when set, the string `exact`.
+Entry moveChain(const Song& song, const Caret& caret, int strings, std::optional<int> exact,
+                std::string_view name) {
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     if (!staff.isFretted()) {
         return refuse(caret, Refusal::NeedsStrings);
@@ -135,7 +136,10 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
             return noteOnString(staff.measure(at.measure).voices[caret.voice].beats[at.beat], s) !=
                    nullptr;
         });
-        if (there && free && --remaining == 0) {
+        if (s == exact && there && !free) {
+            return refuse(caret, Refusal::Occupied);
+        }
+        if (there && free && (exact ? s == *exact : --remaining == 0)) {
             string = s;
             touched = *there;
             break;
@@ -179,6 +183,17 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
     Caret moved = caret;
     moved.string = string;
     return entryOf(std::move(commands), name, moved);
+}
+
+} // namespace
+
+Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::string_view name) {
+    return strings == 0 ? unchanged(caret) : moveChain(song, caret, strings, std::nullopt, name);
+}
+
+Entry moveChainOnString(const Song& song, const Caret& caret, int string, std::string_view name) {
+    return string == caret.string ? unchanged(caret)
+                                  : moveChain(song, caret, string - caret.string, string, name);
 }
 
 std::optional<Harmonic> movedHarmonic(Harmonic harmonic, int fromFret, int toFret) {

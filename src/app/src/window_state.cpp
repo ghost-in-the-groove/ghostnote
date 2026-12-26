@@ -200,6 +200,33 @@ void WindowState::setLayoutMarks(bool on) {
 void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
+void WindowState::setWritingPreview(bool on) {
+    set(writing_.preview, on, &WindowState::writingChanged);
+}
+void WindowState::setWritingKeys(bool on) {
+    set(writing_.keys, on, &WindowState::writingChanged);
+}
+void WindowState::setWritingAdvance(bool on) {
+    set(writing_.advance, on, &WindowState::writingChanged);
+}
+void WindowState::setWritingNotices(const QString& notices) {
+    setName(writing_.notices, "writingNotices", notices, &WindowState::writingChanged);
+}
+void WindowState::setNoteDrag(const QString& drag) {
+    setName(writing_.drag, "noteDrag", drag, &WindowState::writingChanged);
+}
+void WindowState::setStringProposal(const QString& string) {
+    setName(writing_.string, "stringProposal", string, &WindowState::writingChanged);
+}
+void WindowState::setTakenString(const QString& taken) {
+    setName(writing_.taken, "takenString", taken, &WindowState::writingChanged);
+}
+void WindowState::setOverChord(const QString& chord) {
+    setName(writing_.chord, "overChord", chord, &WindowState::writingChanged);
+}
+void WindowState::setStaffDigits(const QString& digits) {
+    setName(writing_.digits, "staffDigits", digits, &WindowState::writingChanged);
+}
 void WindowState::setFillOnWriteAdvance(bool on) {
     set(fillOnWriteAdvance_, on, &WindowState::fillOnWriteAdvanceChanged);
 }

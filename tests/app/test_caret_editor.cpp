@@ -419,7 +419,8 @@ TEST_CASE("caret editor: a click puts the note written there, with Shift in the 
     CHECK(space > 0.0);
 
     REQUIRE(score.placeCaret(page, middle.x(), middle.y()));
-    editor.putWritten(place.value(QStringLiteral("written")).toInt(), false);
+    editor.putWritten(place.value(QStringLiteral("written")).toInt(),
+                      ghostnote::core::PitchMode::Replace);
     REQUIRE(laidOut(score));
     CHECK(editor.pitchesAtCaret() == std::vector<Pitch>{Pitch(Step::B, 0, 4)});
     CHECK(score.undoName() == ScoreDocument::tr("Enter note"));
@@ -427,7 +428,8 @@ TEST_CASE("caret editor: a click puts the note written there, with Shift in the 
     // Half a space higher, with Shift: C5 joins the chord.
     const QVariantMap above = score.notePlaceAt(page, middle.x(), middle.y() - space / 2);
     CHECK(above.value(QStringLiteral("name")).toString() == QStringLiteral("C5"));
-    editor.putWritten(above.value(QStringLiteral("written")).toInt(), true);
+    editor.putWritten(above.value(QStringLiteral("written")).toInt(),
+                      ghostnote::core::PitchMode::AddToChord);
     REQUIRE(laidOut(score));
     std::vector<Pitch> chord = editor.pitchesAtCaret();
     std::ranges::sort(chord, {}, &Pitch::midiNumber);

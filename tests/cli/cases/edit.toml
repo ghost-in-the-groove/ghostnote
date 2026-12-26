@@ -378,6 +378,25 @@ name = 'edit_note_name_on_tablature'
 run = '--json edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 1" "pitch A"'
 json_has = '{"caret":{"track":0,"staff":0,"measure":0,"voice":0,"beat":0,"string":3,"freeSlot":false}}'
 
+# The string a written note goes on (ADR-0503): asked for, or refused when its
+# open string is higher than the note.
+[[case]]
+name = 'edit_note_name_on_a_string'
+run = '--json edit "add-track electric-guitar" "append-measures 1" "caret 0 0 0 1" "pitch E5 string 3" "string 2"'
+json_has = '{"caret":{"track":0,"staff":0,"measure":0,"voice":0,"beat":0,"string":2,"freeSlot":false}}'
+
+[[case]]
+name = 'edit_note_name_under_the_open_string'
+run = 'edit "add-track electric-guitar" "append-measures 1" "pitch E4 string 1"'
+exit = 1
+stderr = 'refused: no-string'
+
+[[case]]
+name = 'edit_moves_no_note_to_a_missing_string'
+run = 'edit "add-track electric-guitar" "append-measures 1" "pitch E5" "string 7"'
+exit = 1
+stderr = 'refused: no-string'
+
 [[case]]
 name = 'edit_rejects_note_name_on_drums'
 run = 'edit "add-track drum-kit" "append-measures 1" "pitch C"'

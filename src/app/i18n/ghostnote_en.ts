@@ -443,6 +443,16 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::CaretEditor</name>
+    <message numerus="yes">
+        <source>%n note(s) deleted</source>
+        <translation>
+            <numerusform>%n note deleted</numerusform>
+            <numerusform>%n notes deleted</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::EffectChainEditor</name>
     <message numerus="yes">
         <source>A chain holds %n effects at most.</source>
@@ -603,10 +613,65 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n quarter note(s) missing</source>
+        <translation>
+            <numerusform>%n quarter note missing</numerusform>
+            <numerusform>%n quarter notes missing</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n eighth note(s) missing</source>
+        <translation>
+            <numerusform>%n eighth note missing</numerusform>
+            <numerusform>%n eighth notes missing</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sixteenth note(s) missing</source>
+        <translation>
+            <numerusform>%n sixteenth note missing</numerusform>
+            <numerusform>%n sixteenth notes missing</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n note(s) copied.</source>
         <translation>
             <numerusform>%n note copied.</numerusform>
             <numerusform>%n notes copied.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ScoreNotePicker</name>
+    <message numerus="yes">
+        <source>The whole chord (%n note(s))</source>
+        <translation>
+            <numerusform>The whole chord (%n note)</numerusform>
+            <numerusform>The whole chord (%n notes)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) moved</source>
+        <translation>
+            <numerusform>%n note moved</numerusform>
+            <numerusform>%n notes moved</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::StaffCaret</name>
+    <message numerus="yes">
+        <source>Deletes the chord (%n note(s))</source>
+        <translation>
+            <numerusform>Deletes the chord (%n note)</numerusform>
+            <numerusform>Deletes the chord (%n notes)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>There are only %n string(s)</source>
+        <translation>
+            <numerusform>There are only %n string</numerusform>
+            <numerusform>There are only %n strings</numerusform>
         </translation>
     </message>
 </context>

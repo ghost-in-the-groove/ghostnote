@@ -48,10 +48,13 @@ namespace ghostnote::notation {
 /// staff the nearest lane (of lanes in the same place, the current one when the
 /// caret is on it, otherwise the first), and the beat (or free slot) whose caret
 /// box is nearest. The voice comes from `current`, and on other standard
-/// notation the string too. Empty when no measure is under the point.
+/// notation the string too. With `onNotation`, the room over a tablature that
+/// has its notation in the system is the notation's, down to its first line: low
+/// notes are written there (ADR-0503). Empty when no measure is under the point.
 [[nodiscard]] std::optional<core::Caret> caretAt(const DisplayList& list, const core::Song& song,
                                                  Point point, const core::Caret& current,
-                                                 const EngravingFont& font);
+                                                 const EngravingFont& font,
+                                                 bool onNotation = false);
 
 /// Where a click puts a note on standard notation (ADR-0200).
 struct NotePlace {
@@ -70,10 +73,11 @@ struct NotePlace {
 /// the measure. The head is at the caret's beat, on that step, and the staff's
 /// lines say where ledger lines go between it and the staff. Empty when the
 /// point picks no caret, or the staff nearest to it is a tablature or a
-/// percussion staff.
+/// percussion staff. `onNotation` is as for caretAt().
 [[nodiscard]] std::optional<NotePlace> notePlaceAt(const DisplayList& list, const core::Song& song,
                                                    Point point, const core::Caret& current,
-                                                   const EngravingFont& font);
+                                                   const EngravingFont& font,
+                                                   bool onNotation = false);
 
 /// The place of the note `written` steps from C0 at the beat of `caret`, on the
 /// standard staff `list` shows of its staff: where a caret on notation marks

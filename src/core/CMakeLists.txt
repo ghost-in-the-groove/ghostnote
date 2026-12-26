@@ -101,6 +101,7 @@ add_library(ghostnote_core STATIC
   src/signature.cpp
   src/song.cpp
   src/song_changes.cpp
+  src/string_choice.cpp
   src/song_extend.cpp
   src/song_outline.cpp
   src/song_template.cpp

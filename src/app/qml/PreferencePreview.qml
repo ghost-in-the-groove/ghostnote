@@ -46,6 +46,16 @@ Loader {
             secondDigit: secondDigit,
             insertMode: insertMode,
             hearOnEntry: hearOnEntry,
+            writingHelp: writing,
+            writingPreview: writing,
+            writingKeys: writing,
+            writingNotices: writing,
+            noteDrag: writing,
+            stringProposal: writing,
+            takenString: writing,
+            overChord: writing,
+            staffDigits: writing,
+            writingAdvance: writing,
             extendOnWriteAdvance: extendSong,
             fillOnWriteAdvance: gaps,
             showVoiceGaps: gaps,
@@ -980,6 +990,71 @@ Loader {
                             NumberAnimation { to: 0.4 * root.em; duration: 350 }
                             NumberAnimation { to: 1.2 * root.em; duration: 350 }
                         }
+                    }
+                }
+            }
+        }
+    }
+    // A tablature with a note marked on the staff over it: the number it would
+    // have, what is said beside it and the keys told (ADR-0503).
+    readonly property var writingSketch: {
+        const line = [[4, 3, "5"], [9, 2, "5"]];
+        const chord = [[14, 3, "5"], [14, 4, "7"]];
+        const enter = [qsTr("Enter"), "Ctrl + ↓", "1–6"];
+        switch (prefId) {
+        case "writingHelp":
+            return { notes: value === "free" ? line : [...line, [14, 1, "3", true]], keys: value === "guided" ? enter : [],
+                     tag: value === "guided" ? qsTr("The other voice is on this string") : "" };
+        case "writingPreview":
+            return { notes: value ? [...line, [14, 1, "3", true]] : line };
+        case "writingKeys":
+            return { notes: [...line, [14, 1, "3", true]], keys: value ? enter : [] };
+        case "writingNotices":
+            return { notes: [...line, [14, 1, "3", true]],
+                     tag: value === "all" ? qsTr("A stretch of %1 frets").arg(7)
+                        : value === "important" ? qsTr("Too low for string %1").arg(1) : "",
+                     refused: value === "important" };
+        case "noteDrag":
+            return { notes: value === "never" ? [...line, [14, 1, "3"]] : [...line, [14, 1, "3"], [19, 1, "5", true]],
+                     keys: value === "chosen" ? [qsTr("Click"), qsTr("Drag")] : [qsTr("Drag")] };
+        case "stringProposal":
+            return { notes: [...line, value === "hand" ? [14, 2, "8", true] : [14, 1, "3", true]] };
+        case "takenString":
+            return { notes: value === "avoid" ? [...line, ...chord, [14, 2, "3", true]]
+                          : value === "regroup" ? [...line, [14, 4, "10", true], [14, 5, "12", true], [14, 3, "8", true]]
+                          : [...line, [14, 4, "7"], [14, 3, "8", true]] };
+        case "overChord":
+            return { notes: value === "replace" ? [...line, [14, 2, "6", true]] : [...line, ...chord, [14, 2, "6", true]],
+                     keys: value === "point" ? [qsTr("Enter")] : [] };
+        case "staffDigits":
+            return { notes: [...line, value === "string" ? [14, 2, "8", true] : [14, 1, "2", true]], keys: ["2"] };
+        }
+        return { notes: [...line, [14, 1, "3"]], at: value ? 19 : 14 };
+    }
+    Component {
+        id: writing
+
+        Drawing {
+            PreviewTab {
+                look: root.look
+                notes: root.writingSketch.notes
+                caret: [root.writingSketch.at ?? 14, 1]
+            }
+            Words {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: text.length > 0
+                text: root.writingSketch.tag ?? ""
+                font.weight: Font.DemiBold
+                color: root.writingSketch.refused ? root.c.dangerInk : root.c.warning
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 0.5 * root.em
+                Repeater {
+                    model: root.writingSketch.keys ?? []
+                    Cap {
+                        required property string modelData
+                        text: modelData
                     }
                 }
             }

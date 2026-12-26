@@ -6,6 +6,7 @@
 #include <ghostnote/notation/score_style.hpp>
 
 #include "preferences.hpp"
+#include "writing_aids.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -144,6 +145,22 @@ class WindowState : public QObject {
                    NOTIFY extendOnWriteAdvanceChanged)
     Q_PROPERTY(
         bool showVoiceGaps READ showVoiceGaps WRITE setShowVoiceGaps NOTIFY showVoiceGapsChanged)
+    /// How the score helps while one writes on it (ADR-0503): each choice, and
+    /// all of them together for the score.
+    Q_PROPERTY(
+        bool writingPreview READ writingPreview WRITE setWritingPreview NOTIFY writingChanged)
+    Q_PROPERTY(bool writingKeys READ writingKeys WRITE setWritingKeys NOTIFY writingChanged)
+    Q_PROPERTY(
+        bool writingAdvance READ writingAdvance WRITE setWritingAdvance NOTIFY writingChanged)
+    Q_PROPERTY(
+        QString writingNotices READ writingNotices WRITE setWritingNotices NOTIFY writingChanged)
+    Q_PROPERTY(QString noteDrag READ noteDrag WRITE setNoteDrag NOTIFY writingChanged)
+    Q_PROPERTY(
+        QString stringProposal READ stringProposal WRITE setStringProposal NOTIFY writingChanged)
+    Q_PROPERTY(QString takenString READ takenString WRITE setTakenString NOTIFY writingChanged)
+    Q_PROPERTY(QString overChord READ overChord WRITE setOverChord NOTIFY writingChanged)
+    Q_PROPERTY(QString staffDigits READ staffDigits WRITE setStaffDigits NOTIFY writingChanged)
+    Q_PROPERTY(ghostnote::app::WritingAids writing READ writing NOTIFY writingChanged)
     Q_PROPERTY(bool fillOnWriteAdvance READ fillOnWriteAdvance WRITE setFillOnWriteAdvance NOTIFY
                    fillOnWriteAdvanceChanged)
     Q_PROPERTY(QString masterPosition READ masterPosition WRITE setMasterPosition NOTIFY
@@ -240,6 +257,25 @@ public:
     void setExtendOnWriteAdvance(bool on);
     [[nodiscard]] bool showVoiceGaps() const noexcept { return showVoiceGaps_; }
     void setShowVoiceGaps(bool on);
+    [[nodiscard]] bool writingPreview() const noexcept { return writing_.preview; }
+    void setWritingPreview(bool on);
+    [[nodiscard]] bool writingKeys() const noexcept { return writing_.keys; }
+    void setWritingKeys(bool on);
+    [[nodiscard]] bool writingAdvance() const noexcept { return writing_.advance; }
+    void setWritingAdvance(bool on);
+    [[nodiscard]] QString writingNotices() const { return writing_.notices; }
+    void setWritingNotices(const QString& notices);
+    [[nodiscard]] QString noteDrag() const { return writing_.drag; }
+    void setNoteDrag(const QString& drag);
+    [[nodiscard]] QString stringProposal() const { return writing_.string; }
+    void setStringProposal(const QString& string);
+    [[nodiscard]] QString takenString() const { return writing_.taken; }
+    void setTakenString(const QString& taken);
+    [[nodiscard]] QString overChord() const { return writing_.chord; }
+    void setOverChord(const QString& chord);
+    [[nodiscard]] QString staffDigits() const { return writing_.digits; }
+    void setStaffDigits(const QString& digits);
+    [[nodiscard]] const WritingAids& writing() const noexcept { return writing_; }
     [[nodiscard]] bool fillOnWriteAdvance() const noexcept { return fillOnWriteAdvance_; }
     void setFillOnWriteAdvance(bool on);
     [[nodiscard]] QString masterPosition() const { return masterPosition_; }
@@ -296,6 +332,7 @@ signals:
     void extendOnWriteAdvanceChanged();
     void showVoiceGapsChanged();
     void fillOnWriteAdvanceChanged();
+    void writingChanged();
     void masterPositionChanged();
     void lowerPanelLookChanged();
     void tracksRowHeightChanged();
@@ -368,6 +405,7 @@ private:
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
     bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();
+    WritingAids writing_; // its own defaults are the table's
     bool fillOnWriteAdvance_ = preferences::get("fillOnWriteAdvance").defaultFlag();
     QString masterPosition_ = preferences::defaultText("masterPosition");
     int tracksRowHeight_ = kTracksRowHeight;

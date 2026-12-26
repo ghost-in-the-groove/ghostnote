@@ -193,13 +193,32 @@ the caret on its string, and on a staff of notation it marks the note written
 there, drawn as a notehead to come with the ledger lines it needs, or a ring
 round the one the beat has. Enter or a second click writes it, a letter from A
 to G writes the nearest of its name, Shift adds to the beat's chord, and the
-arrows move the mark by steps; Up from the first string goes to the notation, a
-digit or Escape back to the tablature. The status bar says the note marked.
+arrows move the mark by steps; Up from the first string goes to the notation,
+Escape back to the tablature. The caret goes on to the next beat by itself.
+
+Before a note is written on the staff, its number stands in outline on the
+tablature, on the string nearest the hand (ADR-0503). Another string is picked
+with its number, with a click on it or with Ctrl and Up or Down; 0 goes back to
+the one proposed. A note no string can play is refused beside the caret, in a
+few words; one that is awkward is written and says why. The status bar has the
+keys that do something then. The room between the staff and its tablature is the
+staff's while the caret is on it. Settings ▸ Editor ▸ Help while writing sets how
+much of it shows and asks: Guided, Discreet or Free, and each part below.
+
+Nothing moves by accident: a drag moves notes already chosen and selects from
+any other, a barline's drag only changes a width, and what a drag, a deletion of
+several notes or a letter over a chord did is told by the note with an Undo. A
+measure short of beats with one voice has only its shade, and says what is
+missing to the pointer.
 
 A drag selects by where it starts: inside a staff, the beats it goes over, as
 text is, and whole measures once it has every beat of them; anywhere else, or
 with Shift, the notes in a box. A double click selects a measure, Shift and a
-click or an arrow extend it, Ctrl and a click add or take a note. Delete takes
+click extends it, Ctrl and a click add or take a note. What a click would take
+lights up under the pointer: a note, or its whole chord on the stem. In a chord,
+a drag up or down chooses some of its notes, Shift and an arrow the next one, and
+one drawn small offers its notes in a list. The ends of a selection can be
+dragged. Delete takes
 out what is selected: the notes, or every note of the measures.
 
 ## Colours

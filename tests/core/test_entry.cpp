@@ -660,14 +660,17 @@ TEST_CASE("Entry: a transposing instrument takes note names as it is written", "
 TEST_CASE("Entry: on tablature a note name goes on the caret's string or the nearest one",
           "[core][entry]") {
     Document doc(guitarSong());
+    const StringRules byCaret{.proposal = StringProposal::Caret};
     // The last note before measure 2 is E4 (written E5): A is a fourth up, A4.
-    Entry onCaret = enterPitch(doc.song(), at(2, 0, 3), Step::A, kQuarter);
+    Entry onCaret = enterPitch(doc.song(), at(2, 0, 3), Step::A, kQuarter, PitchMode::Replace,
+                               TypingMode::Overwrite, byCaret);
     CHECK(onCaret.caret == at(2, 0, 3));
     run(doc, std::move(onCaret));
     CHECK(firstVoice(doc.song(), 2).beats[0].notes ==
           std::vector<Note>{doc.song().track(0).staff(0).frettedNote(3, 14)});
     // After B2 the A is A2, which the first string cannot reach: the fifth can.
-    CHECK(run(doc, enterPitch(doc.song(), at(0, 2, 1), Step::A, kQuarter)) == at(0, 2, 5));
+    CHECK(run(doc, enterPitch(doc.song(), at(0, 2, 1), Step::A, kQuarter, PitchMode::Replace,
+                              TypingMode::Overwrite, byCaret)) == at(0, 2, 5));
     CHECK(firstVoice(doc.song(), 0).beats[2].notes ==
           std::vector<Note>{doc.song().track(0).staff(0).frettedNote(5, 0)});
 }
@@ -688,7 +691,8 @@ TEST_CASE("Entry: a note name added to a chord goes above its highest note", "[c
     // On tablature it takes the nearest string without a note: G4 over E4.
     Document guitar(guitarSong());
     CHECK(run(guitar, enterPitch(guitar.song(), at(1, 0, 1), Step::G, kQuarter,
-                                 PitchMode::AddToChord)) == at(1, 0, 2));
+                                 PitchMode::AddToChord, TypingMode::Overwrite,
+                                 {.proposal = StringProposal::Caret})) == at(1, 0, 2));
     const Staff& staff = guitar.song().track(0).staff(0);
     CHECK(firstVoice(guitar.song(), 1).beats[0].notes ==
           std::vector<Note>{staff.frettedNote(1, 0), staff.frettedNote(2, 8)});

@@ -68,7 +68,8 @@ void collect(const DisplayList& page, const core::Song& song, const MeasureBox& 
                                           .space = space,
                                           .key = note.pitch.midiNumber(),
                                           .offset = start,
-                                          .length = beat.duration.length()});
+                                          .length = beat.duration.length(),
+                                          .tablature = tab});
                     }
                 }
                 start += beat.duration.length();

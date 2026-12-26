@@ -18,7 +18,6 @@ MouseArea {
     property point start
     property int initialSpacing
     property real initialWidth
-    property int direction: 0
     property int amount: 100
     /// How it is drawn (ScoreGestures::barlineAt()), and where it stood when
     /// the drag began.
@@ -95,16 +94,13 @@ MouseArea {
         }
         start = mapToItem(view, mouse.x, mouse.y);
         moving = false;
-        direction = 0;
     }
     onPositionChanged: mouse => {
         if (!(pressedButtons & Qt.LeftButton))
             return;
-        const at = mapToItem(view, mouse.x, mouse.y);
-        const dx = at.x - start.x;
-        const dy = at.y - start.y;
+        const dx = mapToItem(view, mouse.x, mouse.y).x - start.x;
         if (!moving) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) < Qt.styleHints.startDragDistance)
+            if (Math.abs(dx) < Qt.styleHints.startDragDistance)
                 return;
             moving = true;
             view.beginDrag(bar);
@@ -115,21 +111,12 @@ MouseArea {
         }
         if (!dragging)
             return;
-        direction = hasNext && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 16
-                    ? Math.sign(dy) : 0;
-        if (direction) {
-            view.document.cancelPreview();
-        } else {
-            amount = Math.max(50, Math.min(200, Math.round(initialSpacing * (1 + dx / (initialWidth * unitSize)))));
-            view.document.previewSpacingAt(measure, amount);
-        }
+        amount = Math.max(50, Math.min(200, Math.round(initialSpacing * (1 + dx / (initialWidth * unitSize)))));
+        view.document.previewSpacingAt(measure, amount);
     }
     onReleased: {
         if (dragging) {
-            if (direction)
-                gestures.changeBreak(measure + 1, direction > 0 ? ScoreDocument.System : ScoreDocument.Keep);
-            else
-                view.document.commitPreview();
+            view.document.commitPreview();
             view.endDrag(bar);
         }
         moving = false;
@@ -192,7 +179,7 @@ MouseArea {
 
         objectName: "barlineWas"
         // In the line it was in, which may move a hair with its ink.
-        visible: bar.dragging && !bar.direction && Math.abs(bar.box.y - bar.startY) < 1
+        visible: bar.dragging && Math.abs(bar.box.y - bar.startY) < 1
         x: bar.startX * bar.unitSize - bar.x
         y: -0.9 * bar.unitSize
 
@@ -210,7 +197,7 @@ MouseArea {
     }
     Rectangle {
         objectName: "barlineAmount"
-        visible: bar.dragging && !bar.direction
+        visible: bar.dragging
         anchors.horizontalCenter: parent.horizontalCenter
         y: -2.4 * bar.unitSize - height / 2
         width: amountText.implicitWidth + 12
@@ -227,29 +214,6 @@ MouseArea {
             font.pixelSize: Math.max(Theme.fontCaption, 1.35 * bar.unitSize)
         }
     }
-    // Mark the music that would cross the system boundary before release.
-    Rectangle {
-        readonly property rect nextBox: bar.direction && bar.dragging
-            ? bar.view.document.measureBox(bar.pageIndex, bar.measure + 1) : Qt.rect(0, 0, 0, 0)
-        visible: nextBox.width > 0
-        x: nextBox.x * bar.unitSize - bar.x
-        y: nextBox.y * bar.unitSize - bar.y + bar.direction * bar.unitSize
-        width: nextBox.width * bar.unitSize
-        height: nextBox.height * bar.unitSize
-        radius: 4
-        color: Qt.alpha(Theme.pageAccent, 0.13)
-        border.color: Theme.pageAccent
-        Text {
-            anchors.centerIn: parent
-            text: bar.direction > 0 ? "↓" : "↑"
-            color: Theme.pageAccentInk
-            font.pixelSize: 24
-        }
-    }
-    ToolTip.visible: dragging && direction !== 0
-    ToolTip.text: direction > 0 ? qsTr("Start the next system here")
-                                : qsTr("Keep together if space allows")
-
     Loader {
         id: options
         active: false

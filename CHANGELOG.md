@@ -18,6 +18,20 @@ writes songs.
   the song, a row for each section with its measures and what changes there. Click a
   section to go to it, double click or press F2 to rename it, or repeat it as a loop from
   its menu. Folded, each part says in a line what is in it.
+- Writing on the staff shows the string and the fret before the note is written, on the
+  string nearest your hand. Pick another with its number, a click on the tablature or
+  Ctrl and Up or Down. What cannot be played is not written and says why in a few words.
+- The caret goes on to the next beat after each note, and Shift adds to the chord you just
+  wrote. Low notes no longer send it to the tablature.
+- No more notes moved by accident: only a note you chose first is dragged, and it goes to
+  the line or the string you point at. What a drag or a deletion did is told beside the
+  note, with Undo.
+- Chords are easier to pick from: what a click will take lights up, the stem takes the
+  whole chord, a drag down takes some strings, and small chords open a list.
+- Settings ▸ Editor ▸ Help while writing: Guided, Discreet or Free, with every part
+  adjustable below.
+- A measure with one voice that is short of beats shows only its shade, and says what is
+  missing when you point at it.
 - New icons for the Song, Track, tuner and chat panels, and those at the edge of the window
   light a piece while their panel is open, as the lower panel's do.
 - Closed, the lower panel leaves its tabs under the score, and the rail at the right no

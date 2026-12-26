@@ -389,7 +389,12 @@ QString CaretEditor::laneName(int lane) {
 
 void CaretEditor::deleteAtCaret() {
     if (document_ && document_->hasRollSelection()) {
+        const int notes = document_->rollSelectionCount();
+        const std::uint64_t before = document_->editRevision();
         document_->removeRollSelection();
+        if (notes > 1 && document_->editRevision() != before) {
+            emit notesDeleted(tr("%n note(s) deleted", nullptr, notes));
+        }
         return;
     }
     if (document_ && document_->hasSelection()) {
@@ -425,16 +430,16 @@ void CaretEditor::typeNoteName(int step, bool addToChord) {
     writeNote([this, step, addToChord](const core::Song& song) {
         return core::enterPitch(song, where(), static_cast<core::Step>(step), inputDuration(),
                                 addToChord ? core::PitchMode::AddToChord : core::PitchMode::Replace,
-                                document_->session().typing());
+                                document_->session().typing(),
+                                // On a tablature the string is the one pointed at.
+                                {.proposal = core::StringProposal::Caret});
     });
 }
 
-void CaretEditor::putWritten(int written, bool addToChord) {
-    writeNote([this, written, addToChord](const core::Song& song) {
-        return core::enterWritten(song, where(), written, inputDuration(),
-                                  addToChord ? core::PitchMode::AddToChord
-                                             : core::PitchMode::Replace,
-                                  document_->session().typing());
+bool CaretEditor::putWritten(int written, core::PitchMode mode, const core::StringRules& strings) {
+    return writeNote([&](const core::Song& song) {
+        return core::enterWritten(song, where(), written, inputDuration(), mode,
+                                  document_->session().typing(), strings);
     });
 }
 
@@ -1140,10 +1145,12 @@ bool CaretEditor::typeEntry(const std::function<core::Entry(const core::Song&)>&
     return runEntry(make, &ScoreDocument::enterTyped);
 }
 
-void CaretEditor::writeNote(const std::function<core::Entry(const core::Song&)>& make) {
-    if (typeEntry(make)) {
+bool CaretEditor::writeNote(const std::function<core::Entry(const core::Song&)>& make) {
+    const bool written = typeEntry(make);
+    if (written) {
         emit document_->noteEntered();
     }
+    return written;
 }
 
 } // namespace ghostnote::app

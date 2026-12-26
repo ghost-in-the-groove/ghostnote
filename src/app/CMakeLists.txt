@@ -176,7 +176,10 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TimelineOptions.qml
     qml/Readout.qml
     qml/StatusBar.qml
+    qml/ChordLoupe.qml
+    qml/StaffPlan.qml
     qml/StatusNotices.qml
+    qml/UndoTip.qml
     qml/ScoreNoteTools.qml
     qml/ScoreOrientationMenu.qml
     qml/AppMenuBar.qml
@@ -700,6 +703,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/note_ink_item.hpp
     src/staff_caret.cpp
     src/staff_caret.hpp
+    src/writing_aids.hpp
     src/note_handles.hpp
     src/note_handles.cpp
     src/sounding_notes.hpp

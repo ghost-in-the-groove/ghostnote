@@ -1029,14 +1029,17 @@ takes it to that voice of its measure (typing then goes there),
 `clear-voice` empties the caret's current voice in its measure, `right`, `left`, `up`, `down`,
 `next-measure` and `previous-measure` move it, `fret <n>` types a fret on its
 string (adding a beat of the input duration on the free slot after the last
-beat of a short measure), `pitch <C|D|E|F|G|A|B>[octave] [add]` types a note name, without an
-octave in the octave nearest the previous note (with `add`, above the beat's highest note;
-on tablature on the nearest string that reaches it, ADR-0034), and with an
-octave (`pitch E5 [add]`) puts the note where the staff writes it, as a
-click does, joining a chord in its place among the notes (ADR-0200), `shift
-<semitones>` moves the caret's note, `string <up|down>` moves it to the
-nearest free string above or below that plays its pitch, with the notes tied
-to it, the caret following, `shift-string <up|down>` moves the caret's note
+beat of a short measure), `pitch <C|D|E|F|G|A|B>[octave] [add] [string <n>]` types a note name,
+without an octave in the octave nearest the previous note (with `add`, above the beat's highest
+note), and with an octave (`pitch E5 [add]`) puts the note where the staff writes it, as a
+click does, joining a chord in its place among the notes (ADR-0200). On
+tablature the note goes on the string that moves the hand least from the
+notes before it, on no string of another voice or of the chord it joins;
+`string <n>` puts it on that one, and is refused when its open string is
+higher than the note (ADR-0503). `shift
+<semitones>` moves the caret's note, `string <up|down|n>` moves it to the
+nearest free string above or below that plays its pitch, or to string `n`,
+with the notes tied to it, the caret following, `shift-string <up|down>` moves the caret's note
 and its tied continuation chain to the next reachable free string above or below
 ("Move note to another string"), `duration <d>` sets the input duration and
 the caret beat's (moving the caret to a beat gives the input duration that

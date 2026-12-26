@@ -15,6 +15,8 @@ struct ScoreNote {
     int key = 0;
     core::Fraction offset;
     core::Fraction length;
+    /// Its number on a tablature, not its head.
+    bool tablature = false;
 };
 
 /// One target per written note and view on this page. Rebuild only for gestures

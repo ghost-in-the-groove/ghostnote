@@ -74,7 +74,8 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     CHECK(document.selectedNotePreview().isEmpty());
     REQUIRE(tools.boxes(&document, 0).size() == 4);
     REQUIRE(tools.tap(&document, 0, first, 0));
-    const auto target = first - QPointF(0, notes.front().space);
+    // To the next space of the staff, half a staff space up.
+    const auto target = first - QPointF(0, notes.front().space / 2);
     const auto plan = tools.drag(&document, 0, first, target, true, false);
     CHECK(plan.value(QStringLiteral("key")).toInt() == 65);
     CHECK_FALSE(plan.value(QStringLiteral("label")).toString().isEmpty());
@@ -91,14 +92,14 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
         // Where it is now: a key signature moves it.
         const auto note = notation::scoreNotes(*document.page(0), *document.editedSong()).front();
         const QPointF from(note.centre.x, note.centre.y);
-        return tools.drag(&document, 0, from, from + QPointF(0, note.space), true, false)
+        return tools.drag(&document, 0, from, from + QPointF(0, note.space / 2), true, false)
             .value(QStringLiteral("label"))
             .toString();
     };
-    CHECK(down().startsWith(QStringLiteral("D♯5")));
-    document.setKeySignature(-2, false);
+    CHECK(down().startsWith(QStringLiteral("D5")));
+    document.setKeySignature(-4, false);
     waitForPage(document);
-    CHECK(down().startsWith(QStringLiteral("E♭5")));
+    CHECK(down().startsWith(QStringLiteral("D♭5")));
     document.undo();
     waitForPage(document);
     tools.drag(&document, 0, first, target, true, true);
@@ -117,6 +118,69 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     document.undo();
     waitForPage(document);
     REQUIRE(firstKey() == 64);
+}
+
+TEST_CASE("app.score a chord is chosen by its stem and moved across the strings") {
+    using namespace ghostnote;
+    app::ScoreDocument document;
+    app::ScoreNotePicker tools;
+    document.newSong(QStringLiteral("electric-guitar"));
+    document.setView(app::ScoreDocument::View::Both);
+    for (const int key : {52, 57, 60}) {
+        document.addRollNoteAt(0, 0, 0, 0, 0, 4, key);
+    }
+    waitForPage(document);
+    document.clearRollSelection();
+    const auto page = document.page(0);
+    const auto stem =
+        std::ranges::find(page->lines, notation::Role::Stem, &notation::LineItem::role);
+    REQUIRE(stem != page->lines.end());
+    // The end of the stem away from the heads.
+    const QPointF tip(stem->to.x, stem->to.y);
+    REQUIRE_FALSE(tools.hit(&document, 0, tip));
+    const auto under = tools.under(&document, 0, tip, 0.0);
+    CHECK(under.value(QStringLiteral("boxes")).toList().size() == 6); // in both views
+    CHECK(under.value(QStringLiteral("crowd")).toList().isEmpty());
+    REQUIRE(tools.tap(&document, 0, tip, 0));
+    CHECK(document.rollSelectionCount() == 3);
+
+    // Seen small, its notes are offered one by one.
+    const auto notes = notation::scoreNotes(*page, *document.editedSong());
+    const auto number = std::ranges::find_if(notes, &notation::ScoreNote::tablature);
+    REQUIRE(number != notes.end());
+    const QPointF at(number->centre.x, number->centre.y);
+    CHECK(tools.under(&document, 0, at, 100.0).value(QStringLiteral("crowd")).toList().size() == 3);
+    tools.chooseOf(&document, 0, at, 1, 2);
+    CHECK(document.rollSelectionCount() == 2);
+    CHECK_FALSE(tools.chordColumn(&document, 0, at).isEmpty());
+
+    // Only a note already chosen is dragged, unless any is.
+    tools.chooseOf(&document, 0, at, 0, 0);
+    CHECK(tools.drags(&document, 0, at, false));
+    document.clearRollSelection();
+    CHECK_FALSE(tools.drags(&document, 0, at, false));
+    CHECK(tools.drags(&document, 0, at, true));
+
+    // Down the tablature it keeps its sound on another string, or is refused.
+    const auto placeOf = [&] {
+        return *document.editedSong()
+                    ->track(0)
+                    .staff(0)
+                    .measure(0)
+                    .voices[0]
+                    .beats[0]
+                    .notes[0]
+                    .position;
+    };
+    const core::FretPosition was = placeOf();
+    const auto up = tools.drag(&document, 0, at, at - QPointF(0, number->space), true, true);
+    if (was.string == 1) {
+        CHECK(up.value(QStringLiteral("invalid")).toBool());
+    } else {
+        CHECK((up.value(QStringLiteral("invalid")).toBool() || placeOf().string == was.string - 1));
+    }
+    const auto gone = tools.drag(&document, 0, at, at - QPointF(0, 9 * number->space), true, false);
+    CHECK(gone.value(QStringLiteral("invalid")).toBool());
 }
 
 TEST_CASE("app.alt dragging empty space inserts a copy before the destination") {
@@ -321,11 +385,11 @@ TEST_CASE("app.dragging a note of the selection takes all of it, as the preview 
     REQUIRE(notes.size() == 2);
     doc.setRollSelection({notes[0].ref, notes[1].ref});
     const QPointF first(notes[0].centre.x, notes[0].centre.y);
-    const QPointF up = first - QPointF(0, notes[0].space * 2);
-    CHECK(tools.drag(&doc, 0, first, up, true, false).value(QStringLiteral("key")).toInt() == 66);
+    const QPointF up = first - QPointF(0, notes[0].space * 2); // on the B, two lines up
+    CHECK(tools.drag(&doc, 0, first, up, true, false).value(QStringLiteral("key")).toInt() == 71);
     CHECK(keys(0) == std::vector{64, 67});
     tools.drag(&doc, 0, first, up, true, true);
-    CHECK(keys(0) == std::vector{66, 69});
+    CHECK(keys(0) == std::vector{71, 74});
     CHECK(doc.rollSelectionCount() == 2);
     doc.undo();
     CHECK(keys(0) == std::vector{64, 67});

@@ -253,7 +253,7 @@ TEST_CASE("App commands: a step named is a declared form, some of its values giv
     CHECK(declared("measure-spacing <m> none [track <t>]"));
     CHECK(declared("ending <m> <time>..."));
     CHECK(declared("jump <m> <jump> [<then>]"));
-    CHECK(declared("pitch <C|D|E|F|G|A|B><octave> [add]"));
+    CHECK(declared("pitch <C|D|E|F|G|A|B><octave> [add] [string <n>]"));
     // A word the form does not take, a value left as "...", a word too many.
     CHECK_FALSE(declared("tempo-gradual <m> maybe"));
     CHECK_FALSE(declared("mix-change <track> <m> <volume|tempo> <value|none>"));

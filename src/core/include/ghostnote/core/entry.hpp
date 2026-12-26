@@ -108,6 +108,30 @@ enum class PitchMode : std::uint8_t {
     AddToChord, ///< the note joins the beat's notes, above the highest
 };
 
+/// How a note written by its pitch looks for a string (ADR-0503).
+enum class StringProposal : std::uint8_t {
+    Hand,  ///< the easiest one from where the hand is
+    Caret, ///< the caret's, or else the nearest to it that reaches the note
+};
+
+/// What a note does when the strings that suit it have a note of its chord.
+enum class TakenString : std::uint8_t {
+    Avoid,   ///< another string within reach; far from the hand when none is
+    Skip,    ///< the next free string, wherever its fret is
+    Regroup, ///< notes of the chord go to other strings, as few as do
+    Replace, ///< the note there gives way
+};
+
+/// How a note finds its string on a staff that has them (planString()).
+struct StringRules {
+    StringProposal proposal = StringProposal::Hand;
+    TakenString taken = TakenString::Avoid;
+    int string = 0;   ///< the string asked for; 0 for none
+    int handFret = 0; ///< the fret the hand was asked to be at; 0 for where the music leaves it
+
+    friend bool operator==(const StringRules&, const StringRules&) = default;
+};
+
 /// Typing a note name (ADR-0034): the note on `step`, as the staff writes it,
 /// with the accidental of the measure's key (the written key on a transposing
 /// instrument). `Replace` picks the octave nearest the highest note of the
@@ -119,15 +143,15 @@ enum class PitchMode : std::uint8_t {
 /// works as `Replace`). In `TypingMode::Insert`, `Replace` on a beat puts the
 /// note on a new beat of `duration` before it, its octave from the beat before
 /// as overwriting picks it; `AddToChord` still joins the caret's beat. On a
-/// fretted staff the note goes on the caret's string
-/// when that string reaches it, otherwise on the nearest string that does (in a
-/// chord, one without a note), and the caret follows it. The note takes the
+/// fretted staff `strings` says which string it goes on (planString()), and the
+/// caret follows it. The note takes the
 /// dynamic in force at the caret (see dynamicAt()). Refused on a percussion
 /// staff (NoNoteNames), when the note leaves MIDI 0..127 (OutOfRange) and when
 /// no string can play it (NoString).
 [[nodiscard]] Entry enterPitch(const Song& song, const Caret& caret, Step step, Duration duration,
                                PitchMode mode = PitchMode::Replace,
-                               TypingMode typing = TypingMode::Overwrite);
+                               TypingMode typing = TypingMode::Overwrite,
+                               const StringRules& strings = {});
 
 /// A note put where it is written (ADR-0200), as a click on a standard staff
 /// puts it: `written` steps from C0 (C4 is 28, B4 34), the place on the staff,
@@ -138,7 +162,8 @@ enum class PitchMode : std::uint8_t {
 /// the chord already has changes nothing. Refused as enterPitch() is.
 [[nodiscard]] Entry enterWritten(const Song& song, const Caret& caret, int written,
                                  Duration duration, PitchMode mode = PitchMode::Replace,
-                                 TypingMode typing = TypingMode::Overwrite);
+                                 TypingMode typing = TypingMode::Overwrite,
+                                 const StringRules& strings = {});
 
 /// Moves the caret's note by `semitones`, with the notes tied to it, spelled in
 /// the measure's key and keeping its effects (a natural harmonic as
@@ -163,6 +188,11 @@ enum class PitchMode : std::uint8_t {
 /// has no node for (NoNaturalHarmonic). Throws std::invalid_argument for another
 /// `side`.
 [[nodiscard]] Entry moveToString(const Song& song, const Caret& caret, CaretMove side);
+
+/// The same to `string` itself: refused NoString when it does not reach the
+/// note, and Occupied when a beat of the note has another one there. Unchanged
+/// on the string the note is on.
+[[nodiscard]] Entry moveToString(const Song& song, const Caret& caret, int string);
 
 /// The caret's beat gets `duration`; nothing changes on the free slot.
 [[nodiscard]] Entry setBeatDuration(const Song& song, const Caret& caret, Duration duration);

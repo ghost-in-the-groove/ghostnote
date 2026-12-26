@@ -115,10 +115,7 @@ Rectangle {
         PlainLabel {
             objectName: "caretStatus"
             visible: text.length > 0
-            text: root.document.caretPage < 0 ? ""
-                  : root.view.staffNote.length === 0 ? root.editor.caretStatus
-                  : qsTr("Staff · %1").arg(root.view.staffNote) + " · "
-                    + qsTr("A–G, Enter or a second click writes the note")
+            text: root.document.caretPage < 0 ? "" : root.view.staffStatus || root.editor.caretStatus
             font.pixelSize: Theme.fontSmall
             font.features: {
                 "tnum": 1
@@ -140,8 +137,39 @@ Rectangle {
             color: Theme.accentInk
             Layout.minimumWidth: implicitWidth
         }
+        // The keys for the note marked on the staff (ADR-0503), while the bar
+        // has room for all of them. Beside the text a screen reader follows and
+        // not in it, so that it does not read them at every step.
         Item {
             Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            Row {
+                objectName: "staffKeys"
+                Accessible.ignored: true
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.view.staffKeys.length > 0 && implicitWidth <= parent.width
+                spacing: 12
+
+                Repeater {
+                    model: root.view.staffKeys
+
+                    delegate: Row {
+                        required property var modelData
+
+                        spacing: 5
+
+                        KeyCap {
+                            anchors.verticalCenter: parent.verticalCenter
+                            keys: parent.modelData.keys
+                        }
+                        Note {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.modelData.does
+                        }
+                    }
+                }
+            }
         }
 
         // Keep the detail menu out of the window until the score has a notice.

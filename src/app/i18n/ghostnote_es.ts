@@ -16085,6 +16085,10 @@
         <translation>Ancho del compás %1</translation>
     </message>
     <message>
+        <source>%1 % · as measure %2</source>
+        <translation>%1 % · como el compás %2</translation>
+    </message>
+    <message>
         <source>Measure width (%)</source>
         <translation>Ancho del compás (%)</translation>
     </message>

@@ -53,6 +53,9 @@ struct SfzData {
     int defaultSwitch = -1;
     int stringController = -1;
     int strokeController = -1;
+    // Optional sw_label conventions. Resolve once, off the audio thread.
+    int hammer = -1, pull = -1, slideUp = -1, slideDown = -1;
+    int slideIn = -1, slideOut = -1, pinch = -1, accent = -1;
     SfzTechniques techniques;
     std::vector<std::string> missing;
 };
@@ -278,7 +281,26 @@ public:
             return strikeOnString(requested.stringController) ||
                    (requested.stringController >= 0 && strikeOnString(-1));
         };
-        bool struck = tryStrike();
+        int special = -1;
+        if (fretted_ && note.artificial) {
+            special = data_->pinch;
+        } else if (fretted_ && touch == Touch::Normal && technique == nullptr &&
+                   switch_ == data_->defaultSwitch) {
+            special = note.slideIn ? data_->slideIn : (velocity == 127 ? data_->accent : -1);
+        }
+        bool struck = false;
+        if (special >= 0) {
+            played.keyswitch = special;
+            played.touch = Touch::Normal;
+            struck = tryStrike();
+            if (!struck) {
+                played.keyswitch = requested.keyswitch;
+                played.touch = requested.touch;
+            }
+        }
+        if (!struck) {
+            struck = tryStrike();
+        }
         // A plucked guitar may have one finger take per string, while a
         // bass can have separate index and middle takes.
         if (!struck && played.attack == Attack::Middle && ordinary != Attack::Finger) {
@@ -312,7 +334,7 @@ public:
                 strike(note, velocity, played, othersHeld);
             }
         }
-        notes_.add(note, frame_, {.velocity = velocity, .played = played});
+        notes_.add(note, frame_, {.velocity = velocity, .lastKey = key, .played = played});
     }
 
     void noteOff(NoteRef note) noexcept override {
@@ -334,14 +356,14 @@ public:
         }
         const double held =
             std::clamp(static_cast<double>(frame_ - entry->frame) / rate_, 0.0, 86400.0);
-        const auto [velocity, played] = entry->value;
+        const auto [velocity, lastKey, played] = entry->value;
         notes_.drop(note);
-        for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(key)]) {
+        for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(lastKey)]) {
             const SfzRegion& region = data_->program.regions[r];
             if (matches(r, region, velocity, played)) {
                 const double decay = decibels(-region.rtDecay * held);
                 if (std::isfinite(decay) && decay > 0.0) {
-                    start(r, note, key, velocity, played, decay, false);
+                    start(r, note, lastKey, velocity, played, decay, false);
                 }
             }
         }
@@ -380,6 +402,26 @@ public:
                 }
             }
         }
+        // A slide off adds one unpitched scrape over the departing string.
+        if (fretted_ && data_->slideOut >= 0 && frames > 0) {
+            auto* const entry = notes_.find(note);
+            if (entry != nullptr && entry->note.slideOut &&
+                std::abs(clampedCents - 100.0 * (entry->value.lastKey - note.key)) >= 100.0) {
+                Played out = entry->value.played;
+                out.keyswitch = data_->slideOut;
+                std::array<std::uint32_t, kVoices> regions{};
+                const int key = entry->value.lastKey;
+                const int velocity = entry->value.velocity;
+                const auto count = joinedRegions(key, velocity, out, false, regions);
+                for (const auto r : std::span(regions).first(count)) {
+                    start(r, note, key, velocity, out, 1.0, false);
+                }
+                if (count > 0) {
+                    entry->note.slideOut = false;
+                    entry->value.played = out;
+                }
+            }
+        }
     }
 
     void legato(NoteStrike note, double cents) noexcept override {
@@ -398,7 +440,7 @@ public:
         // down while another is held, played as the picked note was.
         // A joined note draws a random number of its own (lorand, hirand).
         // One joined to a note struck before a seek knows its string still.
-        const auto* const entry = notes_.find(note);
+        auto* const entry = notes_.find(note);
         Played picked = entry != nullptr ? entry->value.played
                                          : onString(note, playing(Touch::Normal, nullptr));
         if (entry == nullptr) {
@@ -408,19 +450,33 @@ public:
         picked.chance = picked.varied ? draw() : 0.0;
         const SfzTechnique& technique = data_->techniques.legato;
         std::array<std::uint32_t, kVoices> regions{};
-        if (technique.keyswitch >= 0) {
+        const int previous = entry != nullptr ? entry->value.lastKey : key;
+        int direction = -1;
+        if (fretted_ && target != previous) {
+            direction = note.slideJoin ? (target > previous ? data_->slideUp : data_->slideDown)
+                                       : (target > previous ? data_->hammer : data_->pull);
+        }
+        for (const int selector : {direction, technique.keyswitch}) {
+            if (selector < 0) {
+                continue;
+            }
             const Played played{.touch = Touch::Normal,
                                 .stringController = picked.stringController,
                                 .string = picked.string,
                                 .strokeController = picked.strokeController,
                                 .stroke = picked.stroke,
-                                .keyswitch = technique.keyswitch,
+                                .keyswitch = selector,
                                 .cc = picked.cc,
                                 .chance = picked.chance,
                                 .varied = picked.varied};
             const std::size_t count = joinedRegions(target, velocity, played, false, regions);
             if (count > 0) {
                 join(note, target, clampedCents, velocity, played, std::span(regions).first(count));
+                if (entry != nullptr && direction >= 0) {
+                    entry->value.lastKey = target;
+                    entry->value.velocity = velocity;
+                    entry->note.slideOut = note.slideOut;
+                }
                 return;
             }
         }
@@ -497,6 +553,7 @@ private:
     // What a note held was struck with, for its release and those joined to it.
     struct Held {
         int velocity = 0;
+        int lastKey = 0;
         Played played{};
     };
 
@@ -1394,6 +1451,19 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
         }
         if (core::isMidi(region.swLast)) {
             data->switches[static_cast<std::size_t>(region.swLast)] = true;
+            const auto select = [&](std::string_view label, int& key) {
+                if (key < 0 && region.swLabel == label) {
+                    key = region.swLast;
+                }
+            };
+            select("HammerOn", data->hammer);
+            select("PullOff", data->pull);
+            select("SlideUp", data->slideUp);
+            select("SlideDown", data->slideDown);
+            select("SlideIn", data->slideIn);
+            select("SlideOut", data->slideOut);
+            select("Pinch", data->pinch);
+            select("Accent", data->accent);
         }
         if (data->defaultSwitch < 0 && region.swDefault >= 0) {
             data->defaultSwitch = region.swDefault;

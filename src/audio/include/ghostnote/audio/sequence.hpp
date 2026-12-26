@@ -65,7 +65,11 @@ struct PlayedNote {
     Touch touch = Touch::Normal;
     /// False when it continues the previous note on its string without a new
     /// attack: a hammer-on, a pull-off or the end of a legato slide (ADR-0023).
-    bool struck = true;
+    bool struck : 1 = true;
+    bool slideIn : 1 = false;
+    bool slideOut : 1 = false;
+    bool slideJoin : 1 = false;
+    bool artificial : 1 = false;
     std::int8_t string = 0;
     core::NoteVelocity velocityOverride{};
     /// The bass technique of the note's beat for the sampler and performed MIDI (ADR-0445).

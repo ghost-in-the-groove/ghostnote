@@ -910,6 +910,15 @@ QString tuningName(std::string_view id) {
                                        found == kTuningNames.end() ? kStandardTuning : found->text);
 }
 
+QString tuningId(const core::Tuning& tuning) {
+    for (const std::string_view id : core::Tuning::presetNames()) {
+        if (core::Tuning::preset(id) == tuning) {
+            return qstring(id);
+        }
+    }
+    return {};
+}
+
 QVariantList searchInstrumentCatalogue(const QString& query) {
     constexpr std::size_t kMost = 24;
     static const Words kSmall{QStringLiteral("de"),  QStringLiteral("en"), QStringLiteral("con"),

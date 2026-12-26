@@ -848,8 +848,7 @@ void LowerLanes::setState(const QString& state) {
             instTokens.append(std::move(token));
         }
     }
-    const QString nextInstrumentOptions =
-        InstrumentViewOptions::decode(instTokens.join(QLatin1Char(';'))).encode();
+    const QString nextInstrumentOptions = plainInstrumentOptions(instTokens.join(QLatin1Char(';')));
     std::array<bool, kLaneCount> nextManualBuiltins{};
     if (hasManualSegment) {
         for (const QString& token : manualTokens) {
@@ -991,7 +990,7 @@ void LowerLanes::setRollOptions(const QString& options) {
 }
 
 void LowerLanes::setInstrumentOptions(const QString& options) {
-    const QString normalized = InstrumentViewOptions::decode(options).encode();
+    const QString normalized = plainInstrumentOptions(options);
     if (normalized == instrumentOptions_) {
         return;
     }

@@ -30,6 +30,9 @@ Item {
     readonly property alias editor: kit
     readonly property int page: chosen < 0 ? (kit.padsFirst ? 1 : 0) : chosen
     readonly property int track: document ? document.caretTrack : -1
+    /// The colours of what sounds and of what comes next.
+    readonly property color lit: kit.padsFirst ? "#ffd08a" : "#bb9cff"
+    readonly property color next: "#6ee2cb"
     readonly property bool playing: position >= 0
     readonly property var catalog: {
         const rows = {};
@@ -169,19 +172,23 @@ Item {
                 play(code);
         }
     }
+    /// Starts at what the track plays: a kit's hi-hat, or the first piece of
+    /// a table of hand percussion.
+    function settle() {
+        variation = kit.active[0] ?? kit.strokes.find(row => row.used)?.code ?? 42;
+        if (!kit.padsFirst && !kit.active.includes(variation))
+            variation = 42;
+    }
     onTrackChanged: {
         chosen = -1;
         editing = false;
         variation = 42;
         flashed = -1;
+        // Once the kit is this track's.
+        Qt.callLater(root.settle);
     }
     onFollowChanged: chooseLane()
-    Component.onCompleted: {
-        if (kit.padsFirst)
-            variation = kit.strokes.find(row => row.used)?.code ?? 42;
-        else if (!kit.active.length)
-            variation = 42;
-    }
+    Component.onCompleted: settle()
     // Keep view preferences between tracks, but always open in audition mode.
     Loader {
         active: MixerStyle.remember

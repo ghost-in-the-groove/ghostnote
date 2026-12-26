@@ -10,7 +10,10 @@ AbstractButton {
     required property int code
     required property real faceHeight
     required property bool pedal
-    required property bool beaters
+    /// What is seen of its rim, in the art, at `artScale` here; empty for the
+    /// whole of it.
+    required property string rimSeen
+    required property real artScale
     required property bool selected
     required property bool lit
     required property bool upcoming
@@ -67,12 +70,8 @@ AbstractButton {
         width: surfaceButton.width
         height: surfaceButton.faceHeight
         rotation: surfaceButton.pedal ? 0 : surfaceButton.tilt
-        // The snare and floor tom cover part of the bass drum. Mark its
-        // beaters so the highlight stays on the visible part of the head.
-        scale: surfaceButton.beaters ? 0.24 : 1
-        y: surfaceButton.beaters ? height * 0.105 : 0
         readonly property color ink: surfaceButton.upcoming && !surfaceButton.lit && !surfaceButton.selected
-            ? Theme.beatInk : Theme.lilac
+            ? "#6ee2cb" : Theme.lilac
         opacity: surfaceButton.lit || surfaceButton.down || surfaceButton.visualFocus ? 1
             : surfaceButton.hovered || surfaceButton.selected ? 0.88 : surfaceButton.upcoming ? 0.7 : 0
         Behavior on opacity { NumberAnimation { duration: surfaceButton.lit ? 0 : 140 } }
@@ -94,16 +93,21 @@ AbstractButton {
 
         Shape {
             id: contour
-            anchors.fill: parent
+            width: parent.width
+            height: parent.height
+            scale: surfaceButton.rimSeen.length > 0 ? surfaceButton.artScale : 1
+            transformOrigin: Item.TopLeft
             preferredRendererType: Shape.CurveRenderer
             containsMode: Shape.FillContains
             ShapePath {
                 strokeColor: rim.ink
-                strokeWidth: (surfaceButton.lit || surfaceButton.visualFocus ? 2.4 : 1.8) / rim.scale
-                fillColor: Qt.alpha(rim.ink, surfaceButton.down ? 0.35 :
+                strokeWidth: (surfaceButton.lit || surfaceButton.visualFocus ? 2.4 : 1.8)
+                    / (surfaceButton.rimSeen.length > 0 ? surfaceButton.artScale : 1)
+                fillColor: surfaceButton.rimSeen.length > 0 ? "transparent" : Qt.alpha(rim.ink, surfaceButton.down ? 0.35 :
                     surfaceButton.pedal ? (surfaceButton.lit ? 0.44 : 0.14) : surfaceButton.lit ? 0.16 : 0.08)
                 PathSvg {
-                    path: surfaceButton.pedal ? rim.boardPath()
+                    path: surfaceButton.rimSeen.length > 0 ? surfaceButton.rimSeen
+                        : surfaceButton.pedal ? rim.boardPath()
                         : "M0 " + rim.height / 2 + "a" + rim.width / 2 + " " + rim.height / 2
                         + " 0 1 1 " + rim.width + " 0a" + rim.width / 2 + " " + rim.height / 2
                         + " 0 1 1 " + (-rim.width) + " 0Z"

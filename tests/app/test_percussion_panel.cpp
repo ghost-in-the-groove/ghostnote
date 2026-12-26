@@ -50,6 +50,44 @@ TEST_CASE("app: percussion pattern keeps stroke identity, voice and undo", "[app
     CHECK(pattern().isEmpty());
 }
 
+TEST_CASE("app: the percussion pattern shows the four measures around when they fit",
+          "[app][percussion]") {
+    ScoreDocument score;
+    score.newSong(QStringLiteral("drum-kit"));
+    PercussionEditor editor;
+    editor.setDocument(&score);
+    while (score.song()->track(0).staff(0).measureCount() < 8) {
+        score.insertMeasure(true);
+    }
+    const auto at = [&](int step, const QString& what) {
+        return editor.pattern().at(step).toMap().value(what).toInt();
+    };
+    // Four quarters in the second measure, one in each of the others.
+    for (int measure = 0; measure < 8; ++measure) {
+        for (int beat = 0; beat < (measure == 1 ? 4 : 1); ++beat) {
+            score.caretToNote(0, 0, measure, 0, beat, 1);
+            editor.hit(38);
+        }
+    }
+    score.caretToNote(0, 0, 1, 0, 2, 1);
+    // One and a place for more, the four, and the other two measures' own.
+    REQUIRE(editor.pattern().size() == 10);
+    CHECK(at(0, QStringLiteral("measure")) == 0);
+    CHECK(at(2, QStringLiteral("measure")) == 1);
+    CHECK(at(9, QStringLiteral("group")) == 3);
+    CHECK(editor.currentStep() == 4);
+    // A step of another measure takes the caret there, and the pattern stays.
+    editor.goToStep(8);
+    CHECK(score.caret().measure == 3);
+    CHECK(score.caret().beat == 0);
+    CHECK(editor.currentStep() == 8);
+    CHECK(editor.pattern().size() == 10);
+    // The measures after are the next four.
+    score.caretToNote(0, 0, 4, 0, 0, 1);
+    CHECK(editor.pattern().size() == 8);
+    CHECK(at(0, QStringLiteral("measure")) == 4);
+}
+
 TEST_CASE("app: percussion layouts share selection and audition never edits", "[app][percussion]") {
     ScoreDocument score;
     score.newSong(QStringLiteral("drum-kit"));

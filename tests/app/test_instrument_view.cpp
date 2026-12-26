@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pure C++ unit tests for the fretboard and keyboard view model, change-tracked
 // snapshot extraction, chord/scale overlays, labels, geometry, and hit-testing
-// (ADR-0377).
+// (ADR-0377, ADR-0497).
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/effects.hpp>
@@ -36,9 +36,18 @@ using ghostnote::app::fretboardGeometry;
 using ghostnote::app::FretboardHit;
 using ghostnote::app::hitFretboard;
 using ghostnote::app::hitKeyboard;
+using ghostnote::app::InstrumentBody;
+using ghostnote::app::instrumentBody;
+using ghostnote::app::instrumentBodyAt;
+using ghostnote::app::instrumentBodyName;
 using ghostnote::app::instrumentChordPitchClasses;
+using ghostnote::app::instrumentFingering;
 using ghostnote::app::instrumentFingerLabel;
+using ghostnote::app::InstrumentKey;
+using ghostnote::app::instrumentKeyRange;
 using ghostnote::app::InstrumentLabelMode;
+using ghostnote::app::instrumentLeastHeight;
+using ghostnote::app::InstrumentNamed;
 using ghostnote::app::InstrumentNote;
 using ghostnote::app::InstrumentOverlayMode;
 using ghostnote::app::instrumentPitchClassLabel;
@@ -50,13 +59,12 @@ using ghostnote::app::InstrumentViewOptions;
 using ghostnote::app::kDefaultFretCount;
 using ghostnote::app::KeyboardGeometry;
 using ghostnote::app::keyboardGeometry;
-using ghostnote::app::keyboardMidiRange;
-using ghostnote::app::kKeyboardDefaultMaxMidi;
-using ghostnote::app::kKeyboardDefaultMinMidi;
 using ghostnote::app::kMostStringGap;
 using ghostnote::app::kPianoMaxMidi;
 using ghostnote::app::kPianoMinMidi;
 using ghostnote::app::maxNoteDuration;
+using ghostnote::app::plainInstrumentOptions;
+using ghostnote::app::withInstrumentOption;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Beat;
 using ghostnote::core::ChordSymbol;
@@ -94,6 +102,14 @@ Track makePianoTrack() {
                  {Staff(Clef::Treble), Staff(Clef::Bass)});
 }
 
+Track makeTrack(int program, std::optional<Tuning> tuning = std::nullopt) {
+    return Track("Track",
+                 Instrument{.name = "Track",
+                            .kind = tuning ? InstrumentKind::Fretted : InstrumentKind::Pitched,
+                            .midiProgram = program},
+                 {Staff(Clef::Treble, tuning, 0)});
+}
+
 Track makeDrumTrack() {
     return Track("Drums",
                  Instrument{.name = "Drums", .kind = InstrumentKind::Percussion, .midiProgram = 0},
@@ -127,39 +143,144 @@ Beat makeBeat(NoteValue value, std::vector<Note> notes = {},
 
 } // namespace
 
-TEST_CASE("instrument_view: options encode and decode handle defaults, round-trip, and malformed "
-          "tokens",
+TEST_CASE("instrument_view: options are of every instrument or of each, and skip what is malformed",
           "[app][instrument_view]") {
-    const InstrumentViewOptions defaults{};
-    CHECK(defaults.encode().isEmpty());
-    CHECK(InstrumentViewOptions::decode(QString{}) == defaults);
-    CHECK(InstrumentViewOptions::decode(defaults.encode()) == defaults);
+    using enum InstrumentBody;
+    const auto read = [](const QString& text, InstrumentBody body) {
+        return InstrumentViewOptions::decode(text, body);
+    };
+    const InstrumentViewOptions plain = read({}, Guitar);
+    CHECK(plain.showNextNotes);
+    CHECK(plain.keySound);
+    CHECK_FALSE(plain.showOtherTracks);
+    CHECK_FALSE(plain.showHand);
+    CHECK(plain.style == -1);
+    CHECK(plain.frets == kDefaultFretCount);
+    CHECK(plain.named == InstrumentNamed::All);
+    CHECK(read({}, Piano).named == InstrumentNamed::OnlyC);
 
-    const InstrumentViewOptions full{.showNextNotes = true,
-                                     .showOtherTracks = true,
-                                     .labelMode = InstrumentLabelMode::ScaleDegrees,
-                                     .overlayMode = InstrumentOverlayMode::Chord,
-                                     .leftHanded = true};
-    const QString encoded = full.encode();
-    CHECK(encoded == QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
-    CHECK(InstrumentViewOptions::decode(encoded) == full);
+    // What every instrument shares, and what a guitar keeps from a bass.
+    QString text = withInstrumentOption({}, Guitar, QStringLiteral("next"), QStringLiteral("0"));
+    text = withInstrumentOption(text, Guitar, QStringLiteral("material"), QStringLiteral("1"));
+    text = withInstrumentOption(text, Bass, QStringLiteral("material"), QStringLiteral("3"));
+    CHECK(text == QStringLiteral("next=0;guitar.material=1;bass.material=3"));
+    CHECK_FALSE(read(text, Bass).showNextNotes);
+    CHECK(read(text, Guitar).material == 1);
+    CHECK(read(text, Bass).material == 3);
+    CHECK(read(text, Folk).material == -1);
+    // A style comes with its own wood, and an empty value takes one back.
+    text = withInstrumentOption(text, Guitar, QStringLiteral("style"), QStringLiteral("2"));
+    CHECK(read(text, Guitar).style == 2);
+    CHECK(read(text, Guitar).material == -1);
+    CHECK(read(text, Bass).material == 3);
+    CHECK(withInstrumentOption(text, Bass, QStringLiteral("material"), {}) ==
+          QStringLiteral("next=0;guitar.style=2"));
+    // A piano's style brings its keys, unless others were chosen.
+    CHECK(read(QStringLiteral("piano.style=2"), Piano).keys == 88);
+    CHECK(read(QStringLiteral("piano.style=2;piano.keys=25"), Piano).keys == 25);
 
-    const InstrumentViewOptions noteScale{.showNextNotes = false,
-                                          .showOtherTracks = true,
-                                          .labelMode = InstrumentLabelMode::NoteNames,
-                                          .overlayMode = InstrumentOverlayMode::Scale,
-                                          .leftHanded = false};
-    CHECK(InstrumentViewOptions::decode(noteScale.encode()) == noteScale);
-
-    // Malformed / unknown tokens are ignored while valid tokens are applied.
-    const InstrumentViewOptions dirty = InstrumentViewOptions::decode(QStringLiteral(
-        ";;;unknown=1;next=bogus;=1;labels=unknown;overlay=bad;left=true;labels=note-names;"
-        "overlay=scale;others=1;"));
-    CHECK_FALSE(dirty.showNextNotes);
+    const InstrumentViewOptions dirty =
+        read(QStringLiteral(";;;unknown=1;next=bogus;=1;labels=unknown;overlay=bad;left=1;"
+                            "labels=letters;overlay=scale;others=1;guitar.style=9;guitar.frets=-3;"
+                            "guitar.named=x;piano.keys=50;guitar.view=keyboard"),
+             Guitar);
+    CHECK(dirty.showNextNotes);
     CHECK(dirty.showOtherTracks);
     CHECK(dirty.labelMode == InstrumentLabelMode::NoteNames);
     CHECK(dirty.overlayMode == InstrumentOverlayMode::Scale);
     CHECK(dirty.leftHanded);
+    CHECK(dirty.style == -1);
+    CHECK(dirty.frets == kDefaultFretCount);
+    CHECK(dirty.keyboard);
+    CHECK(plainInstrumentOptions(QStringLiteral(";;a;=1; next = 1 ;left=1")) ==
+          QStringLiteral("next=1;left=1"));
+}
+
+TEST_CASE("instrument_view: each track has the instrument its sound and its strings make of it",
+          "[app][instrument_view]") {
+    using enum InstrumentBody;
+    const auto bodyOf = [](const Track& track) {
+        Song song;
+        song.addTrack(track);
+        song.appendMeasures(1);
+        const InstrumentBody body = instrumentBodyAt(song, {.track = 0});
+        // What is painted is what the tab is called after.
+        CHECK(instrumentSnapshot(song, nullptr, {.track = 0}, std::nullopt, {}).body == body);
+        return body;
+    };
+    CHECK(bodyOf(makeGuitarTrack()) == Guitar);
+    CHECK(bodyOf(makeTrack(33, *Tuning::preset("bass"))) == Bass);
+    CHECK(bodyOf(makeTrack(24, *Tuning::preset("ukulele"))) == Folk);
+    CHECK(bodyOf(makeTrack(105, *Tuning::preset("banjo"))) == Folk);
+    CHECK(bodyOf(makeTrack(35, *Tuning::preset("bass"))) == Fretless);
+    CHECK(bodyOf(makeTrack(40)) == Fretless);
+    CHECK(bodyOf(makePianoTrack()) == Piano);
+    CHECK(bodyOf(makeTrack(12)) == Marimba);
+    CHECK(bodyOf(makeTrack(13)) == Xylophone);
+    CHECK(bodyOf(makeTrack(11)) == Vibraphone);
+    CHECK(bodyOf(makeTrack(73)) == Flute);
+    CHECK(bodyOf(makeTrack(66)) == Saxophone);
+    CHECK(bodyOf(makeTrack(71)) == Clarinet);
+    CHECK(bodyOf(makeTrack(56)) == Trumpet);
+    CHECK(bodyOf(makeTrack(53)) == Voice);
+    CHECK(bodyOf(makeTrack(9)) == Vibraphone); // a glockenspiel, of metal too
+    CHECK(bodyOf(makeTrack(14)) == Other);     // tubular bells
+    CHECK(bodyOf(makeDrumTrack()) == None);
+    CHECK(instrumentBodyName(Fretless) == QStringLiteral("fretless"));
+}
+
+TEST_CASE("instrument_view: valves and holes for a note as it is written",
+          "[app][instrument_view]") {
+    const auto told = [](InstrumentBody body, int written) {
+        std::string down;
+        const auto fingers = instrumentFingering(body, written);
+        for (std::size_t i = 0; i < fingers.size(); ++i) {
+            down += fingers[i] ? static_cast<char>('1' + i) : '-';
+        }
+        return down;
+    };
+    CHECK(told(InstrumentBody::Trumpet, 54) == "123---"); // F sharp 3, its lowest
+    CHECK(told(InstrumentBody::Trumpet, 55) == "1-3---"); // G3, unlike the open G4
+    CHECK(told(InstrumentBody::Trumpet, 67) == "------");
+    CHECK(told(InstrumentBody::Trumpet, 62) == "1-3---");
+    CHECK(told(InstrumentBody::Trumpet, 74) == "1-----");
+    CHECK(told(InstrumentBody::Trumpet, 68) == "-23---");
+    CHECK(told(InstrumentBody::Trumpet, 84) == "------");
+    CHECK(told(InstrumentBody::Flute, 62) == "123456");
+    CHECK(told(InstrumentBody::Flute, 67) == "123---");
+    CHECK(told(InstrumentBody::Saxophone, 71) == "1-----");
+    CHECK(told(InstrumentBody::Saxophone, 73) == "------");
+    CHECK(told(InstrumentBody::Clarinet, 60) == "123---");
+    CHECK(told(InstrumentBody::Clarinet, 67) == "------"); // the open G4
+    CHECK(told(InstrumentBody::Clarinet, 71) == "123456"); // over the break
+    CHECK(told(InstrumentBody::Clarinet, 79) == "123---");
+    for (int written = 0; written < 140; ++written) { // whatever is written
+        for (const InstrumentBody body : {InstrumentBody::Trumpet, InstrumentBody::Clarinet}) {
+            CHECK(told(body, written).size() == 6);
+        }
+    }
+}
+
+TEST_CASE("instrument_view: a violin's notes lie on its strings, a finger's reach from the last",
+          "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makeTrack(40));
+    song.appendMeasures(1);
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        makeBeat(NoteValue::Quarter, {keyNote(55), keyNote(69)}), // open G and A
+        makeBeat(NoteValue::Quarter, {keyNote(79)}),              // third over E
+    };
+    const InstrumentSnapshot snap =
+        instrumentSnapshot(song, nullptr, {.track = 0}, std::nullopt, {});
+    CHECK(snap.kind == InstrumentViewKind::Fretboard);
+    REQUIRE(snap.openStringMidis == std::vector<int>{76, 69, 62, 55});
+    REQUIRE(snap.active.size() == 2);
+    for (const InstrumentNote& note : {snap.active[0], snap.active[1], snap.upcoming.at(0)}) {
+        REQUIRE(note.string > 0);
+        CHECK(snap.openStringMidis[static_cast<std::size_t>(note.string - 1)] + note.fret ==
+              note.midi);
+    }
+    CHECK(snap.active[0].string != snap.active[1].string);
 }
 
 TEST_CASE("instrument_view: kind resolution covers out-of-range, percussion, fretted, pitched, "
@@ -192,15 +313,20 @@ TEST_CASE("instrument_view: kind resolution covers out-of-range, percussion, fre
     CHECK(instrumentSnapshot(song, nullptr, CaretPlace{.track = 2}, std::nullopt, {}).kind ==
           InstrumentViewKind::None);
 
-    // Piano & Violin -> Keyboard.
+    // A piano's staves both show its keyboard.
     const InstrumentSnapshot piano =
         instrumentSnapshot(song, nullptr, CaretPlace{.track = 1, .staff = 1}, std::nullopt, {});
     CHECK(piano.kind == InstrumentViewKind::Keyboard);
     CHECK(piano.staff == 1);
     CHECK(piano.openStringMidis.empty());
 
+    // A track of pitches with no sound of its own is played on a keyboard, and
+    // any instrument may be.
     CHECK(instrumentSnapshot(song, nullptr, CaretPlace{.track = 3}, std::nullopt, {}).kind ==
           InstrumentViewKind::Keyboard);
+    CHECK(
+        instrumentSnapshot(song, nullptr, CaretPlace{.track = 0}, std::nullopt, {.keyboard = true})
+            .kind == InstrumentViewKind::Keyboard);
 
     // Measure 0 has standard E (string 6 = E2 = 40), measure 1 has Drop D (string 6 = D2 = 38).
     const InstrumentSnapshot m0 =
@@ -321,7 +447,7 @@ TEST_CASE(
     const auto at = [&](std::size_t measure, std::size_t beat, bool next = false) {
         return instrumentSnapshot(song, nullptr,
                                   CaretPlace{.track = 0, .measure = measure, .beat = beat},
-                                  std::nullopt, {.showNextNotes = next});
+                                  std::nullopt, {.showNextNotes = next, .showHand = true});
     };
     // On a note, only that one unless the next is asked for.
     CHECK(at(0, 0).active.size() == 1);
@@ -332,11 +458,13 @@ TEST_CASE(
     CHECK(at(0, 1).upcoming.size() == 2);
     CHECK(at(2, 0).upcoming.empty());
 
-    // The hand, on the neck with the capo at 2: from the fifth fret it reaches
-    // the eighth of the same measure, not the fifteenth, which is another place.
-    CHECK(at(0, 0).hand == std::pair{7, 10});
-    CHECK(at(0, 3).hand == std::pair{17, 20});
+    // The hand, counted from the capo: from the fifth fret it reaches the
+    // eighth of the same measure, not the fifteenth, which is another place.
+    CHECK(at(0, 0).hand == std::pair{5, 8});
+    CHECK(at(0, 3).hand == std::pair{15, 18});
     CHECK_FALSE(at(2, 0).hand.has_value());
+    // It is shown when asked for.
+    CHECK_FALSE(instrumentSnapshot(song, nullptr, {.track = 0}, std::nullopt, {}).hand.has_value());
 }
 
 TEST_CASE("instrument_view: playback lookup binary-searches Sequence, resolves finger/fret, and "
@@ -590,9 +718,9 @@ TEST_CASE("instrument_view: labels and scale/chord overlays", "[app][instrument_
                                           .overlayMode = InstrumentOverlayMode::Scale};
     const InstrumentSnapshot scaleSnap = instrumentSnapshot(
         song, nullptr, CaretPlace{.track = 0, .measure = 1, .beat = 0}, std::nullopt, scaleOpts);
-    CHECK(scaleSnap.chordName.isEmpty());
+    CHECK(scaleSnap.chordName == QStringLiteral("A7")); // it is told under the neck
     CHECK(scaleSnap.highlightedPitchClasses == dMajorScale);
-    CHECK(scaleSnap.overlayPitchClassLabels[2] == QStringLiteral("1"));
+    CHECK(scaleSnap.pitchClassLabels[2] == QStringLiteral("1"));
 
     const InstrumentViewOptions chordOpts{.overlayMode = InstrumentOverlayMode::Chord};
     // On measure 0 beat 0 -> Em7.
@@ -612,150 +740,164 @@ TEST_CASE("instrument_view: labels and scale/chord overlays", "[app][instrument_
     const InstrumentSnapshot p1 =
         instrumentSnapshot(song, &seq, CaretPlace{.track = 0}, 1.2, chordOpts);
     CHECK(p1.chordName == QStringLiteral("A7"));
+
+    // A track with no chords of its own is told the song's.
+    song.addTrack(makePianoTrack());
+    CHECK(instrumentSnapshot(song, nullptr, CaretPlace{.track = song.trackCount() - 1},
+                             std::nullopt, {})
+              .chordName == QStringLiteral("Em7"));
 }
 
-TEST_CASE("instrument_view: fretboard geometry, capo, left-handed mirroring, and hit-testing",
+TEST_CASE("instrument_view: a neck fits its view, the capo is its nut and a left hand mirrors it",
           "[app][instrument_view]") {
     Song song;
-    song.addTrack(makeGuitarTrack(0));
+    song.addTrack(makeGuitarTrack(2));
     song.appendMeasures(1);
-    const Staff& openStaff = song.track(0).staff(0);
+    const Staff& staff = song.track(0).staff(0);
     const InstrumentSnapshot snap =
         instrumentSnapshot(song, nullptr, CaretPlace{.track = 0}, std::nullopt, {});
 
-    const FretboardGeometry geom = fretboardGeometry(snap, 800.0, 160.0, false);
-    REQUIRE(geom.stringCount == 6);
+    const FretboardGeometry geom = fretboardGeometry(snap, 1000.0, 240.0);
     REQUIRE(geom.fretCount == kDefaultFretCount);
     REQUIRE(geom.fretX.size() == static_cast<std::size_t>(kDefaultFretCount + 1));
-    REQUIRE(geom.fretSlots.size() == static_cast<std::size_t>(kDefaultFretCount + 1));
+    REQUIRE(geom.fretSlots.size() == geom.fretX.size());
     REQUIRE(geom.stringY.size() == 6);
-    CHECK(geom.capoRect.isEmpty());
-    CHECK(!geom.nutRect.isEmpty());
+    CHECK(geom.width == 1000.0);
+    CHECK(geom.boardRect.right() == Approx(geom.fretX.back()));
 
-    // However high the view, the strings stay together in the middle.
-    const FretboardGeometry tall = fretboardGeometry(snap, 800.0, 600.0, false);
-    CHECK(tall.stringY[1] - tall.stringY[0] == kMostStringGap);
-    CHECK(tall.stringY.front() + tall.stringY.back() == 600.0);
+    // However high and wide the view, the strings and the frets stay together;
+    // where it is narrow the neck is wider than it, and its frets can be hit.
+    const FretboardGeometry vast = fretboardGeometry(snap, 9000.0, 900.0);
+    CHECK(vast.stringGap < 1.1 * kMostStringGap);
+    CHECK(vast.width < 2000.0);
+    const FretboardGeometry narrow = fretboardGeometry(snap, 300.0, 240.0);
+    CHECK(narrow.width > 300.0);
+    CHECK(narrow.fretSlots.back().right - narrow.fretSlots.back().left >= 22.0);
 
-    // Monotonic tapered fret spacing & top-to-bottom strings.
-    for (int f = 1; f <= geom.fretCount; ++f) {
-        CHECK(geom.fretX[static_cast<std::size_t>(f)] >
-              geom.fretX[static_cast<std::size_t>(f - 1)]);
-        if (f >= 2) {
-            const auto& prev = geom.fretSlots[static_cast<std::size_t>(f - 1)];
-            const auto& curr = geom.fretSlots[static_cast<std::size_t>(f)];
-            CHECK((prev.right - prev.left) > (curr.right - curr.left));
-        }
+    // The frets get closer up the neck, unless they are drawn even.
+    const FretboardGeometry even = fretboardGeometry(snap, 1000.0, 240.0, false, true);
+    for (std::size_t f = 2; f < geom.fretSlots.size(); ++f) {
+        const auto wide = [f](const FretboardGeometry& of) {
+            return of.fretSlots[f].right - of.fretSlots[f].left;
+        };
+        CHECK(wide(geom) < geom.fretSlots[f - 1].right - geom.fretSlots[f - 1].left);
+        CHECK(wide(even) == Approx(even.fretSlots[f - 1].right - even.fretSlots[f - 1].left));
     }
-    for (std::size_t s = 1; s < geom.stringY.size(); ++s) {
-        CHECK(geom.stringY[s] > geom.stringY[s - 1]);
-    }
 
-    // Standard inlay dots including double 12 and 24.
-    REQUIRE(geom.inlays.size() == 10);
-    CHECK(geom.inlays[4].fret == 12);
-    CHECK(geom.inlays[4].doubleDot);
-    CHECK(geom.inlays[9].fret == 24);
-    CHECK(geom.inlays[9].doubleDot);
-    CHECK_FALSE(geom.inlays[0].doubleDot);
-
-    // Every string and fret hit matches Staff::frettedNoteAt().
+    // Every string and fret pressed is the note the staff writes there.
+    const FretboardGeometry left = fretboardGeometry(snap, 1000.0, 240.0, true);
+    CHECK(left.fretX.back() < left.fretX.front());
+    CHECK(left.fretSlots[0].center() == Approx(1000.0 - geom.fretSlots[0].center()));
     for (int s = 1; s <= 6; ++s) {
-        const double y = geom.stringY[static_cast<std::size_t>(s - 1)];
-        for (int f = 0; f <= 24; f += 5) {
-            const auto hit =
-                hitFretboard(geom, geom.fretSlots[static_cast<std::size_t>(f)].center(), y);
-            REQUIRE(hit.has_value());
-            CHECK(hit->string == s);
-            CHECK(hit->fret == f);
-            CHECK(hit->midi == openStaff.frettedNoteAt(0, s, f).pitch.midiNumber());
+        for (int f = 0; f <= kDefaultFretCount; ++f) {
+            for (const FretboardGeometry& at : {geom, left}) {
+                const auto hit =
+                    hitFretboard(at, at.fretSlots[static_cast<std::size_t>(f)].center(),
+                                 at.stringY[static_cast<std::size_t>(s - 1)]);
+                REQUIRE(hit.has_value());
+                CHECK(hit->string == s);
+                CHECK(hit->fret == f);
+                CHECK(hit->midi == staff.frettedNoteAt(0, s, f).pitch.midiNumber());
+            }
         }
     }
     CHECK_FALSE(hitFretboard(geom, -10.0, geom.stringY[0]).has_value());
-    CHECK_FALSE(hitFretboard(geom, 100.0, -50.0).has_value());
+    CHECK_FALSE(hitFretboard(geom, 200.0, -50.0).has_value());
+    CHECK_FALSE(hitFretboard(geom, 200.0, geom.stringY.back() + geom.stringGap).has_value());
     CHECK_FALSE(hitFretboard(geom, std::numeric_limits<double>::quiet_NaN(), 50.0).has_value());
-
-    // Capo = 2: frets behind capo return nullopt, open & capo slot give relative fret 0,
-    // physical fret 5 gives relative fret 3.
-    Song capoSong;
-    capoSong.addTrack(makeGuitarTrack(2));
-    capoSong.appendMeasures(1);
-    const Staff& capoStaff = capoSong.track(0).staff(0);
-    const InstrumentSnapshot capoSnap =
-        instrumentSnapshot(capoSong, nullptr, CaretPlace{.track = 0}, std::nullopt, {});
-    const FretboardGeometry capoGeom = fretboardGeometry(capoSnap, 800.0, 160.0, false);
-    CHECK(!capoGeom.capoRect.isEmpty());
-    CHECK(capoGeom.fretSlots[2].contains(capoGeom.capoRect.center().x()));
-
-    const double s1Y = capoGeom.stringY[0];
-    CHECK_FALSE(hitFretboard(capoGeom, capoGeom.fretSlots[1].center(), s1Y).has_value());
-    const auto openHit = hitFretboard(capoGeom, capoGeom.fretSlots[0].center(), s1Y);
-    const auto capoSlotHit = hitFretboard(capoGeom, capoGeom.fretSlots[2].center(), s1Y);
-    REQUIRE(openHit.has_value());
-    REQUIRE(capoSlotHit.has_value());
-    CHECK(openHit->fret == 0);
-    CHECK(capoSlotHit->fret == 0);
-    CHECK(openHit->midi == capoStaff.frettedNoteAt(0, 1, 0).pitch.midiNumber());
-
-    const auto f5Hit = hitFretboard(capoGeom, capoGeom.fretSlots[5].center(), s1Y);
-    REQUIRE(f5Hit.has_value());
-    CHECK(f5Hit->fret == 3);
-    CHECK(f5Hit->midi == capoStaff.frettedNoteAt(0, 1, 3).pitch.midiNumber());
-
-    // Left-handed mirrors X horizontally while keeping hitFretboard exact.
-    const FretboardGeometry leftGeom = fretboardGeometry(capoSnap, 800.0, 160.0, true);
-    CHECK(leftGeom.fretSlots[0].center() > 400.0);
-    CHECK(leftGeom.fretX[24] < leftGeom.fretX[0]);
-    CHECK(leftGeom.fretSlots[0].center() == Approx(800.0 - capoGeom.fretSlots[0].center()));
-    const auto leftHit =
-        hitFretboard(leftGeom, leftGeom.fretSlots[5].center(), leftGeom.stringY[0]);
-    REQUIRE(leftHit.has_value());
-    CHECK(*leftHit == *f5Hit);
+    CHECK_FALSE(hitFretboard(geom, 200.0, std::numeric_limits<double>::quiet_NaN()).has_value());
 }
 
-TEST_CASE("instrument_view: keyboard range, geometry, and black-over-white hit-testing",
+TEST_CASE("instrument_view: the keys chosen move, and grow, to hold the passage",
           "[app][instrument_view]") {
-    InstrumentSnapshot snap;
-    snap.kind = InstrumentViewKind::Keyboard;
-    CHECK(keyboardMidiRange(snap) ==
-          std::pair{kKeyboardDefaultMinMidi, kKeyboardDefaultMaxMidi}); // 36..84 (C2..C6)
+    const auto holds = [](int chosen, int lowest, int highest) {
+        const auto [first, count] = instrumentKeyRange(chosen, lowest, highest);
+        CHECK(first >= 0);
+        CHECK(first + count <= 128);
+        CHECK(first <= lowest);
+        CHECK(first + count > highest);
+        return count;
+    };
+    CHECK(instrumentKeyRange(49, 128, -1) == std::pair{36, 49}); // no notes: C2 to C6
+    CHECK(instrumentKeyRange(88, 60, 60) == std::pair{kPianoMinMidi, 88});
+    CHECK(holds(49, 60, 72) == 49);
+    CHECK(holds(25, 40, 52) == 25);
+    CHECK(holds(25, 40, 90) == 61);
+    CHECK(holds(49, 100, 120) == 49);
+    CHECK(holds(49, 0, 20) == 49);
+    CHECK(holds(0, 60, 64) == 25);
+    CHECK(holds(25, 61, 85) == 49); // both its ends would be black
+    // Its ends are white.
+    for (const int chosen : {0, 25, 49, 61, 76, 88}) {
+        for (int low = 24; low < 96; ++low) {
+            const auto [first, count] = instrumentKeyRange(chosen, low, low + 7);
+            CHECK_FALSE(Pitch::fromMidi(first).alter() != 0);
+            CHECK_FALSE(Pitch::fromMidi(first + count - 1).alter() != 0);
+        }
+    }
+}
 
-    // Note below C2 (E1 = 28) expands down to C1 (24); note above C6 (G6 = 91) expands up to C7
-    // (96).
-    snap.active.push_back(InstrumentNote{.midi = 28});
-    snap.upcoming.push_back(InstrumentNote{.midi = 91});
-    CHECK(keyboardMidiRange(snap) == std::pair{24, 96});
+TEST_CASE("instrument_view: keys, bars and cells lie in their view, and each is hit where it shows",
+          "[app][instrument_view]") {
+    for (const int program : {0, 12, 13, 11, 73, 71, 66, 56, 53}) {
+        Song song;
+        song.addTrack(program == 0 ? makePianoTrack() : makeTrack(program));
+        song.appendMeasures(1);
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            makeBeat(NoteValue::Quarter, {keyNote(67)}),
+            makeBeat(NoteValue::Quarter, {keyNote(74)}),
+        };
+        const InstrumentSnapshot snap =
+            instrumentSnapshot(song, nullptr, {.track = 0}, std::nullopt, {});
+        CHECK(snap.lowest == 67);
+        CHECK(snap.highest == 74);
+        for (const double width : {420.0, 900.0, 1600.0}) {
+            CAPTURE(program, width);
+            const double height = instrumentLeastHeight(snap) + 20.0;
+            const KeyboardGeometry geom = keyboardGeometry(snap, 49, width, height);
+            REQUIRE(std::ssize(geom.keys) == geom.count);
+            CHECK(geom.height <= height);
+            CHECK(
+                std::ranges::is_partitioned(geom.keys,
+                                            [](const InstrumentKey& key) { return !key.sharp; }) !=
+                (snap.kind == InstrumentViewKind::Wind || snap.kind == InstrumentViewKind::Voice));
+            for (const InstrumentKey& key : geom.keys) {
+                CHECK(key.rect.left() >= 0.0);
+                CHECK(key.rect.right() <= geom.width);
+                CHECK(key.rect.bottom() <= geom.height);
+                // Low on a white key, where no black one covers it.
+                CHECK(hitKeyboard(geom, key.rect.center().x(), key.rect.bottom() - 2.0) ==
+                      key.midi);
+            }
+            CHECK_FALSE(hitKeyboard(geom, -1.0, 20.0).has_value());
+            CHECK_FALSE(hitKeyboard(geom, geom.width + 1.0, 20.0).has_value());
+            CHECK_FALSE(hitKeyboard(geom, std::numeric_limits<double>::quiet_NaN(), 20.0));
+        }
+    }
+    CHECK(keyboardGeometry({}, 49, 0.0, 100.0).keys.empty());
+}
 
-    // Extreme notes clamp to 88-key piano range 21..108.
-    snap.otherTracks.push_back(InstrumentNote{.midi = 5});
-    snap.otherTracks.push_back(InstrumentNote{.midi = 125});
-    CHECK(keyboardMidiRange(snap) == std::pair{kPianoMinMidi, kPianoMaxMidi});
-
-    const KeyboardGeometry geom =
-        keyboardGeometry(700.0, 120.0, 60, 72); // C4..C5: 8 white, 5 black
-    REQUIRE(geom.whiteKeys.size() == 8);
-    REQUIRE(geom.blackKeys.size() == 5);
-    CHECK(geom.whiteKeys.front().rect.left() == Approx(0.0));
-    CHECK(geom.whiteKeys.back().rect.right() == Approx(700.0));
-
-    // Clicking upper area of C#4 hits black key 61 (not white C4/D4 behind it).
-    const auto cs4 = std::ranges::find(geom.blackKeys, 61, &ghostnote::app::KeyboardKey::midi);
-    REQUIRE(cs4 != geom.blackKeys.end());
-    CHECK(hitKeyboard(geom, cs4->rect.center().x(), cs4->rect.center().y()) == 61);
-
-    // Clicking below black key height at same X hits adjacent white key (60 or 62).
-    const auto belowBlack = hitKeyboard(geom, cs4->rect.center().x(), 100.0);
-    REQUIRE(belowBlack.has_value());
-    CHECK((*belowBlack == 60 || *belowBlack == 62));
-
-    // Clicking center of E4 (64) hits 64.
-    const auto e4 = std::ranges::find(geom.whiteKeys, 64, &ghostnote::app::KeyboardKey::midi);
-    REQUIRE(e4 != geom.whiteKeys.end());
-    CHECK(hitKeyboard(geom, e4->rect.center().x(), e4->rect.center().y()) == 64);
-
-    // Out-of-bounds or NaN returns nullopt.
-    CHECK_FALSE(hitKeyboard(geom, -1.0, 20.0).has_value());
-    CHECK_FALSE(hitKeyboard(geom, 701.0, 20.0).has_value());
-    CHECK_FALSE(hitKeyboard(geom, 20.0, 121.0).has_value());
-    CHECK_FALSE(hitKeyboard(geom, std::numeric_limits<double>::quiet_NaN(), 20.0).has_value());
+TEST_CASE("instrument_view: a voice draws the four measures around the caret",
+          "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makeTrack(53));
+    song.appendMeasures(6);
+    for (std::size_t m = 0; m < 6; ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {
+            makeBeat(NoteValue::Half, {keyNote(60 + static_cast<int>(m))}),
+            makeBeat(NoteValue::Half, {keyNote(72)}),
+        };
+    }
+    const auto at = [&](std::size_t measure, std::size_t beat) {
+        return instrumentSnapshot(song, nullptr, {.track = 0, .measure = measure, .beat = beat},
+                                  std::nullopt, {});
+    };
+    CHECK(at(1, 1).kind == InstrumentViewKind::Voice);
+    CHECK(at(1, 1).passage.size() == 8);
+    CHECK(at(1, 1).passageMeasures == 4);
+    CHECK(at(1, 1).passageAt == 3);
+    CHECK(at(1, 1).passage[3].at == Approx(1.5));
+    CHECK(at(4, 0).passage.size() == 4); // the last two measures
+    CHECK(at(4, 0).lowest == 64);
+    CHECK(at(4, 0).passageAt == 0);
 }

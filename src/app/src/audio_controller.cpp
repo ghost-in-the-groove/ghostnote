@@ -2513,6 +2513,17 @@ void AudioController::auditionMidi(int midiKey) {
     device_.playTone(hz, 0.18);
 }
 
+void AudioController::auditionNote(int midi, int string, int fret, bool rings, bool soft) {
+    const auto song = document_ ? document_->editedSong() : nullptr;
+    if (!song || song->trackCount() == 0) {
+        return;
+    }
+    ghostnote::app::Phrase phrase = ghostnote::app::notePhrase(
+        song->track(document_->caret().track), midi, string, fret, rings);
+    phrase.gain = soft ? 0.5 : 1.0;
+    playPhrase(std::move(phrase));
+}
+
 void AudioController::auditionTrack(ghostnote::app::TrackDraft* draft) {
     stopInstrumentAudition();
     if (draft == nullptr || !draft->isReady()) {

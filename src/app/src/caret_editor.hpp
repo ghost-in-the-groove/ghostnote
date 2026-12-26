@@ -47,6 +47,8 @@ class CaretEditor : public QObject {
     Q_PROPERTY(QString caretStatus READ caretStatus NOTIFY caretChanged)
     Q_PROPERTY(bool caretOnDrums READ caretOnDrums NOTIFY caretChanged)
     Q_PROPERTY(bool caretFretted READ caretFretted NOTIFY caretChanged)
+    /// What the lower panel draws for the caret's staff, by instrumentBodyName().
+    Q_PROPERTY(QString caretInstrument READ caretInstrument NOTIFY caretChanged)
     Q_PROPERTY(int caretEffects READ caretEffects NOTIFY caretChanged)
     Q_PROPERTY(int effectCount READ effectCount CONSTANT)
     Q_PROPERTY(QString caretChord READ caretChord NOTIFY caretChanged)
@@ -72,6 +74,7 @@ public:
     [[nodiscard]] QString caretStatus() const;
     /// Whether the caret's staff has strings, so that digits type frets.
     [[nodiscard]] bool caretFretted() const;
+    [[nodiscard]] QString caretInstrument() const;
     /// The fret of the note on the caret's string at its beat, if there is one.
     [[nodiscard]] std::optional<int> fretAtCaret() const;
     /// The notes the caret is on, low to high: the one on its string on a

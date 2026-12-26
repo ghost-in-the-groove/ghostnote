@@ -847,8 +847,8 @@ TEST_CASE("Lower panel: instrumentOptions persists through state() and ignores i
                      [&optSignals] { ++optSignals; });
     QObject::connect(&lanes, &LowerLanes::changed, [&changedSignals] { ++changedSignals; });
 
-    // Default / invalid options stay empty and emit nothing.
-    lanes.setInstrumentOptions(QStringLiteral("labels=none;overlay=none;bad=token"));
+    // What is no "key=value" stays out and emits nothing.
+    lanes.setInstrumentOptions(QStringLiteral(";labels;=none"));
     CHECK(lanes.instrumentOptions().isEmpty());
     CHECK(lanes.state() == defaultState);
     CHECK(optSignals == 0);

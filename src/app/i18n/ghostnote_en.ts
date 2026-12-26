@@ -176,6 +176,13 @@
             <numerusform>%n pieces</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n pads</source>
+        <translation>
+            <numerusform>%n pad</numerusform>
+            <numerusform>%n pads</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>PlayingStyleFields</name>
@@ -435,6 +442,30 @@
         <translation>
             <numerusform>A chain holds %n effect at most.</numerusform>
             <numerusform>A chain holds %n effects at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::InstrumentView</name>
+    <message numerus="yes">
+        <source>%n strings</source>
+        <translation>
+            <numerusform>%n string</numerusform>
+            <numerusform>%n strings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n keys</source>
+        <translation>
+            <numerusform>%n key</numerusform>
+            <numerusform>%n keys</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n bars</source>
+        <translation>
+            <numerusform>%n bar</numerusform>
+            <numerusform>%n bars</numerusform>
         </translation>
     </message>
 </context>

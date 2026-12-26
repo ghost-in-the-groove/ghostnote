@@ -2,7 +2,7 @@
 // Qt Quick item tests for InstrumentView (zero redundant repaints, light/dark
 // painting, mouse clicks, capo exclusion) and CaretEditor::toggleInstrumentNote
 // (fretted/keyboard add, replace, remove, tie cleanup, percussion no-op, undo/redo)
-// (ADR-0378).
+// (ADR-0378, ADR-0497).
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effects.hpp>
@@ -23,7 +23,9 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QHoverEvent>
 #include <QImage>
+#include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointF>
@@ -31,12 +33,15 @@
 #include <QSizeF>
 #include <QString>
 #include <QVariantList>
+#include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -123,15 +128,11 @@ TEST_CASE("InstrumentView: snapshot equality skips repaints on unchanged playbac
     view.setAxis(&axis);
     view.setDocument(&doc);
     view.setEditor(&editor);
-    view.setTrackHues(QVariantList{QColor(0x1f, 0x77, 0xb4), QColor(0xd9, 0x5f, 0x02)});
     view.setSurface(QColor(Qt::white));
     view.setBar(QColor(0xf3, 0xf2, 0xef));
     view.setLineColour(QColor(0xd0, 0xce, 0xc8));
     view.setInk(QColor(0x18, 0x17, 0x15));
     view.setInkSoft(QColor(0x66, 0x64, 0x60));
-    view.setAccent(QColor(0x6c, 0x4c, 0xf5));
-    view.setAccentInk(QColor(0x52, 0x38, 0xc8));
-    view.setAccentWash(QColor(0x6c, 0x4c, 0xf5, 36));
 
     CHECK(view.kind() == QStringLiteral("fretboard"));
     CHECK(view.snapshot().kind == InstrumentViewKind::Fretboard);
@@ -187,7 +188,7 @@ TEST_CASE("InstrumentView: snapshot equality skips repaints on unchanged playbac
 
     // Toggling Show options (including left-handed orientation, labels, scale overlay) updates.
     const int beforeOpts = InstrumentView::paints();
-    view.setOptionsState(QStringLiteral("next=1;others=1;labels=notes;overlay=scale;left=1"));
+    view.setOptionsState(QStringLiteral("next=1;others=1;labels=letters;overlay=scale;left=1"));
     REQUIRE(settle([&] { return InstrumentView::paints() > beforeOpts; }));
 
     // Dark-theme paint check on keyboard track and percussion track.
@@ -242,23 +243,29 @@ TEST_CASE("InstrumentView & CaretEditor::toggleInstrumentNote: clicks edit in 1 
 
     std::vector<int> auditioned;
     QObject::connect(&view, &InstrumentView::noteAuditionRequested,
-                     [&auditioned](int midi) { auditioned.push_back(midi); });
+                     [&auditioned](int midi, int, int) { auditioned.push_back(midi); });
 
     REQUIRE(view.snapshot().capo == 2);
-    REQUIRE(view.fretboard().capo == 2);
     REQUIRE(view.fretboard().fretSlots.size() >= 10);
     REQUIRE(view.fretboard().stringY.size() == 6);
 
-    // Click behind capo (physical fret 1 < capo 2) -> ignored, no edit, no audition.
-    const QPointF behindCapo(view.fretboard().fretSlots[1].center(), view.fretboard().stringY[1]);
-    sendMousePress(view, behindCapo, Qt::LeftButton);
-    CHECK(auditioned.empty());
+    // String 2, fret 3 from the capo at 2: B3(59) + 2 + 3 = 64. A press only
+    // sounds until the instrument is being written on.
+    const QPointF s2f3 =
+        view.toItem(QPointF(view.fretboard().fretSlots[3].center(), view.fretboard().stringY[1]));
+    REQUIRE(sendMousePress(view, s2f3, Qt::LeftButton));
+    CHECK(auditioned == std::vector<int>{64});
     CHECK(doc.undoName() == ScoreDocument::tr("Change tuning"));
     CHECK(*doc.song() == initialSong);
+    // Not even that when it is to be silent.
+    view.setOptionsState(QStringLiteral("sound=0"));
+    REQUIRE(sendMousePress(view, s2f3, Qt::LeftButton));
+    CHECK(auditioned.size() == 1);
+    view.setOptionsState({});
+    auditioned.clear();
 
-    // Click string 2, physical fret 5 (relative fret 3 under capo 2 -> B3(59) + 2 + 3 = 64).
-    const QPointF s2f5(view.fretboard().fretSlots[5].center(), view.fretboard().stringY[1]);
-    REQUIRE(sendMousePress(view, s2f5, Qt::LeftButton));
+    view.setEditing(true);
+    REQUIRE(sendMousePress(view, s2f3, Qt::LeftButton));
     REQUIRE(loaded.laidOut());
     REQUIRE(auditioned == std::vector<int>{64});
     CHECK(doc.canUndo());
@@ -272,7 +279,7 @@ TEST_CASE("InstrumentView & CaretEditor::toggleInstrumentNote: clicks edit in 1 
     }
 
     // Click same spot again -> toggles note off in 1 undo step, leaves rest beat.
-    REQUIRE(sendMousePress(view, s2f5, Qt::LeftButton));
+    REQUIRE(sendMousePress(view, s2f3, Qt::LeftButton));
     REQUIRE(loaded.laidOut());
     CHECK(auditioned == std::vector<int>{64, 64});
     CHECK(doc.undoName() == ScoreDocument::tr("Delete note"));
@@ -445,4 +452,222 @@ TEST_CASE("InstrumentView: playing, the notes under the cursor whatever speed ea
     CHECK(fretsPlayed() == std::vector<int>{5});
     axis.setSequence(doc.sequence(), doc.sequenceSong());
     CHECK(fretsPlayed() == std::vector<int>{7});
+}
+
+TEST_CASE("InstrumentView: every instrument is painted at every size, and its notes are lit",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    QQuickWindow window;
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(900.0, 230.0));
+    view.setDocument(&doc);
+    view.setEditor(&loaded.editor);
+    const auto painted = [&view] {
+        QImage frame(view.size().toSize(), QImage::Format_ARGB32_Premultiplied);
+        frame.fill(Qt::magenta);
+        QPainter painter(&frame);
+        view.paint(&painter);
+        return frame;
+    };
+    const auto show = [&](bool dark) {
+        view.setSurface(dark ? QColor(0x1c, 0x1b, 0x20) : QColor(Qt::white));
+        view.setBar(dark ? QColor(0x14, 0x13, 0x18) : QColor(0xf3, 0xf2, 0xef));
+        view.setInk(dark ? QColor(Qt::white) : QColor(Qt::black));
+    };
+    int track = 0;
+    for (const auto& [preset, program, kind] :
+         {std::tuple{"electric-guitar", 25, "fretboard"},
+          std::tuple{"electric-bass", 33, "fretboard"}, std::tuple{"ukulele", 24, "fretboard"},
+          std::tuple{"violin", 40, "fretboard"}, std::tuple{"piano", 0, "keyboard"},
+          std::tuple{"piano", 12, "bars"}, std::tuple{"piano", 13, "bars"},
+          std::tuple{"piano", 11, "bars"}, std::tuple{"flute", 73, "wind"},
+          std::tuple{"alto-sax", 65, "wind"}, std::tuple{"flute", 71, "wind"},
+          std::tuple{"trumpet", 56, "wind"}, std::tuple{"flute", 53, "voice"}}) {
+        CAPTURE(preset, program);
+        doc.addTrack(QString::fromLatin1(preset));
+        REQUIRE(loaded.laidOut());
+        ++track;
+        REQUIRE(doc.tracks().size() == track + 1);
+        doc.setCaretTrack(track);
+        doc.setTrackProgram(track, program);
+        REQUIRE(settle([&] { return view.kind() == QLatin1StringView(kind); }));
+        const QImage silent = painted();
+        CHECK_FALSE(view.about().isEmpty());
+        const bool neck = view.kind() == QStringLiteral("fretboard");
+        loaded.editor.toggleInstrumentNote(neck ? 1 : 0, neck ? 5 : -1, 72);
+        REQUIRE(loaded.laidOut());
+        REQUIRE(settle([&] { return view.snapshot().active.size() == 1; }));
+        CHECK(painted() != silent);
+        for (const bool dark : {true, false}) {
+            show(dark);
+            for (const QSizeF size : {QSizeF(1500.0, 420.0), QSizeF(700.0, 200.0),
+                                      QSizeF(320.0, 90.0), QSizeF(5.0, 3.0)}) {
+                view.setSize(size);
+                const QImage frame = painted();
+                // No pixel of the view is left unpainted.
+                CHECK(frame.pixelColor(0, 0) != QColor(Qt::magenta));
+                CHECK(frame.pixelColor(frame.width() - 1, frame.height() - 1) !=
+                      QColor(Qt::magenta));
+            }
+        }
+        view.setSize(QSizeF(900.0, 230.0));
+    }
+}
+
+TEST_CASE("CaretEditor: a key pressed on a neck shown as a keyboard is written on its strings",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    using Notes = std::vector<std::tuple<int, int, int>>; // string, fret and MIDI number
+    const auto written = [&doc] {
+        Notes notes;
+        for (const auto& note : doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes) {
+            REQUIRE(note.position);
+            notes.emplace_back(note.position->string, note.position->fret, note.pitch.midiNumber());
+        }
+        return notes;
+    };
+    const auto press = [&](int midi) {
+        loaded.editor.toggleInstrumentNote(0, -1, midi);
+        REQUIRE(loaded.laidOut());
+    };
+    press(64);
+    CHECK(written() == Notes{{1, 0, 64}});
+    press(65); // the first string has a note already
+    CHECK(written() == Notes{{1, 0, 64}, {2, 6, 65}});
+    press(64); // again takes it away
+    CHECK(written() == Notes{{2, 6, 65}});
+    press(20); // no string goes so low
+    CHECK(written() == Notes{{2, 6, 65}});
+}
+
+TEST_CASE("InstrumentView: other strings forget the place under the pointer, and keep their name "
+          "with a capo",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    const QString six = doc.trackTuning(0).value(QStringLiteral("notes")).toString();
+    doc.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE(loaded.laidOut());
+    doc.setTrackTuning(1, QStringLiteral("B1 ") + six, 0, true);
+    REQUIRE(loaded.laidOut());
+
+    QQuickWindow window;
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(1000.0, 260.0));
+    view.setDocument(&doc);
+    doc.setCaretTrack(1);
+    REQUIRE(view.fretboard().stringY.size() == 7);
+    const QPointF low =
+        view.toItem(QPointF(view.fretboard().fretSlots[3].center(), view.fretboard().stringY[6]));
+    QHoverEvent over(QEvent::HoverMove, low, low, low);
+    QCoreApplication::sendEvent(&view, &over);
+    REQUIRE_FALSE(view.pointed().isEmpty());
+    doc.setCaretTrack(0);
+    REQUIRE(view.fretboard().stringY.size() == 6);
+    CHECK(view.pointed().isEmpty());
+
+    const QString standard = view.about();
+    doc.setTrackTuning(0, six, 2, true);
+    REQUIRE(loaded.laidOut());
+    REQUIRE(view.snapshot().capo == 2);
+    CHECK(view.about() == standard);
+}
+
+TEST_CASE("InstrumentView: the sounds to choose from have the track's own",
+          "[app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    InstrumentView view;
+    view.setDocument(&doc);
+    const auto programs = [&] {
+        std::vector<int> each;
+        for (const QVariant& sound : view.sounds()) {
+            CHECK_FALSE(sound.toMap().value(QStringLiteral("name")).toString().isEmpty());
+            each.push_back(sound.toMap().value(QStringLiteral("program")).toInt());
+        }
+        return each;
+    };
+    doc.setTrackProgram(0, 27);
+    REQUIRE(loaded.laidOut());
+    CHECK(programs() == std::vector{27, 25, 24});
+    doc.setTrackProgram(0, 30); // distortion
+    REQUIRE(loaded.laidOut());
+    CHECK(programs() == std::vector{27, 25, 24, 30});
+}
+
+TEST_CASE("InstrumentView: the open strings are spelled again in another key",
+          "[app][instrument_view]") {
+    // Where there are no fonts each letter is a box: Spanish tells them apart,
+    // for Sol sharp is longer than La flat.
+    const QLocale before;
+    QLocale::setDefault(QLocale(QLocale::Spanish));
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setTrackTuning(0, QStringLiteral("Eb2 Ab2 Db3 Gb3 Bb3 Eb4"), 0, true);
+    REQUIRE(loaded.laidOut());
+    QQuickWindow window;
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(1000.0, 260.0));
+    view.setDocument(&doc);
+    view.setOptionsState(QStringLiteral("labels=none"));
+    const auto painted = [&view] {
+        QImage frame(view.size().toSize(), QImage::Format_RGB32);
+        QPainter painter(&frame);
+        view.paint(&painter);
+        return frame;
+    };
+    doc.setKeySignature(-3, false);
+    REQUIRE(loaded.laidOut());
+    const QImage flats = painted();
+    CHECK(flats == painted());
+    doc.setKeySignature(4, false);
+    REQUIRE(loaded.laidOut());
+    CHECK(flats != painted());
+    QLocale::setDefault(before);
+}
+
+TEST_CASE("InstrumentView: what painting an instrument and a new note costs",
+          "[!benchmark][app][instrument_view]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    QQuickWindow window;
+    InstrumentView view(window.contentItem());
+    view.setSize(QSizeF(1400.0, 300.0));
+    view.setDocument(&doc);
+    view.setEditor(&loaded.editor);
+    QImage frame(view.size().toSize(), QImage::Format_ARGB32_Premultiplied);
+    const auto paint = [&] {
+        QPainter painter(&frame);
+        view.paint(&painter);
+        return frame.pixel(5, 5);
+    };
+    const auto measure = [&](const std::string& name) {
+        bool wider = false;
+        BENCHMARK("the whole " + name) {
+            wider = !wider; // another size is another picture
+            view.setSize(QSizeF(wider ? 1399.0 : 1400.0, 300.0));
+            return paint();
+        };
+        BENCHMARK("a new note on the " + name) {
+            return paint();
+        };
+    };
+    doc.typeDigit(3);
+    REQUIRE(loaded.laidOut());
+    measure("neck");
+    int track = 0;
+    for (const auto& [preset, program, name] :
+         {std::tuple{"piano", 0, "keyboard"}, std::tuple{"piano", 12, "marimba"},
+          std::tuple{"flute", 73, "flute"}, std::tuple{"trumpet", 56, "trumpet"},
+          std::tuple{"flute", 53, "voice"}}) {
+        doc.addTrack(QString::fromLatin1(preset));
+        REQUIRE(loaded.laidOut());
+        doc.setCaretTrack(++track);
+        doc.setTrackProgram(track, program);
+        loaded.editor.toggleInstrumentNote(0, -1, 62);
+        REQUIRE(loaded.laidOut());
+        measure(name);
+    }
 }

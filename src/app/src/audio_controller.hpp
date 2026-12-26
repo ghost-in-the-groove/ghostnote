@@ -502,6 +502,9 @@ public:
     /// without altering the test-tone `playing` state or timer.
     Q_INVOKABLE void auditionMidi(int midiKey);
     Q_INVOKABLE void auditionDrum(int id);
+    /// Plays one note as the caret's track sounds (notePhrase()), at half its
+    /// strength when `soft`, unless the song plays.
+    Q_INVOKABLE void auditionNote(int midi, int string, int fret, bool rings, bool soft);
     /// Whether a track being set up is about to be heard, or is.
     [[nodiscard]] bool instrumentAuditioning() const noexcept { return instrumentAuditioning_; }
     /// Whether it sounds already.

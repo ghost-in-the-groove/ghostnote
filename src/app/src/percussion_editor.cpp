@@ -379,24 +379,38 @@ void PercussionEditor::updatePattern(const core::Track* current) {
         }
         return;
     }
-    const bool rebuild = patternDirty_ || at.measure != patternAt_.measure ||
-                         at.staff != patternAt_.staff || at.voice != patternAt_.voice;
     const auto& song = *document_->editedSong();
-    if (rebuild) {
-        written_ = core::repeatSource(song, *staff, at.measure);
-    }
-    const auto& beats = staff->measure(written_).voices[at.voice].beats;
-    if (rebuild) {
+    // Where a voice of a measure is written, and whether it has room for more.
+    struct Written {
+        const std::vector<core::Beat>* beats = nullptr;
+        bool open = false;
+        [[nodiscard]] std::size_t steps() const { return beats->size() + (open ? 1U : 0U); }
+    };
+    const auto writtenAt = [&](std::size_t measure) {
+        const std::size_t source = core::repeatSource(song, *staff, measure);
+        const auto& beats = staff->measure(source).voices[at.voice].beats;
+        core::Fraction filled{};
+        for (const auto& beat : beats) {
+            filled = filled + beat.duration.length();
+        }
+        const auto length = song.measureHeader(measure).timeSignature.measureLength();
+        return Written{.beats = &beats,
+                       .open = beats.empty() || (filled < length && source == measure)};
+    };
+    const bool moved = patternDirty_ || at.measure != patternAt_.measure ||
+                       at.staff != patternAt_.staff || at.voice != patternAt_.voice;
+    if (moved) {
+        const Written here = writtenAt(at.measure);
         starts_.clear();
         const auto length = song.measureHeader(at.measure).timeSignature.measureLength();
         core::Fraction offset{};
-        for (const auto& beat : beats) {
+        for (const auto& beat : *here.beats) {
             starts_.push_back(
                 offset < length ? (core::playedOffset(song, at.measure, offset) / length).toDouble()
                                 : 1.0);
             offset = offset + beat.duration.length();
         }
-        if (beats.empty() || (offset < length && written_ == at.measure)) {
+        if (here.open) {
             starts_.push_back(1.0);
         }
     }
@@ -405,27 +419,64 @@ void PercussionEditor::updatePattern(const core::Track* current) {
         at.beat = end == starts_.begin() ? 0 : static_cast<std::size_t>(end - starts_.begin() - 1);
     }
     at.beat = std::min(at.beat, starts_.size() - 1);
-    const auto first = at.beat / pageSize * pageSize;
-    if (rebuild || first != patternAt_.beat) {
-        patternAt_ = at;
-        patternAt_.beat = first;
+    // The four measures it is in when their beats are few, or two, or the
+    // sixteen beats of its own.
+    std::size_t from = at.measure;
+    std::size_t to = at.measure + 1;
+    if (moved) {
+        for (const std::size_t span : {std::size_t{4}, std::size_t{2}}) {
+            const std::size_t first = at.measure / span * span;
+            const std::size_t last = std::min(first + span, staff->measureCount());
+            std::size_t steps = 0;
+            for (std::size_t measure = first; measure < last && steps <= pageSize; ++measure) {
+                steps += writtenAt(measure).steps();
+            }
+            if (steps <= pageSize) {
+                from = first;
+                to = last;
+                break;
+            }
+        }
+    } else {
+        from = patternFrom_;
+        to = patternTo_;
+    }
+    const auto page = to - from > 1 ? 0 : at.beat / pageSize * pageSize;
+    if (patternDirty_ || from != patternFrom_ || to != patternTo_ || page != patternPage_ ||
+        at.staff != patternAt_.staff || at.voice != patternAt_.voice) {
+        patternFrom_ = from;
+        patternTo_ = to;
+        patternPage_ = page;
         patternDirty_ = false;
         pattern_.clear();
-        for (auto i = first; i < std::min(first + pageSize, starts_.size()); ++i) {
-            QVariantList codes;
-            if (i < beats.size()) {
-                for (const auto& note : beats[i].notes) {
-                    codes.append(core::drumId(note));
+        for (std::size_t measure = from; measure < to; ++measure) {
+            const Written written = writtenAt(measure);
+            for (auto i = page; i < std::min(page + pageSize, written.steps()); ++i) {
+                QVariantList codes;
+                if (i < written.beats->size()) {
+                    for (const auto& note : (*written.beats)[i].notes) {
+                        codes.append(core::drumId(note));
+                    }
                 }
+                pattern_.append(
+                    QVariantMap{{QStringLiteral("measure"), static_cast<int>(measure)},
+                                {QStringLiteral("beat"), static_cast<int>(i)},
+                                {QStringLiteral("group"),
+                                 static_cast<int>(to - from > 1 ? measure - from : (i - page) / 4)},
+                                {QStringLiteral("append"), i == written.beats->size()},
+                                {QStringLiteral("codes"), codes}});
             }
-            pattern_.append(QVariantMap{{QStringLiteral("measure"), static_cast<int>(at.measure)},
-                                        {QStringLiteral("beat"), static_cast<int>(i)},
-                                        {QStringLiteral("append"), i == beats.size()},
-                                        {QStringLiteral("codes"), codes}});
         }
         emit patternChanged();
     }
-    const auto index = static_cast<int>(at.beat - first);
+    if (moved) {
+        patternAt_ = at;
+        patternStart_ = 0;
+        for (std::size_t measure = from; measure < at.measure; ++measure) {
+            patternStart_ += writtenAt(measure).steps();
+        }
+    }
+    const auto index = static_cast<int>(patternStart_ + at.beat - page);
     if (currentStep_ != index) {
         currentStep_ = index;
         emit currentStepChanged();
@@ -437,9 +488,10 @@ void PercussionEditor::goToStep(int index) {
         return;
     }
     const auto c = document_->caret();
-    document_->caretToNote(track_, static_cast<int>(c.staff), static_cast<int>(patternAt_.measure),
-                           static_cast<int>(c.voice), static_cast<int>(patternAt_.beat) + index,
-                           c.string);
+    const QVariantMap step = pattern_.at(index).toMap();
+    document_->caretToNote(track_, static_cast<int>(c.staff),
+                           step.value(QStringLiteral("measure")).toInt(), static_cast<int>(c.voice),
+                           step.value(QStringLiteral("beat")).toInt(), c.string);
 }
 
 void PercussionEditor::hit(int id) {

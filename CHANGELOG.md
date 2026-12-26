@@ -58,8 +58,17 @@ writes songs.
   a panel, a grip, a round arrow or none.
 - A tab dragged along the others changes their order; dragged to an edge of the window, it
   shows where the panel will dock.
-- The fretboard has the colours of the strings, marks where the hand is and, on a rest,
-  shows the next notes.
+- The instrument tab draws the instrument the track has: guitar, bass, ukulele and banjo,
+  violin and fretless bass, piano, marimba, xylophone, vibraphone, flute, saxophone,
+  clarinet, trumpet with its valves, and the range of a voice. What sounds is lit in
+  violet and what comes next in green.
+- A press on the instrument plays the note with the track's own sound, and writes it only
+  with Edit on. A piano has its three pedals.
+- View changes how each instrument looks, on its own: style, wood, frets or keys and
+  labels. It also marks the chord or the scale, and names the notes Do, Re, Mi, as letters,
+  as degrees or by their MIDI number.
+- The percussion pads are larger, in the order of the kit, and the pattern beside them
+  shows four measures at once when they fit.
 - Dragging the edge of the symbols panel is smooth: only the symbols in sight follow it,
   and the rest settle when it stops. With the piano roll under the score it is too: its
   notes and lanes are not drawn again at each step.

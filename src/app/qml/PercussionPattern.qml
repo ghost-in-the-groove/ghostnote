@@ -13,7 +13,9 @@ Item {
     readonly property bool tall: !strip && height >= Theme.scaled(78)
     readonly property real gap: Theme.scaled(2)
     readonly property real unit: Math.max(0, Math.min(Theme.scaled(52),
-        (width + gap - Math.floor((steps.length - 1) / 4) * 5) / Math.max(1, steps.length)))
+        (width + gap - (steps[steps.length - 1]?.group ?? 0) * 5) / Math.max(1, steps.length)))
+    /// Several measures at once, each a group; else the beats of one, by fours.
+    readonly property bool measures: steps.length > 0 && steps[0].measure !== steps[steps.length - 1].measure
     function location(step: var): string {
         return step ? qsTr("Measure %1 · Beat %2").arg(step.measure + 1).arg(step.beat + 1) : "";
     }
@@ -46,7 +48,7 @@ Item {
             objectName: "patternStep" + index
             width: Math.max(0, pattern.unit - pattern.gap)
             height: Math.max(0, Math.min(Theme.scaled(30), pattern.height - (pattern.strip ? 0 : Theme.scaled(20))))
-            x: index * pattern.unit + Math.floor(index / 4) * 5
+            x: index * pattern.unit + modelData.group * 5
             y: pattern.strip ? (pattern.height - height) / 2 : pattern.height - height
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
@@ -77,9 +79,10 @@ Item {
                 }
             }
             PlainLabel {
-                visible: pattern.tall && (step.index % 4 === 0 || pattern.steps.length <= 6)
+                visible: pattern.tall && (step.modelData.group !== pattern.steps[step.index - 1]?.group
+                                          || (pattern.steps.length <= 6 && !pattern.measures))
                 y: -height - 3
-                text: String(step.modelData.beat + 1)
+                text: String((pattern.measures ? step.modelData.measure : step.modelData.beat) + 1)
                 font.pixelSize: Theme.fontCaption
                 color: step.current ? Theme.accentInk : Theme.inkSoft
             }

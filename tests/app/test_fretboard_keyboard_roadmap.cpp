@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Milestone 6 roadmap verification tests for the fretboard and keyboard view
-// in the lower panel (ADR-0377, ADR-0378).
+// in the lower panel (ADR-0377, ADR-0378, ADR-0497).
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/duration.hpp>
@@ -102,42 +102,29 @@ QObject* findObject(QObject* root, const QString& name) {
     return nullptr;
 }
 
-QObject* findMenuActionByText(QObject* menu, const QString& text) {
-    if (menu == nullptr) {
-        return nullptr;
-    }
-    QVariant countVar;
-    if (QMetaObject::invokeMethod(menu, "itemAt", Qt::DirectConnection,
-                                  Q_RETURN_ARG(QVariant, countVar), Q_ARG(int, 0))) {
-        const int count = menu->property("count").toInt();
-        for (int i = 0; i < count; ++i) {
-            QVariant itemVar;
-            if (QMetaObject::invokeMethod(menu, "itemAt", Qt::DirectConnection,
-                                          Q_RETURN_ARG(QVariant, itemVar), Q_ARG(int, i))) {
-                if (QObject* item = itemVar.value<QObject*>()) {
-                    if (item->property("text").toString() == text) {
-                        return item;
-                    }
-                    QVariant subMenuVar = item->property("subMenu");
-                    if (QObject* subMenu = subMenuVar.value<QObject*>()) {
-                        if (QObject* found = findMenuActionByText(subMenu, text)) {
-                            return found;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    const QObjectList kids = menu->children();
-    for (QObject* child : kids) {
-        if (child->property("text").toString() == text) {
-            return child;
-        }
-        if (QObject* found = findMenuActionByText(child, text)) {
-            return found;
-        }
-    }
-    return nullptr;
+/// Picks `value` in the "View" menu's choice of `option`, as a click on it does.
+void pick(QObject* menu, const QString& option, int index) {
+    QObject* picker = findObject(menu, QStringLiteral("instrumentShow-") + option);
+    REQUIRE(picker != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, index)));
+}
+
+void turn(QObject* menu, const QString& option, bool on) {
+    QObject* row = findObject(menu, QStringLiteral("instrumentShow-") + option);
+    REQUIRE(row != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(row, "turned", Q_ARG(bool, on)));
+}
+
+/// Where the middle of `string` at `fret`, or the foot of a key, is in the item.
+QPointF atFret(const InstrumentView& view, std::size_t fret, std::size_t string) {
+    return view.toItem(
+        QPointF(view.fretboard().fretSlots.at(fret).center(), view.fretboard().stringY.at(string)));
+}
+QPointF atKey(const InstrumentView& view, int midi) {
+    const auto& keys = view.keyboard().keys;
+    const auto key = std::ranges::find(keys, midi, &ghostnote::app::InstrumentKey::midi);
+    REQUIRE(key != keys.end());
+    return view.toItem(QPointF(key->rect.center().x(), key->rect.bottom() - 4.0));
 }
 
 bool sendLeftPress(QQuickItem& item, const QPointF& pos) {
@@ -174,15 +161,11 @@ QImage renderView(InstrumentView& view, QColor bg = QColor(0xf3, 0xf2, 0xef)) {
 }
 
 void configureLightPalette(InstrumentView& view) {
-    view.setTrackHues(QVariantList{QColor(0x1f, 0x77, 0xb4), QColor(0xd9, 0x5f, 0x02)});
     view.setSurface(QColor(Qt::white));
     view.setBar(QColor(0xf3, 0xf2, 0xef));
     view.setLineColour(QColor(0xd0, 0xce, 0xc8));
     view.setInk(QColor(0x18, 0x17, 0x15));
     view.setInkSoft(QColor(0x66, 0x64, 0x60));
-    view.setAccent(QColor(0x6c, 0x4c, 0xf5));
-    view.setAccentInk(QColor(0x52, 0x38, 0xc8));
-    view.setAccentWash(QColor(0x6c, 0x4c, 0xf5, 36));
 }
 
 QStringList filteredWarnings(const QList<QQmlError>& warnings) {
@@ -315,7 +298,7 @@ TEST_CASE("Roadmap M6: LowerPanel hosts InstrumentView beside Piano roll, lazy-l
 }
 
 TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped lighting, finger "
-          "numbers, tuning/capo/frets, and faint other-track hues",
+          "numbers, tuning/capo/frets, and the other tracks' notes",
           "[app][instrument_view][roadmap]") {
     using ghostnote::audio::Sequence;
     using ghostnote::core::Beat;
@@ -365,7 +348,7 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
     }
 
     // 2. Keyboard playback vs stopped lighting, finger numbers (fretted & keyboard), and
-    //    other-tracks faint hues on both fretboard and keyboard.
+    //    the other tracks' notes on both fretboard and keyboard.
     SongToEdit loaded("new");
     ScoreDocument& doc = loaded.score;
     CaretEditor& editor = loaded.editor;
@@ -415,32 +398,26 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
     view.setDocument(&doc);
     view.setEditor(&editor);
     configureLightPalette(view);
-    view.setTrackHues(
-        QVariantList{QColor(0x1f, 0x77, 0xb4), QColor(0x2c, 0xa0, 0x2c), QColor(0xd9, 0x5f, 0x02)});
 
     // Finger number rendered on fretboard (Thumb = "T").
+    // The fingers are told where the names of the notes are not.
+    view.setOptionsState(QStringLiteral("labels=none"));
     doc.setCaretTrack(0);
     REQUIRE(settle([&] { return view.kind() == QStringLiteral("fretboard"); }));
     REQUIRE(view.snapshot().active.size() == 1);
     CHECK(view.snapshot().active[0].finger == Finger::Thumb);
     const QImage fretWithFinger = renderView(view);
 
-    // Other tracks off by default; enabling "others=1" renders tracks 1 & 2 faintly in their hues.
+    // Other tracks off by default; "others=1" draws what 1 & 2 play.
     CHECK(view.snapshot().otherTracks.empty());
-    view.setOptionsState(QStringLiteral("others=1"));
+    view.setOptionsState(QStringLiteral("labels=none;others=1"));
     REQUIRE(view.snapshot().otherTracks.size() == 2);
     CHECK(view.snapshot().otherTracks[0].track == 1);
     CHECK(view.snapshot().otherTracks[1].track == 2);
-    const QImage fretWithOtherGreen = renderView(view);
-    CHECK(fretWithOtherGreen != fretWithFinger);
-
-    view.setTrackHues(
-        QVariantList{QColor(0x1f, 0x77, 0xb4), QColor(0xe3, 0x1a, 0x1c), QColor(0xd9, 0x5f, 0x02)});
-    const QImage fretWithOtherRed = renderView(view);
-    CHECK(fretWithOtherRed != fretWithOtherGreen);
+    CHECK(renderView(view) != fretWithFinger);
 
     // Removing finger changes rendered fretboard badge.
-    view.setOptionsState(QString{});
+    view.setOptionsState(QStringLiteral("labels=none"));
     takeSymbol(doc, "fingering");
     REQUIRE(loaded.laidOut());
     CHECK(renderView(view) != fretWithFinger);
@@ -454,13 +431,13 @@ TEST_CASE("Roadmap M6: PlayedNote::string fallback, keyboard playback/stopped li
     CHECK(view.snapshot().active[0].finger == Finger::Index);
     const QImage keyStoppedWithFinger = renderView(view);
 
-    // Other tracks on keyboard shows guitar tracks' notes faintly in their hues.
-    view.setOptionsState(QStringLiteral("others=1"));
+    // Other tracks on keyboard shows what the guitars play.
+    view.setOptionsState(QStringLiteral("labels=none;others=1"));
     CHECK(view.snapshot().otherTracks.size() == 2);
     const QImage keyWithOthers = renderView(view);
     CHECK(keyWithOthers != keyStoppedWithFinger);
 
-    view.setOptionsState(QString{});
+    view.setOptionsState(QStringLiteral("labels=none"));
     view.setPlaying(true);
     axis.setPosition(0.55);
     REQUIRE(view.snapshot().active.size() == 1);
@@ -497,15 +474,16 @@ TEST_CASE("Roadmap M6: keyboard and left-handed fretboard mouse clicks toggle no
     view.setDocument(&doc);
     view.setEditor(&editor);
     view.setOptionsState(QStringLiteral("left=1"));
+    view.setEditing(true);
 
     std::vector<int> auditioned;
     QObject::connect(&view, &InstrumentView::noteAuditionRequested,
-                     [&auditioned](int midi) { auditioned.push_back(midi); });
+                     [&auditioned](int midi, int, int) { auditioned.push_back(midi); });
 
     REQUIRE(view.fretboard().leftHanded);
     REQUIRE(view.fretboard().fretSlots.size() > 7);
     // String 1 (top), physical fret 7 on left-handed neck => E4(64) + 7 = 71.
-    const QPointF leftFret7(view.fretboard().fretSlots[7].center(), view.fretboard().stringY[0]);
+    const QPointF leftFret7 = atFret(view, 7, 0);
     REQUIRE(sendLeftPress(view, leftFret7));
     REQUIRE(loaded.laidOut());
     CHECK(auditioned == std::vector<int>{71});
@@ -528,14 +506,8 @@ TEST_CASE("Roadmap M6: keyboard and left-handed fretboard mouse clicks toggle no
     REQUIRE(settle([&] { return view.kind() == QStringLiteral("keyboard"); }));
     auditioned.clear();
 
-    const auto findKeyCenter = [&](int midi, bool black) {
-        const auto& keys = black ? view.keyboard().blackKeys : view.keyboard().whiteKeys;
-        const auto it = std::ranges::find(keys, midi, &ghostnote::app::KeyboardKey::midi);
-        REQUIRE(it != keys.end());
-        return it->rect.center();
-    };
-    const QPointF cs4Center = findKeyCenter(61, true);
-    const QPointF e4Center = findKeyCenter(64, false);
+    const QPointF cs4Center = atKey(view, 61);
+    const QPointF e4Center = atKey(view, 64);
 
     REQUIRE(sendLeftPress(view, cs4Center));
     REQUIRE(loaded.laidOut());
@@ -563,7 +535,7 @@ TEST_CASE("Roadmap M6: keyboard and left-handed fretboard mouse clicks toggle no
     REQUIRE(loaded.laidOut());
     CHECK(doc.song()->track(1).staff(0).measure(0).voices[0].beats[0].notes.size() == 2);
 
-    // 3. LowerPanel forwards noteAuditionRequested when its InstrumentView is clicked.
+    // 3. LowerPanel says which note was pressed; without "Edit" it writes nothing.
     QQmlEngine engine;
     LowerLanes lanes;
     lanes.syncWithDocument(&doc);
@@ -590,7 +562,7 @@ TEST_CASE("Roadmap M6: keyboard and left-handed fretboard mouse clicks toggle no
         "import QtQuick\n"
         "Connections {\n"
         "  property var midis: []\n"
-        "  function onNoteAuditionRequested(midi) { midis = midis.concat([midi]); }\n"
+        "  function onInstrumentNoteRequested(midi) { midis = midis.concat([midi]); }\n"
         "}\n",
         QUrl());
     REQUIRE(watcherComp.isReady());
@@ -601,17 +573,23 @@ TEST_CASE("Roadmap M6: keyboard and left-handed fretboard mouse clicks toggle no
     auto* panelView =
         qobject_cast<InstrumentView*>(findItem(lowerPanel, QStringLiteral("instrumentView")));
     REQUIRE(panelView != nullptr);
-    const QPointF g4Center = [&] {
-        const auto it = std::ranges::find(panelView->keyboard().whiteKeys, 67,
-                                          &ghostnote::app::KeyboardKey::midi);
-        REQUIRE(it != panelView->keyboard().whiteKeys.end());
-        return it->rect.center();
-    }();
-    REQUIRE(sendLeftPress(*panelView, g4Center));
+    const ghostnote::core::Song before = *doc.song();
+    REQUIRE(sendLeftPress(*panelView, atKey(*panelView, 67)));
     REQUIRE(loaded.laidOut());
     const QVariantList forwarded = watcher->property("midis").toList();
     REQUIRE(forwarded.size() == 1);
     CHECK(forwarded[0].toInt() == 67);
+    CHECK(*doc.song() == before);
+    auto* edit = findItem(lowerPanel, QStringLiteral("lowerInstrumentEdit"));
+    REQUIRE(edit != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(edit, "clicked"));
+    CHECK(panelView->editing());
+    REQUIRE(sendLeftPress(*panelView, atKey(*panelView, 67)));
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() != before);
+    // Another track's instrument is not written on until asked.
+    doc.setCaretTrack(0);
+    CHECK_FALSE(panelView->editing());
 }
 
 TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual overlays/labels, "
@@ -644,7 +622,7 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
     REQUIRE(loaded.laidOut());
     doc.moveCaret(ScoreDocument::CaretMove::PreviousBeat);
 
-    // Also add a piano track to verify "Left-handed neck" menu item disables on keyboard.
+    // A piano, whose view has no neck to turn.
     doc.addTrack(QStringLiteral("piano"));
     REQUIRE(loaded.laidOut());
     doc.setCaretTrack(0);
@@ -684,93 +662,86 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
             qobject_cast<InstrumentView*>(findItem(lowerPanel, QStringLiteral("instrumentView")));
         REQUIRE(view != nullptr);
 
-        // Simple: opens showing only the current notes.
+        // It opens with the notes, the next ones and their names, as the language
+        // has them.
+        const bool letters = ghostnote::app::instrumentNames(InstrumentLabelMode::None) ==
+                             InstrumentLabelMode::NoteNames;
         CHECK(lanes.instrumentOptions().isEmpty());
-        CHECK(view->snapshot().upcoming.empty());
         CHECK(view->snapshot().otherTracks.empty());
-        CHECK(view->snapshot().chordName.isEmpty());
         CHECK(std::ranges::none_of(view->snapshot().highlightedPitchClasses,
                                    [](bool on) { return on; }));
         CHECK_FALSE(view->fretboard().leftHanded);
         REQUIRE(view->snapshot().active.size() == 1);
-        CHECK(view->snapshot().active[0].label.isEmpty());
+        CHECK(view->snapshot().active[0].label ==
+              (letters ? QStringLiteral("E") : QStringLiteral("Mi")));
+        REQUIRE(view->snapshot().upcoming.size() == 1);
+        CHECK(view->snapshot().upcoming[0].fret == 2);
         const QImage simpleImg = renderView(*view);
+        auto* chordLabel = findItem(lowerPanel, QStringLiteral("instrumentChord"));
+        REQUIRE(chordLabel != nullptr);
+        CHECK(chordLabel->property("text").toString() == QStringLiteral("Em7"));
 
         auto* showBtn = findItem(lowerPanel, QStringLiteral("lowerInstrumentShowButton"));
         REQUIRE(showBtn != nullptr);
         CHECK(showBtn->isVisible());
-
-        auto* showMenu = findObject(lowerPanel, QStringLiteral("lowerInstrumentShowMenu"));
-        auto* nextItem = findObject(lowerPanel, QStringLiteral("lowerInstrumentShowNext"));
-        auto* othersItem = findObject(lowerPanel, QStringLiteral("lowerInstrumentShowOthers"));
-        auto* leftItem = findObject(lowerPanel, QStringLiteral("lowerInstrumentShowLeftHanded"));
-        REQUIRE(showMenu != nullptr);
-        REQUIRE(nextItem != nullptr);
-        REQUIRE(othersItem != nullptr);
-        REQUIRE(leftItem != nullptr);
-        CHECK(leftItem->property("enabled").toBool());
-
-        // Left-handed menu item disables on keyboard track, re-enables on guitar track.
+        // The menu is made when it is first asked for.
+        CHECK(findObject(lowerPanel, QStringLiteral("instrumentShow")) == nullptr);
+        REQUIRE(QMetaObject::invokeMethod(showBtn, "clicked"));
+        REQUIRE(settle([&] { return showBtn->property("checked").toBool(); }));
+        QObject* menu = nullptr;
+        for (QObject* each : lowerPanel->findChildren<QObject*>(QStringLiteral("instrumentShow"))) {
+            menu = each;
+        }
+        REQUIRE(menu != nullptr);
+        const auto offered = [menu](const char* option) {
+            const auto* row = menu->findChild<QObject*>(QStringLiteral("instrumentShow-") +
+                                                        QLatin1StringView(option));
+            REQUIRE(row != nullptr);
+            // A row's own wish: the menu's window may not be painted yet.
+            return row->property("visible").toBool();
+        };
+        CHECK(offered("left"));
+        CHECK(offered("material"));
+        CHECK_FALSE(offered("pedals"));
         doc.setCaretTrack(1);
-        REQUIRE(settle([&] { return !leftItem->property("enabled").toBool(); }));
+        REQUIRE(settle([&] { return !offered("left") && offered("pedals"); }));
+        CHECK_FALSE(offered("material"));
         doc.setCaretTrack(0);
-        REQUIRE(settle([&] { return leftItem->property("enabled").toBool(); }));
+        REQUIRE(settle([&] { return offered("left"); }));
 
-        // Toggle "Next notes" -> dashed upcoming note appears.
-        REQUIRE(QMetaObject::invokeMethod(nextItem, "triggered"));
-        REQUIRE(settle([&] { return view->snapshot().upcoming.size() == 1; }));
-        CHECK(view->snapshot().upcoming[0].fret == 2);
+        turn(menu, QStringLiteral("next"), false);
+        REQUIRE(settle([&] { return view->snapshot().upcoming.empty(); }));
         CHECK(renderView(*view) != simpleImg);
-
-        // Toggle "Other tracks" and "Left-handed neck".
-        REQUIRE(QMetaObject::invokeMethod(othersItem, "triggered"));
-        REQUIRE(QMetaObject::invokeMethod(leftItem, "triggered"));
+        turn(menu, QStringLiteral("next"), true);
+        turn(menu, QStringLiteral("others"), true);
+        turn(menu, QStringLiteral("left"), true);
         REQUIRE(settle([&] { return view->fretboard().leftHanded; }));
 
-        // The choice of labels in the header: No names -> Notes -> Degrees (ADR-0488).
-        auto* labels = findItem(lowerPanel, QStringLiteral("lowerInstrumentLabels"));
-        REQUIRE(labels != nullptr);
-        CHECK(labels->property("currentIndex").toInt() == 0);
-
-        REQUIRE(QMetaObject::invokeMethod(labels, "activated", Q_ARG(int, 1)));
+        // Names as Do, Re, Mi, as letters, as degrees.
+        pick(menu, QStringLiteral("labels"), 0);
+        REQUIRE(settle([&] { return view->snapshot().active[0].label == QStringLiteral("Mi"); }));
+        pick(menu, QStringLiteral("labels"), 2);
         REQUIRE(settle([&] {
-            return view->snapshot().active.size() == 1 &&
-                   view->snapshot().active[0].label == QStringLiteral("E") &&
-                   view->snapshot().upcoming.size() == 1 &&
-                   view->snapshot().upcoming[0].label == QStringLiteral("F\u266F");
-        }));
-
-        CHECK(labels->property("currentIndex").toInt() == 1);
-
-        REQUIRE(QMetaObject::invokeMethod(labels, "activated", Q_ARG(int, 2)));
-        REQUIRE(settle([&] {
-            return view->snapshot().active.size() == 1 &&
-                   view->snapshot().active[0].label == QStringLiteral("2") &&
+            return view->snapshot().active[0].label == QStringLiteral("2") &&
                    view->snapshot().upcoming.size() == 1 &&
                    view->snapshot().upcoming[0].label == QStringLiteral("3");
         }));
 
-        // Overlay submenu: Key scale -> Chord tones.
-        QObject* keyScaleItem = findMenuActionByText(showMenu, QStringLiteral("Key scale"));
-        QObject* chordTonesItem = findMenuActionByText(showMenu, QStringLiteral("Chord tones"));
-        REQUIRE(keyScaleItem != nullptr);
-        REQUIRE(chordTonesItem != nullptr);
-
-        REQUIRE(QMetaObject::invokeMethod(keyScaleItem, "triggered"));
+        // The key's scale over the whole neck, then the chord's tones.
+        pick(menu, QStringLiteral("overlay"), 2);
         REQUIRE(settle([&] {
-            return view->snapshot().chordName.isEmpty() &&
-                   view->snapshot().highlightedPitchClasses[2] &&
+            return view->snapshot().highlightedPitchClasses[2] &&
                    view->snapshot().highlightedPitchClasses[6];
         }));
         const QImage scaleImg = renderView(*view);
         CHECK(scaleImg != simpleImg);
-
-        REQUIRE(QMetaObject::invokeMethod(chordTonesItem, "triggered"));
-        REQUIRE(settle([&] { return view->snapshot().chordName == QStringLiteral("Em7"); }));
-        auto* chordLabel = findItem(lowerPanel, QStringLiteral("lowerChordName"));
-        REQUIRE(chordLabel != nullptr);
-        CHECK(chordLabel->property("text").toString() == QStringLiteral("Em7"));
+        pick(menu, QStringLiteral("overlay"), 1);
+        REQUIRE(settle([&] { return !view->snapshot().highlightedPitchClasses[6]; }));
         CHECK(renderView(*view) != scaleImg);
+
+        // A wood is the guitar's alone.
+        pick(menu, QStringLiteral("material"), 1);
+        REQUIRE(settle([&] { return view->options().value(QStringLiteral("material")) == "1"; }));
 
         // Moving to beat 1 updates the overlay and header together.
         doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
@@ -778,7 +749,8 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
 
         CHECK(chordLabel->property("text").toString() == QStringLiteral("A7"));
         CHECK(lanes.instrumentOptions() ==
-              QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
+              QStringLiteral(
+                  "next=1;others=1;left=1;labels=degrees;overlay=chord;guitar.material=1"));
 
         // Persist through WindowState (the same path Main.qml binds to lowerLanes.state).
         WindowState state;
@@ -802,7 +774,7 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
     LowerLanes restoredLanes;
     restoredLanes.setState(restoredState.lowerLanes());
     CHECK(restoredLanes.instrumentOptions() ==
-          QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
+          QStringLiteral("next=1;others=1;left=1;labels=degrees;overlay=chord;guitar.material=1"));
 
     QQmlEngine engine;
     MeterHub meters;
@@ -828,20 +800,11 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
         qobject_cast<InstrumentView*>(findItem(lowerPanel, QStringLiteral("instrumentView")));
     REQUIRE(view != nullptr);
     CHECK(view->optionsState() ==
-          QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
+          QStringLiteral("next=1;others=1;left=1;labels=degrees;overlay=chord;guitar.material=1"));
     CHECK(view->fretboard().leftHanded);
     CHECK(view->snapshot().chordName == QStringLiteral("A7"));
     REQUIRE(view->snapshot().active.size() == 1);
     CHECK(view->snapshot().active[0].label == QStringLiteral("3"));
-    CHECK(findObject(lowerPanel, QStringLiteral("lowerInstrumentShowNext"))
-              ->property("chosen")
-              .toBool());
-    CHECK(findObject(lowerPanel, QStringLiteral("lowerInstrumentShowOthers"))
-              ->property("chosen")
-              .toBool());
-    CHECK(findObject(lowerPanel, QStringLiteral("lowerInstrumentShowLeftHanded"))
-              ->property("chosen")
-              .toBool());
 }
 
 namespace {
@@ -924,20 +887,22 @@ TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, 
     REQUIRE(
         settle([&] { return findItem(lowerPanel, QStringLiteral("instrumentView")) != nullptr; }));
 
-    // Wire LowerPanel::noteAuditionRequested to AudioController using the same rule as Main.qml.
-    QObject::connect(lowerPanel, SIGNAL(noteAuditionRequested(int)), &audio,
+    // Each note pressed is heard here as a tone of its pitch; the app plays it as
+    // the track does (notePhrase, tested with the track's sample).
+    QObject::connect(lowerPanel, SIGNAL(instrumentNoteRequested(int, int, int, bool, bool)), &audio,
                      SLOT(auditionMidi(int)));
     // Wait until AudioController has opened the fake device or let auditionMidi open it.
     auto* view =
         qobject_cast<InstrumentView*>(findItem(lowerPanel, QStringLiteral("instrumentView")));
     REQUIRE(view != nullptr);
     REQUIRE(view->kind() == QStringLiteral("fretboard"));
+    auto* pane = view->parentItem();
+    REQUIRE(pane->setProperty("editing", true));
     REQUIRE(view->fretboard().fretSlots.size() > 7);
     REQUIRE(view->fretboard().stringY.size() == 6);
 
     // 1. Right-handed open string click (string 6 fret 0 => E2 = 40): adds note + auditions.
-    const QPointF openString6(view->fretboard().fretSlots[0].center(),
-                              view->fretboard().stringY[5]);
+    const QPointF openString6 = atFret(*view, 0, 5);
     REQUIRE(sendLeftPress(*view, openString6));
     REQUIRE(loaded.laidOut());
     REQUIRE(settle([&] { return rawDevice != nullptr && rawDevice->tones() == 1; }));
@@ -953,7 +918,7 @@ TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, 
     }
 
     // 2. Right-handed fretted click (string 2 fret 3 => D4 = 62): adds to chord in 1 undo step.
-    const QPointF s2f3(view->fretboard().fretSlots[3].center(), view->fretboard().stringY[1]);
+    const QPointF s2f3 = atFret(*view, 3, 1);
     REQUIRE(sendLeftPress(*view, s2f3));
     REQUIRE(loaded.laidOut());
     REQUIRE(settle([&] { return rawDevice->tones() == 2; }));
@@ -968,7 +933,7 @@ TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, 
     }
 
     // 3. Click another fret on same string (string 2 fret 5 => E4 = 64): replaces in 1 undo step.
-    const QPointF s2f5(view->fretboard().fretSlots[5].center(), view->fretboard().stringY[1]);
+    const QPointF s2f5 = atFret(*view, 5, 1);
     REQUIRE(sendLeftPress(*view, s2f5));
     REQUIRE(loaded.laidOut());
     REQUIRE(settle([&] { return rawDevice->tones() == 3; }));
@@ -989,23 +954,17 @@ TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, 
     REQUIRE(loaded.laidOut());
     REQUIRE(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes.size() == 2);
 
-    // 5. Capo = 2: behind capo ignored; clicking capo slot or nut adds/removes relative fret 0.
+    // 5. Capo = 2: the neck starts at it, and its open strings sound from there.
     const QString tuningNotes = doc.trackTuning(0).value(QStringLiteral("notes")).toString();
     doc.setTrackTuning(0, tuningNotes, 2, true);
     REQUIRE(loaded.laidOut());
-    REQUIRE(settle([&] { return view->fretboard().capo == 2; }));
+    REQUIRE(settle([&] { return view->snapshot().capo == 2; }));
 
-    const int tonesBeforeBehindCapo = rawDevice->tones();
-    const QPointF behindCapo(view->fretboard().fretSlots[1].center(), view->fretboard().stringY[0]);
-    sendLeftPress(*view, behindCapo);
-    pump(30);
-    CHECK(rawDevice->tones() == tonesBeforeBehindCapo);
-
-    // Click at capo slot (physical fret 2) on string 1 => relative fret 0, E4(64)+2 = F#4(66).
-    const QPointF atCapoS1(view->fretboard().fretSlots[2].center(), view->fretboard().stringY[0]);
-    REQUIRE(sendLeftPress(*view, atCapoS1));
+    const int tonesBeforeCapo = rawDevice->tones();
+    const QPointF openS1 = atFret(*view, 0, 0);
+    REQUIRE(sendLeftPress(*view, openS1));
     REQUIRE(loaded.laidOut());
-    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeBehindCapo + 1; }));
+    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeCapo + 1; }));
     CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(66)).margin(0.05));
     {
         const auto& notes = doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes;
@@ -1015,18 +974,17 @@ TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, 
         CHECK(notes[0].pitch.midiNumber() == 66);
     }
 
-    // Click nut zone (slot 0) on string 1 => toggles relative fret 0 off in 1 undo step.
-    const QPointF nutS1(view->fretboard().fretSlots[0].center(), view->fretboard().stringY[0]);
-    REQUIRE(sendLeftPress(*view, nutS1));
+    // Again, and it goes in 1 undo step.
+    REQUIRE(sendLeftPress(*view, openS1));
     REQUIRE(loaded.laidOut());
-    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeBehindCapo + 2; }));
+    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeCapo + 2; }));
     CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(66)).margin(0.05));
     CHECK(doc.undoName() == ScoreDocument::tr("Delete note"));
 
     // 6. Left-handed open string click (capo 2, string 6 => F#2 = 42).
     view->setOptionsState(QStringLiteral("left=1"));
     REQUIRE(settle([&] { return view->fretboard().leftHanded; }));
-    const QPointF leftOpenS6(view->fretboard().fretSlots[0].center(), view->fretboard().stringY[5]);
+    const QPointF leftOpenS6 = atFret(*view, 0, 5);
     const int tonesBeforeLeftOpen = rawDevice->tones();
     REQUIRE(sendLeftPress(*view, leftOpenS6));
     REQUIRE(loaded.laidOut());
@@ -1046,17 +1004,12 @@ TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, 
     CHECK(*doc.song() == songBeforeRepeat);
     CHECK(doc.undoName() == undoBeforeRepeat);
 
-    // 8. Keyboard track click auditions through AudioController::auditionMidi.
+    // 8. A piano's key sounds too.
     doc.addTrack(QStringLiteral("piano"));
     REQUIRE(loaded.laidOut());
     doc.setCaretTrack(1);
     REQUIRE(settle([&] { return view->kind() == QStringLiteral("keyboard"); }));
-    const QPointF c4Key = [&] {
-        const auto it =
-            std::ranges::find(view->keyboard().whiteKeys, 60, &ghostnote::app::KeyboardKey::midi);
-        REQUIRE(it != view->keyboard().whiteKeys.end());
-        return it->rect.center();
-    }();
+    const QPointF c4Key = atKey(*view, 60);
     const int tonesBeforeKey = rawDevice->tones();
     REQUIRE(sendLeftPress(*view, c4Key));
     REQUIRE(loaded.laidOut());

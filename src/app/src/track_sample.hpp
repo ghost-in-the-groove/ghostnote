@@ -34,6 +34,11 @@ namespace ghostnote::app {
 /// trackSampleSong() to be heard.
 [[nodiscard]] Phrase trackPhrase(const core::Track& track);
 
+/// One note as `track` plays it: MIDI number `midi`, at `fret` of `string` when
+/// it is on one, held for as long as a pedal does when it `rings`.
+[[nodiscard]] Phrase notePhrase(const core::Track& track, int midi, int string = 0, int fret = -1,
+                                bool rings = false);
+
 /// trackSampleSong() laid out as `view`, `wide` staff spaces long: its notes
 /// are moved apart to fill them. A longer one is left as it is.
 [[nodiscard]] notation::DisplayList trackSample(const core::Track& track, notation::TrackView view,

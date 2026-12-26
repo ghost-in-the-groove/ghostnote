@@ -22,11 +22,7 @@ Item {
     }
     Component {
         id: pads
-        PercussionPads {
-            editor: stage.pane.editor
-            flashed: stage.pane.flashed
-            onStrike: (code, piece) => stage.pane.play(code)
-        }
+        PercussionPads { pane: stage.pane }
     }
 
     Rectangle {
@@ -50,45 +46,19 @@ Item {
                 const pane = stage.pane;
                 const hits = pane.flashed >= 0 ? [pane.flashed] : pane.editor.active;
                 const names = hits.map(code => pane.editor.label(code)).join(" · ");
-                const count = pane.page === 0 ? instrument.item?.pieceCount ?? 0 : 0;
                 const title = names || pane.editor.label(pane.variation);
-                return count ? title + "    |    " + qsTr("%n pieces", "", count) : title;
+                return title + "    |    " + (pane.page === 0 ? qsTr("%n pieces", "", instrument.item?.pieceCount ?? 0)
+                                                              : qsTr("%n pads", "", instrument.item?.count ?? 0));
             }
         }
-        Row {
+        PlayLegend {
             id: legend
             anchors.right: parent.right
             anchors.rightMargin: Theme.scaled(18)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 9
-                height: 9
-                radius: 5
-                color: Theme.accent
-            }
-            PlainLabel {
-                text: qsTr("Current")
-                color: Theme.inkSoft
-                font.pixelSize: Theme.fontCaption
-            }
-            Item { width: 5; height: 1 }
-            Rectangle {
-                visible: stage.pane.showNext
-                anchors.verticalCenter: parent.verticalCenter
-                width: 9
-                height: 9
-                radius: 5
-                color: "transparent"
-                border.color: Theme.beatInk
-            }
-            PlainLabel {
-                visible: stage.pane.showNext
-                text: qsTr("Next")
-                color: Theme.inkSoft
-                font.pixelSize: Theme.fontCaption
-            }
+            lit: stage.pane.lit
+            next: stage.pane.next
+            showsNext: stage.pane.showNext
         }
     }
     PercussionInspector {

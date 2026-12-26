@@ -77,7 +77,7 @@ void NoteHandles::setDocument(ScoreDocument* document) {
     document_ = document;
     held_.reset();
     if (document_) {
-        connect(document_, &ScoreDocument::caretChanged, this, &NoteHandles::look);
+        connect(document_, &ScoreDocument::caretPlaced, this, &NoteHandles::look);
         connect(document_, &ScoreDocument::layoutChanged, this, &NoteHandles::look);
         // The pages may be ready before what is played, and look() waits for both.
         connect(document_, &ScoreDocument::busyChanged, this, &NoteHandles::look);

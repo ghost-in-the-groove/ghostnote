@@ -36,6 +36,8 @@ MouseArea {
     property int narrow: 49
     property int wide: 201
     property bool stuck: false
+    /// The pointer moved or a layout came since the last width asked for.
+    property bool stale: false
     /// The measure before it when it is as wide, on the same line.
     readonly property rect mate: dragging && measure > 0 && box.width > 0
                                  ? view.document.measureBox(pageIndex, measure - 1) : Qt.rect(0, 0, 0, 0)
@@ -46,15 +48,10 @@ MouseArea {
 
     function goTo(x: real) {
         goal = x;
-        if (held) {
-            const wanted = initialAmount * (1 + (x - startX * unitSize) / (initialWidth * unitSize));
-            ask(Math.abs(wanted - 100) * initialWidth * unitSize / initialAmount < magnet ? 100 : Math.round(wanted));
-            return;
-        }
         narrow = 49;
         wide = 201;
         stuck = false;
-        aim();
+        stale = true;
     }
     function ask(wanted: int) {
         amount = Math.max(50, Math.min(200, wanted));
@@ -62,6 +59,12 @@ MouseArea {
     }
     /// Asks for the width that puts the barline under the pointer, unless it is.
     function aim() {
+        stale = false;
+        if (held) {
+            const wanted = initialAmount * (1 + (goal - startX * unitSize) / (initialWidth * unitSize));
+            ask(Math.abs(wanted - 100) * initialWidth * unitSize / initialAmount < magnet ? 100 : Math.round(wanted));
+            return;
+        }
         const x = (drawn.x ?? box.x + box.width) * unitSize;
         const shown = view.document.previewShown;
         if (shown !== seenAmount) {
@@ -73,7 +76,7 @@ MouseArea {
         }
         seenX = x;
         const off = goal - x;
-        if (held || stuck || Math.abs(off) < (shown === 100 || even ? magnet : perCent / 2 + 0.5))
+        if (stuck || Math.abs(off) < (shown === 100 || even ? magnet : perCent / 2 + 0.5))
             return;
         if (off > 0)
             narrow = Math.max(narrow, shown);
@@ -113,6 +116,14 @@ MouseArea {
             measure = -1;
     }
 
+    // Once a frame, since no more than one width of each shows.
+    FrameAnimation {
+        running: bar.dragging
+        onTriggered: {
+            if (bar.stale)
+                bar.aim();
+        }
+    }
     // The barline goes where each step of the drag lays it out.
     Connections {
         target: bar.view.document
@@ -121,8 +132,7 @@ MouseArea {
             const area = bar.view.document.measureBox(bar.pageIndex, bar.measure);
             if (area.width > 0) {
                 bar.box = area;
-                if (bar.dragging)
-                    bar.aim();
+                bar.stale = true;
             } else
                 bar.hideTarget();
         }
@@ -190,6 +200,8 @@ MouseArea {
     }
     onReleased: {
         if (dragging) {
+            if (stale)
+                aim();
             view.document.commitPreview();
             view.endDrag(bar);
         }

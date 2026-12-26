@@ -613,6 +613,7 @@ ScoreDocument::ScoreDocument(QObject* parent)
     connect(this, &ScoreDocument::trackChanged, this, [this] { trackList_.setTracks(tracks()); });
     connect(this, &ScoreDocument::trackVisibilityChanged, this,
             [this] { trackList_.setTracks(tracks()); });
+    connect(this, &ScoreDocument::caretChanged, this, &ScoreDocument::caretPlaced);
     // Tried where the caret was, not where it is.
     connect(this, &ScoreDocument::caretChanged, this, [this] {
         if (tryingOut() && session_.caret() != triedAt_) {
@@ -1842,7 +1843,7 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     if (measuresMoved) {
         emit measureIssuesChanged();
     }
-    placeCaretBox();
+    placeCaretBox(preview);
     if (status_ != Status::Ready) {
         status_ = Status::Ready;
         errorMessage_.clear();
@@ -5922,7 +5923,7 @@ void ScoreDocument::clampCaret() {
     }
 }
 
-void ScoreDocument::placeCaretBox() {
+void ScoreDocument::placeCaretBox(bool trying) {
     int page = -1;
     QRectF rect;
     QRectF column;
@@ -5979,6 +5980,12 @@ void ScoreDocument::placeCaretBox() {
                                page - anchor.page);
             }
         }
+    }
+    if (trying && preview_) {
+        emit caretPlaced();
+        ++selectionRevision_;
+        emit selectionChanged();
+        return;
     }
     emit caretChanged();
     selectionMoved();

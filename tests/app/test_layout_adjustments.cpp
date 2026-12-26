@@ -374,6 +374,33 @@ TEST_CASE("layout adjustments: a preview ends with any edit under it") {
     CHECK(score.layoutMarks(score.caretPage()).isEmpty());
 }
 
+TEST_CASE("layout adjustments: a width tried moves the caret's box and not the caret") {
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    score.caretToMeasure(1);
+    REQUIRE(song.laidOut());
+    int moved = 0;
+    int placed = 0;
+    int place = 0;
+    QObject::connect(&score, &ScoreDocument::caretChanged, &score, [&] { ++moved; });
+    QObject::connect(&score, &ScoreDocument::caretPlaced, &score, [&] { ++placed; });
+    QObject::connect(&score, &ScoreDocument::editPlaceChanged, &score, [&] { ++place; });
+
+    const QRectF before = score.caretRect();
+    score.previewSpacingAt(0, 180);
+    REQUIRE(song.laidOut());
+    CHECK(score.caretRect().x() > before.x());
+    CHECK(placed > 0);
+    CHECK(moved == 0);
+    CHECK(place == 0);
+
+    // Kept, or given up, everyone hears.
+    score.commitPreview();
+    REQUIRE(song.laidOut());
+    CHECK(moved > 0);
+    CHECK(place > 0);
+}
+
 TEST_CASE("layout adjustments: room tried in a measure is not made in the one the caret goes to") {
     SongToEdit song("new");
     ScoreDocument& score = song.score;

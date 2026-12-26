@@ -187,7 +187,7 @@ class ScoreDocument : public QObject {
     /// `bandY` and `bandHeight` are its system's staves, which are lit over
     /// what a grip moves. In staff spaces from the page's top-left corner;
     /// empty while the caret is on no page shown.
-    Q_PROPERTY(QVariantList caretGrips READ caretGrips NOTIFY caretChanged)
+    Q_PROPERTY(QVariantList caretGrips READ caretGrips NOTIFY caretPlaced)
     Q_PROPERTY(int timeNumerator READ timeNumerator NOTIFY songChanged)
     Q_PROPERTY(int timeDenominator READ timeDenominator NOTIFY songChanged)
     Q_PROPERTY(int keyFifths READ keyFifths NOTIFY songChanged)
@@ -217,9 +217,9 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY
                    recoveryFolderChanged)
     // Keyboard entry (ADR-0021).
-    Q_PROPERTY(int caretPage READ caretPage NOTIFY caretChanged)
-    Q_PROPERTY(QRectF caretRect READ caretRect NOTIFY caretChanged)
-    Q_PROPERTY(QRectF caretColumn READ caretColumn NOTIFY caretChanged)
+    Q_PROPERTY(int caretPage READ caretPage NOTIFY caretPlaced)
+    Q_PROPERTY(QRectF caretRect READ caretRect NOTIFY caretPlaced)
+    Q_PROPERTY(QRectF caretColumn READ caretColumn NOTIFY caretPlaced)
     Q_PROPERTY(int inputValue READ inputValue NOTIFY inputChanged)
     Q_PROPERTY(bool inputDotted READ inputDotted NOTIFY inputChanged)
     Q_PROPERTY(int inputTuplet READ inputTuplet NOTIFY inputChanged)
@@ -1514,6 +1514,9 @@ signals:
     /// historyChanged(), with the layout asked for.
     void scoreEdited();
     void caretChanged();
+    /// With every caretChanged(), and alone when a drag of the room or the width
+    /// lays the page out under a caret that stays on its beat (ADR-0504).
+    void caretPlaced();
     /// A layout an edit, an undo or a redo caused moved the caret's staff
     /// `spaces` staff spaces down the pages, and `pages` pages on, while the
     /// caret stayed in the system it was in: the view scrolls as far, so that
@@ -1664,8 +1667,9 @@ private:
     void placeCaretAt(const core::Caret& caret);
     /// The caret back on the track shown and inside the song being edited.
     void clampCaret();
-    /// Finds the caret on the pages shown.
-    void placeCaretBox();
+    /// Finds the caret on the pages shown; `trying`, on those of a step of a
+    /// drag, which only caretPlaced() tells.
+    void placeCaretBox(bool trying = false);
     void edited();
     /// After an edit, an undo or a redo: the tracks' numbers, the track shown
     /// and the one shown alone last follow the tracks `changes` moved, what

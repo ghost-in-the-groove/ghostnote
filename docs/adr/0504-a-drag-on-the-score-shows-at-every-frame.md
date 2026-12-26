@@ -28,6 +28,11 @@ silences every one before it.
 **The barline stays under the pointer.** `ScoreBarline` asks for a width, sees where
 the layout put the barline, and corrects the next one by it. It holds a little at
 100 % and where the measure is as wide as the one before it, and says so.
+It asks once a frame, since no more than one width of each shows.
+
+**A width tried moves the caret's box, not the caret.** `caretPlaced()` tells where
+the caret is drawn, for the page; `caretChanged()`, which some twenty panels hear,
+waits for the width that is kept.
 
 **Only the line dragged changes until it is let go.** The preview keeps the breaks
 of that line as they were; letting go lays the song out as the new width asks.

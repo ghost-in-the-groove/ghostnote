@@ -59,7 +59,7 @@ void StaffCaret::setDocument(ScoreDocument* document) {
     }
     document_ = document;
     if (document_) {
-        connect(document_, &ScoreDocument::caretChanged, this, &StaffCaret::refresh);
+        connect(document_, &ScoreDocument::caretPlaced, this, &StaffCaret::refresh);
         connect(document_, &ScoreDocument::songReplaced, this, &StaffCaret::leave);
     }
     leave();

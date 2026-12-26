@@ -1219,7 +1219,7 @@ std::pair<int, int> instrumentKeyRange(int chosen, int lowest, int highest) noex
     };
     int first = from();
     if (any && (lowest < first || highest >= first + count)) {
-        centre = std::clamp(std::lround((lowest + highest) / 24.0) * 12L, 36L, 84L);
+        centre = std::clamp(12.0 * std::round((lowest + highest) / 24.0), 36.0, 84.0);
         first = from();
         while (lowest < first) {
             first -= core::kSemitonesPerOctave;

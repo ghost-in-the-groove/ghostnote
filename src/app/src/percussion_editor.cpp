@@ -384,7 +384,7 @@ void PercussionEditor::updatePattern(const core::Track* current) {
     struct Written {
         const std::vector<core::Beat>* beats = nullptr;
         bool open = false;
-        [[nodiscard]] std::size_t steps() const { return beats->size() + (open ? 1 : 0); }
+        [[nodiscard]] std::size_t steps() const { return beats->size() + (open ? 1U : 0U); }
     };
     const auto writtenAt = [&](std::size_t measure) {
         const std::size_t source = core::repeatSource(song, *staff, measure);

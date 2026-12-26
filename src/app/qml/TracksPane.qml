@@ -70,31 +70,32 @@ Item {
             most = Math.max(most, Math.ceil(nameRuler.advanceWidth(name)));
         return most;
     }
-    readonly property real panSide: Theme.scaled(MixerStyle.dial === 3 ? 52 : 24)
+    // As large as the row lets it be: over both lines, with its number under it.
+    readonly property bool roomy: rowHeight >= Theme.scaled(56)
+    readonly property bool flatDial: MixerStyle.dial === 3
+    readonly property real panSide: Theme.scaled(flatDial ? 52 : roomy ? 36 : rowHeight >= Theme.scaled(36) ? 30 : 24)
 
     // What a row shows: first the numbers go, then the volume narrows, then
-    // the names turn short, one by one; only then go the effects and the pan,
-    // and their room is the volume's. The mute, the solo and the volume stay
-    // until the strip. A row tall enough takes its mix to a second line, where
-    // it competes with no name.
+    // the names turn short, one by one; only then goes the pan, and its room
+    // is the volume's. The mute, the solo and the volume stay until the strip.
+    // A row tall enough takes its volume to a second line, where it competes
+    // with no name, and the pan beside both.
     readonly property var plan: {
         const gap = Theme.scaled(6);
-        const effects = Theme.scaled(24) + gap;
         const pan = panSide + gap;
         const numbers = 48 + (MixerStyle.showPanValue ? 36 + gap : 0);
         const short = Theme.scaled(58);
         const least = Theme.scaled(40);
         const whole = Math.max(short, Math.min(Theme.scaled(125), nameWidth));
         const room = side - Theme.scaled(114);
-        const all = room >= whole + Theme.scaled(60) + pan + effects + numbers;
+        const all = room >= whole + Theme.scaled(60) + pan + numbers;
         if (folded)
-            return { lines: 0, named: rowHeight >= Theme.scaled(44), numbers: false, pan: false, effects: false, mix: 0 };
-        if (rowHeight >= Theme.scaled(56) && !all)
-            return { lines: 2, named: true, numbers: side >= Theme.scaled(285), pan: true, effects: true,
-                     mix: side - Theme.scaled(58) };
-        const fits = room >= short + least + pan + effects;
-        const rest = pan + effects + (all ? numbers : 0);
-        return { lines: 1, named: true, numbers: all, pan: room >= short + least + pan, effects: fits,
+            return { lines: 0, named: rowHeight >= Theme.scaled(44), numbers: false, pan: false, mix: 0 };
+        if (roomy && !all)
+            return { lines: 2, named: true, numbers: side >= Theme.scaled(285), pan: true, mix: 0 };
+        const fits = room >= short + least + pan;
+        const rest = pan + (all ? numbers : 0);
+        return { lines: 1, named: true, numbers: all, pan: fits,
                  mix: fits ? Math.max(least, Math.min(Theme.scaled(150), room - whole - rest)) + rest : room - short };
     }
 
@@ -266,6 +267,8 @@ Item {
             readonly property real lower: height / 2 + (two ? Theme.scaled(14) : 0)
             readonly property real gap: Theme.scaled(two ? 8 : 7)
             readonly property real end: root.side - Theme.scaled(9)
+            /// The number of its pan: under the dial, or beside it where all fits.
+            readonly property bool panWritten: root.plan.pan && MixerStyle.showPanValue && (two || root.plan.numbers)
 
             function rename() {
                 name.rename();
@@ -361,7 +364,7 @@ Item {
                 visible: root.plan.named
                 x: row.strip ? Theme.scaled(3) : tile.x + tile.width + row.gap
                 y: row.strip ? tile.y + tile.height : row.upper - height / 2
-                width: row.strip ? root.side - 2 * x : switches.x - x - row.gap
+                width: row.strip ? root.side - 2 * x : (row.two ? switches.x : volume.x) - x - row.gap
                 height: Theme.scaled(row.strip ? 13 : 22)
                 document: root.document
                 track: row.index
@@ -377,7 +380,7 @@ Item {
                 id: switches
 
                 visible: !row.strip
-                x: row.end - (row.two ? 0 : root.plan.mix + row.gap) - 2 * half - 1
+                x: row.end - (row.two ? root.panSide + row.gap : 0) - 2 * half - 1
                 y: row.upper - height / 2
                 hand: touch
                 info: row.modelData
@@ -387,9 +390,9 @@ Item {
 
                 objectName: "trackVolume"
                 visible: !row.strip
-                x: row.end - root.plan.mix
+                x: row.two ? name.x : switches.x - row.gap - root.plan.mix
                 y: row.lower - height / 2
-                width: Math.max(0, (root.plan.pan ? panDial.x - Theme.scaled(6) : row.end) - x)
+                width: Math.max(0, (root.plan.pan ? panDial.x : switches.x) - row.gap - x)
                 height: Theme.scaled(24)
                 hand: touch
                 info: row.modelData
@@ -404,11 +407,10 @@ Item {
 
                 objectName: "trackPan"
                 visible: root.plan.pan
-                x: (root.plan.numbers && MixerStyle.showPanValue ? panValue.x : root.plan.effects ? effects.x : row.end + Theme.scaled(6))
-                   - Theme.scaled(6) - width
-                y: row.lower - height / 2
+                x: (row.two ? row.end : row.panWritten ? panValue.x - Theme.scaled(6) : switches.x - row.gap) - width
+                y: (row.height - height - (row.two && row.panWritten ? Theme.scaled(13) : 0)) / 2
                 width: root.panSide
-                height: Theme.scaled(24)
+                height: root.flatDial ? Theme.scaled(24) : width
                 hand: touch
                 info: row.modelData
                 tint: row.hue
@@ -418,32 +420,17 @@ Item {
                 id: panValue
 
                 objectName: "trackPanValue"
-                visible: root.plan.numbers && MixerStyle.showPanValue
-                x: effects.x - Theme.scaled(6) - width
-                y: row.lower - height / 2
+                visible: row.panWritten
+                x: row.two ? row.end - (root.panSide + width) / 2 : switches.x - row.gap - width
+                y: (row.two ? panDial.y + panDial.height + Theme.scaled(6) : row.height / 2) - height / 2
                 width: 36
-                height: Theme.scaled(24)
+                // Its field needs more than its number does.
+                height: Theme.scaled(row.two && !editing ? 14 : 24)
                 pan: true
                 tint: row.hue
                 value: panDial.value
                 onCommit: v => panDial.commit(v)
                 onMenuRequested: byKey => panDial.openMenu(byKey)
-            }
-            IconButton {
-                id: effects
-
-                objectName: "rowEffectsButton"
-                visible: root.plan.effects
-                x: row.end - width
-                y: row.lower - height / 2
-                implicitWidth: Theme.scaled(24)
-                implicitHeight: Theme.scaled(24)
-                padding: Theme.scaled(3)
-                iconPath: Icons.effectSliders
-                opacity: row.modelData.effects || hovered || visualFocus ? 1 : 0.6
-                tip: row.modelData.effects ? qsTr("Effects: %1").arg(row.modelData.effects) : qsTr("No effects")
-                Accessible.name: qsTr("Track effects: %1").arg(row.modelData.name)
-                onClicked: root.effectsRequested(row.index)
             }
 
             MouseArea {
@@ -539,7 +526,7 @@ Item {
             document: root.document
             meters: root.meters
             nameWidth: root.nameWidth
-            panSide: root.panSide
+            panSide: Theme.scaled(root.flatDial ? 52 : 28)
             above: root.above
             below: root.below
             onMenuRequested: (track, under) => rowMenu.made().openFor(track, under)

@@ -61,28 +61,12 @@ AbstractButton {
                 wrapMode: Text.Wrap
             }
         }
-        Rectangle {
+        SwitchTrack {
             id: track
 
             anchors.verticalCenter: parent.verticalCenter
             x: parent.width - width
-            width: Theme.scaled(34)
-            height: Theme.scaled(20)
-            radius: height / 2
-            color: root.on ? Theme.accent : Theme.faint
-
-            Behavior on color { ColorAnimation { duration: Theme.calm } }
-
-            Rectangle {
-                x: root.on ? parent.width - width - 3 : 3
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.height - 6
-                height: width
-                radius: width / 2
-                color: root.on ? Theme.accentText : "#ffffff"
-
-                Behavior on x { NumberAnimation { duration: Theme.calm } }
-            }
+            on: root.on
         }
     }
 }

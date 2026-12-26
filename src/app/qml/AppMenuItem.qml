@@ -31,6 +31,9 @@ MenuItem {
     /// Marked as the one chosen, or as on; a click does not change it by
     /// itself, as `checkable` would.
     property bool chosen: false
+    /// It turns something on and off: `chosen` shows as a switch at its end, and
+    /// its icon stays.
+    property bool turns: false
     /// Subtle accent dot in the gutter when not chosen (for folded lanes with
     /// points, etc.).
     property bool marked: false
@@ -67,9 +70,10 @@ MenuItem {
         sourceComponent: Item {
             id: row
 
-            readonly property bool tick: root.chosen || (root.checkable && root.checked)
+            readonly property bool tick: !root.turns && (root.chosen || (root.checkable && root.checked))
 
             implicitWidth: name.implicitWidth + (root.keys.length > 0 ? keysLabel.implicitWidth + 28 : 0)
+                           + (root.turns ? Theme.scaled(34) + 28 : 0)
             opacity: root.enabled ? 1.0 : 0.60
 
             Loader {
@@ -117,6 +121,16 @@ MenuItem {
                 text: root.keys
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
+            }
+
+            Loader {
+                active: root.turns
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+
+                sourceComponent: SwitchTrack {
+                    on: root.chosen
+                }
             }
 
             Loader {

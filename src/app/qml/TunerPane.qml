@@ -384,6 +384,7 @@ Rectangle {
                         tuned: root.inTune
                         name: root.shownName
                         octave: root.shownOctave
+                        waiting: root.readingAnnouncement
                         frequency: !(settings.visible ? settings.draftHz : settings.showHz) ? "" : tuner.hasReading
                                    ? qsTr("%1 Hz").arg(root.decimal(tuner.frequency))
                                    : root.manual ? qsTr("Target · %1 Hz").arg(root.decimal(tuner.targetHz)) : ""
@@ -407,7 +408,8 @@ Rectangle {
                         y: dial.y + dial.height + 9
                         height: Math.max(25, stage.size * 0.175)
                         readonly property string message: {
-                            if (!tuner.hasReading) return root.readingAnnouncement;
+                            // With no note to show, the dial says it.
+                            if (!tuner.hasReading) return root.shownName.length > 0 ? root.readingAnnouncement : "";
                             if (root.unstable) return qsTr("Unsteady");
                             if (root.inTune) return qsTr("In tune");
                             return root.isFlat ? qsTr("Tune up") : qsTr("Tune down");

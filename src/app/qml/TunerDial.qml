@@ -14,6 +14,8 @@ Item {
     property string name: "A"
     property string octave: "2"
     property string frequency
+    /// Written where the note goes, while there is none.
+    property string waiting
     readonly property real unit: Math.max(1, Math.min(height, width / 2.12))
     readonly property real middle: width / 2
     readonly property real origin: (height - unit) / 2
@@ -43,6 +45,8 @@ Item {
         onDesignChanged: requestPaint()
         onNumbersChanged: requestPaint()
         onToleranceChanged: requestPaint()
+        // Asked for while hidden, a paint is lost, and nothing else asks again.
+        onVisibleChanged: if (visible) requestPaint()
         onPaint: {
             const c = getContext("2d");
             c.reset();
@@ -176,13 +180,29 @@ Item {
     }
 
     TunerNote {
+        id: note
+
         objectName: "tunerNoteRow"
+        visible: root.name.length > 0
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.origin + root.unit * (root.ring || root.style === 3 ? 0.51 : 0.66) - height / 2
-        name: root.name || "–"
+        name: root.name
         octave: root.octave
         size: root.unit * (root.ring ? 0.28 : 0.428)
         ink: root.tuned ? Theme.successInk : Theme.ink
+    }
+    PlainLabel {
+        objectName: "tunerWaiting"
+        visible: !note.visible && text.length > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: note.verticalCenter
+        width: Math.min(implicitWidth, root.unit * (root.ring ? 0.62 : 1.1))
+        text: root.waiting
+        font.pixelSize: Math.min(Theme.tunerWord, Math.max(Theme.fontBody, root.unit * 0.109))
+        font.weight: Font.DemiBold
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: Theme.fontCaption
+        color: Theme.inkSoft
     }
 
     Text {

@@ -309,13 +309,18 @@ QtObject {
     readonly property string chevronUp: "M7 14 L12 9 L17 14"
     /// A double-headed arrow across: the panel as wide as the window.
     /// The panel takes the whole height, and gives it back.
-    readonly property string expandHeight: "M13.6 4.6H19.4V10.4M10.4 19.4H4.6V13.6M19.4 4.6L13.8 10.2M4.6 19.4L10.2 13.8"
+    /// What a panel's View button shows: what is over what.
+    readonly property string layers: "M12 3.2L21 8.2L12 13.2L3 8.2ZM3.4 12.4L12 17.1L20.6 12.4M3.4 16.4L12 21.1L20.6 16.4"
+    /// How tall the rows of a list are: shared out, low, medium and tall.
+    readonly property var rowHeights: ["M3 5.4H12M3 12H12M3 18.6H12M18 4V20M15 7L18 4L21 7M15 17L18 20L21 17",
+                                       "M3 4.4H21M3 9.4H21M3 14.6H21M3 19.6H21",
+                                       "M3 3H21V7H3ZM3 10H21V14H3ZM3 17H21V21H3Z", "M3 3H21V10.4H3ZM3 13.6H21V21H3Z"]
+    /// A value that goes in steps over the song.
+    readonly property string changes: "M3 17H9V8H15V13H21"
+    readonly property string fullHeight: "M12 4V20M8.5 7.5L12 4L15.5 7.5M8.5 16.5L12 20L15.5 16.5"
     readonly property string restore: "M4 4V10H10M5 9A8 8 0 1 1 5 16"
-    readonly property string restoreHeight: "M13.6 5V10.4H19M10.4 19V13.6H5M13.6 10.4L19.4 4.6M10.4 13.6L4.6 19.4"
-    /// The window, and the parts of it a panel fills.
+    /// The window, and the foot of it a panel fills.
     readonly property string window: "M5.2 3.4H18.8Q21 3.4 21 5.6V18.4Q21 20.6 18.8 20.6H5.2Q3 20.6 3 18.4V5.6Q3 3.4 5.2 3.4Z"
-    readonly property string windowLeft: "M9.4 3.4V20.6H5.2Q3 20.6 3 18.4V5.6Q3 3.4 5.2 3.4Z"
-    readonly property string windowRight: "M14.6 3.4H18.8Q21 3.4 21 5.6V18.4Q21 20.6 18.8 20.6H14.6Z"
     function windowFoot(tall: real): string {
         return "M3 " + (20.6 - tall) + "H21V18.4Q21 20.6 18.8 20.6H5.2Q3 20.6 3 18.4Z";
     }

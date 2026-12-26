@@ -25,7 +25,7 @@
 namespace ghostnote::app {
 
 /// One chain of effects of a document's song, read and edited (ADR-0413): the
-/// strip of the lower panel's Effects tab and the commands of Sound ▸ Effects.
+/// strip of the lower panel's Effects tab and the commands of Track ▸ Effects.
 ///
 /// It is a list of the chain's effects whose rows change one by one, so that
 /// the card of an effect stays while another is edited. Every edit is one of

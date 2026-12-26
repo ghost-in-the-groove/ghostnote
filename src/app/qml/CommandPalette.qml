@@ -191,8 +191,8 @@ Popup {
                              parentReason || (!item.enabled ? item.subMenu.disabledReason : ""));
                 continue;
             }
-            // What the menu leaves out now, and the palette itself.
-            if (item.shown === false || item.objectName === "findCommand")
+            // What the menu leaves out now, what only draws others, and the palette itself.
+            if (item.shown === false || item.draws === true || item.objectName === "findCommand")
                 continue;
             const runs = enabled && item.enabled;
             into.push(entry("menu:" + path + "/" + (item.objectName.length > 0 ? item.objectName

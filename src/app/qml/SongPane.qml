@@ -58,6 +58,10 @@ Rectangle {
     readonly property int trackIndex: document.multiTrack ? document.caretTrack : document.track
     /// That track's row of the document's list, empty for none.
     readonly property var info: trackMade ? infoOf(trackIndex, document.visibleTrackCount) : {}
+    /// Puts the cursor in the track's name, once its tab is there.
+    function renameTrack() {
+        Qt.callLater(() => trackTab.item?.rename());
+    }
     // Visibility can change without an edit or a move of the caret, so how many
     // tracks show is handed over: the row is read again with it.
     function infoOf(track, shown) {
@@ -366,6 +370,9 @@ Rectangle {
             sourceComponent: Flickable {
                 id: trackFlick
 
+                function rename() {
+                    trackPanel.rename();
+                }
                 function openMenu(under: Item) {
                     trackMenu.made().track = root.trackIndex;
                     trackMenu.popup(under, 0, under.height + 4);

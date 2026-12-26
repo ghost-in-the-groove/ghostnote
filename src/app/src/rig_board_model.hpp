@@ -56,7 +56,7 @@ inline constexpr std::size_t kBoardCategories = 10;
 /// by a layout is told as a change of its place, not made again.
 ///
 /// The cursor is the card the keyboard is on: a block, which is the editor's
-/// current block (the commands of Sound ▸ Rig act on it), or one of the two
+/// current block (the commands of Track ▸ Rig act on it), or one of the two
 /// ends. It is kept by the block's identifier, so it stays through an edit and
 /// moves to the block that took its place when its own goes.
 class RigBoardModel : public QAbstractListModel {

@@ -59,10 +59,11 @@ constexpr std::array kDeclared{
              QT_TRANSLATE_NOOP("main", "Show the tracks shown as notation, tablature and both, on "
                                        "pages and as one continuous scroll, one after the other "
                                        "(for measuring).")},
-    Declared{
-        "menu",
-        QT_TRANSLATE_NOOP("main", "Open a menu at start: file, edit, view, layout, sound or help."),
-        "menu"},
+    Declared{"menu",
+             QT_TRANSLATE_NOOP("main",
+                               "Open a menu at start: file, edit, view, note, measure, track, "
+                               "layout, sound or help."),
+             "menu"},
     Declared{"size", QT_TRANSLATE_NOOP("main", "Open the window at this size, as WIDTHxHEIGHT."),
              "size"},
     Declared{"language", QT_TRANSLATE_NOOP("main", "Show the interface in this language (en, es)."),
@@ -193,9 +194,10 @@ EarlyArguments readEarlyArguments(int argc, const char* const* argv) {
 }
 
 const QStringList& menuNames() {
-    static const QStringList names{QStringLiteral("file"),  QStringLiteral("edit"),
-                                   QStringLiteral("view"),  QStringLiteral("layout"),
-                                   QStringLiteral("sound"), QStringLiteral("help")};
+    static const QStringList names{
+        QStringLiteral("file"),   QStringLiteral("edit"),    QStringLiteral("view"),
+        QStringLiteral("note"),   QStringLiteral("measure"), QStringLiteral("track"),
+        QStringLiteral("layout"), QStringLiteral("sound"),   QStringLiteral("help")};
     return names;
 }
 

@@ -7337,10 +7337,6 @@
         <translation>Selecciona compases o marca un bucle A–B.</translation>
     </message>
     <message>
-        <source>Save a loop first.</source>
-        <translation>Guarda primero un bucle.</translation>
-    </message>
-    <message>
         <source>Speed is at its minimum of 25%.</source>
         <translation>La velocidad está al mínimo del 25 %.</translation>
     </message>
@@ -7471,10 +7467,6 @@
     <message>
         <source>Music font: Bravura (SIL OFL). Text font: Arimo (SIL OFL).</source>
         <translation>Fuente musical: Bravura (SIL OFL). Fuente de texto: Arimo (SIL OFL).</translation>
-    </message>
-    <message>
-        <source>Theme</source>
-        <translation>Tema</translation>
     </message>
     <message>
         <source>Like the system</source>
@@ -7765,10 +7757,6 @@
         <translation>Nueva desde plantilla…</translation>
     </message>
     <message>
-        <source>%1 recent files</source>
-        <translation>%1 archivos recientes</translation>
-    </message>
-    <message>
         <source>Save as template…</source>
         <translation>Guardar como plantilla…</translation>
     </message>
@@ -7811,10 +7799,6 @@
     <message>
         <source>Quit</source>
         <translation>Salir</translation>
-    </message>
-    <message>
-        <source>Measure %1</source>
-        <translation>Compás %1</translation>
     </message>
     <message>
         <source>&amp;Edit</source>
@@ -7881,18 +7865,6 @@
         <translation>Modo inserción</translation>
     </message>
     <message>
-        <source>On → Off</source>
-        <translation>Activado → Desactivado</translation>
-    </message>
-    <message>
-        <source>Off → On</source>
-        <translation>Desactivado → Activado</translation>
-    </message>
-    <message>
-        <source>Second digit of a fret</source>
-        <translation>Segundo dígito de un traste</translation>
-    </message>
-    <message>
         <source>Within 0.7 seconds</source>
         <translation>En 0,7 segundos</translation>
     </message>
@@ -7917,16 +7889,8 @@
         <translation>Compases que no cuadran…</translation>
     </message>
     <message>
-        <source>Voice %1</source>
-        <translation>Voz %1</translation>
-    </message>
-    <message>
         <source>Voices</source>
         <translation>Voces</translation>
-    </message>
-    <message>
-        <source>Voice 1 ↔ Voice 2</source>
-        <translation>Voz 1 ↔ Voz 2</translation>
     </message>
     <message>
         <source>Swap voices 1 and 2</source>
@@ -7963,10 +7927,6 @@
     <message>
         <source>Volume and pan here…</source>
         <translation>Volumen y panorama aquí…</translation>
-    </message>
-    <message>
-        <source>%1 notes</source>
-        <translation>%1 notas</translation>
     </message>
     <message>
         <source>Previous note</source>
@@ -8213,10 +8173,6 @@
         <translation>&amp;Formato</translation>
     </message>
     <message>
-        <source>%1 spaces</source>
-        <translation>%1 espacios</translation>
-    </message>
-    <message>
         <source>More room before the beat</source>
         <translation>Más espacio antes del tiempo</translation>
     </message>
@@ -8231,10 +8187,6 @@
     <message>
         <source>Tighter measure</source>
         <translation>Compás más apretado</translation>
-    </message>
-    <message>
-        <source>Automatic</source>
-        <translation>Automática</translation>
     </message>
     <message>
         <source>Start a system here</source>
@@ -8301,10 +8253,6 @@
         <translation>Guardar los compases seleccionados como bucle…</translation>
     </message>
     <message>
-        <source>Remove a saved loop</source>
-        <translation>Quitar un bucle guardado</translation>
-    </message>
-    <message>
         <source>Follow playback</source>
         <translation>Seguir la reproducción</translation>
     </message>
@@ -8349,10 +8297,6 @@
         <translation>Anular %1</translation>
     </message>
     <message>
-        <source>Position %1</source>
-        <translation>Posición %1</translation>
-    </message>
-    <message>
         <source>Move the effect earlier</source>
         <translation>Mover el efecto antes</translation>
     </message>
@@ -8373,6 +8317,186 @@
         <translation>Los efectos de la pista</translation>
     </message>
     <message>
+        <source>Select some measures first.</source>
+        <translation>Selecciona antes algunos compases.</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>As it sounds</source>
+        <translation>Como suena</translation>
+    </message>
+    <message>
+        <source>A channel a string</source>
+        <translation>Un canal por cuerda</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Open songs</source>
+        <translation>Canciones abiertas</translation>
+    </message>
+    <message>
+        <source>Copy and paste</source>
+        <translation>Copia y pega</translation>
+    </message>
+    <message>
+        <source>While writing</source>
+        <translation>Al escribir</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programa</translation>
+    </message>
+    <message>
+        <source>Every track in</source>
+        <translation>Cada pista en</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Notación</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Ambas</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Páginas</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Across</source>
+        <translation>De lado</translation>
+    </message>
+    <message>
+        <source>Continuous</source>
+        <translation>Continua</translation>
+    </message>
+    <message>
+        <source>Strip</source>
+        <translation>Tira</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>In the score</source>
+        <translation>En la partitura</translation>
+    </message>
+    <message>
+        <source>Place the panels</source>
+        <translation>Colocar los paneles</translation>
+    </message>
+    <message>
+        <source>Lower panel</source>
+        <translation>Panel inferior</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Apariencia</translation>
+    </message>
+    <message>
+        <source>Light or dark</source>
+        <translation>Claro u oscuro</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <source>&amp;Note</source>
+        <translation>&amp;Nota</translation>
+    </message>
+    <message>
+        <source>On the note</source>
+        <translation>Sobre la nota</translation>
+    </message>
+    <message>
+        <source>In the piano roll</source>
+        <translation>En el piano roll</translation>
+    </message>
+    <message>
+        <source>Select a note</source>
+        <translation>Elegir una nota</translation>
+    </message>
+    <message>
+        <source>Move and transpose</source>
+        <translation>Mover y transportar</translation>
+    </message>
+    <message>
+        <source>In time</source>
+        <translation>En el tiempo</translation>
+    </message>
+    <message>
+        <source>In pitch</source>
+        <translation>En el tono</translation>
+    </message>
+    <message>
+        <source>Velocity</source>
+        <translation>Velocidad</translation>
+    </message>
+    <message>
+        <source>Played timing</source>
+        <translation>Tiempo tocado</translation>
+    </message>
+    <message>
+        <source>&amp;Measure</source>
+        <translation>&amp;Compás</translation>
+    </message>
+    <message>
+        <source>Add and remove</source>
+        <translation>Añadir y quitar</translation>
+    </message>
+    <message>
+        <source>Measures that add up</source>
+        <translation>Compases que cuadran</translation>
+    </message>
+    <message>
+        <source>&amp;Track</source>
+        <translation>&amp;Pista</translation>
+    </message>
+    <message>
+        <source>Rename the track…</source>
+        <translation>Cambiar el nombre de la pista…</translation>
+    </message>
+    <message>
+        <source>Mute the track</source>
+        <translation>Silenciar la pista</translation>
+    </message>
+    <message>
+        <source>Solo the track</source>
+        <translation>Dejar sola la pista</translation>
+    </message>
+    <message>
+        <source>Remove the track</source>
+        <translation>Quitar la pista</translation>
+    </message>
+    <message>
+        <source>A song has one track at least.</source>
+        <translation>Una canción tiene al menos una pista.</translation>
+    </message>
+    <message>
+        <source>Effects and amplifier</source>
+        <translation>Efectos y amplificador</translation>
+    </message>
+    <message>
         <source>The reverb bus&apos;s effects</source>
         <translation>Los efectos del bus de reverberación</translation>
     </message>
@@ -8385,6 +8509,34 @@
         <translation>Los efectos del máster</translation>
     </message>
     <message>
+        <source>Chain</source>
+        <translation>Cadena</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverb</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Delay</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>The effect chosen: %1</source>
+        <translation>El efecto elegido: %1</translation>
+    </message>
+    <message>
+        <source>The effect chosen</source>
+        <translation>El efecto elegido</translation>
+    </message>
+    <message>
         <source>Choose a track.</source>
         <translation>Elige una pista.</translation>
     </message>
@@ -8395,6 +8547,14 @@
     <message>
         <source>Edit rig</source>
         <translation>Editar rig</translation>
+    </message>
+    <message>
+        <source>The block chosen: %1</source>
+        <translation>El bloque elegido: %1</translation>
+    </message>
+    <message>
+        <source>The block chosen</source>
+        <translation>El bloque elegido</translation>
     </message>
     <message>
         <source>Turn the block on or off</source>
@@ -8449,6 +8609,10 @@
         <translation>Quitar el bloque</translation>
     </message>
     <message>
+        <source>Board and snapshots</source>
+        <translation>Pedalera e instantáneas</translation>
+    </message>
+    <message>
         <source>Lay out the board again</source>
         <translation>Ordenar de nuevo el tablero</translation>
     </message>
@@ -8485,8 +8649,88 @@
         <translation>Dárselo a todo el rig</translation>
     </message>
     <message>
+        <source>Room</source>
+        <translation>Espacio</translation>
+    </message>
+    <message>
+        <source>Before the beat</source>
+        <translation>Antes del tiempo</translation>
+    </message>
+    <message>
+        <source>Measure width</source>
+        <translation>Ancho del compás</translation>
+    </message>
+    <message>
+        <source>Measure %1 starts</source>
+        <translation>El compás %1 empieza</translation>
+    </message>
+    <message>
+        <source>The measure starts</source>
+        <translation>El compás empieza</translation>
+    </message>
+    <message>
+        <source>As it falls</source>
+        <translation>Donde caiga</translation>
+    </message>
+    <message>
+        <source>A system</source>
+        <translation>Un sistema</translation>
+    </message>
+    <message>
+        <source>A page</source>
+        <translation>Una página</translation>
+    </message>
+    <message>
+        <source>With %1</source>
+        <translation>Con el %1</translation>
+    </message>
+    <message>
+        <source>Kept</source>
+        <translation>Unido</translation>
+    </message>
+    <message>
+        <source>Breaks and adjustments</source>
+        <translation>Saltos y ajustes</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Página</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Vacío</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation>Reproducción</translation>
+    </message>
+    <message>
+        <source>Normal speed</source>
+        <translation>Velocidad normal</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Velocidad</translation>
+    </message>
+    <message>
+        <source>Practise</source>
+        <translation>Practicar</translation>
+    </message>
+    <message>
+        <source>Loop</source>
+        <translation>Repetir en bucle</translation>
+    </message>
+    <message>
+        <source>Remove the loop “%1”</source>
+        <translation>Quitar el bucle «%1»</translation>
+    </message>
+    <message>
         <source>Soundbank</source>
         <translation>Banco de sonido</translation>
+    </message>
+    <message>
+        <source>Every instrument</source>
+        <translation>Todos los instrumentos</translation>
     </message>
     <message>
         <source>Opening the SoundFont…</source>
@@ -8503,6 +8747,10 @@
     <message>
         <source>Use the included SoundFont</source>
         <translation>Usar la SoundFont incluida</translation>
+    </message>
+    <message>
+        <source>Guitars and basses</source>
+        <translation>Guitarras y bajos</translation>
     </message>
     <message>
         <source>Guitars: %1</source>
@@ -9249,6 +9497,1668 @@
     </message>
 </context>
 <context>
+    <name>MenuPlace</name>
+    <message>
+        <source>In a window of its own</source>
+        <translation>En una ventana propia</translation>
+    </message>
+</context>
+<context>
+    <name>MenuPreviews</name>
+    <message>
+        <source>No song</source>
+        <translation>Sin canción</translation>
+    </message>
+    <message>
+        <source>Measure %1</source>
+        <translation>Compás %1</translation>
+    </message>
+    <message>
+        <source>Measures %1 to %2</source>
+        <translation>Compases %1 a %2</translation>
+    </message>
+    <message>
+        <source>At the left of the score.</source>
+        <translation>A la izquierda de la partitura.</translation>
+    </message>
+    <message>
+        <source>At the right of the score.</source>
+        <translation>A la derecha de la partitura.</translation>
+    </message>
+    <message>
+        <source>Under the score.</source>
+        <translation>Debajo de la partitura.</translation>
+    </message>
+    <message>
+        <source>In a window of its own.</source>
+        <translation>En una ventana propia.</translation>
+    </message>
+    <message>
+        <source>With changes not saved.</source>
+        <translation>Con cambios sin guardar.</translation>
+    </message>
+    <message>
+        <source>%1 tracks, %2 measures, %3.</source>
+        <translation>%1 pistas, %2 compases, %3.</translation>
+    </message>
+    <message>
+        <source>No song open</source>
+        <translation>No hay ninguna canción abierta</translation>
+    </message>
+    <message>
+        <source>Start a new one or open a file.</source>
+        <translation>Empieza una nueva o abre un archivo.</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Sin título</translation>
+    </message>
+    <message>
+        <source>A new song</source>
+        <translation>Una canción nueva</translation>
+    </message>
+    <message>
+        <source>Empty, with one guitar. The songs open stay in their tabs.</source>
+        <translation>Vacía, con una guitarra. Las canciones abiertas siguen en sus pestañas.</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Plantilla</translation>
+    </message>
+    <message>
+        <source>Choose a template</source>
+        <translation>Elige una plantilla</translation>
+    </message>
+    <message>
+        <source>It starts with the tracks, tunings and sounds of one of yours.</source>
+        <translation>Empieza con las pistas, afinaciones y sonidos de una de las tuyas.</translation>
+    </message>
+    <message>
+        <source>Text tablature</source>
+        <translation>Tablatura de texto</translation>
+    </message>
+    <message>
+        <source>Open a song</source>
+        <translation>Abrir una canción</translation>
+    </message>
+    <message>
+        <source>What a format cannot bring is told as it opens.</source>
+        <translation>Lo que un formato no puede traer se dice al abrirlo.</translation>
+    </message>
+    <message>
+        <source>The last songs</source>
+        <translation>Las últimas canciones</translation>
+    </message>
+    <message>
+        <source>The newest first.</source>
+        <translation>La más reciente, primero.</translation>
+    </message>
+    <message>
+        <source>It forgets these songs. Their files stay where they are.</source>
+        <translation>Olvida estas canciones. Sus archivos siguen donde están.</translation>
+    </message>
+    <message>
+        <source>In its place</source>
+        <translation>En su sitio</translation>
+    </message>
+    <message>
+        <source>In the same file.</source>
+        <translation>En el mismo archivo.</translation>
+    </message>
+    <message>
+        <source>Another name</source>
+        <translation>Otro nombre</translation>
+    </message>
+    <message>
+        <source>or another folder</source>
+        <translation>u otra carpeta</translation>
+    </message>
+    <message>
+        <source>Save a copy</source>
+        <translation>Guardar una copia</translation>
+    </message>
+    <message>
+        <source>You go on working in the new file.</source>
+        <translation>Sigues trabajando en el archivo nuevo.</translation>
+    </message>
+    <message>
+        <source>Save as a template</source>
+        <translation>Guardar como plantilla</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
+        <source>Tunings and sounds</source>
+        <translation>Afinaciones y sonidos</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Sí</translation>
+    </message>
+    <message>
+        <source>A template of yours</source>
+        <translation>Una plantilla tuya</translation>
+    </message>
+    <message>
+        <source>It will be under New from template.</source>
+        <translation>Estará en Nueva desde plantilla.</translation>
+    </message>
+    <message>
+        <source>The score, MIDI or audio.</source>
+        <translation>La partitura, MIDI o audio.</translation>
+    </message>
+    <message>
+        <source>Black on white</source>
+        <translation>Negro sobre blanco</translation>
+    </message>
+    <message>
+        <source>The pages as they show, ready to print.</source>
+        <translation>Las páginas como se ven, listas para imprimir.</translation>
+    </message>
+    <message>
+        <source>To go on in another score editor.</source>
+        <translation>Para seguir en otro editor de partituras.</translation>
+    </message>
+    <message>
+        <source>As it sounds</source>
+        <translation>Como suena</translation>
+    </message>
+    <message>
+        <source>As it is written</source>
+        <translation>Como está escrita</translation>
+    </message>
+    <message>
+        <source>A channel a string</source>
+        <translation>Un canal por cuerda</translation>
+    </message>
+    <message>
+        <source>A channel a track</source>
+        <translation>Un canal por pista</translation>
+    </message>
+    <message>
+        <source>With the two choices below.</source>
+        <translation>Con las dos opciones de debajo.</translation>
+    </message>
+    <message>
+        <source>With the time and the strength Ghostnote plays each note with.</source>
+        <translation>Con el momento y la fuerza con que Ghostnote toca cada nota.</translation>
+    </message>
+    <message>
+        <source>Channel %1</source>
+        <translation>Canal %1</translation>
+    </message>
+    <message>
+        <source>Each string with its own bends, as a MIDI guitar plays.</source>
+        <translation>Cada cuerda con sus propios bends, como toca una guitarra MIDI.</translation>
+    </message>
+    <message>
+        <source>At once, with the settings used last.</source>
+        <translation>Al momento, con los últimos ajustes usados.</translation>
+    </message>
+    <message>
+        <source>Export as audio</source>
+        <translation>Exportar como audio</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formato</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Rango</translation>
+    </message>
+    <message>
+        <source>The whole song</source>
+        <translation>La canción entera</translation>
+    </message>
+    <message>
+        <source>Sample rate</source>
+        <translation>Frecuencia de muestreo</translation>
+    </message>
+    <message>
+        <source>Choose before exporting</source>
+        <translation>Elegir antes de exportar</translation>
+    </message>
+    <message>
+        <source>Format, range and quality.</source>
+        <translation>Formato, rango y calidad.</translation>
+    </message>
+    <message>
+        <source>Close %1</source>
+        <translation>Cerrar %1</translation>
+    </message>
+    <message>
+        <source>With changes, it asks first.</source>
+        <translation>Si hay cambios, pregunta antes.</translation>
+    </message>
+    <message>
+        <source>Quit Ghostnote</source>
+        <translation>Salir de Ghostnote</translation>
+    </message>
+    <message>
+        <source>Selected.</source>
+        <translation>Seleccionados.</translation>
+    </message>
+    <message>
+        <source>With nothing selected, copying takes the caret&apos;s measure.</source>
+        <translation>Sin nada seleccionado, al copiar se toma el compás del cursor.</translation>
+    </message>
+    <message>
+        <source>Takes the last change back.</source>
+        <translation>Deshace el último cambio.</translation>
+    </message>
+    <message>
+        <source>Makes again what was undone.</source>
+        <translation>Vuelve a hacer lo deshecho.</translation>
+    </message>
+    <message>
+        <source>Copied whole, with their symbols.</source>
+        <translation>Copiado entero, con sus símbolos.</translation>
+    </message>
+    <message>
+        <source>What was copied, in measure %1</source>
+        <translation>Lo copiado, en el compás %1</translation>
+    </message>
+    <message>
+        <source>It takes the place of what is there.</source>
+        <translation>Ocupa el sitio de lo que hay.</translation>
+    </message>
+    <message>
+        <source>New measures before %1</source>
+        <translation>Compases nuevos antes del %1</translation>
+    </message>
+    <message>
+        <source>What follows moves on.</source>
+        <translation>Lo que sigue se desplaza.</translation>
+    </message>
+    <message>
+        <source>From text to notes</source>
+        <translation>De texto a notas</translation>
+    </message>
+    <message>
+        <source>It reads the text tablature you copied from a page.</source>
+        <translation>Lee la tablatura de texto que has copiado de una página.</translation>
+    </message>
+    <message>
+        <source>How to read it</source>
+        <translation>Cómo leerla</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
+    </message>
+    <message>
+        <source>Each note is</source>
+        <translation>Cada nota es</translation>
+    </message>
+    <message>
+        <source>Time signature</source>
+        <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Put the reading right</source>
+        <translation>Corregir la lectura</translation>
+    </message>
+    <message>
+        <source>For a text that was read wrong.</source>
+        <translation>Para un texto que se leyó mal.</translation>
+    </message>
+    <message>
+        <source>The whole track.</source>
+        <translation>Toda la pista.</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Insertar</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>What you write goes in before and pushes the rest on.</source>
+        <translation>Lo que escribes entra delante y empuja lo demás.</translation>
+    </message>
+    <message>
+        <source>What you write takes the place of what was there.</source>
+        <translation>Lo que escribes ocupa el sitio de lo que había.</translation>
+    </message>
+    <message>
+        <source>They sound as you drag</source>
+        <translation>Suenan al arrastrar</translation>
+    </message>
+    <message>
+        <source>In silence</source>
+        <translation>En silencio</translation>
+    </message>
+    <message>
+        <source>You hear the pitch as you move a note.</source>
+        <translation>Oyes el tono mientras mueves una nota.</translation>
+    </message>
+    <message>
+        <source>Keys</source>
+        <translation>Teclas</translation>
+    </message>
+    <message>
+        <source>Insert a measure</source>
+        <translation>Insertar un compás</translation>
+    </message>
+    <message>
+        <source>Metronome</source>
+        <translation>Metrónomo</translation>
+    </message>
+    <message>
+        <source>Change the keys</source>
+        <translation>Cambiar las teclas</translation>
+    </message>
+    <message>
+        <source>One by one, or all to those of another editor.</source>
+        <translation>Una a una, o todas a las de otro editor.</translation>
+    </message>
+    <message>
+        <source>The gear at the right of the bar opens it too.</source>
+        <translation>La rueda del extremo derecho de la barra también los abre.</translation>
+    </message>
+    <message>
+        <source>What shows now</source>
+        <translation>Lo que se ve ahora</translation>
+    </message>
+    <message>
+        <source>Zoom at %1 %</source>
+        <translation>Zoom al %1 %</translation>
+    </message>
+    <message>
+        <source>All in notation</source>
+        <translation>Todo en partitura</translation>
+    </message>
+    <message>
+        <source>Each track may go its own way in Tracks in view.</source>
+        <translation>Cada pista puede ir a su manera en Pistas a la vista.</translation>
+    </message>
+    <message>
+        <source>All in tablature</source>
+        <translation>Todo en tablatura</translation>
+    </message>
+    <message>
+        <source>Notation and tablature</source>
+        <translation>Partitura y tablatura</translation>
+    </message>
+    <message>
+        <source>Pages downwards</source>
+        <translation>Páginas hacia abajo</translation>
+    </message>
+    <message>
+        <source>Pages side by side</source>
+        <translation>Páginas de lado a lado</translation>
+    </message>
+    <message>
+        <source>One page without end</source>
+        <translation>Una página sin fin</translation>
+    </message>
+    <message>
+        <source>One line without end</source>
+        <translation>Una línea sin fin</translation>
+    </message>
+    <message>
+        <source>Sheets as on paper.</source>
+        <translation>Hojas como en el papel.</translation>
+    </message>
+    <message>
+        <source>One strip, with no page breaks.</source>
+        <translation>Una tira, sin saltos de página.</translation>
+    </message>
+    <message>
+        <source>Only the score. The size of the interface is in Appearance.</source>
+        <translation>Solo la partitura. El tamaño de la interfaz está en Apariencia.</translation>
+    </message>
+    <message>
+        <source>The page, from side to side</source>
+        <translation>La página, de lado a lado</translation>
+    </message>
+    <message>
+        <source>Every track together</source>
+        <translation>Todas las pistas juntas</translation>
+    </message>
+    <message>
+        <source>Only the caret&apos;s track</source>
+        <translation>Solo la pista del cursor</translation>
+    </message>
+    <message>
+        <source>As the score of a band.</source>
+        <translation>Como la partitura de un grupo.</translation>
+    </message>
+    <message>
+        <source>Every voice, each in its colour</source>
+        <translation>Todas las voces, cada una en su color</translation>
+    </message>
+    <message>
+        <source>The voice you write in</source>
+        <translation>La voz en la que escribes</translation>
+    </message>
+    <message>
+        <source>The others show pale while this is off.</source>
+        <translation>Las otras se ven pálidas mientras esté apagado.</translation>
+    </message>
+    <message>
+        <source>The most used, at hand</source>
+        <translation>Las más usadas, a mano</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Ocultas</translation>
+    </message>
+    <message>
+        <source>The strip under the caret&apos;s note.</source>
+        <translation>La tira bajo la nota del cursor.</translation>
+    </message>
+    <message>
+        <source>Where each panel goes</source>
+        <translation>Dónde va cada panel</translation>
+    </message>
+    <message>
+        <source>They can be dragged there too.</source>
+        <translation>También se pueden arrastrar.</translation>
+    </message>
+    <message>
+        <source>Where Ghostnote puts them</source>
+        <translation>Donde los pone Ghostnote</translation>
+    </message>
+    <message>
+        <source>Every panel, back to its first place.</source>
+        <translation>Cada panel, a su primer sitio.</translation>
+    </message>
+    <message>
+        <source>How much room it takes and the lanes the piano roll shows.</source>
+        <translation>Cuánto sitio ocupa y los carriles que enseña el piano roll.</translation>
+    </message>
+    <message>
+        <source>Folded</source>
+        <translation>Plegado</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abierto</translation>
+    </message>
+    <message>
+        <source>A click on a tab opens it again.</source>
+        <translation>Un clic en una pestaña lo abre otra vez.</translation>
+    </message>
+    <message>
+        <source>At full height</source>
+        <translation>A toda la altura</translation>
+    </message>
+    <message>
+        <source>Under the score</source>
+        <translation>Debajo de la partitura</translation>
+    </message>
+    <message>
+        <source>It covers the score while you use it.</source>
+        <translation>Tapa la partitura mientras lo usas.</translation>
+    </message>
+    <message>
+        <source>Between the panels of the sides.</source>
+        <translation>Entre los paneles de los lados.</translation>
+    </message>
+    <message>
+        <source>Under the panels of the sides.</source>
+        <translation>Por debajo de los paneles de los lados.</translation>
+    </message>
+    <message>
+        <source>Zoom of the piano roll</source>
+        <translation>Zoom del piano roll</translation>
+    </message>
+    <message>
+        <source>More measures, or more detail.</source>
+        <translation>Más compases, o más detalle.</translation>
+    </message>
+    <message>
+        <source>From side to side.</source>
+        <translation>De lado a lado.</translation>
+    </message>
+    <message>
+        <source>%1: shown</source>
+        <translation>%1: a la vista</translation>
+    </message>
+    <message>
+        <source>%1: hidden</source>
+        <translation>%1: oculto</translation>
+    </message>
+    <message>
+        <source>What is written in the lane is kept.</source>
+        <translation>Lo escrito en el carril se conserva.</translation>
+    </message>
+    <message>
+        <source>Theme, page and size.</source>
+        <translation>Tema, página y tamaño.</translation>
+    </message>
+    <message>
+        <source>It changes when the computer does.</source>
+        <translation>Cambia cuando cambia el ordenador.</translation>
+    </message>
+    <message>
+        <source>With the theme %1.</source>
+        <translation>Con el tema %1.</translation>
+    </message>
+    <message>
+        <source>For when the window is light.</source>
+        <translation>Para cuando la ventana es clara.</translation>
+    </message>
+    <message>
+        <source>For when the window is dark.</source>
+        <translation>Para cuando la ventana es oscura.</translation>
+    </message>
+    <message>
+        <source>Printed or exported it is always black on white.</source>
+        <translation>Impresa o exportada, siempre es negro sobre blanco.</translation>
+    </message>
+    <message>
+        <source>Delete the measure</source>
+        <translation>Borrar el compás</translation>
+    </message>
+    <message>
+        <source>Menus, buttons and letters. The score has a zoom of its own.</source>
+        <translation>Menús, botones y letras. La partitura tiene su propio zoom.</translation>
+    </message>
+    <message>
+        <source>How the faders and the knobs are drawn.</source>
+        <translation>Cómo se dibujan los faders y las ruedas.</translation>
+    </message>
+    <message>
+        <source>Beat and note at the caret.</source>
+        <translation>El tiempo y la nota del cursor.</translation>
+    </message>
+    <message>
+        <source>Every symbol</source>
+        <translation>Todos los símbolos</translation>
+    </message>
+    <message>
+        <source>Write a part of its name.</source>
+        <translation>Escribe parte de su nombre.</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Shape</source>
+        <translation>Forma</translation>
+    </message>
+    <message>
+        <source>Change the symbol</source>
+        <translation>Cambiar el símbolo</translation>
+    </message>
+    <message>
+        <source>Pitch, shape and length of the one it has.</source>
+        <translation>Tono, forma y duración del que tiene.</translation>
+    </message>
+    <message>
+        <source>A chord over this beat</source>
+        <translation>Un acorde sobre este tiempo</translation>
+    </message>
+    <message>
+        <source>With the positions that fall best under the hand.</source>
+        <translation>Con las posiciones que mejor caen bajo la mano.</translation>
+    </message>
+    <message>
+        <source>calm</source>
+        <translation>con calma</translation>
+    </message>
+    <message>
+        <source>A written direction</source>
+        <translation>Una indicación escrita</translation>
+    </message>
+    <message>
+        <source>Over the staff, at this beat.</source>
+        <translation>Encima del pentagrama, en este tiempo.</translation>
+    </message>
+    <message>
+        <source>The sheet of the words</source>
+        <translation>La hoja de la letra</translation>
+    </message>
+    <message>
+        <source>A syllable for each note, under the staff.</source>
+        <translation>Una sílaba para cada nota, debajo del pentagrama.</translation>
+    </message>
+    <message>
+        <source>A change from this beat on</source>
+        <translation>Un cambio desde este tiempo</translation>
+    </message>
+    <message>
+        <source>It lasts until the track&apos;s next change.</source>
+        <translation>Dura hasta el siguiente cambio de la pista.</translation>
+    </message>
+    <message>
+        <source>The same notes, without jumps</source>
+        <translation>Las mismas notas, sin saltos</translation>
+    </message>
+    <message>
+        <source>It looks for the frets that move the hand least.</source>
+        <translation>Busca los trastes que menos mueven la mano.</translation>
+    </message>
+    <message>
+        <source>Voice 1 ↔ Voice 2</source>
+        <translation>Voz 1 ↔ Voz 2</translation>
+    </message>
+    <message>
+        <source>In measure %1: the upper goes under.</source>
+        <translation>En el compás %1: la de arriba pasa abajo.</translation>
+    </message>
+    <message>
+        <source>Without voice %1</source>
+        <translation>Sin la voz %1</translation>
+    </message>
+    <message>
+        <source>Its notes go and leave a rest. The other voices stay.</source>
+        <translation>Sus notas se van y dejan un silencio. Las otras voces se quedan.</translation>
+    </message>
+    <message>
+        <source>From note to note</source>
+        <translation>De nota en nota</translation>
+    </message>
+    <message>
+        <source>From the keyboard, without the mouse.</source>
+        <translation>Con el teclado, sin el ratón.</translation>
+    </message>
+    <message>
+        <source>Back in time.</source>
+        <translation>Hacia atrás en el tiempo.</translation>
+    </message>
+    <message>
+        <source>On in time.</source>
+        <translation>Hacia delante en el tiempo.</translation>
+    </message>
+    <message>
+        <source>The one above.</source>
+        <translation>La de encima.</translation>
+    </message>
+    <message>
+        <source>The one below.</source>
+        <translation>La de debajo.</translation>
+    </message>
+    <message>
+        <source>It adds the one before.</source>
+        <translation>Añade la anterior.</translation>
+    </message>
+    <message>
+        <source>It adds the one after.</source>
+        <translation>Añade la siguiente.</translation>
+    </message>
+    <message>
+        <source>Move the note</source>
+        <translation>Mover la nota</translation>
+    </message>
+    <message>
+        <source>In time, in pitch or to another string.</source>
+        <translation>En el tiempo, en el tono o a otra cuerda.</translation>
+    </message>
+    <message>
+        <source>One step of the grid.</source>
+        <translation>Un paso de la rejilla.</translation>
+    </message>
+    <message>
+        <source>The same pitch on the string above.</source>
+        <translation>El mismo tono en la cuerda de encima.</translation>
+    </message>
+    <message>
+        <source>The same pitch on the string below.</source>
+        <translation>El mismo tono en la cuerda de debajo.</translation>
+    </message>
+    <message>
+        <source>It leaves a rest in its place.</source>
+        <translation>Deja un silencio en su sitio.</translation>
+    </message>
+    <message>
+        <source>How hard each note is played</source>
+        <translation>Con qué fuerza se toca cada nota</translation>
+    </message>
+    <message>
+        <source>In the bars below: grey, as it was.</source>
+        <translation>En las barras de abajo: en gris, como estaba.</translation>
+    </message>
+    <message>
+        <source>All of them go up by the same.</source>
+        <translation>Todas suben lo mismo.</translation>
+    </message>
+    <message>
+        <source>All of them go down by the same.</source>
+        <translation>Todas bajan lo mismo.</translation>
+    </message>
+    <message>
+        <source>The loud go up more than the soft.</source>
+        <translation>Las fuertes suben más que las suaves.</translation>
+    </message>
+    <message>
+        <source>The loud go down more than the soft.</source>
+        <translation>Las fuertes bajan más que las suaves.</translation>
+    </message>
+    <message>
+        <source>Back to the dynamics</source>
+        <translation>De vuelta a las dinámicas</translation>
+    </message>
+    <message>
+        <source>As loud as the score says.</source>
+        <translation>Tan fuerte como dice la partitura.</translation>
+    </message>
+    <message>
+        <source>The time played</source>
+        <translation>El momento en que se toca</translation>
+    </message>
+    <message>
+        <source>Other than the written: the score does not change.</source>
+        <translation>Distinto del escrito: la partitura no cambia.</translation>
+    </message>
+    <message>
+        <source>You drag how it sounds</source>
+        <translation>Arrastras cómo suena</translation>
+    </message>
+    <message>
+        <source>You drag what is written</source>
+        <translation>Arrastras lo escrito</translation>
+    </message>
+    <message>
+        <source>Dashed, what the score says.</source>
+        <translation>Con trazos, lo que dice la partitura.</translation>
+    </message>
+    <message>
+        <source>Each note, to its line of the grid.</source>
+        <translation>Cada nota, a su línea de la rejilla.</translation>
+    </message>
+    <message>
+        <source>A little early or late, as a person plays.</source>
+        <translation>Un poco antes o después, como toca una persona.</translation>
+    </message>
+    <message>
+        <source>Back to the written</source>
+        <translation>De vuelta a lo escrito</translation>
+    </message>
+    <message>
+        <source>It sounds just as it is written.</source>
+        <translation>Suena tal como está escrito.</translation>
+    </message>
+    <message>
+        <source>Measure %1 of %2</source>
+        <translation>Compás %1 de %2</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Armadura</translation>
+    </message>
+    <message>
+        <source>Barlines and repeats</source>
+        <translation>Barras y repeticiones</translation>
+    </message>
+    <message>
+        <source>Tempo</source>
+        <translation>Tempo</translation>
+    </message>
+    <message>
+        <source>Properties of measure %1</source>
+        <translation>Propiedades del compás %1</translation>
+    </message>
+    <message>
+        <source>Time, key, barlines and repeats.</source>
+        <translation>Compás, armadura, barras y repeticiones.</translation>
+    </message>
+    <message>
+        <source>Give a part a name</source>
+        <translation>Poner nombre a una parte</translation>
+    </message>
+    <message>
+        <source>It shows over the score and in the song&apos;s outline.</source>
+        <translation>Se ve encima de la partitura y en el esquema de la canción.</translation>
+    </message>
+    <message>
+        <source>The tempo of the whole song</source>
+        <translation>El tempo de toda la canción</translation>
+    </message>
+    <message>
+        <source>Each change of tempo, in its measure.</source>
+        <translation>Cada cambio de tempo, en su compás.</translation>
+    </message>
+    <message>
+        <source>A new measure before %1</source>
+        <translation>Un compás nuevo antes del %1</translation>
+    </message>
+    <message>
+        <source>Empty, in every track. %1 becomes %2.</source>
+        <translation>Vacío, en todas las pistas. El %1 pasa a ser el %2.</translation>
+    </message>
+    <message>
+        <source>Another as %1</source>
+        <translation>Otro como el %1</translation>
+    </message>
+    <message>
+        <source>At the end of the song. It asks how many times.</source>
+        <translation>Al final de la canción. Pregunta cuántas veces.</translation>
+    </message>
+    <message>
+        <source>The selection, again</source>
+        <translation>La selección, otra vez</translation>
+    </message>
+    <message>
+        <source>It asks how many times.</source>
+        <translation>Pregunta cuántas veces.</translation>
+    </message>
+    <message>
+        <source>Deleted in every track. What follows moves back.</source>
+        <translation>Se borra en todas las pistas. Lo que sigue se acerca.</translation>
+    </message>
+    <message>
+        <source>The gaps, with rests</source>
+        <translation>Los huecos, con silencios</translation>
+    </message>
+    <message>
+        <source>Until the measure adds up in this voice.</source>
+        <translation>Hasta que el compás cuadre en esta voz.</translation>
+    </message>
+    <message>
+        <source>Measures that do not add up</source>
+        <translation>Compases que no cuadran</translation>
+    </message>
+    <message>
+        <source>The list of them</source>
+        <translation>La lista de todos</translation>
+    </message>
+    <message>
+        <source>What each lacks or has too much of. A click goes to it.</source>
+        <translation>Lo que le falta o le sobra a cada uno. Un clic lleva a él.</translation>
+    </message>
+    <message>
+        <source>Track %1 of %2.</source>
+        <translation>Pista %1 de %2.</translation>
+    </message>
+    <message>
+        <source>No track</source>
+        <translation>Sin pista</translation>
+    </message>
+    <message>
+        <source>New track</source>
+        <translation>Pista nueva</translation>
+    </message>
+    <message>
+        <source>One track more</source>
+        <translation>Una pista más</translation>
+    </message>
+    <message>
+        <source>Its instrument, tuning and sound, before it is made.</source>
+        <translation>Su instrumento, afinación y sonido, antes de crearla.</translation>
+    </message>
+    <message>
+        <source>It shows in the panels and in the score.</source>
+        <translation>Se ve en los paneles y en la partitura.</translation>
+    </message>
+    <message>
+        <source>Silenced</source>
+        <translation>En silencio</translation>
+    </message>
+    <message>
+        <source>It sounds</source>
+        <translation>Suena</translation>
+    </message>
+    <message>
+        <source>The others stay as they are.</source>
+        <translation>Las demás siguen como están.</translation>
+    </message>
+    <message>
+        <source>It sounds alone</source>
+        <translation>Suena sola</translation>
+    </message>
+    <message>
+        <source>It sounds with the others</source>
+        <translation>Suena con las demás</translation>
+    </message>
+    <message>
+        <source>It silences those that are not in solo.</source>
+        <translation>Silencia las que no están en solo.</translation>
+    </message>
+    <message>
+        <source>Without %1</source>
+        <translation>Sin %1</translation>
+    </message>
+    <message>
+        <source>With all its notes. It can be undone.</source>
+        <translation>Con todas sus notas. Se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Another sound</source>
+        <translation>Otro sonido</translation>
+    </message>
+    <message>
+        <source>It sounds as before again</source>
+        <translation>Vuelve a sonar como antes</translation>
+    </message>
+    <message>
+        <source>From measure %1.</source>
+        <translation>Desde el compás %1.</translation>
+    </message>
+    <message>
+        <source>The chain shown in Effects</source>
+        <translation>La cadena que se ve en Efectos</translation>
+    </message>
+    <message>
+        <source>No effects yet.</source>
+        <translation>Todavía sin efectos.</translation>
+    </message>
+    <message>
+        <source>Those of the track</source>
+        <translation>Los de la pista</translation>
+    </message>
+    <message>
+        <source>Those of the reverb bus</source>
+        <translation>Los del bus de reverb</translation>
+    </message>
+    <message>
+        <source>Those of the delay bus</source>
+        <translation>Los del bus de delay</translation>
+    </message>
+    <message>
+        <source>Those of the master</source>
+        <translation>Los del máster</translation>
+    </message>
+    <message>
+        <source>Bypassed</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation>Activo</translation>
+    </message>
+    <message>
+        <source>To compare with it and without it.</source>
+        <translation>Para comparar con él y sin él.</translation>
+    </message>
+    <message>
+        <source>Position %1</source>
+        <translation>Posición %1</translation>
+    </message>
+    <message>
+        <source>Before the one at its left.</source>
+        <translation>Antes del que tiene a la izquierda.</translation>
+    </message>
+    <message>
+        <source>After the one at its right.</source>
+        <translation>Después del que tiene a la derecha.</translation>
+    </message>
+    <message>
+        <source>It can be undone.</source>
+        <translation>Se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>One more at the end</source>
+        <translation>Uno más al final</translation>
+    </message>
+    <message>
+        <source>%1 effects, with what each one does.</source>
+        <translation>%1 efectos, con lo que hace cada uno.</translation>
+    </message>
+    <message>
+        <source>No rig yet</source>
+        <translation>Todavía sin rig</translation>
+    </message>
+    <message>
+        <source>Pedals, amplifier and cabinet for this track.</source>
+        <translation>Pedales, amplificador y altavoz para esta pista.</translation>
+    </message>
+    <message>
+        <source>The library of rigs</source>
+        <translation>La biblioteca de rigs</translation>
+    </message>
+    <message>
+        <source>Ghostnote&apos;s and yours.</source>
+        <translation>Los de Ghostnote y los tuyos.</translation>
+    </message>
+    <message>
+        <source>Save the rig</source>
+        <translation>Guardar el rig</translation>
+    </message>
+    <message>
+        <source>Blocks</source>
+        <translation>Bloques</translation>
+    </message>
+    <message>
+        <source>Among your rigs</source>
+        <translation>Entre tus rigs</translation>
+    </message>
+    <message>
+        <source>To use it in other songs.</source>
+        <translation>Para usarlo en otras canciones.</translation>
+    </message>
+    <message>
+        <source>%1 rigs ready</source>
+        <translation>%1 rigs listos</translation>
+    </message>
+    <message>
+        <source>The board, in the Rig panel</source>
+        <translation>La pedalera, en el panel Rig</translation>
+    </message>
+    <message>
+        <source>The pedals as they are, with their cables.</source>
+        <translation>Los pedales como son, con sus cables.</translation>
+    </message>
+    <message>
+        <source>One more, after the one chosen</source>
+        <translation>Uno más, después del elegido</translation>
+    </message>
+    <message>
+        <source>By families.</source>
+        <translation>Por familias.</translation>
+    </message>
+    <message>
+        <source>After the block chosen.</source>
+        <translation>Después del bloque elegido.</translation>
+    </message>
+    <message>
+        <source>Take its sound to another block</source>
+        <translation>Llevar su sonido a otro bloque</translation>
+    </message>
+    <message>
+        <source>With a new cable.</source>
+        <translation>Con un cable nuevo.</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Vacío</translation>
+    </message>
+    <message>
+        <source>Two paths side by side</source>
+        <translation>Dos caminos en paralelo</translation>
+    </message>
+    <message>
+        <source>To mix two amplifiers, for one.</source>
+        <translation>Para mezclar dos amplificadores, por ejemplo.</translation>
+    </message>
+    <message>
+        <source>The pedals, in a row</source>
+        <translation>Los pedales, en fila</translation>
+    </message>
+    <message>
+        <source>They move only in the drawing: it sounds the same.</source>
+        <translation>Solo se mueven en el dibujo: suena igual.</translation>
+    </message>
+    <message>
+        <source>Lights off</source>
+        <translation>Luces apagadas</translation>
+    </message>
+    <message>
+        <source>Those that say a level was too high. They light again if it is.</source>
+        <translation>Las que dicen que un nivel fue demasiado alto. Si lo es, se encienden otra vez.</translation>
+    </message>
+    <message>
+        <source>The knobs as they are now.</source>
+        <translation>Los mandos como están ahora.</translation>
+    </message>
+    <message>
+        <source>Of this snapshot</source>
+        <translation>De esta instantánea</translation>
+    </message>
+    <message>
+        <source>Of the rig</source>
+        <translation>Del rig</translation>
+    </message>
+    <message>
+        <source>The knob touched last, only in this snapshot.</source>
+        <translation>El último mando tocado, solo en esta instantánea.</translation>
+    </message>
+    <message>
+        <source>Only here</source>
+        <translation>Solo aquí</translation>
+    </message>
+    <message>
+        <source>In the whole rig</source>
+        <translation>En todo el rig</translation>
+    </message>
+    <message>
+        <source>The other snapshots take the value too.</source>
+        <translation>Las otras instantáneas también toman el valor.</translation>
+    </message>
+    <message>
+        <source>Adjusted by hand.</source>
+        <translation>Ajustado a mano.</translation>
+    </message>
+    <message>
+        <source>Not adjusted by hand.</source>
+        <translation>Sin ajustar a mano.</translation>
+    </message>
+    <message>
+        <source>The usual room</source>
+        <translation>El sitio de siempre</translation>
+    </message>
+    <message>
+        <source>%1 spaces more</source>
+        <translation>%1 espacios más</translation>
+    </message>
+    <message>
+        <source>%1 spaces less</source>
+        <translation>%1 espacios menos</translation>
+    </message>
+    <message>
+        <source>Before the caret&apos;s beat.</source>
+        <translation>Antes del tiempo del cursor.</translation>
+    </message>
+    <message>
+        <source>Looser</source>
+        <translation>Más suelto</translation>
+    </message>
+    <message>
+        <source>Tighter</source>
+        <translation>Más apretado</translation>
+    </message>
+    <message>
+        <source>As the others</source>
+        <translation>Como los demás</translation>
+    </message>
+    <message>
+        <source>Measure %1 beside those of its line.</source>
+        <translation>El compás %1 junto a los de su línea.</translation>
+    </message>
+    <message>
+        <source>Where it falls</source>
+        <translation>Donde caiga</translation>
+    </message>
+    <message>
+        <source>Ghostnote shares the measures out.</source>
+        <translation>Ghostnote reparte los compases.</translation>
+    </message>
+    <message>
+        <source>A new system</source>
+        <translation>Un sistema nuevo</translation>
+    </message>
+    <message>
+        <source>Measure %1 starts a line.</source>
+        <translation>El compás %1 empieza una línea.</translation>
+    </message>
+    <message>
+        <source>A new page</source>
+        <translation>Una página nueva</translation>
+    </message>
+    <message>
+        <source>Measure %1 starts a page.</source>
+        <translation>El compás %1 empieza una página.</translation>
+    </message>
+    <message>
+        <source>With the one before</source>
+        <translation>Con el anterior</translation>
+    </message>
+    <message>
+        <source>Both always on the same line.</source>
+        <translation>Los dos siempre en la misma línea.</translation>
+    </message>
+    <message>
+        <source>Each line, as it is now</source>
+        <translation>Cada línea, como está ahora</translation>
+    </message>
+    <message>
+        <source>The music may change: the measures stay in their line.</source>
+        <translation>La música puede cambiar: los compases siguen en su línea.</translation>
+    </message>
+    <message>
+        <source>The lines share themselves out</source>
+        <translation>Las líneas se reparten solas</translation>
+    </message>
+    <message>
+        <source>It takes the locked breaks away.</source>
+        <translation>Quita los saltos bloqueados.</translation>
+    </message>
+    <message>
+        <source>Marks in sight</source>
+        <translation>Marcas a la vista</translation>
+    </message>
+    <message>
+        <source>Marks hidden</source>
+        <translation>Marcas ocultas</translation>
+    </message>
+    <message>
+        <source>A sign where something was adjusted by hand. They are not printed.</source>
+        <translation>Una señal donde se ajustó algo a mano. No se imprimen.</translation>
+    </message>
+    <message>
+        <source>Adjusted by hand</source>
+        <translation>Ajustado a mano</translation>
+    </message>
+    <message>
+        <source>Shared out by itself</source>
+        <translation>Repartido solo</translation>
+    </message>
+    <message>
+        <source>In the selection or in the whole song. It asks first.</source>
+        <translation>En la selección o en toda la canción. Pregunta antes.</translation>
+    </message>
+    <message>
+        <source>What is written at the top of the first page.</source>
+        <translation>Lo que se escribe en lo alto de la primera página.</translation>
+    </message>
+    <message>
+        <source>It is written on the page itself.</source>
+        <translation>Se escribe en la propia página.</translation>
+    </message>
+    <message>
+        <source>Layout settings</source>
+        <translation>Ajustes de maquetación</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papel</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>Márgenes</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Espaciado</translation>
+    </message>
+    <message>
+        <source>Paper, margins and distances</source>
+        <translation>Papel, márgenes y distancias</translation>
+    </message>
+    <message>
+        <source>For the whole song.</source>
+        <translation>Para toda la canción.</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation>Reproducción</translation>
+    </message>
+    <message>
+        <source>With the A–B loop on.</source>
+        <translation>Con el bucle A–B puesto.</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>From measure %1</source>
+        <translation>Desde el compás %1</translation>
+    </message>
+    <message>
+        <source>The same key pauses and goes on.</source>
+        <translation>La misma tecla pausa y sigue.</translation>
+    </message>
+    <message>
+        <source>To measure 1</source>
+        <translation>Al compás 1</translation>
+    </message>
+    <message>
+        <source>%1 beats a minute, written at %2</source>
+        <translation>%1 pulsos por minuto, escrito a %2</translation>
+    </message>
+    <message>
+        <source>At its tempo</source>
+        <translation>A su tempo</translation>
+    </message>
+    <message>
+        <source>Slower</source>
+        <translation>Más lento</translation>
+    </message>
+    <message>
+        <source>Faster</source>
+        <translation>Más rápido</translation>
+    </message>
+    <message>
+        <source>Only to listen: the written tempo does not change.</source>
+        <translation>Solo para escuchar: el tempo escrito no cambia.</translation>
+    </message>
+    <message>
+        <source>The page goes with the music</source>
+        <translation>La página va con la música</translation>
+    </message>
+    <message>
+        <source>The page stays where it is</source>
+        <translation>La página se queda donde está</translation>
+    </message>
+    <message>
+        <source>It scrolls by itself as it plays.</source>
+        <translation>Se desplaza sola mientras suena.</translation>
+    </message>
+    <message>
+        <source>You may look elsewhere as it plays.</source>
+        <translation>Puedes mirar otra parte mientras suena.</translation>
+    </message>
+    <message>
+        <source>It sounds with the song</source>
+        <translation>Suena con la canción</translation>
+    </message>
+    <message>
+        <source>Silent</source>
+        <translation>Callado</translation>
+    </message>
+    <message>
+        <source>Metronome on</source>
+        <translation>Metrónomo encendido</translation>
+    </message>
+    <message>
+        <source>Metronome off</source>
+        <translation>Metrónomo apagado</translation>
+    </message>
+    <message>
+        <source>A stroke for each beat, the first the loudest.</source>
+        <translation>Un golpe por pulso, el primero más fuerte.</translation>
+    </message>
+    <message>
+        <source>And then it starts</source>
+        <translation>Y entonces empieza</translation>
+    </message>
+    <message>
+        <source>It starts at once</source>
+        <translation>Empieza al momento</translation>
+    </message>
+    <message>
+        <source>A measure of strokes first</source>
+        <translation>Antes, un compás de golpes</translation>
+    </message>
+    <message>
+        <source>Without a count</source>
+        <translation>Sin cuenta</translation>
+    </message>
+    <message>
+        <source>Time to put the hands in place.</source>
+        <translation>Tiempo para poner las manos en su sitio.</translation>
+    </message>
+    <message>
+        <source>A little faster each time</source>
+        <translation>Un poco más rápido cada vez</translation>
+    </message>
+    <message>
+        <source>Without the trainer</source>
+        <translation>Sin el entrenador</translation>
+    </message>
+    <message>
+        <source>The speed goes up at each turn of the loop.</source>
+        <translation>La velocidad sube en cada vuelta del bucle.</translation>
+    </message>
+    <message>
+        <source>MIDI pedal</source>
+        <translation>Pedal MIDI</translation>
+    </message>
+    <message>
+        <source>Play or pause</source>
+        <translation>Reproducir o pausar</translation>
+    </message>
+    <message>
+        <source>Learn</source>
+        <translation>Aprender</translation>
+    </message>
+    <message>
+        <source>Next page</source>
+        <translation>Página siguiente</translation>
+    </message>
+    <message>
+        <source>Previous page</source>
+        <translation>Página anterior</translation>
+    </message>
+    <message>
+        <source>With the foot</source>
+        <translation>Con el pie</translation>
+    </message>
+    <message>
+        <source>Press it and it learns: play, stop or turn the page.</source>
+        <translation>Lo pisas y aprende: tocar, parar o pasar la página.</translation>
+    </message>
+    <message>
+        <source>Without the loop</source>
+        <translation>Sin el bucle</translation>
+    </message>
+    <message>
+        <source>The loop, closed</source>
+        <translation>El bucle, cerrado</translation>
+    </message>
+    <message>
+        <source>First A, then B</source>
+        <translation>Primero A, luego B</translation>
+    </message>
+    <message>
+        <source>The same key marks A, marks B and takes it away.</source>
+        <translation>La misma tecla marca A, marca B y lo quita.</translation>
+    </message>
+    <message>
+        <source>The selection, without end</source>
+        <translation>La selección, sin fin</translation>
+    </message>
+    <message>
+        <source>%1 in this song</source>
+        <translation>%1 en esta canción</translation>
+    </message>
+    <message>
+        <source>They go in its file.</source>
+        <translation>Van en su archivo.</translation>
+    </message>
+    <message>
+        <source>It sounds at once. Delete takes it off the list.</source>
+        <translation>Suena al momento. Supr lo quita de la lista.</translation>
+    </message>
+    <message>
+        <source>With a name</source>
+        <translation>Con un nombre</translation>
+    </message>
+    <message>
+        <source>It offers the name of the section it starts in.</source>
+        <translation>Propone el nombre de la sección en que empieza.</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todos</translation>
+    </message>
+    <message>
+        <source>Guitars</source>
+        <translation>Guitarras</translation>
+    </message>
+    <message>
+        <source>Basses</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>The SoundFont&apos;s</source>
+        <translation>El del SoundFont</translation>
+    </message>
+    <message>
+        <source>The synthesizer</source>
+        <translation>El sintetizador</translation>
+    </message>
+    <message>
+        <source>Where the sounds come from</source>
+        <translation>De dónde salen los sonidos</translation>
+    </message>
+    <message>
+        <source>In Settings › Audio too.</source>
+        <translation>También en Configuración › Audio.</translation>
+    </message>
+    <message>
+        <source>A .sf2 or .sf3 file of yours</source>
+        <translation>Un archivo .sf2 o .sf3 tuyo</translation>
+    </message>
+    <message>
+        <source>Another SoundFont</source>
+        <translation>Otro SoundFont</translation>
+    </message>
+    <message>
+        <source>It changes the sound of every track.</source>
+        <translation>Cambia el sonido de todas las pistas.</translation>
+    </message>
+    <message>
+        <source>The one that comes with Ghostnote.</source>
+        <translation>El que viene con Ghostnote.</translation>
+    </message>
+    <message>
+        <source>A simple sound</source>
+        <translation>Un sonido sencillo</translation>
+    </message>
+    <message>
+        <source>Without files</source>
+        <translation>Sin archivos</translation>
+    </message>
+    <message>
+        <source>Light, for a computer with little room.</source>
+        <translation>Ligero, para un ordenador con poco sitio.</translation>
+    </message>
+    <message>
+        <source>A .sfz file of yours</source>
+        <translation>Un archivo .sfz tuyo</translation>
+    </message>
+    <message>
+        <source>Another guitar</source>
+        <translation>Otra guitarra</translation>
+    </message>
+    <message>
+        <source>With its own picks, slurs and harmonics.</source>
+        <translation>Con sus propias púas, ligados y armónicos.</translation>
+    </message>
+    <message>
+        <source>Ghostnote&apos;s guitar</source>
+        <translation>La guitarra de Ghostnote</translation>
+    </message>
+    <message>
+        <source>Another bass</source>
+        <translation>Otro bajo</translation>
+    </message>
+    <message>
+        <source>The system&apos;s</source>
+        <translation>La del sistema</translation>
+    </message>
+    <message>
+        <source>Where it sounds</source>
+        <translation>Por dónde suena</translation>
+    </message>
+    <message>
+        <source>In use now.</source>
+        <translation>En uso ahora.</translation>
+    </message>
+    <message>
+        <source>Try the output</source>
+        <translation>Probar la salida</translation>
+    </message>
+    <message>
+        <source>If you hear it, the sound reaches you.</source>
+        <translation>Si lo oyes, el sonido te llega.</translation>
+    </message>
+    <message>
+        <source>finds any command by its name</source>
+        <translation>encuentra cualquier orden por su nombre</translation>
+    </message>
+    <message>
+        <source>Not finding it?</source>
+        <translation>¿No la encuentras?</translation>
+    </message>
+    <message>
+        <source>Look for what you want to do in your own words.</source>
+        <translation>Busca lo que quieres hacer con tus palabras.</translation>
+    </message>
+    <message>
+        <source>loop</source>
+        <translation>bucle</translation>
+    </message>
+    <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
+    </message>
+    <message>
+        <source>Saved loops</source>
+        <translation>Bucles guardados</translation>
+    </message>
+    <message>
+        <source>Every command</source>
+        <translation>Todas las órdenes</translation>
+    </message>
+    <message>
+        <source>It says the menu each one is in, too.</source>
+        <translation>También dice en qué menú está cada una.</translation>
+    </message>
+    <message>
+        <source>The keys of the score</source>
+        <translation>Las teclas de la partitura</translation>
+    </message>
+    <message>
+        <source>Move, write and play without the mouse.</source>
+        <translation>Moverse, escribir y tocar sin el ratón.</translation>
+    </message>
+    <message>
+        <source>The chat</source>
+        <translation>El chat</translation>
+    </message>
+    <message>
+        <source>Ask, or have the song changed.</source>
+        <translation>Pregunta, o pide un cambio en la canción.</translation>
+    </message>
+    <message>
+        <source>It starts again. This one stays in the history.</source>
+        <translation>Empieza de nuevo. Este se queda en el historial.</translation>
+    </message>
+    <message>
+        <source>The chats before this one.</source>
+        <translation>Los chats anteriores a este.</translation>
+    </message>
+    <message>
+        <source>The measures or tracks it looks at.</source>
+        <translation>Los compases o pistas que mira.</translation>
+    </message>
+    <message>
+        <source>What you have written.</source>
+        <translation>Lo que has escrito.</translation>
+    </message>
+    <message>
+        <source>It cuts the answer short.</source>
+        <translation>Corta la respuesta.</translation>
+    </message>
+    <message>
+        <source>All those of its last answer, at once.</source>
+        <translation>Todos los de su última respuesta, a la vez.</translation>
+    </message>
+    <message>
+        <source>How it connects and what it may do.</source>
+        <translation>Cómo se conecta y qué puede hacer.</translation>
+    </message>
+    <message>
+        <source>Is there a new version?</source>
+        <translation>¿Hay una versión nueva?</translation>
+    </message>
+    <message>
+        <source>Ask now</source>
+        <translation>Preguntar ahora</translation>
+    </message>
+    <message>
+        <source>It only tells: it downloads nothing.</source>
+        <translation>Solo avisa: no descarga nada.</translation>
+    </message>
+    <message>
+        <source>It asks as it opens</source>
+        <translation>Pregunta al abrirse</translation>
+    </message>
+    <message>
+        <source>It never asks</source>
+        <translation>No pregunta nunca</translation>
+    </message>
+    <message>
+        <source>It tells only when there is a new version.</source>
+        <translation>Avisa solo cuando hay una versión nueva.</translation>
+    </message>
+    <message>
+        <source>Its version, its licence and the projects it uses.</source>
+        <translation>Su versión, su licencia y los proyectos que usa.</translation>
+    </message>
+    <message>
+        <source>The tab at the right.</source>
+        <translation>La pestaña de la derecha.</translation>
+    </message>
+    <message>
+        <source>The tab at the left.</source>
+        <translation>La pestaña de la izquierda.</translation>
+    </message>
+    <message>
+        <source>A semitone.</source>
+        <translation>Un semitono.</translation>
+    </message>
+    <message>
+        <source>The Effects panel opens on that chain.</source>
+        <translation>El panel Efectos se abre en esa cadena.</translation>
+    </message>
+</context>
+<context>
     <name>MeterStrip</name>
     <message>
         <source>Master</source>
@@ -9761,14 +11671,6 @@
     <message>
         <source>Across the whole window</source>
         <translation>A todo el ancho de la ventana</translation>
-    </message>
-    <message>
-        <source>Hide</source>
-        <translation>Ocultar</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Mostrar</translation>
     </message>
     <message>
         <source>In a window of its own</source>
@@ -21717,10 +23619,6 @@
         <translation>Seleccionar todos los compases</translation>
     </message>
     <message>
-        <source>A fret on the caret&apos;s string; two digits close together are one fret (Edit ▸ Second digit of a fret)</source>
-        <translation>Un traste en la cuerda del cursor; dos dígitos seguidos son un traste (Edición ▸ Segundo dígito de un traste)</translation>
-    </message>
-    <message>
         <source>A note by its name, in the octave nearest the note before</source>
         <translation>Una nota por su nombre, en la octava más cercana a la nota anterior</translation>
     </message>
@@ -21735,6 +23633,10 @@
     <message>
         <source>The string above or below; on drums, the lane</source>
         <translation>La cuerda de arriba o la de abajo; en la batería, el carril</translation>
+    </message>
+    <message>
+        <source>A fret on the caret&apos;s string; two digits close together are one fret (Settings ▸ Second digit of a fret)</source>
+        <translation>Un traste en la cuerda del cursor; dos dígitos seguidos son un traste (Configuración ▸ Segundo dígito de un traste)</translation>
     </message>
     <message>
         <source>On drums, the lane&apos;s hit added or removed</source>
@@ -21881,8 +23783,8 @@
         <translation>Eliminar las notas seleccionadas</translation>
     </message>
     <message>
-        <source>Reset velocities of selected notes to dynamics (raise, lower, and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)</source>
-        <translation>Restablecer velocidades de las notas seleccionadas a las dinámicas (órdenes de subir, bajar y escalar en Edición ▸ Piano roll y Edición ▸ Teclas…)</translation>
+        <source>Reset velocities of selected notes to dynamics (raise, lower, and scale commands in Note ▸ Velocity and Edit ▸ Keys…)</source>
+        <translation>Restablecer velocidades de las notas seleccionadas a las dinámicas (órdenes de subir, bajar y escalar en Nota ▸ Velocidad y Edición ▸ Teclas…)</translation>
     </message>
     <message>
         <source>Switch between Written and Played timing editing in the piano roll</source>
@@ -28029,6 +29931,10 @@
         <translation>Con la ventana lista, sigue abierta esos segundos y luego sale (para medir).</translation>
     </message>
     <message>
+        <source>Open a menu at start: file, edit, view, note, measure, track, layout, sound or help.</source>
+        <translation>Abrir un menú al iniciar: file, edit, view, note, measure, track, layout, sound o help.</translation>
+    </message>
+    <message>
         <source>Show the window in this theme, by its id; an unknown id lists the themes.</source>
         <translation>Mostrar la ventana con este tema, por su id; un id desconocido enumera los temas.</translation>
     </message>
@@ -28115,10 +30021,6 @@
     <message>
         <source>Show the tracks shown as notation, tablature and both, on pages and as one continuous scroll, one after the other (for measuring).</source>
         <translation>Mostrar las pistas mostradas como notación, tablatura y ambas, en páginas y como un desplazamiento continuo, una tras otra (para medir).</translation>
-    </message>
-    <message>
-        <source>Open a menu at start: file, edit, view, layout, sound or help.</source>
-        <translation>Abrir un menú al iniciar: file, edit, view, layout, sound o help.</translation>
     </message>
     <message>
         <source>Open the window at this size, as WIDTHxHEIGHT.</source>

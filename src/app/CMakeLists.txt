@@ -165,6 +165,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PanelTab.qml
     qml/TabIcon.qml
     qml/MenuTiles.qml
+    qml/MenuAct.qml
+    qml/MenuStepper.qml
+    qml/MenuPlace.qml
+    qml/MenuGroups.qml
+    qml/MenuPane.qml
+    qml/MenuArt.qml
+    qml/MenuPreviews.qml
     qml/HeadTools.qml
     qml/HeadTool.qml
     qml/HeadChoice.qml
@@ -720,6 +727,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/panel_sample.cpp
     src/symbol_panel.hpp
     src/symbol_panel.cpp
+    src/menu_picture.hpp
+    src/menu_picture.cpp
     src/score_sample.hpp
     src/score_sample.cpp
     src/symbol_sample_item.hpp

@@ -957,6 +957,9 @@ limits.
       are, and the score's four views drawn on the status bar
 - [x] Shorter panels (ADR-0501): larger pan dials, menus without what a drag does,
       one icon for View, and a lower panel that spans the window
+- [x] Nine menus that draw what each row does (ADR-0502): the song's own measures as
+      the command would leave them, choices drawn in one row, submenus beside the
+      list, and rows that keep their menu open
 - [x] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a

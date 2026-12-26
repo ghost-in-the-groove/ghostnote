@@ -13,6 +13,11 @@ writes songs.
 
 ### Interface
 
+- The menus, made again. There are nine, by what a command changes: File, Edit, View, Note,
+  Measure, Track, Layout, Sound and Help. Beside the list, a drawing shows what the row
+  under the pointer does: for what writes music, your own measures as they would be left.
+  A row that cannot run says why. Themes, panels, zoom, speed and the like are chosen in
+  place, with the menu open.
 - The Song panel, made again. The title and artist on a card; the initial tempo, time
   signature and key as music writes them, each a click from its card; and the structure of
   the song, a row for each section with its measures and what changes there. Click a

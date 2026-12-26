@@ -17,13 +17,19 @@ MenuItem {
     property string previewIcon
     property string disabledReason: subMenu?.disabledReason ?? ""
     Accessible.description: enabled ? "" : disabledReason
-    ToolTip.visible: !enabled && disabledReason.length > 0 && reasonHover.hovered
+    // Beside a drawing the reason is told with it (MenuPane).
+    ToolTip.visible: !enabled && disabledReason.length > 0 && reasonHover.hovered && !menu?.pictures
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: disabledReason
 
     HoverHandler {
         id: reasonHover
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        // A row that cannot run is not highlighted: the menu still tells of it.
+        onHoveredChanged: {
+            if (root.menu?.pictures)
+                root.menu.pointed = hovered && !root.enabled ? root : null;
+        }
     }
 
     /// The keys that do the same, as the platform writes them.
@@ -47,10 +53,25 @@ MenuItem {
     /// The row of a submenu goes by its menu's own `shown`: `visible` on a
     /// Menu opens it.
     property bool shown: subMenu?.shown ?? true
+    /// It has a row of its own. Without one it still runs from its keys and
+    /// from the palette, and another row draws it: a tile, a stepper
+    /// (ADR-0502).
+    property bool listed: true
+    /// It only draws other items: the palette lists those.
+    property bool draws: false
+    /// The heading it goes under in a menu that shares it out (MenuGroups).
+    property string group
+    /// What MenuPreviews draws for it, when neither its command nor its
+    /// objectName says.
+    property string scene
+    /// What it is now, at its end.
+    property string value
 
     readonly property color ink: Theme.ink
 
-    visible: shown
+    visible: shown && listed
+    // The arrows of the menu go by this, not by what is in sight.
+    activeFocusOnTab: visible
     implicitWidth: leftPadding + implicitContentWidth + rightPadding
     implicitHeight: visible ? Theme.control : 0
     Accessible.checked: chosen || checked
@@ -65,15 +86,19 @@ MenuItem {
     indicator: null
     arrow: null
     contentItem: Loader {
-        active: root.menu?.rowsReady === true
+        active: root.menu?.rowsReady === true && root.shown && root.listed
 
         sourceComponent: Item {
             id: row
 
             readonly property bool tick: !root.turns && (root.chosen || (root.checkable && root.checked))
 
-            implicitWidth: name.implicitWidth + (root.keys.length > 0 ? keysLabel.implicitWidth + 28 : 0)
-                           + (root.turns ? Theme.scaled(34) + 28 : 0)
+            /// What stands at its end, if anything.
+            readonly property string end: root.value || root.keys
+
+            readonly property real ends: (end.length > 0 ? keysLabel.width + 14 : 0) + (root.turns ? Theme.scaled(34) + 14 : 0)
+
+            implicitWidth: name.implicitWidth + ends + (ends > 0 ? 14 : 0)
             opacity: root.enabled ? 1.0 : 0.60
 
             Loader {
@@ -105,20 +130,23 @@ MenuItem {
                 id: name
 
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, parent.width)
+                width: Math.min(implicitWidth, parent.width - row.ends)
                 tells: root.enabled || root.disabledReason.length === 0
                 text: root.text
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontBody
                 color: root.ink
             }
-            Label {
+            PlainLabel {
                 id: keysLabel
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
-                visible: root.keys.length > 0
-                text: root.keys
+                anchors.rightMargin: root.turns ? Theme.scaled(34) + 14 : 0
+                visible: row.end.length > 0
+                width: Math.min(implicitWidth, Theme.scaled(150))
+                elide: Text.ElideRight
+                text: row.end
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
             }

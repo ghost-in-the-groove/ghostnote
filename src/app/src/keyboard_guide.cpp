@@ -50,7 +50,7 @@ constexpr std::array kWriting{
          .through = true,
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "A fret on the caret's string; two digits close together "
-                                   "are one fret (Edit ▸ Second digit of a fret)")},
+                                   "are one fret (Settings ▸ Second digit of a fret)")},
     Line{.keys = {"A", "G"},
          .through = true,
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
@@ -198,7 +198,7 @@ constexpr std::array kPianoRoll{
     Line{.command = "roll.resetVelocity",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
                                    "Reset velocities of selected notes to dynamics (raise, lower, "
-                                   "and scale commands in Edit ▸ Piano roll and Edit ▸ Keys…)")},
+                                   "and scale commands in Note ▸ Velocity and Edit ▸ Keys…)")},
     Line{.command = "roll.togglePlayedMode",
          .what = QT_TRANSLATE_NOOP(
              "ghostnote::app::KeyboardGuide",

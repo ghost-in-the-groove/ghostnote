@@ -503,7 +503,7 @@ TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys 
     auto* keyMap = engine->singletonInstance<KeyMap*>(QStringLiteral("Ghostnote.App"),
                                                       QStringLiteral("KeyMap"));
     REQUIRE(keyMap != nullptr);
-    CHECK(keyMap->menuTitles().size() == 6);
+    CHECK(keyMap->menuTitles().size() == 9);
 
     QObject* dialog = openKeysDialog(window);
     auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));

@@ -37,7 +37,7 @@ namespace ghostnote::app {
 class RigCosts;
 
 /// One rig of the caret's track, read and edited: the lower panel's Rig tab
-/// and the commands of Sound ▸ Rig (ADR-0441).
+/// and the commands of Track ▸ Rig (ADR-0441).
 ///
 /// It is a list of the rig's blocks, in the rig's own order, whose rows change
 /// one by one, so that the card of a block stays while another is edited; the
@@ -96,7 +96,7 @@ class RigEditor : public EffectEditor {
     /// each a map of `name` (as the command line names it), `title` and
     /// `description`.
     Q_PROPERTY(QVariantList builtins READ builtins CONSTANT)
-    /// The kinds of block the board's bar and Sound ▸ Rig offer, by category:
+    /// The kinds of block the board's bar and Track ▸ Rig offer, by category:
     /// each a map of `title` and `kinds` (each a map of `kind` and `name`).
     Q_PROPERTY(QVariantList blockCategories READ blockCategories CONSTANT)
     /// The view kept from one run to the next: "quick:<identifier>" of the
@@ -253,7 +253,7 @@ public:
     /// Forgets where the player put the blocks on the board, which lays them
     /// out again: "Lay out rig". Returns whether it changed anything.
     Q_INVOKABLE bool layOut();
-    /// What a gesture of the board or a command of Sound ▸ Rig asks of the
+    /// What a gesture of the board or a command of Track ▸ Rig asks of the
     /// rig's graph (ADR-0441, section 6): each is one of core's edits of a
     /// rig, one undo step, the same call whoever asks. Blocks and cables are
     /// named as the rig names them. A cable is the one block `into` takes

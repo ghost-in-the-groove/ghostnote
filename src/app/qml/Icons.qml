@@ -152,6 +152,10 @@ QtObject {
     readonly property string newSong: "M6.5 3.5 L13.5 3.5 L18.5 8.5 L18.5 19 Q18.5 20.5 17 20.5 L7 20.5 Q5.5 20.5 5.5 19 L5.5 4.5 Q5.5 3.5 6.5 3.5 Z M13.5 3.5 L13.5 8.5 L18.5 8.5 M12 11.5 L12 17 M9.25 14.25 L14.75 14.25"
     readonly property string open: "M3.5 7.5 Q3.5 6 5 6 L9.2 6 L11.2 8 L19 8 Q20.5 8 20.5 9.5 L20.5 17 Q20.5 18.5 19 18.5 L5 18.5 Q3.5 18.5 3.5 17 Z"
     readonly property string save: "M5.5 4.5 L15.5 4.5 L19.5 8.5 L19.5 18 Q19.5 19.5 18 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 5.5 Q4.5 4.5 5.5 4.5 Z M8 4.5 L8 9 L14.5 9 L14.5 4.5 M8 19.5 L8 14 L16 14 L16 19.5"
+    readonly property string sun: "M12 7.4a4.6 4.6 0 1 0 .01 0M12 2.4v1.8M12 19.8v1.8M2.4 12h1.8M19.8 12h1.8M5.2 5.2l1.3 1.3M17.5 17.5l1.3 1.3M5.2 18.8l1.3-1.3M17.5 6.5l1.3-1.3"
+    readonly property string moon: "M19.6 14.4A8 8 0 1 1 9.8 4.2 6.4 6.4 0 0 0 19.6 14.4Z"
+    /// The lines of a page where the measures fall by themselves.
+    readonly property string breakAuto: "M4 7H20M4 12H20M4 17H12"
     readonly property string undo: "M8.5 13.5 L4 9 L8.5 4.5 M4 9 L14 9 Q20 9 20 14.5 Q20 19.5 14.5 19.5 L11 19.5"
     readonly property string redo: "M15.5 13.5 L20 9 L15.5 4.5 M20 9 L10 9 Q4 9 4 14.5 Q4 19.5 9.5 19.5 L13 19.5"
 

@@ -17,7 +17,7 @@ constexpr Qt::KeyboardModifiers kAll = kCtrlAlt | Qt::ShiftModifier;
 using Action = ScoreKeyAction;
 using Rule = ScoreKeyRule;
 
-// Ctrl+Shift+Delete is the window's (Edit > Delete measure), not the beat's.
+// Ctrl+Shift+Delete is the window's (Measure > Delete the measure), not the beat's.
 // Alt with another key than Up, Down and 1 to 4 is not the score's (the
 // layout commands have Alt+Left and Alt+Right), so every other rule says
 // mustNot Alt.
